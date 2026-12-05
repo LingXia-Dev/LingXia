@@ -768,7 +768,7 @@
     "onSnapChange": "Called with the snap point index it came to rest at after a drag or swipe.",
     "onDragStart": "Called when a drag starts.",
     "onDragEnd": "Called when a drag is released, with the snap index it heads for and its velocity.",
-    "aria-actions": "Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row.",
+    "aria-actions": "Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's.",
     "onPointerEnter": "Called when a mouse, stylus or trackpad pointer enters it.",
     "onPointerLeave": "Called when that pointer leaves it.",
     "closeAfter": "On a `<popover mode=\"manual\">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows).",
@@ -935,7 +935,7 @@
       "dialog": {"roles": ["alertdialog"], "implied": "dialog", "error": "a <dialog> keeps its own role; only role=\"alertdialog\" marks one that interrupts"}
     },
     "trait": {
-      "drag": {"key": "drag", "on": ["view", "button", "dialog"], "props": ["dragSnapPoints", "snapBind", "snapIndex", "onSnapChange", "onDragStart", "onDragEnd", "aria-actions"], "error": "{prop} belongs to an element with drag; add drag=\"x\" or drag=\"y\""},
+      "drag": {"key": "drag", "on": ["view", "button", "dialog"], "props": ["dragSnapPoints", "snapBind", "snapIndex", "onSnapChange", "onDragStart", "onDragEnd"], "error": "{prop} belongs to an element with drag; add drag=\"x\" or drag=\"y\""},
       "pointer": {"key": "onPointer", "on": ["view", "button", "vector", "canvas", "popover"], "props": ["multiPointer", "pointerHold"], "error": "{prop} needs onPointer on the same element; add onPointer or remove {prop}"}
     },
     "exclusive": {
@@ -953,6 +953,7 @@
       "pointerAxis": [{"any": [{"with": ["onPointer"]}, {"with": ["onWheel"]}], "error": "pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis"}],
       "multiPointer": [{"without": ["onPinch"], "error": "two fingers are either two pointers (multiPointer) or one pinch (onPinch); keep one"}],
       "pointerHold": [{"without": ["onContextMenu"], "error": "a long press is either a hold (pointerHold) or a menu request (onContextMenu); keep one"}],
+      "aria-actions": [{"any": [{"with": ["drag"]}, {"with": ["onPointer"]}], "error": "aria-actions belongs to an element with drag or onPointer, whose gesture the named buttons stand in for"}],
       "onPinch": [{"with": ["aria-label"], "error": "onPinch needs aria-label: a pinch has no visible name, and the label names the zoom actions a screen reader offers"}],
       "aria-valuenow": [{"not": {"role": ["combobox"]}, "error": "role=\"combobox\" takes aria-valuetext only, a string"}, {"any": [{"role": ["progressbar", "spinbutton"]}, {"with": ["onPointer"]}], "error": "aria-valuenow, -valuemin, -valuemax and -valuetext belong on role=\"progressbar\", \"spinbutton\" or \"combobox\", or an onPointer element"}],
       "aria-valuemin": [{"not": {"role": ["combobox"]}, "error": "role=\"combobox\" takes aria-valuetext only, a string"}, {"any": [{"role": ["progressbar", "spinbutton"]}, {"with": ["onPointer"]}], "error": "aria-valuenow, -valuemin, -valuemax and -valuetext belong on role=\"progressbar\", \"spinbutton\" or \"combobox\", or an onPointer element"}],

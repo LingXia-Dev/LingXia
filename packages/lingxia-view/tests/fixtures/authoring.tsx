@@ -106,6 +106,7 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   // @ts-expect-error open and onToggle belong on <popover>, not <view>.
   const unpopped = <view open onToggle={(open: boolean) => {}}/>;
   const sheet2 = <view drag="y" dragSnapPoints={[0, '50%']} aria-label="Sheet" aria-actions="close" onDragEnd={({ index }) => {}}/>;
+  const swipeCard = <view aria-label="Card" aria-actions="next" onPointer={() => {}}/>;
   // @ts-expect-error dragSnapPoints needs drag.
   const undragged = <view aria-label="Sheet" dragSnapPoints={[0, 100]}/>;
   const pager = (at: number, go: (index: number) => void) => <scroll snapIndex={at} onSnapChange={go}/>;

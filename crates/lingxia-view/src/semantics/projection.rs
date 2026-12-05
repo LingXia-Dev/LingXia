@@ -99,7 +99,7 @@ pub enum Action {
     Cut,
     /// Replace an enabled, non-secure editor's selection with the clipboard.
     Paste,
-    /// One of a swipe row's `aria-actions`, by position, named by its control.
+    /// One of a node's `aria-actions`, by position, named by its control.
     Custom {
         index: usize,
         label: String,
@@ -218,6 +218,7 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
             || node.input.is_some()
             || matches!(node.tag, "image" | "video" | "webview" | "canvas")
             || node.drag.is_some()
+            || !node.aria_actions.is_empty()
             || node.panel
             || node.tab_index == Some(-1)
             || steppable(node)
@@ -714,6 +715,8 @@ impl Projection<'_> {
             }
         }
         for (position, target) in self.action_targets(node).into_iter().enumerate() {
+            // A surface that offers actions is a reader stop, as a swipe row is.
+            focusable = true;
             let label = self
                 .ids
                 .id(target)

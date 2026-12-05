@@ -7,7 +7,8 @@ import { labels, readouts } from './text';
 // A card the finger moves along its track: it springs to the nearest of three points, a flick
 // carries it one on; arrows and assistive tech step it, and `bind` follows where it lands.
 // A box read in render and a pointer scrubbed over it: the marker follows x, arrows and a
-// screen reader step it, and a vertical drag still scrolls the page.
+// screen reader step it, and a vertical drag still scrolls the page. Its reset button is also
+// one of its reader actions.
 export function ScrubDemo() {
   const count = 12;
   const box = useBox();
@@ -19,7 +20,7 @@ export function ScrubDemo() {
   return (
     <>
       <view box={box} data-testid="lab-scrub-plot" pointerAxis="x" aria-label="Month" aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
-        aria-valuetext={`Month ${at.value + 1}`}
+        aria-valuetext={`Month ${at.value + 1}`} aria-actions="lab-scrub-start"
         onPointer={event => {
           if (event.phase === 'increment') at.set(Math.min(count - 1, at.value + 1));
           else if (event.phase === 'decrement') at.set(Math.max(0, at.value - 1));
@@ -34,6 +35,7 @@ export function ScrubDemo() {
       <Readout testId="lab-scrub-state" state={`box=${size ?? 'none'} at=${at.value} last=${last.value}`}>
         {t(readouts.scrub(size, at.value, last.value))}
       </Readout>
+      <Button id="lab-scrub-start" testId="lab-scrub-start" size="sm" variant="secondary" onClick={() => at.set(0)}>{t(labels.backToStart)}</Button>
     </>
   );
 }

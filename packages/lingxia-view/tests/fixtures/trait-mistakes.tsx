@@ -6,7 +6,6 @@ export const undragged = <view aria-label="Sheet" dragSnapPoints={[0, 100]}/>;
 export const deaf = <scroll onSnapChange={() => {}}/>;
 export const deafDrag = <view drag="y" aria-label="Sheet" onSnapChange={() => {}}/>;
 export function Both() { const cell = useLocal(0); return <scroll snapBind={cell} snapIndex={0}/>; }
-export const actions = <button aria-actions="close" onClick={() => {}}>Close</button>;
 export const unheard = <scroll snapIndex={0}/>;
 export const silent = <video aria-label="Clip"/>;
 export const twice = <video src="a.mp4" sources={[{ src: 'b.mp4', label: '720p' }]}/>;

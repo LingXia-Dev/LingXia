@@ -13,6 +13,7 @@ const sizes = { md: 'min-h-11 px-4 py-2.5 rounded-xl text-sm', sm: 'min-h-9 px-3
 export function Button({
   variant = 'primary',
   size = 'md',
+  id,
   testId,
   data,
   label,
@@ -24,6 +25,8 @@ export function Button({
 }: {
   variant?: ButtonVariant;
   size?: keyof typeof sizes;
+  /** What `aria-actions` names it by. */
+  id?: string;
   testId?: string;
   data?: DataAttributes;
   label?: string;
@@ -44,6 +47,7 @@ export function Button({
   }
   return (
     <button
+      id={id}
       data-testid={testId}
       {...data}
       aria-label={label}

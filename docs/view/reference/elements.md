@@ -31,7 +31,7 @@ Styles each element accepts are in [styles.md](styles.md).
 
 ## `<view>`
 
-Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
 | `onDragStart` | `() => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(info: { index: number; velocity: number }) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
-| `aria-actions` | `string` |  | Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row. |
+| `aria-actions` | `string` |  | Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. |
 | `onPointerEnter` | `() => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
 | `onPointerLeave` | `() => void` |  | Called when that pointer leaves it. |
 
@@ -111,7 +111,7 @@ Children: text, `<span>` and `<link>` runs.
 
 ## `<button>`
 
-Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -143,7 +143,7 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
 | `onDragStart` | `() => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(info: { index: number; velocity: number }) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
-| `aria-actions` | `string` |  | Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row. |
+| `aria-actions` | `string` |  | Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. |
 | `onPointerEnter` | `() => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
 | `onPointerLeave` | `() => void` |  | Called when that pointer leaves it. |
 

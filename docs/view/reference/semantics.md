@@ -65,12 +65,12 @@ A literal combination that breaks one of these fails the build; a computed one f
 | `onSnapChange` | on `<view>`, `<button>`, `<dialog>`: `onSnapChange belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `onSnapChange reports the snap index you pass in snapIndex; add snapIndex, or pass snapBind instead` |
 | `onDragStart` | on `<view>`, `<button>`, `<dialog>`: `onDragStart belongs to an element with drag; add drag="x" or drag="y"` |
 | `onDragEnd` | on `<view>`, `<button>`, `<dialog>`: `onDragEnd belongs to an element with drag; add drag="x" or drag="y"` |
-| `aria-actions` | on `<view>`, `<button>`, `<dialog>`: `aria-actions belongs to an element with drag; add drag="x" or drag="y"` |
 | `multiPointer` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `multiPointer needs onPointer on the same element; add onPointer or remove {prop}` · `two fingers are either two pointers (multiPointer) or one pinch (onPinch); keep one` |
 | `pointerHold` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `pointerHold needs onPointer on the same element; add onPointer or remove {prop}` · `a long press is either a hold (pointerHold) or a menu request (onContextMenu); keep one` |
 | `src` | on `<video>`: `src and sources both name the video; give src for one file, or sources for a choice of quality` |
 | `sources` | on `<video>`: `sources and src both name the video; give src for one file, or sources for a choice of quality` |
 | `pointerAxis` | `pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis` |
+| `aria-actions` | `aria-actions belongs to an element with drag or onPointer, whose gesture the named buttons stand in for` |
 | `onPinch` | `onPinch needs aria-label: a pinch has no visible name, and the label names the zoom actions a screen reader offers` |
 | `aria-valuenow` | `role="combobox" takes aria-valuetext only, a string` · `aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element` |
 | `aria-valuemin` | `role="combobox" takes aria-valuetext only, a string` · `aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element` |

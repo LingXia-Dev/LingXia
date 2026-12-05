@@ -531,6 +531,52 @@ fn a_swipe_row_offers_the_controls_behind_it_as_its_own_actions() {
 }
 
 #[test]
+fn an_on_pointer_surface_offers_its_buttons_as_actions_and_leaves_them_in_reach() {
+    let mut interaction = ViewInteraction::default();
+    let page = PageTicket::new(1);
+    let mut next = node("deck/next", "button", [0.0, 0.0, 40.0, 40.0]);
+    next.on_click = Some(5);
+    next.text = "Next".into();
+    next.element_id = Some("next".into());
+    let mut card = node("deck/card", "view", [0.0, 40.0, 100.0, 40.0]);
+    card.on_pointer_event = Some((6, [true, false]));
+    card.accessibility_label = Some("Card".into());
+    card.test_id = "card".into();
+    card.aria_actions = vec!["next".into()];
+    let deck = node("deck", "view", [0.0, 0.0, 100.0, 200.0]);
+    present(&mut interaction, vec![deck, next, card], 1);
+    let semantics = interaction.semantics().unwrap();
+    let card = semantics.ids.id(2).unwrap();
+    let projected = semantics.node(card).unwrap();
+    assert!(projected.focusable, "the surface is a reader stop");
+    assert!(projected.actions.contains(&Action::Custom {
+        index: 0,
+        label: "Next".into()
+    }));
+    assert!(
+        semantics.roots().contains(&semantics.ids.id(1).unwrap()),
+        "nothing covers the button"
+    );
+    let effects = interaction
+        .automate(
+            "[data-testid=\"card\"]",
+            None,
+            AutomationAct::Action("Next".into()),
+            false,
+            page,
+        )
+        .unwrap();
+    assert!(effects.contains(&Effect::Dispatch));
+    assert_eq!(
+        interaction.take_dispatch(),
+        [Dispatch::Click {
+            commit: CommitTicket::new(1),
+            handle: 5
+        }]
+    );
+}
+
+#[test]
 fn an_open_dialog_can_be_dismissed_as_escape_would() {
     let mut interaction = ViewInteraction::default();
     let page = PageTicket::new(1);

@@ -103,6 +103,8 @@ scroll actions pan it a page. Keep visible zoom buttons too, for switch, voice a
 - A surface a swipe steps through takes `aria-valuenow`, `aria-valuemin`, `aria-valuemax` and an
   `aria-valuetext` ("Card 3 of 8"): it becomes a keyboard stop, and the arrows and a screen
   reader's adjust reach its `onPointer` as `increment` and `decrement`.
+- A surface whose swipe stands for buttons (Next, Archive) names them in `aria-actions`: a
+  reader offers them as the surface's actions, and `locator.performAction('Next')` presses one.
 
 ## Live regions
 

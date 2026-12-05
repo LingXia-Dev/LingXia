@@ -200,7 +200,7 @@ test('a prop its role or element cannot carry fails the build with what it needs
     ['<popover id="p" aria-modal/>', 'aria-modal', 'aria-modal belongs on a <popover role="dialog">'],
     ['<dialog aria-label="x" aria-modal={false}/>', 'aria-modal', 'a <dialog> is always modal'],
     ['<view onPage={f}/>', 'onPage', 'onPage belongs to a <view role="grid">'],
-    ['<button aria-actions="a" onClick={f}>x</button>', 'aria-actions', 'aria-actions belongs to an element with drag'],
+    ['<button aria-actions="a" onClick={f}>x</button>', 'aria-actions', 'aria-actions belongs to an element with drag or onPointer'],
     ['<button keepOpen onClick={f}>x</button>', 'keepOpen', 'keepOpen belongs on a menu item'],
     ['<view open/>', 'open', 'open is not a property of <view>'],
     ['<view anchor="b"/>', 'anchor', 'anchor is not a property of <view>'],

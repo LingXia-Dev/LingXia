@@ -89,7 +89,9 @@ test('a swipe row names the controls behind it; they carry their ids', () => {
     h('button', { style: cell, 'data-testid': 'row', drag: 'x', dragSnapPoints: [0, -88], 'aria-actions': 'del-1', onClick: () => {} }, 'Groceries'))));
   assert.equal(byId(nodes, 'del').props.elementId, 'del-1');
   assert.equal(byId(nodes, 'row').props.ariaActions, 'del-1');
-  assert.throws(() => render(() => h('page', {}, h('button', { 'aria-actions': 'x', onClick: () => {} }, 'Row'))), /aria-actions belongs to an element with drag/);
+  assert.throws(() => render(() => h('page', {}, h('button', { 'aria-actions': 'x', onClick: () => {} }, 'Row'))), /aria-actions belongs to an element with drag or onPointer/);
+  const surface = render(() => h('page', {}, h('view', { 'data-testid': 'card', 'aria-label': 'Card', 'aria-actions': 'next', onPointer: () => {} })));
+  assert.equal(byId(surface, 'card').props.ariaActions, 'next');
   assert.throws(() => render(() => h('page', {}, h('button', { drag: 'x', dragSnapPoints: [0, 1], 'aria-actions': '  ', onClick: () => {} }, 'Row'))), /1\.\.8 element ids/);
   assert.throws(() => render(() => h('page', {}, h('button', { id: '', onClick: () => {} }, 'Row'))), /VIEW_ID/);
 });

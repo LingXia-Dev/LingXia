@@ -19,7 +19,7 @@ pub enum AccessibilityAction {
     Cut,
     /// Replace an editor's selection with this clipboard text.
     Paste(String),
-    /// A swipe row's `aria-actions` entry by position: its control is pressed.
+    /// An `aria-actions` entry by position: its control is pressed.
     Custom(usize),
     /// A dialog's close request.
     Dismiss,

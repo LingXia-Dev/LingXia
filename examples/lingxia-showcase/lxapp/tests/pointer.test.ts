@@ -47,3 +47,15 @@ test('arrow keys and assistive input step the scrub plot in place', { covers: ['
   await t.app.window.key.press({ key: 'Tab', modifiers: ['shift'] });
   await expect(state).toHaveAttribute('data-state', /at=3/);
 });
+
+test('the scrub plot offers its reset button as its own action', { covers: ['view:pointer', 'view:a11y'], start: openDemo('pointer') }, async (t) => {
+  const view = t.app.view;
+  const state = view.testId('lab-scrub-state');
+  await expect(state).toHaveAttribute('data-state', /at=3/);
+  const name = (await view.testId('lab-scrub-start').textContent()).trim();
+  await view.testId('lab-scrub-plot').performAction(name);
+  await expect(state).toHaveAttribute('data-state', /at=0/);
+  // The button stays in reach on its own.
+  await view.testId('lab-scrub-start').click();
+  await expect(state).toHaveAttribute('data-state', /at=0/);
+});
