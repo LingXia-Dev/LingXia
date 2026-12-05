@@ -20,6 +20,7 @@ const GROUPS: { title: string; demos: Demo[] }[] = [
   {
     title: 'Bridge',
     demos: [
+      { page: 'actions', title: 'Actions', detail: 'Call page Logic: values, state, pending, errors, a stream' },
       { page: 'chat', title: 'Chat', detail: 'A stream: an async generator action, cancellable' },
       { page: 'channel', title: 'Channel', detail: 'A two-way session: live ticks and commands' },
       { page: 'bridge-repro', title: 'Bridge under load', detail: 'Bootstrap, echo and a gap-free tick stream' },

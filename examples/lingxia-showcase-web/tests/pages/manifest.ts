@@ -10,6 +10,7 @@ export const PAGE_EXPECTATIONS = [
   { page: 'channel', title: 'Channel', text: 'Recent Ticks' },
   { page: 'bridge-repro', title: 'Bridge Repro', text: 'Restart the lxapp to repeat.' },
   { page: 'spec-embedded', title: 'Embedded Document', text: 'Host page of the embedded-document specs.' },
+  { page: 'actions', title: 'Actions', text: 'Page actions' },
 ] as const;
 
 export const PAGES = PAGE_EXPECTATIONS.map(({ page }) => page);

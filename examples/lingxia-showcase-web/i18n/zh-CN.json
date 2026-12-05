@@ -1,4 +1,7 @@
 {
+  "title.actions": {
+    "defaultMessage": "页面动作"
+  },
   "title.bridgeRepro": {
     "defaultMessage": "桥接复现"
   },

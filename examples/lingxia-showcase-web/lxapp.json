@@ -1,7 +1,7 @@
 {
   "appId": "lingxia-showcase-web",
   "appName": "LingXia Showcase (WebView)",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minRuntime": "0.32.0",
   "languages": ["en-US", "zh-CN"],
   "pages": [
@@ -14,6 +14,7 @@
     { "name": "pullToRefresh", "path": "pages/pulltorefresh/index" },
     { "name": "channel", "path": "pages/channel/index" },
     { "name": "bridge-repro", "path": "pages/bridge-repro/index" },
-    { "name": "spec-embedded", "path": "pages/spec-embedded/index" }
+    { "name": "spec-embedded", "path": "pages/spec-embedded/index" },
+    { "name": "actions", "path": "pages/actions/index" }
   ]
 }
