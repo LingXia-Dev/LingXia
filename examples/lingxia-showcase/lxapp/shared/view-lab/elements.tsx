@@ -1,6 +1,6 @@
 // Drawing, media and control demos of the View catalogue: each is the body of one demo.
 import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useAction, useVideo, useWebView, type CanvasContext, type CanvasSize, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
-import { Button, Icon } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
 import { Term } from './text-input';
@@ -93,8 +93,8 @@ export function VectorsDemo() {
 export function TransformsDemo() {
   return (
     <view className="flex-row gap-4 items-center">
-      <Icon name="chevron" className="w-6 h-6 text-text rotate-90" />
-      <Icon name="send" className="w-6 h-6 text-accent -scale-x-100" />
+      <vector paths={[{ d: 'M9 18l6-6-6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 w-6 h-6 text-text rotate-90" />
+      <vector paths={[{ d: 'M12 4l8 8H14v8h-4v-8H4l8-8z', fill: 'currentColor', stroke: 'none', strokeWidth: 1.5 }]} className="shrink-0 w-6 h-6 text-accent -scale-x-100" />
       <view className="relative w-16 h-10 rounded-lg bg-surface-sunken">
         <view data-testid="lab-transform-badge" className="absolute top-0 right-0 w-4 h-4 rounded-full bg-danger translate-x-1/2 -translate-y-1/2" />
       </view>
@@ -117,7 +117,7 @@ export function VideoDemo() {
         <video data-testid="lab-video-player" player={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label="Fractal zoom" loop />
       </view>
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-video-toggle" size="sm" onClick={() => (clip.paused ? clip.play() : clip.pause())}>{t(clip.paused ? labels.play : labels.pause)}</Button>
+        <Button variant="primary" data-testid="lab-video-toggle" size="sm" onClick={() => (clip.paused ? clip.play() : clip.pause())} label={t(clip.paused ? labels.play : labels.pause)} />
         <Readout testId="lab-video-state" state={`paused=${clip.paused}`}>{t(readouts.video(!clip.paused, at, of))}</Readout>
       </view>
     </>
@@ -153,13 +153,11 @@ export function WebViewDemo() {
           onClick={() => sheet.set(true)}
           className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-media text-on-media items-center justify-center"
         >
-          <Icon name="fullscreen" viewBox={[0, 0, 24, 24]} className="w-4 h-4 text-on-media" />
+          <vector viewBox={[0, 0, 24, 24]} paths={['M8 3H5a2 2 0 0 0-2 2v3', 'M21 8V5a2 2 0 0 0-2-2h-3', 'M3 16v3a2 2 0 0 0 2 2h3', 'M16 21h3a2 2 0 0 0 2-2v-3'].map(d => ({ d, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }))} className="shrink-0 w-4 h-4 text-on-media" />
         </button>
       </view>
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-webview-hash" size="sm" onClick={() => hash.set(hash.value === '#part-2' ? '#part-1' : '#part-2')}>
-          {hash.value === '#part-2' ? '#part-1' : '#part-2'}
-        </Button>
+        <Button variant="primary" data-testid="lab-webview-hash" size="sm" onClick={() => hash.set(hash.value === '#part-2' ? '#part-1' : '#part-2')} label={hash.value === '#part-2' ? '#part-1' : '#part-2'} />
         <Readout testId="lab-webview-state" state={`title=${web.title} hash=${ackHash.value} taps=${taps.value} sheet=${sheet.value}`}>
           {`${web.title || 'loading'}${ackHash.value ? ` · ${ackHash.value}` : ''} · taps=${taps.value}`}
         </Readout>
@@ -174,9 +172,7 @@ export function WebViewDemo() {
       >
         <view className="flex-row items-center justify-between px-4 py-2.5 border-b border-line">
           <text className="text-sm font-semibold">{web.title || 'Embed Demo'}</text>
-          <Button testId="lab-webview-sheet-close" size="sm" variant="secondary" onClick={() => sheet.set(false)}>
-            {t(labels.close)}
-          </Button>
+          <Button data-testid="lab-webview-sheet-close" size="sm" variant="secondary" onClick={() => sheet.set(false)} label={t(labels.close)} />
         </view>
         <webview
           web={web}
@@ -216,7 +212,7 @@ export function WebDragsDemo() {
       <webview web={ownWeb} data-testid="lab-web-drags-own" src={src} aria-label={t(labels.webOwn)} handlesDrags
         onMessage={take(own)} onLoad={() => loaded.set(loaded.value + 1)} className="w-full h-28 rounded-xl border border-line" />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-web-drags-reset" size="sm" variant="secondary" onClick={() => { plain.set(null); own.set(null); }}>{t(labels.reset)}</Button>
+        <Button data-testid="lab-web-drags-reset" size="sm" variant="secondary" onClick={() => { plain.set(null); own.set(null); }} label={t(labels.reset)} />
         <Readout testId="lab-web-drags-state" state={`loaded=${loaded.value} plain=${pinText(plain.value)} own=${pinText(own.value)}`}>
           {t(readouts.pins(plain.value ? `${plain.value.x}, ${plain.value.y}` : '-', own.value ? `${own.value.x}, ${own.value.y}` : '-'))}
         </Readout>
@@ -258,7 +254,7 @@ export function WebMotionDemo() {
   const t = useSay();
   return (
     <>
-      <Button testId="lab-web-motion-toggle" size="sm" onClick={() => faded.set(!faded.value)}>{t(faded.value ? labels.show : labels.fade)}</Button>
+      <Button variant="primary" data-testid="lab-web-motion-toggle" size="sm" onClick={() => faded.set(!faded.value)} label={t(faded.value ? labels.show : labels.fade)} />
       <view data-testid="lab-web-motion-box" className={`w-full h-32 transition-opacity duration-700 ${faded.value ? 'opacity-40' : 'opacity-100'}`}>
         <webview web={web} data-testid="lab-web-motion-frame" src="public/embed/motion.html" aria-label={t(labels.webMotionFrame)}
           onLoad={() => loads.set(loads.value + 1)} className="w-full h-full rounded-xl" />
@@ -339,7 +335,7 @@ export function ScatterDemo() {
       <canvas data-testid="lab-scatter-canvas" paint={paint} aria-label="Ten thousand dots in two clusters"
         className="h-56 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-scatter-shuffle" size="sm" onClick={() => seed.set(seed.value + 1)}>{t(labels.shuffle)}</Button>
+        <Button variant="primary" data-testid="lab-scatter-shuffle" size="sm" onClick={() => seed.set(seed.value + 1)} label={t(labels.shuffle)} />
         <Readout testId="lab-scatter-sample" state={`sample=${seed.value}`}>{t(readouts.scatter(seed.value))}</Readout>
       </view>
     </>
@@ -391,7 +387,7 @@ export function SketchDemo() {
       <canvas data-testid="lab-sketch-pad" ref={canvas} paint={ctx => ink(ctx, strokes.value)} aria-label="Drawing pad" onPointer={onPointer}
         className="h-48 rounded-xl border border-line bg-surface" />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-sketch-clear" size="sm" onClick={clear}>{t(labels.clear)}</Button>
+        <Button variant="primary" data-testid="lab-sketch-clear" size="sm" onClick={clear} label={t(labels.clear)} />
         <Readout testId="lab-sketch-strokes" state={`strokes=${strokes.value.length}`}>{t(readouts.sketch(strokes.value.length))}</Readout>
       </view>
     </>
@@ -460,7 +456,7 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
     <>
       <canvas data-testid="lab-live-canvas" ref={canvas} aria-label="A live trace" className="h-32 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-live-toggle" size="sm" onClick={toggle}>{t(running ? labels.pause : labels.play)}</Button>
+        <Button variant="primary" data-testid="lab-live-toggle" size="sm" onClick={toggle} label={t(running ? labels.pause : labels.play)} />
         <Readout testId="lab-live-value" state={`value=${running ? 'live' : last.current ?? 'none'}`}>{t(readouts.live(running, last.current))}</Readout>
       </view>
     </>
@@ -485,7 +481,7 @@ export function ProgressDemo() {
       <view className="flex-row gap-4 items-center">
         <ProgressRing value={done.value} label="Storage" valueText={`${done.value} of 100 GB`} testId="lab-progress-ring" />
         <ProgressRing label="Connecting" testId="lab-progress-spin" />
-        <Button testId="lab-progress-more" size="sm" onClick={() => done.set(Math.min(100, done.value + 20))}>{t(labels.more)}</Button>
+        <Button variant="primary" data-testid="lab-progress-more" size="sm" onClick={() => done.set(Math.min(100, done.value + 20))} label={t(labels.more)} />
       </view>
     </>
   );
@@ -532,7 +528,7 @@ export function ControlsDemo() {
 const selectField = 'ps-3 pe-10 py-2 rounded-lg border border-line-strong bg-surface text-sm';
 const SelectChevron = () => (
   <view aria-hidden className="absolute inset-y-0 end-3 flex-row items-center pointer-events-none">
-    <Icon name="expand" className="size-5 text-muted" />
+    <vector paths={[{ d: 'M5 9L12 16L19 9', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 size-5 text-muted" />
   </view>
 );
 
@@ -573,7 +569,7 @@ export function SharedDemo() {
   return (
     <>
       <view className="flex-row gap-2">
-        <Button testId="lab-choices-size" size="sm" variant="secondary" onClick={() => size.set(size.value === 'md' ? 'sm' : 'md')}>{t(labels.changeSize)}</Button>
+        <Button data-testid="lab-choices-size" size="sm" variant="secondary" onClick={() => size.set(size.value === 'md' ? 'sm' : 'md')} label={t(labels.changeSize)} />
       </view>
       <popover id={menu} aria-label="Choice menu" data-testid="lab-choices-menu" className="p-3 rounded-lg bg-surface border border-line">
         <text id="lab-choices-menu-text">{`menu for ${picked.value}`}</text>
@@ -612,8 +608,8 @@ export function PiecesDemo() {
   return (
     <>
       <view className="flex-row gap-2">
-        <Button testId="lab-fragments-rotate" size="sm" onClick={() => words.set([...words.value.slice(1), words.value[0]])}>{t(labels.rotate)}</Button>
-        <Button testId="lab-fragments-note" size="sm" variant="secondary" onClick={() => note.set(!note.value)}>{t(note.value ? labels.hideNote : labels.showNote)}</Button>
+        <Button variant="primary" data-testid="lab-fragments-rotate" size="sm" onClick={() => words.set([...words.value.slice(1), words.value[0]])} label={t(labels.rotate)} />
+        <Button data-testid="lab-fragments-note" size="sm" variant="secondary" onClick={() => note.set(!note.value)} label={t(note.value ? labels.hideNote : labels.showNote)} />
       </view>
       <view data-testid="lab-fragments-list" className="gap-1">
         {note.value && <text data-testid="lab-fragments-hint" className="text-xs">{t(labels.pieceNote)}</text>}
@@ -658,7 +654,7 @@ export function BlockLinkDemo() {
       <link data-testid="lab-block-link-card" to={{ page: 'motion-target' }}
         className="flex-row items-center gap-3 p-3 rounded-xl bg-surface-raised border border-line transition-colors duration-150 hover:bg-surface-sunken active:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent">
         <view className="w-12 h-12 rounded-lg bg-accent-solid items-center justify-center">
-          <Icon name="media" className="w-6 h-6 text-on-accent-solid" />
+          <vector paths={[{ d: 'M5 3L19 12L5 21Z', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 w-6 h-6 text-on-accent-solid" />
         </view>
         <view className="flex-1 gap-0.5">
           <text className="text-sm font-semibold">{t(labels.cardTitle)}</text>

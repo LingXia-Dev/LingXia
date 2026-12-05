@@ -7,7 +7,6 @@ import {
   currentPageOrNull,
   waitForCurrentPage,
   waitForCurrentPageVisible,
-  waitForElementAttribute,
   waitForElementEnabled,
   waitForElementText,
 } from '../helpers/page.js';
@@ -116,12 +115,7 @@ test('switches display language from the home control', {
       (text) => text.includes('轻量应用框架'),
       15_000,
     )).toContain('轻量应用框架');
-    await waitForElementAttribute(
-      home.view,
-      '[data-testid="home-language-zh-CN"]',
-      'data-selected',
-      'true',
-    );
+    await expect(home.view.testId('home-language-zh-CN')).toBeChecked();
     await waitForTabBar(
       app,
       (state) => hasTabLabels(state, ['首页', '接口', '待办']),
@@ -148,12 +142,7 @@ test('switches display language from the home control', {
       (text) => text.includes('Lightweight Application Framework'),
       15_000,
     )).toContain('Lightweight Application Framework');
-    await waitForElementAttribute(
-      home.view,
-      '[data-testid="home-language-en-US"]',
-      'data-selected',
-      'true',
-    );
+    await expect(home.view.testId('home-language-en-US')).toBeChecked();
     await waitForTabBar(
       app,
       (state) => hasTabLabels(state, ['Home', 'API', 'ToDo']),

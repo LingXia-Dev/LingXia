@@ -1,6 +1,10 @@
 import { cx, t, List, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, EmptyState, ErrorState, Icon, Segmented } from '../../shared/ui';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { EmptyState } from '@liulidesign/core/EmptyState';
+import { Icon } from '@liulidesign/core/Icon';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
 
 type Todo = View['data']['todos'][number];
@@ -22,7 +26,7 @@ function TodoRow({ todo, blocked, onToggle, onDelete }: { todo: Todo; blocked: b
         className="grow basis-0 min-w-0 py-3.5 bg-transparent"
       >
         <view className="flex-row items-center gap-3.5">
-          <Icon name={todo.completed ? 'success' : 'note'} className={cx('w-6 h-6', todo.completed ? 'text-accent' : 'text-faint')} />
+          <Icon name={todo.completed ? 'success' : 'document'} size="lg" className={todo.completed ? 'text-accent' : 'text-faint'} />
           <text data-testid={`todo-label-${todo.id}`} className={cx('grow basis-0 min-w-0 text-base', { 'line-through text-muted': todo.completed })}>
             {todo.text}
           </text>
@@ -35,7 +39,7 @@ function TodoRow({ todo, blocked, onToggle, onDelete }: { todo: Todo; blocked: b
         onClick={onDelete}
         className="w-11 h-11 p-3 rounded-full bg-transparent active:bg-danger-soft disabled:opacity-40"
       >
-        <Icon name="close" className="w-5 h-5 text-danger" />
+        <Icon name="close" size="md" className="text-danger" />
       </button>
     </view>
   );
@@ -71,7 +75,7 @@ export function render({ data, actions, env }: View) {
               onClick={actions.toggleAll}
               className="w-12 h-12 p-3 bg-transparent"
             >
-              <Icon name="expand" className={cx('w-6 h-6', active ? 'text-faint' : 'text-accent')} />
+              <Icon name="chevron-down" size="lg" className={active ? 'text-faint' : 'text-accent'} />
             </button>
           ) : (
             <view className="w-12" />
@@ -93,12 +97,14 @@ export function render({ data, actions, env }: View) {
         )}
         {(data.loadFailed || data.saveFailed) && (
           <view className="px-4 pb-3 gap-2">
-            <ErrorState testId="todo-load-error" error={data.loadFailed ? t('todo.loadFailed') : null} onRetry={actions.reload} />
-            <ErrorState testId="todo-error" error={data.saveFailed ? t('todo.saveFailed') : null} />
+            {data.loadFailed ? (
+              <Banner tone="danger" data-testid="todo-load-error" title={t('todo.loadFailed')} action={{ label: t('common.retry'), onClick: actions.reload }} />
+            ) : null}
+            {data.saveFailed ? <Banner tone="danger" data-testid="todo-error" title={t('todo.saveFailed')} /> : null}
           </view>
         )}
         {!todos.length && !blocked ? (
-          <EmptyState testId="todo-empty" title={t('todo.noTasksYet')} message={t('todo.addATaskAbove')} />
+          <EmptyState data-testid="todo-empty" title={t('todo.noTasksYet')} description={t('todo.addATaskAbove')} />
         ) : (
           <List
             data-testid="todo-list"
@@ -118,17 +124,16 @@ export function render({ data, actions, env }: View) {
         {todos.length > 0 && (
           <view className={cx('border-t border-line', wide ? 'flex-row items-center justify-between gap-3 px-5 py-4' : 'items-stretch gap-2.5 px-4 py-3.5')}>
             <text data-testid="todo-count" className="text-sm text-muted">{t('todo.itemsLeft', { count: active })}</text>
-            <Segmented
-              testId="todo-filter"
+            <SegmentedControl
+              data-testid="todo-filter"
+              label={t('todo.filter')}
+              size="sm"
               value={filter}
-              options={filters.map(filter => ({ ...filter, label: t(filter.label) }))}
-              disabled={blocked}
-              onChange={value => actions.setFilter({ filter: value })}
+              items={filters.map(filter => ({ ...filter, label: t(filter.label), isDisabled: blocked }))}
+              onChange={value => actions.setFilter({ filter: value as typeof filter })}
             />
             {completed > 0 && (
-              <Button variant="ghost" testId="todo-clear-completed" disabled={blocked} onClick={actions.clearCompleted}>
-                {t('todo.clearCompleted')}
-              </Button>
+              <Button variant="ghost" data-testid="todo-clear-completed" label={t('todo.clearCompleted')} isDisabled={blocked} onClick={actions.clearCompleted} />
             )}
           </view>
         )}

@@ -1,8 +1,10 @@
-import { cx, t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
+import { cx, errorText, t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import '../../theme/index.css';
 import { Chart } from '../../shared/chart';
 import type { ChartData } from '../../shared/stream-types';
-import { EmptyState, ErrorState, Icon } from '../../shared/ui';
+import { Banner } from '@liulidesign/core/Banner';
+import { EmptyState } from '@liulidesign/core/EmptyState';
+import { Icon } from '@liulidesign/core/Icon';
 import type { View } from './$types';
 
 const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.bridge'] as const;
@@ -12,7 +14,7 @@ function Bubble({ id, content, user, chart }: { id: string; content: string; use
     <view className={cx('flex-row px-4 py-1.5', user ? 'justify-end' : 'justify-start gap-2 items-start')}>
       {!user && (
         <view className="w-7 h-7 shrink-0 rounded-full bg-linear-to-br from-chart-4 to-accent items-center justify-center">
-          <Icon name="bolt" className="w-3.5 h-3.5 text-on-accent" />
+          <Icon name="sparkles" size="sm" className="text-on-accent" />
         </view>
       )}
       <view
@@ -53,6 +55,7 @@ export function render({ data, actions }: View) {
       tailRevision.set(tailRevision.value + 1);
     },
   });
+  const failure = stream.error && errorText(stream.error);
   const conversation = useRequest(actions.onConversation);
   const pending = stream.pending;
   const busy = pending || !!data.isStreaming;
@@ -88,10 +91,10 @@ export function render({ data, actions }: View) {
         <scroll data-testid="page-scroll" className="grow basis-0">
           <view className="min-h-full px-8 py-4 items-center justify-center gap-3">
             <EmptyState
-              testId="stream-empty"
-              icon="chat"
+              data-testid="stream-empty"
+              media={<Icon name="message" size="lg" className="text-muted" />}
               title={t('stream.streamDemo')}
-              message={t('stream.asyncGeneratorStreamingText')}
+              description={t('stream.asyncGeneratorStreamingText')}
             />
             <view className="w-full gap-2">
               {hints.map(hint => (
@@ -119,7 +122,7 @@ export function render({ data, actions }: View) {
         />
       )}
       <view className="px-4">
-        <ErrorState testId="stream-error" error={stream.error} />
+        {failure ? <Banner tone="danger" data-testid="stream-error" title={failure} /> : null}
       </view>
       <view className="flex-row items-end gap-2 px-3 py-3 border-t border-line bg-surface">
         <textarea
@@ -149,7 +152,7 @@ export function render({ data, actions }: View) {
             onClick={send}
             className="w-9 h-9 rounded-full bg-accent-solid items-center justify-center disabled:opacity-30"
           >
-            <Icon name="send" className="w-4 h-4 text-on-accent-solid" />
+            <Icon name="send" size="sm" className="text-on-accent-solid" />
           </button>
         )}
       </view>

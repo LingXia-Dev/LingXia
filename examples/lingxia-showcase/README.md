@@ -5,8 +5,8 @@ HarmonyOS / Windows) embedding the `lingxia-showcase` lxapp, which demos pages, 
 `lx.*` API surface, View elements, media, file transfer, and the terminal.
 
 Every page is a GPU View: a page's View is `index.tsx` beside its Logic in
-`index.ts`, and renders natively. Shared View code lives in `lxapp/shared/ui`
-(the design system) and `lxapp/shared` (charts, types). WebView pages live in
+`index.ts`, and renders natively. Pages build on Liuli (`@liulidesign/core`); shared
+View code lives in `lxapp/shared` (charts, types). WebView pages live in
 `../lingxia-showcase-web`.
 
 `browser/` demos a browser host's system pages (History, Bookmarks, Downloads,

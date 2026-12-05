@@ -1,5 +1,5 @@
 import '../../theme/index.css';
-import { Button } from '../../shared/ui';
+import { Button } from '@liulidesign/core/Button';
 import { useSay } from '../../shared/view-lab/demo';
 import { ScreenFacts } from '../../shared/view-lab/screen';
 import { labels } from '../../shared/view-lab/text';
@@ -22,7 +22,7 @@ export function render({ env }: View) {
       <scroll className="grow basis-0">
         <view data-testid="view-screen-header" className="px-4 pb-4 gap-3" style={{ paddingTop: clear }}>
           <view className="flex-row">
-            <Button testId="view-screen-back" size="sm" variant="secondary" to={{ back: 1 }}>{t(labels.envBack)}</Button>
+            <Button data-testid="view-screen-back" size="sm" variant="secondary" to={{ back: 1 }} label={t(labels.envBack)} />
           </view>
           <text className="text-xs text-muted">{t(labels.envOutline)}</text>
           <ScreenFacts />

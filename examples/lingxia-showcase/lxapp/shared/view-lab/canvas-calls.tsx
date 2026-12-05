@@ -1,6 +1,6 @@
 // Every call of the canvas context, one per square, each where a spec reads back what it drew.
 import { ImageData, Path2D, useCanvas, useLocal, type CanvasContext } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
@@ -338,8 +338,8 @@ export function CallsDemo() {
     <>
       <canvas data-testid="lab-calls-small" ref={small} paint={toned} aria-label="A canvas redrawn on its own" className="w-40 h-20 bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-calls-repaint" size="sm" onClick={repaint}>{t(labels.repaint)}</Button>
-        <Button testId="lab-calls-append" size="sm" onClick={append}>{t(labels.append)}</Button>
+        <Button variant="primary" data-testid="lab-calls-repaint" size="sm" onClick={repaint} label={t(labels.repaint)} />
+        <Button variant="primary" data-testid="lab-calls-append" size="sm" onClick={append} label={t(labels.append)} />
         <Readout testId="lab-calls-runs" state={`renders=${live.renders} draws=${live.draws}`}>{t(readouts.callsRuns(live.renders, live.draws))}</Readout>
       </view>
       <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label="Paths, strokes and transforms" className="w-80 h-80 bg-surface-sunken" />
@@ -347,7 +347,7 @@ export function CallsDemo() {
       <canvas data-testid="lab-calls-more" ref={extra} paint={ctx => squares(ctx, more)} aria-label="Compositing, paths and measured text" className="w-80 h-60 bg-surface-sunken text-danger" />
       <canvas data-testid="lab-calls-effects" ref={effected} paint={ctx => squares(ctx, effects)} aria-label="Shadows, filters, patterns and pixels" className="w-80 h-40 bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-calls-picture" size="sm" onClick={picture}>{t(labels.savePicture)}</Button>
+        <Button variant="primary" data-testid="lab-calls-picture" size="sm" onClick={picture} label={t(labels.savePicture)} />
         <Readout testId="lab-calls-effect-reads" state={effectChecked.value.reads} />
         <Readout testId="lab-calls-picture-path" state={effectChecked.value.picture} />
       </view>
@@ -357,7 +357,7 @@ export function CallsDemo() {
       <view className="flex-row items-center gap-3">
         <view data-testid="lab-calls-accent" className="w-8 h-8 rounded bg-accent" />
         <view data-testid="lab-calls-danger" className="w-8 h-8 rounded bg-danger" />
-        <Button testId="lab-calls-check" size="sm" onClick={check}>{t(labels.check)}</Button>
+        <Button variant="primary" data-testid="lab-calls-check" size="sm" onClick={check} label={t(labels.check)} />
         <Readout testId="lab-calls-reads" state={checked.value.reads}>
           {t(readouts.callsChecked(checked.value.reads ? checked.value.reads.split(';').length : 0))}
         </Readout>

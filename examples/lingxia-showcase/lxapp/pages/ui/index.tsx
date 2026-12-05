@@ -1,10 +1,17 @@
 import { cx, errorText, t, useAction, useLocal, type Child, type LinkTarget } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, Card, ErrorState, Field, InfoList, InfoRow, Page, Section, Segmented } from '../../shared/ui';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { Card } from '@liulidesign/core/Card';
+import { MetadataList } from '@liulidesign/core/MetadataList';
+import { Section } from '@liulidesign/core/Section';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
+import { TextInput } from '@liulidesign/core/TextInput';
 import type { View } from './$types';
 
 type Pane = Pick<View, 'data' | 'actions'>;
 type Failure = { readonly code: string } | null;
+const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 
 export function render({ data, actions }: View) {
   const type = data.currentType;
@@ -17,11 +24,16 @@ export function render({ data, actions }: View) {
 
 /** The demo page frame, carrying the instance tag the lifecycle specs read. */
 function UiPage({ data, error, children }: { data: View['data']; error?: Failure; children: Child }) {
+  const failure = error && errorText(error);
   return (
-    <Page testId="ui-page" title={data.navTitle ?? t('title.ui')} data={{ 'data-instance-tag': String(data.instanceTag) }}>
-      <ErrorState testId="ui-chrome-error" error={error ?? null} />
-      {children}
-    </Page>
+    <page title={data.navTitle ?? t('title.ui')} data-testid="ui-page" data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          {failure ? <Banner tone="danger" data-testid="ui-chrome-error" title={failure} /> : null}
+          {children}
+        </view>
+      </scroll>
+    </page>
   );
 }
 
@@ -73,9 +85,9 @@ function Dialogs({ data, actions }: Pane) {
     <UiPage data={data}>
       {type === 'toast' && (
         <Section title={t('ui.toastParameters')}>
-          <Field testId="toast-title" label={t('ui.message')} bind={toastTitle} placeholder={t('ui.enterToastMessage')} />
+          <TextInput data-testid="toast-title" label={t('ui.message')} bind={toastTitle} placeholder={t('ui.enterToastMessage')} />
           <Choice testId="toast-style" label={t('ui.style')} value={t(TOAST_WORD[data.toastStyle])} onClick={actions.chooseToastStyle} />
-          <Field testId="toast-duration" label={t('ui.durationMs')} bind={toastDuration} type="number" />
+          <TextInput data-testid="toast-duration" label={t('ui.durationMs')} bind={toastDuration} type="number" />
           <Choice
             testId="toast-position"
             label={t('ui.position')}
@@ -86,20 +98,14 @@ function Dialogs({ data, actions }: Pane) {
             {t('ui.toastModal')}
           </checkbox>
           <view className="grid gap-3 grid-cols-2">
-            <Button testId="toast-show" onClick={showToast}>
-              {t('ui.showToast')}
-            </Button>
-            <Button variant="secondary" testId="toast-hide" onClick={actions.hideToast}>
-              {t('ui.hideToast')}
-            </Button>
+            <Button variant="primary" data-testid="toast-show" onClick={showToast} label={t('ui.showToast')} />
+            <Button data-testid="toast-hide" clickAction={actions.hideToast} label={t('ui.hideToast')} />
           </view>
         </Section>
       )}
       {type === 'actionsheet' && (
         <Section title={t('ui.actionSheet')}>
-          <Button testId="actionsheet-show" onClick={actions.showDemoActionSheet}>
-            {t('ui.showActionSheet')}
-          </Button>
+          <Button variant="primary" data-testid="actionsheet-show" clickAction={actions.showDemoActionSheet} label={t('ui.showActionSheet')} />
           {!!data.actionSheetResult && (
             <text data-testid="actionsheet-result" className="text-xs font-mono break-all whitespace-pre-wrap">
               {JSON.stringify(data.actionSheetResult, null, 2)}
@@ -109,7 +115,7 @@ function Dialogs({ data, actions }: Pane) {
       )}
       {type === 'modal' && (
         <Section title={t('ui.modalParameters')}>
-          <Field testId="modal-title" label={t('ui.titleOptional')} bind={modalTitle} placeholder={t('ui.leaveEmptyForNo')} />
+          <TextInput data-testid="modal-title" label={t('ui.titleOptional')} bind={modalTitle} placeholder={t('ui.leaveEmptyForNo')} />
           <view className="gap-1.5">
             <text className="text-sm font-medium">{t('ui.content')}</text>
             <textarea
@@ -123,11 +129,9 @@ function Dialogs({ data, actions }: Pane) {
           <checkbox data-testid="modal-show-cancel" bind={modalCancel} className="text-sm">
             {t('ui.showCancelButton')}
           </checkbox>
-          <Field testId="modal-cancel-text" label={t('ui.cancelButtonText')} bind={cancelText} placeholder={t('ui.cancelButtonText2')} />
-          <Field testId="modal-confirm-text" label={t('ui.confirmButtonText')} bind={confirmText} placeholder={t('ui.confirmButtonText2')} />
-          <Button testId="modal-show" onClick={showModal}>
-            {t('ui.showModal')}
-          </Button>
+          <TextInput data-testid="modal-cancel-text" label={t('ui.cancelButtonText')} bind={cancelText} placeholder={t('ui.cancelButtonText2')} />
+          <TextInput data-testid="modal-confirm-text" label={t('ui.confirmButtonText')} bind={confirmText} placeholder={t('ui.confirmButtonText2')} />
+          <Button variant="primary" data-testid="modal-show" onClick={showModal} label={t('ui.showModal')} />
         </Section>
       )}
       {type === 'modal' && !!data.modalResult && (
@@ -135,9 +139,7 @@ function Dialogs({ data, actions }: Pane) {
           <text data-testid="modal-result" className="text-xs font-mono text-muted break-all whitespace-pre-wrap">
             {JSON.stringify(data.modalResult, null, 2)}
           </text>
-          <Button variant="ghost" testId="modal-clear" onClick={actions.clearModalResult}>
-            {t('ui.clearResult')}
-          </Button>
+          <Button variant="ghost" data-testid="modal-clear" clickAction={actions.clearModalResult} label={t('ui.clearResult')} />
         </Section>
       )}
     </UiPage>
@@ -153,20 +155,21 @@ function Appearance({ data, actions }: Pane) {
         title={t('ui.lightDark')}
         description={t('ui.autoFollowsTheHost')}
       >
-        <Segmented
-          testId="ui-appearance"
+        <SegmentedControl
+          data-testid="ui-appearance"
+          label={t('ui.lightDark')}
           value={preference}
-          onChange={set.run}
-          options={[
+          onChange={value => set.run(value as typeof preference)}
+          items={[
             { value: 'auto', label: t('ui.theme.auto') },
             { value: 'light', label: t('ui.theme.light') },
             { value: 'dark', label: t('ui.theme.dark') },
           ]}
         />
-        <InfoList>
-          <InfoRow label={t('ui.preference')} value={preference} testId="ui-appearance-preference" />
-          <InfoRow label={t('ui.resolved')} value={resolved} testId="ui-appearance-resolved" />
-        </InfoList>
+        <MetadataList label={t('ui.lightDark')} items={[
+          { key: 'preference', label: t('ui.preference'), value: shown(preference), content: <text data-testid="ui-appearance-preference" className="text-body text-text break-all">{shown(preference)}</text> },
+          { key: 'resolved', label: t('ui.resolved'), value: shown(resolved), content: <text data-testid="ui-appearance-resolved" className="text-body text-text break-all">{shown(resolved)}</text> },
+        ]} />
         <text className="text-xs text-muted">
           {t('ui.theResolvedThemeIs')}
         </text>
@@ -182,30 +185,22 @@ function Navbar({ data, actions }: Pane) {
   return (
     <UiPage data={data} error={home.error ?? reset.error}>
       <Section title={t('ui.navigationbarApis')}>
-        <Field testId="navbar-title-input" label={t('ui.title')} bind={title} placeholder={t('ui.enterTitle')} />
-        <Button testId="navbar-set-title" onClick={() => title.value && actions.setNavigationBarTitle(title.value)}>
-          {t('ui.setTitle')}
-        </Button>
+        <TextInput data-testid="navbar-title-input" label={t('ui.title')} bind={title} placeholder={t('ui.enterTitle')} />
+        <Button variant="primary" data-testid="navbar-set-title" onClick={() => title.value && actions.setNavigationBarTitle(title.value)} label={t('ui.setTitle')} />
         <view className="grid gap-2 grid-cols-3">
           <Button
-            variant="secondary"
             size="sm"
-            testId="navbar-home-hide"
+            data-testid="navbar-home-hide"
             onClick={() => home.run('hidden')}
-          >
-            {t('ui.hideHome')}
-          </Button>
+            label={t('ui.hideHome')}
+          />
           <Button
-            variant="secondary"
             size="sm"
-            testId="navbar-home-auto"
+            data-testid="navbar-home-auto"
             onClick={() => home.run('auto')}
-          >
-            {t('ui.autoHome')}
-          </Button>
-          <Button variant="ghost" size="sm" testId="navbar-reset" onClick={reset.run}>
-            {t('ui.reset')}
-          </Button>
+            label={t('ui.autoHome')}
+          />
+          <Button variant="ghost" size="sm" data-testid="navbar-reset" onClick={reset.run} label={t('ui.reset')} />
         </view>
       </Section>
     </UiPage>
@@ -228,37 +223,23 @@ function Tabbar({ data, actions }: Pane) {
     <UiPage data={data} error={visible.error ?? item.error}>
       <Section title={t('ui.visibilityControls')} description={t('ui.showOrHideThe')}>
         {pair(
-          <Button testId="tabbar-show" onClick={() => visible.run(true)}>
-            {t('ui.showTabbar')}
-          </Button>,
-          <Button variant="secondary" testId="tabbar-hide" onClick={() => visible.run(false)}>
-            {t('ui.hideTabbar')}
-          </Button>,
+          <Button variant="primary" data-testid="tabbar-show" onClick={() => visible.run(true)} label={t('ui.showTabbar')} />,
+          <Button data-testid="tabbar-hide" onClick={() => visible.run(false)} label={t('ui.hideTabbar')} />,
         )}
-        <Field testId="tabbar-item-text" label={t('ui.updateTab1Text')} bind={itemText} placeholder={t('ui.enterNewText')} />
-        <Button testId="tabbar-item-update" onClick={() => patch({ label: itemText.value })}>
-          {t('ui.update')}
-        </Button>
+        <TextInput data-testid="tabbar-item-text" label={t('ui.updateTab1Text')} bind={itemText} placeholder={t('ui.enterNewText')} />
+        <Button variant="primary" data-testid="tabbar-item-update" onClick={() => patch({ label: itemText.value })} label={t('ui.update')} />
       </Section>
       <Section title={t('ui.redDotControls')} description={t('ui.showOrHideThe2')}>
         {pair(
-          <Button variant="destructive" testId="tabbar-reddot-show" onClick={() => patch({ badge: true })}>
-            {t('ui.showRedDot')}
-          </Button>,
-          <Button variant="secondary" testId="tabbar-reddot-hide" onClick={() => patch({ badge: null })}>
-            {t('ui.hideRedDot')}
-          </Button>,
+          <Button variant="destructive" data-testid="tabbar-reddot-show" onClick={() => patch({ badge: true })} label={t('ui.showRedDot')} />,
+          <Button data-testid="tabbar-reddot-hide" onClick={() => patch({ badge: null })} label={t('ui.hideRedDot')} />,
         )}
       </Section>
       <Section title={t('ui.badgeControls')} description={t('ui.setOrRemoveThe')}>
-        <Field testId="tabbar-badge-input" label={t('ui.badgeText')} bind={badge} placeholder={t('ui.enterBadgeText')} />
+        <TextInput data-testid="tabbar-badge-input" label={t('ui.badgeText')} bind={badge} placeholder={t('ui.enterBadgeText')} />
         {pair(
-          <Button testId="tabbar-badge-set" onClick={() => patch({ badge: badge.value })}>
-            {t('ui.setBadge')}
-          </Button>,
-          <Button variant="secondary" testId="tabbar-badge-clear" onClick={() => patch({ badge: null })}>
-            {t('ui.removeBadge')}
-          </Button>,
+          <Button variant="primary" data-testid="tabbar-badge-set" onClick={() => patch({ badge: badge.value })} label={t('ui.setBadge')} />,
+          <Button data-testid="tabbar-badge-clear" onClick={() => patch({ badge: null })} label={t('ui.removeBadge')} />,
         )}
       </Section>
     </UiPage>
@@ -309,12 +290,13 @@ function Navigation({ data, actions }: Pane) {
   const popup = useLocal(false);
   const push = useAction(actions.demoNavigateTo);
   const events = data.events;
+  const pushFailure = push.error && errorText(push.error, t('ui.stackFull'));
   return (
     <page data-testid="ui-page" title={data.navTitle ?? t('title.ui')} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
-          <ErrorState testId="ui-chrome-error" error={push.error && errorText(push.error, t('ui.stackFull'))} />
-          <Card className="divide-y divide-line">
+          {pushFailure ? <Banner tone="danger" data-testid="ui-chrome-error" title={pushFailure} /> : null}
+          <Card padding="none" className="divide-y divide-line">
             <NavLink
               testId="ui-navigate-to"
               label={t('ui.pushThisPageAgain')}
@@ -326,10 +308,10 @@ function Navigation({ data, actions }: Pane) {
             <NavLink testId="ui-switch-tab" label={t('ui.jumpToTabPage')} to={{ tab: 'home' }} />
           </Card>
           <Section title={t('ui.logicInstance')} description={t('ui.pushThisPageAgain2')}>
-            <InfoList>
-              <InfoRow label={t('ui.thisInstance')} value={`#${data.instanceTag || '-'}`} testId="lifecycle-instance-tag" />
-              <InfoRow label={t('ui.previousInstance')} value={`#${data.previousInstanceTag || '-'}`} testId="lifecycle-previous-tag" />
-            </InfoList>
+            <MetadataList label={t('ui.logicInstance')} items={[
+              { key: 'instance', label: t('ui.thisInstance'), value: shown(`#${data.instanceTag || '-'}`), content: <text data-testid="lifecycle-instance-tag" className="text-body text-text break-all">{shown(`#${data.instanceTag || '-'}`)}</text> },
+              { key: 'previous', label: t('ui.previousInstance'), value: shown(`#${data.previousInstanceTag || '-'}`), content: <text data-testid="lifecycle-previous-tag" className="text-body text-text break-all">{shown(`#${data.previousInstanceTag || '-'}`)}</text> },
+            ]} />
             <text className="text-[11px] text-muted">{t('ui.thePreviousTagIs')}</text>
           </Section>
           <Section
@@ -353,9 +335,7 @@ function Navigation({ data, actions }: Pane) {
                 onClick={actions.bumpModuleCounter}
               />
             </view>
-            <Button testId="lifecycle-open-popup" onClick={() => popup.set(true)}>
-              {t('ui.openViewPopup')}
-            </Button>
+            <Button variant="primary" data-testid="lifecycle-open-popup" onClick={() => popup.set(true)} label={t('ui.openViewPopup')} />
           </Section>
           <Section title={t('ui.lifecycleOfThisInstance')} description={t('ui.storedInPageData')}>
             <view data-testid="lifecycle-events" className="gap-2">
@@ -381,14 +361,12 @@ function Navigation({ data, actions }: Pane) {
             onClick={() => popup.set(false)}
             className="absolute inset-0 rounded-none bg-scrim"
           />
-          <Card className="w-full max-w-xs px-5 py-6 gap-4 shadow-xl">
+          <Card variant="floating" padding="lg" className="w-full max-w-xs">
             <text className="text-base font-semibold text-center">{t('ui.viewPopup')}</text>
             <text className="text-xs text-muted text-center">
               {t('ui.leaveThisPageWith')}
             </text>
-            <Button variant="secondary" testId="lifecycle-popup-close" onClick={() => popup.set(false)}>
-              {t('ui.close')}
-            </Button>
+            <Button data-testid="lifecycle-popup-close" onClick={() => popup.set(false)} label={t('ui.close')} />
           </Card>
         </view>
       )}
@@ -455,12 +433,11 @@ function Options<T extends string>({
             key={option.value}
             size="sm"
             variant={value === option.value ? 'primary' : 'secondary'}
-            testId={`${testId}-${option.value}`}
-            disabled={disabled}
+            data-testid={`${testId}-${option.value}`}
+            isDisabled={disabled}
             onClick={() => onSelect(option.value)}
-          >
-            {option.label}
-          </Button>
+            label={option.label}
+          />
         ))}
       </view>
     </view>
@@ -501,7 +478,7 @@ function Placement({ data, actions }: Pane) {
     ? t('ui.showFailed', { reason: show.error.code })
     : hide.error
       ? t('ui.hideFailed', { reason: hide.error.code })
-      : opening.error ?? close.error;
+      : (opening.error ?? close.error) && errorText((opening.error ?? close.error)!);
   return (
       <Section title={t('ui.openOutsideTheStack')}
         description={`${contentOptions().find(item => item.value === content.value)?.hint} ${places.find(item => item.value === kind)?.hint}`}>
@@ -513,30 +490,24 @@ function Placement({ data, actions }: Pane) {
         )}
         {kind === 'window' && <Options label={t('ui.chrome')} testId="surface-chrome" value={chrome.value} onSelect={chrome.set} options={titled(['system', 'full'])} />}
         <view className="grid gap-2 grid-cols-2">
-          <Field testId="surface-width" label={t('ui.widthPxOr')} bind={width} placeholder={t('ui.widthPxOr2')} />
-          <Field testId="surface-height" label={t('ui.heightPxOr')} bind={height} placeholder={t('ui.heightPxOr2')} />
+          <TextInput data-testid="surface-width" label={t('ui.widthPxOr')} bind={width} placeholder={t('ui.widthPxOr2')} />
+          <TextInput data-testid="surface-height" label={t('ui.heightPxOr')} bind={height} placeholder={t('ui.heightPxOr2')} />
         </view>
         {attempted.value && !!sizeError && (
           <text data-testid="size-error" className="text-xs text-danger">
             {sizeError}
           </text>
         )}
-        <Button testId="open-surface" data={{ 'data-surface-width': width.value, 'data-surface-height': height.value }} disabled={active} onClick={open}>{active ? t('ui.surfaceOpen') : t('ui.openSurface')}</Button>
+        <Button variant="primary" data-testid="open-surface" data-surface-width={width.value} data-surface-height={height.value} isDisabled={active} onClick={open} label={active ? t('ui.surfaceOpen') : t('ui.openSurface')} />
         <text className="text-xs text-muted">{t('ui.placementAppliesOnOpen')}</text>
         {active && (
           <view className="grid gap-2 grid-cols-3">
-            <Button size="sm" testId="surface-parent-show" disabled={visible} onClick={show.run}>
-              {t('ui.show')}
-            </Button>
-            <Button size="sm" variant="secondary" testId="surface-parent-hide" disabled={!visible} onClick={hide.run}>
-              {t('ui.hide')}
-            </Button>
-            <Button size="sm" variant="destructive" testId="surface-parent-close" onClick={close.run}>
-              {t('ui.close')}
-            </Button>
+            <Button variant="primary" size="sm" data-testid="surface-parent-show" isDisabled={visible} onClick={show.run} label={t('ui.show')} />
+            <Button size="sm" data-testid="surface-parent-hide" isDisabled={!visible} onClick={hide.run} label={t('ui.hide')} />
+            <Button size="sm" variant="destructive" data-testid="surface-parent-close" onClick={close.run} label={t('ui.close')} />
           </view>
         )}
-        <ErrorState testId="surface-error" error={failure} />
+        {failure ? <Banner tone="danger" data-testid="surface-error" title={failure} /> : null}
         <text data-testid="surface-status" className="px-3 py-2 rounded-lg bg-surface-sunken text-sm font-mono break-all">
           {statusText(status)}
         </text>

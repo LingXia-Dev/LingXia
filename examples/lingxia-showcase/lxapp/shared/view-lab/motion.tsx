@@ -1,6 +1,6 @@
 // Motion demos of the View catalogue: each is the body of one demo.
 import { useLocal } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
 
@@ -45,8 +45,8 @@ export function FadeDemo({ view }: Needs<{ dipped: boolean }, { interrupt(): voi
   const visible = shown.value && !data.dipped;
   return (
     <view className="flex-row items-center gap-3">
-      <Button testId="motion-fade-toggle" size="sm" onClick={() => shown.set(!shown.value)}>{t(shown.value ? labels.fadeOut : labels.fadeIn)}</Button>
-      <Button testId="motion-fade-interrupt" size="sm" variant="secondary" onClick={() => actions.interrupt()}>{t(labels.interrupt)}</Button>
+      <Button variant="primary" data-testid="motion-fade-toggle" size="sm" onClick={() => shown.set(!shown.value)} label={t(shown.value ? labels.fadeOut : labels.fadeIn)} />
+      <Button data-testid="motion-fade-interrupt" size="sm" variant="secondary" onClick={actions.interrupt} label={t(labels.interrupt)} />
       <view data-testid="motion-fade-box" className={`w-12 h-12 rounded-lg bg-accent transition-opacity duration-200 ease-out ${visible ? 'opacity-100' : 'opacity-0'}`} />
     </view>
   );
@@ -57,7 +57,7 @@ export function PresenceDemo() {
   const t = useSay();
   return (
     <>
-      <view className="flex-row"><Button testId="motion-presence-toggle" size="sm" onClick={() => present.set(!present.value)}>{t(present.value ? labels.remove : labels.add)}</Button></view>
+      <view className="flex-row"><Button variant="primary" data-testid="motion-presence-toggle" size="sm" onClick={() => present.set(!present.value)} label={t(present.value ? labels.remove : labels.add)} /></view>
       {present.value && (
         <view data-testid="motion-presence-card" className="h-12 rounded-lg bg-accent transition duration-300 starting:opacity-0 starting:translate-y-3 exit:opacity-0 exit:-translate-y-3" />
       )}
@@ -73,8 +73,8 @@ export function ReorderDemo() {
   return (
     <>
       <view className="flex-row items-center gap-3">
-        <Button testId="motion-layout-rotate" size="sm" onClick={() => order.set([...order.value.slice(1), order.value[0]])}>{t(labels.rotate)}</Button>
-        <Button testId="motion-layout-reverse" size="sm" variant="secondary" onClick={() => order.set([...order.value].reverse())}>{t(labels.reverse)}</Button>
+        <Button variant="primary" data-testid="motion-layout-rotate" size="sm" onClick={() => order.set([...order.value.slice(1), order.value[0]])} label={t(labels.rotate)} />
+        <Button data-testid="motion-layout-reverse" size="sm" variant="secondary" onClick={() => order.set([...order.value].reverse())} label={t(labels.reverse)} />
       </view>
       {order.value.map(id => (
         <view key={id} data-testid={`motion-layout-${id}`} className="flex-row h-10 px-3 items-center rounded-lg bg-surface-sunken transition-layout duration-300">
@@ -99,7 +99,7 @@ export function PushDemo() {
   const t = useSay();
   return (
     <view className="flex-row">
-      <Button testId="motion-push-open" size="sm" to={{ page: 'motion-target' }}>{t(labels.openPage)}</Button>
+      <Button variant="primary" data-testid="motion-push-open" size="sm" to={{ page: 'motion-target' }} label={t(labels.openPage)} />
     </view>
   );
 }
@@ -117,7 +117,7 @@ export function MorphDemo() {
       <vector data-testid="motion-morph-chart" aria-hidden viewBox={[0, 0, 120, 40]} className="w-full h-24 text-accent transition-[d] duration-500 ease-in-out"
         paths={[{ key: 'line', d: chartLine(weeks[week.value]), fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' }]} />
       <view className="flex-row items-center gap-3">
-        <Button testId="motion-morph-next" size="sm" onClick={() => week.set(1 - week.value)}>{t(week.value ? labels.thisWeek : labels.lastWeek)}</Button>
+        <Button variant="primary" data-testid="motion-morph-next" size="sm" onClick={() => week.set(1 - week.value)} label={t(week.value ? labels.thisWeek : labels.lastWeek)} />
         <Readout testId="motion-morph-state" state={`week=${week.value}`}>{t(readouts.week(week.value))}</Readout>
       </view>
     </>
@@ -134,7 +134,7 @@ export function DrawInDemo() {
       <vector data-testid="motion-draw-chart" aria-hidden viewBox={[0, 0, 120, 40]} onLayout={() => { if (!drawn.value) drawn.set(true); }} className="w-full h-24 text-accent transition-[d] duration-700 ease-out"
         paths={[{ key: 'line', d: chartLine(values), pathLength: 1, strokeDasharray: [1], strokeDashoffset: drawn.value ? 0 : 1, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' }]} />
       <view className="flex-row">
-        <Button testId="motion-draw-again" size="sm" onClick={() => drawn.set(!drawn.value)}>{t(drawn.value ? labels.erase : labels.draw)}</Button>
+        <Button variant="primary" data-testid="motion-draw-again" size="sm" onClick={() => drawn.set(!drawn.value)} label={t(drawn.value ? labels.erase : labels.draw)} />
       </view>
     </>
   );

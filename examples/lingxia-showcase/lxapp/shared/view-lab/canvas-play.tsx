@@ -1,6 +1,6 @@
 // Two canvas toys: a scratch card erased by a finger, and a kaleidoscope that mirrors each stroke.
 import { useCanvas, useLocal, useRef, type CanvasContext, type CanvasFrame, type CanvasSize, type PointerEvent } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
@@ -72,7 +72,7 @@ export function ScratchDemo() {
         <canvas data-testid="lab-scratch-card" ref={pad} paint={paint} aria-label="A scratch card" onPointer={onPointer} className="absolute inset-0" />
       </view>
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-scratch-reset" size="sm" onClick={reset}>{t(labels.reset)}</Button>
+        <Button variant="primary" data-testid="lab-scratch-reset" size="sm" onClick={reset} label={t(labels.reset)} />
         <Readout testId="lab-scratch-shown" state={`shown=${revealed.value}`}>{t(readouts.scratch(revealed.value))}</Readout>
       </view>
     </>
@@ -196,9 +196,9 @@ export function KaleidoscopeDemo() {
           className="absolute inset-0" />
       </view>
       <view className="flex-row flex-wrap items-center gap-3">
-        <Button testId="lab-kaleidoscope-play" size="sm" onClick={() => playing.set(!playing.value)}>{t(playing.value ? labels.pause : labels.play)}</Button>
-        <Button testId="lab-kaleidoscope-clear" size="sm" onClick={clear}>{t(labels.clear)}</Button>
-        <Button testId="lab-kaleidoscope-sectors" size="sm" onClick={more}>{t(labels.sectors)}</Button>
+        <Button variant="primary" data-testid="lab-kaleidoscope-play" size="sm" onClick={() => playing.set(!playing.value)} label={t(playing.value ? labels.pause : labels.play)} />
+        <Button variant="primary" data-testid="lab-kaleidoscope-clear" size="sm" onClick={clear} label={t(labels.clear)} />
+        <Button variant="primary" data-testid="lab-kaleidoscope-sectors" size="sm" onClick={more} label={t(labels.sectors)} />
         <Readout testId="lab-kaleidoscope-state" state={`sectors=${sectors.value} strokes=${strokes.value} playing=${playing.value}`}>
           {t(readouts.kaleidoscope(sectors.value, strokes.value))}
         </Readout>

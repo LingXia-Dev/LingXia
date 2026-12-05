@@ -1,6 +1,5 @@
 // The View catalogue's one demo shape, the group page built from it and the index of groups.
 import { t, useView, type Child, type Component, type PageView } from '@lingxia/view';
-import { Icon, Page } from '../ui';
 import { chrome, count, demos, groups, missing, type GroupId, type Words } from './text';
 
 const anyKey = t as (key: string, args?: Readonly<Record<string, unknown>>) => string;
@@ -21,6 +20,26 @@ function useInsets() {
     'data-safe-bottom': String(safeArea.bottom), 'data-safe-left': String(safeArea.left),
     'data-keyboard': String(keyboard.height),
   } as const;
+}
+
+/**
+ * The lab's scrolling page. `view` is a tab: under its see-through bar the page ends on a plate,
+ * so the tab labels have something to read on while rows pass under them.
+ */
+export function LabPage({ title, testId, children }: { title: string; testId: string; children?: Child }) {
+  const { insets, safeArea, keyboard } = useView().env;
+  const bar = keyboard.height > 0 ? 0 : insets.bottom - safeArea.bottom;
+  return (
+    <page title={title} data-testid={testId} {...useInsets()} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">{children}</view>
+      </scroll>
+      {bar > 0 ? (
+        <view aria-hidden data-testid="page-bar-plate" style={{ height: insets.bottom }}
+          className="absolute left-0 right-0 bottom-0 bg-surface/95 border-t border-line" />
+      ) : null}
+    </page>
+  );
 }
 
 /** A demo's state in words; `state` is the same state as stable text for specs. */
@@ -58,7 +77,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
   const drawn = bodies as Record<string, Component<{ view: V }>>;
   const keys = only && only in words ? [only] : Object.keys(words);
   return (
-    <Page title={t(groups.find(group => group.id === id)!.title)} testId={`view-group-${id}`} data={useInsets()}>
+    <LabPage title={t(groups.find(group => group.id === id)!.title)} testId={`view-group-${id}`}>
       {keys.map(key => {
         const Body = drawn[key];
         return <Demo key={key} title={t(words[key].title)} sentence={t(words[key].try)} testId={words[key].testId}><Body view={view} /></Demo>;
@@ -71,7 +90,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
       ) : null}
       {/* A demo's fixed element sits over the screen's bottom edge; the page ends with room for it, past the safe area. */}
       {endRoom > 0 ? <view data-testid="view-group-end-room" style={{ height: endRoom + safeArea.bottom }} /> : null}
-    </Page>
+    </LabPage>
   );
 }
 
@@ -79,7 +98,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
 export function Index() {
   const t = useSay();
   return (
-    <Page title={t('title.view')} testId="view-index" data={useInsets()}>
+    <LabPage title={t('title.view')} testId="view-index">
       <text className="px-4 text-sm text-muted">{t(chrome.index)}</text>
       <view role="list" className="rounded-2xl border border-line bg-surface divide-y divide-line">
         {groups.map(group => (
@@ -91,11 +110,11 @@ export function Index() {
                 <text className="text-sm text-muted text-start">{t(group.line)}</text>
               </view>
               <text data-testid={`view-index-${group.id}-count`} data-count={String(Object.keys(demos[group.id]).length)} className="text-sm text-muted tabular-nums">{t(count(Object.keys(demos[group.id]).length))}</text>
-              <Icon name="chevron" className="w-4 h-4 text-faint rtl:-scale-x-100" />
+              <vector paths={[{ d: 'M9 18l6-6-6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 w-4 h-4 text-faint rtl:-scale-x-100" />
             </link>
           </view>
         ))}
       </view>
-    </Page>
+    </LabPage>
   );
 }

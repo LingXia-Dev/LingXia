@@ -1,7 +1,7 @@
 # WebView showcase → GPU parity
 
 Every page of the WebView showcase this app replaced, except the native-component
-gallery, has a GPU View here, built on `lxapp/shared/ui` and the original Logic.
+gallery, has a GPU View here, built on Liuli and the original Logic.
 Status is per page; "device" means checked on a physical Android device, "CPU"
 means compiled and rendered by the shared core off-device.
 

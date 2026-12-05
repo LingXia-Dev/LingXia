@@ -1,6 +1,8 @@
-import { t, useAction, useLocal } from '@lingxia/view';
+import { errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, ErrorState, Page, Section } from '../../shared/ui';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { Section } from '@liulidesign/core/Section';
 import type { View } from './$types';
 
 function statusText(status: View['data']['status']) {
@@ -23,50 +25,54 @@ export function render({ data, actions }: View) {
   });
   const streaming = exporting.pending;
   const busy = add.pending || findMissing.pending || streaming;
+  const error = add.error ?? findMissing.error ?? exporting.error;
+  const failure = error && errorText(error);
   const submit = async () => {
     if (busy) return;
     if ((await add.run({ title: title.value })).ok) title.set('');
   };
   return (
-    <Page title={t('title.native')} intro={t('native.intro')}>
-      <Section title={t('native.status')}>
-        <text data-testid="native-status" className="text-sm">
-          {statusText(data.status)}
-        </text>
-        <ErrorState error={add.error ?? findMissing.error ?? exporting.error} />
-      </Section>
-      <Section title={t('native.call')} description={t('native.callDetail')}>
-        <input
-          data-testid="native-title"
-          aria-label={t('native.titleLabel')}
-          placeholder={t('native.titleLabel')}
-          bind={title}
-          onSubmit={submit}
-          className="min-h-11 px-3 rounded-lg border border-line-strong bg-surface text-sm"
-        />
-        <view className="grid gap-3 grid-cols-2">
-          <Button testId="native-add" disabled={busy} onClick={submit}>{t('native.add')}</Button>
-          <Button variant="secondary" testId="native-missing" disabled={busy} onClick={() => findMissing.run()}>
-            {t('native.findMissing')}
-          </Button>
+    <page title={t('title.native')} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <text className="text-sm text-muted text-center line-clamp-3">{t('native.intro')}</text>
+          <Section title={t('native.status')}>
+            <text data-testid="native-status" className="text-sm">
+              {statusText(data.status)}
+            </text>
+            {failure ? <Banner tone="danger" title={failure} /> : null}
+          </Section>
+          <Section title={t('native.call')} description={t('native.callDetail')}>
+            <input
+              data-testid="native-title"
+              aria-label={t('native.titleLabel')}
+              placeholder={t('native.titleLabel')}
+              bind={title}
+              onSubmit={submit}
+              className="min-h-11 px-3 rounded-lg border border-line-strong bg-surface text-sm"
+            />
+            <view className="grid gap-3 grid-cols-2">
+              <Button variant="primary" data-testid="native-add" isDisabled={busy} onClick={submit} label={t('native.add')} />
+              <Button data-testid="native-missing" isDisabled={busy} onClick={() => findMissing.run()} label={t('native.findMissing')} />
+            </view>
+            {data.notes.map(note => (
+              <text key={String(note.id)} data-testid={`native-note-${note.id}`} className="text-sm">{`${note.id}. ${note.title}`}</text>
+            ))}
+          </Section>
+          <Section title={t('native.stream')} description={t('native.streamDetail')}>
+            <Button variant="primary"
+              data-testid="native-export"
+              isDisabled={busy || data.notes.length === 0}
+              onClick={() => { progress.set(''); exporting.run(); }}
+              label={t('native.export')}
+            />
+            {progress.value ? <text data-testid="native-progress" className="text-xs text-muted">{progress.value}</text> : null}
+            {data.exported ? (
+              <text data-testid="native-exported" className="px-3 py-2 rounded-lg bg-surface-sunken text-xs">{data.exported}</text>
+            ) : null}
+          </Section>
         </view>
-        {data.notes.map(note => (
-          <text key={String(note.id)} data-testid={`native-note-${note.id}`} className="text-sm">{`${note.id}. ${note.title}`}</text>
-        ))}
-      </Section>
-      <Section title={t('native.stream')} description={t('native.streamDetail')}>
-        <Button
-          testId="native-export"
-          disabled={busy || data.notes.length === 0}
-          onClick={() => { progress.set(''); exporting.run(); }}
-        >
-          {t('native.export')}
-        </Button>
-        {progress.value ? <text data-testid="native-progress" className="text-xs text-muted">{progress.value}</text> : null}
-        {data.exported ? (
-          <text data-testid="native-exported" className="px-3 py-2 rounded-lg bg-surface-sunken text-xs">{data.exported}</text>
-        ) : null}
-      </Section>
-    </Page>
+      </scroll>
+    </page>
   );
 }

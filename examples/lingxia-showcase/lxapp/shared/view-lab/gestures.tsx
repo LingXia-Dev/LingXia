@@ -1,6 +1,6 @@
 // Gestures & pointer demos of the View catalogue: each is the body of one demo.
 import { Fragment, useBox, useLocal, useView, type PointerEvent } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
@@ -35,7 +35,11 @@ export function ScrubDemo() {
       <Readout testId="lab-scrub-state" state={`box=${size ?? 'none'} at=${at.value} last=${last.value}`}>
         {t(readouts.scrub(size, at.value, last.value))}
       </Readout>
-      <Button id="lab-scrub-start" testId="lab-scrub-start" size="sm" variant="secondary" onClick={() => at.set(0)}>{t(labels.backToStart)}</Button>
+      {/* A raw button: the plot's `aria-actions` names it by `id`, which a Liuli Button does not take. */}
+      <button id="lab-scrub-start" data-testid="lab-scrub-start" onClick={() => at.set(0)}
+        className="self-start min-h-9 px-3 rounded-lg border border-line bg-surface text-sm text-text active:bg-text/8">
+        {t(labels.backToStart)}
+      </button>
     </>
   );
 }
@@ -54,7 +58,7 @@ export function DragDemo() {
         </view>
       </view>
       <Readout testId="lab-drag-state" state={`at=${at.value} last=${last.value}`}>{t(readouts.drag(at.value, last.value))}</Readout>
-      <Button testId="lab-drag-reset" size="sm" variant="secondary" onClick={() => at.set(0)}>{t(labels.backToStart)}</Button>
+      <Button data-testid="lab-drag-reset" size="sm" variant="secondary" onClick={() => at.set(0)} label={t(labels.backToStart)} />
     </>
   );
 }
@@ -93,7 +97,7 @@ export function DetentsDemo() {
   return (
     <>
       <view className="flex-row gap-2 items-center">
-        <Button testId="lab-detents-open" onClick={() => open.set(true)}>{t(labels.openSheet)}</Button>
+        <Button variant="primary" data-testid="lab-detents-open" onClick={() => open.set(true)} label={t(labels.openSheet)} />
         <Readout testId="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
       </view>
       <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label="Places"
@@ -148,7 +152,7 @@ export function PagerDemo() {
       </scroll>
       <view className="flex-row gap-2 items-center">
         <view className="grow"><Readout testId="lab-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout></view>
-        <Button testId="lab-pager-next" size="sm" variant="secondary" onClick={() => page.set((page.value + 1) % pages.length)}>{t(labels.next)}</Button>
+        <Button data-testid="lab-pager-next" size="sm" variant="secondary" onClick={() => page.set((page.value + 1) % pages.length)} label={t(labels.next)} />
       </view>
     </>
   );
@@ -227,7 +231,7 @@ export function PullDemo() {
   const t = useSay();
   return (
     <view className="flex-row">
-      <Button testId="lab-pull-open" size="sm" variant="secondary" to={{ page: 'pullToRefresh' }}>{t(labels.openPull)}</Button>
+      <Button data-testid="lab-pull-open" size="sm" variant="secondary" to={{ page: 'pullToRefresh' }} label={t(labels.openPull)} />
     </view>
   );
 }
@@ -272,7 +276,7 @@ export function PinchDemo() {
       <Readout testId="lab-pinch-state" state={`zoom=${zoom.value.toFixed(2)} last=${last.value}`}>
         {t(readouts.pinch(zoom.value.toFixed(2), last.value))}
       </Readout>
-      <Button testId="lab-pinch-reset" size="sm" variant="secondary" onClick={() => { zoom.set(1); pan.set({ x: 0, y: 0 }); }}>{t(labels.backToStart)}</Button>
+      <Button data-testid="lab-pinch-reset" size="sm" variant="secondary" onClick={() => { zoom.set(1); pan.set({ x: 0, y: 0 }); }} label={t(labels.backToStart)} />
     </>
   );
 }

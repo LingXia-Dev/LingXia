@@ -1,6 +1,9 @@
 import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, Card, Notice, Segmented } from '../../shared/ui';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { Card } from '@liulidesign/core/Card';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
 
 export function render({ data, actions, env }: View) {
@@ -26,7 +29,7 @@ export function render({ data, actions, env }: View) {
       {photo.value && <view data-testid="home-background-overlay" className="absolute inset-0 bg-linear-to-b from-transparent via-transparent to-scrim" />}
       <scroll data-testid="home-scroll" className="grow basis-0">
         <view className="min-h-full px-5 py-10 items-center justify-center gap-4">
-          <Card testId="home-card" className="w-full max-w-sm p-6 gap-3 bg-surface/80 backdrop-blur-xl shadow-lg border-line/60">
+          <Card data-testid="home-card" padding="lg" className="w-full max-w-sm gap-3 bg-surface/80 backdrop-blur-xl shadow-lg border-line/60">
             <view data-testid="home-header" className="items-center gap-1 pb-3">
               <image data-testid="home-logo" src="public/AppIcon.png" alt="" className="w-16 h-16 mb-2 rounded-2xl object-contain" />
               <text data-testid="home-title" className="text-[17px] font-semibold">
@@ -45,14 +48,15 @@ export function render({ data, actions, env }: View) {
               onSubmit={greet}
               className="min-h-11 px-4 py-2 rounded-lg bg-surface-sunken text-[17px] placeholder:text-muted focus:ring-2 focus:ring-focus"
             />
-            <Button testId="home-greet" onClick={greet} disabled={!trimmed || send.pending} className="min-h-12 text-[17px] font-semibold">
-              {send.pending ? t('home.sending') : t('home.sayHello')}
-            </Button>
-            {Boolean(greeting) && (
-              <Notice tone={send.error ? 'error' : 'success'} testId="home-greeting">
-                {greeting}
-              </Notice>
-            )}
+            <Button
+              variant="primary"
+              size="lg"
+              data-testid="home-greet"
+              label={send.pending ? t('home.sending') : t('home.sayHello')}
+              isDisabled={!trimmed || send.pending}
+              onClick={greet}
+            />
+            {Boolean(greeting) && <Banner tone={send.error ? 'danger' : 'success'} data-testid="home-greeting" title={greeting} />}
             <view data-testid="home-appearance" className="gap-1.5 pt-2">
               <view className="flex-row justify-between">
                 <text className="text-[11px] font-medium text-muted">{t('home.appearance')}</text>
@@ -60,11 +64,13 @@ export function render({ data, actions, env }: View) {
                   {env.appearance === 'dark' ? t('home.appearanceDark') : t('home.appearanceLight')}
                 </text>
               </view>
-              <Segmented
-                testId="home-appearance"
+              <SegmentedControl
+                data-testid="home-appearance"
+                label={t('home.appearance')}
+                size="sm"
                 value={data.appearancePreference}
-                onChange={setAppearance.run}
-                options={[
+                onChange={value => setAppearance.run(value as typeof data.appearancePreference)}
+                items={[
                   { value: 'auto', label: t('home.appearanceAuto') },
                   { value: 'light', label: t('home.appearanceLight') },
                   { value: 'dark', label: t('home.appearanceDark') },
@@ -79,11 +85,13 @@ export function render({ data, actions, env }: View) {
                   {env.language.startsWith('zh') ? t('home.languageZh') : t('home.languageEn')}
                 </text>
               </view>
-              <Segmented
-                testId="home-language"
+              <SegmentedControl
+                data-testid="home-language"
+                label={t('home.language')}
+                size="sm"
                 value={data.languagePreference}
                 onChange={setLanguage.run}
-                options={[
+                items={[
                   { value: 'auto', label: t('home.languageAuto') },
                   { value: 'en-US', label: t('home.languageEn') },
                   { value: 'zh-CN', label: t('home.languageZh') },

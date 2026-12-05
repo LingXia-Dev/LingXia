@@ -1,6 +1,6 @@
 // Layout demos of the View catalogue: each is the body of one demo.
 import { useBox, useLocal } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
@@ -13,7 +13,7 @@ export function ShowDemo() {
   return (
     <>
       <view className="flex-row gap-2 items-center">
-        <Button testId="lab-display-toggle" size="sm" onClick={() => shown.set(!shown.value)}>{t(shown.value ? labels.hide : labels.show)}</Button>
+        <Button variant="primary" data-testid="lab-display-toggle" size="sm" onClick={() => shown.set(!shown.value)} label={t(shown.value ? labels.hide : labels.show)} />
         <text data-testid="lab-display-hidden" className={shown.value ? 'text-sm' : 'hidden'}>{t(labels.hiddenLabel)}</text>
       </view>
       <view className="block gap-1">
@@ -68,7 +68,7 @@ export function MeasureDemo() {
     <>
       <view box={box} data-testid="lab-box-target" className={`h-16 rounded-lg bg-accent-soft border border-accent ${wide.value ? 'w-full' : 'w-1/2'}`} />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-box-toggle" size="sm" variant="secondary" onClick={() => wide.set(!wide.value)}>{t(wide.value ? labels.narrower : labels.wider)}</Button>
+        <Button data-testid="lab-box-toggle" size="sm" variant="secondary" onClick={() => wide.set(!wide.value)} label={t(wide.value ? labels.narrower : labels.wider)} />
         <Readout testId="lab-box-state" state={`box=${box.value ? `${Math.round(box.value.width)}x${Math.round(box.value.height)}` : 'none'}`}>{t(readouts.box(size))}</Readout>
       </view>
     </>
@@ -111,8 +111,8 @@ export function AdaptiveDemo() {
   const t = useSay();
   return (
     <view className="flex-row flex-wrap gap-2">
-      <Button testId="lab-open-list-detail" size="sm" variant="secondary" to={{ page: 'list-and-detail' }}>{t(labels.openListDetail)}</Button>
-      <Button testId="lab-open-main-companion" size="sm" variant="secondary" to={{ page: 'main-and-companion' }}>{t(labels.openMainCompanion)}</Button>
+      <Button data-testid="lab-open-list-detail" size="sm" variant="secondary" to={{ page: 'list-and-detail' }} label={t(labels.openListDetail)} />
+      <Button data-testid="lab-open-main-companion" size="sm" variant="secondary" to={{ page: 'main-and-companion' }} label={t(labels.openMainCompanion)} />
     </view>
   );
 }

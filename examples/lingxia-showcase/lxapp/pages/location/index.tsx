@@ -1,6 +1,8 @@
 import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, Card, Icon, Page } from '../../shared/ui';
+import { Button } from '@liulidesign/core/Button';
+import { Card } from '@liulidesign/core/Card';
+import { Icon } from '@liulidesign/core/Icon';
 import type { View } from './$types';
 
 type Location = { longitude?: number; latitude?: number; accuracy?: number; altitude?: number; speed?: number };
@@ -34,45 +36,45 @@ export function render({ actions }: View) {
       ]
     : [];
   return (
-    <Page title={t('title.location')}>
-      <Card testId="location-card" className="p-6 gap-4 items-center">
-        <text className="text-base text-muted">{t('location.currentLocation')}</text>
-        {get.pending ? (
-          <view className="flex-row items-center gap-3 py-8">
-            <Icon name="location" className="w-8 h-8 text-accent" />
-            <text data-testid="location-status" className="text-base text-muted">
-              {t('location.gettingLocation')}
-            </text>
-          </view>
-        ) : location ? (
-          <view data-testid="location-result" className="w-full gap-4 items-center">
-            <text
-              data-testid="location-coordinate"
-              className="text-2xl font-light"
-            >{`${coordinate(location.longitude, false)} ${coordinate(location.latitude, true)}`}</text>
-            <view className="grid w-full gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-              {details.map(([label, value]) => (
-                <view key={label} className="items-center gap-1">
-                  <text className="text-sm text-muted">{label}</text>
-                  <text data-testid={`location-${label.toLowerCase()}`} className="text-sm font-medium">
-                    {value}
-                  </text>
+    <page title={t('title.location')} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <Card data-testid="location-card" padding="lg" className="items-center">
+            <text className="text-base text-muted">{t('location.currentLocation')}</text>
+            {get.pending ? (
+              <view className="flex-row items-center gap-3 py-8">
+                <Icon name="location" className="w-8 h-8 text-accent" />
+                <text data-testid="location-status" className="text-base text-muted">
+                  {t('location.gettingLocation')}
+                </text>
+              </view>
+            ) : location ? (
+              <view data-testid="location-result" className="w-full gap-4 items-center">
+                <text
+                  data-testid="location-coordinate"
+                  className="text-2xl font-light"
+                >{`${coordinate(location.longitude, false)} ${coordinate(location.latitude, true)}`}</text>
+                <view className="grid w-full gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {details.map(([label, value]) => (
+                    <view key={label} className="items-center gap-1">
+                      <text className="text-sm text-muted">{label}</text>
+                      <text data-testid={`location-${label.toLowerCase()}`} className="text-sm font-medium">
+                        {value}
+                      </text>
+                    </view>
+                  ))}
                 </view>
-              ))}
-            </view>
-          </view>
-        ) : (
-          <text data-testid="location-status" className={cx('py-8 text-base', error ? 'text-danger' : 'text-muted')}>
-            {error ? errorText(error) : t('location.none')}
-          </text>
-        )}
-      </Card>
-      <Button testId="location-get" disabled={get.pending} onClick={locate}>
-        {get.pending ? t('location.getting') : t('location.get')}
-      </Button>
-      <Button variant="secondary" testId="location-clear" disabled={get.pending} onClick={() => cleared.set(true)}>
-        {t('location.clear')}
-      </Button>
-    </Page>
+              </view>
+            ) : (
+              <text data-testid="location-status" className={cx('py-8 text-base', error ? 'text-danger' : 'text-muted')}>
+                {error ? errorText(error) : t('location.none')}
+              </text>
+            )}
+          </Card>
+          <Button variant="primary" data-testid="location-get" isDisabled={get.pending} onClick={locate} label={get.pending ? t('location.getting') : t('location.get')} />
+          <Button data-testid="location-clear" isDisabled={get.pending} onClick={() => cleared.set(true)} label={t('location.clear')} />
+        </view>
+      </scroll>
+    </page>
   );
 }

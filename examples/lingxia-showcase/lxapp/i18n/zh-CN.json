@@ -299,6 +299,9 @@
   "audio.rateLabel": {
     "defaultMessage": "倍速 {rate}×"
   },
+  "audio.repeat": {
+    "defaultMessage": "重复"
+  },
   "audio.repeatAll": {
     "defaultMessage": "列表循环"
   },
@@ -502,6 +505,9 @@
   },
   "common.result": {
     "defaultMessage": "结果"
+  },
+  "common.retry": {
+    "defaultMessage": "重试"
   },
   "common.yes": {
     "defaultMessage": "是"
@@ -3631,6 +3637,9 @@
   },
   "todo.delete": {
     "defaultMessage": "删除 {text}"
+  },
+  "todo.filter": {
+    "defaultMessage": "显示"
   },
   "todo.filter.active": {
     "defaultMessage": "未完成"

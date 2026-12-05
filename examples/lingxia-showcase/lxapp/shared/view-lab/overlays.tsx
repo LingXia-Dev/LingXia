@@ -1,6 +1,6 @@
 // Overlays demos of the View catalogue: each is the body of one demo.
 import { useLocal, useView } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
@@ -12,10 +12,10 @@ export function BesideDemo() {
   return (
     <>
       <view className="flex-row justify-between">
-        <view id="lab-beside-start"><Button testId="lab-beside-start" size="sm" variant="secondary" onClick={toggle('start')}>{t(labels.sideStart)}</Button></view>
-        <view id="lab-beside-end"><Button testId="lab-beside-end" size="sm" variant="secondary" onClick={toggle('end')}>{t(labels.sideEnd)}</Button></view>
+        <view id="lab-beside-start"><Button data-testid="lab-beside-start" size="sm" variant="secondary" onClick={toggle('start')} label={t(labels.sideStart)} /></view>
+        <view id="lab-beside-end"><Button data-testid="lab-beside-end" size="sm" variant="secondary" onClick={toggle('end')} label={t(labels.sideEnd)} /></view>
       </view>
-      <view id="lab-beside-wide"><Button testId="lab-beside-wide" size="sm" variant="secondary" onClick={toggle('wide')}>{t(labels.sideWide)}</Button></view>
+      <view id="lab-beside-wide"><Button data-testid="lab-beside-wide" size="sm" variant="secondary" onClick={toggle('wide')} label={t(labels.sideWide)} /></view>
       <popover id="lab-beside-note" mode="manual" anchor={`lab-beside-${which.value === 'none' ? 'start' : which.value}`} open={which.value !== 'none'}
         onToggle={next => { if (!next) which.set('none'); }} style={{ positionArea: 'inline-end span-block-end' }}
         role="tooltip" data-testid="lab-beside-note" className="w-32 rounded-lg border border-line-strong bg-surface p-2">
@@ -40,10 +40,10 @@ export function GapDemo() {
   return (
     <>
       <view className="flex-row flex-wrap gap-2">
-        <Button testId="lab-gap-below" size="sm" variant="secondary" onClick={toggle('below')}>{t(labels.gapBelow)}</Button>
-        <Button testId="lab-gap-above" size="sm" variant="secondary" onClick={toggle('above')}>{t(labels.gapAbove)}</Button>
-        <Button testId="lab-gap-nudge" size="sm" variant="secondary" onClick={() => nudged.set(!nudged.value)}>{t(labels.gapNudge)}</Button>
-        <Button testId="lab-gap-edge" size="sm" variant="secondary" onClick={() => edge.set(!edge.value)}>{t(labels.gapEdge)}</Button>
+        <Button data-testid="lab-gap-below" size="sm" variant="secondary" onClick={toggle('below')} label={t(labels.gapBelow)} />
+        <Button data-testid="lab-gap-above" size="sm" variant="secondary" onClick={toggle('above')} label={t(labels.gapAbove)} />
+        <Button data-testid="lab-gap-nudge" size="sm" variant="secondary" onClick={() => nudged.set(!nudged.value)} label={t(labels.gapNudge)} />
+        <Button data-testid="lab-gap-edge" size="sm" variant="secondary" onClick={() => edge.set(!edge.value)} label={t(labels.gapEdge)} />
       </view>
       <view className="h-40 justify-center">
         <view id="lab-gap-target" data-testid="lab-gap-target" className="self-center px-4 py-2 rounded-lg border border-line-strong">
@@ -166,15 +166,15 @@ export function DialogDemo() {
   const close = (value: string) => { last.set(value); open.set(false); };
   return (
     <>
-      <view className="flex-row"><Button testId="lab-overlay-confirm" size="sm" onClick={() => open.set(true)}>{t(labels.dialog)}</Button></view>
+      <view className="flex-row"><Button variant="primary" data-testid="lab-overlay-confirm" size="sm" onClick={() => open.set(true)} label={t(labels.dialog)} /></view>
       <Readout testId="lab-dialog-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
       <dialog open={open.value} onClose={() => open.set(false)} aria-label={t(labels.deleteNote)} data-testid="lab-dialog"
         className="w-72 p-4 gap-3 rounded-2xl bg-surface-raised transition duration-200 starting:opacity-0 starting:scale-95 exit:opacity-0 exit:scale-95">
         <text role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.deleteNote)}</text>
         <text className="text-sm text-muted">{t(labels.deleteHelp)}</text>
         <view className="flex-row gap-2 justify-end">
-          <Button testId="lab-dialog-cancel" variant="secondary" onClick={() => close('cancel')}>{t(labels.cancel)}</Button>
-          <Button testId="lab-dialog-delete" onClick={() => close('delete')}>{t(labels.delete)}</Button>
+          <Button data-testid="lab-dialog-cancel" variant="secondary" onClick={() => close('cancel')} label={t(labels.cancel)} />
+          <Button variant="primary" data-testid="lab-dialog-delete" onClick={() => close('delete')} label={t(labels.delete)} />
         </view>
       </dialog>
     </>
@@ -189,7 +189,7 @@ export function SheetDemo() {
   const safeBottom = useView().env.safeArea?.bottom ?? 0;
   return (
     <>
-      <view className="flex-row"><Button testId="lab-overlay-sheet" size="sm" variant="secondary" onClick={() => open.set(true)}>{t(labels.sheet)}</Button></view>
+      <view className="flex-row"><Button data-testid="lab-overlay-sheet" size="sm" variant="secondary" onClick={() => open.set(true)} label={t(labels.sheet)} /></view>
       <Readout testId="lab-sheet-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
       <dialog open={open.value} onClose={() => open.set(false)} closedBy="any" aria-label={t(labels.filters)} data-testid="lab-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
@@ -199,7 +199,7 @@ export function SheetDemo() {
         <scroll data-testid="lab-sheet-scroll" className="max-h-48">
           {Array.from({ length: 12 }, (_, i) => <text key={`f${i}`} className="py-2 text-sm">{`${t(labels.filterRow)} ${i + 1}`}</text>)}
         </scroll>
-        <Button testId="lab-sheet-apply" onClick={() => { last.set('apply'); open.set(false); }}>{t(labels.apply)}</Button>
+        <Button variant="primary" data-testid="lab-sheet-apply" onClick={() => { last.set('apply'); open.set(false); }} label={t(labels.apply)} />
       </dialog>
     </>
   );

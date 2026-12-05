@@ -1,6 +1,7 @@
 import { t, List, measureFrames, useLocal, useView, type FrameStats, type MessageKey } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, Page, Section } from '../../shared/ui';
+import { Button } from '@liulidesign/core/Button';
+import { Section } from '@liulidesign/core/Section';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../shared/perf-judge';
 import type { View } from './$types';
 
@@ -62,6 +63,8 @@ function judge(spec: SceneSpec, stats: FrameStats): Verdict {
 
 export function render({ data, actions }: View) {
   const { env } = useView();
+  // A tab under a see-through bar: the page ends on a plate the tab labels read on.
+  const bar = env.keyboard.height > 0 ? 0 : env.insets.bottom - env.safeArea.bottom;
   const scene = useLocal<PerfScene>('list');
   const counts = useLocal<Record<string, number>>({});
   const result = useLocal('');
@@ -83,35 +86,45 @@ export function render({ data, actions }: View) {
     running.set(false);
   };
   return (
-    <Page testId="perf-lab" data={{ 'data-scene': scene.value, 'data-count': String(count), 'data-verdict': verdict.value, 'data-reduced-motion': String(env.reducedMotion) }}>
-      <view className="flex-row gap-2 flex-wrap">
-        {order.map(key => (
-          <Button key={key} testId={`perf-tab-${key}`} size="sm" variant={scene.value === key ? 'primary' : 'secondary'}
-            disabled={running.value} onClick={() => { scene.set(key); result.set(''); verdict.set(''); }}>
-            {t(`perfLab.scene.${key}`)}
-          </Button>
-        ))}
-      </view>
-      <Section title={t(`perfLab.scene.${scene.value}`)} description={`${t(KNOB_LABEL[spec.knob])}: ${count}`} testId={`perf-scene-${scene.value}`}
-        action={<Button testId="perf-run" size="sm" disabled={running.value} onClick={run}>{running.value ? t('perfLab.running') : t('perfLab.runBudget')}</Button>}>
-        <view className="flex-row gap-2">
-          {spec.counts.map(value => (
-            <Button key={String(value)} testId={`perf-count-${value}`} size="sm" variant={value === count ? 'primary' : 'secondary'}
-              disabled={running.value} onClick={() => counts.set({ ...counts.value, [scene.value]: value })}>
-              {String(value)}
-            </Button>
-          ))}
+    <page data-testid="perf-lab" data-scene={scene.value} data-count={String(count)} data-verdict={verdict.value} data-reduced-motion={String(env.reducedMotion)} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <view className="flex-row gap-2 flex-wrap">
+            {order.map(key => (
+              <Button key={key} data-testid={`perf-tab-${key}`} size="sm" variant={scene.value === key ? 'primary' : 'secondary'}
+                isDisabled={running.value} onClick={() => { scene.set(key); result.set(''); verdict.set(''); }}
+                label={t(`perfLab.scene.${key}`)}
+              />
+            ))}
+          </view>
+          <Section title={t(`perfLab.scene.${scene.value}`)} description={`${t(KNOB_LABEL[spec.knob])}: ${count}`} data-testid={`perf-scene-${scene.value}`}
+            action={<Button variant="primary" data-testid="perf-run" size="sm" isDisabled={running.value} onClick={run}
+            label={running.value ? t('perfLab.running') : t('perfLab.runBudget')}
+          />}>
+            <view className="flex-row gap-2">
+              {spec.counts.map(value => (
+                <Button key={String(value)} data-testid={`perf-count-${value}`} size="sm" variant={value === count ? 'primary' : 'secondary'}
+                  isDisabled={running.value} onClick={() => counts.set({ ...counts.value, [scene.value]: value })}
+                  label={String(value)}
+                />
+              ))}
+            </view>
+            <text data-testid="perf-result" data-verdict={verdict.value} className="text-xs font-mono tabular-nums">
+              {result.value ? `${verdict.value.toUpperCase()} · ${result.value}` : running.value ? t('perfLab.measuring') : t('perfLab.notRun')}
+            </text>
+            <text data-testid="perf-tick" className="text-xs text-muted tabular-nums">{t('perfLab.ticks', { n: data.tick })}</text>
+            <Workload scene={scene.value} count={count} data={data} />
+          </Section>
+          <Section title={t('perfLab.stall')} description={t('perfLab.runsViewCodePast')} data-testid="perf-stall-section">
+            <Button data-testid="perf-stall" variant="secondary" size="sm" onClick={stall} label={t('perfLab.stallTheView')} />
+          </Section>
         </view>
-        <text data-testid="perf-result" data-verdict={verdict.value} className="text-xs font-mono tabular-nums">
-          {result.value ? `${verdict.value.toUpperCase()} · ${result.value}` : running.value ? t('perfLab.measuring') : t('perfLab.notRun')}
-        </text>
-        <text data-testid="perf-tick" className="text-xs text-muted tabular-nums">{t('perfLab.ticks', { n: data.tick })}</text>
-        <Workload scene={scene.value} count={count} data={data} />
-      </Section>
-      <Section title={t('perfLab.stall')} description={t('perfLab.runsViewCodePast')} testId="perf-stall-section">
-        <Button testId="perf-stall" variant="secondary" size="sm" onClick={stall}>{t('perfLab.stallTheView')}</Button>
-      </Section>
-    </Page>
+      </scroll>
+      {bar > 0 ? (
+        <view aria-hidden data-testid="page-bar-plate" style={{ height: env.insets.bottom }}
+          className="absolute left-0 right-0 bottom-0 bg-surface/95 border-t border-line" />
+      ) : null}
+    </page>
   );
 }
 

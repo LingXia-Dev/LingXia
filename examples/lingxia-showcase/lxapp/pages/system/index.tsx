@@ -1,6 +1,10 @@
-import { t, useAction, useLocal } from '@lingxia/view';
+import { errorText, format, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, ErrorState, InfoList, InfoRow, Page, Section, Segmented } from '../../shared/ui';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { MetadataList } from '@liulidesign/core/MetadataList';
+import { Section } from '@liulidesign/core/Section';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
 
 const titles: Record<string, string> = {
@@ -11,18 +15,9 @@ const titles: Record<string, string> = {
   banner: 'host.banner',
   cache: 'app.cache',
 };
+const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 const yesNo = (value: unknown) => (value == null ? '--' : value ? t('common.yes') : t('common.no'));
-function bytes(value: unknown): string {
-  if (typeof value !== 'number') return '--';
-  if (value < 1024) return `${value} B`;
-  let size = value / 1024,
-    unit = 0;
-  while (size >= 1024 && unit < 2) {
-    size /= 1024;
-    unit++;
-  }
-  return `${size.toFixed(1)} ${['KB', 'MB', 'GB'][unit]}`;
-}
+const bytes = (value: unknown) => (typeof value === 'number' ? format.bytes(value) : '--');
 const targets = () => [
   { value: 'activate', label: 'activate' },
   { value: 'native', label: 'route → native' },
@@ -51,188 +46,168 @@ export function render({ data, actions }: View) {
     unsupported: t('system.cacheWebviewUnsupported'),
     failed: t('system.cacheWebviewFailed'),
   }[cleared.webview];
+  const cacheResult = cleared ? (cleared.skippedActivePaths > 0 ? `${t('system.cacheRetained')} ${webview}` : webview ?? '') : '';
+  const failed = (error: { readonly code: string } | null) => error && errorText(error);
+  const autostartFailure = failed(autostartRead.error ?? autostartToggle.error);
+  const cacheFailure = data.cacheControlOnly ? t('system.cacheControlOnly')
+    : cleared?.failures.length ? cleared.failures.join('\n')
+      : failed(cacheRead.error ?? cacheClear.error);
+  const notificationFailure = failed(notificationRead.error ?? notificationShow.error ?? notificationCancel.error);
+  const bannerFailure = data.bannerControlOnly ? t('system.bannerControlOnly') : failed(bannerShow.error ?? bannerDismiss.error);
   return (
-    <Page title={t('title.system')} testId="system-page" data={{ 'data-mode': type }}>
-      <text data-testid="system-mode-title" className="text-2xl font-light text-center">
-        {titles[type]}
-      </text>
-      {type === 'appBaseInfo' && (
-        <Section
-          testId="system-base-result"
-          title={t('system.fetchAppBaseInfo')}
-          description={t('system.appIdentityOsProduct')}
-          action={
-            <Button testId="system-base-info" onClick={actions.getBaseInfo}>
-              {t('system.getInfo')}
-            </Button>
-          }
-        >
-          {base && (
-            <InfoList>
-              <InfoRow label={t('system.displayLanguage')} value={data.displayLanguage} testId="system-base-language" />
-              <InfoRow label="OS" value={base.os} testId="system-base-os" />
-              <InfoRow label={t('system.productName')} value={base.productName} testId="system-base-productName" />
-              <InfoRow label={t('system.productVersion')} value={base.version} testId="system-base-version" />
-              <InfoRow label={t('system.sdkVersion')} value={base.sdkVersion} testId="system-base-sdkVersion" />
-            </InfoList>
-          )}
-        </Section>
-      )}
-      {type === 'systemSetting' && (
-        <Section
-          testId="system-setting-result"
-          title={t('system.fetchSystemSetting')}
-          description={t('system.wifiLocationAndBluetooth')}
-          action={
-            <Button testId="system-setting-info" onClick={actions.getSystemSetting}>
-              {t('system.getInfo')}
-            </Button>
-          }
-        >
-          {setting && (
-            <InfoList>
-              <InfoRow label={t('system.wifiEnabled')} value={yesNo(setting.wifiEnabled)} testId="system-settings-wifiEnabled" />
-              <InfoRow label={t('system.locationEnabled')} value={yesNo(setting.locationEnabled)} testId="system-settings-locationEnabled" />
-            </InfoList>
-          )}
-        </Section>
-      )}
-      {type === 'autostart' && (
-        <Section
-          title={t('system.launchAtStartup')}
-          description={data.autostartSupported ? t('system.autostartDetail') : t('system.notOnPlatform')}
-          action={
-            data.autostartSupported ? (
-              <switch
-                data-testid="system-autostart-toggle"
-                aria-label={t('system.launchAtStartup2')}
-                value={!!data.autostartEnabled}
-                onChange={autostartToggle.run}
-              />
-            ) : null
-          }
-        >
-          <InfoList>
-            <InfoRow label={t('system.supported')} value={yesNo(data.autostartSupported)} testId="system-autostart-status" />
-            <InfoRow label={t('system.enabledOs')} value={yesNo(data.autostartEnabled)} />
-          </InfoList>
-          <ErrorState error={autostartRead.error ?? autostartToggle.error} />
-          <Button variant="secondary" size="sm" testId="system-autostart-refresh" onClick={autostartRead.run}>
-            {t('system.reReadOsState')}
-          </Button>
-        </Section>
-      )}
-      {type === 'cache' && (
-        <Section
-          testId="system-cache-panel"
-          title={t('system.productCache')}
-          description={t('system.reclaimableProductCacheHome')}
-          action={
-            <Button size="sm" testId="system-cache-clear" disabled={cacheClear.pending || data.cacheControlOnly} onClick={cacheClear.run}>
-              {cacheClear.pending ? t('system.clearing') : t('system.clear')}
-            </Button>
-          }
-        >
-          <InfoList>
-            <InfoRow label={t('system.reclaimableEstimate')} value={bytes(data.cacheBytes)} testId="system-cache-size" />
-            <InfoRow label={t('system.lastFreedEstimate')} value={bytes(cleared?.freedBytes)} />
-            {cleared && (
-              <InfoRow
-                label={t('system.result')}
-                value={cleared.skippedActivePaths > 0 ? `${t('system.cacheRetained')} ${webview}` : webview}
-                testId="system-cache-status"
-              />
-            )}
-          </InfoList>
-          <ErrorState
-            testId="system-cache-error"
-            error={data.cacheControlOnly ? t('system.cacheControlOnly') : cleared?.failures.length ? cleared.failures.join('\n') : cacheRead.error ?? cacheClear.error}
-          />
-          <text className="text-xs text-muted">{t('system.runningAppsKeepTheir')}</text>
-          <Button variant="secondary" size="sm" testId="system-cache-refresh" disabled={cacheClear.pending} onClick={cacheRead.run}>
-            {t('system.reReadSize')}
-          </Button>
-        </Section>
-      )}
-      {type === 'notification' && (
-        <Section
-          title={t('system.localNotifications')}
-          description={data.notificationSupported ? t('system.notificationDetail') : t('system.notOnHost')}
-          action={
-            data.notificationSupported ? (
-              <Button size="sm" testId="system-notification-show" onClick={() => notificationShow.run(target.value)}>
-                {t('system.show')}
-              </Button>
-            ) : null
-          }
-        >
-          <text className="text-xs text-muted">
-            {t('system.pageIsNavigatetoRoute')}
+    <page title={t('title.system')} data-testid="system-page" data-mode={type} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <text data-testid="system-mode-title" className="text-2xl font-light text-center">
+            {titles[type]}
           </text>
-          <Segmented
-            testId="system-notification-target"
-            value={target.value}
-            options={targets()}
-            onChange={target.set}
-          />
-          <InfoList>
-            <InfoRow label={t('system.supported')} value={yesNo(data.notificationSupported)} />
-            <InfoRow label={t('system.permission')} value={data.notificationPermission} testId="system-notification-status" />
-            <InfoRow label={t('system.lastId')} value={data.notificationLastId} testId="system-notification-result" />
-          </InfoList>
-          <ErrorState error={notificationRead.error ?? notificationShow.error ?? notificationCancel.error} />
-          <view className="grid gap-2 grid-cols-2">
-            <Button variant="secondary" size="sm" testId="system-notification-refresh" onClick={notificationRead.run}>
-              {t('system.reReadPermission')}
-            </Button>
-            <Button variant="secondary" size="sm" testId="system-notification-cancel" onClick={notificationCancel.run}>
-              {t('system.cancel')}
-            </Button>
-          </view>
-        </Section>
-      )}
-      {type === 'banner' && data.desktop && (
-        <Section
-          testId="system-banner-panel"
-          title={t('system.desktopBanner')}
-          description={data.bannerSupported ? t('system.bannerDetail') : t('system.notOnHost')}
-        >
-          <InfoList>
-            <InfoRow label={t('system.supported')} value={yesNo(data.bannerSupported)} />
-            <InfoRow label={t('system.lastResult')} value={data.bannerLast} testId="system-banner-last" />
-          </InfoList>
-          <ErrorState error={data.bannerControlOnly ? t('system.bannerControlOnly') : bannerShow.error ?? bannerDismiss.error} />
-          <Button variant="secondary" size="sm" testId="system-banner-reread" onClick={actions.refreshBanner}>
-            {t('system.reReadSupport')}
-          </Button>
-          <text className="text-xs text-muted">{t('system.toastAutoDismissesPrompt')}</text>
-          <Segmented
-            testId="system-banner-background"
-            value={background.value}
-            options={backgrounds}
-            onChange={background.set}
-          />
-          {!!data.bannerSupported && (
-            <view className="grid gap-2 grid-cols-3">
-              <Button size="sm" testId="system-banner-toast" disabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'toast', background: background.value })}>
-                {t('system.toast')}
-              </Button>
-              <Button size="sm" testId="system-banner-prompt" disabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'prompt', background: background.value })}>
-                {t('system.prompt')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                testId="system-banner-dismiss"
-                disabled={!data.bannerBusy}
-                onClick={bannerDismiss.run}
-              >
-                {t('system.dismiss')}
-              </Button>
-            </view>
+          {type === 'appBaseInfo' && (
+            <Section
+              data-testid="system-base-result"
+              title={t('system.fetchAppBaseInfo')}
+              description={t('system.appIdentityOsProduct')}
+              action={
+                <Button variant="primary" data-testid="system-base-info" clickAction={actions.getBaseInfo} label={t('system.getInfo')} />
+              }
+            >
+              {base && (
+                <MetadataList label={t('system.fetchAppBaseInfo')} items={[
+                  { key: 'language', label: t('system.displayLanguage'), value: shown(data.displayLanguage), content: <text data-testid="system-base-language" className="text-body text-text break-all">{shown(data.displayLanguage)}</text> },
+                  { key: 'os', label: "OS", value: shown(base.os), content: <text data-testid="system-base-os" className="text-body text-text break-all">{shown(base.os)}</text> },
+                  { key: 'productName', label: t('system.productName'), value: shown(base.productName), content: <text data-testid="system-base-productName" className="text-body text-text break-all">{shown(base.productName)}</text> },
+                  { key: 'version', label: t('system.productVersion'), value: shown(base.version), content: <text data-testid="system-base-version" className="text-body text-text break-all">{shown(base.version)}</text> },
+                  { key: 'sdkVersion', label: t('system.sdkVersion'), value: shown(base.sdkVersion), content: <text data-testid="system-base-sdkVersion" className="text-body text-text break-all">{shown(base.sdkVersion)}</text> },
+                ]} />
+              )}
+            </Section>
           )}
-        </Section>
-      )}
-    </Page>
+          {type === 'systemSetting' && (
+            <Section
+              data-testid="system-setting-result"
+              title={t('system.fetchSystemSetting')}
+              description={t('system.wifiLocationAndBluetooth')}
+              action={
+                <Button variant="primary" data-testid="system-setting-info" clickAction={actions.getSystemSetting} label={t('system.getInfo')} />
+              }
+            >
+              {setting && (
+                <MetadataList label={t('system.fetchSystemSetting')} items={[
+                  { key: 'wifiEnabled', label: t('system.wifiEnabled'), value: yesNo((setting.wifiEnabled)), content: <text data-testid="system-settings-wifiEnabled" className="text-body text-text break-all">{yesNo((setting.wifiEnabled))}</text> },
+                  { key: 'locationEnabled', label: t('system.locationEnabled'), value: yesNo((setting.locationEnabled)), content: <text data-testid="system-settings-locationEnabled" className="text-body text-text break-all">{yesNo((setting.locationEnabled))}</text> },
+                ]} />
+              )}
+            </Section>
+          )}
+          {type === 'autostart' && (
+            <Section
+              title={t('system.launchAtStartup')}
+              description={data.autostartSupported ? t('system.autostartDetail') : t('system.notOnPlatform')}
+              action={
+                data.autostartSupported ? (
+                  <switch
+                    data-testid="system-autostart-toggle"
+                    aria-label={t('system.launchAtStartup2')}
+                    value={!!data.autostartEnabled}
+                    onChange={autostartToggle.run}
+                  />
+                ) : null
+              }
+            >
+              <MetadataList label={t('system.launchAtStartup')} items={[
+                { key: 'status', label: t('system.supported'), value: yesNo((data.autostartSupported)), content: <text data-testid="system-autostart-status" className="text-body text-text break-all">{yesNo((data.autostartSupported))}</text> },
+                { key: 'enabledOs', label: t('system.enabledOs'), value: yesNo((data.autostartEnabled)) },
+              ]} />
+              {autostartFailure ? <Banner tone="danger" title={autostartFailure} /> : null}
+              <Button size="sm" data-testid="system-autostart-refresh" onClick={autostartRead.run} label={t('system.reReadOsState')} />
+            </Section>
+          )}
+          {type === 'cache' && (
+            <Section
+              data-testid="system-cache-panel"
+              title={t('system.productCache')}
+              description={t('system.reclaimableProductCacheHome')}
+              action={
+                <Button variant="primary" size="sm" data-testid="system-cache-clear" isDisabled={cacheClear.pending || data.cacheControlOnly} onClick={cacheClear.run} label={cacheClear.pending ? t('system.clearing') : t('system.clear')} />
+              }
+            >
+              <MetadataList label={t('system.productCache')} items={[
+                { key: 'size', label: t('system.reclaimableEstimate'), value: bytes(data.cacheBytes), content: <text data-testid="system-cache-size" className="text-body text-text break-all">{bytes(data.cacheBytes)}</text> },
+                { key: 'freed', label: t('system.lastFreedEstimate'), value: bytes(cleared?.freedBytes) },
+                ...(cleared ? [{ key: 'status', label: t('system.result'), value: cacheResult, content: <text data-testid="system-cache-status" className="text-body text-text break-all">{cacheResult}</text> }] : []),
+              ]} />
+              {cacheFailure ? <Banner tone="danger" data-testid="system-cache-error" title={cacheFailure} /> : null}
+              <text className="text-xs text-muted">{t('system.runningAppsKeepTheir')}</text>
+              <Button size="sm" data-testid="system-cache-refresh" isDisabled={cacheClear.pending} onClick={cacheRead.run} label={t('system.reReadSize')} />
+            </Section>
+          )}
+          {type === 'notification' && (
+            <Section
+              title={t('system.localNotifications')}
+              description={data.notificationSupported ? t('system.notificationDetail') : t('system.notOnHost')}
+              action={
+                data.notificationSupported ? (
+                  <Button variant="primary" size="sm" data-testid="system-notification-show" onClick={() => notificationShow.run(target.value)} label={t('system.show')} />
+                ) : null
+              }
+            >
+              <text className="text-xs text-muted">
+                {t('system.pageIsNavigatetoRoute')}
+              </text>
+              <SegmentedControl
+                data-testid="system-notification-target"
+                label={t('system.pageIsNavigatetoRoute')}
+                value={target.value}
+                items={targets()}
+                onChange={value => target.set(value as typeof target.value)}
+              />
+              <MetadataList label={t('system.localNotifications')} items={[
+                { key: 'supported', label: t('system.supported'), value: yesNo((data.notificationSupported)) },
+                { key: 'status', label: t('system.permission'), value: shown(data.notificationPermission), content: <text data-testid="system-notification-status" className="text-body text-text break-all">{shown(data.notificationPermission)}</text> },
+                { key: 'result', label: t('system.lastId'), value: shown(data.notificationLastId), content: <text data-testid="system-notification-result" className="text-body text-text break-all">{shown(data.notificationLastId)}</text> },
+              ]} />
+              {notificationFailure ? <Banner tone="danger" title={notificationFailure} /> : null}
+              <view className="grid gap-2 grid-cols-2">
+                <Button size="sm" data-testid="system-notification-refresh" onClick={notificationRead.run} label={t('system.reReadPermission')} />
+                <Button size="sm" data-testid="system-notification-cancel" onClick={notificationCancel.run} label={t('system.cancel')} />
+              </view>
+            </Section>
+          )}
+          {type === 'banner' && data.desktop && (
+            <Section
+              data-testid="system-banner-panel"
+              title={t('system.desktopBanner')}
+              description={data.bannerSupported ? t('system.bannerDetail') : t('system.notOnHost')}
+            >
+              <MetadataList label={t('system.desktopBanner')} items={[
+                { key: 'supported', label: t('system.supported'), value: yesNo((data.bannerSupported)) },
+                { key: 'last', label: t('system.lastResult'), value: shown(data.bannerLast), content: <text data-testid="system-banner-last" className="text-body text-text break-all">{shown(data.bannerLast)}</text> },
+              ]} />
+              {bannerFailure ? <Banner tone="danger" title={bannerFailure} /> : null}
+              <Button size="sm" data-testid="system-banner-reread" clickAction={actions.refreshBanner} label={t('system.reReadSupport')} />
+              <text className="text-xs text-muted">{t('system.toastAutoDismissesPrompt')}</text>
+              <SegmentedControl
+                data-testid="system-banner-background"
+                label={t('system.toastAutoDismissesPrompt')}
+                bind={background}
+                items={backgrounds}
+              />
+              {!!data.bannerSupported && (
+                <view className="grid gap-2 grid-cols-3">
+                  <Button variant="primary" size="sm" data-testid="system-banner-toast" isDisabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'toast', background: background.value })} label={t('system.toast')} />
+                  <Button variant="primary" size="sm" data-testid="system-banner-prompt" isDisabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'prompt', background: background.value })} label={t('system.prompt')} />
+                  <Button
+                    size="sm"
+                    data-testid="system-banner-dismiss"
+                    isDisabled={!data.bannerBusy}
+                    onClick={bannerDismiss.run}
+                    label={t('system.dismiss')}
+                  />
+                </view>
+              )}
+            </Section>
+          )}
+        </view>
+      </scroll>
+    </page>
   );
 }

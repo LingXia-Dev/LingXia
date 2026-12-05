@@ -1,15 +1,20 @@
 import { errorText, t, useAction, useLocal } from '@lingxia/view';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
+import { TextArea } from '@liulidesign/core/TextArea';
+import { TextInput } from '@liulidesign/core/TextInput';
 import '../../theme/index.css';
-import { Button, ErrorState, Field, Header, Page, Segmented } from '../../shared/ui';
 import type { View } from './$types';
 
 export function render({ actions }: View) {
-  const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`) }));
   const category = useLocal('product');
   const message = useLocal('');
   const email = useLocal('');
   const send = useAction(actions.submitFeedback);
+  const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`), isDisabled: send.pending }));
   const canSubmit = Boolean(message.value.trim()) && !send.pending;
+  const failure = send.error && errorText(send.error);
   const submit = () => {
     if (!canSubmit) return;
     send.run({
@@ -19,42 +24,35 @@ export function render({ actions }: View) {
     });
   };
   return (
-    <Page title={t('title.feedback')}>
-      <Header title={t('feedback.title')} subtitle={t('feedback.subtitle')} />
-      <view className="gap-2">
-        <text className="text-sm font-medium">{t('feedback.about')}</text>
-        <Segmented
-          testId="feedback"
-          value={category.value}
-          options={categories}
-          disabled={send.pending}
-          onChange={category.set}
-        />
-      </view>
-      <view className="gap-1.5">
-        <text className="text-sm font-medium">{t('feedback.message')}</text>
-        <textarea
-          data-testid="feedback-message"
-          aria-label={t('feedback.message')}
-          bind={message}
-          disabled={send.pending}
-          placeholder={t('feedback.messagePlaceholder')}
-          className="h-44 px-4 py-3 rounded-2xl border border-line-strong bg-surface text-sm leading-6"
-        />
-      </view>
-      <Field
-        testId="feedback-email"
-        label={t('feedback.email')}
-        bind={email}
-        disabled={send.pending}
-        type="email"
-        placeholder="you@example.com"
-      />
-      <Button testId="feedback-submit" disabled={!canSubmit} onClick={submit}>
-        {send.pending ? t('feedback.sending') : t('feedback.send')}
-      </Button>
-      <ErrorState testId="feedback-error" error={send.error} />
-      <text className="text-center text-xs text-muted">{t('feedback.demoOnly')}</text>
-    </Page>
+    <page title={t('title.feedback')} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <view className="items-center gap-2 pb-1">
+            <text role="heading" headingLevel={1} className="text-2xl font-light text-center">{t('feedback.title')}</text>
+            <text className="text-sm text-muted text-center line-clamp-3">{t('feedback.subtitle')}</text>
+          </view>
+          <SegmentedControl data-testid="feedback" label={t('feedback.about')} items={categories} bind={category} />
+          <TextArea
+            data-testid="feedback-message"
+            label={t('feedback.message')}
+            bind={message}
+            isDisabled={send.pending}
+            placeholder={t('feedback.messagePlaceholder')}
+            rows={6}
+          />
+          <TextInput
+            data-testid="feedback-email"
+            label={t('feedback.email')}
+            bind={email}
+            isDisabled={send.pending}
+            type="email"
+            placeholder="you@example.com"
+          />
+          <Button variant="primary" data-testid="feedback-submit" label={send.pending ? t('feedback.sending') : t('feedback.send')} isDisabled={!canSubmit} onClick={submit} />
+          {failure ? <Banner tone="danger" data-testid="feedback-error" title={failure} /> : null}
+          <text className="text-center text-xs text-muted">{t('feedback.demoOnly')}</text>
+        </view>
+      </scroll>
+    </page>
   );
 }

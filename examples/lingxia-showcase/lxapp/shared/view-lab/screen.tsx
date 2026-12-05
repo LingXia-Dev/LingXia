@@ -1,6 +1,6 @@
 // What a page knows about its screen: the environment values it lays out from, one readout each.
 import { useView } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels } from './text';
 
@@ -86,7 +86,7 @@ export function ScreenDemo() {
     <>
       <ScreenFacts />
       <view className="flex-row">
-        <Button testId="lab-env-open" size="sm" variant="secondary" to={{ page: 'view-screen' }}>{t(labels.envOpen)}</Button>
+        <Button data-testid="lab-env-open" size="sm" variant="secondary" to={{ page: 'view-screen' }} label={t(labels.envOpen)} />
       </view>
     </>
   );

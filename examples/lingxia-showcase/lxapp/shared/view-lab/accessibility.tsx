@@ -1,6 +1,6 @@
 // Accessibility demos of the View catalogue: each is the body of one demo.
 import { List, useLocal } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
@@ -95,7 +95,7 @@ export function NamesDemo() {
         ))}
       </view>
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-a11y-save" size="sm" onClick={() => saves.set(saves.value + 1)}>{t(labels.save)}</Button>
+        <Button variant="primary" data-testid="lab-a11y-save" size="sm" onClick={() => saves.set(saves.value + 1)} label={t(labels.save)} />
         <text data-testid="lab-a11y-status" role="status" className="text-sm text-muted">{t(readouts.saved(saves.value))}</text>
       </view>
     </>
@@ -149,7 +149,7 @@ export function FocusDemo() {
   return (
     <>
       <view className="flex-row flex-wrap gap-2 items-center">
-        <Button testId="lab-focus-open" size="sm" onClick={() => open.set(true)}>{t(labels.openDialog)}</Button>
+        <Button variant="primary" data-testid="lab-focus-open" size="sm" onClick={() => open.set(true)} label={t(labels.openDialog)} />
         <button data-testid="lab-focus-visible" onClick={() => {}} className="rounded-xl px-4 py-2 text-sm bg-surface-sunken focus-visible:bg-accent-solid focus-visible:text-on-accent-solid">{t(labels.ringByKey)}</button>
         <button data-testid="lab-interest" interestFor="lab-interest-hint" aria-label="About focus" className="rounded-full w-8 h-8 items-center justify-center bg-surface-sunken focus-visible:bg-accent-solid focus-visible:text-on-accent-solid"><text className="text-sm">?</text></button>
       </view>
@@ -160,8 +160,8 @@ export function FocusDemo() {
       <dialog open={open.value} onClose={() => close('escape')} data-testid="lab-focus-dialog" aria-label={t(labels.confirmPayment)} className="w-72 gap-3 p-4 rounded-xl border border-line bg-surface">
         <text role="heading" headingLevel={3} className="text-sm font-semibold">{t(labels.confirmPayment)}</text>
         <view className="flex-row gap-2">
-          <Button testId="lab-focus-confirm" onClick={() => close('confirm')}>{t(labels.confirm)}</Button>
-          <Button testId="lab-focus-cancel" variant="secondary" onClick={() => close('cancel')}>{t(labels.cancel)}</Button>
+          <Button variant="primary" data-testid="lab-focus-confirm" onClick={() => close('confirm')} label={t(labels.confirm)} />
+          <Button data-testid="lab-focus-cancel" variant="secondary" onClick={() => close('cancel')} label={t(labels.cancel)} />
         </view>
       </dialog>
     </>
@@ -174,9 +174,9 @@ function RecoveryDemo() {
   const t = useSay();
   return (
     <view className="flex-row flex-wrap gap-2">
-      <Button testId="lab-recovery-open" size="sm" variant="secondary" to={{ page: 'spec-fault' }}>{t(labels.openFailing)}</Button>
-      <Button testId="lab-recovery-stall" size="sm" variant="secondary" to={{ page: 'spec-stall' }}>{t(labels.openStalled)}</Button>
-      <Button testId="lab-recovery-break" size="sm" variant="secondary" to={{ page: 'spec-break' }}>{t(labels.openBreaking)}</Button>
+      <Button data-testid="lab-recovery-open" size="sm" variant="secondary" to={{ page: 'spec-fault' }} label={t(labels.openFailing)} />
+      <Button data-testid="lab-recovery-stall" size="sm" variant="secondary" to={{ page: 'spec-stall' }} label={t(labels.openStalled)} />
+      <Button data-testid="lab-recovery-break" size="sm" variant="secondary" to={{ page: 'spec-break' }} label={t(labels.openBreaking)} />
     </view>
   );
 }

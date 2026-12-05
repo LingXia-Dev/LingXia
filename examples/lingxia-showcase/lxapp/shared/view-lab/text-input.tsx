@@ -1,6 +1,6 @@
 // Text & input demos of the View catalogue: each is the body of one demo.
 import { Fragment, useId, useLocal, useView } from '@lingxia/view';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
@@ -157,11 +157,11 @@ export function FormSemanticsDemo() {
         {invalid ? <text id={error} data-testid="lab-form-error" className="text-xs text-danger">Not a ZIP code</text> : null}
         <text role="tooltip" data-testid="lab-form-tip" className="text-xs text-muted">We deliver within the city</text>
       </view>
-      <Button testId="lab-form-delete" variant="secondary" onClick={() => confirm.set(true)}>Delete address</Button>
+      <Button data-testid="lab-form-delete" variant="secondary" onClick={() => confirm.set(true)} label="Delete address" />
       <dialog open={confirm.value} role="alertdialog" onClose={() => confirm.set(false)} aria-label="Delete this address?" data-testid="lab-form-confirm"
         className="w-72 p-4 gap-3 rounded-2xl bg-surface-raised">
         <text className="text-sm">It cannot be restored.</text>
-        <Button testId="lab-form-keep" onClick={() => confirm.set(false)}>Keep it</Button>
+        <Button variant="primary" data-testid="lab-form-keep" onClick={() => confirm.set(false)} label="Keep it" />
       </dialog>
     </>
   );

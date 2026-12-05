@@ -1,7 +1,7 @@
 // Scrolling demos of the View catalogue: each is the body of one demo.
 import { List, reveal, useAction, useLocal } from '@lingxia/view';
 import { Pager } from './kit';
-import { Button } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
 import type { HeldChoice, HeldSnap } from '../lib/held-snap';
@@ -10,8 +10,8 @@ export function JumpDemo() {
   return (
     <>
       <view className="flex-row gap-2">
-        <Button testId="lab-reveal-far" size="sm" variant="secondary" onClick={() => reveal('lab-reveal-row-25')}>Row 25</Button>
-        <Button testId="lab-reveal-first" size="sm" variant="secondary" onClick={() => reveal('lab-reveal-row-0')}>Row 0</Button>
+        <Button data-testid="lab-reveal-far" size="sm" variant="secondary" onClick={() => reveal('lab-reveal-row-25')} label="Row 25" />
+        <Button data-testid="lab-reveal-first" size="sm" variant="secondary" onClick={() => reveal('lab-reveal-row-0')} label="Row 0" />
       </view>
       <scroll data-testid="lab-reveal-scroll" className="h-32 rounded-xl bg-surface-sunken">
         {Array.from({ length: 30 }, (_, i) => (
@@ -56,7 +56,7 @@ export function SnapDemo() {
       </scroll>
       <view className="flex-row gap-2 items-center">
         <view className="grow"><Readout testId="motion-pager-state" state={`page=${page.value}`}>{t(readouts.pages(page.value))}</Readout></view>
-        <Button testId="motion-pager-next" size="sm" onClick={() => page.set((page.value + 1) % 3)}>{t(labels.next)}</Button>
+        <Button variant="primary" data-testid="motion-pager-next" size="sm" onClick={() => page.set((page.value + 1) % 3)} label={t(labels.next)} />
       </view>
     </>
   );
@@ -148,8 +148,8 @@ export function EdgesDemo() {
         <view aria-hidden data-testid="lab-edges-bottom" className={`absolute bottom-0 left-0 right-0 h-3 bg-linear-to-t from-text/10 to-transparent transition-opacity duration-150 ${end.value ? 'opacity-0' : 'opacity-100'}`} />
       </view>
       <view className="flex-row items-center gap-2">
-        <Button testId="lab-edges-few" size="sm" variant="secondary" onClick={() => many.set(false)}>{t(labels.edgesFew)}</Button>
-        <Button testId="lab-edges-many" size="sm" variant="secondary" onClick={() => many.set(true)}>{t(labels.edgesMany)}</Button>
+        <Button data-testid="lab-edges-few" size="sm" variant="secondary" onClick={() => many.set(false)} label={t(labels.edgesFew)} />
+        <Button data-testid="lab-edges-many" size="sm" variant="secondary" onClick={() => many.set(true)} label={t(labels.edgesMany)} />
         <Readout testId="lab-edges-state" state={`start=${start.value} end=${end.value}`}>{t(readouts.edges(start.value, end.value))}</Readout>
       </view>
     </>

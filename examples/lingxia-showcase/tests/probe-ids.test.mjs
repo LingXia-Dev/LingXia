@@ -12,9 +12,10 @@ const walk = (dir, pattern) => readdirSync(dir, { withFileTypes: true }).flatMap
   ['node_modules', 'dist'].includes(entry.name) ? [] :
   entry.isDirectory() ? walk(join(dir, entry.name), pattern) :
   pattern.test(entry.name) ? [join(dir, entry.name)] : []);
-const testIdsIn = source => [...source.matchAll(/testId=\{?["']([A-Za-z0-9-]+)["']/g)].map(match => match[1]);
+const testIdsIn = source => [...source.matchAll(/(?:testId|data-testid)=\{?["']([A-Za-z0-9-]+)["']/g)].map(match => match[1]);
 
-// Any literal may reach a testId through props or data; composed ids are `${testId}-${value}`.
+// Any literal may reach a testId through props or data; composed ids are `${testId}-${value}`,
+// as a Liuli group gives each of its items.
 function idSet(dirs) {
   const literals = new Set(), testIds = new Set(), prefixes = new Set();
   for (const file of dirs.flatMap(dir => walk(join(repo, dir), /\.tsx?$/))) {

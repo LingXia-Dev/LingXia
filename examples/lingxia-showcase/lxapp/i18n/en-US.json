@@ -399,6 +399,10 @@
     "defaultMessage": "Rate {rate}×",
     "description": "Playback speed button label."
   },
+  "audio.repeat": {
+    "defaultMessage": "Repeat",
+    "description": "Accessible name of the repeat mode control."
+  },
   "audio.repeatAll": {
     "defaultMessage": "Repeat all",
     "description": "Repeat the entire queue."
@@ -670,6 +674,10 @@
   "common.result": {
     "defaultMessage": "Result",
     "description": "Label of a single result value."
+  },
+  "common.retry": {
+    "defaultMessage": "Retry",
+    "description": "Button that runs a failed request again."
   },
   "common.yes": {
     "defaultMessage": "Yes",
@@ -4842,6 +4850,10 @@
   "todo.delete": {
     "defaultMessage": "Delete {text}",
     "description": "Accessible name of a task's delete button; text = the task."
+  },
+  "todo.filter": {
+    "defaultMessage": "Show",
+    "description": "Accessible name of the control that filters tasks by state."
   },
   "todo.filter.active": {
     "defaultMessage": "Active",

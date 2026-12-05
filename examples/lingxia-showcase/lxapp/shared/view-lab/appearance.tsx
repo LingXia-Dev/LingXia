@@ -1,6 +1,6 @@
 // Appearance & environment demos of the View catalogue: each is the body of one demo.
 import { useLocal, useView } from '@lingxia/view';
-import { Button, Icon } from '../ui';
+import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 import { ScreenDemo } from './screen';
@@ -20,9 +20,7 @@ export function ThemeDemo() {
     <>
       <Readout testId="lab-appearance-runs" state={`runs=${runs} theme=${theme ?? 'unread'}`}>{t(readouts.theme(runs, theme))}</Readout>
       <view className="flex-row">
-        <Button testId="lab-appearance-toggle" size="sm" variant="secondary" onClick={() => reads.set(!reads.value)}>
-          {t(reads.value ? labels.stopTheme : labels.readTheme)}
-        </Button>
+        <Button data-testid="lab-appearance-toggle" size="sm" variant="secondary" onClick={() => reads.set(!reads.value)} label={t(reads.value ? labels.stopTheme : labels.readTheme)} />
       </view>
     </>
   );
@@ -34,7 +32,7 @@ export function DirectionDemo() {
     <>
       {(['ltr', 'rtl'] as const).map(dir => (
         <view key={dir} dir={dir} data-testid={`lab-direction-${dir}`} className="flex-row items-center gap-2 ps-3 pe-1 py-2 rounded-s-xl border-s-4 border-accent bg-surface-sunken">
-          <Icon name="chevron" className="w-5 h-5 text-text rtl:-scale-x-100" />
+          <vector paths={[{ d: 'M9 18l6-6-6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 w-5 h-5 text-text rtl:-scale-x-100" />
           <text className="grow basis-0 text-sm text-start">{dir === 'rtl' ? 'مرحبا بالعالم' : t(labels.hello)}</text>
           <text className="text-xs text-muted ms-auto">{dir}</text>
         </view>
