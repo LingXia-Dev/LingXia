@@ -129,19 +129,19 @@ export default function BridgeReproPage() {
   const bootstrapVerdict = bootstrapPassed ? 'PASS' : bootstrapFailed ? 'FAIL' : 'WAITING';
   const bootstrapColor =
     bootstrapVerdict === 'PASS'
-      ? 'bg-green-600'
+      ? 'bg-success-soft'
       : bootstrapVerdict === 'FAIL'
-        ? 'bg-red-600'
-        : 'bg-surface-400';
+        ? 'bg-danger-soft'
+        : 'bg-neutral-soft';
 
   const streamFailed = audit.gaps.length > 0 || streamError !== null;
   const streamVerdict = audit.received === 0 ? 'WAITING' : streamFailed ? 'FAIL' : 'PASS';
   const streamColor =
     streamVerdict === 'PASS'
-      ? 'bg-green-600'
+      ? 'bg-success-soft'
       : streamVerdict === 'FAIL'
-        ? 'bg-red-600'
-        : 'bg-surface-400';
+        ? 'bg-danger-soft'
+        : 'bg-neutral-soft';
 
   return (
     <div
@@ -150,7 +150,7 @@ export default function BridgeReproPage() {
       className="min-h-screen p-4 space-y-3 text-sm"
     >
       <div
-        className={`rounded-lg px-4 py-3 text-white font-bold text-lg ${bootstrapColor}`}
+        className={`rounded-lg px-4 py-3 text-text font-bold text-lg ${bootstrapColor}`}
         id="bootstrap-verdict"
         data-testid="bootstrap-verdict"
       >
@@ -172,11 +172,11 @@ export default function BridgeReproPage() {
           logic ready:{' '}
           {snapshotReady ? logicReadyTiming(data.logicLoadedAt, viewStartedAt) : '-'}
         </div>
-        <div className="text-gray-500 text-xs">Restart the lxapp to repeat.</div>
+        <div className="text-muted text-xs">Restart the lxapp to repeat.</div>
       </div>
 
       <div
-        className={`rounded-lg px-4 py-3 text-white font-bold text-lg ${streamColor}`}
+        className={`rounded-lg px-4 py-3 text-text font-bold text-lg ${streamColor}`}
         id="stream-verdict" data-testid="stream-verdict"
       >
         Stream: {streamVerdict}
@@ -186,10 +186,10 @@ export default function BridgeReproPage() {
         <div id="stat-received" data-testid="stat-received">received: {audit.received}</div>
         <div id="stat-last">last seq: {audit.last}</div>
         <div id="stat-first">first tick after: {audit.firstAtMs ?? '-'} ms</div>
-        <div id="stat-gaps" data-testid="stat-gaps" className={audit.gaps.length ? 'text-red-600 dark:text-red-400 font-semibold' : ''}>
+        <div id="stat-gaps" data-testid="stat-gaps" className={audit.gaps.length ? 'text-danger font-semibold' : ''}>
           gaps: {audit.gaps.length ? audit.gaps.join(', ') : 'none'}
         </div>
-        <div id="stat-error" data-testid="stat-error" className={streamError ? 'text-red-600 dark:text-red-400 font-semibold' : ''}>
+        <div id="stat-error" data-testid="stat-error" className={streamError ? 'text-danger font-semibold' : ''}>
           stream error: {streamError ?? 'none'}
         </div>
         <div id="stat-reconnects">reconnects: {reconnects}</div>
@@ -200,14 +200,14 @@ export default function BridgeReproPage() {
         <button
           id="btn-reconnect"
           onClick={reconnect}
-          className="flex-1 bg-red-500 text-white rounded-lg py-3 font-semibold active:opacity-70"
+          className="flex-1 bg-danger-solid text-on-danger-solid rounded-lg py-3 font-semibold active:opacity-70"
         >
           Reconnect
         </button>
         <button
           id="btn-echo" data-testid="btn-echo"
           onClick={echo}
-          className="flex-1 bg-blue-500 text-white rounded-lg py-3 font-semibold active:opacity-70"
+          className="flex-1 bg-accent-solid text-on-accent-solid rounded-lg py-3 font-semibold active:opacity-70"
         >
           Echo
         </button>
@@ -221,20 +221,20 @@ export default function BridgeReproPage() {
             setAudit(INITIAL_AUDIT);
             ticks.run();
           }}
-          className="flex-1 bg-surface-700 text-white rounded-lg py-3 font-semibold active:opacity-70"
+          className="flex-1 bg-neutral-soft text-text rounded-lg py-3 font-semibold active:opacity-70"
         >
           {audit.received === 0 ? 'Start stream' : 'Restart stream'}
         </button>
         <button
           id="btn-stop" data-testid="btn-stop"
           onClick={() => ticks.cancel()}
-          className="bg-surface-500 px-5 text-white rounded-lg py-3 font-semibold active:opacity-70"
+          className="bg-neutral-soft px-5 text-text rounded-lg py-3 font-semibold active:opacity-70"
         >
           Stop
         </button>
       </div>
 
-      <p className="text-gray-500 text-xs leading-relaxed">
+      <p className="text-muted text-xs leading-relaxed">
         Start the stream, then reconnect. Any gap or bridge error fails the check. Echo may time out
         while the long stream occupies AppService; try it while idle.
       </p>

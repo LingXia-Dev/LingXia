@@ -53,16 +53,13 @@ export function subscribeTheme(listener: (theme: ResolvedTheme) => void): () => 
 
 export type ChartAxisColors = { label: string; line: string; split: string };
 
-/**
- * Axis colors for JS-drawn charts, resolved from the live token variables so
- * theme/tokens.css stays the single source. Re-read after a theme change.
- */
+/** Axis colours for JS-drawn charts, read from the host's role variables. Re-read after a theme change. */
 export function chartAxisColors(): ChartAxisColors {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => style.getPropertyValue(name).trim();
   return {
-    label: read("--lx-text-secondary"),
-    line: read("--lx-border"),
-    split: read("--lx-border-subtle"),
+    label: read("--lx-text-muted"),
+    line: read("--lx-line-strong"),
+    split: read("--lx-line"),
   };
 }

@@ -2,6 +2,9 @@
   "title.bridgeRepro": {
     "defaultMessage": "桥接复现"
   },
+  "title.canvas": {
+    "defaultMessage": "画布"
+  },
   "title.channel": {
     "defaultMessage": "通道"
   },

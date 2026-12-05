@@ -2,7 +2,8 @@
 
 A standalone lxapp with React pages. It shows what only a WebView page can:
 the page's own `<video>`, the bridge (a chat stream, a two-way channel, a bridge under
-load), and native pull to refresh. It has no native host; it runs in the
+load), and native pull to refresh. Its Canvas page draws with the same functions a GPU page's
+`<canvas>` takes, and its styles use the View's colour roles. It has no native host; it runs in the
 LingXia Runner.
 
 ## Run

@@ -3,6 +3,10 @@
     "defaultMessage": "Bridge Repro",
     "description": "Navigation bar title of the bridge-repro page."
   },
+  "title.canvas": {
+    "defaultMessage": "Canvas",
+    "description": "Navigation bar title of the canvas page."
+  },
   "title.channel": {
     "defaultMessage": "Channel",
     "description": "Navigation bar title of the channel page."

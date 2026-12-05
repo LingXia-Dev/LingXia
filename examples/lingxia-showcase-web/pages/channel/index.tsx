@@ -49,24 +49,24 @@ export default function ChannelPage() {
 
   const changeColor = latest
     ? latest.change > 0
-      ? 'text-green-600 dark:text-green-400'
+      ? 'text-success'
       : latest.change < 0
-        ? 'text-red-500 dark:text-red-400'
-        : 'text-gray-600'
-    : 'text-gray-600';
+        ? 'text-danger'
+        : 'text-muted'
+    : 'text-muted';
 
   const changePrefix = latest && latest.change > 0 ? '+' : '';
 
   return (
-    <div className="min-h-screen bg-background px-4 py-6" data-testid="channel-page">
+    <div className="min-h-screen bg-canvas px-4 py-6" data-testid="channel-page">
       {/* Connection status */}
       <div className="flex items-center gap-2 mb-4">
         <div
           className={`w-2 h-2 rounded-full ${
-            session.status === 'connected' ? 'bg-green-500' : session.status === 'connecting' ? 'bg-yellow-400' : 'bg-surface-300'
+            session.status === 'connected' ? 'bg-success' : session.status === 'connecting' ? 'bg-warning' : 'bg-text-faint'
           }`}
         />
-        <span className="text-xs text-gray-500" data-testid="channel-status">
+        <span className="text-xs text-muted" data-testid="channel-status">
           {session.status === 'connected' ? 'Connected' : session.status === 'connecting' ? 'Connecting...' : 'Disconnected'}
         </span>
       </div>
@@ -81,8 +81,8 @@ export default function ChannelPage() {
             onClick={() => switchSymbol(sym)}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
               sym === active
-                ? 'bg-blue-600 text-white'
-                : 'bg-surface text-gray-700 border border-line-200'
+                ? 'bg-accent-solid text-on-accent-solid'
+                : 'bg-surface text-text border border-line'
             }`}
           >
             {sym}
@@ -91,10 +91,10 @@ export default function ChannelPage() {
       </div>
 
       {/* Price card */}
-      <div className="bg-surface rounded-2xl shadow-sm border border-line-200 p-6 mb-6">
-        <p className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-1" data-testid="channel-active">{active || '---'}</p>
+      <div className="bg-surface rounded-2xl shadow-sm border border-line p-6 mb-6">
+        <p className="text-xs font-medium text-faint uppercase tracking-wider mb-1" data-testid="channel-active">{active || '---'}</p>
         <div className="flex items-baseline gap-3">
-          <span className="text-4xl font-bold text-gray-900" data-testid="channel-price">
+          <span className="text-4xl font-bold text-text" data-testid="channel-price">
             {latest ? `$${latest.price.toFixed(2)}` : '---'}
           </span>
           {latest && (
@@ -104,34 +104,34 @@ export default function ChannelPage() {
           )}
         </div>
         {latest && (
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-faint mt-1">
             {new Date(latest.timestamp).toLocaleTimeString()}
           </p>
         )}
       </div>
 
       {/* Tick history */}
-      <div className="bg-surface rounded-2xl shadow-sm border border-line-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-line-100">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Recent Ticks</p>
+      <div className="bg-surface rounded-2xl shadow-sm border border-line overflow-hidden">
+        <div className="px-4 py-3 border-b border-line">
+          <p className="text-xs font-semibold text-muted uppercase tracking-wider">Recent Ticks</p>
         </div>
         <div className="max-h-64 overflow-y-auto">
           {history.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-gray-400 text-center">Waiting for data...</p>
+            <p className="px-4 py-6 text-sm text-faint text-center">Waiting for data...</p>
           ) : (
-            <div className="divide-y divide-line-50">
+            <div className="divide-y divide-line">
               {[...history].reverse().map((tick, i) => {
                 const color =
-                  tick.change > 0 ? 'text-green-600 dark:text-green-400' : tick.change < 0 ? 'text-red-500 dark:text-red-400' : 'text-gray-500';
+                  tick.change > 0 ? 'text-success' : tick.change < 0 ? 'text-danger' : 'text-muted';
                 const prefix = tick.change > 0 ? '+' : '';
                 return (
                   <div key={i} className="px-4 py-2.5 flex items-center justify-between">
-                    <span className="text-sm text-gray-800 font-mono">${tick.price.toFixed(2)}</span>
+                    <span className="text-sm text-text font-mono">${tick.price.toFixed(2)}</span>
                     <div className="flex items-center gap-3">
                       <span className={`text-sm font-medium ${color}`}>
                         {prefix}{tick.change.toFixed(2)}
                       </span>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-faint">
                         {new Date(tick.timestamp).toLocaleTimeString()}
                       </span>
                     </div>
@@ -149,7 +149,7 @@ export default function ChannelPage() {
           data-testid="channel-disconnect"
           onClick={() => session.close()}
           disabled={session.status !== 'connected'}
-          className="flex-1 py-3 rounded-xl text-sm font-medium bg-surface-200 text-gray-700 disabled:opacity-40"
+          className="flex-1 py-3 rounded-xl text-sm font-medium bg-neutral-soft text-text disabled:opacity-40"
         >
           Disconnect
         </button>
@@ -157,14 +157,14 @@ export default function ChannelPage() {
           data-testid="channel-reconnect"
           onClick={() => void session.connect()}
           disabled={session.status === 'connected' || session.status === 'connecting'}
-          className="flex-1 py-3 rounded-xl text-sm font-medium bg-blue-600 text-white disabled:opacity-40"
+          className="flex-1 py-3 rounded-xl text-sm font-medium bg-accent-solid text-on-accent-solid disabled:opacity-40"
         >
           Reconnect
         </button>
       </div>
 
       {session.error && (
-        <p className="mt-3 text-xs text-red-500 dark:text-red-400 text-center">
+        <p className="mt-3 text-xs text-danger text-center">
           Error: {session.error.code} {session.error.message && `\u2014 ${session.error.message}`}
         </p>
       )}

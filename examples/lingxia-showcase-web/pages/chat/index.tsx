@@ -108,8 +108,8 @@ function ChartCard({ data }: { data: DeepReadonly<ChartData> }) {
   const height = data.kind === 'pie' ? 210 : 180;
 
   return (
-    <div className="mt-3 rounded-2xl overflow-hidden bg-surface-50 border border-line-200 shadow-sm animate-chart-in">
-      <p className="text-[10px] font-semibold tracking-widest uppercase text-gray-400 px-3.5 pt-3 pb-0.5">
+    <div className="mt-3 rounded-2xl overflow-hidden bg-surface-sunken border border-line shadow-sm animate-chart-in">
+      <p className="text-[10px] font-semibold tracking-widest uppercase text-faint px-3.5 pt-3 pb-0.5">
         {data.title}
       </p>
       <div ref={containerRef} style={{ width: '100%', height }} />
@@ -132,7 +132,7 @@ function EmptyState() {
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-3 px-8 text-center">
       <div className="w-16 h-16 rounded-2xl bg-surface shadow flex items-center justify-center">
-        <svg viewBox="0 0 24 24" fill="none" className="w-8 h-8 text-blue-600 dark:text-blue-400" stroke="currentColor" strokeWidth="1.5">
+        <svg viewBox="0 0 24 24" fill="none" className="w-8 h-8 text-accent" stroke="currentColor" strokeWidth="1.5">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -141,8 +141,8 @@ function EmptyState() {
         </svg>
       </div>
       <div>
-        <p className="text-base font-semibold text-gray-800">AI Chat</p>
-        <p className="text-sm text-gray-500 mt-1">
+        <p className="text-base font-semibold text-text">AI Chat</p>
+        <p className="text-sm text-muted mt-1">
           Streaming demo &mdash; text &amp; chart artifacts via LingXia bridge.
         </p>
       </div>
@@ -150,7 +150,7 @@ function EmptyState() {
         {HINTS.map((hint) => (
           <div
             key={hint}
-            className="text-sm text-blue-600 dark:text-blue-400 bg-blue-50 rounded-xl px-4 py-2.5 text-left"
+            className="text-sm text-accent bg-accent-soft rounded-xl px-4 py-2.5 text-left"
           >
             {hint}
           </div>
@@ -175,7 +175,7 @@ function MessageBubble({ message }: { message: DeepReadonly<Message> }) {
     return (
       <div className="flex justify-end" data-testid="stream-message" data-role="user">
         <div
-          className="max-w-[78%] px-4 py-2.5 rounded-3xl rounded-br-md bg-blue-600 text-white text-sm leading-relaxed"
+          className="max-w-[78%] px-4 py-2.5 rounded-3xl rounded-br-md bg-accent-solid text-on-accent-solid text-sm leading-relaxed"
           style={{ wordBreak: 'break-word' }}
         >
           {message.content}
@@ -189,10 +189,10 @@ function MessageBubble({ message }: { message: DeepReadonly<Message> }) {
       <div className="flex items-start gap-2 max-w-[90%]">
         <AIAvatar />
         <div
-          className="px-4 py-2.5 rounded-3xl rounded-bl-md bg-surface border border-line-200 text-gray-800 text-sm leading-relaxed shadow-sm"
+          className="px-4 py-2.5 rounded-3xl rounded-bl-md bg-surface border border-line text-text text-sm leading-relaxed shadow-sm"
           style={{ wordBreak: 'break-word' }}
         >
-          {message.content || <span className="text-gray-400 italic">...</span>}
+          {message.content || <span className="text-faint italic">...</span>}
           {message.chart && <ChartCard data={message.chart} />}
         </div>
       </div>
@@ -208,20 +208,20 @@ function StreamingBubble({ state }: { state: StreamState }) {
       <div className="flex items-start gap-2 max-w-[90%]">
         <AIAvatar />
         <div
-          className="px-4 py-2.5 rounded-3xl rounded-bl-md bg-surface border border-line-200 text-gray-800 text-sm leading-relaxed shadow-sm"
+          className="px-4 py-2.5 rounded-3xl rounded-bl-md bg-surface border border-line text-text text-sm leading-relaxed shadow-sm"
           style={{ wordBreak: 'break-word' }}
         >
           {state.text ? (
             <>
               {state.text}
               {showCursor && (
-                <span className="inline-block w-0.5 h-[1.1em] bg-blue-500 ml-0.5 align-middle animate-blink" />
+                <span className="inline-block w-0.5 h-[1.1em] bg-accent ml-0.5 align-middle animate-blink" />
               )}
             </>
           ) : (
-            <span className="text-gray-400 italic">
+            <span className="text-faint italic">
               ...
-              <span className="inline-block w-0.5 h-[1.1em] bg-blue-400 ml-0.5 align-middle animate-blink" />
+              <span className="inline-block w-0.5 h-[1.1em] bg-accent ml-0.5 align-middle animate-blink" />
             </span>
           )}
           {state.chart && <ChartCard data={state.chart} />}
@@ -262,10 +262,10 @@ function InputBar({
 
   return (
     <div
-      className="bg-surface border-t border-line-200 px-3 py-3 flex items-end gap-2"
+      className="bg-surface border-t border-line px-3 py-3 flex items-end gap-2"
       style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
     >
-      <div className="flex-1 bg-surface-100 rounded-2xl px-3.5 py-2.5 flex items-end gap-2">
+      <div className="flex-1 bg-neutral-soft rounded-2xl px-3.5 py-2.5 flex items-end gap-2">
         <textarea
           data-testid="stream-input"
           data-controlled-value={value}
@@ -276,7 +276,7 @@ function InputBar({
           placeholder="Message..."
           rows={1}
           disabled={streaming}
-          className="flex-1 bg-transparent text-sm text-gray-800 placeholder:text-gray-400 outline-hidden resize-none leading-relaxed"
+          className="flex-1 bg-transparent text-sm text-text placeholder:text-faint outline-hidden resize-none leading-relaxed"
           style={{ maxHeight: '120px', minHeight: '22px' }}
         />
       </div>
@@ -285,7 +285,7 @@ function InputBar({
         <button
           data-testid="stream-stop"
           onClick={onStop}
-          className="w-9 h-9 shrink-0 rounded-full bg-surface-800 flex items-center justify-center active:opacity-70"
+          className="w-9 h-9 shrink-0 rounded-full bg-text flex items-center justify-center active:opacity-70"
         >
           <div className="w-3 h-3 bg-surface rounded-sm" />
         </button>
@@ -294,7 +294,7 @@ function InputBar({
           data-testid="stream-send"
           onClick={onSend}
           disabled={!value.trim()}
-          className="w-9 h-9 shrink-0 rounded-full bg-blue-600 flex items-center justify-center active:opacity-70 disabled:opacity-30 disabled:cursor-not-allowed"
+          className="w-9 h-9 shrink-0 rounded-full bg-accent-solid flex items-center justify-center active:opacity-70 disabled:opacity-30 disabled:cursor-not-allowed"
         >
           <svg viewBox="0 0 24 24" fill="white" className="w-4 h-4" style={{ marginBottom: '1px' }}>
             <path d="M12 4l8 8H14v8h-4v-8H4l8-8z" />
@@ -308,7 +308,7 @@ function InputBar({
 // SVG path for a menu row icon.
 function MenuIcon({ d }: { d: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className="w-3.5 h-3.5 text-gray-500" stroke="currentColor" strokeWidth="2">
+    <svg viewBox="0 0 24 24" fill="none" className="w-3.5 h-3.5 text-muted" stroke="currentColor" strokeWidth="2">
       <path strokeLinecap="round" strokeLinejoin="round" d={d} />
     </svg>
   );
@@ -336,33 +336,33 @@ function ToolsMenu({
         title="Tools"
         className="w-7 h-7 bg-surface rounded-full shadow-sm flex items-center justify-center active:opacity-70"
       >
-        <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 text-gray-700" stroke="currentColor" strokeWidth="1.8">
+        <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 text-text" stroke="currentColor" strokeWidth="1.8">
           <path strokeLinecap="round" strokeLinejoin="round" d="M14.7 6.3a4 4 0 00-5.2 5.2L3 18l3 3 6.5-6.5a4 4 0 005.2-5.2l-2.6 2.6-2.5-.6-.6-2.5 2.6-2.6z" />
         </svg>
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-9 z-20 bg-surface rounded-xl shadow-lg border border-line-200 py-1 w-44">
+          <div className="absolute right-0 top-9 z-20 bg-surface rounded-xl shadow-lg border border-line py-1 w-44">
             <button
               onClick={() => {
                 setOpen(false);
                 onOpenBrowser();
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-surface-50 active:bg-surface-100"
+              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-surface-sunken active:bg-neutral-soft"
             >
               <MenuIcon d={BROWSER_ICON} />
               New browser tab
             </button>
             {showTerminal && (
               <>
-                <div className="my-1 border-t border-line-100" />
+                <div className="my-1 border-t border-line" />
                 <button
                   onClick={() => {
                     setOpen(false);
                     onOpenTerminal();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-surface-50 active:bg-surface-100"
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-surface-sunken active:bg-neutral-soft"
                 >
                   <MenuIcon d={TERMINAL_ICON} />
                   Terminal
@@ -413,18 +413,18 @@ export default function ChatPage() {
 
 
   return (
-    <div className="flex flex-col bg-surface-100" style={{ height: '100vh' }} data-testid="stream-page">
+    <div className="flex flex-col bg-neutral-soft" style={{ height: '100vh' }} data-testid="stream-page">
       <div className="absolute top-3 right-4 z-10 flex items-center gap-2">
         <button
           onClick={() => actions.onOpenAbout()}
-          className="text-xs text-blue-600 dark:text-blue-400 px-3 py-1 bg-surface rounded-full shadow-sm active:opacity-70"
+          className="text-xs text-accent px-3 py-1 bg-surface rounded-full shadow-sm active:opacity-70"
         >
           About
         </button>
         {messages.length > 0 && !streaming && (
           <button
             onClick={() => actions.onClear()}
-            className="text-xs text-blue-600 dark:text-blue-400 px-3 py-1 bg-surface rounded-full shadow-sm active:opacity-70"
+            className="text-xs text-accent px-3 py-1 bg-surface rounded-full shadow-sm active:opacity-70"
           >
             Clear
           </button>
