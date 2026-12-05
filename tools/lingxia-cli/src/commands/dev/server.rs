@@ -910,7 +910,7 @@ impl DevServerState {
     }
 
     /// At a runtime's hello: say which served GPU lxapps its View cannot render, rather than
-    /// leave each page to fail with UI_COMPAT.
+    /// leave each page to fail with VIEW_COMPAT.
     /// True when an `--installed` session refuses the app: the connection then ends unserved.
     fn report_view_wire(
         &self,
@@ -943,14 +943,14 @@ impl DevServerState {
             }
             None => eprintln!(
                 "  • This app build predates the View wire check: if its GPU pages fail with \
-                 UI_COMPAT, rebuild and reinstall it with `lingxia dev`."
+                 VIEW_COMPAT, rebuild and reinstall it with `lingxia dev`."
             ),
         }
         false
     }
 
     /// After an lxapp (re)build: a served GPU lxapp that now needs more than the connected
-    /// app's View says so once, as at the hello, rather than each page failing with UI_COMPAT.
+    /// app's View says so once, as at the hello, rather than each page failing with VIEW_COMPAT.
     pub(crate) fn recheck_view_wire(&self) {
         let Some(have) = self.runtime_build().and_then(|build| build.view) else {
             return;
@@ -2716,10 +2716,10 @@ fn installed_refusal(have: Option<ViewWire>, needs: &[(String, ViewWire)]) -> Op
         ));
     };
     let (app_id, need) = needs.iter().find(|(_, need)| !have.renders(need))?;
-    let why = if have.ui_abi != need.ui_abi {
+    let why = if have.view_abi != need.view_abi {
         format!(
-            "UI ABI {}, but {app_id} needs UI ABI {}",
-            have.ui_abi, need.ui_abi
+            "View ABI {}, but {app_id} needs View ABI {}",
+            have.view_abi, need.view_abi
         )
     } else {
         format!(
@@ -2732,10 +2732,10 @@ fn installed_refusal(have: Option<ViewWire>, needs: &[(String, ViewWire)]) -> Op
 
 /// Why the app's View cannot render `app_id`'s compiled pages, and what to do.
 fn view_mismatch(app_id: &str, have: ViewWire, need: ViewWire) -> String {
-    let why = if have.ui_abi != need.ui_abi {
+    let why = if have.view_abi != need.view_abi {
         format!(
-            "The app's View speaks UI ABI {}, but {app_id} was compiled for UI ABI {}",
-            have.ui_abi, need.ui_abi
+            "The app's View speaks View ABI {}, but {app_id} was compiled for View ABI {}",
+            have.view_abi, need.view_abi
         )
     } else {
         format!(
@@ -3378,7 +3378,7 @@ mod tests {
     #[test]
     fn an_installed_app_is_refused_only_when_its_view_cannot_render_a_gpu_lxapp() {
         let wire = |max_field| super::ViewWire {
-            ui_abi: 1,
+            view_abi: 1,
             max_field,
         };
         let needs = vec![("demo".to_string(), wire(234))];
@@ -3432,7 +3432,7 @@ mod tests {
     #[test]
     fn a_rebuild_that_raises_an_lxapps_wire_is_reported_once_per_change() {
         let wire = |max_field| super::ViewWire {
-            ui_abi: 1,
+            view_abi: 1,
             max_field,
         };
         let have = wire(231);
@@ -3459,7 +3459,10 @@ mod tests {
 
     #[test]
     fn a_view_mismatch_names_the_wire_and_the_rebuild() {
-        let wire = |ui_abi, max_field| super::ViewWire { ui_abi, max_field };
+        let wire = |view_abi, max_field| super::ViewWire {
+            view_abi,
+            max_field,
+        };
         let message = super::view_mismatch("demo", wire(1, 223), wire(1, 230));
         assert!(message.contains("fields up to 223"), "{message}");
         assert!(

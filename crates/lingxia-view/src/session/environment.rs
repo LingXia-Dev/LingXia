@@ -72,10 +72,10 @@ impl ViewSession {
         }
         let valid = crate::protocol::check_environment(&value);
         if !valid {
-            return Err("UI_ENVIRONMENT: invalid native snapshot".into());
+            return Err("VIEW_ENVIRONMENT: invalid native snapshot".into());
         }
         let typed: crate::protocol::env::Environment = serde_json::from_value(value.clone())
-            .map_err(|error| format!("UI_ENVIRONMENT: {error}"))?;
+            .map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
         // Which machine this is decides what an lxapp offers, and that is Logic's call.
         if let Some(object) = value.as_object_mut() {
             object.remove("os");

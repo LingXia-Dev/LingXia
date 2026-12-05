@@ -64,9 +64,9 @@ const utf8 = text => { let n = 0; for (const ch of text) { const c = ch.codePoin
 const FONT_UNITS = { px: 0, em: 1, rem: 2, '%': 3 };
 function canvasFont(parsed) {
   const { size, families } = parsed;
-  if (!(size.value <= FONT_SIZE)) return { kind: 'unsupported', message: `UI_FONT: a canvas font is at most ${FONT_SIZE}${size.unit}` };
+  if (!(size.value <= FONT_SIZE)) return { kind: 'unsupported', message: `VIEW_FONT: a canvas font is at most ${FONT_SIZE}${size.unit}` };
   const names = families.filter(family => !family.generic).map(family => family.name);
-  if (names.some(name => name.includes('\n'))) return { kind: 'invalid', message: 'UI_FONT: a family name has a line break' };
+  if (names.some(name => name.includes('\n'))) return { kind: 'invalid', message: 'VIEW_FONT: a family name has a line break' };
   const generic = genericWire[families.find(family => family.generic)?.name] ?? 'sans';
   return Object.freeze({
     size: size.value, unit: FONT_UNITS[size.unit], weight: resolveWeight(parsed.weight, 400),
@@ -89,12 +89,12 @@ function ignored(what, value, refusal) {
   if (reported.has(key)) return;
   if (reported.size < REPORTED) reported.add(key);
   const why = refusal.kind === 'unsupported' ? 'valid CSS, not supported' : 'invalid';
-  fail(`UI_CANVAS: ${what} = ${show(value)} was ignored (${why}); the previous value stays. ${refusal.message}`);
+  fail(`VIEW_CANVAS: ${what} = ${show(value)} was ignored (${why}); the previous value stays. ${refusal.message}`);
 }
 
 /** A colour's wire form, or the refusal; `#rrggbb[aa]` travels inline, the rest in the table. */
 function wirePaint(value) {
-  if (typeof value !== 'string') return { kind: 'invalid', message: `UI_COLOR: a colour is a string, not ${value === null ? 'null' : typeof value}` };
+  if (typeof value !== 'string') return { kind: 'invalid', message: `VIEW_COLOR: a colour is a string, not ${value === null ? 'null' : typeof value}` };
   const parsed = parseColor(value);
   return wireColor(parsed) ?? parsed;
 }
@@ -116,7 +116,7 @@ function gradient(kind, geometry) {
   const name = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
   if (geometry.some(v => typeof v !== 'number' || !Number.isFinite(v))) throw thrown('TypeError', `${name} takes finite numbers`);
   if (kind === 'radial' && (geometry[2] < 0 || geometry[5] < 0)) throw thrown('IndexSizeError', `${name} takes radii of 0 or more`);
-  if (geometry.some(v => Math.abs(v) > COORD)) throw canvasError(`UI_CANVAS: a gradient's numbers are within ±${COORD}`);
+  if (geometry.some(v => Math.abs(v) > COORD)) throw canvasError(`VIEW_CANVAS: a gradient's numbers are within ±${COORD}`);
   const data = { kind: KINDS[kind], geometry, stops: [], version: 0 };
   const object = Object.freeze({
     addColorStop(offset, color) {
@@ -124,7 +124,7 @@ function gradient(kind, geometry) {
       if (offset < 0 || offset > 1) throw thrown('IndexSizeError', 'addColorStop takes an offset from 0 to 1');
       const wire = wirePaint(color);
       if (typeof wire !== 'string') throw thrown('SyntaxError', `addColorStop: ${show(color)} is not a colour the canvas takes. ${wire.message}`);
-      if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+      if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
       data.stops.push([offset, wire]);
       data.version++;
     },
@@ -137,8 +137,8 @@ function gradient(kind, geometry) {
 const patterns = new WeakMap();
 const REPETITIONS = { repeat: 0, 'repeat-x': 1, 'repeat-y': 2, 'no-repeat': 3 };
 function pattern(src, repetition) {
-  if (typeof src !== 'string') throw thrown('TypeError', `UI_CANVAS: createPattern takes an image source string; got ${show(src)}`);
-  if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('UI_CANVAS: createPattern takes a source of 1..8192 bytes');
+  if (typeof src !== 'string') throw thrown('TypeError', `VIEW_CANVAS: createPattern takes an image source string; got ${show(src)}`);
+  if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: createPattern takes a source of 1..8192 bytes');
   const repeat = repetition === null || repetition === '' ? 0 : REPETITIONS[repetition];
   if (repeat === undefined) throw thrown('SyntaxError', `createPattern: ${show(repetition)} is not a repetition`);
   const data = { src, repeat, matrix: IDENTITY, version: 0 };
@@ -249,7 +249,7 @@ export function record(paintFn, ...args) {
     let index = textIndex.get(value);
     if (index === undefined) {
       textBytes += utf8(value);
-      if (textBytes > limits.canvasTextBytes) throw over(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
+      if (textBytes > limits.canvasTextBytes) throw over(`VIEW_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
       textIndex.set(value, index = texts.length);
       texts.push(value);
     }
@@ -270,12 +270,12 @@ export function record(paintFn, ...args) {
   const paths = new Map();
   let pathCount = 0;
   const command = () => {
-    if (++commands > limits.canvasOps) throw over(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
+    if (++commands > limits.canvasOps) throw over(`VIEW_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
   };
   // Arrays, not spread arguments: a mark set may hold a quarter of a million numbers.
   const pushAll = values => {
     const end = length + values.length;
-    if (end > limits.canvasValues) throw over(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+    if (end > limits.canvasValues) throw over(`VIEW_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
     if (end > ops.length) {
       const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end, ops.length * 2)));
       grown.set(ops.subarray(0, length));
@@ -288,7 +288,7 @@ export function record(paintFn, ...args) {
     let index = styleIndex.get(value);
     if (index === undefined) {
       styleBytes += value.length;
-      if (styleBytes > limits.canvasStyleBytes) throw over(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+      if (styleBytes > limits.canvasStyleBytes) throw over(`VIEW_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
       styleIndex.set(value, index = styles.length);
       styles.push(value);
     }
@@ -429,13 +429,13 @@ export function record(paintFn, ...args) {
     if (!all(matrix)) return;
     const next = code === OP.SET_TRANSFORM ? matrix : times(state.matrix, matrix);
     if (next.slice(0, 4).some(v => Math.abs(v) > SCALE) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
-      throw canvasError(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
+      throw canvasError(`VIEW_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
     command(); push(code, ...matrix);
     state.matrix = next;
   };
   const marksOf = (values, stride, what) => {
     if (values === null || typeof values !== 'object' || typeof values.length !== 'number' || values.length % stride)
-      throw canvasError(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
+      throw canvasError(`VIEW_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
     const out = [];
     for (let i = 0; i < values.length; i += stride) {
       let ok = true;
@@ -444,7 +444,7 @@ export function record(paintFn, ...args) {
       for (let j = 0; j < stride; j++) out.push(values[i + j]);
     }
     marks += out.length / stride;
-    if (marks > limits.canvasMarks) throw over(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
+    if (marks > limits.canvasMarks) throw over(`VIEW_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
     return out;
   };
   const setPaint = (key, what, value) => {
@@ -461,7 +461,7 @@ export function record(paintFn, ...args) {
     createPattern(src, repetition) { return pattern(src, repetition); },
     get shadowColor() { return shownPaint(state.shadowColor); },
     set shadowColor(value) {
-      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'UI_CANVAS: a shadow takes a colour' } : wirePaint(value);
+      const wire = gradients.has(value) || patterns.has(value) ? { kind: 'invalid', message: 'VIEW_CANVAS: a shadow takes a colour' } : wirePaint(value);
       if (typeof wire === 'string') state.shadowColor = wire; else ignored('shadowColor', value, wire);
     },
     get shadowBlur() { return state.shadowBlur; },
@@ -492,9 +492,9 @@ export function record(paintFn, ...args) {
       if (y < 0) { h += y; y = 0; }
       w = Math.min(w, image.width - x); h = Math.min(h, image.height - y);
       if (w <= 0 || h <= 0) return;
-      if (w > PUT_SIDE || h > PUT_SIDE) throw over(`UI_CANVAS: putImageData puts at most ${PUT_SIDE} pixels a side`);
+      if (w > PUT_SIDE || h > PUT_SIDE) throw over(`VIEW_CANVAS: putImageData puts at most ${PUT_SIDE} pixels a side`);
       pixelBytes += w * h * 4;
-      if (pixelBytes > limits.canvasPixelBytes) throw over(`UI_CANVAS: a drawing puts at most ${limits.canvasPixelBytes} bytes of pixels`);
+      if (pixelBytes > limits.canvasPixelBytes) throw over(`VIEW_CANVAS: a drawing puts at most ${limits.canvasPixelBytes} bytes of pixels`);
       const crop = new Uint8ClampedArray(w * h * 4);
       for (let row = 0; row < h; row++) {
         const from = ((y + row) * image.width + x) * 4;
@@ -537,8 +537,8 @@ export function record(paintFn, ...args) {
       const at = composites.indexOf(value);
       if (at >= 0) state.composite = at;
       else ignored('globalCompositeOperation', value, unsupportedComposites.includes(value)
-        ? { kind: 'unsupported', message: `UI_CANVAS: '${value}' is a compositing keyword the canvas does not draw` }
-        : { kind: 'invalid', message: `UI_CANVAS: ${show(value)} is not a compositing operation` });
+        ? { kind: 'unsupported', message: `VIEW_CANVAS: '${value}' is a compositing keyword the canvas does not draw` }
+        : { kind: 'invalid', message: `VIEW_CANVAS: ${show(value)} is not a compositing operation` });
     },
     get letterSpacing() { return state.letterSpacing.shown; },
     set letterSpacing(value) { const parsed = spacing(value); if (parsed) state.letterSpacing = parsed; },
@@ -585,8 +585,8 @@ export function record(paintFn, ...args) {
     drawImage(src, ...args) {
       if (args.length !== 2 && args.length !== 4 && args.length !== 8)
         throw thrown('TypeError', `drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
-      if (typeof src !== 'string') throw thrown('TypeError', `UI_CANVAS: drawImage takes an image source string; got ${show(src)}`);
-      if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('UI_CANVAS: drawImage takes a source of 1..8192 bytes');
+      if (typeof src !== 'string') throw thrown('TypeError', `VIEW_CANVAS: drawImage takes an image source string; got ${show(src)}`);
+      if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('VIEW_CANVAS: drawImage takes a source of 1..8192 bytes');
       if (!all(args)) return;
       syncEffects();
       // 0 draws pixels square; 1 to 3 smooth at the quality's low, medium or high.
@@ -604,15 +604,15 @@ export function record(paintFn, ...args) {
     getLineDash() { return [...state.dash]; },
     setLineDash(segments) {
       if (!Array.isArray(segments)) throw thrown('TypeError', 'setLineDash takes an array of lengths');
-      if (segments.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+      if (segments.length > DASHES) throw canvasError(`VIEW_CANVAS: setLineDash takes up to ${DASHES} lengths`);
       if (segments.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > COORD)) return;
       // An odd list repeats once, as on the web.
       const dash = segments.length % 2 ? [...segments, ...segments] : [...segments];
-      if (dash.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+      if (dash.length > DASHES) throw canvasError(`VIEW_CANVAS: setLineDash takes up to ${DASHES} lengths`);
       state.dash = dash.every(v => v === 0) ? solid : dash;
     },
     save() {
-      if (depth >= SAVE_DEPTH) throw canvasError(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
+      if (depth >= SAVE_DEPTH) throw canvasError(`VIEW_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
       depth++;
       stack.push([state, sent]); state = { ...state }; sent = { ...sent };
       command(); push(OP.SAVE);
@@ -667,7 +667,7 @@ export function record(paintFn, ...args) {
     clearRect(x, y, w, h) { op(OP.CLEAR_RECT, x, y, w, h); },
     points(xy, radius) {
       if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)
-        throw canvasError(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
+        throw canvasError(`VIEW_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
       const values = marksOf(xy, 2, 'points');
       if (!values.length) return;
       sync(false); command(); push(OP.POINTS, radius, values.length / 2); pushAll(values);
@@ -712,7 +712,7 @@ function enqueue(id, append, drawing) {
   }
   const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels];
   if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED)
-    throw over(`UI_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
+    throw over(`VIEW_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
   queue.push(entry);
   queuedWork += workOf(entry);
   globalThis.__lingxiaCanvasQueued?.();
@@ -766,7 +766,7 @@ function withinLimits(canvas, what, run) {
     const key = `limit\0${canvas.id}\0${what}\0${error.message}`;
     if (reported.has(key)) return;
     if (reported.size < REPORTED) reported.add(key);
-    fail(`UI_CANVAS: ${what} of ${named(canvas)} was not shown, the previous picture stays: ${error.message}`);
+    fail(`VIEW_CANVAS: ${what} of ${named(canvas)} was not shown, the previous picture stays: ${error.message}`);
   }
 }
 
@@ -798,17 +798,17 @@ const messageOf = error => error instanceof Error ? error.message : String(error
 export function canvasCell(props, identity) {
   if (props.ref === undefined) return cellOf(local(identity, null, 'canvas-element')).cell;
   const cell = canvasSource(props.ref);
-  if (!cell) throw Error('UI_CANVAS: ref takes the handle useCanvas() returns');
+  if (!cell) throw Error('VIEW_CANVAS: ref takes the handle useCanvas() returns');
   return cell;
 }
 
 /** Resolves a `<canvas>` in render: its id on the wire, its props for frames and layout. */
 export function resolveCanvas(props, identity) {
   const { paint, onFrame, frameRate } = props;
-  if (paint !== undefined && typeof paint !== 'function') throw Error('UI_CANVAS: paint takes a function (ctx, size) => void');
-  if (onFrame !== undefined && typeof onFrame !== 'function') throw Error('UI_CANVAS: onFrame takes a function (ctx, frame) => void');
+  if (paint !== undefined && typeof paint !== 'function') throw Error('VIEW_CANVAS: paint takes a function (ctx, size) => void');
+  if (onFrame !== undefined && typeof onFrame !== 'function') throw Error('VIEW_CANVAS: onFrame takes a function (ctx, frame) => void');
   if (frameRate !== undefined && !(typeof frameRate === 'number' && frameRate > 0 && frameRate <= 1000))
-    throw Error('UI_CANVAS: frameRate takes frames a second, above 0');
+    throw Error('VIEW_CANVAS: frameRate takes frames a second, above 0');
   const cell = canvasCell(props, identity);
   const canvas = canvasOf(cell, props.ref === undefined ? undefined : cell.canvas?.name);
   const { candidate } = render;
@@ -881,9 +881,9 @@ export function canvasFrame(time, ids, firstOnly = false) {
         continue;
       }
       entry.failed = stopped = true;
-      fail(`UI_CANVAS: onFrame of ${named(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
+      fail(`VIEW_CANVAS: onFrame of ${named(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
       if (entry.paint) {
-        try { paintNow(canvas, entry.paint); } catch (cause) { fail(`UI_CANVAS: paint of ${named(canvas)} threw: ${messageOf(cause)}`); }
+        try { paintNow(canvas, entry.paint); } catch (cause) { fail(`VIEW_CANVAS: paint of ${named(canvas)} threw: ${messageOf(cause)}`); }
       }
       continue;
     }
@@ -905,13 +905,13 @@ export function canvasRepaint(ids) {
     const canvas = cell.canvas;
     if (wanted && !wanted.has(canvas.id)) continue;
     if (!entry.paint || !canvas.size || framing(entry, canvas)) continue;
-    try { paintNow(canvas, entry.paint, true); } catch (error) { fail(`UI_CANVAS: paint of ${named(canvas)} threw: ${messageOf(error)}`); }
+    try { paintNow(canvas, entry.paint, true); } catch (error) { fail(`VIEW_CANVAS: paint of ${named(canvas)} threw: ${messageOf(error)}`); }
   }
 }
 
 export function resetCanvas() {
   queue = []; queuedWork = 0; held = []; committed = new Map(); reported = new Set(); publishAnimating();
-  for (const [, pending] of pictures) pending.reject(Object.assign(Error('UI_CANVAS: the page was reset before the picture was ready'), { code: 'UI_CANVAS' }));
+  for (const [, pending] of pictures) pending.reject(Object.assign(Error('VIEW_CANVAS: the page was reset before the picture was ready'), { code: 'VIEW_CANVAS' }));
   pictures.clear();
 }
 
@@ -928,7 +928,7 @@ export function canvasPicture(token, path, error) {
   if (!pending) return;
   pictures.delete(token);
   if (typeof path === 'string') pending.resolve(path);
-  else pending.reject(Object.assign(Error(String(error ?? 'UI_CANVAS: the picture failed')), { code: 'UI_CANVAS' }));
+  else pending.reject(Object.assign(Error(String(error ?? 'VIEW_CANVAS: the picture failed')), { code: 'VIEW_CANVAS' }));
 }
 
 function toImage(canvas, options = {}) {
@@ -938,12 +938,12 @@ function toImage(canvas, options = {}) {
   if (!Object.hasOwn(PICTURE_TYPES, type)) throw thrown('TypeError', `toImage takes type 'png' or 'jpeg'; got ${show(type)}`);
   if (!(typeof quality === 'number' && quality >= 0 && quality <= 1)) throw thrown('RangeError', 'toImage takes a quality from 0 to 1');
   const ask = globalThis.__lingxiaCanvasToImage;
-  if (typeof ask !== 'function') return Promise.reject(Object.assign(Error('UI_CANVAS: toImage needs the native renderer'), { code: 'UI_CANVAS' }));
+  if (typeof ask !== 'function') return Promise.reject(Object.assign(Error('VIEW_CANVAS: toImage needs the native renderer'), { code: 'VIEW_CANVAS' }));
   const token = nextPicture++;
   const promise = new Promise((resolve, reject) => pictures.set(token, { resolve, reject }));
   const send = () => {
     if (ask(token, canvas.id, scale ?? 0, PICTURE_TYPES[type], quality) === false)
-      canvasPicture(token, null, 'UI_CANVAS: toImage: the page is hidden');
+      canvasPicture(token, null, 'VIEW_CANVAS: toImage: the page is hidden');
   };
   if (queue.some(entry => entry[0] === canvas.id)) held.push([canvas.id, send]);
   else send();
@@ -951,7 +951,7 @@ function toImage(canvas, options = {}) {
 }
 
 export function useCanvas() {
-  if (arguments.length) throw Error('UI_CANVAS: useCanvas takes no arguments');
+  if (arguments.length) throw Error('VIEW_CANVAS: useCanvas takes no arguments');
   const key = hookKey('useCanvas');
   const binding = local(key, null, 'canvas');
   const { cell } = cellOf(binding);
@@ -960,30 +960,30 @@ export function useCanvas() {
   cell.elementName = siteName(key);
   // From handlers only; on a canvas whose element has left, it does nothing.
   const reach = what => {
-    if (render.active) throw Error(`UI_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
+    if (render.active) throw Error(`VIEW_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
     if (committed.has(cell) || render.candidate?.canvases?.has(cell)) return true;
     if (!canvas.warned) {
       canvas.warned = true;
-      globalThis.__lingxiaWarn?.(`UI_CANVAS: ${what} on ${named(canvas)} did nothing: its <canvas> is not on the page`);
+      globalThis.__lingxiaWarn?.(`VIEW_CANVAS: ${what} on ${named(canvas)} did nothing: its <canvas> is not on the page`);
     }
     return false;
   };
   const handle = cell.handle = Object.freeze(Object.defineProperties({
     draw(paintFn) {
-      if (typeof paintFn !== 'function') throw Error('UI_CANVAS: draw takes a function (ctx, size) => void');
+      if (typeof paintFn !== 'function') throw Error('VIEW_CANVAS: draw takes a function (ctx, size) => void');
       if (!reach('draw')) return;
       if (!canvas.size) { canvas.waiting = [[false, paintFn]]; return; }
       paintNow(canvas, paintFn, false, 'draw');
     },
     append(paintFn) {
-      if (typeof paintFn !== 'function') throw Error('UI_CANVAS: append takes a function (ctx, size) => void');
+      if (typeof paintFn !== 'function') throw Error('VIEW_CANVAS: append takes a function (ctx, size) => void');
       if (!reach('append')) return;
       if (!canvas.size) { canvas.waiting.push([true, paintFn]); return; }
       appendNow(canvas, paintFn);
     },
     // The picture as an image file, once every image it draws has loaded.
     toImage(options) {
-      if (render.active) throw Error('UI_CANVAS: toImage runs in a handler, not in render');
+      if (render.active) throw Error('VIEW_CANVAS: toImage runs in a handler, not in render');
       return toImage(canvas, options);
     },
   }, elementMembers(cell, () => named(canvas))));

@@ -54,12 +54,12 @@ test('a dialog closed by its page reopens at the detent it opened at', () => {
 test('drag props are checked where they are written', () => {
   reset();
   const panel = props => () => h('page', {}, h('view', { 'aria-label': 'Panel', ...props }));
-  assert.throws(() => render(panel({ drag: 'z' })), /UI_PROP: drag is "x" or "y"/);
+  assert.throws(() => render(panel({ drag: 'z' })), /VIEW_PROP: drag is "x" or "y"/);
   assert.throws(() => render(panel({ drag: 'x', dragSnapPoints: [] })), /dragSnapPoints/);
   assert.throws(() => render(panel({ drag: 'x', dragSnapPoints: Array(9).fill(0) })), /1\.\.8/);
   assert.throws(() => render(panel({ drag: 'x', dragSnapPoints: ['50px'] })), /dragSnapPoints/);
   assert.throws(() => render(panel({ dragSnapPoints: [0] })), /belongs to an element with drag/);
-  assert.throws(() => render(() => h('page', {}, h('view', { drag: 'x' }))), /UI_A11Y/);
+  assert.throws(() => render(() => h('page', {}, h('view', { drag: 'x' }))), /VIEW_A11Y/);
   assert.throws(() => render(() => { const at = useLocal(3); return h('page', {}, h('view', { drag: 'x', dragSnapPoints: [0, 10], snapBind: at, 'aria-label': 'P' })); }),
     /out of range/);
   assert.throws(() => render(panel({ drag: 'x', snapBind: { value: 0 } })), /mounted number useLocal cell/);
@@ -91,7 +91,7 @@ test('a swipe row names the controls behind it; they carry their ids', () => {
   assert.equal(byId(nodes, 'row').props.ariaActions, 'del-1');
   assert.throws(() => render(() => h('page', {}, h('button', { 'aria-actions': 'x', onClick: () => {} }, 'Row'))), /aria-actions belongs to an element with drag/);
   assert.throws(() => render(() => h('page', {}, h('button', { drag: 'x', dragSnapPoints: [0, 1], 'aria-actions': '  ', onClick: () => {} }, 'Row'))), /1\.\.8 element ids/);
-  assert.throws(() => render(() => h('page', {}, h('button', { id: '', onClick: () => {} }, 'Row'))), /UI_ID/);
+  assert.throws(() => render(() => h('page', {}, h('button', { id: '', onClick: () => {} }, 'Row'))), /VIEW_ID/);
 });
 
 test('bind on a snapping scroll sends its snap index and takes the one it settles on', () => {

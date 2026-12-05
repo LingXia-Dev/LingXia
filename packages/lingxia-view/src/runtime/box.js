@@ -7,7 +7,7 @@ const handles = new WeakMap(), written = new WeakMap();
 export const boxBinding = handle => written.get(handle);
 
 export function useBox() {
-  if (arguments.length) throw Error('UI_PROP: useBox takes no arguments');
+  if (arguments.length) throw Error('VIEW_PROP: useBox takes no arguments');
   const binding = local(hookKey('useBox'), null, 'box');
   const { cell } = cellOf(binding);
   let handle = handles.get(cell);

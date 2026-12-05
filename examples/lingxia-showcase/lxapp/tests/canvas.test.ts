@@ -416,7 +416,7 @@ test('the context reads back the standard defaults, ignores what it cannot take 
   expect(await state(t, 'lab-calls-refusals')).toBe([
     'stop=SyntaxError', 'offset=IndexSizeError', 'image=TypeError', 'radius=IndexSizeError', 'radii=RangeError',
     // A non-finite argument ignores the call before a negative radius would throw.
-    'nan=none', 'save=UI_CANVAS', 'append=UI_CANVAS',
+    'nan=none', 'save=VIEW_CANVAS', 'append=VIEW_CANVAS',
   ].join(';'));
 });
 

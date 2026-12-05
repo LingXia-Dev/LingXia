@@ -121,7 +121,7 @@ created by index as they approach the viewport and dropped when they leave it.
 Give a list a bounded height, as a `<scroll>`: it fills `<page>`, or takes `flex-1` in a column of
 bounded height, `h-*` or `max-h-*`. A list that grows to fit its rows inside a `<scroll>` still renders
 only the rows near the screen, but never scrolls itself, so `anchor` and its scroll edges do nothing;
-the runtime warns once with `UI_LIST_UNBOUNDED`.
+the runtime warns once with `VIEW_LIST_UNBOUNDED`.
 
 `gap-*` separates rows; padding pads the whole list. Lists scroll vertically only. Rows are their
 item's sibling index for `first:`, `last:`, `odd:` and `even:`, counted over the whole list.
@@ -130,7 +130,7 @@ item's sibling index for `first:`, `last:`, `odd:` and `even:`, counted over the
 
 Keys let a row keep its local state and resources through inserts, removals and reorders, including
 while it is scrolled out of view. Removing an item from `items` releases its state. Duplicate keys fail
-(`UI_LIST`). All keys of a page together may take 256 KiB.
+(`VIEW_LIST`). All keys of a page together may take 256 KiB.
 
 Hooks may sit directly in `renderItem`: their state follows the item's key.
 

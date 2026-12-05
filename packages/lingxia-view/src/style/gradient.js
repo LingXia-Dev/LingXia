@@ -7,7 +7,7 @@ const angle = value => typeof value === 'number' && Number.isFinite(value) && Ma
 
 export function normalizeGradient(value) {
   if (value === 'none') return value;
-  const invalid = () => { throw Error('UI_GRADIENT: invalid gradient'); };
+  const invalid = () => { throw Error('VIEW_GRADIENT: invalid gradient'); };
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   const kind = value.kind ?? 'linear';
   const keys = geometry[kind] ?? invalid();

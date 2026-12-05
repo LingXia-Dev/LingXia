@@ -1,4 +1,4 @@
-import { uiAbi } from '../src/generated/wire.js';
+import { viewAbi } from '../src/generated/wire.js';
 import { countCheckpoints, insertCheckpoints } from './checkpoints.mjs';
 
 /** Lines `wrapScript` puts before the body: the manifest and the wrapper's opening line. */
@@ -8,7 +8,7 @@ export const PREFIX_LINES = 2;
 // refuses any later field the host lacks, so a page is never held to fields it does not write.
 export function moduleManifest(compiler, extra = {}) {
   return {
-    uiAbi,
+    viewAbi,
     minField: extra.minField ?? 0,
     requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules', ...(extra.requiredFeatures ?? [])],
     compiler,
@@ -27,8 +27,8 @@ export function moduleManifest(compiler, extra = {}) {
  */
 export function wrapScript(manifest, body) {
   const json = JSON.stringify(manifest);
-  const text = `// LingXia UI module; ${json}
-(function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {const host = globalThis.__lingxiaViewHost, required = ${json}; if (!host || host.uiAbi !== required.uiAbi || !Number.isInteger(host.maxField) || host.maxField < required.minField || !Array.isArray(host.features) || required.requiredFeatures.some(name => !host.features.includes(name))) throw Error('UI_COMPAT: this UI bundle requires a compatible native host (ABI ' + required.uiAbi + ', field ' + required.minField + ', ' + required.requiredFeatures.join(', ') + ')');}
+  const text = `// LingXia View module; ${json}
+(function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {const host = globalThis.__lingxiaViewHost, required = ${json}; if (!host || host.viewAbi !== required.viewAbi || !Number.isInteger(host.maxField) || host.maxField < required.minField || !Array.isArray(host.features) || required.requiredFeatures.some(name => !host.features.includes(name))) throw Error('VIEW_COMPAT: this View bundle requires a compatible native host (ABI ' + required.viewAbi + ', field ' + required.minField + ', ' + required.requiredFeatures.join(', ') + ')');}
 ${body}${body.endsWith('\n') ? '' : '\n'}})
 `;
   const found = countCheckpoints(text);

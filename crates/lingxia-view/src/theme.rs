@@ -66,11 +66,11 @@ impl Palette {
     /// The environment's `palette` push: `{ revision, colors, app? }`, one hex for each of the
     /// `ROLE_COUNT` slots and one per app colour.
     pub fn decode(value: &serde_json::Value) -> Result<Palette, String> {
-        let invalid = || "UI_ENVIRONMENT: invalid palette".to_string();
+        let invalid = || "VIEW_ENVIRONMENT: invalid palette".to_string();
         let colors = value["colors"].as_array().ok_or_else(invalid)?;
         if colors.len() != ROLE_COUNT {
             return Err(format!(
-                "UI_ENVIRONMENT: a palette has {ROLE_COUNT} colours, not {}",
+                "VIEW_ENVIRONMENT: a palette has {ROLE_COUNT} colours, not {}",
                 colors.len()
             ));
         }
@@ -171,17 +171,17 @@ impl Palette {
             return Ok(color);
         }
         if cfg!(debug_assertions) {
-            return Err(format!("UI_COLOR: app.{name} is not in this app's theme"));
+            return Err(format!("VIEW_COLOR: app.{name} is not in this app's theme"));
         }
         static LOGGED: OnceLock<()> = OnceLock::new();
         if LOGGED.set(()).is_ok() {
-            log::warn!("UI_COLOR: app.{name} is not in this app's theme; painting text-muted");
+            log::warn!("VIEW_COLOR: app.{name} is not in this app's theme; painting text-muted");
         }
         Ok(self.role(Role::TextMuted))
     }
 }
 
-const CURRENT: &str = "UI_COLOR: currentColor is not taken here";
+const CURRENT: &str = "VIEW_COLOR: currentColor is not taken here";
 
 /// A wire colour through the one `<color>` grammar; `currentColor` is the caller's to handle.
 /// Parses are cached, since a page repeats a few dozen colours every frame.

@@ -1583,7 +1583,7 @@ mod tests {
     #[tokio::test]
     async fn only_a_page_whose_first_render_failed_ends_the_ready_wait_early() {
         let failure =
-            "E_PAGE_FAILED: the page failed before its first frame: UI_KEY: duplicate sibling";
+            "E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: duplicate sibling";
         for (id, answer, expected) in [
             (
                 "ready-failed",

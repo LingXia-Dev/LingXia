@@ -1790,7 +1790,7 @@ jobs:
   # they used to ride on the showcase automation job, which a release-plumbing
   # PR never triggers.
   # Renders the View renderer fixtures (crates/lingxia-view/tests/fixtures) and every GPU page of
-  # the showcase at phone and tablet size in both appearances, and fails on a UI_* error or any
+  # the showcase at phone and tablet size in both appearances, and fails on a VIEW_* error or any
   # deterministic cost counter above its lane's budgets.json.
   # Glyph counts follow the system fonts the budgets were recorded with, hence macOS; timings are
   # printed for information only.

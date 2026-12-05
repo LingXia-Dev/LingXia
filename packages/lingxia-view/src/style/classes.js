@@ -182,7 +182,7 @@ function cascade(rules, meta) {
       const kind = gradient.kind ?? 'linear';
       const { colorSpace = 'srgb', ...geometry } = gradient.position ?? {};
       if (Object.keys(geometry).some(key => !geometryKeys[kind].includes(key)))
-        throw Error(`UI_GRADIENT: ${kind} gradients do not take ${Object.keys(geometry).join(', ')}`);
+        throw Error(`VIEW_GRADIENT: ${kind} gradients do not take ${Object.keys(geometry).join(', ')}`);
       if (kind === 'linear' && geometry.angle === undefined && geometry.direction === undefined) geometry.direction = 'bottom';
       style.backgroundImage = { ...(kind === 'linear' ? {} : { kind }), ...geometry, colorSpace, stops };
     }
@@ -191,7 +191,7 @@ function cascade(rules, meta) {
     style.boxShadow = (shadow.composite === false ? shadow.fixedLayers ?? [] : shadow.layers ?? []).map(({ useColor, ...layer }) => ({
       ...layer, color: useColor && shadow.color !== undefined ? shadow.color : layer.color,
     }));
-    if (style.boxShadow.length > 8) throw Error('UI_STYLE: too many box shadows');
+    if (style.boxShadow.length > 8) throw Error('VIEW_STYLE: too many box shadows');
     // Rings are strokes, not shadow layers: the offset is a real gap unless a role fills it.
     const ring = {};
     if (shadow.composite !== false && shadow.ringWidth > 0) {
@@ -240,8 +240,8 @@ function changed(full, base) {
  */
 export function resolveClasses(className, env = {}) {
   if (className === undefined) return undefined;
-  if (typeof className !== 'string') throw Error('UI_CLASS: className must be a string');
-  if (className.length > 16384) throw Error('UI_CLASS: className exceeds 16384 characters');
+  if (typeof className !== 'string') throw Error('VIEW_CLASS: className must be a string');
+  if (className.length > 16384) throw Error('VIEW_CLASS: className exceeds 16384 characters');
   const reads = classNodeReads(className);
   const environment = `${env.appearance ?? 'light'}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ''}|${env.direction ?? 'ltr'}|${reads & 1 ? (env.structure ?? []).join(',') : ''}|${env.reducedMotion === true}|${env.highContrast === true}|${reads & 2 && env.data ? JSON.stringify(env.data) : ''}|${reads & 4 ? env.indeterminate === true : ''}`;
   // Keyed by environment too: sibling structure changes it node to node, so clearing on change thrashed.
@@ -255,7 +255,7 @@ export function resolveClasses(className, env = {}) {
     const on = cascadeFor(className, env, true);
     for (const state of [...states.filter(state => state !== 'disabled'), 'children', 'every', 'backdrop'])
       if (JSON.stringify(on[state]) !== JSON.stringify(result[state]))
-        throw Error(`UI_CLASS: ${className}: checked: and ${variantNames[state] ?? state}: style the same part; a state of a checked part is not supported`);
+        throw Error(`VIEW_CLASS: ${className}: checked: and ${variantNames[state] ?? state}: style the same part; a state of a checked part is not supported`);
     result.checked = { base: changed(on.base, result.base), disabled: changed(on.disabled ?? on.base, result.disabled ?? result.base) };
   }
   delete result.checkable;
@@ -273,9 +273,9 @@ function cascadeFor(className, env, checked) {
   const position = new Map(tokens.map((name, index) => [name, index]));
   for (const name of position.keys()) {
     const rules = byName.get(name);
-    if (!rules) throw Error(`UI_CLASS: ${name} was not compiled; use complete utility names in source`);
+    if (!rules) throw Error(`VIEW_CLASS: ${name} was not compiled; use complete utility names in source`);
     for (const rule of rules) {
-      if (rule.error) throw Error(`UI_CLASS: ${name}: ${rule.error.message}`);
+      if (rule.error) throw Error(`VIEW_CLASS: ${name}: ${rule.error.message}`);
       if (rule.when?.checked && applies(rule, env, true)) checkable = true;
       if (applies(rule, env, checked)) matched.push({ ...rule, position: position.get(name) });
     }

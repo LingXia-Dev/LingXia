@@ -79,7 +79,7 @@ to its callbacks. It starts at `defaultValue` (a boolean on a checkbox or switch
 nothing chosen. `checked:` and `has-checked:` styles follow its state either way.
 
 `<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
-hold the control's type (`UI_INPUT`, `UI_CHECK`, `UI_RADIO`, `UI_SLIDER`).
+hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_RADIO`, `VIEW_SLIDER`).
 
 `onInput` receives every value change, as DOM `input` events do, including while an input method
 is composing (pinyin, kana, a swipe-typed word, or any word on keyboards that compose as you type):
@@ -185,7 +185,7 @@ export function render() {
 
 `min`/`max`/`step` without one of these types, or `step` on a date, is refused:
 
-```tsx error UI_INPUT
+```tsx error VIEW_INPUT
 export function render() {
   return <page><input type="text" min={1} aria-label="Count" /></page>;
 }
@@ -284,7 +284,7 @@ export function render() {
 - Classes that place and size the control (`w-*`, margins, `h-*`, a background) apply to the pair as one box;
   parts, states, padding and the accent color apply to both thumbs.
 - It takes `values` and `onChange`, or `bind` with a `useLocal` `[lo, hi]` cell; not `value`, `secondaryValue` or `aria-valuetext`.
-- It needs a host that knows it; on an older one the page fails with `UI_COMPAT`.
+- It needs a host that knows it; on an older one the page fails with `VIEW_COMPAT`.
 
 ## Forms
 

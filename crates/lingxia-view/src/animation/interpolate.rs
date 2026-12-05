@@ -20,7 +20,7 @@ impl Easing {
             || !(0.0..=1.0).contains(&points[0])
             || !(0.0..=1.0).contains(&points[2])
         {
-            return Err("UI_ANIMATION: invalid easing control points".into());
+            return Err("VIEW_ANIMATION: invalid easing control points".into());
         }
         Ok(Self(Kind::Bezier(points)))
     }
@@ -59,7 +59,7 @@ fn valid_progress(value: f64) -> Result<(), String> {
     if value.is_finite() && (0.0..=1.0).contains(&value) {
         Ok(())
     } else {
-        Err("UI_ANIMATION: progress outside interval".into())
+        Err("VIEW_ANIMATION: progress outside interval".into())
     }
 }
 
@@ -112,7 +112,7 @@ impl Track {
             })
             || keys.windows(2).any(|pair| pair[0].offset >= pair[1].offset)
         {
-            return Err("UI_ANIMATION: invalid numeric keyframes".into());
+            return Err("VIEW_ANIMATION: invalid numeric keyframes".into());
         }
         Ok(Self { keys, easings })
     }
@@ -128,7 +128,7 @@ impl Track {
             self.easings[index].sample((progress - left.offset) / (right.offset - left.offset))?;
         let value = left.value + (right.value - left.value) * eased;
         if !value.is_finite() || value.abs() > 16384.0 {
-            return Err("UI_ANIMATION: sampled value outside bounds".into());
+            return Err("VIEW_ANIMATION: sampled value outside bounds".into());
         }
         Ok(value)
     }
@@ -186,7 +186,7 @@ fn compose_sized(
             .chain(&size)
             .any(|v| !v.is_finite() || v.abs() > 1e12)
     {
-        return Err("UI_ANIMATION: transform budget exceeded".into());
+        return Err("VIEW_ANIMATION: transform budget exceeded".into());
     }
     let mut transform = Affine::translate((origin[0], origin[1]));
     for operation in operations {
@@ -197,7 +197,7 @@ fn compose_sized(
             Transform::Rotate(angle) => (std::slice::from_ref(angle), 36000.0),
         };
         if values.iter().any(|v| !v.is_finite() || v.abs() > bound) {
-            return Err("UI_ANIMATION: invalid transform value".into());
+            return Err("VIEW_ANIMATION: invalid transform value".into());
         }
         transform *= match operation {
             Transform::Scale([x, y]) => Affine::scale_non_uniform(*x, *y),
@@ -212,7 +212,7 @@ fn compose_sized(
         .iter()
         .any(|v| !v.is_finite() || v.abs() > 1e12)
     {
-        return Err("UI_ANIMATION: transformed geometry outside bounds".into());
+        return Err("VIEW_ANIMATION: transformed geometry outside bounds".into());
     }
     Ok(transform)
 }

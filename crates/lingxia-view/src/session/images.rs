@@ -167,7 +167,7 @@ impl ViewSession {
             .map(|(_, image)| image.byte_len())
             .sum();
         if retained + bitmap.byte_len() > crate::protocol::limits::VISIBLE_IMAGE_BYTES {
-            return Err("UI_IMAGE: visible image budget exceeded".into());
+            return Err("VIEW_IMAGE: visible image budget exceeded".into());
         }
         self.images.insert(src.to_owned(), bitmap);
         Ok(true)

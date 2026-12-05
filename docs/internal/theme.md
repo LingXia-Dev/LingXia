@@ -13,12 +13,12 @@ in the compiler, or the environment's `palette` / `scales` keys. Authoring rules
 - `roles` and `scales` in the schema are append-only slot lists. Slot indices are generated into
   Rust and JS; reordering one breaks every shipped bundle.
 - Every pack that ships passes the `lingxia-theme` check. No path renders an unchecked pack: the
-  host refuses one with `UI_ENVIRONMENT: theme pack <name>: …`.
+  host refuses one with `VIEW_ENVIRONMENT: theme pack <name>: …`.
 - A theme change never re-runs a View. Palette changes repaint committed records; scale changes
   re-resolve them and relayout.
 - Edges come only from line roles (`line`, `line-strong`). A border, divide, ring or outline
   coloured from another role at an opacity, or the fill of a 1 px divider (`h-px bg-text/8`), fails
-  `UI_CLASS_EDGE` at build time. Exempt: disabled edges, `on-media`, a tone's edge on its own
+  `VIEW_CLASS_EDGE` at build time. Exempt: disabled edges, `on-media`, a tone's edge on its own
   `-soft` fill, a wide inset ring used as a pressed fill.
 - The wire never carries a design system's names (`text-footnote`, `rounded-control`); the compiler
   resolves them to slots.
@@ -71,12 +71,12 @@ stays a reference until layout, which knows the node's font size.
 `scale(<slot>)` and is appended after the project and package tokens, so it always wins: a project
 or package cannot pin a step to a number. A length that is `step`, `n × step` or `n × step + constant`
 lowers to `[slot, times, plus]` (`plus` in points); same-step terms fold. Two steps, a step times or
-over a step, or `min`/`max` over steps fail with `UI_SCALE`. Literals (`p-[13px]`, inline numbers)
+over a step, or `min`/`max` over steps fail with `VIEW_SCALE`. Literals (`p-[13px]`, inline numbers)
 stay numbers and do not follow the pack. Percentages lower to `widthPercent`.
 
 **Decode.** Fields listed in the schema's `scaledFields` accept a reference when the page sets
-`scaleRefs`. The reader checks the slot's family against the field (`UI_SCALE: paddingTop does not take radius.lg`)
-and refuses a resolved value below zero where the field forbids it (`UI_STYLE`). References resolve
+`scaleRefs`. The reader checks the slot's family against the field (`VIEW_SCALE: paddingTop does not take radius.lg`)
+and refuses a resolved value below zero where the field forbids it (`VIEW_STYLE`). References resolve
 once at commit in `lingxia-view`; the record keeps the number for layout, paint and hit-testing
 and the slot beside it.
 

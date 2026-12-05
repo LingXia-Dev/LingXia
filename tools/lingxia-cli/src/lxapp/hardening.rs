@@ -29,7 +29,7 @@ fn harden_javascript_source(path: &Path, source: &str) -> Result<String> {
     if source
         .lines()
         .next()
-        .is_some_and(|line| line.starts_with(crate::lxapp::framework::UI_MODULE_HEADER))
+        .is_some_and(|line| line.starts_with(crate::lxapp::framework::VIEW_MODULE_HEADER))
     {
         let allocator = Allocator::default();
         parse_javascript(&allocator, path, source, SourceType::script())?;
@@ -606,7 +606,7 @@ mod tests {
         );
     }
 
-    const VIEW_SCRIPT: &str = "// LingXia UI module; {\"uiAbi\":2,\"minField\":110,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\",\"script-modules\",\"view-chunks\"],\"compiler\":\"0.32.0\",\"checkpoints\":2}\n(function (require, module, exports, __lx_abort, __lx_load) {\"use strict\";\n// kept comment\nfunction unused() {if(__lx_load(__lx_abort,0))throw __lx_abort; console.log(1); }\nfor (;;) {if(__lx_load(__lx_abort,0))throw __lx_abort; break; }\n})\n";
+    const VIEW_SCRIPT: &str = "// LingXia View module; {\"viewAbi\":2,\"minField\":110,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\",\"script-modules\",\"view-chunks\"],\"compiler\":\"0.32.0\",\"checkpoints\":2}\n(function (require, module, exports, __lx_abort, __lx_load) {\"use strict\";\n// kept comment\nfunction unused() {if(__lx_load(__lx_abort,0))throw __lx_abort; console.log(1); }\nfor (;;) {if(__lx_load(__lx_abort,0))throw __lx_abort; break; }\n})\n";
 
     #[test]
     fn gpu_release_ships_view_script_modules_as_built() {

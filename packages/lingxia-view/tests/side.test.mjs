@@ -30,7 +30,7 @@ test('side-* variants lower to paint-only state styles the core lays on by the s
 test('side-* variants refuse layout, as checked: does', async () => {
   configureClasses(await compileUtilities(new Set(['side-top:mb-2'])));
   try {
-    assert.throws(() => describe(popover('side-top:mb-2'), {}), /UI_STYLE: side-top: supports paint properties only, not marginBottom/);
+    assert.throws(() => describe(popover('side-top:mb-2'), {}), /VIEW_STYLE: side-top: supports paint properties only, not marginBottom/);
   } finally { configureClasses([]); }
 });
 

@@ -26,7 +26,7 @@ class Refusal extends Error {
 }
 const invalid = message => { throw new Refusal('invalid', message); };
 const unsupported = message => { throw new Refusal('unsupported', message); };
-const refusal = (error, code = 'UI_FONT') => {
+const refusal = (error, code = 'VIEW_FONT') => {
   if (!(error instanceof Refusal)) throw error;
   return { kind: error.kind, message: `${code}: ${error.message}` };
 };
@@ -163,7 +163,7 @@ const remember = (text, result) => {
  * `weight` is 1–1000 or `'bolder'`/`'lighter'`; `size` and `lineHeight` keep relative units.
  */
 export function parseFont(text) {
-  if (typeof text !== 'string') return { kind: 'invalid', message: `UI_FONT: a font is a string, not ${typeof text}` };
+  if (typeof text !== 'string') return { kind: 'invalid', message: `VIEW_FONT: a font is a string, not ${typeof text}` };
   const hit = cache.get(text);
   if (hit) return hit;
   let result;
@@ -269,11 +269,11 @@ const LONGHANDS = {
 /** One longhand (`fontStyle`, `fontVariantCaps`, `fontWeight`, `fontStretch`, `fontSize`, `lineHeight`, `fontFamily`): `{ kind: 'value', value }` or a refusal. */
 export function parseFontLonghand(property, value) {
   const parse = LONGHANDS[property];
-  if (!parse) return { kind: 'invalid', message: `UI_FONT: ${property} is not a font property` };
+  if (!parse) return { kind: 'invalid', message: `VIEW_FONT: ${property} is not a font property` };
   try {
     return { kind: 'value', value: parse(value) };
   } catch (error) {
-    return refusal(error, 'UI_FONT');
+    return refusal(error, 'VIEW_FONT');
   }
 }
 

@@ -35,7 +35,7 @@ export function gradientTextProblems(names, rulesByName, looks) {
   const pair = label.color.replace(/^app\./, '');
   if (!pair.startsWith('on-') || !opaqueName(label.color)) {
     const stop = stops.find(stop => stop.color.startsWith('app.')).color.slice(4);
-    return [`UI_COLOR: ${label.name} on a gradient over an app colour cannot be checked; name the stop's pair, such as text-on-${stop}`];
+    return [`VIEW_COLOR: ${label.name} on a gradient over an app colour cannot be checked; name the stop's pair, such as text-on-${stop}`];
   }
   if (!looks) return [];
   let worst;
@@ -49,5 +49,5 @@ export function gradientTextProblems(names, rulesByName, looks) {
       if (ratio + 1e-9 < needed && (!worst || ratio < worst.ratio)) worst = { ratio, needed, look, stop: stop.name };
     }
   }
-  return worst ? [`UI_COLOR: ${label.name} is ${worst.ratio.toFixed(2)}:1 on ${worst.stop} in ${worst.look}; text on a gradient needs ${worst.needed.toFixed(1)}:1 against every stop`] : [];
+  return worst ? [`VIEW_COLOR: ${label.name} is ${worst.ratio.toFixed(2)}:1 on ${worst.stop} in ${worst.look}; text on a gradient needs ${worst.needed.toFixed(1)}:1 against every stop`] : [];
 }

@@ -50,7 +50,7 @@ impl Ring {
         if source.as_str() == Some("none") {
             return Ok(None);
         }
-        let invalid = || "UI_SHADOW: invalid ring".to_string();
+        let invalid = || "VIEW_SHADOW: invalid ring".to_string();
         let ring: Self = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
         let size = |v: f32| v.is_finite() && (0.0..=1024.0).contains(&v);
         let color = |c: &str| c == "currentColor" || crate::theme::parse(c).is_ok();

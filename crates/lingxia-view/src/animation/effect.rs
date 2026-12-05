@@ -57,7 +57,7 @@ impl Effect {
                 .as_ref()
                 .is_some_and(|track| !track.values_within(0.0, 1.0))
         {
-            return Err("UI_ANIMATION: invalid effect tracks".into());
+            return Err("VIEW_ANIMATION: invalid effect tracks".into());
         }
         for transform in &transforms {
             let (x, y, bound) = match transform {
@@ -67,7 +67,7 @@ impl Effect {
                 TransformTracks::Rotate { angle } => (angle, angle, 36000.0),
             };
             if !x.values_within(-bound, bound) || !y.values_within(-bound, bound) {
-                return Err("UI_ANIMATION: transform track outside bounds".into());
+                return Err("VIEW_ANIMATION: transform track outside bounds".into());
             }
         }
         Ok(Self {
@@ -80,7 +80,7 @@ impl Effect {
     /// Adds a `background-position` sweep (fractions, within ±16).
     pub fn with_background_position(mut self, tracks: [Track; 2]) -> Result<Self, String> {
         if tracks.iter().any(|track| !track.values_within(-16.0, 16.0)) {
-            return Err("UI_ANIMATION: background-position track outside bounds".into());
+            return Err("VIEW_ANIMATION: background-position track outside bounds".into());
         }
         self.background_position = Some(tracks);
         Ok(self)
@@ -112,7 +112,7 @@ impl Effect {
 
     pub fn sample(&self, progress: f64) -> Result<Visual, String> {
         if !progress.is_finite() || !(0.0..=1.0).contains(&progress) {
-            return Err("UI_ANIMATION: invalid effect progress".into());
+            return Err("VIEW_ANIMATION: invalid effect progress".into());
         }
         let mut transforms = Vec::with_capacity(self.transforms.len());
         for transform in &self.transforms {
@@ -148,7 +148,7 @@ impl Effect {
 
     pub fn next_change(&self, progress: f64) -> Result<NextChange, String> {
         if !progress.is_finite() || !(0.0..=1.0).contains(&progress) {
-            return Err("UI_ANIMATION: invalid effect progress".into());
+            return Err("VIEW_ANIMATION: invalid effect progress".into());
         }
         let mut next = NextChange::None;
         for track in self.tracks() {

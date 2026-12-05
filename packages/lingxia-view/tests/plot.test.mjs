@@ -13,7 +13,7 @@ test('line marker emphasis has a bounded append-only property', () => {
   }
   for (const props of [{kind:'bar',markerEmphasisScale:1.1},{kind:'pie',markerEmphasisScale:1.1},
     ...[0.9,4.1,NaN,Infinity,'1.1',null].map(markerEmphasisScale=>({kind:'line',markerEmphasisScale}))]) {
-    reset();assert.throws(()=>describe(()=>plot(props),view),/UI_PLOT/);
+    reset();assert.throws(()=>describe(()=>plot(props),view),/VIEW_PLOT/);
   }
 });
 
@@ -31,9 +31,9 @@ test('plot series take any colour: chart-1..5 by default, short hex widened, a b
   assert.deepEqual(rendered(() => plot({ colors: ['#f00', 'oklch(0.6 0.2 250)', 'accent/40'] }), view).props.plotColors, ['#ff0000', '#0081f1', 'accent/40']);
   // Off a device a dropped colour throws, so a test sees it; on one it is logged and left off.
   for (const colors of [['url(file)'], ['brand'], ['currentColor']])
-    assert.throws(() => describe(() => plot({ colors }), view), /UI_COLOR: a plot colour: .+; it was left off/);
+    assert.throws(() => describe(() => plot({ colors }), view), /VIEW_COLOR: a plot colour: .+; it was left off/);
   assert.deepEqual(audit('const v = <plot kind="bar" aria-label="A" values={[1]} colors={["#123456"]} />;', 'plot.tsx'), []);
-  assert.match(audit('const v = <plot kind="bar" aria-label="A" values={[1]} colors={["#12345"]} />;', 'plot.tsx')[0], /^plot\.tsx:1:65: UI_COLOR: a plot colour: /);
+  assert.match(audit('const v = <plot kind="bar" aria-label="A" values={[1]} colors={["#12345"]} />;', 'plot.tsx')[0], /^plot\.tsx:1:65: VIEW_COLOR: a plot colour: /);
 });
 
 test('invalid plot data, palette and children fail before commit', () => {
@@ -48,10 +48,10 @@ test('invalid plot data, palette and children fail before commit', () => {
     { onSelect: true }, { selectedIndex: 2 }, { selectedIndex: -2 },
     { selectedIndex: 0.5 }, { selectedIndex: '0' },
   ]) {
-    reset(); assert.throws(() => describe(() => plot(props), view), /UI_PLOT/);
+    reset(); assert.throws(() => describe(() => plot(props), view), /VIEW_PLOT/);
   }
   reset();
-  assert.throws(() => describe(() => h('plot', { 'aria-label': 'Revenue', kind: 'bar', values: [1], colors: ['chart-2'] }, 'child'), view), /UI_CHILD/);
+  assert.throws(() => describe(() => h('plot', { 'aria-label': 'Revenue', kind: 'bar', values: [1], colors: ['chart-2'] }, 'child'), view), /VIEW_CHILD/);
 });
 
 test('selection delivers bounded numeric indices only from committed handles', () => {
@@ -108,7 +108,7 @@ test('explicit plot domains encode exact bounds and reject misleading scales', (
     {domainMin: -Infinity, domainMax: 30}, {domainMin: 0, domainMax: NaN},
     {domainMin: '0', domainMax: 30}, {domainMin: 0, domainMax: 1e10},
     {kind: 'pie', domainMin: 0, domainMax: 30},
-  ]) { reset(); assert.throws(() => describe(() => plot(props), view), /UI_PLOT/); }
+  ]) { reset(); assert.throws(() => describe(() => plot(props), view), /VIEW_PLOT/); }
 });
 
 test('rounded bar paths share the frame geometry budget', () => {
@@ -131,7 +131,7 @@ test('pie layout encodes normalized geometry and rejects unsupported layouts', (
     {...pieLayout, innerRadius: -1}, {...pieLayout, outerRadius: 1.1}, {...pieLayout, innerRadius: 0.68},
     {...pieLayout, outerRadius: '0.7'}, {...pieLayout, unknown: 1},
     ...[-1,65,Infinity,NaN,'5',null].map(emphasisScale => ({...pieLayout,emphasisScale}))]) {
-    reset(); assert.throws(() => describe(() => plot({kind:'pie',pieLayout:layout}),view), /UI_PLOT/);
+    reset(); assert.throws(() => describe(() => plot({kind:'pie',pieLayout:layout}),view), /VIEW_PLOT/);
   }
-  reset(); assert.throws(() => describe(() => plot({pieLayout}),view), /UI_PLOT/);
+  reset(); assert.throws(() => describe(() => plot({pieLayout}),view), /VIEW_PLOT/);
 });

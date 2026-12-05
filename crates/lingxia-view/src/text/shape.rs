@@ -383,7 +383,7 @@ impl Renderer {
         if style.max_text_scale == Some(1.0) && text.chars().count() > 40 {
             log::warn!(
                 target: "lingxia_view",
-                "UI_TEXT_SCALE: text-scale-none on a long text run ({} chars); reserve it for graphics or fixed-size controls",
+                "VIEW_TEXT_SCALE: text-scale-none on a long text run ({} chars); reserve it for graphics or fixed-size controls",
                 text.chars().count()
             );
         }

@@ -9,8 +9,8 @@ const ABSOLUTE = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.
 const RELATIVE = new Set(['em', 'rem', 'ex', 'ch', 'cap', 'ic', 'lh', 'rlh', 'vw', 'vh', 'vmin', 'vmax', 'vi', 'vb']);
 const COLOR_MATRIX = new Set(['brightness', 'contrast', 'grayscale', 'hue-rotate', 'invert', 'saturate', 'sepia']);
 
-const invalid = message => ({ kind: 'invalid', message: `UI_CANVAS: ${message}` });
-const unsupported = message => ({ kind: 'unsupported', message: `UI_CANVAS: ${message}` });
+const invalid = message => ({ kind: 'invalid', message: `VIEW_CANVAS: ${message}` });
+const unsupported = message => ({ kind: 'unsupported', message: `VIEW_CANVAS: ${message}` });
 
 // Top-level tokens: words and whole functions, split on whitespace outside parentheses.
 function tokens(text) {

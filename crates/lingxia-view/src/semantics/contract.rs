@@ -52,7 +52,7 @@ impl Rule {
     }
 }
 
-/// `lingxia dev` builds log each violation once per page, under the compiler's `UI_A11Y` code,
+/// `lingxia dev` builds log each violation once per page, under the compiler's `VIEW_A11Y` code,
 /// so one log search finds both. Bounded: a page that keeps minting identities stops logging.
 #[cfg(feature = "dev")]
 pub(crate) fn warn(projection: &Projection, logged: &mut HashSet<(Rule, String, String)>) {
@@ -68,7 +68,7 @@ pub(crate) fn warn(projection: &Projection, logged: &mut HashSet<(Rule, String, 
         if logged.insert((violation.rule, violation.identity, violation.name)) {
             log::warn!(
                 target: "lingxia_view",
-                "UI_A11Y {}: {} at {at}",
+                "VIEW_A11Y {}: {} at {at}",
                 violation.rule.as_str(),
                 violation.message
             );

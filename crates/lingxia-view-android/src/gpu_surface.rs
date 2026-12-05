@@ -54,7 +54,7 @@ impl NativeWindow {
         let window = unsafe { ANativeWindow_fromSurface(env.cast(), surface.cast()) };
         NonNull::new(window)
             .map(Self)
-            .ok_or_else(|| "UI_SURFACE: missing native window".into())
+            .ok_or_else(|| "VIEW_SURFACE: missing native window".into())
     }
 }
 
@@ -73,13 +73,13 @@ fn shared_context()
 -> Result<std::sync::MutexGuard<'static, Option<lingxia_view::renderer::gpu::Context>>, String> {
     CONTEXT
         .lock()
-        .map_err(|_| "UI_SURFACE: poisoned GPU context".into())
+        .map_err(|_| "VIEW_SURFACE: poisoned GPU context".into())
 }
 
 fn registry() -> Result<std::sync::MutexGuard<'static, HashMap<u64, Shared>>, String> {
     SURFACES
         .lock()
-        .map_err(|_| "UI_SURFACE: poisoned presenters".into())
+        .map_err(|_| "VIEW_SURFACE: poisoned presenters".into())
 }
 
 fn presenter(id: u64) -> Result<Option<Shared>, String> {
@@ -110,7 +110,7 @@ pub fn release_transient_all() {
 fn lock(presenter: &Shared) -> Result<std::sync::MutexGuard<'_, Presenter>, String> {
     presenter
         .lock()
-        .map_err(|_| "UI_SURFACE: poisoned presenter".into())
+        .map_err(|_| "VIEW_SURFACE: poisoned presenter".into())
 }
 
 /// Opens the device and builds the renderer while the first page loads, once per process; the
@@ -129,7 +129,9 @@ pub(super) fn warm() {
             match context.warm() {
                 Ok(true) => *shared = Some(context),
                 Ok(false) => {}
-                Err(error) => super::adapter::log(&format!("UI_SURFACE: warming the GPU: {error}")),
+                Err(error) => {
+                    super::adapter::log(&format!("VIEW_SURFACE: warming the GPU: {error}"))
+                }
             }
         });
     });

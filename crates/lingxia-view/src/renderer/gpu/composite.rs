@@ -171,7 +171,7 @@ impl Compositor {
             self.budget_warned = true;
             log::warn!(
                 target: "lingxia_view",
-                "UI_BUDGET: this page's layers need more GPU texture memory than `leaseFrames` allows ({available} bytes free at {width}x{height}); {flattened} nested group(s) draw flattened"
+                "VIEW_BUDGET: this page's layers need more GPU texture memory than `leaseFrames` allows ({available} bytes free at {width}x{height}); {flattened} nested group(s) draw flattened"
             );
         }
         (plan, u32::try_from(flattened).unwrap_or(u32::MAX))
@@ -747,7 +747,7 @@ where
         extent: Extent,
     ) -> Result<Surface, String> {
         let Layer::Backdrop { clip, .. } = layer else {
-            return Err("UI_COMPOSITE: expected backdrop".into());
+            return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         match self.backdrop(source, source_extent, layer, frame)? {
             Some((filtered, region)) => self.place(&filtered, &region, clip, extent),
@@ -766,7 +766,7 @@ where
         clips: &[ClipSnapshot],
     ) -> Result<(), String> {
         let Layer::Backdrop { clip, .. } = layer else {
-            return Err("UI_COMPOSITE: expected backdrop".into());
+            return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         let Some((filtered, region)) = self.backdrop(target, target_extent, layer, frame)? else {
             return Ok(());
@@ -836,7 +836,7 @@ impl<F> Gpu<'_, F> {
             ..
         } = layer
         else {
-            return Err("UI_COMPOSITE: expected backdrop".into());
+            return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         self.settle(source)?;
         let key = self.backdrops.pop_front();
@@ -914,11 +914,11 @@ impl<F> Gpu<'_, F> {
             region.y.checked_sub(source_extent[1]),
         );
         let (Some(x), Some(y)) = (x, y) else {
-            return Err("UI_COMPOSITE: backdrop region outside its source".into());
+            return Err("VIEW_COMPOSITE: backdrop region outside its source".into());
         };
         if region.x + region.width > source_extent[2] || region.y + region.height > source_extent[3]
         {
-            return Err("UI_COMPOSITE: backdrop region outside its source".into());
+            return Err("VIEW_COMPOSITE: backdrop region outside its source".into());
         }
         let (width, height) = (region.filtered_width, region.filtered_height);
         let filtered = self.overwritten(width, height)?;

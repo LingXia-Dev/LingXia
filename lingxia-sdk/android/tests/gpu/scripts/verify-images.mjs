@@ -37,6 +37,6 @@ await image('discovery-image-1','target/showcase-gpu-evidence/image-resume.png')
 await delay(2000);const before=(log().match(/present generation=/g)||[]).length;await delay(5000);
 assert.equal((log().match(/present generation=/g)||[]).length,before,'Image loading never settled');
 const logs=log();await writeFile('target/showcase-gpu-evidence/image-host.log',logs);
-assert.doesNotMatch(logs,/UI_IMAGE:|Image failed:|GPU image resource failed|Render failed|FATAL EXCEPTION/);
+assert.doesNotMatch(logs,/VIEW_IMAGE:|Image failed:|GPU image resource failed|Render failed|FATAL EXCEPTION/);
 assert.ok([...logs.matchAll(/present generation=.* images=(\d+)/g)].every(m=>Number(m[1])<=1),'Repeated rows uploaded duplicate images');
 console.log('PASS: GPU image pixels, rounded image nodes, first/end rows, eviction/reload, surface resume, shared source, idle');

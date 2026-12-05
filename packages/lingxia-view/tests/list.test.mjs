@@ -11,7 +11,7 @@ test('keyed factory hooks require identity before execution and retain it across
  const page=()=>h(listTag,{count:items.length,itemKeys:keyed?items:undefined,row:i=>{
   const n=useLocal(0);return h('button',{key:items[i],'data-testid':items[i],onClick:()=>n.set(n.value+1)},`${items[i]}:${n.value}`);
  }});
- assert.throws(()=>prepare(page,{}, {root:{start:0,end:items.length,leading:0,trailing:0}}),/UI_LIST: keyed row factory hooks require itemKeys/);
+ assert.throws(()=>prepare(page,{}, {root:{start:0,end:items.length,leading:0,trailing:0}}),/VIEW_LIST: keyed row factory hooks require itemKeys/);
  keyed=true;
  let output=records(prepare(page,{}, {root:{start:0,end:items.length,leading:0,trailing:0}}));commit();
  dispatch(output.find(r=>r.id==='a').fields.get('onClick'));
@@ -248,22 +248,22 @@ test('invalid descriptions and windows cannot replace a committed list',()=>{
   {count:1,row:()=>h('text'),anchor:{index:0,align:'start',duration:-1}},
   {count:1,row:()=>h('text'),anchor:{index:0,align:'start',duration:60001}},
  ]) {
-  assert.throws(()=>prepare(()=>h(listTag,props),{}),/UI_LIST/);
+  assert.throws(()=>prepare(()=>h(listTag,props),{}),/VIEW_LIST/);
   assert.equal(dispatch(handle),true);
  }
- assert.throws(()=>prepareWindows({root:{start:2,end:1,leading:0,trailing:0}}),/UI_LIST/);
+ assert.throws(()=>prepareWindows({root:{start:2,end:1,leading:0,trailing:0}}),/VIEW_LIST/);
  assert.equal(dispatch(handle),true);
- assert.throws(()=>prepare(()=>h(listTag,{count:2,row:()=>h('text',{key:'duplicate'},'x')}),{},window(0,2)),/UI_KEY/);
+ assert.throws(()=>prepare(()=>h(listTag,{count:2,row:()=>h('text',{key:'duplicate'},'x')}),{},window(0,2)),/VIEW_KEY/);
  assert.equal(dispatch(handle),true);
 });
 
 test('a render that throws leaves its own error for native once, and the next render clears it',()=>{
  reset();
  const duplicate=()=>h(listTag,{count:2,row:()=>h('text',{key:'duplicate'},'x')});
- assert.throws(()=>prepare(duplicate,{},window(0,2)),/UI_KEY/);
- assert.match(takeThrown(),/^UI_KEY: duplicate list row/);
+ assert.throws(()=>prepare(duplicate,{},window(0,2)),/VIEW_KEY/);
+ assert.match(takeThrown(),/^VIEW_KEY: duplicate list row/);
  assert.equal(takeThrown(),'');
- assert.throws(()=>prepare(duplicate,{},window(0,2)),/UI_KEY/);
+ assert.throws(()=>prepare(duplicate,{},window(0,2)),/VIEW_KEY/);
  prepare(()=>h('view',{},h('text',{},'ok')),{});
  discard();
  assert.equal(takeThrown(),'');
@@ -280,7 +280,7 @@ test('onScrollEdge hands a scroll or list the edge it reached or left',()=>{
  }
  assert.deepEqual(seen,[{edge:'end',at:false},{edge:'end',at:false}],'an unknown edge is dropped');
  assert.ok(Object.isFrozen(seen[0]));
- assert.throws(()=>prepare(()=>h('scroll',{onScrollEdge:1}),{}),/UI_PROP: onScrollEdge takes a function/);
+ assert.throws(()=>prepare(()=>h('scroll',{onScrollEdge:1}),{}),/VIEW_PROP: onScrollEdge takes a function/);
 });
 
 test('reach callbacks are retained handles and never run during candidate preparation',()=>{
@@ -295,8 +295,8 @@ test('reach callbacks are retained handles and never run during candidate prepar
  assert.deepEqual([starts,ends],[1,1]);
  prepare(page,{},window(5,7));discard();assert.equal(dispatch(start),true);
  prepare(page,{},window(5,7));commit();assert.equal(dispatch(start),false);
- assert.throws(()=>prepare(()=>h('scroll',{onReachEnd:42}),{}),/UI_PROP/);
- assert.throws(()=>prepare(()=>h('view',{onReachStart(){}}),{}),/UI_PROP/);
+ assert.throws(()=>prepare(()=>h('scroll',{onReachEnd:42}),{}),/VIEW_PROP/);
+ assert.throws(()=>prepare(()=>h('view',{onReachStart(){}}),{}),/VIEW_PROP/);
 });
 
 
@@ -312,7 +312,7 @@ test('shrinking a list accepts the previous native window before refinement',()=
  assert.equal(output.length,1);assert.equal(output[0].fields.get('listLeading'),0);assert.equal(output[0].fields.get('listTrailing'),0);
  count=1000;prepare(page,{}, {root:{start:0,end:0,leading:0,trailing:0}});
  output=records(prepareWindows(window(0,3)));commit();assert.equal(output.filter(x=>x.tag==='text').length,3);
- assert.throws(()=>prepareWindows(window(0,1001)),/UI_LIST/);
+ assert.throws(()=>prepareWindows(window(0,1001)),/VIEW_LIST/);
 });
 
 
@@ -374,7 +374,7 @@ test('item key validation and failed anchor candidates preserve committed rows',
  assert.equal(output.find(r=>r.id==='replacement').text,'replacement','anchor seed cannot emit an old row under a new key');
  discard();assert.equal(dispatch(original),true);
  for(const itemKeys of [['same','same'],['only-one'],['ok',null],new Array(2),['ok','图'.repeat(100)],['ok','\ud800']]) {
-  assert.throws(()=>prepare(()=>h(listTag,{count:2,itemKeys,row:i=>h('text',{},String(i))}),{}),/UI_LIST/);
+  assert.throws(()=>prepare(()=>h(listTag,{count:2,itemKeys,row:i=>h('text',{},String(i))}),{}),/VIEW_LIST/);
  }
  assert.throws(()=>prepare(()=>h(listTag,{count:1,itemKeys:['declared'],row:()=>h('text',{key:'different'},'x')}),{}),/row key does not match/);
  assert.equal(dispatch(original),true);
@@ -473,7 +473,7 @@ test('a dev session hears once per List that mutable items re-render every row',
   prepare(page,{},window(0,2));commit();
   items=[...items,{id:'c'}];prepare(page,{},window(0,3));commit();
   assert.equal(warnings.length,1,warnings.join('\n'));
-  assert.match(warnings[0],/^UI_LIST: <List> "mutable" got items that are not frozen/);
+  assert.match(warnings[0],/^VIEW_LIST: <List> "mutable" got items that are not frozen/);
   assert.match(warnings[0],/Object\.freeze each item/);
  } finally { delete globalThis.__lingxiaWarn; }
 });

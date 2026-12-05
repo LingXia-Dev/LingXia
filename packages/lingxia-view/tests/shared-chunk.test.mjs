@@ -48,7 +48,7 @@ test('two pages share one View chunk and neither page bundles the runtime', asyn
     assert.doesNotMatch(a, /^\s*(import|export)\b/m, 'a classic script, not a module');
     assert.ok(!b.includes('__lingxiaPrepareWindows'), 'page B does not bundle runtime internals');
 
-    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia UI module; ', ''));
+    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia View module; ', ''));
     assert.ok(headerA.requiredFeatures.includes('view-chunks'), 'page declares view-chunks feature');
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -112,7 +112,7 @@ test('per-language catalogues are split out of the shared chunk into _view/<hash
     assert.ok(en.includes('__lingxiaRegisterCatalogue') && en.includes('Hello') && !en.includes('你好'));
     assert.ok(zh.includes('__lingxiaRegisterCatalogue') && zh.includes('你好') && !zh.includes('Hello'));
 
-    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia UI module; ', ''));
+    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia View module; ', ''));
     assert.equal(headerA.catalogueChunk, `lx:view/${hash}`);
     assert.equal(headerA.catalogueSource, 'en-US');
     assert.deepEqual(headerA.catalogueLanguages, ['en-US', 'zh-CN']);
@@ -141,7 +141,7 @@ test('incremental single-page dev build preserves sibling Liuli exports and chun
     // Full dev build first.
     await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out, {}, { dev: true });
     const chunkBefore = await readFile(join(out, '_view', 'dev.js'), 'utf8');
-    const buildIdBefore = JSON.parse(chunkBefore.split('\n')[0].replace('// LingXia UI module; ', '')).chunkBuildId;
+    const buildIdBefore = JSON.parse(chunkBefore.split('\n')[0].replace('// LingXia View module; ', '')).chunkBuildId;
 
     // Incremental dev rebuild of only page A must keep page B's Liuli export and the same chunkBuildId.
     await writeFile(
@@ -150,7 +150,7 @@ test('incremental single-page dev build preserves sibling Liuli exports and chun
     );
     await build(root, ['pages/a/index.tsx'], out, { 'pages/b/index.tsx': { __names: [], __modes: {} } }, { dev: true });
     const chunkAfter = await readFile(join(out, '_view', 'dev.js'), 'utf8');
-    const buildIdAfter = JSON.parse(chunkAfter.split('\n')[0].replace('// LingXia UI module; ', '')).chunkBuildId;
+    const buildIdAfter = JSON.parse(chunkAfter.split('\n')[0].replace('// LingXia View module; ', '')).chunkBuildId;
     assert.equal(buildIdAfter, buildIdBefore, 'chunkBuildId stays stable on single-page dev edit');
     assert.ok(chunkAfter.includes('Switch'), 'sibling page Liuli component preserved in dev chunk');
   } finally {
@@ -167,14 +167,14 @@ test('minRuntime below 0.30.0 stays single-file', async () => {
     const a = await readFile(join(out, 'pages', 'a', 'index.js'), 'utf8');
     assert.ok(!a.includes('lx:view/'), 'old minRuntime does not emit chunk imports');
     assert.ok(!existsSync(join(out, '_view')), 'no _view directory emitted');
-    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia UI module; ', ''));
+    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia View module; ', ''));
     assert.ok(!headerA.requiredFeatures.includes('view-chunks'));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-const header = text => JSON.parse(text.split('\n')[0].replace('// LingXia UI module; ', ''));
+const header = text => JSON.parse(text.split('\n')[0].replace('// LingXia View module; ', ''));
 const classTable = text => JSON.parse(/\n(?:__lxView\.)?configureClasses\((.*)\);\n/.exec(text)[1]).map(rule => rule.name).sort();
 
 async function liuliKit(root) {
@@ -262,11 +262,11 @@ import vm from 'node:vm';
 import { maxField } from ${JSON.stringify(new URL('../src/generated/wire.js', import.meta.url).href)};
 const [dist, page, language] = process.argv.slice(1);
 const context = vm.createContext({
-  __lingxiaViewHost: { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] },
+  __lingxiaViewHost: { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] },
   console, setTimeout, clearTimeout, queueMicrotask,
 });
 const source = readFileSync(join(dist, page), 'utf8');
-const manifest = JSON.parse(source.split('\\n', 1)[0].replace('// LingXia UI module; ', ''));
+const manifest = JSON.parse(source.split('\\n', 1)[0].replace('// LingXia View module; ', ''));
 const abort = new Uint32Array(1), load = Atomics.load, modules = new Map();
 const call = (text, module) => { vm.runInContext(text, context)(require, module, module.exports, abort, load); return module.exports; };
 function require(specifier) {

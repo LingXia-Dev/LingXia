@@ -170,7 +170,7 @@ impl HostEnvironment {
     /// True when the update is newer than what this host holds and this page must redraw.
     pub(super) fn update(&mut self, update: &str) -> Result<bool, String> {
         let update: Update =
-            serde_json::from_str(update).map_err(|e| format!("UI_ENVIRONMENT: {e}"))?;
+            serde_json::from_str(update).map_err(|e| format!("VIEW_ENVIRONMENT: {e}"))?;
         let newer = |held: Option<u64>, revision| held.is_none_or(|held| revision > held);
         Ok(match update {
             Update::Language {
@@ -180,7 +180,7 @@ impl HostEnvironment {
             } => {
                 let invalid = |l: &str| l.is_empty() || l.len() > 128;
                 if invalid(&language) || content.as_deref().is_some_and(invalid) {
-                    return Err("UI_ENVIRONMENT: invalid display language".into());
+                    return Err("VIEW_ENVIRONMENT: invalid display language".into());
                 }
                 let newer = newer(self.language.as_ref().map(|l| l.0), revision);
                 if newer {
@@ -195,10 +195,10 @@ impl HostEnvironment {
                 first_weekday,
             } => {
                 if time_zone.is_empty() || time_zone.len() > 128 {
-                    return Err("UI_ENVIRONMENT: invalid time zone".into());
+                    return Err("VIEW_ENVIRONMENT: invalid time zone".into());
                 }
                 if !(1..=7).contains(&first_weekday) {
-                    return Err("UI_ENVIRONMENT: invalid first weekday".into());
+                    return Err("VIEW_ENVIRONMENT: invalid first weekday".into());
                 }
                 let newer = newer(self.region.as_ref().map(|r| r.0), revision);
                 let changed = newer
@@ -224,7 +224,7 @@ impl HostEnvironment {
                         || c.width < 0.0
                         || c.height < 0.0
                 }) {
-                    return Err("UI_ENVIRONMENT: invalid capsule".into());
+                    return Err("VIEW_ENVIRONMENT: invalid capsule".into());
                 }
                 let newer = newer(self.chrome.as_ref().map(|c| c.0), revision);
                 let changed = newer && self.chrome.as_ref().is_none_or(|c| c.1 != capsule);
@@ -235,7 +235,7 @@ impl HostEnvironment {
             }
             Update::TextScaleLimit { max } => {
                 if !(1.0..=3.0).contains(&max) {
-                    return Err("UI_ENVIRONMENT: invalid text scale limit".into());
+                    return Err("VIEW_ENVIRONMENT: invalid text scale limit".into());
                 }
                 self.max_text_scale.replace(max) != Some(max)
             }
@@ -523,7 +523,7 @@ fn palettes(pack: &lingxia_theme::Pack, revision: u64) -> Result<[serde_json::Va
     if !problems.is_empty() {
         let list: Vec<String> = problems.iter().map(ToString::to_string).collect();
         return Err(format!(
-            "UI_ENVIRONMENT: theme pack {}: {}",
+            "VIEW_ENVIRONMENT: theme pack {}: {}",
             pack.name,
             list.join("; ")
         ));
@@ -544,7 +544,7 @@ fn palettes(pack: &lingxia_theme::Pack, revision: u64) -> Result<[serde_json::Va
                     .collect();
                 serde_json::json!({ "revision": revision, "colors": colors, "app": app })
             })
-            .map_err(|error| format!("UI_ENVIRONMENT: {error}"))
+            .map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))
     };
     use lingxia_theme::Appearance::{Dark, Light};
     Ok([

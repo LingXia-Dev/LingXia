@@ -99,7 +99,7 @@ export function peerTokenPackages(root, bundled, problems) {
       const peer = findInstalled(peerName, [root, pkg.dir]);
       if (!peer) {
         if (!pkg.optionalPeers.has(peerName))
-          problems.push(`${pkg.name}/package.json: UI_MODULE: peer dependency ${peerName} of ${pkg.name} is not installed; install ${peerName}`);
+          problems.push(`${pkg.name}/package.json: VIEW_MODULE: peer dependency ${peerName} of ${pkg.name} is not installed; install ${peerName}`);
         continue;
       }
       visited.set(peer.name, peer);

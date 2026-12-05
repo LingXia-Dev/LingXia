@@ -294,7 +294,7 @@ impl Shell for Bridge {
         arkts(0, "copy", text);
     }
     fn paste(&self, done: Box<dyn FnOnce(Option<String>) + Send>) {
-        log::warn!(target: "lingxia_view", "UI_ACCESSIBILITY: paste needs the clipboard bridge");
+        log::warn!(target: "lingxia_view", "VIEW_ACCESSIBILITY: paste needs the clipboard bridge");
         done(None);
     }
     fn text_menu(&self, token: i64, menu: &str) {

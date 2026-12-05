@@ -67,7 +67,7 @@ fn three_panics_in_a_row_stall_the_page_and_automation_hears_it_at_once() {
     platform.settle(&[&host]);
     assert_eq!(host.panics_left(), 7, "rendering stops at the third");
     let failure = host.failure().unwrap();
-    assert!(failure.retained && failure.error.starts_with("UI_RENDER: native panic"));
+    assert!(failure.retained && failure.error.starts_with("VIEW_RENDER: native panic"));
     assert_eq!(shown(&host).0, 1);
     for request in [
         serde_json::json!({"op": "query", "css": "[data-testid=\"go\"]"}),
@@ -76,13 +76,13 @@ fn three_panics_in_a_row_stall_the_page_and_automation_hears_it_at_once() {
     ] {
         let error = host.automation_request(&request).unwrap_err();
         assert!(
-            error.starts_with("E_PAGE_FAILED: the page stopped rendering: UI_RENDER"),
+            error.starts_with("E_PAGE_FAILED: the page stopped rendering: VIEW_RENDER"),
             "{request}: {error}"
         );
     }
     let metrics = frame(&host);
     assert_eq!(metrics["stalled"], true);
-    assert_eq!(metrics["failure"], "UI_RENDER: native panic");
+    assert_eq!(metrics["failure"], "VIEW_RENDER: native panic");
     // Nothing renders on its own.
     for _ in 0..4 {
         host.request_frame();
@@ -127,7 +127,7 @@ fn a_panic_while_input_runs_fails_the_page_and_releases_the_input() {
     platform.settle(&[&host]);
     let failure = host.failure().expect("the page fails");
     assert!(
-        failure.error.starts_with("UI_RENDER: native panic"),
+        failure.error.starts_with("VIEW_RENDER: native panic"),
         "{}",
         failure.error
     );

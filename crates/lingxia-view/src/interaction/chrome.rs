@@ -99,7 +99,7 @@ impl ChromeNode {
 
 impl ChromeNode {
     pub fn parse(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|e| format!("UI_CHROME: {e}"))
+        serde_json::from_str(json).map_err(|e| format!("VIEW_CHROME: {e}"))
     }
 
     /// The shape fields of an in-process node, as `parse` reads them from its JSON.

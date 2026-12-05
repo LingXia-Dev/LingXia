@@ -17,7 +17,7 @@ test('data List keeps item state through reorder and rejects duplicate keys', ()
   items.reverse(); const output = describe(render, {});
   assert.ok(output.includes('b'));
   items.reverse(); assert.ok(describe(render, {}).includes('changed'));
-  items = [{id:'a'}, {id:'a'}]; assert.throws(() => describe(render, {}), /UI_LIST/);
+  items = [{id:'a'}, {id:'a'}]; assert.throws(() => describe(render, {}), /VIEW_LIST/);
 });
 
 test('component children preserve zero/one/many and explicit JSX precedence', () => {
@@ -48,8 +48,8 @@ test('a stale element handle cannot be read or cloned', () => {
   let kept;
   describe(() => (kept = h('text', {}, 'a')), {});
   describe(() => {
-    assert.throws(() => elementType(kept), /UI_STALE/);
-    assert.throws(() => cloneElement(kept, {}), /UI_STALE/);
+    assert.throws(() => elementType(kept), /VIEW_STALE/);
+    assert.throws(() => cloneElement(kept, {}), /VIEW_STALE/);
     return h('text', {}, 'b');
   }, {});
 });
@@ -78,7 +78,7 @@ test('cloneElement refuses replacing a handler unless it is named in override', 
   let got;
   function Trigger({ onClick, onFocus }) { got = { onClick, onFocus }; return h('text', {}, 't'); }
   const render = options => () => cloneElement(h(Trigger, { onClick: own }), { onClick: added, onFocus: added }, options);
-  assert.throws(() => describe(render(), {}), /UI_PROP: cloneElement would replace onClick on <Trigger>; pass \{ override: \["onClick"\] \} to replace it/);
+  assert.throws(() => describe(render(), {}), /VIEW_PROP: cloneElement would replace onClick on <Trigger>; pass \{ override: \["onClick"\] \} to replace it/);
   describe(render({ override: ['onClick'] }), {});
   assert.equal(got.onClick, added);
   assert.equal(got.onFocus, added);
@@ -87,11 +87,11 @@ test('cloneElement refuses replacing a handler unless it is named in override', 
 test('cloneElement takes one element and leaves key and children alone', () => {
   describe(() => {
     const child = h('text', { key: 'a' }, 'x');
-    assert.throws(() => cloneElement('text', {}), /UI_PROP: cloneElement takes one element; use childrenToArray first/);
-    assert.throws(() => cloneElement(null, {}), /UI_PROP: cloneElement takes one element/);
-    assert.throws(() => cloneElement([child], {}), /UI_PROP: cloneElement takes one element/);
-    assert.throws(() => cloneElement(child, { key: 'b' }), /UI_PROP: cloneElement does not change key or children/);
-    assert.throws(() => cloneElement(child, { children: 'y' }), /UI_PROP: cloneElement does not change key or children/);
+    assert.throws(() => cloneElement('text', {}), /VIEW_PROP: cloneElement takes one element; use childrenToArray first/);
+    assert.throws(() => cloneElement(null, {}), /VIEW_PROP: cloneElement takes one element/);
+    assert.throws(() => cloneElement([child], {}), /VIEW_PROP: cloneElement takes one element/);
+    assert.throws(() => cloneElement(child, { key: 'b' }), /VIEW_PROP: cloneElement does not change key or children/);
+    assert.throws(() => cloneElement(child, { children: 'y' }), /VIEW_PROP: cloneElement does not change key or children/);
     return cloneElement(child, { 'data-testid': 'kept' });
   }, {});
 });
@@ -127,11 +127,11 @@ test('empty invoked components retain own state and dispose descendants only aft
   visible = false; prepare(render, {}); discard(); visible = true;
   assert.ok(describe(render, {}).includes('changed'));
   visible = false; describe(render, {}); assert.equal(owner.value, 'kept');
-  assert.throws(() => child.set('stale'), /UI_LOCAL: "~0" in .* is no longer mounted/); visible = true;
+  assert.throws(() => child.set('stale'), /VIEW_LOCAL: "~0" in .* is no longer mounted/); visible = true;
   assert.ok(describe(render, {}).includes('child')); assert.equal(owner.value, 'kept');
   for (const value of [null, undefined, false, true]) {
     assert.doesNotThrow(() => describe(() => h('view', {}, h(() => value)), {}));
-    assert.throws(() => describe(() => h(() => value), {}), /UI_ROOT/);
+    assert.throws(() => describe(() => h(() => value), {}), /VIEW_ROOT/);
   }
 });
 
@@ -157,7 +157,7 @@ test('local JSON domain omits optional object fields without admitting invalid a
   assert.deepEqual(local.value, {title:'two'}); assert.ok(Object.isFrozen(local.value));
   for (const initial of [undefined, [undefined], new Date(), {callback() {}}, Infinity]) {
     reset();
-    assert.throws(() => describe(() => { useLocal(initial); return h('text'); }, {}), /UI_LOCAL/);
+    assert.throws(() => describe(() => { useLocal(initial); return h('text'); }, {}), /VIEW_LOCAL/);
   }
 });
 
@@ -187,9 +187,9 @@ test('fragments lay their children out in their place, keeping each child slot',
   assert.deepEqual(keys, [['a1', '["a","#0"]'], ['a2', '["a","tail"]'], ['b1', '["b","#0"]'], ['b2', '["b","tail"]']]);
   assert.deepEqual(groups(['b', 'a']).children.map(child => child.key), [keys[2][1], keys[3][1], keys[0][1], keys[1][1]]);
   function Keyed() { return h(Fragment, null, text('k', { key: 'same' })); }
-  assert.throws(() => describe(() => h('view', {}, h(Keyed), h(Keyed)), {}), /UI_KEY: duplicate sibling/);
-  assert.throws(() => describe(() => h(Fragment, null, text('a'), text('b')), {}), /UI_ROOT/);
-  assert.throws(() => describe(() => h('text', {}, h(Pair)), {}), /UI_TEXT: a component inside <text> returns a <text> beside its text; with text it may return <span>, <link>, a popover or a <dialog>/);
+  assert.throws(() => describe(() => h('view', {}, h(Keyed), h(Keyed)), {}), /VIEW_KEY: duplicate sibling/);
+  assert.throws(() => describe(() => h(Fragment, null, text('a'), text('b')), {}), /VIEW_ROOT/);
+  assert.throws(() => describe(() => h('text', {}, h(Pair)), {}), /VIEW_TEXT: a component inside <text> returns a <text> beside its text; with text it may return <span>, <link>, a popover or a <dialog>/);
 });
 
 test('local state inside a fragment child survives a sibling appearing before the group', () => {
@@ -214,12 +214,12 @@ test('uncompiled useLocal calls are keyed by call order, per component instance'
   cells[0].set(5); cells[2].set('typed');
   const output = describe(render, {});
   assert.ok(output.includes('5|x|typed'));
-  assert.throws(() => describe(() => { useLocal(); return h('text'); }, {}), /UI_LOCAL: useLocal takes \(initial\)/);
+  assert.throws(() => describe(() => { useLocal(); return h('text'); }, {}), /VIEW_LOCAL: useLocal takes \(initial\)/);
 });
 
 test('details, summary and progress are not elements; the build names the primitives that replace them', () => {
   assert.deepEqual(audit('export function render() { return <page><details/><progress/></page>; }', 'page.tsx'), [
-    'page.tsx:1:41: UI_TAG: unsupported tag <details>; use <button aria-expanded> and a body shown from useLocal state',
-    'page.tsx:1:51: UI_TAG: unsupported tag <progress>; use <view role="progressbar" aria-valuenow>',
+    'page.tsx:1:41: VIEW_TAG: unsupported tag <details>; use <button aria-expanded> and a body shown from useLocal state',
+    'page.tsx:1:51: VIEW_TAG: unsupported tag <progress>; use <view role="progressbar" aria-valuenow>',
   ]);
 });

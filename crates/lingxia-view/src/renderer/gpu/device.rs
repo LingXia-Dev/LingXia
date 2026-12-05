@@ -101,7 +101,7 @@ impl Devices {
         let dev_id = self
             .device(Some(&surface))
             .await
-            .ok_or("UI_SURFACE: no compatible GPU device")?;
+            .ok_or("VIEW_SURFACE: no compatible GPU device")?;
         let handle = &self.devices[dev_id];
         let caps = surface.get_capabilities(&handle.adapter);
         let format = caps
@@ -113,7 +113,7 @@ impl Devices {
                     wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
                 )
             })
-            .ok_or("UI_SURFACE: unsupported surface format")?;
+            .ok_or("VIEW_SURFACE: unsupported surface format")?;
         let transparent_alpha_mode = [
             wgpu::CompositeAlphaMode::PreMultiplied,
             wgpu::CompositeAlphaMode::PostMultiplied,
@@ -351,7 +351,7 @@ fn configure(
 }
 
 /// Prefix of the error for a window that refused its surface; binding again later may succeed.
-pub const SURFACE_REFUSED: &str = "UI_SURFACE: the window refused a surface";
+pub const SURFACE_REFUSED: &str = "VIEW_SURFACE: the window refused a surface";
 
 fn new_targets(device: &wgpu::Device, width: u32, height: u32) -> [wgpu::TextureView; 2] {
     [0; 2].map(|_| target_view(device, width, height))

@@ -30,7 +30,7 @@ impl Default for PieLayout {
 impl PieLayout {
     fn parse(source: &serde_json::Value) -> Result<Self, String> {
         let layout: Self =
-            serde_json::from_value(source.clone()).map_err(|_| "UI_PLOT: invalid pie layout")?;
+            serde_json::from_value(source.clone()).map_err(|_| "VIEW_PLOT: invalid pie layout")?;
         if layout
             .center
             .iter()
@@ -40,7 +40,7 @@ impl PieLayout {
             || !layout.emphasis_scale.is_finite()
             || !(0.0..=64.0).contains(&layout.emphasis_scale)
         {
-            return Err("UI_PLOT: invalid pie layout".into());
+            return Err("VIEW_PLOT: invalid pie layout".into());
         }
         Ok(layout)
     }
@@ -167,21 +167,21 @@ impl Plot {
             .string(field::ACCESSIBILITY_LABEL)
             .is_none_or(|s| s.trim().is_empty())
         {
-            return Err("UI_PLOT: accessibilityLabel is required".into());
+            return Err("VIEW_PLOT: accessibilityLabel is required".into());
         }
         let kind = record
             .string(field::PLOT_KIND)
-            .ok_or("UI_PLOT: missing kind")?;
+            .ok_or("VIEW_PLOT: missing kind")?;
         if !matches!(kind, "bar" | "line" | "pie") {
-            return Err("UI_PLOT: invalid kind".into());
+            return Err("VIEW_PLOT: invalid kind".into());
         }
         let values: Vec<f64> = serde_json::from_value(
             record
                 .get(field::PLOT_VALUES)
-                .ok_or("UI_PLOT: missing values")?
+                .ok_or("VIEW_PLOT: missing values")?
                 .clone(),
         )
-        .map_err(|_| "UI_PLOT: invalid values")?;
+        .map_err(|_| "VIEW_PLOT: invalid values")?;
         if values.is_empty()
             || values.len() > 128
             || values
@@ -189,16 +189,16 @@ impl Plot {
                 .any(|v| !v.is_finite() || v.abs() > 1e9 || (kind == "pie" && *v < 0.0))
         {
             return Err(
-                "UI_PLOT: expected 1..128 bounded values; pie values must be nonnegative".into(),
+                "VIEW_PLOT: expected 1..128 bounded values; pie values must be nonnegative".into(),
             );
         }
         let series: Vec<String> = serde_json::from_value(
             record
                 .get(field::PLOT_COLORS)
-                .ok_or("UI_PLOT: missing colors")?
+                .ok_or("VIEW_PLOT: missing colors")?
                 .clone(),
         )
-        .map_err(|_| "UI_PLOT: invalid colors")?;
+        .map_err(|_| "VIEW_PLOT: invalid colors")?;
         let surface = palette.role(lingxia_theme::Role::Surface);
         let colors = (1..=16)
             .contains(&series.len())
@@ -209,7 +209,7 @@ impl Plot {
                     .collect::<Option<Vec<_>>>()
             })
             .flatten()
-            .ok_or("UI_PLOT: expected 1..16 colors")?;
+            .ok_or("VIEW_PLOT: expected 1..16 colors")?;
         let smooth = record.number(field::PLOT_SMOOTH) == Some(1.0);
         let area = record.number(field::PLOT_AREA) == Some(1.0);
         let marker_emphasis_scale = record
@@ -218,19 +218,19 @@ impl Plot {
         if record.number(field::PLOT_MARKER_EMPHASIS_SCALE).is_some()
             && (kind != "line" || !(1.0..=4.0).contains(&marker_emphasis_scale))
         {
-            return Err("UI_PLOT: marker emphasis scale requires a line and range 1..4".into());
+            return Err("VIEW_PLOT: marker emphasis scale requires a line and range 1..4".into());
         }
         let selected_index = record
             .get(field::PLOT_SELECTED_INDEX)
-            .map(|value| value.as_i64().ok_or("UI_PLOT: invalid selected index"))
+            .map(|value| value.as_i64().ok_or("VIEW_PLOT: invalid selected index"))
             .transpose()?
             .unwrap_or(-1);
         if selected_index < -1 || selected_index >= values.len() as i64 {
-            return Err("UI_PLOT: selected index outside values".into());
+            return Err("VIEW_PLOT: selected index outside values".into());
         }
         let on_select = record.u64(field::ON_PLOT_SELECT);
         if kind != "line" && (smooth || area) {
-            return Err("UI_PLOT: smooth and area require a line plot".into());
+            return Err("VIEW_PLOT: smooth and area require a line plot".into());
         }
         let low = values.iter().copied().fold(0.0, f64::min);
         let high = values.iter().copied().fold(0.0, f64::max);
@@ -242,11 +242,11 @@ impl Plot {
             (Some(min), Some(max)) if kind != "pie" && min < max && min <= low && max >= high => {
                 [min, max]
             }
-            _ => return Err("UI_PLOT: domain must contain zero and all values".into()),
+            _ => return Err("VIEW_PLOT: domain must contain zero and all values".into()),
         };
         let pie_layout = match record.get(field::PLOT_PIE_LAYOUT) {
             Some(source) if kind == "pie" => PieLayout::parse(source)?,
-            Some(_) => return Err("UI_PLOT: pie layout requires a pie".into()),
+            Some(_) => return Err("VIEW_PLOT: pie layout requires a pie".into()),
             None => PieLayout::default(),
         };
         Ok(Self {

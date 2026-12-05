@@ -64,7 +64,7 @@ pub enum ToLogic {
 fn invalid(what: &str) -> rong::RongJSError {
     HostError::new(
         rong::error::E_INTERNAL,
-        format!("UI_BRIDGE: invalid View message ({what})"),
+        format!("VIEW_BRIDGE: invalid View message ({what})"),
     )
     .into()
 }

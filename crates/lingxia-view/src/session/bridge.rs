@@ -35,7 +35,7 @@ impl ViewSession {
     ) -> Result<crate::session::state::StateUpdate, String> {
         use crate::session::logic::{ToLogic, ToView, ViewRequest};
         if !self.connected {
-            return Err("UI_BRIDGE: message outside a connection".into());
+            return Err("VIEW_BRIDGE: message outside a connection".into());
         }
         if let ToView::Request {
             id,
@@ -280,7 +280,7 @@ impl ViewSession {
 
     pub fn request_leave(&self, reason: &str) -> Result<(), String> {
         if !matches!(reason, "back" | "back:root" | "home") {
-            return Err("UI_LEAVE: invalid reason".into());
+            return Err("VIEW_LEAVE: invalid reason".into());
         }
         let encoded = serde_json::to_string(reason).map_err(|e| e.to_string())?;
         self.eval(&format!("__lingxiaRequestLeave({encoded})"))
@@ -395,7 +395,7 @@ impl ViewSession {
                         call,
                         Err(format!(
                             "{}: {}",
-                            error["code"].as_str().unwrap_or("UI_ACTION"),
+                            error["code"].as_str().unwrap_or("VIEW_ACTION"),
                             error["message"].as_str().unwrap_or_default()
                         )),
                     ),
@@ -434,7 +434,7 @@ fn require_bounded_jobs() -> Result<(), String> {
     if crate::engine::supports(crate::engine::Feature::BoundedJobs) {
         Ok(())
     } else {
-        Err("UI_ACTION: this engine cannot bound View microtasks".into())
+        Err("VIEW_ACTION: this engine cannot bound View microtasks".into())
     }
 }
 

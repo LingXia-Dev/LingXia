@@ -43,7 +43,7 @@ await tap('discovery-hello-1');await tap('tab-hello');
 await until(x=>node(x,'hello-count')?.includes('Hello received 1 time.'));
 const pid=shell('pidof',pkg).trim(), logs=run('logcat','-d',`--pid=${pid}`).toString();
 await writeFile('target/showcase-gpu-evidence/list-host.log',logs);
-assert.doesNotMatch(logs,/UI_LIST:|UI_TAG:|UI_PROP:|Render failed|FATAL EXCEPTION/);
+assert.doesNotMatch(logs,/VIEW_LIST:|VIEW_TAG:|VIEW_PROP:|Render failed|FATAL EXCEPTION/);
 const counts=[...logs.matchAll(/present generation=.* nodes=(\d+)/g)].map(m=>Number(m[1]));
 assert.ok(counts.length>10,'No frame node counts');assert.ok(Math.max(...counts)<200,'Offscreen rows reached layout');
 console.log(`PASS: 1000 rows, first/end anchors, row state after eviction, scroll, Home/resume, rotation, Logic; max ${Math.max(...counts)} layout nodes`);

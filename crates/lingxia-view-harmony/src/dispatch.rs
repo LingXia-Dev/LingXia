@@ -59,7 +59,7 @@ pub unsafe fn install(env: sys::napi_env) -> Result<(), String> {
         )
     };
     if status != sys::Status::napi_ok {
-        return Err(format!("UI_MAIN: thread-safe function failed ({status})"));
+        return Err(format!("VIEW_MAIN: thread-safe function failed ({status})"));
     }
     // The app's lifetime keeps the loop alive; the function must not.
     // SAFETY: created above on this thread.
@@ -86,7 +86,7 @@ fn post(task: Task) {
     if !queued {
         // SAFETY: the function never took the pointer.
         drop(unsafe { Box::from_raw(data.cast::<Task>()) });
-        log::warn!(target: "lingxia_view", "UI_MAIN: main thread unavailable; task dropped");
+        log::warn!(target: "lingxia_view", "VIEW_MAIN: main thread unavailable; task dropped");
     }
 }
 

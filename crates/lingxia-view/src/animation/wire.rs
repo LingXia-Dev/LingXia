@@ -97,7 +97,7 @@ pub(crate) fn easing(ease: Ease) -> Result<Easing, String> {
         Ease::Named(name) if name == "linear" => Ok(Easing::LINEAR),
         Ease::Named(name) if name == "step-end" => Ok(Easing::STEP_END),
         Ease::Bezier(points) => Easing::cubic_bezier(points),
-        _ => Err("UI_ANIMATION: unsupported easing".into()),
+        _ => Err("VIEW_ANIMATION: unsupported easing".into()),
     }
 }
 
@@ -108,7 +108,7 @@ fn track(keys: Vec<Key>, default: Easing) -> Result<Track, String> {
     for (index, key) in keys.into_iter().enumerate() {
         match key.easing {
             Some(_) if index == last => {
-                return Err("UI_ANIMATION: final keyframe cannot ease".into());
+                return Err("VIEW_ANIMATION: final keyframe cannot ease".into());
             }
             Some(ease) => easings.push(easing(ease)?),
             None if index < last => easings.push(default),
@@ -126,7 +126,7 @@ fn track(keys: Vec<Key>, default: Easing) -> Result<Track, String> {
 /// definition does not decode, if it does not. Not an object fails outright.
 pub(crate) fn checked_bytes(value: &serde_json::Value) -> Result<(usize, Option<String>), String> {
     if !value.is_object() {
-        return Err("UI_ANIMATION: expected encoded definition".into());
+        return Err("VIEW_ANIMATION: expected encoded definition".into());
     }
     let encoded_len = serde_json::to_string(value)
         .map(|s| s.len())
@@ -137,25 +137,25 @@ pub(crate) fn checked_bytes(value: &serde_json::Value) -> Result<(usize, Option<
 /// Decode one compiled animation; this does not enable authoring or scheduling.
 pub fn decode_definition(value: &serde_json::Value) -> Result<Definition, String> {
     let wire: Wire = serde_json::from_value(value.clone())
-        .map_err(|error| format!("UI_ANIMATION: invalid payload: {error}"))?;
+        .map_err(|error| format!("VIEW_ANIMATION: invalid payload: {error}"))?;
     if wire.name.is_empty()
         || wire.name.len() > 128
         || !wire.name.bytes().enumerate().all(|(i, b)| {
             b.is_ascii_alphabetic() || b == b'-' || b == b'_' || (i > 0 && b.is_ascii_digit())
         })
     {
-        return Err("UI_ANIMATION: invalid animation name".into());
+        return Err("VIEW_ANIMATION: invalid animation name".into());
     }
     let interval = |ms: f64| {
         if !ms.is_finite() || !(0.0..=86400000.0).contains(&ms) {
-            return Err("UI_ANIMATION: invalid interval".to_owned());
+            return Err("VIEW_ANIMATION: invalid interval".to_owned());
         }
         Duration::try_from_secs_f64(ms / 1000.0)
-            .map_err(|_| "UI_ANIMATION: invalid interval".to_owned())
+            .map_err(|_| "VIEW_ANIMATION: invalid interval".to_owned())
     };
     let iterations = match wire.iterations {
         Iterations::Count(value) => {
-            Some(NonZeroU32::new(value).ok_or("UI_ANIMATION: zero iterations")?)
+            Some(NonZeroU32::new(value).ok_or("VIEW_ANIMATION: zero iterations")?)
         }
         Iterations::Infinite(()) => None,
     };
@@ -174,7 +174,7 @@ pub fn decode_definition(value: &serde_json::Value) -> Result<Definition, String
             && wire.transforms.is_empty()
             && wire.background_position.is_none())
     {
-        return Err("UI_ANIMATION: invalid effect tracks".into());
+        return Err("VIEW_ANIMATION: invalid effect tracks".into());
     }
     let opacity = wire.opacity.map(|keys| track(keys, easing)).transpose()?;
     let mut transforms = Vec::with_capacity(wire.transforms.len());
@@ -182,7 +182,7 @@ pub fn decode_definition(value: &serde_json::Value) -> Result<Definition, String
         transforms.push(match transform {
             Transform::Scale { x, y } => {
                 if x.iter().chain(&y).any(|key| key.value <= 0.0) {
-                    return Err("UI_ANIMATION: singular or reflected scale unsupported".into());
+                    return Err("VIEW_ANIMATION: singular or reflected scale unsupported".into());
                 }
                 TransformTracks::Scale {
                     x: track(x, easing)?,
@@ -211,7 +211,7 @@ pub fn decode_definition(value: &serde_json::Value) -> Result<Definition, String
         effect = effect.with_background_position([track(x, easing)?, track(y, easing)?])?;
     }
     if effect.storage_bytes() > 32768 {
-        return Err("UI_ANIMATION: effect budget exceeded".into());
+        return Err("VIEW_ANIMATION: effect budget exceeded".into());
     }
     Ok(Definition {
         keep_reduced: matches!(wire.when_reduced, WhenReduced::Keep),

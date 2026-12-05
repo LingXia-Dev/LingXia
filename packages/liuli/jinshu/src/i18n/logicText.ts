@@ -16,7 +16,7 @@ export function logicText(language: string, key: `@jinshu.${string}`, args?: Rea
   const primary = String(language).split(/[-_]/)[0].toLowerCase();
   const tag = Object.keys(words.languages).find(t => t.toLowerCase().split('-')[0] === primary) ?? words.source;
   const message = words.languages[tag][key] ?? words.languages[words.source][key];
-  if (!message) throw Error(`UI_I18N: no package word '${key}'`);
+  if (!message) throw Error(`VIEW_I18N: no package word '${key}'`);
   const text = message(args ?? {}, words.formatter(tag));
   return Array.isArray(text) ? text.join('') : String(text);
 }

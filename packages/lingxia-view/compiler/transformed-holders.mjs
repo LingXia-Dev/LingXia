@@ -71,10 +71,10 @@ export function transformedHolderProblems(files, checker, rulesByName, own = () 
           const holder = held === node ? element : `a box holding ${element} (line ${line(held)})`;
           const moving = moment[rule.when?.state];
           const web = tagOf(held).text === 'webview';
-          if (!moving) errors.push(`${at(className)}: UI_TRANSFORM: ${name} ${how} ${holder}; ${web ? 'a web view' : 'editors, scrolls and sliders'} cannot rotate or scale: transform a sibling, or translate`);
+          if (!moving) errors.push(`${at(className)}: VIEW_TRANSFORM: ${name} ${how} ${holder}; ${web ? 'a web view' : 'editors, scrolls and sliders'} cannot rotate or scale: transform a sibling, or translate`);
           else if (own(file)) warnings.push(web
-            ? `${at(className)}: UI_TRANSFORM: ${name} ${how} ${holder}${moving}; the web page shows as a still picture while it does: fade it, or translate`
-            : `${at(className)}: UI_TRANSFORM: ${name} ${how} ${holder}${moving}; only its translation moves: fade it, or translate`);
+            ? `${at(className)}: VIEW_TRANSFORM: ${name} ${how} ${holder}${moving}; the web page shows as a still picture while it does: fade it, or translate`
+            : `${at(className)}: VIEW_TRANSFORM: ${name} ${how} ${holder}${moving}; only its translation moves: fade it, or translate`);
         }
       }
       ts.forEachChild(node, visit);

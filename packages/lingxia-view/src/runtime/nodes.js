@@ -14,7 +14,7 @@ export const currentArena = () => arena;
 /** `[tag, props, children, location]` of a handle from the current render. */
 export function readNode(node) {
   const ref = node[brand], offset = ref[1];
-  if (ref[0] !== epoch || !arena[offset]) throw Error('UI_STALE: candidate from another render');
+  if (ref[0] !== epoch || !arena[offset]) throw Error('VIEW_STALE: candidate from another render');
   return arena[offset];
 }
 
@@ -22,8 +22,8 @@ export const isNode = value => Boolean(value && typeof value === 'object' && bra
 export const nodeKey = value => isNode(value) ? readNode(value)[1].key : undefined;
 
 function push(record) {
-  if (!render.active) throw Error('UI_SCOPE: JSX outside render');
-  if (arena.length >= 16384) throw Error('UI_LIMIT: candidate arena too large');
+  if (!render.active) throw Error('VIEW_SCOPE: JSX outside render');
+  if (arena.length >= 16384) throw Error('VIEW_LIMIT: candidate arena too large');
   counted('h');
   const handle = { [brand]: [epoch, arena.length] };
   arena.push(record);
@@ -42,17 +42,17 @@ const tagName = tag => typeof tag === 'string' ? `<${tag}>` : `<${tag?.name || '
 
 /** A copy of `element` with `props` over its own; key, children and location stay the original's. */
 export function cloneElement(element, props, options) {
-  if (!isNode(element)) throw Error('UI_PROP: cloneElement takes one element; use childrenToArray first');
+  if (!isNode(element)) throw Error('VIEW_PROP: cloneElement takes one element; use childrenToArray first');
   const [tag, own, children, location] = readNode(element);
-  if (props === null || typeof props !== 'object' || Array.isArray(props)) throw Error('UI_PROP: cloneElement takes a props object');
-  if ('key' in props || 'children' in props) throw Error('UI_PROP: cloneElement does not change key or children');
+  if (props === null || typeof props !== 'object' || Array.isArray(props)) throw Error('VIEW_PROP: cloneElement takes a props object');
+  if ('key' in props || 'children' in props) throw Error('VIEW_PROP: cloneElement does not change key or children');
   const override = options?.override ?? [];
-  if (!Array.isArray(override)) throw Error('UI_PROP: cloneElement override takes an array of handler names');
+  if (!Array.isArray(override)) throw Error('VIEW_PROP: cloneElement override takes an array of handler names');
   const merged = { ...own };
   for (const name of Object.keys(props)) {
     // The original's handler is not readable, so it cannot be composed: replacing it must be explicit.
     if (/^on[A-Z]/.test(name) && own[name] !== undefined && !override.includes(name)) {
-      throw Error(`UI_PROP: cloneElement would replace ${name} on ${tagName(tag)}; pass { override: ["${name}"] } to replace it`);
+      throw Error(`VIEW_PROP: cloneElement would replace ${name} on ${tagName(tag)}; pass { override: ["${name}"] } to replace it`);
     }
     merged[name] = name === 'className' ? cx(own.className, props.className) : props[name];
   }
@@ -60,7 +60,7 @@ export function cloneElement(element, props, options) {
 }
 
 /** `<>…</>` and `<Fragment key>`: its children stand in its place among its parent's. */
-export function Fragment() { throw Error('UI_FRAGMENT: a fragment is not a component'); }
+export function Fragment() { throw Error('VIEW_FRAGMENT: a fragment is not a component'); }
 export const isFragment = value => isNode(value) && readNode(value)[0] === Fragment;
 
 const kept = child => child !== null && child !== undefined && typeof child !== 'boolean' && child !== '';
@@ -73,17 +73,17 @@ const kept = child => child !== null && child !== undefined && typeof child !== 
  * named by the fragment's key and its own key or position instead, so the group moves together.
  */
 export function entries(children, prefix = '', scope, depth = 0, result = []) {
-  if (depth > 128) throw Error('UI_LIMIT: children too deep');
+  if (depth > 128) throw Error('VIEW_LIMIT: children too deep');
   for (let index = 0; index < children.length; index++) {
     // Sparse arrays keep forEach's meaning: a hole is skipped, not a child.
     if (!(index in children)) continue;
     const child = children[index];
-    if (result.length >= 16384) throw Error('UI_LIMIT: too many children');
+    if (result.length >= 16384) throw Error('VIEW_LIMIT: too many children');
     const slot = prefix ? `${prefix}.${index}` : String(index);
     if (Array.isArray(child)) { entries(child, slot, scope, depth + 1, result); continue; }
     if (isFragment(child)) {
       const record = readNode(child), props = record[1];
-      if (props.key !== undefined && typeof props.key !== 'string') throw Error('UI_KEY: expected string');
+      if (props.key !== undefined && typeof props.key !== 'string') throw Error('VIEW_KEY: expected string');
       const named = props.key === undefined ? scope : grouped(scope, slot, props.key);
       entries(record[2], props.key === undefined ? slot : '', named, depth + 1, result);
       continue;

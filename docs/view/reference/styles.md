@@ -3,7 +3,7 @@ _Generated from the View schema (`schema.json`) and the compiler; do not edit._
 # Style properties
 
 CSS-named keys of the `style` prop and the targets of every utility. A key is accepted only by the
-elements listed; anything else fails the build with `UI_STYLE` (inline) or `UI_CLASS_ELEMENT` (utility).
+elements listed; anything else fails the build with `VIEW_STYLE` (inline) or `VIEW_CLASS_ELEMENT` (utility).
 Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:` and `hover:` may change.
 
 | Key | Type | CSS | Paint | Accepted by | Notes |

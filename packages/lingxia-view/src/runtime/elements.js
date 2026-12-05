@@ -46,7 +46,7 @@ function dropped(key) {
   if (!ignorable.has(key) || !host || fieldIds[key] <= host.maxField) return false;
   if (!warned.has(key) && typeof globalThis.__lingxiaWarn === 'function') {
     warned.add(key);
-    globalThis.__lingxiaWarn(`UI_COMPAT: the native host predates ${key}; it is left out of this page's semantics`);
+    globalThis.__lingxiaWarn(`VIEW_COMPAT: the native host predates ${key}; it is left out of this page's semantics`);
   }
   return true;
 }
@@ -55,11 +55,11 @@ const warnedPicker = new Set();
 function warnNoPicker(identity, tag, keyboard) {
   if (warnedPicker.has(identity) || typeof globalThis.__lingxiaWarn !== 'function') return;
   warnedPicker.add(identity);
-  globalThis.__lingxiaWarn(`UI_INPUT: showPicker() does nothing on <${tag}${keyboard ? ` type="${keyboard}"` : ''}>; only a date or time editor opens a picker`);
+  globalThis.__lingxiaWarn(`VIEW_INPUT: showPicker() does nothing on <${tag}${keyboard ? ` type="${keyboard}"` : ''}>; only a date or time editor opens a picker`);
 }
 // Elements that take input of their own; they may sit inside a pressable control.
 const interactiveTags = new Set(['button', 'link', 'checkbox', 'switch', 'radio', 'input', 'textarea', 'select', 'slider', 'webview']);
-const bindCodes = { input: 'UI_INPUT', textarea: 'UI_INPUT', checkbox: 'UI_CHECK', switch: 'UI_CHECK', slider: 'UI_SLIDER', radio: 'UI_RADIO', select: 'UI_SELECT' };
+const bindCodes = { input: 'VIEW_INPUT', textarea: 'VIEW_INPUT', checkbox: 'VIEW_CHECK', switch: 'VIEW_CHECK', slider: 'VIEW_SLIDER', radio: 'VIEW_RADIO', select: 'VIEW_SELECT' };
 const optionStyle = ['fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'color', 'background'];
 // A component's id keys its local state and nodes. The compiler stamps each top-level component
 // with `__lxid` (module path and declaration name), which survives minification and hot swaps; a
@@ -109,13 +109,13 @@ function dataOf(props) {
 const linkKeys = ['page', 'tab', 'app', 'url', 'back'];
 /** A `<link to>` target: one of `lx.nav.go`'s, or `{ back: n }`. Checked here so a typo fails at render. */
 function linkTarget(to, props) {
-  if (props.onClick !== undefined || props.popoverTarget !== undefined) throw Error('UI_PROP: a link takes to, onClick or popoverTarget, not two');
-  if (!to || typeof to !== 'object' || Array.isArray(to)) throw Error('UI_PROP: to is a target object');
+  if (props.onClick !== undefined || props.popoverTarget !== undefined) throw Error('VIEW_PROP: a link takes to, onClick or popoverTarget, not two');
+  if (!to || typeof to !== 'object' || Array.isArray(to)) throw Error('VIEW_PROP: to is a target object');
   const named = linkKeys.filter(key => to[key] !== undefined && !(key === 'page' && to.app !== undefined));
-  if (named.length !== 1) throw Error('UI_PROP: to names exactly one of page, tab, app, url or back');
+  if (named.length !== 1) throw Error('VIEW_PROP: to names exactly one of page, tab, app, url or back');
   const [key] = named;
   if (key === 'back' ? !Number.isInteger(to.back) || to.back < 1 : typeof to[key] !== 'string' || !to[key])
-    throw Error(`UI_PROP: to.${key} must be ${key === 'back' ? 'a positive integer' : 'a non-empty string'}`);
+    throw Error(`VIEW_PROP: to.${key} must be ${key === 'back' ? 'a positive integer' : 'a non-empty string'}`);
   return to;
 }
 
@@ -125,18 +125,18 @@ function admit(tag, element, props) {
     if (common.has(key) || has(element.props, key)) continue;
     const value = props[key];
     if (dataProp.test(key)) {
-      if (!['string', 'number', 'boolean'].includes(typeof value) && value != null) throw Error(`UI_PROP: ${key} must be a string, number or boolean`);
-      if (typeof value === 'string' && value.length > 256) throw Error(`UI_PROP: ${key} exceeds 256 characters`);
-      if (++data > 16) throw Error('UI_PROP: more than 16 data-* props');
+      if (!['string', 'number', 'boolean'].includes(typeof value) && value != null) throw Error(`VIEW_PROP: ${key} must be a string, number or boolean`);
+      if (typeof value === 'string' && value.length > 256) throw Error(`VIEW_PROP: ${key} exceeds 256 characters`);
+      if (++data > 16) throw Error('VIEW_PROP: more than 16 data-* props');
       continue;
     }
     if (element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || key === element.binding.event || key === element.binding.end)) continue;
-    throw Error(`UI_PROP: ${key} is not a property of <${tag}>${key === 'onPinch' || key === 'onWheel' ? '; wrap it in a <view>' : ''}`);
+    throw Error(`VIEW_PROP: ${key} is not a property of <${tag}>${key === 'onPinch' || key === 'onWheel' ? '; wrap it in a <view>' : ''}`);
   }
-  if (props.key !== undefined && typeof props.key !== 'string') throw Error('UI_PROP: key must be a string');
-  if (props['data-testid'] !== undefined && typeof props['data-testid'] !== 'string') throw Error('UI_PROP: data-testid must be a string');
-  if (props.disabled !== undefined && typeof props.disabled !== 'boolean') throw Error('UI_PROP: disabled');
-  if (props.style !== undefined && (!props.style || typeof props.style !== 'object' || Array.isArray(props.style))) throw Error('UI_PROP: style');
+  if (props.key !== undefined && typeof props.key !== 'string') throw Error('VIEW_PROP: key must be a string');
+  if (props['data-testid'] !== undefined && typeof props['data-testid'] !== 'string') throw Error('VIEW_PROP: data-testid must be a string');
+  if (props.disabled !== undefined && typeof props.disabled !== 'boolean') throw Error('VIEW_PROP: disabled');
+  if (props.style !== undefined && (!props.style || typeof props.style !== 'object' || Array.isArray(props.style))) throw Error('VIEW_PROP: style');
 }
 
 const nativeDefaultTags = new Set(['checkbox', 'switch', 'slider', 'select']);
@@ -354,7 +354,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   const state = (name, wire, allowed, requirement) => {
     const delta = classes?.[name];
     if (!delta || !Object.keys(delta).length) return;
-    if (!allowed) throw Error(`UI_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
+    if (!allowed) throw Error(`VIEW_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
     paintOnly(name, tag, delta);
     states[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   };
@@ -393,7 +393,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   // while a descendant does; each lays over the base before any interaction state.
   const checked = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
   if (checked && Object.keys(checked).length) {
-    if (!acceptsState('checked', tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
+    if (!acceptsState('checked', tag)) throw Error(`VIEW_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
     paintOnly('checked', tag, checked);
     states.checked = lowerStyle(tag, checked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
@@ -401,7 +401,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     paintOnly('has-checked', tag, classes.hasChecked);
     states.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
-  if (classes?.backdrop && !props[backdropOwner]) throw Error(`UI_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
+  if (classes?.backdrop && !props[backdropOwner]) throw Error(`VIEW_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
   // `has-disabled:` depends on descendants, known once the children resolve.
   const hasDisabled = classes?.hasDisabled && Object.keys(classes.hasDisabled).length ? classes.hasDisabled : undefined;
   if (hasDisabled) paintOnly('has-disabled', tag, hasDisabled);
@@ -413,19 +413,19 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
 export const listTag = Object.freeze({});
 
 export function resolveNode(node, identity, depth = 0, parent = {}) {
-  if (depth > limits.depth) throw Error('UI_LIMIT: children too deep');
+  if (depth > limits.depth) throw Error('VIEW_LIMIT: children too deep');
   if (node == null || typeof node === 'boolean' || node === '') return null;
   if (typeof node === 'string' || typeof node === 'number') node = h('text', {}, node);
   // A component's fragment (or array): its parent lays the children out in its place.
   if (Array.isArray(node)) return { fragment: entries(node) };
   if (isFragment(node)) return { fragment: entries([node]).map(entry => entry.slot ? { ...entry, slot: entry.slot.slice(2) } : entry) };
-  if (!isNode(node)) throw Error('UI_ROOT: expected one node');
+  if (!isNode(node)) throw Error('VIEW_ROOT: expected one node');
   const record = readNode(node);
   const authored = record[0], original = record[1], children = record[2], location = record[3];
   // `<List>` renders the list element, which page code cannot name.
-  if (authored === 'list') throw located(Error('UI_TAG: <list> is not an element; use <List> from @lingxia/view'), `<list>${location ? ` (${location})` : ''}`);
+  if (authored === 'list') throw located(Error('VIEW_TAG: <list> is not an element; use <List> from @lingxia/view'), `<list>${location ? ` (${location})` : ''}`);
   const tag = authored === listTag ? 'list' : authored;
-  // Where a render that never returns was, for UI_TIMEOUT.
+  // Where a render that never returns was, for VIEW_TIMEOUT.
   if (location) render.site = `${typeof tag === 'function' ? tag.name || '<anonymous>' : `<${tag}>`} (${location})`;
   if (typeof tag === 'function') {
     // A keyed component another component returns has no sibling slot to carry its key; the scope
@@ -518,12 +518,12 @@ function ariaProps(props) {
 }
 
 function resolveElement(tag, original, children, identity, depth, parent) {
-  if (typeof tag !== 'string' || !has(elements, tag)) throw Error(`UI_TAG: ${String(tag)}${tagHint(tag)}`);
+  if (typeof tag !== 'string' || !has(elements, tag)) throw Error(`VIEW_TAG: ${String(tag)}${tagHint(tag)}`);
   // Outside <text> a <link> is a block link: a pressable box of any content.
   const block = tag === 'link' && !parent.inText;
   const kind = block ? 'link-box' : tag;
   const element = kindOf(kind);
-  if (block && parent.inBlockLink) throw Error('UI_LINK: a block link cannot sit inside another block link');
+  if (block && parent.inBlockLink) throw Error('VIEW_LINK: a block link cannot sit inside another block link');
   const props = { ...original };
   admit(tag, element, props);
   // `data-testid` names the node for automation; it is not one of the data-* variant attributes.
@@ -531,10 +531,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   ariaProps(props);
   // Controls nest inside a pressable control and take presses in their own bounds; scrolls and webviews do not.
   if (parent.inControl && (tag === 'scroll' || tag === 'list' || tag === 'webview'))
-    throw Error(`UI_BUTTON: a ${tag === 'webview' ? '<webview>' : 'scroll or list'} cannot sit inside a pressable control`);
+    throw Error(`VIEW_BUTTON: a ${tag === 'webview' ? '<webview>' : 'scroll or list'} cannot sit inside a pressable control`);
   if (element.binding) bind(tag, element, props, identity);
   const editor = tag === 'input' || tag === 'textarea';
-  if (props.dir !== undefined && !['ltr', 'rtl', 'auto'].includes(props.dir)) throw Error('UI_PROP: dir must be "ltr", "rtl" or "auto"');
+  if (props.dir !== undefined && !['ltr', 'rtl', 'auto'].includes(props.dir)) throw Error('VIEW_PROP: dir must be "ltr", "rtl" or "auto"');
   // `dir` overrides the direction inherited from the environment for its subtree. `auto` takes the
   // direction of the content's first strong character, as in HTML; an editor follows its live text.
   const own = props.dir === 'auto' && !editor ? strongDirection(children) : props.dir === 'auto' ? undefined : props.dir;
@@ -550,13 +550,13 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
   const style = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity, parent.inDialog || tag === 'dialog');
   const inline = child => typeof child === 'string' || typeof child === 'number';
-  if (admission.tags[element.wire].parent === 'text' && !parent.inText) throw Error(`UI_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
-  if (tag === 'link' && parent.inLink) throw Error('UI_TEXT: links do not nest');
+  if (admission.tags[element.wire].parent === 'text' && !parent.inText) throw Error(`VIEW_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
+  if (tag === 'link' && parent.inLink) throw Error('VIEW_TEXT: links do not nest');
   const composed = element.children === 'content' && flat.some(child => !inline(child));
   const runs = element.children === 'runs' && flat.some(child => !inline(child));
   const leaf = element.children === 'text' || (element.children === 'content' && !composed) || (element.children === 'runs' && !runs);
-  if (leaf && flat.some(child => typeof child !== 'string' && typeof child !== 'number')) throw Error(`UI_CHILD: <${tag}> accepts only text`);
-  if (element.children === 'none' && flat.length) throw Error(`UI_CHILD: <${tag}> takes no children`);
+  if (leaf && flat.some(child => typeof child !== 'string' && typeof child !== 'number')) throw Error(`VIEW_CHILD: <${tag}> accepts only text`);
+  if (element.children === 'none' && flat.length) throw Error(`VIEW_CHILD: <${tag}> takes no children`);
   const disabled = props.disabled === true;
   // A search field draws its magnifier and search keyboard natively, as its own wire tag.
   const result = { tag: tag === 'input' && props.type === 'search' ? 'search' : element.wire, element: tag, props, fields: style.fields, states: style.states, typography: style.typography,
@@ -566,18 +566,18 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   if (disabled) wire('enabled', 0);
   // Declarative `<page title>` sets the page's navigation bar title.
   if (tag === 'page' && props.title !== undefined) {
-    if (typeof props.title !== 'string') throw Error('UI_PROP: <page> title must be a string');
+    if (typeof props.title !== 'string') throw Error('VIEW_PROP: <page> title must be a string');
     // Commit also sends it to the host navigation bar.
     wire('pageTitle', props.title);
   }
   // `bleed` lets a direct child of `<page>` extend to the physical screen edge.
   if (props.bleed !== undefined && props.bleed !== false) {
     if (parent.tag !== 'page') {
-      throw Error('UI_BLEED_PARENT: bleed is only allowed on direct children of <page>');
+      throw Error('VIEW_BLEED_PARENT: bleed is only allowed on direct children of <page>');
     }
     const mode = props.bleed === true ? 'all' : props.bleed;
     if (!['all', 'top', 'bottom', 'horizontal'].includes(mode)) {
-      throw Error('UI_PROP: bleed must be boolean, "top", "bottom" or "horizontal"');
+      throw Error('VIEW_PROP: bleed must be boolean, "top", "bottom" or "horizontal"');
     }
     wire('bleed', mode);
   }
@@ -594,8 +594,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapChange`.
   if (tag === 'scroll' && props.snapIndex !== undefined) {
     const { snapIndex, onSnapChange } = props;
-    if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error('UI_PROP: snapIndex is a snap point index, an integer from 0');
-    if (onSnapChange !== undefined && typeof onSnapChange !== 'function') throw Error('UI_PROP: onSnapChange takes a function');
+    if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error('VIEW_PROP: snapIndex is a snap point index, an integer from 0');
+    if (onSnapChange !== undefined && typeof onSnapChange !== 'function') throw Error('VIEW_PROP: onSnapChange takes a function');
     const key = `${identity}#scroll`;
     wire('snapIndex', controlledSnap(key, snapIndex));
     if (onSnapChange) on('onSnapChange', payload => {
@@ -608,7 +608,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   if (tag === 'scroll' && props.snapBind !== undefined) {
     const cell = props.snapBind, bound = cellOf(cell);
     if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
-      throw Error('UI_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index');
+      throw Error('VIEW_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index');
     wire('snapIndex', cell.value);
     on('onSnapChange', payload => {
       const index = Number(payload);
@@ -619,18 +619,18 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // A fine pointer crossing the box; a finger never hovers, so touch fires neither.
   for (const key of pointerCrossing) {
     if (props[key] === undefined) continue;
-    if (tag !== 'view' && tag !== 'button') throw Error(`UI_PROP: ${key} belongs to a <view> or <button>`);
-    if (typeof props[key] !== 'function') throw Error(`UI_PROP: ${key} takes a function`);
+    if (tag !== 'view' && tag !== 'button') throw Error(`VIEW_PROP: ${key} belongs to a <view> or <button>`);
+    if (typeof props[key] !== 'function') throw Error(`VIEW_PROP: ${key} takes a function`);
     on(key, props[key]);
   }
   // Where a pointer is over the element; it observes, so a button inside still gets its click.
   // Which props need which is schema.json's rules, checked in authoredRules.
   if (props.onPointer !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined) {
-    if (!pointerTags.has(tag)) throw Error('UI_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>');
+    if (!pointerTags.has(tag)) throw Error('VIEW_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>');
     const { onPointer, pointerAxis = 'both', multiPointer } = props;
-    if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('UI_PROP: onPointer takes a function');
-    if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('UI_PROP: multiPointer is a boolean');
-    if (!pointerAxes.has(pointerAxis)) throw Error('UI_PROP: pointerAxis must be "x", "y" or "both"');
+    if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('VIEW_PROP: onPointer takes a function');
+    if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('VIEW_PROP: multiPointer is a boolean');
+    if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y" or "both"');
     if (onPointer !== undefined) on('onPointer', payload => onPointer(Object.freeze(JSON.parse(payload))), 'text');
     if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
     if (multiPointer) wire('multiPointer', 1);
@@ -638,33 +638,33 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // Zoom gestures and the wheel: each prop declares itself, so the engine arbitrates from the frame alone.
   for (const key of ['onPinch', 'onWheel']) {
     if (props[key] === undefined) continue;
-    if (typeof props[key] !== 'function') throw Error(`UI_PROP: ${key} takes a function`);
-    if (parent.inControl) throw Error(`UI_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
+    if (typeof props[key] !== 'function') throw Error(`VIEW_PROP: ${key} takes a function`);
+    if (parent.inControl) throw Error(`VIEW_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
     const handler = props[key];
     on(key, payload => handler(Object.freeze(JSON.parse(payload))), 'text');
   }
   // A grid that pages: PageUp and PageDown ask for the previous or next page (a calendar's month).
   if (props.onPage !== undefined) {
     const { onPage } = props;
-    if (typeof onPage !== 'function') throw Error('UI_PROP: onPage takes a function');
+    if (typeof onPage !== 'function') throw Error('VIEW_PROP: onPage takes a function');
     on('onPage', direction => onPage(direction), 'text');
   }
   // A request for the element's own menu: a long press, a secondary click, the Menu key.
   if (props.onContextMenu !== undefined) {
-    if (!['view', 'button', 'link', 'text'].includes(tag)) throw Error('UI_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>');
+    if (!['view', 'button', 'link', 'text'].includes(tag)) throw Error('VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>');
     const { onContextMenu } = props;
-    if (typeof onContextMenu !== 'function') throw Error('UI_PROP: onContextMenu takes a function');
+    if (typeof onContextMenu !== 'function') throw Error('VIEW_PROP: onContextMenu takes a function');
     on('onContextMenu', payload => onContextMenu(Object.freeze(JSON.parse(payload))), 'text');
   }
   // The element's content box once laid out, and after each change.
   // A canvas always hears its layout: `paint` and `onFrame` get the size from it.
   // A handle's `box` reads the same report, on the elements that lay out a box.
   if (props.onLayout !== undefined || props.box !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
-    if (!boxTags.has(tag)) throw Error('UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>');
+    if (!boxTags.has(tag)) throw Error('VIEW_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>');
     const { onLayout } = props;
-    if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('UI_PROP: onLayout takes a function');
+    if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('VIEW_PROP: onLayout takes a function');
     const binding = props.box === undefined ? undefined : boxBinding(props.box);
-    if (props.box !== undefined && !binding) throw Error('UI_PROP: box takes the handle useBox() returns');
+    if (props.box !== undefined && !binding) throw Error('VIEW_PROP: box takes the handle useBox() returns');
     const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
     on('onLayout', payload => {
       const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload);
@@ -676,28 +676,28 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     }, 'text');
   }
   if (props.inert !== undefined) {
-    if (tag !== 'view') throw Error('UI_PROP: inert belongs to a <view>');
-    if (typeof props.inert !== 'boolean') throw Error('UI_PROP: inert is a boolean');
+    if (tag !== 'view') throw Error('VIEW_PROP: inert belongs to a <view>');
+    if (typeof props.inert !== 'boolean') throw Error('VIEW_PROP: inert is a boolean');
     if (props.inert) wire('inert', 1);
   }
   if (props['aria-actions'] !== undefined) {
     // The ids of the controls behind a swipe row: assistive tech offers them as the row's own actions.
     const ids = typeof props['aria-actions'] === 'string' ? props['aria-actions'].trim().split(/\s+/) : [];
-    if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('UI_PROP: aria-actions lists 1..8 element ids');
+    if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_PROP: aria-actions lists 1..8 element ids');
     wire('ariaActions', ids.join(' '));
   }
   if (props['aria-describedby'] !== undefined) {
     // Elements whose text is read after this one's name: a hint, or the error of an invalid field.
     const ids = typeof props['aria-describedby'] === 'string' ? props['aria-describedby'].trim().split(/\s+/) : [];
-    if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('UI_PROP: aria-describedby lists 1..8 element ids');
+    if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_PROP: aria-describedby lists 1..8 element ids');
     wire('ariaDescribedBy', ids.join(' '));
   }
   if (props.id !== undefined) {
-    if (typeof props.id !== 'string' || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error('UI_ID: an id is 1..256 characters without spaces');
+    if (typeof props.id !== 'string' || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error('VIEW_ID: an id is 1..256 characters without spaces');
     wire('elementId', props.id);
   }
   if (tag === 'dialog') {
-    if (!props.accessibilityLabel) throw Error('UI_A11Y: <dialog> needs an accessible name; add aria-label="…"');
+    if (!props.accessibilityLabel) throw Error('VIEW_A11Y: <dialog> needs an accessible name; add aria-label="…"');
     wire('role', props.role ?? 'dialog');
     wire('modal', 1);
   }
@@ -705,17 +705,17 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   const focusEvents = () => {
     for (const name of ['onFocus', 'onBlur']) {
       if (props[name] === undefined) continue;
-      if (typeof props[name] !== 'function') throw Error(`UI_PROP: ${name} takes a function`);
+      if (typeof props[name] !== 'function') throw Error(`VIEW_PROP: ${name} takes a function`);
       if (!disabled) on(name, props[name], 'focus');
     }
   };
   switch (tag) {
     case 'link': {
-      check.label(props.accessibilityLabel, 'UI_TEXT');
-      if (props.onClick !== undefined && typeof props.onClick !== 'function') throw Error('UI_PROP: onClick');
+      check.label(props.accessibilityLabel, 'VIEW_TEXT');
+      if (props.onClick !== undefined && typeof props.onClick !== 'function') throw Error('VIEW_PROP: onClick');
       if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
       const to = props.to === undefined ? undefined : linkTarget(props.to, props);
-      if (!to && props.onClick === undefined && props.popoverTarget === undefined && props.interestFor === undefined) throw Error('UI_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
+      if (!to && props.onClick === undefined && props.popoverTarget === undefined && props.interestFor === undefined) throw Error('VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
       // A menu's navigation row closes its menu as it follows `to`.
       const click = invokerHandler(to ? { ...props, onClick: () => requestNavigation(to) } : props, identity, parent.popovers ?? []);
       interestTrigger(props, identity, parent.popovers ?? []);
@@ -725,32 +725,32 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'button': {
-      check.label(props.accessibilityLabel, 'UI_BUTTON');
-      if (props.onClick !== undefined && typeof props.onClick !== 'function') throw Error('UI_PROP: onClick');
+      check.label(props.accessibilityLabel, 'VIEW_BUTTON');
+      if (props.onClick !== undefined && typeof props.onClick !== 'function') throw Error('VIEW_PROP: onClick');
       if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
       const click = invokerHandler(props, identity, parent.popovers ?? []);
       interestTrigger(props, identity, parent.popovers ?? []);
       if (props.interestFor !== undefined) wire('interestFor', props.interestFor);
-      if (props.keepsFocus !== undefined && typeof props.keepsFocus !== 'boolean') throw Error('UI_PROP: keepsFocus is a boolean');
+      if (props.keepsFocus !== undefined && typeof props.keepsFocus !== 'boolean') throw Error('VIEW_PROP: keepsFocus is a boolean');
       if (props.keepsFocus) wire('keepsFocus', 1);
       if (click && !disabled) on('onClick', click, 'press');
       focusEvents();
       break;
     }
     case 'checkbox': case 'switch':
-      check.label(props.accessibilityLabel, 'UI_CHECK');
-      if (props.value !== undefined && typeof props.value !== 'boolean') throw Error('UI_CHECK: value must be boolean');
+      check.label(props.accessibilityLabel, 'VIEW_CHECK');
+      if (props.value !== undefined && typeof props.value !== 'boolean') throw Error('VIEW_CHECK: value must be boolean');
       if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
       // Unbound (no value or bind): the core keeps the checked state and paints it.
       if (props.value !== undefined) wire('checked', +props.value);
       if (props.defaultValue !== undefined) {
-        if (typeof props.defaultValue !== 'boolean') throw Error('UI_CHECK: defaultValue must be boolean');
-        if (props.value !== undefined) throw Error('UI_CHECK: defaultValue starts a control without value or bind');
+        if (typeof props.defaultValue !== 'boolean') throw Error('VIEW_CHECK: defaultValue must be boolean');
+        if (props.value !== undefined) throw Error('VIEW_CHECK: defaultValue starts a control without value or bind');
         // The core takes it once per element; a later change does nothing.
         wire('defaultValue', +props.defaultValue);
       }
       if (props.indeterminate !== undefined) {
-        if (tag !== 'checkbox' || typeof props.indeterminate !== 'boolean') throw Error('UI_CHECK: indeterminate is a boolean on a <checkbox>');
+        if (tag !== 'checkbox' || typeof props.indeterminate !== 'boolean') throw Error('VIEW_CHECK: indeterminate is a boolean on a <checkbox>');
         if (props.indeterminate) wire('mixed', 1);
       }
       // The core sends an unbound control's new value; a controlled press sends none, and on a
@@ -769,7 +769,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       const unbound = props.value === undefined;
       if (!unbound) { props.value = within(props.value); wire('sliderValue', props.value); }
       if (props.defaultValue !== undefined) {
-        if (!unbound) throw Error('UI_SLIDER: defaultValue starts a slider without value or bind');
+        if (!unbound) throw Error('VIEW_SLIDER: defaultValue starts a slider without value or bind');
         // The core takes it once per element; a later change does nothing.
         wire('defaultValue', check.sliderDefault(props));
       }
@@ -778,7 +778,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (thumb) { wire('sliderOther', thumb.other); wire('sliderThumb', thumb.upper ? 'upper' : 'lower'); }
       if (props.secondaryValue !== undefined) wire('sliderSecondary', check.sliderSecondary(props));
       const { onChange, onChangeEnd, onPressChange } = props;
-      if (onChangeEnd !== undefined && typeof onChangeEnd !== 'function') throw Error('UI_SLIDER: onChangeEnd takes a function');
+      if (onChangeEnd !== undefined && typeof onChangeEnd !== 'function') throw Error('VIEW_SLIDER: onChangeEnd takes a function');
       // An unbound slider needs the handler even without a callback, or it draws disabled; the core
       // sends it only a changed, snapped value.
       if ((onChange || onChangeEnd || unbound) && !disabled) on('onSliderChange', value => {
@@ -788,7 +788,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (onChangeEnd) changeEnd(identity, next, onChangeEnd);
       }, 'number');
       if (onPressChange !== undefined || onChangeEnd) {
-        if (onPressChange !== undefined && typeof onPressChange !== 'function') throw Error('UI_SLIDER: onPressChange takes a function');
+        if (onPressChange !== undefined && typeof onPressChange !== 'function') throw Error('VIEW_SLIDER: onPressChange takes a function');
         const report = pressed => {
           if (onChangeEnd) pressEnd(identity, pressed, onChangeEnd);
           return onPressChange?.(pressed);
@@ -800,12 +800,12 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'input': case 'textarea':
-      check.label(props.accessibilityLabel, 'UI_INPUT');
-      if (!validInputText(props.value === undefined ? '' : props.value) || !validInputText(props.placeholder === undefined ? '' : props.placeholder)) throw Error('UI_INPUT: invalid text');
-      if (props.autoFocus !== undefined && typeof props.autoFocus !== 'boolean') throw Error('UI_INPUT: autoFocus');
+      check.label(props.accessibilityLabel, 'VIEW_INPUT');
+      if (!validInputText(props.value === undefined ? '' : props.value) || !validInputText(props.placeholder === undefined ? '' : props.placeholder)) throw Error('VIEW_INPUT: invalid text');
+      if (props.autoFocus !== undefined && typeof props.autoFocus !== 'boolean') throw Error('VIEW_INPUT: autoFocus');
       const { keyboard, secure, inputFilter } = check.editorKind(tag, props);
       const attributes = check.editor(tag, props, keyboard);
-      if (props.onSubmit !== undefined && typeof props.onSubmit !== 'function') throw Error('UI_INPUT: onSubmit');
+      if (props.onSubmit !== undefined && typeof props.onSubmit !== 'function') throw Error('VIEW_INPUT: onSubmit');
       if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
       // Unbound, the editor keeps the user's text: an empty value would make it controlled.
       if (props.value !== undefined) wire('inputValue', props.value);
@@ -841,7 +841,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         const { rows, maxRows } = props;
         const valid = value => value === undefined || (Number.isInteger(value) && value >= 1 && value <= 100);
         if (!valid(rows) || !valid(maxRows) || (maxRows !== undefined && (rows === undefined || maxRows < rows)))
-          throw Error('UI_INPUT: rows and maxRows are integers 1..100, maxRows needs rows and is at least rows');
+          throw Error('VIEW_INPUT: rows and maxRows are integers 1..100, maxRows needs rows and is at least rows');
         if (rows !== undefined) wire('rows', rows);
         if (maxRows !== undefined) wire('maxRows', maxRows);
       }
@@ -850,14 +850,14 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.onKeyDown !== undefined) {
         const map = props.onKeyDown, keys = map && typeof map === 'object' ? Object.keys(map) : null;
         if (!keys || !keys.length || keys.some(key => !editorKeys.has(key) || typeof map[key] !== 'function'))
-          throw Error(`UI_INPUT: onKeyDown maps ${[...editorKeys].join(', ')} to functions`);
+          throw Error(`VIEW_INPUT: onKeyDown maps ${[...editorKeys].join(', ')} to functions`);
         if (!disabled) {
           wire('keyMap', keys.join(' '));
           on('onKeyDown', key => (Object.hasOwn(map, key) ? map[key]() !== false : false), 'key');
         }
       }
       if (props.onSelectionChange !== undefined) {
-        if (typeof props.onSelectionChange !== 'function') throw Error('UI_INPUT: onSelectionChange takes a function');
+        if (typeof props.onSelectionChange !== 'function') throw Error('VIEW_INPUT: onSelectionChange takes a function');
         const { onSelectionChange } = props;
         if (!disabled) on('onSelectionChange', payload => {
           const { start, end, caret, rects } = JSON.parse(payload);
@@ -865,16 +865,16 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         }, 'text');
       }
       if (props.onPaste !== undefined) {
-        if (typeof props.onPaste !== 'function') throw Error('UI_INPUT: onPaste takes a function');
+        if (typeof props.onPaste !== 'function') throw Error('VIEW_INPUT: onPaste takes a function');
         if (!disabled && props.readOnly !== true) on('onPaste', props.onPaste, 'paste');
       }
       // The caret entered or left the editor.
       focusEvents();
       break;
     case 'select': {
-      check.label(props.accessibilityLabel, 'UI_SELECT');
+      check.label(props.accessibilityLabel, 'VIEW_SELECT');
       const options = selectOptions(props);
-      if (props.value !== undefined && typeof props.value !== 'string') throw Error('UI_SELECT: value must be a string');
+      if (props.value !== undefined && typeof props.value !== 'string') throw Error('VIEW_SELECT: value must be a string');
       if (props.placeholder !== undefined && !validInputText(props.placeholder)) {
         let got;
         if (typeof props.placeholder === 'number') got = String(props.placeholder);
@@ -882,10 +882,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
           try { got = (JSON.stringify(props.placeholder) ?? typeof props.placeholder).slice(0, 40); }
           catch { got = typeof props.placeholder; }
         }
-        throw Error(`UI_SELECT: placeholder takes a UTF-8 string up to 65536 bytes; got ${got}`);
+        throw Error(`VIEW_SELECT: placeholder takes a UTF-8 string up to 65536 bytes; got ${got}`);
       }
       if (props.defaultValue !== undefined && (props.value !== undefined || !options.some(option => option.value === props.defaultValue)))
-        throw Error('UI_SELECT: defaultValue names an option of a select without value or bind');
+        throw Error('VIEW_SELECT: defaultValue names an option of a select without value or bind');
       // The core takes the default once per element and shows each later choice itself.
       const chosen = options.find(option => option.value === (props.value ?? props.defaultValue));
       // The box shows the chosen label, else the placeholder in placeholder colour.
@@ -898,7 +898,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.placeholder !== undefined) wire('placeholder', props.placeholder);
       if (props.endInset !== undefined) {
         if (typeof props.endInset !== 'number' || !Number.isFinite(props.endInset) || props.endInset < 0) {
-          throw Error('UI_SELECT: endInset must be a non-negative number');
+          throw Error('VIEW_SELECT: endInset must be a non-negative number');
         }
         wire('endInset', props.endInset);
       }
@@ -922,9 +922,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     case 'video': {
       check.video(props);
       const name = props.player === undefined ? undefined : playerName(props.player);
-      if (props.player !== undefined && name === undefined) throw Error('UI_VIDEO: player takes the handle useVideo() returns');
+      if (props.player !== undefined && name === undefined) throw Error('VIEW_VIDEO: player takes the handle useVideo() returns');
       const source = props.src ?? props.sources;
-      if (source === undefined && name === undefined) throw Error(`UI_PROP: ${authoringRules.exclusive.videoSource.missing}`);
+      if (source === undefined && name === undefined) throw Error(`VIEW_PROP: ${authoringRules.exclusive.videoSource.missing}`);
       if (props.src !== undefined) wire('videoSrc', props.src);
       if (props.sources !== undefined) wire('videoSources', props.sources.map(({ src, label }) => ({ src, label })));
       // A named player is the page's; a bare <video> owns one keyed by its place in the tree.
@@ -936,9 +936,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       for (const [key, prop] of videoFlags) if (props[prop] !== undefined) wire(key, +props[prop]);
       if (props.playbackRate !== undefined) wire('videoRate', props.playbackRate);
       if (props.volume !== undefined) wire('videoVolume', props.volume);
-      if (props.accessibilityLabel !== undefined) { check.label(props.accessibilityLabel, 'UI_VIDEO'); wire('accessibilityLabel', props.accessibilityLabel); }
+      if (props.accessibilityLabel !== undefined) { check.label(props.accessibilityLabel, 'VIEW_VIDEO'); wire('accessibilityLabel', props.accessibilityLabel); }
       if (name !== undefined && props.onFullscreenChange !== undefined) {
-        if (typeof props.onFullscreenChange !== 'function') throw Error('UI_VIDEO: onFullscreenChange takes a function');
+        if (typeof props.onFullscreenChange !== 'function') throw Error('VIEW_VIDEO: onFullscreenChange takes a function');
         fullscreenHandler(name, props.onFullscreenChange);
       }
       const handlers = videoEvents.filter(([, prop]) => props[prop]);
@@ -958,7 +958,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       resolveWebView(props, identity, parent, wire, on);
       break;
     case 'canvas': {
-      check.label(props.accessibilityLabel, 'UI_CANVAS', true);
+      check.label(props.accessibilityLabel, 'VIEW_CANVAS', true);
       wire('accessibilityLabel', props.accessibilityLabel);
       wire('canvasDrawing', resolveCanvas(props, identity));
       break;
@@ -985,20 +985,20 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'radio':
-      check.label(props.accessibilityLabel, 'UI_RADIO');
-      if (props.value !== undefined && (typeof props.value !== 'string' || props.value.length > 256)) throw Error('UI_RADIO: invalid value');
+      check.label(props.accessibilityLabel, 'VIEW_RADIO');
+      if (props.value !== undefined && (typeof props.value !== 'string' || props.value.length > 256)) throw Error('VIEW_RADIO: invalid value');
       if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
       result.children = radioOptions(props, identity, result.fields, disabled);
       break;
   }
   if (tag === 'scroll' || tag === 'list') for (const name of ['onReachStart', 'onReachEnd']) {
     if (props[name] === undefined) continue;
-    if (typeof props[name] !== 'function') throw Error(`UI_PROP: ${name}`);
+    if (typeof props[name] !== 'function') throw Error(`VIEW_PROP: ${name}`);
     on(name, props[name]);
   }
   if ((tag === 'scroll' || tag === 'list') && props.onScrollEdge !== undefined) {
     const { onScrollEdge } = props;
-    if (typeof onScrollEdge !== 'function') throw Error('UI_PROP: onScrollEdge takes a function');
+    if (typeof onScrollEdge !== 'function') throw Error('VIEW_PROP: onScrollEdge takes a function');
     on('onScrollEdge', payload => {
       const { edge, at } = JSON.parse(payload);
       if ((edge === 'start' || edge === 'end') && typeof at === 'boolean') onScrollEdge(Object.freeze({ edge, at }));
@@ -1006,7 +1006,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   if ((tag === 'scroll' || tag === 'list') && props.onVisibleChange !== undefined) {
     const { onVisibleChange, itemKeys } = props;
-    if (typeof onVisibleChange !== 'function') throw Error('UI_PROP: onVisibleChange takes a function');
+    if (typeof onVisibleChange !== 'function') throw Error('VIEW_PROP: onVisibleChange takes a function');
     on('onVisibleChange', payload => onVisibleChange(visibleEvent(JSON.parse(payload), tag === 'list' ? itemKeys : undefined)), 'text');
   }
   if (tag === 'list') {
@@ -1020,7 +1020,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     // out and placed after the paragraph, where the top layer draws it anyway.
     const lifted = [];
     const runOf = (child, slot, key, inFragment, nesting) => {
-      if (nesting > 128) throw Error('UI_LIMIT: children too deep');
+      if (nesting > 128) throw Error('VIEW_LIMIT: children too deep');
       const part = slot === undefined ? `key:${JSON.stringify(key)}` : `position:${slot}`;
       const run = resolveNode(inline(child) ? h('span', {}, child) : child, `${identity}/${tag}/${part}`, depth + 1, {
         tag, typography: style.typography, direction, extra, inText: true, inControl: parent.inControl, inLink: parent.inLink || tag === 'link',
@@ -1033,7 +1033,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (run.lifted) lifted.push(...run.lifted);
       if (run.wire.some(([name]) => name === 'topLayer')) { lifted.push(run); return []; }
       if (inFragment && run.element !== 'span' && run.element !== 'link')
-        throw Error(`UI_TEXT: a component inside <${tag}> returns a <${run.element}> beside its text; with text it may return <span>, <link>, a popover or a <dialog>`);
+        throw Error(`VIEW_TEXT: a component inside <${tag}> returns a <${run.element}> beside its text; with text it may return <span>, <link>, a popover or a <dialog>`);
       return (run.element === 'span' || run.element === 'link') && run.children.length ? run.children : [run];
     };
     result.children = flat.flatMap((child, position) => runOf(child, authored[position].slot, authored[position].key, false, 0));
@@ -1049,9 +1049,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     // Placed children and, for unkeyed ones, the slot they were authored at.
     const keys = new Set(), last = flat.length - 1, placed = [], slots = [];
     const place = ({ child, slot: at, key }, position, nesting) => {
-      if (nesting > 128) throw Error('UI_LIMIT: children too deep');
-      if (key !== undefined && typeof key !== 'string') throw Error('UI_KEY: expected string');
-      if (key !== undefined && keys.has(key)) throw Error(`UI_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
+      if (nesting > 128) throw Error('VIEW_LIMIT: children too deep');
+      if (key !== undefined && typeof key !== 'string') throw Error('VIEW_KEY: expected string');
+      if (key !== undefined && keys.has(key)) throw Error(`VIEW_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
       if (key !== undefined) keys.add(key);
       const part = key === undefined ? `position:${at}` : `key:${JSON.stringify(key)}`;
       const node = resolveNode(child, `${identity}/${tag}/${part}`, depth + 1, {
@@ -1082,7 +1082,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     result.children = placed;
     // A pressable control around nothing but another control adds a second target for one action.
     if ((tag === 'button' || tag === 'checkbox') && result.children.length === 1 && interactiveTags.has(result.children[0].tag))
-      throw Error(`UI_BUTTON: <${tag}> holds only a <${result.children[0].tag}>; put the action on that control`);
+      throw Error(`VIEW_BUTTON: <${tag}> holds only a <${result.children[0].tag}>; put the action on that control`);
     // Native names an unkeyed child by its rendered position; where a hole moved it, send the slot.
     for (let ordinal = 0; ordinal < placed.length; ordinal++) {
       const at = slots[ordinal];
@@ -1119,23 +1119,23 @@ function progressValues(role, props, wire, tag) {
   if (now === undefined && min === undefined && max === undefined && text === undefined) return;
   // A slider has its own value and range; it may only say how the value reads.
   if (tag === 'slider' && now === undefined && min === undefined && max === undefined) {
-    if (typeof text !== 'string') throw Error('UI_PROP: aria-valuetext must be a string');
+    if (typeof text !== 'string') throw Error('VIEW_PROP: aria-valuetext must be a string');
     wire('ariaValueText', text);
     return;
   }
   // An `onPointer` element reports the value its handler steps.
   // A combobox says what is chosen; it has no number.
   if (role === 'combobox') {
-    if (typeof text !== 'string') throw Error('UI_PROP: aria-valuetext must be a string');
+    if (typeof text !== 'string') throw Error('VIEW_PROP: aria-valuetext must be a string');
     wire('ariaValueText', text);
     return;
   }
   const number = (value, name) => {
-    if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) throw Error(`UI_PROP: ${name} must be a finite number`);
+    if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) throw Error(`VIEW_PROP: ${name} must be a finite number`);
   };
   number(now, 'aria-valuenow'); number(min, 'aria-valuemin'); number(max, 'aria-valuemax');
-  if ((min ?? 0) >= (max ?? 100)) throw Error('UI_PROP: aria-valuemin must be below aria-valuemax');
-  if (text !== undefined && typeof text !== 'string') throw Error('UI_PROP: aria-valuetext must be a string');
+  if ((min ?? 0) >= (max ?? 100)) throw Error('VIEW_PROP: aria-valuemin must be below aria-valuemax');
+  if (text !== undefined && typeof text !== 'string') throw Error('VIEW_PROP: aria-valuetext must be a string');
   if (now !== undefined) wire('ariaValueNow', now);
   if (min !== undefined) wire('ariaValueMin', min);
   if (max !== undefined) wire('ariaValueMax', max);
@@ -1155,38 +1155,38 @@ function authoredRules(tag, props, parent) {
   // A run inside <text> takes only its run props; the <text> carries the rest.
   const run = has(authoringRules.run, kind) ? authoringRules.run[kind] : undefined;
   if (run) for (const key in props)
-    if (props[key] !== undefined && common.has(key) && !run.includes(key)) throw Error(`UI_PROP: <${tag}> is a run of its <text>; put ${key} on the <text>`);
+    if (props[key] !== undefined && common.has(key) && !run.includes(key)) throw Error(`VIEW_PROP: <${tag}> is a run of its <text>; put ${key} on the <text>`);
   const only = authoringRules.elementRole[kind];
   const role = props.role ?? only?.implied;
   if (props.role !== undefined) {
     // A role's own rule names where it goes, which says more than the element's list.
     for (const rule of has(authoringRules.role, role) ? authoringRules.role[role] : [])
-      if (breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);
-    if (only && !only.roles.includes(props.role)) throw Error(`UI_PROP: ${only.error}`);
+      if (breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);
+    if (only && !only.roles.includes(props.role)) throw Error(`VIEW_PROP: ${only.error}`);
   }
   for (const name in authoringRules.prop) {
     const value = props[name];
     if (value === undefined) continue;
     for (const rule of authoringRules.prop[name])
-      if ((!rule.on || rule.on.includes(kind)) && (!('value' in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);
+      if ((!rule.on || rule.on.includes(kind)) && (!('value' in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);
   }
 }
 
 function semantics(tag, props, wire) {
   const { role, headingLevel, ariaLevel, accessibilityHidden, accessibilityLiveRegion } = props;
   if (role !== undefined) {
-    if (!fieldOptions.role.includes(role)) throw Error(`UI_PROP: role must be one of ${fieldOptions.role.join(', ')}`);
+    if (!fieldOptions.role.includes(role)) throw Error(`VIEW_PROP: role must be one of ${fieldOptions.role.join(', ')}`);
     // A <dialog> wires its own role.
     if (tag !== 'dialog') wire('role', role);
   }
   if (props.ariaModal !== undefined) {
-    if (typeof props.ariaModal !== 'boolean') throw Error('UI_PROP: aria-modal is a boolean');
+    if (typeof props.ariaModal !== 'boolean') throw Error('VIEW_PROP: aria-modal is a boolean');
     if (tag !== 'dialog' && props.ariaModal) wire('modal', 1);
   }
   progressValues(role, props, wire, tag);
   const idOf = name => {
     const value = props[name];
-    if (typeof value !== 'string' || !value.length || value.length > 256 || /\s/.test(value)) throw Error(`UI_ID: ${name} names an element id`);
+    if (typeof value !== 'string' || !value.length || value.length > 256 || /\s/.test(value)) throw Error(`VIEW_ID: ${name} names an element id`);
     return value;
   };
   if (props['aria-activedescendant'] !== undefined) {
@@ -1195,57 +1195,57 @@ function semantics(tag, props, wire) {
   if (props['aria-controls'] !== undefined || props['aria-autocomplete'] !== undefined) {
     if (props['aria-controls'] !== undefined) {
       const ids = typeof props['aria-controls'] === 'string' ? props['aria-controls'].trim().split(/\s+/) : [];
-      if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('UI_ID: aria-controls lists 1..8 element ids');
+      if (!ids.length || ids.length > 8 || ids.some(id => !id || id.length > 256)) throw Error('VIEW_ID: aria-controls lists 1..8 element ids');
       wire('ariaControls', ids.join(' '));
     }
     if (props['aria-autocomplete'] !== undefined) {
-      if (!['list', 'none'].includes(props['aria-autocomplete'])) throw Error('UI_PROP: aria-autocomplete is "list" or "none"');
+      if (!['list', 'none'].includes(props['aria-autocomplete'])) throw Error('VIEW_PROP: aria-autocomplete is "list" or "none"');
       wire('ariaAutocomplete', props['aria-autocomplete']);
     }
   }
   const current = props['aria-current'];
   if (current !== undefined && current !== false) {
-    if (current !== true && current !== 'page' && current !== 'step') throw Error('UI_PROP: aria-current is "page", "step" or a boolean');
+    if (current !== true && current !== 'page' && current !== 'step') throw Error('VIEW_PROP: aria-current is "page", "step" or a boolean');
     wire('ariaCurrent', String(current));
   }
   if (headingLevel !== undefined) {
-    if (!Number.isInteger(headingLevel) || headingLevel < 1 || headingLevel > 6) throw Error('UI_PROP: headingLevel is an integer 1..6');
+    if (!Number.isInteger(headingLevel) || headingLevel < 1 || headingLevel > 6) throw Error('VIEW_PROP: headingLevel is an integer 1..6');
     wire('headingLevel', headingLevel);
   }
   if (ariaLevel !== undefined) {
-    if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 32) throw Error('UI_PROP: aria-level is an integer 1..32');
+    if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 32) throw Error('VIEW_PROP: aria-level is an integer 1..32');
     wire('ariaLevel', ariaLevel);
   }
   if (props.tabIndex !== undefined) {
-    if (props.tabIndex !== -1) throw Error('UI_PROP: tabIndex must be -1');
+    if (props.tabIndex !== -1) throw Error('VIEW_PROP: tabIndex must be -1');
     wire('tabIndex', -1);
   }
   if (accessibilityHidden !== undefined) {
-    if (typeof accessibilityHidden !== 'boolean') throw Error('UI_PROP: aria-hidden must be boolean');
+    if (typeof accessibilityHidden !== 'boolean') throw Error('VIEW_PROP: aria-hidden must be boolean');
     if (accessibilityHidden) wire('accessibilityHidden', 1);
   }
   if (accessibilityLiveRegion !== undefined) {
-    if (!fieldOptions.accessibilityLiveRegion.includes(accessibilityLiveRegion)) throw Error('UI_PROP: aria-live must be off, polite or assertive');
+    if (!fieldOptions.accessibilityLiveRegion.includes(accessibilityLiveRegion)) throw Error('VIEW_PROP: aria-live must be off, polite or assertive');
     wire('accessibilityLiveRegion', accessibilityLiveRegion);
   }
   const { accessibilityState: state } = props;
   if (state !== undefined) {
-    if (!state || typeof state !== 'object' || Array.isArray(state)) throw Error('UI_PROP: accessibilityState must be an object');
+    if (!state || typeof state !== 'object' || Array.isArray(state)) throw Error('VIEW_PROP: accessibilityState must be an object');
     for (const [name, value] of Object.entries(state)) {
-      if (!has(semanticStates, name)) throw Error(`UI_PROP: accessibilityState.${name}; known: ${Object.keys(semanticStates).join(', ')}`);
+      if (!has(semanticStates, name)) throw Error(`VIEW_PROP: accessibilityState.${name}; known: ${Object.keys(semanticStates).join(', ')}`);
       if (value === undefined) continue;
       // Partly checked: announced as mixed, on a checkbox item only.
       if (name === 'checked' && value === 'mixed') {
         wire(semanticStates[name], 0); wire('mixed', 1);
         continue;
       }
-      if (typeof value !== 'boolean') throw Error(`UI_PROP: aria-${name} must be boolean`);
+      if (typeof value !== 'boolean') throw Error(`VIEW_PROP: aria-${name} must be boolean`);
       wire(semanticStates[name], +value);
     }
   }
   // Containers and text take a label here; controls wire their own.
   if (['view', 'page', 'text', 'dialog', 'popover', 'list'].includes(tag) && props.accessibilityLabel !== undefined) {
-    check.label(props.accessibilityLabel, 'UI_PROP');
+    check.label(props.accessibilityLabel, 'VIEW_PROP');
     wire('accessibilityLabel', props.accessibilityLabel);
   }
 }
@@ -1255,23 +1255,23 @@ function semantics(tag, props, wire) {
 const dragPoint = /^-?\d+(\.\d+)?%$/;
 function dragElement(tag, props, wire, on, release, key) {
   const { drag: axis, dragSnapPoints: points = [0], snapBind: cell, snapIndex, onSnapChange, onDragStart, onDragEnd } = props;
-  if (axis !== 'x' && axis !== 'y') throw Error('UI_PROP: drag is "x" or "y"');
+  if (axis !== 'x' && axis !== 'y') throw Error('VIEW_PROP: drag is "x" or "y"');
   if (!Array.isArray(points) || !points.length || points.length > limits.dragSnapPoints ||
       points.some(point => typeof point === 'number' ? !Number.isFinite(point) || Math.abs(point) > limits.styleNumber
         : typeof point !== 'string' || !dragPoint.test(point) || Math.abs(parseFloat(point)) > 1000))
-    throw Error(`UI_PROP: dragSnapPoints are 1..${limits.dragSnapPoints} offsets in px or %`);
+    throw Error(`VIEW_PROP: dragSnapPoints are 1..${limits.dragSnapPoints} offsets in px or %`);
   if (tag !== 'dialog' && tag !== 'button' && !props.accessibilityLabel)
-    throw Error('UI_A11Y: an element with drag needs aria-label, so assistive tech can move it');
+    throw Error('VIEW_A11Y: an element with drag needs aria-label, so assistive tech can move it');
   for (const [name, value] of [['onDragStart', onDragStart], ['onDragEnd', onDragEnd], ['onSnapChange', onSnapChange]])
-    if (value !== undefined && typeof value !== 'function') throw Error(`UI_PROP: ${name}`);
+    if (value !== undefined && typeof value !== 'function') throw Error(`VIEW_PROP: ${name}`);
   let index = 0;
   if (cell !== undefined) {
     const bound = cellOf(cell);
     if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || typeof cell.value !== 'number')
-      throw Error('UI_PROP: bind on a drag element takes a mounted number useLocal cell');
+      throw Error('VIEW_PROP: bind on a drag element takes a mounted number useLocal cell');
     index = cell.value;
   } else if (snapIndex !== undefined) index = snapIndex;
-  if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error('UI_PROP: the bound snap index is out of range');
+  if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error('VIEW_PROP: the bound snap index is out of range');
   const sent = cell === undefined && snapIndex !== undefined ? controlledSnap(key, index) : index;
   wire('drag', { axis, points, index: sent, ...(release ? { release } : {}) });
   const close = props[dragClose];
@@ -1292,27 +1292,27 @@ function dragElement(tag, props, wire, on, release, key) {
 
 // A select's options, validated like a radio group's and sent whole.
 function selectOptions(props) {
-  if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error('UI_SELECT: expected 1..64 options');
+  if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error('VIEW_SELECT: expected 1..64 options');
   const values = new Set();
   return props.options.map(option => {
     if (!option || typeof option !== 'object' || Object.keys(option).some(k => !['value', 'label', 'disabled', 'data-testid'].includes(k)) ||
         typeof option.value !== 'string' || !option.value.length || option.value.length > 256 || values.has(option.value) ||
         typeof option.label !== 'string' || !validInputText(option.label) || (option.disabled !== undefined && typeof option.disabled !== 'boolean'))
-      throw Error('UI_SELECT: invalid or duplicate option');
+      throw Error('VIEW_SELECT: invalid or duplicate option');
     values.add(option.value);
     return option.disabled ? { value: option.value, label: option.label, disabled: true } : { value: option.value, label: option.label };
   });
 }
 
 function radioOptions(props, identity, fields, disabled) {
-  if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error('UI_RADIO: expected 1..64 options');
+  if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error('VIEW_RADIO: expected 1..64 options');
   const values = new Set();
   const style = Object.fromEntries(Object.entries(fields).filter(([name]) => optionStyle.includes(name)));
   return props.options.map(option => {
     if (!option || typeof option !== 'object' || Object.keys(option).some(k => !['value', 'label', 'disabled', 'data-testid'].includes(k)) ||
         typeof option.value !== 'string' || !option.value.length || option.value.length > 256 || values.has(option.value) ||
         typeof option.label !== 'string' || (option.disabled !== undefined && typeof option.disabled !== 'boolean') ||
-        (option['data-testid'] !== undefined && typeof option['data-testid'] !== 'string')) throw Error('UI_RADIO: invalid or duplicate option');
+        (option['data-testid'] !== undefined && typeof option['data-testid'] !== 'string')) throw Error('VIEW_RADIO: invalid or duplicate option');
     values.add(option.value);
     const { value } = option, selected = props.value === value, enabled = !disabled && option.disabled !== true;
     const child = { tag: 'radio-option', element: 'radio-option', identity: `${identity}/radio/key:${JSON.stringify(value)}`,

@@ -34,7 +34,7 @@ pub(crate) struct MaskLayer {
 }
 
 pub(crate) fn parse(source: &serde_json::Value) -> Result<Vec<MaskLayer>, String> {
-    let invalid = || "UI_STYLE_VALUE: maskImage".to_string();
+    let invalid = || "VIEW_STYLE_VALUE: maskImage".to_string();
     let layers: Vec<MaskLayer> = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
     let valid = !layers.is_empty()
         && layers.len() <= 4

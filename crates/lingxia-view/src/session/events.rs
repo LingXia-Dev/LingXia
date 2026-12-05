@@ -229,7 +229,7 @@ impl ViewSession {
             return Ok(false);
         }
         if text.len() > crate::text::input::MAX_TEXT_BYTES {
-            return Err("UI_INPUT: text too long".into());
+            return Err("VIEW_INPUT: text too long".into());
         }
         // An unbound select takes the choice itself; its callback hears only a change.
         let took = match self.uncontrolled.choose(handle, text) {
@@ -640,7 +640,7 @@ impl ViewSession {
             return Ok(false);
         }
         if !value.is_finite() || value.abs() > 1e9 {
-            return Err("UI_SLIDER: invalid proposed value".into());
+            return Err("VIEW_SLIDER: invalid proposed value".into());
         }
         // An unbound slider takes the value itself; its callback hears only a change.
         let (encoded, took) = match self.uncontrolled.propose(handle, value) {

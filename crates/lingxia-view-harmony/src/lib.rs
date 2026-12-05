@@ -67,7 +67,7 @@ pub trait Shell: Send + Sync + 'static {
     /// Writes `canvas.toImage`'s bytes as a temporary file of the page's app; answers its path.
     fn write_picture(&self, token: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
         let _ = (token, bytes, extension);
-        Err("UI_CANVAS: this host keeps no pictures".into())
+        Err("VIEW_CANVAS: this host keeps no pictures".into())
     }
     /// Draw press (`ring` false) or focus-ring feedback, or clear it when `shape` is empty:
     /// the node's rounded rect then its clip masks, virtual pixels; `color` is ARGB.
@@ -190,7 +190,9 @@ mod pages {
         drop(old_node);
         match xcomponent::Node::mount(token, content, want_texture) {
             Ok(node) => mounted(token, node),
-            Err(error) => log::warn!(target: "lingxia_view", "UI_SURFACE: rebind failed: {error}"),
+            Err(error) => {
+                log::warn!(target: "lingxia_view", "VIEW_SURFACE: rebind failed: {error}")
+            }
         }
     }
 
@@ -514,7 +516,7 @@ impl Page {
         // SAFETY: the caller's live env and value.
         let code = unsafe { sys::OH_ArkUI_GetNodeContentFromNapiValue(env, content, &mut handle) };
         if code != 0 || handle.is_null() {
-            return Err(format!("UI_SURFACE: not a NodeContent ({code})"));
+            return Err(format!("VIEW_SURFACE: not a NodeContent ({code})"));
         }
         let texture =
             pages::with(self.token, |host| host.adapter().wants_texture()).unwrap_or(false);

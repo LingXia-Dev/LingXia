@@ -128,7 +128,7 @@ impl BlurPass {
             || !fits(scratch)
             || source.texture.format() != wgpu::TextureFormat::Rgba8Unorm
         {
-            return Err("UI_FILTER: blur textures do not fit".into());
+            return Err("VIEW_FILTER: blur textures do not fit".into());
         }
         let edge = match edge {
             Edge::Mirror => 0,

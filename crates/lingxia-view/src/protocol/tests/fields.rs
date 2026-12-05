@@ -69,7 +69,7 @@ fn a_reuse_count_past_the_held_buffer_is_stale_not_a_panic() {
             -3, 2, 0, 0, 0, 0
         ]));
         let error = decode_wire(&buffer, Some(&held)).err().expect("stale");
-        assert!(error.starts_with("UI_BUFFER:"), "{error}");
+        assert!(error.starts_with("VIEW_BUFFER:"), "{error}");
     }
 }
 

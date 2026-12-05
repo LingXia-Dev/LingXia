@@ -1,7 +1,7 @@
 // Generated from contracts/view/schema.json; do not edit.
 //! Wire ids are dense per ABI; native validation stays independent of the JS runtime.
 
-pub const UI_ABI: u32 = 2;
+pub const VIEW_ABI: u32 = 2;
 
 /// Wire tag ids.
 pub mod tag {

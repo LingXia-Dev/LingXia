@@ -18,10 +18,10 @@ impl Spring {
     pub fn new(duration: Duration, bounce: f64) -> Result<Self, String> {
         let seconds = duration.as_secs_f64();
         if seconds <= 0.0 {
-            return Err("UI_TRANSITION: a spring's duration must be more than 0".into());
+            return Err("VIEW_TRANSITION: a spring's duration must be more than 0".into());
         }
         if !(bounce.is_finite() && (0.0..=0.9).contains(&bounce)) {
-            return Err("UI_TRANSITION: spring bounce is 0..0.9".into());
+            return Err("VIEW_TRANSITION: spring bounce is 0..0.9".into());
         }
         Ok(Self {
             omega: std::f64::consts::TAU / seconds,
@@ -98,11 +98,11 @@ mod tests {
     fn a_spring_refusal_names_what_is_wrong() {
         assert_eq!(
             Spring::new(Duration::ZERO, 0.2).err().unwrap(),
-            "UI_TRANSITION: a spring's duration must be more than 0"
+            "VIEW_TRANSITION: a spring's duration must be more than 0"
         );
         assert_eq!(
             Spring::new(Duration::from_millis(200), 1.5).err().unwrap(),
-            "UI_TRANSITION: spring bounce is 0..0.9"
+            "VIEW_TRANSITION: spring bounce is 0..0.9"
         );
     }
 

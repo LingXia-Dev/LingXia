@@ -95,7 +95,7 @@
   };
   var page = { committed: null, locals: /* @__PURE__ */ new Map(), callbacks: /* @__PURE__ */ new Map(), updates: /* @__PURE__ */ new Map(), resources: /* @__PURE__ */ new Map() };
   function outsideRender(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (render.active) throw Error(`UI_RENDER: ${what} during render`);
+    if (render.active) throw Error(`VIEW_RENDER: ${what} during render`);
   }
 
   // src/runtime/profile.js
@@ -153,14 +153,14 @@
   var currentArena = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return arena};
   function readNode(node) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const ref = node[brand], offset = ref[1];
-    if (ref[0] !== epoch || !arena[offset]) throw Error("UI_STALE: candidate from another render");
+    if (ref[0] !== epoch || !arena[offset]) throw Error("VIEW_STALE: candidate from another render");
     return arena[offset];
   }
   var isNode = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Boolean(value && typeof value === "object" && brand in value)};
   var nodeKey = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(value) ? readNode(value)[1].key : void 0};
   function push(record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!render.active) throw Error("UI_SCOPE: JSX outside render");
-    if (arena.length >= 16384) throw Error("UI_LIMIT: candidate arena too large");
+    if (!render.active) throw Error("VIEW_SCOPE: JSX outside render");
+    if (arena.length >= 16384) throw Error("VIEW_LIMIT: candidate arena too large");
     counted("h");
     const handle2 = { [brand]: [epoch, arena.length] };
     arena.push(record2);
@@ -173,32 +173,32 @@
   var elementType = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(child) ? readNode(child)[0] : void 0};
   var tagName = (tag) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof tag === "string" ? `<${tag}>` : `<${tag?.name || "component"}>`};
   function cloneElement(element, props, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!isNode(element)) throw Error("UI_PROP: cloneElement takes one element; use childrenToArray first");
+    if (!isNode(element)) throw Error("VIEW_PROP: cloneElement takes one element; use childrenToArray first");
     const [tag, own2, children, location] = readNode(element);
-    if (props === null || typeof props !== "object" || Array.isArray(props)) throw Error("UI_PROP: cloneElement takes a props object");
-    if ("key" in props || "children" in props) throw Error("UI_PROP: cloneElement does not change key or children");
+    if (props === null || typeof props !== "object" || Array.isArray(props)) throw Error("VIEW_PROP: cloneElement takes a props object");
+    if ("key" in props || "children" in props) throw Error("VIEW_PROP: cloneElement does not change key or children");
     const override = options3?.override ?? [];
-    if (!Array.isArray(override)) throw Error("UI_PROP: cloneElement override takes an array of handler names");
+    if (!Array.isArray(override)) throw Error("VIEW_PROP: cloneElement override takes an array of handler names");
     const merged = { ...own2 };
     for (const name of Object.keys(props)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (/^on[A-Z]/.test(name) && own2[name] !== void 0 && !override.includes(name)) {
-        throw Error(`UI_PROP: cloneElement would replace ${name} on ${tagName(tag)}; pass { override: ["${name}"] } to replace it`);
+        throw Error(`VIEW_PROP: cloneElement would replace ${name} on ${tagName(tag)}; pass { override: ["${name}"] } to replace it`);
       }
       merged[name] = name === "className" ? cx(own2.className, props.className) : props[name];
     }
     return push([tag, merged, children, location]);
   }
   function Fragment() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    throw Error("UI_FRAGMENT: a fragment is not a component");
+    throw Error("VIEW_FRAGMENT: a fragment is not a component");
   }
   var isFragment = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(value) && readNode(value)[0] === Fragment};
   var kept = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return child !== null && child !== void 0 && typeof child !== "boolean" && child !== ""};
   function entries(children, prefix = "", scope, depth = 0, result = []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (depth > 128) throw Error("UI_LIMIT: children too deep");
+    if (depth > 128) throw Error("VIEW_LIMIT: children too deep");
     for (let index = 0; index < children.length; index++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!(index in children)) continue;
       const child = children[index];
-      if (result.length >= 16384) throw Error("UI_LIMIT: too many children");
+      if (result.length >= 16384) throw Error("VIEW_LIMIT: too many children");
       const slot = prefix ? `${prefix}.${index}` : String(index);
       if (Array.isArray(child)) {
         entries(child, slot, scope, depth + 1, result);
@@ -206,7 +206,7 @@
       }
       if (isFragment(child)) {
         const record2 = readNode(child), props = record2[1];
-        if (props.key !== void 0 && typeof props.key !== "string") throw Error("UI_KEY: expected string");
+        if (props.key !== void 0 && typeof props.key !== "string") throw Error("VIEW_KEY: expected string");
         const named3 = props.key === void 0 ? scope : grouped(scope, slot, props.key);
         entries(record2[2], props.key === void 0 ? slot : "", named3, depth + 1, result);
         continue;
@@ -299,8 +299,8 @@
   var declared = [];
   var pageFamily;
   function configureFonts(faces, family2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!Array.isArray(faces) || faces.length > 32) throw Error("UI_FONT: invalid font list");
-    if (family2 !== void 0 && typeof family2 !== "string") throw Error("UI_FONT: invalid page family");
+    if (!Array.isArray(faces) || faces.length > 32) throw Error("VIEW_FONT: invalid font list");
+    if (family2 !== void 0 && typeof family2 !== "string") throw Error("VIEW_FONT: invalid page family");
     declared = faces.map(({ family: family3, src, weight, style: style2 }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ family: String(family3), src: String(src), ...weight ? { weight: String(weight) } : {}, ...style2 ? { style: String(style2) } : {} })});
     pageFamily = family2;
   }
@@ -970,7 +970,7 @@
       result = finish(value);
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!(error instanceof Refusal)) throw error;
-      result = { kind: error.kind, message: `UI_COLOR: ${error.message}` };
+      result = { kind: error.kind, message: `VIEW_COLOR: ${error.message}` };
     }
     deepFreeze(result);
     if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value);
@@ -1004,7 +1004,7 @@
   }
 
   // src/style/color.js
-  var named = (where2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return where2 ? `UI_COLOR: ${where2}: ${message.replace(/^UI_COLOR: /, "")}` : message};
+  var named = (where2, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return where2 ? `VIEW_COLOR: ${where2}: ${message.replace(/^VIEW_COLOR: /, "")}` : message};
   function lowerColor(value, where2, { current: current2 = true } = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const parsed = parseColor(value);
     const wire = wireColor(parsed);
@@ -1027,7 +1027,7 @@
   function normalizeShadows(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
     const invalid6 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      throw Error(`UI_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`);
+      throw Error(`VIEW_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`);
     };
     if (!Array.isArray(value) || value.length > 8) invalid6();
     return value.map((shadow) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1046,7 +1046,7 @@
   function normalizeRing(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
     const invalid6 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      throw Error(`UI_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`);
+      throw Error(`VIEW_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`);
     };
     const plain3 = (object, keys2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)})};
     const size = (number2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof number2 === "number" && Number.isFinite(number2) && number2 >= 0 && number2 <= 1024};
@@ -1068,7 +1068,7 @@
   // src/style/hints.js
   function lineHeightProblem(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "number" || !(value > limits.lineHeightMultiplier)) return void 0;
-    return `UI_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}\xD7), not points; write "${value}px", or a leading-* class`;
+    return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}\xD7), not points; write "${value}px", or a leading-* class`;
   }
   var container = /* @__PURE__ */ new Set([
     "alignItems",
@@ -1107,14 +1107,14 @@
   };
   var gridRefuses = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props.find((prop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(gridOnly, prop)})};
   function gridProblem(name, prop) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    return `UI_CLASS_ELEMENT: ${name} does not apply to <view className="grid">${gridOnly[prop]}`;
+    return `VIEW_CLASS_ELEMENT: ${name} does not apply to <view className="grid">${gridOnly[prop]}`;
   }
   function classElementProblem(name, prop, tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let hint = "";
     if (prop === "justifyItems" && layouts.has(tag)) hint = "; on a flex element center with items-center justify-center";
     else if (container.has(prop) && !layouts.has(tag)) hint = "; layout classes go on the element that holds it";
     else hint = appliesTo(prop);
-    return `UI_CLASS_ELEMENT: ${name} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;
+    return `VIEW_CLASS_ELEMENT: ${name} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;
   }
   function appliesTo(prop) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const takers = Object.keys(elements).filter((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return elements[name].style.includes(prop)});
@@ -1129,7 +1129,7 @@
   function normalizeGradient(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
     const invalid6 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      throw Error("UI_GRADIENT: invalid gradient");
+      throw Error("VIEW_GRADIENT: invalid gradient");
     };
     if (!value || typeof value !== "object" || Array.isArray(value)) invalid6();
     const kind = value.kind ?? "linear";
@@ -1211,7 +1211,7 @@
   var unsupported2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     throw new Refusal2("unsupported", message);
   };
-  var refusal = (error, code = "UI_FONT") => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  var refusal = (error, code = "VIEW_FONT") => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!(error instanceof Refusal2)) throw error;
     return { kind: error.kind, message: `${code}: ${error.message}` };
   };
@@ -1333,7 +1333,7 @@
     return result;
   };
   function parseFont(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof text !== "string") return { kind: "invalid", message: `UI_FONT: a font is a string, not ${typeof text}` };
+    if (typeof text !== "string") return { kind: "invalid", message: `VIEW_FONT: a font is a string, not ${typeof text}` };
     const hit = cache2.get(text);
     if (hit) return hit;
     let result;
@@ -1457,11 +1457,11 @@
   };
   function parseFontLonghand(property, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const parse = LONGHANDS[property];
-    if (!parse) return { kind: "invalid", message: `UI_FONT: ${property} is not a font property` };
+    if (!parse) return { kind: "invalid", message: `VIEW_FONT: ${property} is not a font property` };
     try {
       return { kind: "value", value: parse(value) };
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      return refusal(error, "UI_FONT");
+      return refusal(error, "VIEW_FONT");
     }
   }
   function resolveWeight(weight, parent = 400) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1531,8 +1531,8 @@
   var extensions = /* @__PURE__ */ new WeakMap();
   var extended = (items) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return extensions.get(items)};
   function immutable(value, depth = 0, omitUndefined = false, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (depth > 64) throw Error("UI_LOCAL: value too deep");
-    if (budget && (budget.left -= typeof value === "string" ? value.length + 2 : 8) < 0) throw Error(`UI_LIMIT: ${budget.what} payload too large`);
+    if (depth > 64) throw Error("VIEW_LOCAL: value too deep");
+    if (budget && (budget.left -= typeof value === "string" ? value.length + 2 : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isFinite(value)) return value;
     if (Array.isArray(value)) return freeze(value.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return immutable(v, depth + 1, omitUndefined, budget)}));
@@ -1548,10 +1548,10 @@
       }
       return freeze(out);
     }
-    throw Error("UI_LOCAL: expected JSON value");
+    throw Error("VIEW_LOCAL: expected JSON value");
   }
   function shared(value, previous, depth = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (depth > 64) throw Error("UI_LOCAL: value too deep");
+    if (depth > 64) throw Error("VIEW_LOCAL: value too deep");
     if (previous === void 0 || value === null || typeof value !== "object") return immutable(value, depth);
     if (Array.isArray(value)) {
       const old2 = Array.isArray(previous) ? previous : [];
@@ -1732,8 +1732,8 @@
   function admitStyle(tag, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const accepted = kindOf(tag).style;
     for (const name of Object.keys(style2)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!has(style, name)) throw Error(`UI_STYLE: unknown style property ${name}`);
-      if (!accepted.includes(name)) throw Error(`UI_STYLE: ${name} is not supported on <${tag}>${appliesTo(name)}`);
+      if (!has(style, name)) throw Error(`VIEW_STYLE: unknown style property ${name}`);
+      if (!accepted.includes(name)) throw Error(`VIEW_STYLE: ${name} is not supported on <${tag}>${appliesTo(name)}`);
     }
   }
   function invalid3(name, value, takes) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1746,7 +1746,7 @@
         got = typeof value;
       }
     }
-    throw Error(`UI_STYLE_VALUE: ${name} takes ${takes}; got ${got}`);
+    throw Error(`VIEW_STYLE_VALUE: ${name} takes ${takes}; got ${got}`);
   }
   var isStep = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== void 0 && finite(value[1]) && finite(value[2])};
   var fold = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) && finite(scaleDefaults[value[0]]) ? value[1] * scaleDefaults[value[0]] + value[2] : value};
@@ -1761,7 +1761,7 @@
     if (value > max || value < min) {
       if (!clamp2) invalid3(name, value, `a number from ${min} to ${max}`);
       const bound = value < min ? min : max;
-      warn?.(name, `UI_STYLE_VALUE: ${name} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
+      warn?.(name, `VIEW_STYLE_VALUE: ${name} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
       return bound;
     }
     return value;
@@ -1802,7 +1802,7 @@
   }
   var fontValue = (name, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const parsed = parseFontLonghand(name, value);
-    if (parsed.kind !== "value") throw Error(parsed.message.replace(/^UI_FONT: /, `UI_FONT: ${name}: `));
+    if (parsed.kind !== "value") throw Error(parsed.message.replace(/^VIEW_FONT: /, `VIEW_FONT: ${name}: `));
     return parsed.value;
   };
   function family(name, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1814,14 +1814,14 @@
         generic = genericWire[entry.name];
         break;
       }
-      if (!declaredFamily(entry.name)) dropValue(`UI_FONT: ${entry.name} is not declared with @font-face; ${name} skipped it`);
+      if (!declaredFamily(entry.name)) dropValue(`VIEW_FONT: ${entry.name} is not declared with @font-face; ${name} skipped it`);
       else if (!faces.includes(entry.name)) faces.push(entry.name);
     }
     return [...faces, generic ?? "sans"].join(",");
   }
   function fontLonghands(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const font = parseFont(value);
-    if (font.kind !== "font") throw Error(font.message.replace(/^UI_FONT: /, "UI_FONT: font: "));
+    if (font.kind !== "font") throw Error(font.message.replace(/^VIEW_FONT: /, "VIEW_FONT: font: "));
     const measure = ({ value: value2, unit, keyword }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keyword ?? (unit === "" ? value2 : `${value2}${unit}`)};
     return {
       fontStyle: font.style === "oblique" ? `oblique ${font.obliqueAngle}deg` : font.style,
@@ -1919,13 +1919,13 @@
   }
   function animation(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === null) return void 0;
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("UI_ANIMATION: expected definition");
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("VIEW_ANIMATION: expected definition");
     const encoded = JSON.stringify(value, (_, item) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof item === "number" && !Number.isFinite(item) || ["undefined", "function", "symbol", "bigint"].includes(typeof item))
-        throw Error("UI_ANIMATION: invalid payload value");
+        throw Error("VIEW_ANIMATION: invalid payload value");
       return item;
     });
-    if (utf8Bytes(encoded, 32768) > 32768) throw Error("UI_ANIMATION: wire budget exceeded");
+    if (utf8Bytes(encoded, 32768) > 32768) throw Error("VIEW_ANIMATION: wire budget exceeded");
     return JSON.parse(encoded);
   }
   function objectPosition(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1947,7 +1947,7 @@
     if (x in vertical || y in horizontal) invalid3("objectPosition", value, "one horizontal and one vertical position");
     return [x in horizontal ? horizontal[x] : fraction(x), y in vertical ? vertical[y] : fraction(y)];
   }
-  var refusable = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^UI_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? "")};
+  var refusable = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^VIEW_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? "")};
   var refusedRing = { inner: { width: 2, color: "#ff3b30" } };
   function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     admitStyle(tag, style2);
@@ -2138,7 +2138,7 @@
           break;
         }
         case "option":
-          if (name === "userSelect" && ["input", "textarea"].includes(tag)) throw Error("UI_STYLE: editors select their text already; userSelect is for static text");
+          if (name === "userSelect" && ["input", "textarea"].includes(tag)) throw Error("VIEW_STYLE: editors select their text already; userSelect is for static text");
           out[key] = option(name, key, value);
           break;
         case "alignment":
@@ -2186,7 +2186,7 @@
           out[key] = partRecord(name, value, env);
           break;
         default:
-          throw Error(`UI_STYLE: ${name} has no native lowering`);
+          throw Error(`VIEW_STYLE: ${name} has no native lowering`);
       }
     }
     if (refused3.size && marksDropped() && kindOf(tag).style.includes("ring")) out.ring = normalizeRing(refusedRing);
@@ -2205,7 +2205,7 @@
       if (!isStep(pixels2)) {
         if (!(pixels2 > 0)) invalid3("lineHeight", pixels2, `a height above 0 up to ${limits.styleNumber} points`);
         if (pixels2 > limits.styleNumber) {
-          warn?.("lineHeight", `UI_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels2}; clamped to ${limits.styleNumber}`);
+          warn?.("lineHeight", `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels2}; clamped to ${limits.styleNumber}`);
           pixels2 = limits.styleNumber;
         }
       }
@@ -2215,7 +2215,7 @@
       const value = out[key];
       if (!isStep(value)) continue;
       const { name, family: family2 } = scales[value[0]];
-      if (!scaledFields[family2].includes(key)) throw Error(`UI_SCALE: ${key} does not take the theme step ${name}; it takes ${Object.entries(scaledFields).filter(([, keys2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)}).map(([family3]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family3}).join(", ") || "no step"}`);
+      if (!scaledFields[family2].includes(key)) throw Error(`VIEW_SCALE: ${key} does not take the theme step ${name}; it takes ${Object.entries(scaledFields).filter(([, keys2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)}).map(([family3]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family3}).join(", ") || "no step"}`);
     }
     return { fields: out, typography: { fontSize, lineHeight, ...fontWeight === void 0 ? {} : { fontWeight } } };
   }
@@ -2231,7 +2231,7 @@
   function paintOnly(state2, tag, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     admitStyle(tag, style2);
     for (const name of Object.keys(style2))
-      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!style[name].paint) throw Error(`UI_STYLE: ${state2}: supports paint properties only, not ${name}`);}
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!style[name].paint) throw Error(`VIEW_STYLE: ${state2}: supports paint properties only, not ${name}`);}
   }
 
   // src/style/classes.js
@@ -2389,7 +2389,7 @@
         const kind = gradient2.kind ?? "linear";
         const { colorSpace = "srgb", ...geometry2 } = gradient2.position ?? {};
         if (Object.keys(geometry2).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !geometryKeys[kind].includes(key)}))
-          throw Error(`UI_GRADIENT: ${kind} gradients do not take ${Object.keys(geometry2).join(", ")}`);
+          throw Error(`VIEW_GRADIENT: ${kind} gradients do not take ${Object.keys(geometry2).join(", ")}`);
         if (kind === "linear" && geometry2.angle === void 0 && geometry2.direction === void 0) geometry2.direction = "bottom";
         style2.backgroundImage = { ...kind === "linear" ? {} : { kind }, ...geometry2, colorSpace, stops };
       }
@@ -2399,7 +2399,7 @@
         ...layer,
         color: useColor && shadow.color !== void 0 ? shadow.color : layer.color
       })});
-      if (style2.boxShadow.length > 8) throw Error("UI_STYLE: too many box shadows");
+      if (style2.boxShadow.length > 8) throw Error("VIEW_STYLE: too many box shadows");
       const ring = {};
       if (shadow.composite !== false && shadow.ringWidth > 0) {
         ring.outer = { width: shadow.ringWidth, offset: shadow.ringOffset ?? 0, color: shadow.ringColor ?? "currentColor" };
@@ -2435,8 +2435,8 @@
   }
   function resolveClasses(className, env = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (className === void 0) return void 0;
-    if (typeof className !== "string") throw Error("UI_CLASS: className must be a string");
-    if (className.length > 16384) throw Error("UI_CLASS: className exceeds 16384 characters");
+    if (typeof className !== "string") throw Error("VIEW_CLASS: className must be a string");
+    if (className.length > 16384) throw Error("VIEW_CLASS: className exceeds 16384 characters");
     const reads = classNodeReads(className);
     const environment = `${env.appearance ?? "light"}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ""}|${env.direction ?? "ltr"}|${reads & 1 ? (env.structure ?? []).join(",") : ""}|${env.reducedMotion === true}|${env.highContrast === true}|${reads & 2 && env.data ? JSON.stringify(env.data) : ""}|${reads & 4 ? env.indeterminate === true : ""}`;
     const key = `${environment}\0${className}`;
@@ -2446,7 +2446,7 @@
       const on = cascadeFor(className, env, true);
       for (const state2 of [...states.filter((state3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return state3 !== "disabled"}), "children", "every", "backdrop"])
         {if(__lx_load(__lx_abort,0))throw __lx_abort;if (JSON.stringify(on[state2]) !== JSON.stringify(result[state2]))
-          throw Error(`UI_CLASS: ${className}: checked: and ${variantNames[state2] ?? state2}: style the same part; a state of a checked part is not supported`);}
+          throw Error(`VIEW_CLASS: ${className}: checked: and ${variantNames[state2] ?? state2}: style the same part; a state of a checked part is not supported`);}
       result.checked = { base: changed(on.base, result.base), disabled: changed(on.disabled ?? on.base, result.disabled ?? result.base) };
     }
     delete result.checkable;
@@ -2461,9 +2461,9 @@
     const position = new Map(tokens2.map((name, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [name, index]}));
     for (const name of position.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const rules = byName.get(name);
-      if (!rules) throw Error(`UI_CLASS: ${name} was not compiled; use complete utility names in source`);
+      if (!rules) throw Error(`VIEW_CLASS: ${name} was not compiled; use complete utility names in source`);
       for (const rule of rules) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (rule.error) throw Error(`UI_CLASS: ${name}: ${rule.error.message}`);
+        if (rule.error) throw Error(`VIEW_CLASS: ${name}: ${rule.error.message}`);
         if (rule.when?.checked && applies(rule, env, true)) checkable = true;
         if (applies(rule, env, checked2)) matched.push({ ...rule, position: position.get(name) });
       }
@@ -2565,7 +2565,7 @@
     });
     const text = String(error?.uiMessage ?? error?.message ?? error);
     const match = text.match(/^([A-Z][A-Z0-9_]+): ([\s\S]*)$/);
-    return Object.freeze(match ? { code: match[1], message: match[2] } : { code: "UI_ERROR", message: text });
+    return Object.freeze(match ? { code: match[1], message: match[2] } : { code: "VIEW_ERROR", message: text });
   }
   var sourceMap = null;
   var decoded = null;
@@ -2675,9 +2675,9 @@
       result,
       on(kind, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== "function")
-          throw Error("UI_STREAM: invalid listener");
+          throw Error("VIEW_STREAM: invalid listener");
         if (!done) {
-          if (listeners[kind].size >= 256) throw Error("UI_LIMIT: too many stream listeners");
+          if (listeners[kind].size >= 256) throw Error("VIEW_LIMIT: too many stream listeners");
           listeners[kind].add(fn);
         }
         return handle2;
@@ -2686,7 +2686,7 @@
         if (!done) cancel();
       },
       [Symbol.asyncIterator]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (iterator) throw Error("UI_STREAM: only one iterator is allowed");
+        if (iterator) throw Error("VIEW_STREAM: only one iterator is allowed");
         iterator = true;
         return {
           next() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2696,7 +2696,7 @@
               return Promise.resolve({ done: false, value: item.value });
             }
             if (done) return failure2 ? Promise.reject(failure2) : Promise.resolve({ done: true, value: finalValue });
-            if (reads.length >= 256) return Promise.reject(error("UI_LIMIT", "Too many pending stream reads"));
+            if (reads.length >= 256) return Promise.reject(error("VIEW_LIMIT", "Too many pending stream reads"));
             return new Promise((resolve2, reject2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reads.push({ resolve: resolve2, reject: reject2 })});
           },
           return() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2718,7 +2718,7 @@
         else if (iterator) {
           const size = JSON.stringify(value).length * 2;
           if (queue2.length >= 256 || bytes + size > 1048576) {
-            cancel(error("UI_LIMIT", "Stream consumer queue exceeded"));
+            cancel(error("VIEW_LIMIT", "Stream consumer queue exceeded"));
             return;
           }
           queue2.push({ value, bytes: size });
@@ -2769,9 +2769,9 @@
       },
       on(kind, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== "function")
-          throw Error("UI_CHANNEL: invalid listener");
+          throw Error("VIEW_CHANNEL: invalid listener");
         if (!closed) {
-          if (listeners[kind].size >= 256) throw Error("UI_LIMIT: too many channel listeners");
+          if (listeners[kind].size >= 256) throw Error("VIEW_LIMIT: too many channel listeners");
           listeners[kind].add(fn);
           if (kind === "data" && !iterator && queue2.length) {
             const buffered = queue2.splice(0);
@@ -2785,7 +2785,7 @@
         return handle2;
       },
       [Symbol.asyncIterator]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (iterator) throw Error("UI_CHANNEL: only one iterator is allowed");
+        if (iterator) throw Error("VIEW_CHANNEL: only one iterator is allowed");
         iterator = true;
         return {
           next() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2795,7 +2795,7 @@
               return Promise.resolve({ done: false, value: item.value });
             }
             if (closed) return failure2 ? Promise.reject(failure2) : Promise.resolve({ done: true, value: void 0 });
-            if (reads.length >= 256) return Promise.reject(error("UI_LIMIT", "Too many pending channel reads"));
+            if (reads.length >= 256) return Promise.reject(error("VIEW_LIMIT", "Too many pending channel reads"));
             return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reads.push({ resolve, reject })});
           },
           return() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2815,7 +2815,7 @@
         else if (iterator || !listeners.data.size) {
           const size = JSON.stringify(value).length * 2;
           if (queue2.length >= 256 || bytes + size > 1048576) {
-            const limit = error("UI_LIMIT", "Channel consumer queue exceeded");
+            const limit = error("VIEW_LIMIT", "Channel consumer queue exceeded");
             close(limit, limit);
             return;
           }
@@ -2856,7 +2856,7 @@
     const request = (reason) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const backOnly = reason === "back:root";
       if (backOnly) reason = "back";
-      if (!["back", "home"].includes(reason)) throw Error("UI_LEAVE: invalid reason");
+      if (!["back", "home"].includes(reason)) throw Error("VIEW_LEAVE: invalid reason");
       if (asking) return;
       asking = true;
       const source3 = backOnly ? backHolders : holders;
@@ -2893,7 +2893,7 @@
           state2.set(snapshot);
         };
         const decide = (leave2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (typeof leave2 !== "boolean") throw Error("UI_LEAVE: expected boolean answer");
+          if (typeof leave2 !== "boolean") throw Error("VIEW_LEAVE: expected boolean answer");
           const resolve = answer;
           answer = void 0;
           if (!resolve) return;
@@ -2921,7 +2921,7 @@
           },
           answer: decide,
           request(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || registeredEpoch !== epoch2) throw Error("UI_LEAVE: stale guard");
+            if (!mounted || registeredEpoch !== epoch2) throw Error("VIEW_LEAVE: stale guard");
             request(reason);
           },
           commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2953,7 +2953,7 @@
           },
           ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled || reason !== "back") return Promise.resolve(true);
-            const failed = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail2(`UI_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
+            const failed = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail2(`VIEW_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
             try {
               const result = callback?.();
               if (result && typeof result.then === "function") Promise.resolve(result).catch((error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failed("rejected", error)});
@@ -3098,7 +3098,7 @@
     if (field[key] <= host.maxField) return false;
     if (ignorable.has(key)) return true;
     const name = authoredName(key);
-    throw Error(`UI_COMPAT: ${name} needs wire field ${field[key]} (${key}), but this app's native View${typeof host.version === "string" ? ` (LingXia ${host.version})` : ""} knows fields up to ${host.maxField}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave ${name} out`);
+    throw Error(`VIEW_COMPAT: ${name} needs wire field ${field[key]} (${key}), but this app's native View${typeof host.version === "string" ? ` (LingXia ${host.version})` : ""} knows fields up to ${host.maxField}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave ${name} out`);
   }
   function copyTree(node) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let children = node.children;
@@ -3143,10 +3143,10 @@
     const heads = [], handled = [];
     let lists = 0, deepest = 0;
     const paste = (slice, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error("UI_LIMIT: candidate too large");
-      if ((plotWork += slice.plotWork) > 16384) throw Error("UI_LIMIT: plot geometry budget exceeded");
-      if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error("UI_ANIMATION: page payload budget exceeded");
-      if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error("UI_PROP: data-* page budget exceeded");
+      if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error("VIEW_LIMIT: candidate too large");
+      if ((plotWork += slice.plotWork) > 16384) throw Error("VIEW_LIMIT: plot geometry budget exceeded");
+      if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error("VIEW_ANIMATION: page payload budget exceeded");
+      if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error("VIEW_PROP: data-* page budget exceeded");
       for (let i = 0; i < slice.handlers.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const entry = slice.handlers[i];
         candidate.callbacks.set(entry[0], entry[1]);
@@ -3198,7 +3198,7 @@
       deepest = Math.max(deepest, mark.deepest);
     };
     const writeNode = (node, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (depth > limits.depth || ++count > limits.nodes) throw Error("UI_LIMIT: candidate too large");
+      if (depth > limits.depth || ++count > limits.nodes) throw Error("VIEW_LIMIT: candidate too large");
       deepest = Math.max(deepest, depth);
       const { tag, props, identity: identity2, fields: fields3, states: states2, wire, handlers } = node;
       const index = output.length;
@@ -3209,7 +3209,7 @@
         const value = fields3[key];
         if (key === "animation") {
           animationBytes += utf8Bytes(JSON.stringify(value), 32768);
-          if (animationBytes > limits.animationBytes) throw Error("UI_ANIMATION: page payload budget exceeded");
+          if (animationBytes > limits.animationBytes) throw Error("VIEW_ANIMATION: page payload budget exceeded");
         }
         if (older(key)) continue;
         output.push(field[key], value);
@@ -3225,7 +3225,7 @@
         const key = wire[i][0], value = wire[i][1];
         if (key === "dataAttributes") {
           dataBytes += utf8Bytes(JSON.stringify(value), limits.dataAttributeBytes);
-          if (dataBytes > limits.dataAttributeBytes) throw Error("UI_PROP: data-* page budget exceeded");
+          if (dataBytes > limits.dataAttributeBytes) throw Error("VIEW_PROP: data-* page budget exceeded");
         }
         put(key, value);
       }
@@ -3238,7 +3238,7 @@
       }
       if (node.plotWork) {
         plotWork += node.plotWork;
-        if (plotWork > 16384) throw Error("UI_LIMIT: plot geometry budget exceeded");
+        if (plotWork > 16384) throw Error("VIEW_LIMIT: plot geometry budget exceeded");
       }
       if (node.rowIndex !== void 0) put("listRowIndex", node.rowIndex);
       if (node.slot !== void 0) put("childSlot", node.slot);
@@ -3246,7 +3246,7 @@
       if (node.list) {
         lists++;
         window = windows[identity2] ?? node.list.window ?? initialWindow(props.count);
-        if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 || window.end < window.start || window.end > Math.max(props.count, node.list.previousCount) || ![window.leading, window.trailing].every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Number.isFinite(v) && v >= 0 && v <= 16384e5})) throw Error("UI_LIST: invalid window");
+        if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 || window.end < window.start || window.end > Math.max(props.count, node.list.previousCount) || ![window.leading, window.trailing].every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Number.isFinite(v) && v >= 0 && v <= 16384e5})) throw Error("VIEW_LIST: invalid window");
         if (window.end > props.count) window = initialWindow(props.count);
         const typography = node.list.rowSource ? JSON.stringify(node.typography ?? null) : void 0;
         if (node.list.reusable && node.list.reusable.typography === typography) {
@@ -3271,7 +3271,7 @@
         if (props.itemKeys !== void 0) {
           const { bytes } = keyPayload(props.itemKeys);
           itemKeyBytes += bytes;
-          if (itemKeyBytes > limits.itemKeyBytes) throw Error("UI_LIST: itemKeys page budget exceeded");
+          if (itemKeyBytes > limits.itemKeyBytes) throw Error("VIEW_LIST: itemKeys page budget exceeded");
           put("listItemKeys", props.itemKeys);
         }
         if (props.anchor !== void 0) put("listAnchor", props.anchor);
@@ -3314,7 +3314,7 @@
           row = copyTree(row);
           retainCells(node.list.states.get(i).locals);
         }
-        if (visibleKeys.has(key)) throw Error("UI_KEY: duplicate list row");
+        if (visibleKeys.has(key)) throw Error("VIEW_KEY: duplicate list row");
         visibleKeys.add(key);
         sliceable.add(row);
         write(row, index, depth + 1);
@@ -3348,17 +3348,17 @@
       const value = props.row(i);
       render.contexts = outerContexts;
       const declared2 = isNode(value) ? readNode(value)[1].key : void 0;
-      if (declared2 !== void 0 && typeof declared2 !== "string") throw Error("UI_KEY: expected string");
+      if (declared2 !== void 0 && typeof declared2 !== "string") throw Error("VIEW_KEY: expected string");
       if (suppliedKey === void 0 && declared2 !== void 0 && cells2.size > 0)
-        throw Error("UI_LIST: keyed row factory hooks require itemKeys; alternatively move hooks into a keyed component");
-      if (suppliedKey !== void 0 && declared2 !== void 0 && suppliedKey !== declared2) throw Error("UI_LIST: row key does not match itemKeys");
+        throw Error("VIEW_LIST: keyed row factory hooks require itemKeys; alternatively move hooks into a keyed component");
+      if (suppliedKey !== void 0 && declared2 !== void 0 && suppliedKey !== declared2) throw Error("VIEW_LIST: row key does not match itemKeys");
       const rowKey = suppliedKey ?? declared2;
       const key = rowKey === void 0 ? `index:${i}` : `key:${JSON.stringify(rowKey)}`;
       render.scope = `${identity2}/row/${key}`;
       const fields3 = {};
       if (props.height) {
         const height = props.height(i);
-        if (!Number.isFinite(height) || height < 0 || height > 16384) throw Error("UI_LIST: invalid row height");
+        if (!Number.isFinite(height) || height < 0 || height > 16384) throw Error("VIEW_LIST: invalid row height");
         fields3.height = height;
       }
       const content = resolveNode(value, render.scope, depth + 2, {
@@ -3367,7 +3367,7 @@
         direction: node.list.direction,
         contexts: node.list.contexts
       });
-      if (content?.fragment) throw Error("UI_LIST: a row returns one node; wrap its fragment in <view>");
+      if (content?.fragment) throw Error("VIEW_LIST: a row returns one node; wrap its fragment in <view>");
       const row = {
         tag: "column",
         element: "view",
@@ -3412,15 +3412,15 @@
     return true;
   }
   function checkValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!plain(value, { left: 256 })) throw Error("UI_CONTEXT: value must be plain data, functions or handles");
+    if (!plain(value, { left: 256 })) throw Error("VIEW_CONTEXT: value must be plain data, functions or handles");
   }
   function createContext(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (args.length !== 1) throw Error("UI_CONTEXT: createContext takes a default value");
-    if (render.active) throw Error("UI_CONTEXT: createContext belongs at module top level");
+    if (args.length !== 1) throw Error("VIEW_CONTEXT: createContext takes a default value");
+    if (render.active) throw Error("VIEW_CONTEXT: createContext belongs at module top level");
     checkValue(args[0]);
     const context = {};
     const Provider = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      throw Error("UI_CONTEXT: a Provider renders only as an element");
+      throw Error("VIEW_CONTEXT: a Provider renders only as an element");
     };
     Object.defineProperty(Provider, "__lxContext", { value: context });
     Object.defineProperty(Provider, "__lxid", { get: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${contextId(context)}.Provider`} });
@@ -3432,13 +3432,13 @@
     return Boolean(tag.__lxContext);
   }
   function provide(tag, props, children, chain, resolve) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (const key in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (key !== "value" && key !== "key") throw Error(`UI_CONTEXT: a Provider takes only value, not ${key}`);}
-    if (!("value" in props)) throw Error("UI_CONTEXT: a Provider needs a value");
+    for (const key in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (key !== "value" && key !== "key") throw Error(`VIEW_CONTEXT: a Provider takes only value, not ${key}`);}
+    if (!("value" in props)) throw Error("VIEW_CONTEXT: a Provider needs a value");
     checkValue(props.value);
     const child = children.length === 1 ? children[0] : void 0;
-    if (children.length > 1 || child != null && child !== false && !isNode(child)) throw Error("UI_CONTEXT: a Provider wraps one element");
+    if (children.length > 1 || child != null && child !== false && !isNode(child)) throw Error("VIEW_CONTEXT: a Provider wraps one element");
     const result = resolve(child, { id: contextId(tag.__lxContext), value: props.value, next: chain });
-    if (result?.fragment) throw Error("UI_CONTEXT: a Provider wraps one element");
+    if (result?.fragment) throw Error("VIEW_CONTEXT: a Provider wraps one element");
     return result;
   }
 
@@ -3453,8 +3453,8 @@
   }
   function useNow(granularity) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const cell = cells[granularity];
-    if (!cell) throw Error('UI_PROP: useNow takes "second" or "minute"');
-    if (!render.active) throw Error("UI_SCOPE: useNow is called during render");
+    if (!cell) throw Error('VIEW_PROP: useNow takes "second" or "minute"');
+    if (!render.active) throw Error("VIEW_SCOPE: useNow is called during render");
     if (now2 === null) setNow(Date.now());
     noteRead(cell);
     noteClock(cell);
@@ -3721,7 +3721,7 @@
     if (top.entries.length >= limits.topLayer) {
       if (!refused.has(identity2)) {
         refused.add(identity2);
-        report(Error(`UI_BUDGET: more than ${limits.topLayer} dialogs and popovers open; ${identity2} stays closed`));
+        report(Error(`VIEW_BUDGET: more than ${limits.topLayer} dialogs and popovers open; ${identity2} stays closed`));
       }
       return false;
     }
@@ -3813,14 +3813,14 @@
     return void 0;
   }
   function common(props, parent, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (parent.inControl) throw Error(`UI_BUTTON: a ${what} cannot sit inside a pressable control`);
-    if (props.open !== void 0 && typeof props.open !== "boolean") throw Error("UI_PROP: open must be boolean");
+    if (parent.inControl) throw Error(`VIEW_BUTTON: a ${what} cannot sit inside a pressable control`);
+    if (props.open !== void 0 && typeof props.open !== "boolean") throw Error("VIEW_PROP: open must be boolean");
   }
   function dialog(props, children, identity2, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     common(props, parent, "<dialog>");
     const { open: open2, onClose, closedBy = "closerequest", ...rest } = props;
-    if (onClose !== void 0 && typeof onClose !== "function") throw Error("UI_PROP: onClose");
-    if (!closers.has(closedBy)) throw Error('UI_PROP: closedBy must be "any", "closerequest" or "none"');
+    if (onClose !== void 0 && typeof onClose !== "function") throw Error("VIEW_PROP: onClose");
+    if (!closers.has(closedBy)) throw Error('VIEW_PROP: closedBy must be "any", "closerequest" or "none"');
     const opening = !opened.has(identity2);
     if (!open2 || !admitted(identity2)) return null;
     const bound = rest.drag !== void 0 && rest.snapBind !== void 0 ? cellOf(rest.snapBind) : void 0;
@@ -3859,19 +3859,19 @@
     common(props, parent, "<popover>");
     const { mode = "auto", id, open: open2, onToggle, onCloseRequest, closeAfter, anchor: anchorProp, ...rest } = props;
     const kind = mode === "auto" || mode === "manual" || mode === "hint" ? mode : null;
-    if (!kind) throw Error('UI_PROP: popover mode is "auto", "manual" or "hint"');
+    if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
     if (kind === "manual" && onCloseRequest !== void 0)
-      throw Error("UI_PROP: onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one");
-    if (typeof id !== "string" || !id.length || id.length > 256) throw Error("UI_ID: a popover needs an id of 1..256 characters");
-    if (onToggle !== void 0 && typeof onToggle !== "function") throw Error("UI_PROP: onToggle");
-    if (onCloseRequest !== void 0 && typeof onCloseRequest !== "function") throw Error("UI_PROP: onCloseRequest takes a function");
+      throw Error("VIEW_PROP: onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one");
+    if (typeof id !== "string" || !id.length || id.length > 256) throw Error("VIEW_ID: a popover needs an id of 1..256 characters");
+    if (onToggle !== void 0 && typeof onToggle !== "function") throw Error("VIEW_PROP: onToggle");
+    if (onCloseRequest !== void 0 && typeof onCloseRequest !== "function") throw Error("VIEW_PROP: onCloseRequest takes a function");
     if (anchorProp !== void 0 && (typeof anchorProp !== "string" || !anchorProp.length || anchorProp.length > 256 || /\s/.test(anchorProp)))
-      throw Error("UI_ID: anchor names an element id");
+      throw Error("VIEW_ID: anchor names an element id");
     const [, anchorId, anchorPart] = anchorProp === void 0 ? [] : /^(.+?)(?::(caret|selection))?$/.exec(anchorProp);
     if (closeAfter !== void 0 && (kind !== "manual" || !Number.isInteger(closeAfter) || closeAfter < 1 || closeAfter > 6e4))
-      throw Error('UI_PROP: closeAfter takes 1..60000 ms on a <popover mode="manual">');
+      throw Error('VIEW_PROP: closeAfter takes 1..60000 ms on a <popover mode="manual">');
     const top = collected();
-    if (top.popovers.has(id)) throw Error(`UI_ID: two popovers have the id "${id}"`);
+    if (top.popovers.has(id)) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
     const controlled = open2 !== void 0;
     const shown2 = controlled ? open2 : uncontrolled.has(id);
     const scope = parent.popovers ?? [];
@@ -3993,12 +3993,12 @@
   }
   function invokerHandler(props, identity2, scope) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { popoverTarget: target, onClick, role, keepOpen } = props;
-    if (keepOpen !== void 0 && typeof keepOpen !== "boolean") throw Error("UI_PROP: keepOpen is a boolean");
+    if (keepOpen !== void 0 && typeof keepOpen !== "boolean") throw Error("VIEW_PROP: keepOpen is a boolean");
     if (target !== void 0) {
-      if (typeof target !== "string" || !target.length) throw Error("UI_ID: popoverTarget names a popover id");
+      if (typeof target !== "string" || !target.length) throw Error("VIEW_ID: popoverTarget names a popover id");
       collected().invokers.push({ target, identity: identity2, scope });
     }
-    if (role === "menuitem" && !scope.length) throw Error('UI_PROP: role="menuitem" belongs inside a popover menu');
+    if (role === "menuitem" && !scope.length) throw Error('VIEW_PROP: role="menuitem" belongs inside a popover menu');
     if (target === void 0 && (role !== "menuitem" || keepOpen)) return onClick;
     return (event) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       onClick?.(event);
@@ -4010,7 +4010,7 @@
   function interestTrigger(props, identity2, scope) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const target = props.interestFor;
     if (target === void 0) return;
-    if (typeof target !== "string" || !target.length || target.length > 256 || /\s/.test(target)) throw Error("UI_ID: interestFor names a popover id");
+    if (typeof target !== "string" || !target.length || target.length > 256 || /\s/.test(target)) throw Error("VIEW_ID: interestFor names a popover id");
     collected().interests.push({ target, identity: identity2, scope });
   }
   function interest(target, nth, show6) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4047,7 +4047,7 @@
       const interest2 = interests.get(node.identity);
       if (interest2) {
         const target = top.popovers.get(interest2.target);
-        if (!target) throw Error(`UI_ID: interestFor "${interest2.target}" names no popover on this page`);
+        if (!target) throw Error(`VIEW_ID: interestFor "${interest2.target}" names no popover on this page`);
         if (target.open && node.props["aria-describedby"] === void 0) node.wire.push(["ariaDescribedBy", interest2.target]);
         if (!invokers.has(node.identity) && target.open && !target.anchorId && anchors.get(interest2.target) === node.identity)
           names.push(anchorName(interest2.target));
@@ -4055,7 +4055,7 @@
       const entry = invokers.get(node.identity);
       if (entry && (node.element === "button" || node.element === "link")) {
         const target = top.popovers.get(entry.target);
-        if (!target) throw Error(`UI_ID: popoverTarget "${entry.target}" names no popover on this page`);
+        if (!target) throw Error(`VIEW_ID: popoverTarget "${entry.target}" names no popover on this page`);
         if (node.props.accessibilityState?.expanded === void 0) node.wire.push(["stateExpanded", +target.open]);
         if (target.open && !target.anchorId && anchors.get(entry.target) === node.identity) names.push(anchorName(entry.target));
       }
@@ -4166,7 +4166,7 @@
   var catalog = (built, arrived) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new Proxy(Object.freeze(built), {
     get(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!arrived || typeof key === "symbol" || has(target, key) || probes.has(key)) return target[key];
-      throw Error(`UI_ACTION: \`${key}\` is not an action of ${actionPage || "this page"}: the build did not see it`);
+      throw Error(`VIEW_ACTION: \`${key}\` is not an action of ${actionPage || "this page"}: the build did not see it`);
     }
   })};
   function setActionPage(page2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4182,7 +4182,7 @@
   var actionModes = /* @__PURE__ */ new WeakMap();
   var actionNames = /* @__PURE__ */ new WeakMap();
   var closedChannels = Object.freeze({ open() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    throw Error("UI_CHANNEL: bridge not ready");
+    throw Error("VIEW_CHANNEL: bridge not ready");
   } });
   var channels2 = closedChannels;
   function report(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4249,7 +4249,7 @@
     handlerFailure = "";
   }
   function admit(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (pendingActions.size + activeChannels.size >= 256 || requests.length >= 256) throw Error(`UI_LIMIT: too many pending ${what}`);
+    if (pendingActions.size + activeChannels.size >= 256 || requests.length >= 256) throw Error(`VIEW_LIMIT: too many pending ${what}`);
   }
   var ActionPromise = class extends Promise {
     static get [Symbol.species]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4262,8 +4262,8 @@
   };
   var kindOf2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === null ? "null" : typeof value === "number" ? String(value) : typeof value !== "object" ? typeof value : Array.isArray(value) ? "array" : value.constructor?.name ?? "object"};
   function payload(value, refuse, path, depth, budget, ancestors) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (depth > 64) throw Error("UI_LOCAL: value too deep");
-    if ((budget.left -= typeof value === "string" ? value.length + 2 : 8) < 0) throw Error(`UI_LIMIT: ${budget.what} payload too large`);
+    if (depth > 64) throw Error("VIEW_LOCAL: value too deep");
+    if ((budget.left -= typeof value === "string" ? value.length + 2 : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isFinite(value)) return value;
     const array = Array.isArray(value);
@@ -4271,7 +4271,7 @@
     if (array || plain3) {
       const here = path ? path.startsWith("[") ? `argument${path}` : `argument.${path}` : "argument";
       if (ancestors.has(value)) {
-        const code = budget.what === "action" ? "UI_ACTION" : "UI_CHANNEL";
+        const code = budget.what === "action" ? "VIEW_ACTION" : "VIEW_CHANNEL";
         throw Error(`${code}: ${budget.who} payload field ${here} refers back to ${ancestors.get(value)}; send a value without cycles`);
       }
       ancestors.set(value, here);
@@ -4293,7 +4293,7 @@
   }
   var bounded = (value, what, who) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return payload(
     value,
-    (path, kind) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Error(`${what === "action" ? "UI_ACTION" : "UI_CHANNEL"}: ${who} payload ${path ? `field ${path}` : "value"} is not JSON (${kind})`)},
+    (path, kind) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Error(`${what === "action" ? "VIEW_ACTION" : "VIEW_CHANNEL"}: ${who} payload ${path ? `field ${path}` : "value"} is not JSON (${kind})`)},
     "",
     0,
     { left: 65536, what, who },
@@ -4311,7 +4311,7 @@
     outsideRender("configure actions");
     const names = metadata?.__names, modes = metadata?.__modes;
     if (!Array.isArray(names) || names.length > 256 || !modes || typeof modes !== "object" || names.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof name !== "string" || !name || name.length > 256 || !has(modes, name) || !["call", "stream"].includes(modes[name])}) || new Set(names).size !== names.length)
-      throw Error(`UI_ACTION: action catalog takes { __names: 0..256 unique non-empty strings (<= 256 chars), __modes: Record<name, 'call'|'stream'> }; got ${show2(metadata)}`);
+      throw Error(`VIEW_ACTION: action catalog takes { __names: 0..256 unique non-empty strings (<= 256 chars), __modes: Record<name, 'call'|'stream'> }; got ${show2(metadata)}`);
     cancelActions();
     const epoch2 = actionEpoch, built = /* @__PURE__ */ Object.create(null);
     const reportLive = (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4320,7 +4320,7 @@
     for (const name of names) {if(__lx_load(__lx_abort,0))throw __lx_abort;built[name] = (...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       outsideRender("action");
       if (epoch2 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page action");
-      if (args.length > 1) throw Error("UI_ACTION: expected at most one JSON payload");
+      if (args.length > 1) throw Error("VIEW_ACTION: expected at most one JSON payload");
       admit("actions");
       const params = args.length && args[0] !== void 0 ? bounded(args[0], "action", name) : void 0;
       const id = `ui-action:${nextRequest++}`;
@@ -4328,7 +4328,7 @@
       if (modes[name] === "stream") {
         const stream = createStream(id, (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (!pendingActions.has(id)) return;
-          if (requests.length >= 512) throw Error("UI_LIMIT: too many pending cancellations");
+          if (requests.length >= 512) throw Error("VIEW_LIMIT: too many pending cancellations");
           requests.push({ kind: "cancel", id });
           pendingActions.delete(id);
           stream.reject(cause ?? bridgeError("E_ABORT", "Stream canceled"));
@@ -4368,7 +4368,7 @@
         outsideRender("channel");
         if (epoch2 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page channel");
         if (typeof topic !== "string" || !has(built, topic) || topic.includes(".") || modes[topic] !== "call")
-          throw Error("UI_CHANNEL: expected a page channel handler");
+          throw Error("VIEW_CHANNEL: expected a page channel handler");
         admit("channels");
         const id = `ui-channel:${nextRequest++}`;
         const encoded = { kind: "ch.open", id, topic, params: params === void 0 ? void 0 : bounded(params, "channel", topic) };
@@ -4377,14 +4377,14 @@
           outsideRender("channel send");
           const entry = activeChannels.get(id);
           if (epoch2 !== actionEpoch || !entry?.open) throw bridgeError("STREAM_CLOSED", "Channel is closed");
-          if (requests.length >= 256) throw Error("UI_LIMIT: too many pending channel frames");
+          if (requests.length >= 256) throw Error("VIEW_LIMIT: too many pending channel frames");
           requests.push({ kind: "ch.data", id, seq: outgoing, payload: bounded(payload2, "channel", topic) });
           outgoing++;
         }, (failed, cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           outsideRender("channel close");
           if (!activeChannels.has(id)) return;
           const wire = failed === void 0 ? void 0 : closeError(failed);
-          if (requests.length >= 512) throw Error("UI_LIMIT: too many pending cancellations");
+          if (requests.length >= 512) throw Error("VIEW_LIMIT: too many pending cancellations");
           requests.push(wire === void 0 ? { kind: "ch.close", id } : { kind: "ch.close", id, error: wire });
           activeChannels.delete(id);
           if (cause) channel.reject(cause);
@@ -4400,7 +4400,7 @@
   }
   function callLeaveHost(method, params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("leave control");
-    if (!["navigation.setLeaveGuard", "navigation.leave", "navigation.setTitle"].includes(method)) throw Error("UI_LEAVE: invalid control");
+    if (!["navigation.setLeaveGuard", "navigation.leave", "navigation.setTitle"].includes(method)) throw Error("VIEW_LEAVE: invalid control");
     admit("actions");
     const id = `ui-action:${nextRequest++}`;
     const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pendingActions.set(id, { resolve, reject })});
@@ -4448,13 +4448,13 @@
   }
   var automationResults = [];
   var automationError = (call2, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call: call2, error: {
-    code: typeof error?.code === "string" ? error.code : "UI_ACTION",
+    code: typeof error?.code === "string" ? error.code : "VIEW_ACTION",
     message: String(error?.message ?? error)
   } })};
   function automationAction(call2, name, payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const action = typeof name === "string" && has(actions, name) ? actions[name] : void 0;
-    if (!action) return automationError(call2, { code: "UI_ACTION", message: `no page action ${JSON.stringify(name)}` });
-    if (actionModes.get(action) !== "call") return automationError(call2, { code: "UI_ACTION", message: `${name} streams; automation calls only call actions` });
+    if (!action) return automationError(call2, { code: "VIEW_ACTION", message: `no page action ${JSON.stringify(name)}` });
+    if (actionModes.get(action) !== "call") return automationError(call2, { code: "VIEW_ACTION", message: `${name} streams; automation calls only call actions` });
     try {
       (payload2 === void 0 ? action() : action(payload2)).then(
         (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call: call2, value: value === void 0 ? null : value })},
@@ -4489,7 +4489,7 @@
   function closeError(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { code, message, reason, data } = failed ?? {};
     if (typeof code !== "string" || code.length > 256 || message !== void 0 && (typeof message !== "string" || message.length > 2048) || reason !== void 0 && (typeof reason !== "string" || reason.length > 256))
-      throw Error("UI_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }");
+      throw Error("VIEW_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }");
     return { code, message: message ?? code, ...reason === void 0 ? {} : { reason }, ...data === void 0 ? {} : { data: bounded(data, "channel", "close") } };
   }
   var failure = ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return bridgeError(
@@ -4502,13 +4502,13 @@
     outsideRender("response");
     if (frame?.v === 2 && ["ch.ack", "ch.data", "ch.close"].includes(frame.kind)) return receiveChannelFrame(frame);
     if (frame?.v !== 2 || !["res", "event"].includes(frame.kind) || typeof frame.id !== "string" || frame.kind === "res" && typeof frame.ok !== "boolean" || frame.kind === "event" && (!Number.isSafeInteger(frame.seq) || frame.seq < 0))
-      throw Error(`UI_ACTION: response takes { v: 2, kind: 'res'|'event', id: string, ok: boolean | seq: integer >= 0 }; got ${show2(frame)}`);
+      throw Error(`VIEW_ACTION: response takes { v: 2, kind: 'res'|'event', id: string, ok: boolean | seq: integer >= 0 }; got ${show2(frame)}`);
     const pending3 = pendingActions.get(frame.id);
     if (!pending3) return false;
     if (frame.kind === "event") {
-      if (!pending3.push) throw Error("UI_STREAM: event for unary action");
+      if (!pending3.push) throw Error("VIEW_STREAM: event for unary action");
       if (frame.seq <= pending3.sequence || pending3.sequence === -1 && frame.seq !== 0)
-        throw Error("UI_STREAM: invalid sequence");
+        throw Error("VIEW_STREAM: invalid sequence");
       const value2 = immutable(frame.payload ?? null);
       pending3.sequence = frame.seq;
       pending3.push(value2);
@@ -4523,11 +4523,11 @@
   }
   function receiveChannelFrame(frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof frame.id !== "string" || frame.kind === "ch.ack" && typeof frame.ok !== "boolean" || frame.kind === "ch.data" && (!Number.isSafeInteger(frame.seq) || frame.seq < 0) || frame.kind === "ch.close" && frame.error !== void 0 && typeof frame.error?.code !== "string")
-      throw Error(`UI_CHANNEL: frame takes { v: 2, kind: 'ch.ack'|'ch.data'|'ch.close', id: string, ok?: boolean, seq?: integer >= 0, error?: { code: string, message?: string, reason?: string, data? } }; got ${show2(frame)}`);
+      throw Error(`VIEW_CHANNEL: frame takes { v: 2, kind: 'ch.ack'|'ch.data'|'ch.close', id: string, ok?: boolean, seq?: integer >= 0, error?: { code: string, message?: string, reason?: string, data? } }; got ${show2(frame)}`);
     const entry = activeChannels.get(frame.id);
     if (!entry) return false;
     if (frame.kind === "ch.ack") {
-      if (entry.open) throw Error("UI_CHANNEL: duplicate acknowledgement");
+      if (entry.open) throw Error("VIEW_CHANNEL: duplicate acknowledgement");
       if (frame.ok) {
         entry.open = true;
         entry.resolve(entry.channel.handle);
@@ -4539,13 +4539,13 @@
       }
       return true;
     }
-    if (!entry.open) throw Error("UI_CHANNEL: frame before acknowledgement");
+    if (!entry.open) throw Error("VIEW_CHANNEL: frame before acknowledgement");
     if (frame.kind === "ch.close") {
       activeChannels.delete(frame.id);
       entry.channel.finish(frame.error === void 0 ? void 0 : failure(frame));
     } else {
       if (frame.seq <= entry.sequence || entry.sequence === -1 && frame.seq !== 0)
-        throw Error("UI_CHANNEL: invalid sequence");
+        throw Error("VIEW_CHANNEL: invalid sequence");
       const value = immutable(frame.payload ?? null);
       entry.sequence = frame.seq;
       entry.channel.push(value);
@@ -4624,7 +4624,7 @@
       }
     };
   }
-  var unmounted = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ ok: false, error: Object.freeze({ code: "UI_ACTION", message: "the component is no longer mounted" }) })};
+  var unmounted = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ ok: false, error: Object.freeze({ code: "VIEW_ACTION", message: "the component is no longer mounted" }) })};
   function actionResource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, stream, snapshot = state2.value;
     const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4675,7 +4675,7 @@
         return snapshot;
       },
       async run(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (params.length > 1) throw Error("UI_ACTION: expected at most one JSON payload");
+        if (params.length > 1) throw Error("VIEW_ACTION: expected at most one JSON payload");
         if (!mounted || !definition.action) return unmounted();
         stop();
         const current2 = ++ticket;
@@ -4768,7 +4768,7 @@
       connect,
       close,
       send(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!mounted || !channel) throw Error("UI_CHANNEL: resource is disconnected");
+        if (!mounted || !channel) throw Error("VIEW_CHANNEL: resource is disconnected");
         channel.send(value);
       },
       commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4801,7 +4801,7 @@
   Object.defineProperty(SizeClassContext, "__lxid", { value: SIZE_CLASS_CONTEXT_ID });
   function SizeClassScope({ value, children }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value !== "compact" && value !== "regular")
-      throw Error('UI_PROP: SizeClassScope value must be "compact" or "regular"');
+      throw Error('VIEW_PROP: SizeClassScope value must be "compact" or "regular"');
     return h(SizeClassContext.Provider, { value }, children);
   }
   function scopedSizeClass(contexts = render.contexts, track = true) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4822,7 +4822,7 @@
     return value;
   }
   function hookKey(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!render.active || render.scope === null) throw Error(`UI_SCOPE: ${what} outside render`);
+    if (!render.active || render.scope === null) throw Error(`VIEW_SCOPE: ${what} outside render`);
     const { candidate, scope, hookPath } = render;
     let key;
     if (hookPath.length) key = hookPath.join("/");
@@ -4834,13 +4834,13 @@
     }
     const site = `${scope}\0${key}`;
     if (candidate.hookSites.has(site))
-      throw Error(`UI_HOOK: ${what} at ${JSON.stringify(key)} ran twice in one render of ${scope}; call a function that holds hooks once, or make it a component`);
+      throw Error(`VIEW_HOOK: ${what} at ${JSON.stringify(key)} ran twice in one render of ${scope}; call a function that holds hooks once, or make it a component`);
     candidate.hookSites.add(site);
     return key;
   }
   function local(key, initial2, kind = "") {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active || render.scope === null || typeof key !== "string" || !key || key.length > 1024)
-      throw Error("UI_SCOPE: invalid local state");
+      throw Error("VIEW_SCOPE: invalid local state");
     const { candidate, scope } = render;
     const id = JSON.stringify(kind ? [scope, kind, key] : [scope, key]);
     const cell = candidate.locals.get(id) ?? render.lookupLocals?.get(id) ?? page.locals.get(id) ?? { value: immutable(initial2, 0, true) };
@@ -4856,19 +4856,19 @@
       set(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("state mutation");
         if (page.locals.get(id) !== cell && render.candidate?.locals.get(id) !== cell)
-          throw Error(`UI_LOCAL: ${where2} is no longer mounted`);
+          throw Error(`VIEW_LOCAL: ${where2} is no longer mounted`);
         if (typeof value === "function") value = value(page.updates.has(cell) ? page.updates.get(cell) : cell.value);
         page.updates.set(cell, immutable(value, 0, true));
       },
       focus() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("focus");
-        if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where2} is no longer mounted`);
+        if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where2} is no longer mounted`);
         cell.focus = (cell.focus ?? 0) + 1;
         page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       },
       showPicker() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("showPicker");
-        if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where2} is no longer mounted`);
+        if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where2} is no longer mounted`);
         cell.picker = (cell.picker ?? 0) + 1;
         page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       },
@@ -4883,7 +4883,7 @@
         outsideRender("replaceRange");
         const value = editorValue(id, cell, where2, "replaceRange");
         selectionRange(value, start, end, "replaceRange");
-        if (typeof text !== "string") throw Error("UI_LOCAL: replaceRange takes (start, end, text) with text a string");
+        if (typeof text !== "string") throw Error("VIEW_LOCAL: replaceRange takes (start, end, text) with text a string");
         const at = start + text.length;
         cell.selection = [(cell.selection?.[0] ?? 0) + 1, at, at];
         page.updates.set(cell, immutable(value.slice(0, start) + text + value.slice(end), 0, true));
@@ -4893,23 +4893,23 @@
     return binding;
   }
   function editorValue(id, cell, where2, call2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where2} is no longer mounted`);
+    if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where2} is no longer mounted`);
     const value = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
-    if (typeof value !== "string") throw Error(`UI_LOCAL: ${call2} belongs to a text cell bound to an editor`);
+    if (typeof value !== "string") throw Error(`VIEW_LOCAL: ${call2} belongs to a text cell bound to an editor`);
     return value;
   }
   function selectionRange(value, start, end, call2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const splits = (at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at])};
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > value.length || splits(start) || splits(end))
-      throw Error(`UI_LOCAL: ${call2} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
+      throw Error(`VIEW_LOCAL: ${call2} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
   }
   function useRef(initial2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length !== 1) throw Error("UI_LOCAL: useRef takes (initial)");
+    if (arguments.length !== 1) throw Error("VIEW_LOCAL: useRef takes (initial)");
     const { cell } = bindings.get(local(hookKey("useRef"), null));
     return cell.ref ?? (cell.ref = Object.seal({ current: cell.imported ? JSON.parse(JSON.stringify(cell.value)) : initial2 }));
   }
   function useLocal(initial2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length !== 1) throw Error("UI_LOCAL: useLocal takes (initial)");
+    if (arguments.length !== 1) throw Error("VIEW_LOCAL: useLocal takes (initial)");
     return local(hookKey("useLocal"), initial2);
   }
   function hashId(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4936,7 +4936,7 @@
     return page.updates.size > 0 || page.invalidated === true;
   }
   function useView() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!render.active) throw Error("UI_SCOPE: useView outside render");
+    if (!render.active) throw Error("VIEW_SCOPE: useView outside render");
     const scoped = scopedEnv();
     let view2 = render.view;
     if (scoped) {
@@ -4972,13 +4972,13 @@
         return { value: key === "env" ? fieldTracked(view2.env) : (whole(), view2[key]), writable: false, enumerable: true, configurable: true };
       },
       set() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        throw TypeError("UI_SCOPE: the View is read-only");
+        throw TypeError("VIEW_SCOPE: the View is read-only");
       },
       defineProperty() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        throw TypeError("UI_SCOPE: the View is read-only");
+        throw TypeError("VIEW_SCOPE: the View is read-only");
       },
       deleteProperty() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        throw TypeError("UI_SCOPE: the View is read-only");
+        throw TypeError("VIEW_SCOPE: the View is read-only");
       }
     });
     trackedViews.set(view2, proxy);
@@ -4987,7 +4987,7 @@
     return proxy;
   }
   function useEnv() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!render.active) throw Error("UI_SCOPE: useEnv outside render");
+    if (!render.active) throw Error("VIEW_SCOPE: useEnv outside render");
     return fieldTracked(scopedEnv()?.env ?? render.view.env);
   }
   var tracked = /* @__PURE__ */ new WeakMap();
@@ -5080,9 +5080,9 @@
   }
   function useRequest(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useRequest");
-    if (arguments.length > 2) throw Error("UI_REQUEST: useRequest takes (action, { params, enabled })");
-    const { params, enabled = true } = options2(settings, ["params", "enabled"], "UI_REQUEST", "{ params?, enabled? }");
-    const target = pageAction(action, "UI_REQUEST", ["call", "stream"]);
+    if (arguments.length > 2) throw Error("VIEW_REQUEST: useRequest takes (action, { params, enabled })");
+    const { params, enabled = true } = options2(settings, ["params", "enabled"], "VIEW_REQUEST", "{ params?, enabled? }");
+    const target = pageAction(action, "VIEW_REQUEST", ["call", "stream"]);
     const payload2 = params === void 0 ? void 0 : immutable(params);
     const resource = own(
       key,
@@ -5099,9 +5099,9 @@
   }
   function useAction(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useAction");
-    if (arguments.length > 2) throw Error("UI_ACTION: useAction takes (action, { onData })");
-    const target = pageAction(action, "UI_ACTION", ["call", "stream"]);
-    const { onData } = options2(settings, target?.stream === false ? [] : ["onData"], "UI_ACTION", target?.stream === false ? "no options for a unary action" : "{ onData? }");
+    if (arguments.length > 2) throw Error("VIEW_ACTION: useAction takes (action, { onData })");
+    const target = pageAction(action, "VIEW_ACTION", ["call", "stream"]);
+    const { onData } = options2(settings, target?.stream === false ? [] : ["onData"], "VIEW_ACTION", target?.stream === false ? "no options for a unary action" : "{ onData? }");
     const resource = own(key, { status: "idle", value: null, result: null, error: null }, "action", actionResource, { action: target?.action, stream: target?.stream, onData });
     const run = guard("action run", resource.run);
     if (!target?.stream) return view(resource, ["status", "value", "error"], { run });
@@ -5109,9 +5109,9 @@
   }
   function useChannel(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useChannel");
-    if (arguments.length > 2) throw Error("UI_CHANNEL: useChannel takes (action, { params, onData })");
-    const { params: given, onData } = options2(settings, ["params", "onData"], "UI_CHANNEL", "{ params?, onData? }");
-    const target = pageAction(action, "UI_CHANNEL", ["call"]);
+    if (arguments.length > 2) throw Error("VIEW_CHANNEL: useChannel takes (action, { params, onData })");
+    const { params: given, onData } = options2(settings, ["params", "onData"], "VIEW_CHANNEL", "{ params?, onData? }");
+    const target = pageAction(action, "VIEW_CHANNEL", ["call"]);
     const params = given === void 0 ? void 0 : immutable(given);
     const resource = own(
       key,
@@ -5128,7 +5128,7 @@
   }
   function useConfirmLeave(settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useConfirmLeave");
-    const { enabled = true } = options2(settings, ["enabled"], "UI_LEAVE", "{ enabled? }");
+    const { enabled = true } = options2(settings, ["enabled"], "VIEW_LEAVE", "{ enabled? }");
     const resource = own(key, { leaving: null, requests: 0, error: null }, "leave", leaveGuards.resource, { enabled });
     return Object.freeze({
       get leaving() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5146,8 +5146,8 @@
   }
   function useBackHandler(onBack, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useBackHandler");
-    if (typeof onBack !== "function") throw Error("UI_BACK: useBackHandler takes (onBack, { enabled })");
-    const { enabled = true } = options2(settings, ["enabled"], "UI_BACK", "{ enabled? }");
+    if (typeof onBack !== "function") throw Error("VIEW_BACK: useBackHandler takes (onBack, { enabled })");
+    const { enabled = true } = options2(settings, ["enabled"], "VIEW_BACK", "{ enabled? }");
     own(key, null, "back", leaveGuards.backHandler, { enabled, onBack });
   }
   var hostContextKeys = /* @__PURE__ */ new Set(["sizeClass", "canDock"]);
@@ -5250,9 +5250,9 @@
   var MOST = 16;
   function reveal(id, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("reveal");
-    if (typeof id !== "string" || !id.length || id.length > 256) throw Error("UI_ID: reveal takes an element id of 1..256 characters");
+    if (typeof id !== "string" || !id.length || id.length > 256) throw Error("VIEW_ID: reveal takes an element id of 1..256 characters");
     const block = options3?.block ?? "nearest";
-    if (block !== "nearest" && block !== "start") throw Error("UI_PROP: reveal options.block must be 'nearest' or 'start'");
+    if (block !== "nearest" && block !== "start") throw Error("VIEW_PROP: reveal options.block must be 'nearest' or 'start'");
     if (pending.length < MOST) pending.push(block === "start" ? { id, block: "start" } : id);
   }
   function takeReveals() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5274,7 +5274,7 @@
       if (attached.has(cell)) return true;
       if (!cell.warned && marksDropped()) {
         cell.warned = true;
-        globalThis.__lingxiaWarn?.(`UI_REF: ${what}() on ${describe2()} did nothing: its element is not on the page`);
+        globalThis.__lingxiaWarn?.(`VIEW_REF: ${what}() on ${describe2()} did nothing: its element is not on the page`);
       }
       return false;
     };
@@ -5296,7 +5296,7 @@
   }
   var canvasSource = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kinds.get(handle2) === "canvas" ? sources.get(handle2) : void 0};
   function useElement() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length) throw Error("UI_REF: useElement takes no arguments");
+    if (arguments.length) throw Error("VIEW_REF: useElement takes no arguments");
     const key = hookKey("useElement");
     const { cell } = cellOf(local(key, null, "element"));
     if (cell.handle) return cell.handle;
@@ -5308,9 +5308,9 @@
   function attachRef(tag, props, wire) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const kind = kinds.get(props.ref), cell = sources.get(props.ref);
     if (tag === "canvas" ? kind !== "canvas" : kind !== "element")
-      throw Error(tag === "canvas" ? "UI_CANVAS: ref takes the handle useCanvas() returns" : kind === "canvas" ? `UI_REF: a useCanvas handle attaches to a <canvas>; a <${tag}> takes useElement()` : `UI_REF: ref on <${tag}> takes the handle useElement() returns`);
+      throw Error(tag === "canvas" ? "VIEW_CANVAS: ref takes the handle useCanvas() returns" : kind === "canvas" ? `VIEW_REF: a useCanvas handle attaches to a <canvas>; a <${tag}> takes useElement()` : `VIEW_REF: ref on <${tag}> takes the handle useElement() returns`);
     const { candidate } = render;
-    if (candidate.refs.has(cell)) throw Error(kind === "canvas" ? "UI_CANVAS: a useCanvas handle attaches to one <canvas>" : "UI_REF: a useElement handle attaches to one element");
+    if (candidate.refs.has(cell)) throw Error(kind === "canvas" ? "VIEW_CANVAS: a useCanvas handle attaches to one <canvas>" : "VIEW_REF: a useElement handle attaches to one element");
     for (const refs of [candidate.refs, ...render.frames.map((frame) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return frame.refs})]) {if(__lx_load(__lx_abort,0))throw __lx_abort;refs.set(cell, true);}
     noteRead(cell);
     cell.elementId = props.id ?? cell.elementName;
@@ -5337,7 +5337,7 @@
   }
   function pathSegmentsProblem(segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (segments <= limits.vectorPathSegments) return void 0;
-    return `UI_VECTOR: a path has ${segments} segments; the limit is ${limits.vectorPathSegments} per path: split it into several paths`;
+    return `VIEW_VECTOR: a path has ${segments} segments; the limit is ${limits.vectorPathSegments} per path: split it into several paths`;
   }
 
   // src/runtime/validate.js
@@ -5367,24 +5367,24 @@
   }
   function vectorGradient(id, gradient2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const invalid6 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      throw Error(`UI_VECTOR: invalid gradient ${id}`);
+      throw Error(`VIEW_VECTOR: invalid gradient ${id}`);
     };
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient2) || Object.keys(gradient2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient2.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient2.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0}) || gradient2.from !== void 0 && !finiteWithin(gradient2.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && !finiteWithin(gradient2[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && (!finiteWithin(gradient2[k], 16384) || gradient2[k] < 0)}) || gradient2.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient2.units) || gradient2.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient2.spread) || !Array.isArray(gradient2.stops) || !gradient2.stops.length || gradient2.stops.length > 16 || gradient2.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain2(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid6();
   }
   function vector(props, fit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const box = props.viewBox ?? [0, 0, 24, 24];
     if (!Array.isArray(box) || box.length !== 4 || box.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !finiteWithin(v, 16384)}) || box[2] < 1 / 64 || box[3] < 1 / 64)
-      throw Error(`UI_VECTOR: viewBox takes [x, y, width, height] with finite numbers within \xB116384 and width/height >= 1/64; got ${show3(box)}`);
+      throw Error(`VIEW_VECTOR: viewBox takes [x, y, width, height] with finite numbers within \xB116384 and width/height >= 1/64; got ${show3(box)}`);
     if (!Array.isArray(props.paths) || !props.paths.length || props.paths.length > 32)
-      throw Error(`UI_VECTOR: paths takes 1..32 path objects; got ${show3(props.paths)}`);
+      throw Error(`VIEW_VECTOR: paths takes 1..32 path objects; got ${show3(props.paths)}`);
     const gradients2 = props.gradients ?? {};
-    if (!plain2(gradients2) || Object.keys(gradients2).length > 8) throw Error("UI_VECTOR: at most 8 gradients");
+    if (!plain2(gradients2) || Object.keys(gradients2).length > 8) throw Error("VIEW_VECTOR: at most 8 gradients");
     for (const [id, gradient2] of Object.entries(gradients2)) {if(__lx_load(__lx_abort,0))throw __lx_abort;vectorGradient(id, gradient2);}
     const keys2 = /* @__PURE__ */ new Set();
     const paths = [];
     for (const path of props.paths) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!plain2(path) || Object.keys(path).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !pathKeys.includes(k)}) || typeof path.d !== "string" || !path.d.length || path.d.length > limits.vectorPathBytes)
-        throw Error(`UI_VECTOR: path takes an object with non-empty d (<= ${limits.vectorPathBytes} chars) and valid path props; got ${show3(path)}`);
+        throw Error(`VIEW_VECTOR: path takes an object with non-empty d (<= ${limits.vectorPathBytes} chars) and valid path props; got ${show3(path)}`);
       const segments = path.d.length > limits.vectorPathSegments && pathSegmentsProblem(pathSegments(path.d));
       if (segments) throw Error(segments);
       const lowered3 = { ...path };
@@ -5392,9 +5392,9 @@
         const value = path[key];
         if (value === void 0 || value === "none") continue;
         const id = typeof value === "string" && value.match(/^url\(#(.+)\)$/)?.[1];
-        if (!id && typeof value === "string" && /^url\(/i.test(value)) throw Error(`UI_VECTOR: ${key} takes 'none', a colour or url(#id) of one of its gradients; got ${JSON.stringify(value)}`);
+        if (!id && typeof value === "string" && /^url\(/i.test(value)) throw Error(`VIEW_VECTOR: ${key} takes 'none', a colour or url(#id) of one of its gradients; got ${JSON.stringify(value)}`);
         if (id) {
-          if (!has(gradients2, id)) throw Error(`UI_VECTOR: unknown gradient ${id}`);
+          if (!has(gradients2, id)) throw Error(`VIEW_VECTOR: unknown gradient ${id}`);
           continue;
         }
         const wire = paint(value, `a vector ${key}`);
@@ -5402,20 +5402,20 @@
         else lowered3[key] = wire;
       }
       paths.push(lowered3);
-      if (path.vectorEffect !== void 0 && !["none", "non-scaling-stroke"].includes(path.vectorEffect)) throw Error("UI_VECTOR: invalid vector effect");
-      if (path.key !== void 0 && (typeof path.key !== "string" || !path.key || path.key.length > 64)) throw Error("UI_VECTOR: a path key is 1..64 characters");
-      if (path.key !== void 0 && keys2.has(path.key)) throw Error("UI_VECTOR: path keys are unique");
+      if (path.vectorEffect !== void 0 && !["none", "non-scaling-stroke"].includes(path.vectorEffect)) throw Error("VIEW_VECTOR: invalid vector effect");
+      if (path.key !== void 0 && (typeof path.key !== "string" || !path.key || path.key.length > 64)) throw Error("VIEW_VECTOR: a path key is 1..64 characters");
+      if (path.key !== void 0 && keys2.has(path.key)) throw Error("VIEW_VECTOR: path keys are unique");
       if (path.key !== void 0) keys2.add(path.key);
-      if (path.pathLength !== void 0 && (!finiteWithin(path.pathLength, 16384) || path.pathLength <= 0)) throw Error("UI_VECTOR: invalid pathLength");
-      if (path.strokeLinecap !== void 0 && !["butt", "round", "square"].includes(path.strokeLinecap)) throw Error("UI_VECTOR: invalid stroke-linecap");
-      if (path.strokeLinejoin !== void 0 && !["miter", "round", "bevel"].includes(path.strokeLinejoin)) throw Error("UI_VECTOR: invalid stroke-linejoin");
-      if (path.strokeDashoffset !== void 0 && !finiteWithin(path.strokeDashoffset, 16384)) throw Error("UI_VECTOR: invalid dash offset");
+      if (path.pathLength !== void 0 && (!finiteWithin(path.pathLength, 16384) || path.pathLength <= 0)) throw Error("VIEW_VECTOR: invalid pathLength");
+      if (path.strokeLinecap !== void 0 && !["butt", "round", "square"].includes(path.strokeLinecap)) throw Error("VIEW_VECTOR: invalid stroke-linecap");
+      if (path.strokeLinejoin !== void 0 && !["miter", "round", "bevel"].includes(path.strokeLinejoin)) throw Error("VIEW_VECTOR: invalid stroke-linejoin");
+      if (path.strokeDashoffset !== void 0 && !finiteWithin(path.strokeDashoffset, 16384)) throw Error("VIEW_VECTOR: invalid dash offset");
       if (path.transform !== void 0 && (typeof path.transform !== "string" || path.transform.length > 512 || !/^\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([^()]*\)[\s,]*)+$/.test(path.transform)))
-        throw Error(`UI_VECTOR: transform takes SVG transform functions (matrix/translate/scale/rotate/skewX/skewY) up to 512 chars; got ${show3(path.transform)}`);
+        throw Error(`VIEW_VECTOR: transform takes SVG transform functions (matrix/translate/scale/rotate/skewX/skewY) up to 512 chars; got ${show3(path.transform)}`);
       if (path.strokeDasharray !== void 0 && (!Array.isArray(path.strokeDasharray) || path.strokeDasharray.length > 16 || path.strokeDasharray.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v < 1 / 64 || v > 1024})))
-        throw Error(`UI_VECTOR: strokeDasharray takes up to 16 numbers from 1/64 to 1024; got ${show3(path.strokeDasharray)}`);
+        throw Error(`VIEW_VECTOR: strokeDasharray takes up to 16 numbers from 1/64 to 1024; got ${show3(path.strokeDasharray)}`);
       if (path.strokeWidth !== void 0 && (typeof path.strokeWidth !== "number" || !Number.isFinite(path.strokeWidth) || path.strokeWidth < 0 || path.strokeWidth > 1024))
-        throw Error(`UI_VECTOR: strokeWidth takes a number from 0 to 1024; got ${show3(path.strokeWidth)}`);
+        throw Error(`VIEW_VECTOR: strokeWidth takes a number from 0 to 1024; got ${show3(path.strokeWidth)}`);
     }
     const lowered2 = Object.fromEntries(Object.entries(gradients2).map(([id, gradient2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [id, {
       ...gradient2,
@@ -5425,31 +5425,31 @@
       })
     }]}));
     const source3 = { viewBox: box, paths, ...Object.keys(lowered2).length ? { gradients: lowered2 } : {}, ...fit === void 0 ? {} : { fit } };
-    if (JSON.stringify(source3).length > limits.vectorSourceBytes) throw Error("UI_VECTOR: source too large");
+    if (JSON.stringify(source3).length > limits.vectorSourceBytes) throw Error("VIEW_VECTOR: source too large");
     return source3;
   }
   function plot(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (["smooth", "area"].some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[name] !== void 0 && typeof props[name] !== "boolean"}) || props.kind !== "line" && (props.smooth || props.area))
-      throw Error("UI_PLOT: smooth and area must be booleans on line plots");
-    label(props.accessibilityLabel, "UI_PLOT", true);
+      throw Error("VIEW_PLOT: smooth and area must be booleans on line plots");
+    label(props.accessibilityLabel, "VIEW_PLOT", true);
     if (!["bar", "line", "pie"].includes(props.kind) || !Array.isArray(props.values) || props.values.length < 1 || props.values.length > 128 || props.values.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 1e9 || props.kind === "pie" && v < 0}))
-      throw Error("UI_PLOT: invalid kind or values");
+      throw Error("VIEW_PLOT: invalid kind or values");
     if (props.markerEmphasisScale !== void 0 && (props.kind !== "line" || typeof props.markerEmphasisScale !== "number" || !Number.isFinite(props.markerEmphasisScale) || props.markerEmphasisScale < 1 || props.markerEmphasisScale > 4))
-      throw Error("UI_PLOT: invalid marker emphasis scale");
+      throw Error("VIEW_PLOT: invalid marker emphasis scale");
     if (props.pieLayout !== void 0) {
       const layout = props.pieLayout;
       if (props.kind !== "pie" || !layout || typeof layout !== "object" || Array.isArray(layout) || Object.keys(layout).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["center", "innerRadius", "outerRadius", "emphasisScale"].includes(key)}) || !Array.isArray(layout.center) || layout.center.length !== 2 || [...layout.center, layout.innerRadius, layout.outerRadius].some((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1}) || layout.innerRadius >= layout.outerRadius || layout.emphasisScale !== void 0 && (typeof layout.emphasisScale !== "number" || !Number.isFinite(layout.emphasisScale) || layout.emphasisScale < 0 || layout.emphasisScale > 64))
-        throw Error("UI_PLOT: invalid pie layout");
+        throw Error("VIEW_PLOT: invalid pie layout");
     }
     if (props.domainMin !== void 0 || props.domainMax !== void 0) {
       const lo = props.domainMin, hi = props.domainMax;
       if (props.kind === "pie" || !Number.isFinite(lo) || !Number.isFinite(hi) || lo < -1e9 || hi > 1e9 || lo >= hi || lo > 0 || hi < 0 || props.values.some((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value < lo || value > hi}))
-        throw Error("UI_PLOT: domain must contain zero and all values");
+        throw Error("VIEW_PLOT: domain must contain zero and all values");
     }
-    if (props.onSelect !== void 0 && typeof props.onSelect !== "function") throw Error("UI_PLOT: onSelect must be a function");
+    if (props.onSelect !== void 0 && typeof props.onSelect !== "function") throw Error("VIEW_PLOT: onSelect must be a function");
     if (props.selectedIndex !== void 0 && (!Number.isInteger(props.selectedIndex) || props.selectedIndex < -1 || props.selectedIndex >= props.values.length))
-      throw Error("UI_PLOT: invalid selected index");
-    if (props.colors !== void 0 && (!Array.isArray(props.colors) || !props.colors.length || props.colors.length > 16)) throw Error("UI_PLOT: expected 1..16 colors");
+      throw Error("VIEW_PLOT: invalid selected index");
+    if (props.colors !== void 0 && (!Array.isArray(props.colors) || !props.colors.length || props.colors.length > 16)) throw Error("VIEW_PLOT: expected 1..16 colors");
   }
   function plotColors(colors, fallback) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (colors === void 0) return fallback;
@@ -5465,71 +5465,71 @@
     for (const [name, fallback] of [["min", 0], ["max", 100], ["step", 1]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] === void 0) props[name] = fallback;}
     const { min, max, step: step2, value } = props;
     if (![min, max, step2, ...value === void 0 ? [] : [value]].every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e9}) || max <= min || step2 <= 0 || step2 > max - min || (max - min) / step2 > 1e6 || min + step2 === min || max - step2 === max)
-      throw Error(`UI_SLIDER: range takes finite min < max within \xB11e9 and step > 0 (<= max - min, at most 1e6 steps); got min=${show3(min)}, max=${show3(max)}, step=${show3(step2)}${value === void 0 ? "" : `, value=${show3(value)}`}`);
-    label(props.accessibilityLabel, "UI_SLIDER", true);
+      throw Error(`VIEW_SLIDER: range takes finite min < max within \xB11e9 and step > 0 (<= max - min, at most 1e6 steps); got min=${show3(min)}, max=${show3(max)}, step=${show3(step2)}${value === void 0 ? "" : `, value=${show3(value)}`}`);
+    label(props.accessibilityLabel, "VIEW_SLIDER", true);
     if (value !== void 0) props.value = sliderValue(props, value);
   }
   function sliderDefault(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const value = props.defaultValue;
-    if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1e9) throw Error("UI_SLIDER: defaultValue must be a finite number");
+    if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1e9) throw Error("VIEW_SLIDER: defaultValue must be a finite number");
     return sliderValue(props, value);
   }
   function sliderSecondary({ min, max, secondaryValue: value }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof value !== "number" || !Number.isFinite(value)) throw Error("UI_SLIDER: secondaryValue must be a finite number");
+    if (typeof value !== "number" || !Number.isFinite(value)) throw Error("VIEW_SLIDER: secondaryValue must be a finite number");
     return Math.max(min, Math.min(max, value));
   }
   function image(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof props.src !== "string" || !props.src.length || props.src.length > limits.sourceBytes || props.src.includes("\0")) throw Error("UI_IMAGE: invalid source");
-    if (props.alt !== void 0 && (typeof props.alt !== "string" || utf8Bytes(props.alt, 1024) > 1024 || props.alt.includes("\0") || props.alt.length > 0 && !props.alt.trim())) throw Error("UI_IMAGE: invalid alternative text");
+    if (typeof props.src !== "string" || !props.src.length || props.src.length > limits.sourceBytes || props.src.includes("\0")) throw Error("VIEW_IMAGE: invalid source");
+    if (props.alt !== void 0 && (typeof props.alt !== "string" || utf8Bytes(props.alt, 1024) > 1024 || props.alt.includes("\0") || props.alt.length > 0 && !props.alt.trim())) throw Error("VIEW_IMAGE: invalid alternative text");
     if (props.retryKey !== void 0 && (typeof props.retryKey !== "string" || utf8Bytes(props.retryKey, 257) > 256 || props.retryKey.includes("\0")))
-      throw Error("UI_IMAGE: invalid retry key");
+      throw Error("VIEW_IMAGE: invalid retry key");
     if (props.placeholder !== void 0 && (typeof props.placeholder !== "string" || !props.placeholder.length || props.placeholder.length > limits.sourceBytes || props.placeholder.includes("\0")))
-      throw Error("UI_IMAGE: invalid placeholder source");
-    for (const name of ["onLoad", "onError"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "function") throw Error("UI_IMAGE: invalid callback");}
+      throw Error("VIEW_IMAGE: invalid placeholder source");
+    for (const name of ["onLoad", "onError"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "function") throw Error("VIEW_IMAGE: invalid callback");}
   }
   var source = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "string" && value.length > 0 && value.length <= limits.sourceBytes && !value.includes("\0")};
   function video(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (props.src !== void 0 && !source(props.src)) throw Error("UI_VIDEO: invalid source");
-    if (props.poster !== void 0 && !source(props.poster)) throw Error("UI_VIDEO: invalid poster");
+    if (props.src !== void 0 && !source(props.src)) throw Error("VIEW_VIDEO: invalid source");
+    if (props.poster !== void 0 && !source(props.poster)) throw Error("VIEW_VIDEO: invalid poster");
     if (props.sources !== void 0) {
       const labels = /* @__PURE__ */ new Set();
-      if (!Array.isArray(props.sources) || props.sources.length < 1 || props.sources.length > 8) throw Error("UI_VIDEO: sources takes 1..8 { src, label } entries");
+      if (!Array.isArray(props.sources) || props.sources.length < 1 || props.sources.length > 8) throw Error("VIEW_VIDEO: sources takes 1..8 { src, label } entries");
       for (const entry of props.sources) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!entry || !source(entry.src)) throw Error("UI_VIDEO: each of sources needs a valid src");
+        if (!entry || !source(entry.src)) throw Error("VIEW_VIDEO: each of sources needs a valid src");
         if (typeof entry.label !== "string" || !/^[^\s].{0,31}$/.test(entry.label) || entry.label === "auto" || labels.has(entry.label))
-          throw Error('UI_VIDEO: each of sources needs a unique label of 1..32 characters other than "auto"');
+          throw Error('VIEW_VIDEO: each of sources needs a unique label of 1..32 characters other than "auto"');
         labels.add(entry.label);
       }
     }
-    for (const name of ["autoPlay", "paused", "muted", "loop"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "boolean") throw Error(`UI_VIDEO: ${name} takes a boolean`);}
-    if (props.playbackRate !== void 0 && !(typeof props.playbackRate === "number" && props.playbackRate >= 0.25 && props.playbackRate <= 4)) throw Error("UI_VIDEO: playbackRate takes a number in 0.25..4");
-    if (props.volume !== void 0 && !(typeof props.volume === "number" && props.volume >= 0 && props.volume <= 1)) throw Error("UI_VIDEO: volume takes a number in 0..1");
-    for (const [name, value] of Object.entries(props)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (/^on[A-Z]/.test(name) && value !== void 0 && typeof value !== "function") throw Error(`UI_VIDEO: ${name} takes a function`);}
+    for (const name of ["autoPlay", "paused", "muted", "loop"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "boolean") throw Error(`VIEW_VIDEO: ${name} takes a boolean`);}
+    if (props.playbackRate !== void 0 && !(typeof props.playbackRate === "number" && props.playbackRate >= 0.25 && props.playbackRate <= 4)) throw Error("VIEW_VIDEO: playbackRate takes a number in 0.25..4");
+    if (props.volume !== void 0 && !(typeof props.volume === "number" && props.volume >= 0 && props.volume <= 1)) throw Error("VIEW_VIDEO: volume takes a number in 0..1");
+    for (const [name, value] of Object.entries(props)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (/^on[A-Z]/.test(name) && value !== void 0 && typeof value !== "function") throw Error(`VIEW_VIDEO: ${name} takes a function`);}
   }
   function webview(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (props.src !== void 0 && !source(props.src)) throw Error("UI_WEBVIEW: invalid source");
-    label(props.accessibilityLabel, "UI_WEBVIEW", true);
-    if (props.handlesDrags !== void 0 && typeof props.handlesDrags !== "boolean") throw Error("UI_WEBVIEW: handlesDrags takes a boolean");
+    if (props.src !== void 0 && !source(props.src)) throw Error("VIEW_WEBVIEW: invalid source");
+    label(props.accessibilityLabel, "VIEW_WEBVIEW", true);
+    if (props.handlesDrags !== void 0 && typeof props.handlesDrags !== "boolean") throw Error("VIEW_WEBVIEW: handlesDrags takes a boolean");
     for (const name of ["onFullscreenChange", "onLoad", "onMessage", "onBlocked", "onError"])
-      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "function") throw Error(`UI_WEBVIEW: ${name} takes a function`);}
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "function") throw Error(`VIEW_WEBVIEW: ${name} takes a function`);}
   }
   var SHORT_KEY = Math.floor((limits.identifierBytes - 6) / 6);
   var SURROGATE = /[\ud800-\udfff]/;
   function checkKey(key, seen) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof key !== "string" || seen.has(key) || (key.length > SHORT_KEY || SURROGATE.test(key)) && (utf8Bytes(key, limits.identifierBytes) > limits.identifierBytes || utf8Bytes(`key:${JSON.stringify(key)}`, limits.identifierBytes) > limits.identifierBytes))
-      throw Error("UI_LIST: invalid or duplicate itemKey");
+      throw Error("VIEW_LIST: invalid or duplicate itemKey");
   }
   function listKeys(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!Number.isSafeInteger(props.count) || props.count < 0 || props.count > limits.listRows || typeof props.row !== "function" || props.height !== void 0 && typeof props.height !== "function") throw Error("UI_LIST: invalid row description");
+    if (!Number.isSafeInteger(props.count) || props.count < 0 || props.count > limits.listRows || typeof props.row !== "function" || props.height !== void 0 && typeof props.height !== "function") throw Error("VIEW_LIST: invalid row description");
     if (props.itemKeys !== void 0) {
-      if (!Array.isArray(props.itemKeys) || props.itemKeys.length !== props.count) throw Error("UI_LIST: itemKeys must match count");
+      if (!Array.isArray(props.itemKeys) || props.itemKeys.length !== props.count) throw Error("VIEW_LIST: itemKeys must match count");
       if (!settled(props.itemKeys)) props.itemKeys = Array.from(props.itemKeys);
       checkKeys(props.itemKeys, checkKey);
-      if (keyPayload(props.itemKeys).bytes > limits.itemKeyBytes) throw Error("UI_LIST: itemKeys budget exceeded");
+      if (keyPayload(props.itemKeys).bytes > limits.itemKeyBytes) throw Error("VIEW_LIST: itemKeys budget exceeded");
     }
     if (props.anchor !== void 0 && props.anchor !== "end") {
       const a = props.anchor;
-      if (!a || typeof a !== "object" || Object.keys(a).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["index", "align", "seq", "duration"].includes(k)}) || !Number.isSafeInteger(a.index) || a.index < 0 || !["start", "end"].includes(a.align) || a.seq !== void 0 && (!Number.isSafeInteger(a.seq) || a.seq < 0) || a.duration !== void 0 && (!Number.isFinite(a.duration) || a.duration < 0 || a.duration > 6e4)) throw Error("UI_LIST: invalid anchor");
+      if (!a || typeof a !== "object" || Object.keys(a).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["index", "align", "seq", "duration"].includes(k)}) || !Number.isSafeInteger(a.index) || a.index < 0 || !["start", "end"].includes(a.align) || a.seq !== void 0 && (!Number.isSafeInteger(a.seq) || a.seq < 0) || a.duration !== void 0 && (!Number.isFinite(a.duration) || a.duration < 0 || a.duration > 6e4)) throw Error("VIEW_LIST: invalid anchor");
       props.anchor = {
         index: a.index,
         align: a.align,
@@ -5545,48 +5545,48 @@
     const { type, inputMode } = props;
     if (type !== void 0 && (tag !== "input" || !Object.hasOwn(inputTypes, type))) {
       const hint = tag === "input" ? "" : "; set inputMode on <textarea>";
-      throw Error(`UI_INPUT: type ${JSON.stringify(type)} is not one of ${Object.keys(inputTypes).join(", ")}${hint}`);
+      throw Error(`VIEW_INPUT: type ${JSON.stringify(type)} is not one of ${Object.keys(inputTypes).join(", ")}${hint}`);
     }
     if (inputMode !== void 0 && !Object.hasOwn(inputModes, inputMode))
-      throw Error(`UI_INPUT: inputMode ${JSON.stringify(inputMode)} is not one of ${Object.keys(inputModes).join(", ")}`);
+      throw Error(`VIEW_INPUT: inputMode ${JSON.stringify(inputMode)} is not one of ${Object.keys(inputModes).join(", ")}`);
     if (inputMode !== void 0 && ["number", "search", "date", "time"].includes(type) && !(type === "number" && ["numeric", "decimal"].includes(inputMode)))
-      throw Error(`UI_INPUT: type="${type}" picks its own keyboard; drop inputMode`);
+      throw Error(`VIEW_INPUT: type="${type}" picks its own keyboard; drop inputMode`);
     const keyboard = inputMode !== void 0 ? inputModes[inputMode] : type !== void 0 ? inputTypes[type] : void 0;
     return { keyboard, secure: type === "password", inputFilter: type === "number" ? "number" : void 0 };
   }
   function editor(tag, props, keyboard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = [];
     if (props.maxLength !== void 0) {
-      if (!Number.isInteger(props.maxLength) || props.maxLength < 1 || props.maxLength > 65536) throw Error("UI_INPUT: maxLength is an integer 1..65536");
+      if (!Number.isInteger(props.maxLength) || props.maxLength < 1 || props.maxLength > 65536) throw Error("VIEW_INPUT: maxLength is an integer 1..65536");
       out.push(["maxLength", props.maxLength]);
     }
     for (const [name, key] of [["autoComplete", "autoComplete"], ["enterKeyHint", "enterKeyHint"]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (props[name] === void 0) continue;
-      if (!fieldOptions[key].includes(props[name])) throw Error(`UI_INPUT: ${name} must be one of ${fieldOptions[key].join(", ")}`);
+      if (!fieldOptions[key].includes(props[name])) throw Error(`VIEW_INPUT: ${name} must be one of ${fieldOptions[key].join(", ")}`);
       out.push([key, props[name]]);
     }
     if (props.autoCapitalize !== void 0) {
       const value = { off: "none", on: "sentences" }[props.autoCapitalize] ?? props.autoCapitalize;
-      if (!fieldOptions.autoCapitalize.includes(value)) throw Error("UI_INPUT: autoCapitalize");
+      if (!fieldOptions.autoCapitalize.includes(value)) throw Error("VIEW_INPUT: autoCapitalize");
       out.push(["autoCapitalize", value]);
     }
     if (props.spellCheck !== void 0) {
-      if (typeof props.spellCheck !== "boolean") throw Error("UI_INPUT: spellCheck must be boolean");
+      if (typeof props.spellCheck !== "boolean") throw Error("VIEW_INPUT: spellCheck must be boolean");
       out.push(["spellCheck", +props.spellCheck]);
     }
     if (props.readOnly !== void 0) {
-      if (typeof props.readOnly !== "boolean") throw Error("UI_INPUT: readOnly must be boolean");
+      if (typeof props.readOnly !== "boolean") throw Error("VIEW_INPUT: readOnly must be boolean");
       if (props.readOnly) out.push(["readOnly", 1]);
     }
     const bounded2 = ["min", "max", "step"].filter((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[name] !== void 0});
     if (bounded2.length) {
-      if (tag !== "input" || !["number", "date", "time"].includes(props.type)) throw Error('UI_INPUT: min, max and step need type="number", "date" or "time"');
+      if (tag !== "input" || !["number", "date", "time"].includes(props.type)) throw Error('VIEW_INPUT: min, max and step need type="number", "date" or "time"');
       const kind = props.type;
       const valid = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e15 : typeof value === "string" && iso[kind].test(value)};
-      for (const name of ["min", "max"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && !valid(props[name])) throw Error(`UI_INPUT: ${name} must be a ${kind === "number" ? "number" : `${kind} in ISO form`}`);}
-      if (props.min !== void 0 && props.max !== void 0 && props.min > props.max) throw Error("UI_INPUT: min exceeds max");
+      for (const name of ["min", "max"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && !valid(props[name])) throw Error(`VIEW_INPUT: ${name} must be a ${kind === "number" ? "number" : `${kind} in ISO form`}`);}
+      if (props.min !== void 0 && props.max !== void 0 && props.min > props.max) throw Error("VIEW_INPUT: min exceeds max");
       if (props.step !== void 0 && (kind === "date" || typeof props.step !== "number" || !(props.step > 0) || props.step > 1e15 || kind === "time" && (!Number.isInteger(props.step) || props.step > 86400)))
-        throw Error('UI_INPUT: step is a positive number on type="number", or whole seconds up to a day on type="time"');
+        throw Error('VIEW_INPUT: step is a positive number on type="number", or whole seconds up to a day on type="time"');
       for (const [name, key] of [["min", "inputMin"], ["max", "inputMax"], ["step", "inputStep"]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0) out.push([key, props[name]]);}
     }
     return out;
@@ -5621,12 +5621,12 @@
       accessibilityLabel = ariaLabel,
       ...rest
     } = props;
-    for (const name of ["value", "defaultValue", "secondaryValue", "aria-valuetext"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (rest[name] !== void 0) throw Error(`UI_SLIDER: ${name} belongs to a slider with one value`);}
+    for (const name of ["value", "defaultValue", "secondaryValue", "aria-valuetext"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (rest[name] !== void 0) throw Error(`VIEW_SLIDER: ${name} belongs to a slider with one value`);}
     if (bind2 !== void 0) {
-      if (values !== void 0) throw Error("UI_SLIDER: bind cannot be used with values");
+      if (values !== void 0) throw Error("VIEW_SLIDER: bind cannot be used with values");
       const cell = cellOf(bind2);
       if (!cell || render.candidate.locals.get(cell.key) !== cell.cell || !Array.isArray(bind2.value) || bind2.value.length !== 2)
-        throw Error("UI_SLIDER: bind requires a mounted [number, number] useLocal cell");
+        throw Error("VIEW_SLIDER: bind requires a mounted [number, number] useLocal cell");
       values = bind2.value;
       const heard = onChange;
       onChange = heard ? (next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5634,14 +5634,14 @@
         heard(next);
       } : (next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return bind2.set(next)};
     }
-    if (role !== void 0) throw Error("UI_SLIDER: a slider with two values is a group of two sliders; it takes no role");
+    if (role !== void 0) throw Error("VIEW_SLIDER: a slider with two values is a group of two sliders; it takes no role");
     if (!Array.isArray(values) || values.length !== 2 || !values.every((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value)}) || values[0] > values[1])
-      throw Error("UI_SLIDER: values is [lower, upper], two numbers in order");
+      throw Error("VIEW_SLIDER: values is [lower, upper], two numbers in order");
     if (!Array.isArray(thumbLabels) || thumbLabels.length !== 2 || !thumbLabels.every((label2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof label2 === "string" && label2.trim()}))
-      throw Error('UI_A11Y: a slider with two values needs a name for each thumb; add thumbLabels={["From", "To"]}');
-    if (typeof accessibilityLabel !== "string" || !accessibilityLabel.trim()) throw Error('UI_A11Y: <slider> needs an accessible name; add aria-label="\u2026"');
+      throw Error('VIEW_A11Y: a slider with two values needs a name for each thumb; add thumbLabels={["From", "To"]}');
+    if (typeof accessibilityLabel !== "string" || !accessibilityLabel.trim()) throw Error('VIEW_A11Y: <slider> needs an accessible name; add aria-label="\u2026"');
     for (const [name, handler] of [["onChange", onChange], ["onChangeEnd", onChangeEnd]])
-      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (handler !== void 0 && typeof handler !== "function") throw Error(`UI_SLIDER: ${name} takes a function`);}
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (handler !== void 0 && typeof handler !== "function") throw Error(`VIEW_SLIDER: ${name} takes a function`);}
     const snap = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const one = { min, max, step: step2, value, accessibilityLabel };
       slider(one);
@@ -5765,7 +5765,7 @@
   }
   var playerName = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return players.get(handle2)};
   function useVideo() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length) throw Error("UI_VIDEO: useVideo takes no arguments");
+    if (arguments.length) throw Error("VIEW_VIDEO: useVideo takes no arguments");
     const key = hookKey("useVideo");
     return player(key, siteName(key));
   }
@@ -5793,7 +5793,7 @@
       return Promise.reject(Object.assign(Error(failure2), { code, recoverable: code === "VIDEO_NETWORK" }));
     };
     const number2 = (what, value, min, max) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw Error(`UI_VIDEO: ${what} takes a number in ${min}..${max}`);
+      if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw Error(`VIEW_VIDEO: ${what} takes a number in ${min}..${max}`);
       return value;
     };
     Object.assign(handle2, {
@@ -5801,13 +5801,13 @@
       pause: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("pause")},
       seek: (seconds) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("seek", number2("seek", seconds, 0, 1e7))},
       setMuted: (muted) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof muted !== "boolean") throw Error("UI_VIDEO: setMuted takes a boolean");
+        if (typeof muted !== "boolean") throw Error("VIEW_VIDEO: setMuted takes a boolean");
         return command("muted", +muted);
       },
       setVolume: (volume) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("volume", number2("setVolume", volume, 0, 1))},
       setPlaybackRate: (rate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("rate", number2("setPlaybackRate", rate, 0.25, 4))},
       setQuality: (quality) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof quality !== "string" || !quality) throw Error('UI_VIDEO: setQuality takes "auto" or a label of sources');
+        if (typeof quality !== "string" || !quality) throw Error('VIEW_VIDEO: setQuality takes "auto" or a label of sources');
         return command("quality", quality);
       },
       retry: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("retry")},
@@ -5849,7 +5849,7 @@
   var written = /* @__PURE__ */ new WeakMap();
   var boxBinding = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return written.get(handle2)};
   function useBox() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length) throw Error("UI_PROP: useBox takes no arguments");
+    if (arguments.length) throw Error("VIEW_PROP: useBox takes no arguments");
     const binding = local(hookKey("useBox"), null, "box");
     const { cell } = cellOf(binding);
     let handle2 = handles.get(cell);
@@ -5895,7 +5895,7 @@
   var thrown = (name, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const error = name === "TypeError" ? TypeError(message) : name === "RangeError" ? RangeError(message) : Error(message);
     if (error.name !== name) error.name = name;
-    error.code = "UI_CANVAS";
+    error.code = "VIEW_CANVAS";
     return error;
   };
   var times2 = (m, [a, b, c, d, e, f]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [
@@ -6230,7 +6230,7 @@
         return 2 + 2 * ops[i + 1];
       // LINES n …
       default:
-        throw Error(`UI_CANVAS: unknown op ${code}`);
+        throw Error(`VIEW_CANVAS: unknown op ${code}`);
     }
   }
   var TOLERANCE = 0.05;
@@ -6547,8 +6547,8 @@
   var ABSOLUTE2 = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6 };
   var RELATIVE2 = /* @__PURE__ */ new Set(["em", "rem", "ex", "ch", "cap", "ic", "lh", "rlh", "vw", "vh", "vmin", "vmax", "vi", "vb"]);
   var COLOR_MATRIX = /* @__PURE__ */ new Set(["brightness", "contrast", "grayscale", "hue-rotate", "invert", "saturate", "sepia"]);
-  var invalid4 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ kind: "invalid", message: `UI_CANVAS: ${message}` })};
-  var unsupported3 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ kind: "unsupported", message: `UI_CANVAS: ${message}` })};
+  var invalid4 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ kind: "invalid", message: `VIEW_CANVAS: ${message}` })};
+  var unsupported3 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ kind: "unsupported", message: `VIEW_CANVAS: ${message}` })};
   function tokens(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = [];
     let depth = 0, start = -1;
@@ -6782,9 +6782,9 @@
   var FONT_UNITS = { px: 0, em: 1, rem: 2, "%": 3 };
   function canvasFont(parsed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { size, families } = parsed;
-    if (!(size.value <= FONT_SIZE)) return { kind: "unsupported", message: `UI_FONT: a canvas font is at most ${FONT_SIZE}${size.unit}` };
+    if (!(size.value <= FONT_SIZE)) return { kind: "unsupported", message: `VIEW_FONT: a canvas font is at most ${FONT_SIZE}${size.unit}` };
     const names = families.filter((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !family2.generic}).map((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family2.name});
-    if (names.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name.includes("\n")})) return { kind: "invalid", message: "UI_FONT: a family name has a line break" };
+    if (names.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name.includes("\n")})) return { kind: "invalid", message: "VIEW_FONT: a family name has a line break" };
     const generic = genericWire[families.find((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family2.generic})?.name] ?? "sans";
     return Object.freeze({
       size: size.value,
@@ -6813,10 +6813,10 @@
     if (reported.has(key)) return;
     if (reported.size < REPORTED) reported.add(key);
     const why = refusal2.kind === "unsupported" ? "valid CSS, not supported" : "invalid";
-    fail(`UI_CANVAS: ${what} = ${show4(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
+    fail(`VIEW_CANVAS: ${what} = ${show4(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
   }
   function wirePaint(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof value !== "string") return { kind: "invalid", message: `UI_COLOR: a colour is a string, not ${value === null ? "null" : typeof value}` };
+    if (typeof value !== "string") return { kind: "invalid", message: `VIEW_COLOR: a colour is a string, not ${value === null ? "null" : typeof value}` };
     const parsed = parseColor(value);
     return wireColor(parsed) ?? parsed;
   }
@@ -6837,7 +6837,7 @@
     const name = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
     if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v)})) throw thrown("TypeError", `${name} takes finite numbers`);
     if (kind === "radial" && (geometry2[2] < 0 || geometry2[5] < 0)) throw thrown("IndexSizeError", `${name} takes radii of 0 or more`);
-    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > COORD})) throw canvasError(`UI_CANVAS: a gradient's numbers are within \xB1${COORD}`);
+    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > COORD})) throw canvasError(`VIEW_CANVAS: a gradient's numbers are within \xB1${COORD}`);
     const data = { kind: KINDS[kind], geometry: geometry2, stops: [], version: 0 };
     const object = Object.freeze({
       addColorStop(offset, color) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -6845,7 +6845,7 @@
         if (offset < 0 || offset > 1) throw thrown("IndexSizeError", "addColorStop takes an offset from 0 to 1");
         const wire = wirePaint(color);
         if (typeof wire !== "string") throw thrown("SyntaxError", `addColorStop: ${show4(color)} is not a colour the canvas takes. ${wire.message}`);
-        if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+        if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`VIEW_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
         data.stops.push([offset, wire]);
         data.version++;
       }
@@ -6856,8 +6856,8 @@
   var patterns = /* @__PURE__ */ new WeakMap();
   var REPETITIONS = { repeat: 0, "repeat-x": 1, "repeat-y": 2, "no-repeat": 3 };
   function pattern(src, repetition) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof src !== "string") throw thrown("TypeError", `UI_CANVAS: createPattern takes an image source string; got ${show4(src)}`);
-    if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("UI_CANVAS: createPattern takes a source of 1..8192 bytes");
+    if (typeof src !== "string") throw thrown("TypeError", `VIEW_CANVAS: createPattern takes an image source string; got ${show4(src)}`);
+    if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("VIEW_CANVAS: createPattern takes a source of 1..8192 bytes");
     const repeat2 = repetition === null || repetition === "" ? 0 : REPETITIONS[repetition];
     if (repeat2 === void 0) throw thrown("SyntaxError", `createPattern: ${show4(repetition)} is not a repetition`);
     const data = { src, repeat: repeat2, matrix: IDENTITY, version: 0 };
@@ -6995,7 +6995,7 @@
       let index = textIndex.get(value);
       if (index === void 0) {
         textBytes += utf8(value);
-        if (textBytes > limits.canvasTextBytes) throw over2(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
+        if (textBytes > limits.canvasTextBytes) throw over2(`VIEW_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
         textIndex.set(value, index = texts.length);
         texts.push(value);
       }
@@ -7012,11 +7012,11 @@
     const paths = /* @__PURE__ */ new Map();
     let pathCount = 0;
     const command = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (++commands > limits.canvasOps) throw over2(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
+      if (++commands > limits.canvasOps) throw over2(`VIEW_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
     };
     const pushAll = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const end = length4 + values.length;
-      if (end > limits.canvasValues) throw over2(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+      if (end > limits.canvasValues) throw over2(`VIEW_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
       if (end > ops.length) {
         const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end, ops.length * 2)));
         grown.set(ops.subarray(0, length4));
@@ -7029,7 +7029,7 @@
       let index = styleIndex.get(value);
       if (index === void 0) {
         styleBytes += value.length;
-        if (styleBytes > limits.canvasStyleBytes) throw over2(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+        if (styleBytes > limits.canvasStyleBytes) throw over2(`VIEW_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
         styleIndex.set(value, index = styles.length);
         styles.push(value);
       }
@@ -7212,14 +7212,14 @@
       if (!all2(matrix)) return;
       const next = code === OP.SET_TRANSFORM ? matrix : times2(state2.matrix, matrix);
       if (next.slice(0, 4).some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > SCALE}) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
-        throw canvasError(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
+        throw canvasError(`VIEW_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
       command();
       push2(code, ...matrix);
       state2.matrix = next;
     };
     const marksOf = (values, stride, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (values === null || typeof values !== "object" || typeof values.length !== "number" || values.length % stride)
-        throw canvasError(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
+        throw canvasError(`VIEW_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
       const out = [];
       for (let i = 0; i < values.length; i += stride) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         let ok = true;
@@ -7228,7 +7228,7 @@
         for (let j = 0; j < stride; j++) {if(__lx_load(__lx_abort,0))throw __lx_abort;out.push(values[i + j]);}
       }
       marks += out.length / stride;
-      if (marks > limits.canvasMarks) throw over2(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
+      if (marks > limits.canvasMarks) throw over2(`VIEW_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
       return out;
     };
     const setPaint = (key, what, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -7264,7 +7264,7 @@
         return shownPaint(state2.shadowColor);
       },
       set shadowColor(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const wire = gradients.has(value) || patterns.has(value) ? { kind: "invalid", message: "UI_CANVAS: a shadow takes a colour" } : wirePaint(value);
+        const wire = gradients.has(value) || patterns.has(value) ? { kind: "invalid", message: "VIEW_CANVAS: a shadow takes a colour" } : wirePaint(value);
         if (typeof wire === "string") state2.shadowColor = wire;
         else ignored("shadowColor", value, wire);
       },
@@ -7324,9 +7324,9 @@
         w = Math.min(w, image2.width - x);
         h2 = Math.min(h2, image2.height - y);
         if (w <= 0 || h2 <= 0) return;
-        if (w > PUT_SIDE || h2 > PUT_SIDE) throw over2(`UI_CANVAS: putImageData puts at most ${PUT_SIDE} pixels a side`);
+        if (w > PUT_SIDE || h2 > PUT_SIDE) throw over2(`VIEW_CANVAS: putImageData puts at most ${PUT_SIDE} pixels a side`);
         pixelBytes += w * h2 * 4;
-        if (pixelBytes > limits.canvasPixelBytes) throw over2(`UI_CANVAS: a drawing puts at most ${limits.canvasPixelBytes} bytes of pixels`);
+        if (pixelBytes > limits.canvasPixelBytes) throw over2(`VIEW_CANVAS: a drawing puts at most ${limits.canvasPixelBytes} bytes of pixels`);
         const crop = new Uint8ClampedArray(w * h2 * 4);
         for (let row = 0; row < h2; row++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const from = ((y + row) * image2.width + x) * 4;
@@ -7422,7 +7422,7 @@
       set globalCompositeOperation(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const at = composites.indexOf(value);
         if (at >= 0) state2.composite = at;
-        else ignored("globalCompositeOperation", value, unsupportedComposites.includes(value) ? { kind: "unsupported", message: `UI_CANVAS: '${value}' is a compositing keyword the canvas does not draw` } : { kind: "invalid", message: `UI_CANVAS: ${show4(value)} is not a compositing operation` });
+        else ignored("globalCompositeOperation", value, unsupportedComposites.includes(value) ? { kind: "unsupported", message: `VIEW_CANVAS: '${value}' is a compositing keyword the canvas does not draw` } : { kind: "invalid", message: `VIEW_CANVAS: ${show4(value)} is not a compositing operation` });
       },
       get letterSpacing() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return state2.letterSpacing.shown;
@@ -7507,8 +7507,8 @@
       drawImage(src, ...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (args2.length !== 2 && args2.length !== 4 && args2.length !== 8)
           throw thrown("TypeError", `drawImage takes 3, 5 or 9 arguments; got ${args2.length + 1}`);
-        if (typeof src !== "string") throw thrown("TypeError", `UI_CANVAS: drawImage takes an image source string; got ${show4(src)}`);
-        if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("UI_CANVAS: drawImage takes a source of 1..8192 bytes");
+        if (typeof src !== "string") throw thrown("TypeError", `VIEW_CANVAS: drawImage takes an image source string; got ${show4(src)}`);
+        if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("VIEW_CANVAS: drawImage takes a source of 1..8192 bytes");
         if (!all2(args2)) return;
         syncEffects();
         const smoothing = state2.smooth ? 1 + state2.quality : 0;
@@ -7542,14 +7542,14 @@
       },
       setLineDash(segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!Array.isArray(segments)) throw thrown("TypeError", "setLineDash takes an array of lengths");
-        if (segments.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+        if (segments.length > DASHES) throw canvasError(`VIEW_CANVAS: setLineDash takes up to ${DASHES} lengths`);
         if (segments.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > COORD})) return;
         const dash = segments.length % 2 ? [...segments, ...segments] : [...segments];
-        if (dash.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+        if (dash.length > DASHES) throw canvasError(`VIEW_CANVAS: setLineDash takes up to ${DASHES} lengths`);
         state2.dash = dash.every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v === 0}) ? solid : dash;
       },
       save() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (depth >= SAVE_DEPTH) throw canvasError(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
+        if (depth >= SAVE_DEPTH) throw canvasError(`VIEW_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
         depth++;
         stack.push([state2, sent2]);
         state2 = { ...state2 };
@@ -7651,7 +7651,7 @@
       },
       points(xy, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof radius !== "number" || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS2)
-          throw canvasError(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS2}`);
+          throw canvasError(`VIEW_CANVAS: points takes a radius above 0, up to ${RADIUS2}`);
         const values = marksOf(xy, 2, "points");
         if (!values.length) return;
         sync(false);
@@ -7697,7 +7697,7 @@
     }
     const entry = [id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts, drawing.pixels];
     if (queuedWork + workOf(entry) > limits.canvasWork * QUEUED)
-      throw over2(`UI_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
+      throw over2(`VIEW_CANVAS: more than ${QUEUED} frames of canvas drawing are waiting`);
     queue.push(entry);
     queuedWork += workOf(entry);
     globalThis.__lingxiaCanvasQueued?.();
@@ -7736,7 +7736,7 @@
       const key = `limit\0${canvas.id}\0${what}\0${error.message}`;
       if (reported.has(key)) return;
       if (reported.size < REPORTED) reported.add(key);
-      fail(`UI_CANVAS: ${what} of ${named2(canvas)} was not shown, the previous picture stays: ${error.message}`);
+      fail(`VIEW_CANVAS: ${what} of ${named2(canvas)} was not shown, the previous picture stays: ${error.message}`);
     }
   }
   var paintNow = (canvas, paintFn, force = false, what = "paint") => {if(__lx_load(__lx_abort,0))throw __lx_abort;return withinLimits(canvas, what, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return replace(canvas, recordFor(canvas, paintFn, canvas.size), force)})};
@@ -7758,15 +7758,15 @@
   function canvasCell(props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.ref === void 0) return cellOf(local(identity2, null, "canvas-element")).cell;
     const cell = canvasSource(props.ref);
-    if (!cell) throw Error("UI_CANVAS: ref takes the handle useCanvas() returns");
+    if (!cell) throw Error("VIEW_CANVAS: ref takes the handle useCanvas() returns");
     return cell;
   }
   function resolveCanvas(props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { paint: paint2, onFrame, frameRate } = props;
-    if (paint2 !== void 0 && typeof paint2 !== "function") throw Error("UI_CANVAS: paint takes a function (ctx, size) => void");
-    if (onFrame !== void 0 && typeof onFrame !== "function") throw Error("UI_CANVAS: onFrame takes a function (ctx, frame) => void");
+    if (paint2 !== void 0 && typeof paint2 !== "function") throw Error("VIEW_CANVAS: paint takes a function (ctx, size) => void");
+    if (onFrame !== void 0 && typeof onFrame !== "function") throw Error("VIEW_CANVAS: onFrame takes a function (ctx, frame) => void");
     if (frameRate !== void 0 && !(typeof frameRate === "number" && frameRate > 0 && frameRate <= 1e3))
-      throw Error("UI_CANVAS: frameRate takes frames a second, above 0");
+      throw Error("VIEW_CANVAS: frameRate takes frames a second, above 0");
     const cell = canvasCell(props, identity2);
     const canvas = canvasOf(cell, props.ref === void 0 ? void 0 : cell.canvas?.name);
     const { candidate } = render;
@@ -7833,12 +7833,12 @@
           continue;
         }
         entry.failed = stopped = true;
-        fail(`UI_CANVAS: onFrame of ${named2(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
+        fail(`VIEW_CANVAS: onFrame of ${named2(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
         if (entry.paint) {
           try {
             paintNow(canvas, entry.paint);
           } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            fail(`UI_CANVAS: paint of ${named2(canvas)} threw: ${messageOf(cause)}`);
+            fail(`VIEW_CANVAS: paint of ${named2(canvas)} threw: ${messageOf(cause)}`);
           }
         }
         continue;
@@ -7859,7 +7859,7 @@
       try {
         paintNow(canvas, entry.paint, true);
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        fail(`UI_CANVAS: paint of ${named2(canvas)} threw: ${messageOf(error)}`);
+        fail(`VIEW_CANVAS: paint of ${named2(canvas)} threw: ${messageOf(error)}`);
       }
     }
   }
@@ -7870,7 +7870,7 @@
     committed = /* @__PURE__ */ new Map();
     reported = /* @__PURE__ */ new Set();
     publishAnimating();
-    for (const [, pending3] of pictures) {if(__lx_load(__lx_abort,0))throw __lx_abort;pending3.reject(Object.assign(Error("UI_CANVAS: the page was reset before the picture was ready"), { code: "UI_CANVAS" }));}
+    for (const [, pending3] of pictures) {if(__lx_load(__lx_abort,0))throw __lx_abort;pending3.reject(Object.assign(Error("VIEW_CANVAS: the page was reset before the picture was ready"), { code: "VIEW_CANVAS" }));}
     pictures.clear();
   }
   var pictures = /* @__PURE__ */ new Map();
@@ -7882,7 +7882,7 @@
     if (!pending3) return;
     pictures.delete(token);
     if (typeof path === "string") pending3.resolve(path);
-    else pending3.reject(Object.assign(Error(String(error ?? "UI_CANVAS: the picture failed")), { code: "UI_CANVAS" }));
+    else pending3.reject(Object.assign(Error(String(error ?? "VIEW_CANVAS: the picture failed")), { code: "VIEW_CANVAS" }));
   }
   function toImage(canvas, options3 = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (options3 === null || typeof options3 !== "object") throw thrown("TypeError", "toImage takes { scale?, type?, quality? }");
@@ -7891,19 +7891,19 @@
     if (!Object.hasOwn(PICTURE_TYPES, type)) throw thrown("TypeError", `toImage takes type 'png' or 'jpeg'; got ${show4(type)}`);
     if (!(typeof quality === "number" && quality >= 0 && quality <= 1)) throw thrown("RangeError", "toImage takes a quality from 0 to 1");
     const ask = globalThis.__lingxiaCanvasToImage;
-    if (typeof ask !== "function") return Promise.reject(Object.assign(Error("UI_CANVAS: toImage needs the native renderer"), { code: "UI_CANVAS" }));
+    if (typeof ask !== "function") return Promise.reject(Object.assign(Error("VIEW_CANVAS: toImage needs the native renderer"), { code: "VIEW_CANVAS" }));
     const token = nextPicture++;
     const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pictures.set(token, { resolve, reject })});
     const send = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (ask(token, canvas.id, scale ?? 0, PICTURE_TYPES[type], quality) === false)
-        canvasPicture(token, null, "UI_CANVAS: toImage: the page is hidden");
+        canvasPicture(token, null, "VIEW_CANVAS: toImage: the page is hidden");
     };
     if (queue.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] === canvas.id})) held2.push([canvas.id, send]);
     else send();
     return promise;
   }
   function useCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length) throw Error("UI_CANVAS: useCanvas takes no arguments");
+    if (arguments.length) throw Error("VIEW_CANVAS: useCanvas takes no arguments");
     const key = hookKey("useCanvas");
     const binding = local(key, null, "canvas");
     const { cell } = cellOf(binding);
@@ -7911,17 +7911,17 @@
     const canvas = canvasOf(cell, key);
     cell.elementName = siteName(key);
     const reach2 = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (render.active) throw Error(`UI_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
+      if (render.active) throw Error(`VIEW_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
       if (committed.has(cell) || render.candidate?.canvases?.has(cell)) return true;
       if (!canvas.warned) {
         canvas.warned = true;
-        globalThis.__lingxiaWarn?.(`UI_CANVAS: ${what} on ${named2(canvas)} did nothing: its <canvas> is not on the page`);
+        globalThis.__lingxiaWarn?.(`VIEW_CANVAS: ${what} on ${named2(canvas)} did nothing: its <canvas> is not on the page`);
       }
       return false;
     };
     const handle2 = cell.handle = Object.freeze(Object.defineProperties({
       draw(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof paintFn !== "function") throw Error("UI_CANVAS: draw takes a function (ctx, size) => void");
+        if (typeof paintFn !== "function") throw Error("VIEW_CANVAS: draw takes a function (ctx, size) => void");
         if (!reach2("draw")) return;
         if (!canvas.size) {
           canvas.waiting = [[false, paintFn]];
@@ -7930,7 +7930,7 @@
         paintNow(canvas, paintFn, false, "draw");
       },
       append(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof paintFn !== "function") throw Error("UI_CANVAS: append takes a function (ctx, size) => void");
+        if (typeof paintFn !== "function") throw Error("VIEW_CANVAS: append takes a function (ctx, size) => void");
         if (!reach2("append")) return;
         if (!canvas.size) {
           canvas.waiting.push([true, paintFn]);
@@ -7940,7 +7940,7 @@
       },
       // The picture as an image file, once every image it draws has loaded.
       toImage(options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (render.active) throw Error("UI_CANVAS: toImage runs in a handler, not in render");
+        if (render.active) throw Error("VIEW_CANVAS: toImage runs in a handler, not in render");
         return toImage(canvas, options3);
       }
     }, elementMembers(cell, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return named2(canvas)})));
@@ -8634,7 +8634,7 @@
     }
   }
   function useWebView() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length) throw Error("UI_WEBVIEW: useWebView takes no arguments");
+    if (arguments.length) throw Error("VIEW_WEBVIEW: useWebView takes no arguments");
     const key = hookKey("useWebView"), name = siteName(key);
     const session = `name:${name}`;
     const binding = local(key, latest3.get(name) ?? empty2, "webview");
@@ -8727,7 +8727,7 @@
     const bareSession = props[bareSessionMark];
     const name = props.web === void 0 ? void 0 : webSessionName(props.web);
     if (props.web !== void 0 && name === void 0)
-      throw Error("UI_WEBVIEW: web takes the handle useWebView() returns");
+      throw Error("VIEW_WEBVIEW: web takes the handle useWebView() returns");
     const session = bareSession ?? (name === void 0 ? `el:${identity2}` : `name:${name}`);
     const candidateSources = (_a = render.candidate).webSources ?? (_a.webSources = /* @__PURE__ */ new Map());
     if (props.src !== void 0) {
@@ -8736,7 +8736,7 @@
     }
     const src = props.src ?? candidateSources.get(session) ?? latestSource.get(session);
     if (src === void 0)
-      throw Error("UI_WEBVIEW: a <webview> needs src, or a web handle another <webview> gives one");
+      throw Error("VIEW_WEBVIEW: a <webview> needs src, or a web handle another <webview> gives one");
     latestLabel.set(session, props.accessibilityLabel);
     wire("webSrc", src);
     wire("webSession", session);
@@ -8811,7 +8811,7 @@
     if (!ignorable2.has(key) || !host || field[key] <= host.maxField) return false;
     if (!warned.has(key) && typeof globalThis.__lingxiaWarn === "function") {
       warned.add(key);
-      globalThis.__lingxiaWarn(`UI_COMPAT: the native host predates ${key}; it is left out of this page's semantics`);
+      globalThis.__lingxiaWarn(`VIEW_COMPAT: the native host predates ${key}; it is left out of this page's semantics`);
     }
     return true;
   }
@@ -8819,10 +8819,10 @@
   function warnNoPicker(identity2, tag, keyboard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (warnedPicker.has(identity2) || typeof globalThis.__lingxiaWarn !== "function") return;
     warnedPicker.add(identity2);
-    globalThis.__lingxiaWarn(`UI_INPUT: showPicker() does nothing on <${tag}${keyboard ? ` type="${keyboard}"` : ""}>; only a date or time editor opens a picker`);
+    globalThis.__lingxiaWarn(`VIEW_INPUT: showPicker() does nothing on <${tag}${keyboard ? ` type="${keyboard}"` : ""}>; only a date or time editor opens a picker`);
   }
   var interactiveTags = /* @__PURE__ */ new Set(["button", "link", "checkbox", "switch", "radio", "input", "textarea", "select", "slider", "webview"]);
-  var bindCodes = { input: "UI_INPUT", textarea: "UI_INPUT", checkbox: "UI_CHECK", switch: "UI_CHECK", slider: "UI_SLIDER", radio: "UI_RADIO", select: "UI_SELECT" };
+  var bindCodes = { input: "VIEW_INPUT", textarea: "VIEW_INPUT", checkbox: "VIEW_CHECK", switch: "VIEW_CHECK", slider: "VIEW_SLIDER", radio: "VIEW_RADIO", select: "VIEW_SELECT" };
   var optionStyle = ["fontSize", "fontWeight", "fontFamily", "lineHeight", "color", "background"];
   var componentIds = /* @__PURE__ */ new WeakMap();
   var componentNames = /* @__PURE__ */ new Map();
@@ -8882,13 +8882,13 @@
   }
   var linkKeys = ["page", "tab", "app", "url", "back"];
   function linkTarget(to, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (props.onClick !== void 0 || props.popoverTarget !== void 0) throw Error("UI_PROP: a link takes to, onClick or popoverTarget, not two");
-    if (!to || typeof to !== "object" || Array.isArray(to)) throw Error("UI_PROP: to is a target object");
+    if (props.onClick !== void 0 || props.popoverTarget !== void 0) throw Error("VIEW_PROP: a link takes to, onClick or popoverTarget, not two");
+    if (!to || typeof to !== "object" || Array.isArray(to)) throw Error("VIEW_PROP: to is a target object");
     const named3 = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
-    if (named3.length !== 1) throw Error("UI_PROP: to names exactly one of page, tab, app, url or back");
+    if (named3.length !== 1) throw Error("VIEW_PROP: to names exactly one of page, tab, app, url or back");
     const [key] = named3;
     if (key === "back" ? !Number.isInteger(to.back) || to.back < 1 : typeof to[key] !== "string" || !to[key])
-      throw Error(`UI_PROP: to.${key} must be ${key === "back" ? "a positive integer" : "a non-empty string"}`);
+      throw Error(`VIEW_PROP: to.${key} must be ${key === "back" ? "a positive integer" : "a non-empty string"}`);
     return to;
   }
   function admit2(tag, element, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -8897,18 +8897,18 @@
       if (common2.has(key) || has(element.props, key)) continue;
       const value = props[key];
       if (dataProp.test(key)) {
-        if (!["string", "number", "boolean"].includes(typeof value) && value != null) throw Error(`UI_PROP: ${key} must be a string, number or boolean`);
-        if (typeof value === "string" && value.length > 256) throw Error(`UI_PROP: ${key} exceeds 256 characters`);
-        if (++data > 16) throw Error("UI_PROP: more than 16 data-* props");
+        if (!["string", "number", "boolean"].includes(typeof value) && value != null) throw Error(`VIEW_PROP: ${key} must be a string, number or boolean`);
+        if (typeof value === "string" && value.length > 256) throw Error(`VIEW_PROP: ${key} exceeds 256 characters`);
+        if (++data > 16) throw Error("VIEW_PROP: more than 16 data-* props");
         continue;
       }
       if (element.binding && (key === "bind" || key === "value" || key === "defaultValue" || key === element.binding.event || key === element.binding.end)) continue;
-      throw Error(`UI_PROP: ${key} is not a property of <${tag}>${key === "onPinch" || key === "onWheel" ? "; wrap it in a <view>" : ""}`);
+      throw Error(`VIEW_PROP: ${key} is not a property of <${tag}>${key === "onPinch" || key === "onWheel" ? "; wrap it in a <view>" : ""}`);
     }
-    if (props.key !== void 0 && typeof props.key !== "string") throw Error("UI_PROP: key must be a string");
-    if (props["data-testid"] !== void 0 && typeof props["data-testid"] !== "string") throw Error("UI_PROP: data-testid must be a string");
-    if (props.disabled !== void 0 && typeof props.disabled !== "boolean") throw Error("UI_PROP: disabled");
-    if (props.style !== void 0 && (!props.style || typeof props.style !== "object" || Array.isArray(props.style))) throw Error("UI_PROP: style");
+    if (props.key !== void 0 && typeof props.key !== "string") throw Error("VIEW_PROP: key must be a string");
+    if (props["data-testid"] !== void 0 && typeof props["data-testid"] !== "string") throw Error("VIEW_PROP: data-testid must be a string");
+    if (props.disabled !== void 0 && typeof props.disabled !== "boolean") throw Error("VIEW_PROP: disabled");
+    if (props.style !== void 0 && (!props.style || typeof props.style !== "object" || Array.isArray(props.style))) throw Error("VIEW_PROP: style");
   }
   var nativeDefaultTags = /* @__PURE__ */ new Set(["checkbox", "switch", "slider", "select"]);
   function bind(tag, element, props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9101,7 +9101,7 @@
     const state2 = (name, wire, allowed, requirement) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const delta = classes?.[name];
       if (!delta || !Object.keys(delta).length) return;
-      if (!allowed) throw Error(`UI_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
+      if (!allowed) throw Error(`VIEW_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
       paintOnly(name, tag, delta);
       states2[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     };
@@ -9130,7 +9130,7 @@
     }
     const checked2 = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
     if (checked2 && Object.keys(checked2).length) {
-      if (!acceptsState("checked", tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
+      if (!acceptsState("checked", tag)) throw Error(`VIEW_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
       paintOnly("checked", tag, checked2);
       states2.checked = lowerStyle(tag, checked2, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
@@ -9138,7 +9138,7 @@
       paintOnly("has-checked", tag, classes.hasChecked);
       states2.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
-    if (classes?.backdrop && !props[backdropOwner]) throw Error(`UI_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
+    if (classes?.backdrop && !props[backdropOwner]) throw Error(`VIEW_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
     const hasDisabled = classes?.hasDisabled && Object.keys(classes.hasDisabled).length ? classes.hasDisabled : void 0;
     if (hasDisabled) paintOnly("has-disabled", tag, hasDisabled);
     const descendants = hasDisabled ? lowerStyle(tag, hasDisabled, env, { fontSize: typography.fontSize }, void 0, refuse).fields : void 0;
@@ -9146,15 +9146,15 @@
   }
   var listTag = Object.freeze({});
   function resolveNode(node, identity2, depth = 0, parent = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (depth > limits.depth) throw Error("UI_LIMIT: children too deep");
+    if (depth > limits.depth) throw Error("VIEW_LIMIT: children too deep");
     if (node == null || typeof node === "boolean" || node === "") return null;
     if (typeof node === "string" || typeof node === "number") node = h("text", {}, node);
     if (Array.isArray(node)) return { fragment: entries(node) };
     if (isFragment(node)) return { fragment: entries([node]).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.slot ? { ...entry, slot: entry.slot.slice(2) } : entry}) };
-    if (!isNode(node)) throw Error("UI_ROOT: expected one node");
+    if (!isNode(node)) throw Error("VIEW_ROOT: expected one node");
     const record2 = readNode(node);
     const authored2 = record2[0], original = record2[1], children = record2[2], location = record2[3];
-    if (authored2 === "list") throw located(Error("UI_TAG: <list> is not an element; use <List> from @lingxia/view"), `<list>${location ? ` (${location})` : ""}`);
+    if (authored2 === "list") throw located(Error("VIEW_TAG: <list> is not an element; use <List> from @lingxia/view"), `<list>${location ? ` (${location})` : ""}`);
     const tag = authored2 === listTag ? "list" : authored2;
     if (location) render.site = `${typeof tag === "function" ? tag.name || "<anonymous>" : `<${tag}>`} (${location})`;
     if (typeof tag === "function") {
@@ -9264,11 +9264,11 @@
     if (state2) props.accessibilityState = state2;
   }
   function resolveElement(tag, original, children, identity2, depth, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof tag !== "string" || !has(elements, tag)) throw Error(`UI_TAG: ${String(tag)}${tagHint(tag)}`);
+    if (typeof tag !== "string" || !has(elements, tag)) throw Error(`VIEW_TAG: ${String(tag)}${tagHint(tag)}`);
     const block = tag === "link" && !parent.inText;
     const kind = block ? "link-box" : tag;
     const element = kindOf(kind);
-    if (block && parent.inBlockLink) throw Error("UI_LINK: a block link cannot sit inside another block link");
+    if (block && parent.inBlockLink) throw Error("VIEW_LINK: a block link cannot sit inside another block link");
     const props = { ...original };
     admit2(tag, element, props);
     if (props["data-testid"] !== void 0) {
@@ -9277,10 +9277,10 @@
     }
     ariaProps(props);
     if (parent.inControl && (tag === "scroll" || tag === "list" || tag === "webview"))
-      throw Error(`UI_BUTTON: a ${tag === "webview" ? "<webview>" : "scroll or list"} cannot sit inside a pressable control`);
+      throw Error(`VIEW_BUTTON: a ${tag === "webview" ? "<webview>" : "scroll or list"} cannot sit inside a pressable control`);
     if (element.binding) bind(tag, element, props, identity2);
     const editor2 = tag === "input" || tag === "textarea";
-    if (props.dir !== void 0 && !["ltr", "rtl", "auto"].includes(props.dir)) throw Error('UI_PROP: dir must be "ltr", "rtl" or "auto"');
+    if (props.dir !== void 0 && !["ltr", "rtl", "auto"].includes(props.dir)) throw Error('VIEW_PROP: dir must be "ltr", "rtl" or "auto"');
     const own2 = props.dir === "auto" && !editor2 ? strongDirection(children) : props.dir === "auto" ? void 0 : props.dir;
     if (props.dir === "auto" && !editor2) props.dir = own2;
     if (own2 === void 0 && parent.direction === void 0) noteEnv("direction");
@@ -9291,13 +9291,13 @@
     const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
     const style2 = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity2, parent.inDialog || tag === "dialog");
     const inline = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof child === "string" || typeof child === "number"};
-    if (admission.tags[element.wire].parent === "text" && !parent.inText) throw Error(`UI_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
-    if (tag === "link" && parent.inLink) throw Error("UI_TEXT: links do not nest");
+    if (admission.tags[element.wire].parent === "text" && !parent.inText) throw Error(`VIEW_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
+    if (tag === "link" && parent.inLink) throw Error("VIEW_TEXT: links do not nest");
     const composed = element.children === "content" && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !inline(child)});
     const runs = element.children === "runs" && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !inline(child)});
     const leaf = element.children === "text" || element.children === "content" && !composed || element.children === "runs" && !runs;
-    if (leaf && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof child !== "string" && typeof child !== "number"})) throw Error(`UI_CHILD: <${tag}> accepts only text`);
-    if (element.children === "none" && flat.length) throw Error(`UI_CHILD: <${tag}> takes no children`);
+    if (leaf && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof child !== "string" && typeof child !== "number"})) throw Error(`VIEW_CHILD: <${tag}> accepts only text`);
+    if (element.children === "none" && flat.length) throw Error(`VIEW_CHILD: <${tag}> takes no children`);
     const disabled = props.disabled === true;
     const result = {
       tag: tag === "input" && props.type === "search" ? "search" : element.wire,
@@ -9318,16 +9318,16 @@
     const on = (key, callback, kind2, isolated) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return result.handlers.push([key, handle(), callbackOf(callback, kind2, isolated, void 0, [key, tag, props.testId])])};
     if (disabled) wire("enabled", 0);
     if (tag === "page" && props.title !== void 0) {
-      if (typeof props.title !== "string") throw Error("UI_PROP: <page> title must be a string");
+      if (typeof props.title !== "string") throw Error("VIEW_PROP: <page> title must be a string");
       wire("pageTitle", props.title);
     }
     if (props.bleed !== void 0 && props.bleed !== false) {
       if (parent.tag !== "page") {
-        throw Error("UI_BLEED_PARENT: bleed is only allowed on direct children of <page>");
+        throw Error("VIEW_BLEED_PARENT: bleed is only allowed on direct children of <page>");
       }
       const mode = props.bleed === true ? "all" : props.bleed;
       if (!["all", "top", "bottom", "horizontal"].includes(mode)) {
-        throw Error('UI_PROP: bleed must be boolean, "top", "bottom" or "horizontal"');
+        throw Error('VIEW_PROP: bleed must be boolean, "top", "bottom" or "horizontal"');
       }
       wire("bleed", mode);
     }
@@ -9342,8 +9342,8 @@
     if (props.drag !== void 0) dragElement(tag, props, wire, on, style2.release, `${identity2}#drag`);
     if (tag === "scroll" && props.snapIndex !== void 0) {
       const { snapIndex, onSnapChange } = props;
-      if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error("UI_PROP: snapIndex is a snap point index, an integer from 0");
-      if (onSnapChange !== void 0 && typeof onSnapChange !== "function") throw Error("UI_PROP: onSnapChange takes a function");
+      if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error("VIEW_PROP: snapIndex is a snap point index, an integer from 0");
+      if (onSnapChange !== void 0 && typeof onSnapChange !== "function") throw Error("VIEW_PROP: onSnapChange takes a function");
       const key = `${identity2}#scroll`;
       wire("snapIndex", controlledSnap(key, snapIndex));
       if (onSnapChange) on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -9355,7 +9355,7 @@
     if (tag === "scroll" && props.snapBind !== void 0) {
       const cell = props.snapBind, bound = cellOf(cell);
       if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
-        throw Error("UI_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index");
+        throw Error("VIEW_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index");
       wire("snapIndex", cell.value);
       on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const index = Number(payload2);
@@ -9365,44 +9365,44 @@
     if (props[scrimMark]) wire("dragScrim", 1);
     for (const key of pointerCrossing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (props[key] === void 0) continue;
-      if (tag !== "view" && tag !== "button") throw Error(`UI_PROP: ${key} belongs to a <view> or <button>`);
-      if (typeof props[key] !== "function") throw Error(`UI_PROP: ${key} takes a function`);
+      if (tag !== "view" && tag !== "button") throw Error(`VIEW_PROP: ${key} belongs to a <view> or <button>`);
+      if (typeof props[key] !== "function") throw Error(`VIEW_PROP: ${key} takes a function`);
       on(key, props[key]);
     }
     if (props.onPointer !== void 0 || props.pointerAxis !== void 0 || props.multiPointer !== void 0) {
-      if (!pointerTags.has(tag)) throw Error("UI_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>");
+      if (!pointerTags.has(tag)) throw Error("VIEW_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>");
       const { onPointer, pointerAxis = "both", multiPointer } = props;
-      if (onPointer !== void 0 && typeof onPointer !== "function") throw Error("UI_PROP: onPointer takes a function");
-      if (multiPointer !== void 0 && typeof multiPointer !== "boolean") throw Error("UI_PROP: multiPointer is a boolean");
-      if (!pointerAxes.has(pointerAxis)) throw Error('UI_PROP: pointerAxis must be "x", "y" or "both"');
+      if (onPointer !== void 0 && typeof onPointer !== "function") throw Error("VIEW_PROP: onPointer takes a function");
+      if (multiPointer !== void 0 && typeof multiPointer !== "boolean") throw Error("VIEW_PROP: multiPointer is a boolean");
+      if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y" or "both"');
       if (onPointer !== void 0) on("onPointer", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onPointer(Object.freeze(JSON.parse(payload2)))}, "text");
       if (pointerAxis !== "both") wire("pointerAxis", pointerAxis);
       if (multiPointer) wire("multiPointer", 1);
     }
     for (const key of ["onPinch", "onWheel"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (props[key] === void 0) continue;
-      if (typeof props[key] !== "function") throw Error(`UI_PROP: ${key} takes a function`);
-      if (parent.inControl) throw Error(`UI_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
+      if (typeof props[key] !== "function") throw Error(`VIEW_PROP: ${key} takes a function`);
+      if (parent.inControl) throw Error(`VIEW_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
       const handler = props[key];
       on(key, (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return handler(Object.freeze(JSON.parse(payload2)))}, "text");
     }
     if (props.onPage !== void 0) {
       const { onPage } = props;
-      if (typeof onPage !== "function") throw Error("UI_PROP: onPage takes a function");
+      if (typeof onPage !== "function") throw Error("VIEW_PROP: onPage takes a function");
       on("onPage", (direction2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onPage(direction2)}, "text");
     }
     if (props.onContextMenu !== void 0) {
-      if (!["view", "button", "link", "text"].includes(tag)) throw Error("UI_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>");
+      if (!["view", "button", "link", "text"].includes(tag)) throw Error("VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>");
       const { onContextMenu } = props;
-      if (typeof onContextMenu !== "function") throw Error("UI_PROP: onContextMenu takes a function");
+      if (typeof onContextMenu !== "function") throw Error("VIEW_PROP: onContextMenu takes a function");
       on("onContextMenu", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onContextMenu(Object.freeze(JSON.parse(payload2)))}, "text");
     }
     if (props.onLayout !== void 0 || props.box !== void 0 || tag === "canvas" || refCell && boxTags.has(tag)) {
-      if (!boxTags.has(tag)) throw Error("UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>");
+      if (!boxTags.has(tag)) throw Error("VIEW_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>");
       const { onLayout } = props;
-      if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("UI_PROP: onLayout takes a function");
+      if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("VIEW_PROP: onLayout takes a function");
       const binding = props.box === void 0 ? void 0 : boxBinding(props.box);
-      if (props.box !== void 0 && !binding) throw Error("UI_PROP: box takes the handle useBox() returns");
+      if (props.box !== void 0 && !binding) throw Error("VIEW_PROP: box takes the handle useBox() returns");
       const sized2 = tag === "canvas" ? canvasCell(props, identity2) : void 0;
       on("onLayout", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload2);
@@ -9414,43 +9414,43 @@
       }, "text");
     }
     if (props.inert !== void 0) {
-      if (tag !== "view") throw Error("UI_PROP: inert belongs to a <view>");
-      if (typeof props.inert !== "boolean") throw Error("UI_PROP: inert is a boolean");
+      if (tag !== "view") throw Error("VIEW_PROP: inert belongs to a <view>");
+      if (typeof props.inert !== "boolean") throw Error("VIEW_PROP: inert is a boolean");
       if (props.inert) wire("inert", 1);
     }
     if (props["aria-actions"] !== void 0) {
       const ids2 = typeof props["aria-actions"] === "string" ? props["aria-actions"].trim().split(/\s+/) : [];
-      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("UI_PROP: aria-actions lists 1..8 element ids");
+      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("VIEW_PROP: aria-actions lists 1..8 element ids");
       wire("ariaActions", ids2.join(" "));
     }
     if (props["aria-describedby"] !== void 0) {
       const ids2 = typeof props["aria-describedby"] === "string" ? props["aria-describedby"].trim().split(/\s+/) : [];
-      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("UI_PROP: aria-describedby lists 1..8 element ids");
+      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("VIEW_PROP: aria-describedby lists 1..8 element ids");
       wire("ariaDescribedBy", ids2.join(" "));
     }
     if (props.id !== void 0) {
-      if (typeof props.id !== "string" || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error("UI_ID: an id is 1..256 characters without spaces");
+      if (typeof props.id !== "string" || !props.id.length || props.id.length > 256 || /\s/.test(props.id)) throw Error("VIEW_ID: an id is 1..256 characters without spaces");
       wire("elementId", props.id);
     }
     if (tag === "dialog") {
-      if (!props.accessibilityLabel) throw Error('UI_A11Y: <dialog> needs an accessible name; add aria-label="\u2026"');
+      if (!props.accessibilityLabel) throw Error('VIEW_A11Y: <dialog> needs an accessible name; add aria-label="\u2026"');
       wire("role", props.role ?? "dialog");
       wire("modal", 1);
     }
     const focusEvents = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       for (const name of ["onFocus", "onBlur"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (props[name] === void 0) continue;
-        if (typeof props[name] !== "function") throw Error(`UI_PROP: ${name} takes a function`);
+        if (typeof props[name] !== "function") throw Error(`VIEW_PROP: ${name} takes a function`);
         if (!disabled) on(name, props[name], "focus");
       }
     };
     switch (tag) {
       case "link": {
-        label(props.accessibilityLabel, "UI_TEXT");
-        if (props.onClick !== void 0 && typeof props.onClick !== "function") throw Error("UI_PROP: onClick");
+        label(props.accessibilityLabel, "VIEW_TEXT");
+        if (props.onClick !== void 0 && typeof props.onClick !== "function") throw Error("VIEW_PROP: onClick");
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
         const to = props.to === void 0 ? void 0 : linkTarget(props.to, props);
-        if (!to && props.onClick === void 0 && props.popoverTarget === void 0 && props.interestFor === void 0) throw Error("UI_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press");
+        if (!to && props.onClick === void 0 && props.popoverTarget === void 0 && props.interestFor === void 0) throw Error("VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press");
         const click = invokerHandler(to ? { ...props, onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return requestNavigation(to)} } : props, identity2, parent.popovers ?? []);
         interestTrigger(props, identity2, parent.popovers ?? []);
         if (props.interestFor !== void 0) wire("interestFor", props.interestFor);
@@ -9459,13 +9459,13 @@
         break;
       }
       case "button": {
-        label(props.accessibilityLabel, "UI_BUTTON");
-        if (props.onClick !== void 0 && typeof props.onClick !== "function") throw Error("UI_PROP: onClick");
+        label(props.accessibilityLabel, "VIEW_BUTTON");
+        if (props.onClick !== void 0 && typeof props.onClick !== "function") throw Error("VIEW_PROP: onClick");
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
         const click = invokerHandler(props, identity2, parent.popovers ?? []);
         interestTrigger(props, identity2, parent.popovers ?? []);
         if (props.interestFor !== void 0) wire("interestFor", props.interestFor);
-        if (props.keepsFocus !== void 0 && typeof props.keepsFocus !== "boolean") throw Error("UI_PROP: keepsFocus is a boolean");
+        if (props.keepsFocus !== void 0 && typeof props.keepsFocus !== "boolean") throw Error("VIEW_PROP: keepsFocus is a boolean");
         if (props.keepsFocus) wire("keepsFocus", 1);
         if (click && !disabled) on("onClick", click, "press");
         focusEvents();
@@ -9473,17 +9473,17 @@
       }
       case "checkbox":
       case "switch":
-        label(props.accessibilityLabel, "UI_CHECK");
-        if (props.value !== void 0 && typeof props.value !== "boolean") throw Error("UI_CHECK: value must be boolean");
+        label(props.accessibilityLabel, "VIEW_CHECK");
+        if (props.value !== void 0 && typeof props.value !== "boolean") throw Error("VIEW_CHECK: value must be boolean");
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
         if (props.value !== void 0) wire("checked", +props.value);
         if (props.defaultValue !== void 0) {
-          if (typeof props.defaultValue !== "boolean") throw Error("UI_CHECK: defaultValue must be boolean");
-          if (props.value !== void 0) throw Error("UI_CHECK: defaultValue starts a control without value or bind");
+          if (typeof props.defaultValue !== "boolean") throw Error("VIEW_CHECK: defaultValue must be boolean");
+          if (props.value !== void 0) throw Error("VIEW_CHECK: defaultValue starts a control without value or bind");
           wire("defaultValue", +props.defaultValue);
         }
         if (props.indeterminate !== void 0) {
-          if (tag !== "checkbox" || typeof props.indeterminate !== "boolean") throw Error("UI_CHECK: indeterminate is a boolean on a <checkbox>");
+          if (tag !== "checkbox" || typeof props.indeterminate !== "boolean") throw Error("VIEW_CHECK: indeterminate is a boolean on a <checkbox>");
           if (props.indeterminate) wire("mixed", 1);
         }
         if (!disabled && (props.onChange || props.value === void 0)) {
@@ -9501,7 +9501,7 @@
           wire("sliderValue", props.value);
         }
         if (props.defaultValue !== void 0) {
-          if (!unbound) throw Error("UI_SLIDER: defaultValue starts a slider without value or bind");
+          if (!unbound) throw Error("VIEW_SLIDER: defaultValue starts a slider without value or bind");
           wire("defaultValue", sliderDefault(props));
         }
         for (const [key, name] of [["sliderMin", "min"], ["sliderMax", "max"], ["sliderStep", "step"], ["accessibilityLabel", "accessibilityLabel"]])
@@ -9512,7 +9512,7 @@
         }
         if (props.secondaryValue !== void 0) wire("sliderSecondary", sliderSecondary(props));
         const { onChange, onChangeEnd, onPressChange } = props;
-        if (onChangeEnd !== void 0 && typeof onChangeEnd !== "function") throw Error("UI_SLIDER: onChangeEnd takes a function");
+        if (onChangeEnd !== void 0 && typeof onChangeEnd !== "function") throw Error("VIEW_SLIDER: onChangeEnd takes a function");
         if ((onChange || onChangeEnd || unbound) && !disabled) on("onSliderChange", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const next = within2(sliderValue(props, value));
           if (!unbound && next === props.value) return;
@@ -9520,7 +9520,7 @@
           if (onChangeEnd) changeEnd(identity2, next, onChangeEnd);
         }, "number");
         if (onPressChange !== void 0 || onChangeEnd) {
-          if (onPressChange !== void 0 && typeof onPressChange !== "function") throw Error("UI_SLIDER: onPressChange takes a function");
+          if (onPressChange !== void 0 && typeof onPressChange !== "function") throw Error("VIEW_SLIDER: onPressChange takes a function");
           const report2 = (pressed) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (onChangeEnd) pressEnd(identity2, pressed, onChangeEnd);
             return onPressChange?.(pressed);
@@ -9535,12 +9535,12 @@
       }
       case "input":
       case "textarea":
-        label(props.accessibilityLabel, "UI_INPUT");
-        if (!validInputText(props.value === void 0 ? "" : props.value) || !validInputText(props.placeholder === void 0 ? "" : props.placeholder)) throw Error("UI_INPUT: invalid text");
-        if (props.autoFocus !== void 0 && typeof props.autoFocus !== "boolean") throw Error("UI_INPUT: autoFocus");
+        label(props.accessibilityLabel, "VIEW_INPUT");
+        if (!validInputText(props.value === void 0 ? "" : props.value) || !validInputText(props.placeholder === void 0 ? "" : props.placeholder)) throw Error("VIEW_INPUT: invalid text");
+        if (props.autoFocus !== void 0 && typeof props.autoFocus !== "boolean") throw Error("VIEW_INPUT: autoFocus");
         const { keyboard, secure, inputFilter } = editorKind(tag, props);
         const attributes = editor(tag, props, keyboard);
-        if (props.onSubmit !== void 0 && typeof props.onSubmit !== "function") throw Error("UI_INPUT: onSubmit");
+        if (props.onSubmit !== void 0 && typeof props.onSubmit !== "function") throw Error("VIEW_INPUT: onSubmit");
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
         if (props.value !== void 0) wire("inputValue", props.value);
         if (props.placeholder !== void 0) wire("placeholder", props.placeholder);
@@ -9573,7 +9573,7 @@
           const { rows, maxRows } = props;
           const valid = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === void 0 || Number.isInteger(value) && value >= 1 && value <= 100};
           if (!valid(rows) || !valid(maxRows) || maxRows !== void 0 && (rows === void 0 || maxRows < rows))
-            throw Error("UI_INPUT: rows and maxRows are integers 1..100, maxRows needs rows and is at least rows");
+            throw Error("VIEW_INPUT: rows and maxRows are integers 1..100, maxRows needs rows and is at least rows");
           if (rows !== void 0) wire("rows", rows);
           if (maxRows !== void 0) wire("maxRows", maxRows);
         }
@@ -9583,14 +9583,14 @@
         if (props.onKeyDown !== void 0) {
           const map = props.onKeyDown, keys2 = map && typeof map === "object" ? Object.keys(map) : null;
           if (!keys2 || !keys2.length || keys2.some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !editorKeys.has(key) || typeof map[key] !== "function"}))
-            throw Error(`UI_INPUT: onKeyDown maps ${[...editorKeys].join(", ")} to functions`);
+            throw Error(`VIEW_INPUT: onKeyDown maps ${[...editorKeys].join(", ")} to functions`);
           if (!disabled) {
             wire("keyMap", keys2.join(" "));
             on("onKeyDown", (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(map, key) ? map[key]() !== false : false}, "key");
           }
         }
         if (props.onSelectionChange !== void 0) {
-          if (typeof props.onSelectionChange !== "function") throw Error("UI_INPUT: onSelectionChange takes a function");
+          if (typeof props.onSelectionChange !== "function") throw Error("VIEW_INPUT: onSelectionChange takes a function");
           const { onSelectionChange } = props;
           if (!disabled) on("onSelectionChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             const { start, end, caret, rects } = JSON.parse(payload2);
@@ -9598,15 +9598,15 @@
           }, "text");
         }
         if (props.onPaste !== void 0) {
-          if (typeof props.onPaste !== "function") throw Error("UI_INPUT: onPaste takes a function");
+          if (typeof props.onPaste !== "function") throw Error("VIEW_INPUT: onPaste takes a function");
           if (!disabled && props.readOnly !== true) on("onPaste", props.onPaste, "paste");
         }
         focusEvents();
         break;
       case "select": {
-        label(props.accessibilityLabel, "UI_SELECT");
+        label(props.accessibilityLabel, "VIEW_SELECT");
         const options3 = selectOptions(props);
-        if (props.value !== void 0 && typeof props.value !== "string") throw Error("UI_SELECT: value must be a string");
+        if (props.value !== void 0 && typeof props.value !== "string") throw Error("VIEW_SELECT: value must be a string");
         if (props.placeholder !== void 0 && !validInputText(props.placeholder)) {
           let got;
           if (typeof props.placeholder === "number") got = String(props.placeholder);
@@ -9617,10 +9617,10 @@
               got = typeof props.placeholder;
             }
           }
-          throw Error(`UI_SELECT: placeholder takes a UTF-8 string up to 65536 bytes; got ${got}`);
+          throw Error(`VIEW_SELECT: placeholder takes a UTF-8 string up to 65536 bytes; got ${got}`);
         }
         if (props.defaultValue !== void 0 && (props.value !== void 0 || !options3.some((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return option2.value === props.defaultValue})))
-          throw Error("UI_SELECT: defaultValue names an option of a select without value or bind");
+          throw Error("VIEW_SELECT: defaultValue names an option of a select without value or bind");
         const chosen = options3.find((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return option2.value === (props.value ?? props.defaultValue)});
         result.text = chosen?.label ?? props.placeholder ?? "";
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
@@ -9630,7 +9630,7 @@
         if (props.placeholder !== void 0) wire("placeholder", props.placeholder);
         if (props.endInset !== void 0) {
           if (typeof props.endInset !== "number" || !Number.isFinite(props.endInset) || props.endInset < 0) {
-            throw Error("UI_SELECT: endInset must be a non-negative number");
+            throw Error("VIEW_SELECT: endInset must be a non-negative number");
           }
           wire("endInset", props.endInset);
         }
@@ -9655,9 +9655,9 @@
       case "video": {
         video(props);
         const name = props.player === void 0 ? void 0 : playerName(props.player);
-        if (props.player !== void 0 && name === void 0) throw Error("UI_VIDEO: player takes the handle useVideo() returns");
+        if (props.player !== void 0 && name === void 0) throw Error("VIEW_VIDEO: player takes the handle useVideo() returns");
         const source3 = props.src ?? props.sources;
-        if (source3 === void 0 && name === void 0) throw Error(`UI_PROP: ${authoringRules.exclusive.videoSource.missing}`);
+        if (source3 === void 0 && name === void 0) throw Error(`VIEW_PROP: ${authoringRules.exclusive.videoSource.missing}`);
         if (props.src !== void 0) wire("videoSrc", props.src);
         if (props.sources !== void 0) wire("videoSources", props.sources.map(({ src, label: label2 }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ src, label: label2 })}));
         wire("videoPlayer", name === void 0 ? `el:${identity2}` : `name:${name}`);
@@ -9668,11 +9668,11 @@
         if (props.playbackRate !== void 0) wire("videoRate", props.playbackRate);
         if (props.volume !== void 0) wire("videoVolume", props.volume);
         if (props.accessibilityLabel !== void 0) {
-          label(props.accessibilityLabel, "UI_VIDEO");
+          label(props.accessibilityLabel, "VIEW_VIDEO");
           wire("accessibilityLabel", props.accessibilityLabel);
         }
         if (name !== void 0 && props.onFullscreenChange !== void 0) {
-          if (typeof props.onFullscreenChange !== "function") throw Error("UI_VIDEO: onFullscreenChange takes a function");
+          if (typeof props.onFullscreenChange !== "function") throw Error("VIEW_VIDEO: onFullscreenChange takes a function");
           fullscreenHandler(name, props.onFullscreenChange);
         }
         const handlers = videoEvents.filter(([, prop]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[prop]});
@@ -9692,7 +9692,7 @@
         resolveWebView(props, identity2, parent, wire, on);
         break;
       case "canvas": {
-        label(props.accessibilityLabel, "UI_CANVAS", true);
+        label(props.accessibilityLabel, "VIEW_CANVAS", true);
         wire("accessibilityLabel", props.accessibilityLabel);
         wire("canvasDrawing", resolveCanvas(props, identity2));
         break;
@@ -9724,20 +9724,20 @@
         break;
       }
       case "radio":
-        label(props.accessibilityLabel, "UI_RADIO");
-        if (props.value !== void 0 && (typeof props.value !== "string" || props.value.length > 256)) throw Error("UI_RADIO: invalid value");
+        label(props.accessibilityLabel, "VIEW_RADIO");
+        if (props.value !== void 0 && (typeof props.value !== "string" || props.value.length > 256)) throw Error("VIEW_RADIO: invalid value");
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
         result.children = radioOptions(props, identity2, result.fields, disabled);
         break;
     }
     if (tag === "scroll" || tag === "list") for (const name of ["onReachStart", "onReachEnd"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (props[name] === void 0) continue;
-      if (typeof props[name] !== "function") throw Error(`UI_PROP: ${name}`);
+      if (typeof props[name] !== "function") throw Error(`VIEW_PROP: ${name}`);
       on(name, props[name]);
     }
     if ((tag === "scroll" || tag === "list") && props.onScrollEdge !== void 0) {
       const { onScrollEdge } = props;
-      if (typeof onScrollEdge !== "function") throw Error("UI_PROP: onScrollEdge takes a function");
+      if (typeof onScrollEdge !== "function") throw Error("VIEW_PROP: onScrollEdge takes a function");
       on("onScrollEdge", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const { edge, at } = JSON.parse(payload2);
         if ((edge === "start" || edge === "end") && typeof at === "boolean") onScrollEdge(Object.freeze({ edge, at }));
@@ -9745,7 +9745,7 @@
     }
     if ((tag === "scroll" || tag === "list") && props.onVisibleChange !== void 0) {
       const { onVisibleChange, itemKeys: itemKeys2 } = props;
-      if (typeof onVisibleChange !== "function") throw Error("UI_PROP: onVisibleChange takes a function");
+      if (typeof onVisibleChange !== "function") throw Error("VIEW_PROP: onVisibleChange takes a function");
       on("onVisibleChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onVisibleChange(visibleEvent(JSON.parse(payload2), tag === "list" ? itemKeys2 : void 0))}, "text");
     }
     if (tag === "list") {
@@ -9756,7 +9756,7 @@
       const extra = tag === "span" || tag === "link" ? style2.author : void 0;
       const lifted = [];
       const runOf = (child, slot, key, inFragment, nesting) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (nesting > 128) throw Error("UI_LIMIT: children too deep");
+        if (nesting > 128) throw Error("VIEW_LIMIT: children too deep");
         const part = slot === void 0 ? `key:${JSON.stringify(key)}` : `position:${slot}`;
         const run = resolveNode(inline(child) ? h("span", {}, child) : child, `${identity2}/${tag}/${part}`, depth + 1, {
           tag,
@@ -9778,7 +9778,7 @@
           return [];
         }
         if (inFragment && run.element !== "span" && run.element !== "link")
-          throw Error(`UI_TEXT: a component inside <${tag}> returns a <${run.element}> beside its text; with text it may return <span>, <link>, a popover or a <dialog>`);
+          throw Error(`VIEW_TEXT: a component inside <${tag}> returns a <${run.element}> beside its text; with text it may return <span>, <link>, a popover or a <dialog>`);
         return (run.element === "span" || run.element === "link") && run.children.length ? run.children : [run];
       };
       result.children = flat.flatMap((child, position) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return runOf(child, authored2[position].slot, authored2[position].key, false, 0)});
@@ -9796,9 +9796,9 @@
     } else if (!leaf && tag !== "radio") {
       const keys2 = /* @__PURE__ */ new Set(), last = flat.length - 1, placed = [], slots = [];
       const place = ({ child, slot: at, key }, position, nesting) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (nesting > 128) throw Error("UI_LIMIT: children too deep");
-        if (key !== void 0 && typeof key !== "string") throw Error("UI_KEY: expected string");
-        if (key !== void 0 && keys2.has(key)) throw Error(`UI_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
+        if (nesting > 128) throw Error("VIEW_LIMIT: children too deep");
+        if (key !== void 0 && typeof key !== "string") throw Error("VIEW_KEY: expected string");
+        if (key !== void 0 && keys2.has(key)) throw Error(`VIEW_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
         if (key !== void 0) keys2.add(key);
         const part = key === void 0 ? `position:${at}` : `key:${JSON.stringify(key)}`;
         const node = resolveNode(child, `${identity2}/${tag}/${part}`, depth + 1, {
@@ -9834,7 +9834,7 @@
       for (let position = 0; position < authored2.length; position++) {if(__lx_load(__lx_abort,0))throw __lx_abort;place(authored2[position], position, 0);}
       result.children = placed;
       if ((tag === "button" || tag === "checkbox") && result.children.length === 1 && interactiveTags.has(result.children[0].tag))
-        throw Error(`UI_BUTTON: <${tag}> holds only a <${result.children[0].tag}>; put the action on that control`);
+        throw Error(`VIEW_BUTTON: <${tag}> holds only a <${result.children[0].tag}>; put the action on that control`);
       for (let ordinal = 0; ordinal < placed.length; ordinal++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const at = slots[ordinal];
         if (at !== void 0 && at !== String(ordinal)) placed[ordinal] = { ...placed[ordinal], slot: at };
@@ -9861,23 +9861,23 @@
     const { ariaValueNow: now3, ariaValueMin: min, ariaValueMax: max, ariaValueText: text } = props;
     if (now3 === void 0 && min === void 0 && max === void 0 && text === void 0) return;
     if (tag === "slider" && now3 === void 0 && min === void 0 && max === void 0) {
-      if (typeof text !== "string") throw Error("UI_PROP: aria-valuetext must be a string");
+      if (typeof text !== "string") throw Error("VIEW_PROP: aria-valuetext must be a string");
       wire("ariaValueText", text);
       return;
     }
     if (role === "combobox") {
-      if (typeof text !== "string") throw Error("UI_PROP: aria-valuetext must be a string");
+      if (typeof text !== "string") throw Error("VIEW_PROP: aria-valuetext must be a string");
       wire("ariaValueText", text);
       return;
     }
     const number2 = (value, name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (value !== void 0 && (typeof value !== "number" || !Number.isFinite(value))) throw Error(`UI_PROP: ${name} must be a finite number`);
+      if (value !== void 0 && (typeof value !== "number" || !Number.isFinite(value))) throw Error(`VIEW_PROP: ${name} must be a finite number`);
     };
     number2(now3, "aria-valuenow");
     number2(min, "aria-valuemin");
     number2(max, "aria-valuemax");
-    if ((min ?? 0) >= (max ?? 100)) throw Error("UI_PROP: aria-valuemin must be below aria-valuemax");
-    if (text !== void 0 && typeof text !== "string") throw Error("UI_PROP: aria-valuetext must be a string");
+    if ((min ?? 0) >= (max ?? 100)) throw Error("VIEW_PROP: aria-valuemin must be below aria-valuemax");
+    if (text !== void 0 && typeof text !== "string") throw Error("VIEW_PROP: aria-valuetext must be a string");
     if (now3 !== void 0) wire("ariaValueNow", now3);
     if (min !== void 0) wire("ariaValueMin", min);
     if (max !== void 0) wire("ariaValueMax", max);
@@ -9891,36 +9891,36 @@
     const run = has(authoringRules.run, kind) ? authoringRules.run[kind] : void 0;
     if (run) {
       for (const key in props)
-        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[key] !== void 0 && common2.has(key) && !run.includes(key)) throw Error(`UI_PROP: <${tag}> is a run of its <text>; put ${key} on the <text>`);}
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[key] !== void 0 && common2.has(key) && !run.includes(key)) throw Error(`VIEW_PROP: <${tag}> is a run of its <text>; put ${key} on the <text>`);}
     }
     const only = authoringRules.elementRole[kind];
     const role = props.role ?? only?.implied;
     if (props.role !== void 0) {
       for (const rule of has(authoringRules.role, role) ? authoringRules.role[role] : [])
-        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);}
-      if (only && !only.roles.includes(props.role)) throw Error(`UI_PROP: ${only.error}`);
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
+      if (only && !only.roles.includes(props.role)) throw Error(`VIEW_PROP: ${only.error}`);
     }
     for (const name in authoringRules.prop) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[name];
       if (value === void 0) continue;
       for (const rule of authoringRules.prop[name])
-        {if(__lx_load(__lx_abort,0))throw __lx_abort;if ((!rule.on || rule.on.includes(kind)) && (!("value" in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);}
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if ((!rule.on || rule.on.includes(kind)) && (!("value" in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`VIEW_PROP: ${rule.error}`);}
     }
   }
   function semantics(tag, props, wire) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { role, headingLevel, ariaLevel, accessibilityHidden, accessibilityLiveRegion } = props;
     if (role !== void 0) {
-      if (!fieldOptions.role.includes(role)) throw Error(`UI_PROP: role must be one of ${fieldOptions.role.join(", ")}`);
+      if (!fieldOptions.role.includes(role)) throw Error(`VIEW_PROP: role must be one of ${fieldOptions.role.join(", ")}`);
       if (tag !== "dialog") wire("role", role);
     }
     if (props.ariaModal !== void 0) {
-      if (typeof props.ariaModal !== "boolean") throw Error("UI_PROP: aria-modal is a boolean");
+      if (typeof props.ariaModal !== "boolean") throw Error("VIEW_PROP: aria-modal is a boolean");
       if (tag !== "dialog" && props.ariaModal) wire("modal", 1);
     }
     progressValues(role, props, wire, tag);
     const idOf = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[name];
-      if (typeof value !== "string" || !value.length || value.length > 256 || /\s/.test(value)) throw Error(`UI_ID: ${name} names an element id`);
+      if (typeof value !== "string" || !value.length || value.length > 256 || /\s/.test(value)) throw Error(`VIEW_ID: ${name} names an element id`);
       return value;
     };
     if (props["aria-activedescendant"] !== void 0) {
@@ -9929,77 +9929,77 @@
     if (props["aria-controls"] !== void 0 || props["aria-autocomplete"] !== void 0) {
       if (props["aria-controls"] !== void 0) {
         const ids2 = typeof props["aria-controls"] === "string" ? props["aria-controls"].trim().split(/\s+/) : [];
-        if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("UI_ID: aria-controls lists 1..8 element ids");
+        if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("VIEW_ID: aria-controls lists 1..8 element ids");
         wire("ariaControls", ids2.join(" "));
       }
       if (props["aria-autocomplete"] !== void 0) {
-        if (!["list", "none"].includes(props["aria-autocomplete"])) throw Error('UI_PROP: aria-autocomplete is "list" or "none"');
+        if (!["list", "none"].includes(props["aria-autocomplete"])) throw Error('VIEW_PROP: aria-autocomplete is "list" or "none"');
         wire("ariaAutocomplete", props["aria-autocomplete"]);
       }
     }
     const current2 = props["aria-current"];
     if (current2 !== void 0 && current2 !== false) {
-      if (current2 !== true && current2 !== "page" && current2 !== "step") throw Error('UI_PROP: aria-current is "page", "step" or a boolean');
+      if (current2 !== true && current2 !== "page" && current2 !== "step") throw Error('VIEW_PROP: aria-current is "page", "step" or a boolean');
       wire("ariaCurrent", String(current2));
     }
     if (headingLevel !== void 0) {
-      if (!Number.isInteger(headingLevel) || headingLevel < 1 || headingLevel > 6) throw Error("UI_PROP: headingLevel is an integer 1..6");
+      if (!Number.isInteger(headingLevel) || headingLevel < 1 || headingLevel > 6) throw Error("VIEW_PROP: headingLevel is an integer 1..6");
       wire("headingLevel", headingLevel);
     }
     if (ariaLevel !== void 0) {
-      if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 32) throw Error("UI_PROP: aria-level is an integer 1..32");
+      if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 32) throw Error("VIEW_PROP: aria-level is an integer 1..32");
       wire("ariaLevel", ariaLevel);
     }
     if (props.tabIndex !== void 0) {
-      if (props.tabIndex !== -1) throw Error("UI_PROP: tabIndex must be -1");
+      if (props.tabIndex !== -1) throw Error("VIEW_PROP: tabIndex must be -1");
       wire("tabIndex", -1);
     }
     if (accessibilityHidden !== void 0) {
-      if (typeof accessibilityHidden !== "boolean") throw Error("UI_PROP: aria-hidden must be boolean");
+      if (typeof accessibilityHidden !== "boolean") throw Error("VIEW_PROP: aria-hidden must be boolean");
       if (accessibilityHidden) wire("accessibilityHidden", 1);
     }
     if (accessibilityLiveRegion !== void 0) {
-      if (!fieldOptions.accessibilityLiveRegion.includes(accessibilityLiveRegion)) throw Error("UI_PROP: aria-live must be off, polite or assertive");
+      if (!fieldOptions.accessibilityLiveRegion.includes(accessibilityLiveRegion)) throw Error("VIEW_PROP: aria-live must be off, polite or assertive");
       wire("accessibilityLiveRegion", accessibilityLiveRegion);
     }
     const { accessibilityState: state2 } = props;
     if (state2 !== void 0) {
-      if (!state2 || typeof state2 !== "object" || Array.isArray(state2)) throw Error("UI_PROP: accessibilityState must be an object");
+      if (!state2 || typeof state2 !== "object" || Array.isArray(state2)) throw Error("VIEW_PROP: accessibilityState must be an object");
       for (const [name, value] of Object.entries(state2)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!has(semanticStates, name)) throw Error(`UI_PROP: accessibilityState.${name}; known: ${Object.keys(semanticStates).join(", ")}`);
+        if (!has(semanticStates, name)) throw Error(`VIEW_PROP: accessibilityState.${name}; known: ${Object.keys(semanticStates).join(", ")}`);
         if (value === void 0) continue;
         if (name === "checked" && value === "mixed") {
           wire(semanticStates[name], 0);
           wire("mixed", 1);
           continue;
         }
-        if (typeof value !== "boolean") throw Error(`UI_PROP: aria-${name} must be boolean`);
+        if (typeof value !== "boolean") throw Error(`VIEW_PROP: aria-${name} must be boolean`);
         wire(semanticStates[name], +value);
       }
     }
     if (["view", "page", "text", "dialog", "popover", "list"].includes(tag) && props.accessibilityLabel !== void 0) {
-      label(props.accessibilityLabel, "UI_PROP");
+      label(props.accessibilityLabel, "VIEW_PROP");
       wire("accessibilityLabel", props.accessibilityLabel);
     }
   }
   var dragPoint = /^-?\d+(\.\d+)?%$/;
   function dragElement(tag, props, wire, on, release2, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { drag: axis, dragSnapPoints: points = [0], snapBind: cell, snapIndex, onSnapChange, onDragStart, onDragEnd } = props;
-    if (axis !== "x" && axis !== "y") throw Error('UI_PROP: drag is "x" or "y"');
+    if (axis !== "x" && axis !== "y") throw Error('VIEW_PROP: drag is "x" or "y"');
     if (!Array.isArray(points) || !points.length || points.length > limits.dragSnapPoints || points.some((point) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof point === "number" ? !Number.isFinite(point) || Math.abs(point) > limits.styleNumber : typeof point !== "string" || !dragPoint.test(point) || Math.abs(parseFloat(point)) > 1e3}))
-      throw Error(`UI_PROP: dragSnapPoints are 1..${limits.dragSnapPoints} offsets in px or %`);
+      throw Error(`VIEW_PROP: dragSnapPoints are 1..${limits.dragSnapPoints} offsets in px or %`);
     if (tag !== "dialog" && tag !== "button" && !props.accessibilityLabel)
-      throw Error("UI_A11Y: an element with drag needs aria-label, so assistive tech can move it");
+      throw Error("VIEW_A11Y: an element with drag needs aria-label, so assistive tech can move it");
     for (const [name, value] of [["onDragStart", onDragStart], ["onDragEnd", onDragEnd], ["onSnapChange", onSnapChange]])
-      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value !== void 0 && typeof value !== "function") throw Error(`UI_PROP: ${name}`);}
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value !== void 0 && typeof value !== "function") throw Error(`VIEW_PROP: ${name}`);}
     let index = 0;
     if (cell !== void 0) {
       const bound = cellOf(cell);
       if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || typeof cell.value !== "number")
-        throw Error("UI_PROP: bind on a drag element takes a mounted number useLocal cell");
+        throw Error("VIEW_PROP: bind on a drag element takes a mounted number useLocal cell");
       index = cell.value;
     } else if (snapIndex !== void 0) index = snapIndex;
-    if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error("UI_PROP: the bound snap index is out of range");
+    if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error("VIEW_PROP: the bound snap index is out of range");
     const sent2 = cell === void 0 && snapIndex !== void 0 ? controlledSnap(key, index) : index;
     wire("drag", { axis, points, index: sent2, ...release2 ? { release: release2 } : {} });
     const close = props[dragClose];
@@ -10017,21 +10017,21 @@
     }, "text");
   }
   function selectOptions(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error("UI_SELECT: expected 1..64 options");
+    if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error("VIEW_SELECT: expected 1..64 options");
     const values = /* @__PURE__ */ new Set();
     return props.options.map((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!option2 || typeof option2 !== "object" || Object.keys(option2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["value", "label", "disabled", "data-testid"].includes(k)}) || typeof option2.value !== "string" || !option2.value.length || option2.value.length > 256 || values.has(option2.value) || typeof option2.label !== "string" || !validInputText(option2.label) || option2.disabled !== void 0 && typeof option2.disabled !== "boolean")
-        throw Error("UI_SELECT: invalid or duplicate option");
+        throw Error("VIEW_SELECT: invalid or duplicate option");
       values.add(option2.value);
       return option2.disabled ? { value: option2.value, label: option2.label, disabled: true } : { value: option2.value, label: option2.label };
     });
   }
   function radioOptions(props, identity2, fields3, disabled) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error("UI_RADIO: expected 1..64 options");
+    if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error("VIEW_RADIO: expected 1..64 options");
     const values = /* @__PURE__ */ new Set();
     const style2 = Object.fromEntries(Object.entries(fields3).filter(([name]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return optionStyle.includes(name)}));
     return props.options.map((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!option2 || typeof option2 !== "object" || Object.keys(option2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["value", "label", "disabled", "data-testid"].includes(k)}) || typeof option2.value !== "string" || !option2.value.length || option2.value.length > 256 || values.has(option2.value) || typeof option2.label !== "string" || option2.disabled !== void 0 && typeof option2.disabled !== "boolean" || option2["data-testid"] !== void 0 && typeof option2["data-testid"] !== "string") throw Error("UI_RADIO: invalid or duplicate option");
+      if (!option2 || typeof option2 !== "object" || Object.keys(option2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["value", "label", "disabled", "data-testid"].includes(k)}) || typeof option2.value !== "string" || !option2.value.length || option2.value.length > 256 || values.has(option2.value) || typeof option2.label !== "string" || option2.disabled !== void 0 && typeof option2.disabled !== "boolean" || option2["data-testid"] !== void 0 && typeof option2["data-testid"] !== "string") throw Error("VIEW_RADIO: invalid or duplicate option");
       values.add(option2.value);
       const { value } = option2, selected = props.value === value, enabled = !disabled && option2.disabled !== true;
       const child = {
@@ -10102,7 +10102,7 @@
   var LONGEST_MS = 6e4;
   function measureFrames(ms) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0 || ms > LONGEST_MS) {
-      return Promise.reject(new RangeError(`UI_PROP: measureFrames takes 1\u2013${LONGEST_MS} ms`));
+      return Promise.reject(new RangeError(`VIEW_PROP: measureFrames takes 1\u2013${LONGEST_MS} ms`));
     }
     const token = nextToken2++;
     pending2.push([token, Math.round(ms)]);
@@ -10814,17 +10814,17 @@
   };
   function duration(ms, what, least) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0)
-      throw Error(`UI_TIMER: ${what} takes a duration in ms from ${least} to ${timerMs}; got ${show5(ms)}`);
+      throw Error(`VIEW_TIMER: ${what} takes a duration in ms from ${least} to ${timerMs}; got ${show5(ms)}`);
     const whole = Math.round(ms);
     if (whole > timerMs)
-      throw Error(`UI_TIMER: ${what} waits at most ${timerMs} ms; for a longer wait keep the deadline and read useNow, or wait in Logic`);
+      throw Error(`VIEW_TIMER: ${what} waits at most ${timerMs} ms; for a longer wait keep the deadline and read useNow, or wait in Logic`);
     if (whole < least)
-      throw Error(`UI_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas onFrame`);
+      throw Error(`VIEW_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas onFrame`);
     return whole;
   }
   function room(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (list.length >= maxTimers)
-      throw Error(`UI_TIMER: ${what}: the page already has ${maxTimers} timers pending`);
+      throw Error(`VIEW_TIMER: ${what}: the page already has ${maxTimers} timers pending`);
   }
   var messageOf2 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function call(owner, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -10832,7 +10832,7 @@
     const fail2 = (thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure([owner.kind, "timer", null], error);
-      failHandler(`UI_HANDLER: ${owner.where} threw: ${messageOf2(error)}`);
+      failHandler(`VIEW_HANDLER: ${owner.where} threw: ${messageOf2(error)}`);
     };
     try {
       const epoch2 = actionEpochNow();
@@ -10851,7 +10851,7 @@
     if (owner.mounted) return true;
     if (!owner.warned && marksDropped()) {
       owner.warned = true;
-      globalThis.__lingxiaWarn?.(`UI_TIMER: ${what}() on ${owner.where} did nothing: its component is not on the page`);
+      globalThis.__lingxiaWarn?.(`VIEW_TIMER: ${what}() on ${owner.where} did nothing: its component is not on the page`);
     }
     return false;
   }
@@ -10885,7 +10885,7 @@
     timer.handle = Object.freeze({
       after(ms, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const wait = duration(ms, "after", 0);
-        if (fn !== void 0 && typeof fn !== "function") throw Error("UI_TIMER: after takes (ms, fn?) with fn a function");
+        if (fn !== void 0 && typeof fn !== "function") throw Error("VIEW_TIMER: after takes (ms, fn?) with fn a function");
         if (!reach(timer, "after")) return;
         if (!timer.entry) room("after");
         unschedule(timer, true);
@@ -10907,7 +10907,7 @@
     return timer;
   }
   function useTimer() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (arguments.length) throw Error("UI_TIMER: useTimer takes no arguments");
+    if (arguments.length) throw Error("VIEW_TIMER: useTimer takes no arguments");
     const key = hookKey("useTimer");
     const { cell } = cellOf(local(key, false, "timer"));
     cell.timer ?? (cell.timer = oneShot(cell, `the useTimer ${JSON.stringify(key)} in ${render.scope}`));
@@ -10944,18 +10944,18 @@
   }
   function useEvery(ms, fn, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useEvery");
-    if (arguments.length < 2 || arguments.length > 3 || typeof fn !== "function") throw Error("UI_TIMER: useEvery takes (ms, fn, { enabled? })");
+    if (arguments.length < 2 || arguments.length > 3 || typeof fn !== "function") throw Error("VIEW_TIMER: useEvery takes (ms, fn, { enabled? })");
     if (settings !== void 0 && (!settings || typeof settings !== "object" || Array.isArray(settings) || Object.keys(settings).some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name !== "enabled"})))
-      throw Error("UI_TIMER: useEvery takes options { enabled? }");
+      throw Error("VIEW_TIMER: useEvery takes options { enabled? }");
     const enabled = settings?.enabled ?? true;
-    if (typeof enabled !== "boolean") throw Error("UI_TIMER: enabled is a boolean");
+    if (typeof enabled !== "boolean") throw Error("VIEW_TIMER: enabled is a boolean");
     const wait = duration(ms, "useEvery", everyMs);
     const { cell } = cellOf(local(key, null, "every"));
     cell.every ?? (cell.every = repeat(`the useEvery ${JSON.stringify(key)} in ${render.scope}`));
     if (enabled && !cell.every.entry) {
       const { candidate } = render;
       candidate.timerStarts = (candidate.timerStarts ?? 0) + 1;
-      if (list.length + candidate.timerStarts > maxTimers) throw Error(`UI_TIMER: useEvery: the page already has ${maxTimers} timers pending`);
+      if (list.length + candidate.timerStarts > maxTimers) throw Error(`VIEW_TIMER: useEvery: the page already has ${maxTimers} timers pending`);
     }
     render.candidate.resources.set(cell, { resource: cell.every, definition: { ms: wait, fn, enabled } });
   }
@@ -11011,10 +11011,10 @@
     if (warnedLists.has(site)) return;
     warnedLists.add(site);
     const name = props["data-testid"] ? ` "${props["data-testid"]}"` : "";
-    globalThis.__lingxiaWarn(`UI_LIST: <List>${name} got items that are not frozen, so every row renders again on every render; pass the Logic data rows through (filtering or slicing them keeps reuse), or Object.freeze each item the View builds`);
+    globalThis.__lingxiaWarn(`VIEW_LIST: <List>${name} got items that are not frozen, so every row renders again on every render; pass the Logic data rows through (filtering or slicing them keeps reuse), or Object.freeze each item the View builds`);
   }
   function runCandidate(view2, lookup2, build, recall2 = null) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (render.active) throw Error("UI_RENDER: recursive render");
+    if (render.active) throw Error("VIEW_RENDER: recursive render");
     view2 = ensureNormalizedView(view2);
     render.thrown = "";
     resetArena();
@@ -11067,8 +11067,8 @@
       candidate.tree = resolveNode(root, "root");
       spent("resolve", since);
       render.site = null;
-      if (!candidate.tree || candidate.tree.fragment) throw Error("UI_ROOT: page must return one layout node");
-      if (candidate.tree.lifted) throw Error("UI_ROOT: a <text> page root has no place for a popover it holds; wrap it in <view>");
+      if (!candidate.tree || candidate.tree.fragment) throw Error("VIEW_ROOT: page must return one layout node");
+      if (candidate.tree.lifted) throw Error("VIEW_ROOT: a <text> page root has no place for a popover it holds; wrap it in <view>");
       candidate.tree = { ...candidate.tree, children: [...candidate.tree.children] };
       const env = envOf(view2);
       const fallback = fullscreenFallback();
@@ -11121,7 +11121,7 @@
   }
   function prepareWindows(windows) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const base = render.candidate ?? page.committed;
-    if (!base) throw Error("UI_LIST: no retained description");
+    if (!base) throw Error("VIEW_LIST: no retained description");
     return runCandidate(base.view, base.locals, (candidate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       candidate.resources = new Map(base.resources);
       candidate.topLayer = base.topLayer;
@@ -11153,7 +11153,7 @@
   }
   function commitCandidate() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { candidate } = render;
-    if (!candidate) throw Error("UI_COMMIT: no candidate");
+    if (!candidate) throw Error("VIEW_COMMIT: no candidate");
     const previous = page.committed;
     for (const cell of candidate.locals.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) cell.value = page.updates.get(cell);}
     commitClock();
@@ -11294,7 +11294,7 @@
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!hasActionEpoch(epoch2)) return;
         reportHandlerFailure(entry.site, sited(thrown2));
-        const message = `UI_HANDLER: ${where(entry)} rejected: ${messageOf3(sited(thrown2))}`;
+        const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf3(sited(thrown2))}`;
         if (entry.isolated) report(message);
         else failHandler(message);
       });
@@ -11302,7 +11302,7 @@
     } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure(entry.site, error);
-      if (error instanceof Error && entry.site) error.message = `UI_HANDLER: ${where(entry)} threw: ${error.message}`;
+      if (error instanceof Error && entry.site) error.message = `VIEW_HANDLER: ${where(entry)} threw: ${error.message}`;
       page.updates.clear();
       if (!entry.isolated && loudFailures()) throw error;
       if (!entry.isolated) {

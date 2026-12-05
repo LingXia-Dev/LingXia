@@ -16,9 +16,9 @@ test('reveal queues element ids from a handler for the host to take once', () =>
 
 test('reveal refuses a render and a value that is not an id; a reset drops what waited', () => {
   reset();
-  assert.throws(() => prepare(() => { reveal('x'); return h('page', {}); }, { env: {} }), /UI_RENDER: reveal during render/);
-  assert.throws(() => reveal(''), /UI_ID: reveal takes an element id/);
-  assert.throws(() => reveal(7), /UI_ID: reveal takes an element id/);
+  assert.throws(() => prepare(() => { reveal('x'); return h('page', {}); }, { env: {} }), /VIEW_RENDER: reveal during render/);
+  assert.throws(() => reveal(''), /VIEW_ID: reveal takes an element id/);
+  assert.throws(() => reveal(7), /VIEW_ID: reveal takes an element id/);
   reveal('kept');
   reset();
   assert.equal(takeReveals(), '[]');

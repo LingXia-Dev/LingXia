@@ -61,7 +61,7 @@ pages park them like other motion.
 ## Budgets and metrics
 
 - At most 64 live ghosts and 256 FLIP nodes per page; beyond that new ones land at once and a
-  `UI_BUDGET` warning names the limit (both limits move into the schema).
+  `VIEW_BUDGET` warning names the limit (both limits move into the schema).
 - `FrameMetrics.ghosts` and `FrameMetrics.layoutMotions` count the live ones; `FrameCost` counts
   ghost paints like other paints.
 - Corpus: one page with a conditional panel and a keyed list reorder, rendered at time zero and

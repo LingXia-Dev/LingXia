@@ -74,7 +74,7 @@ function setWebFullscreen(session) {
 }
 
 export function useWebView() {
-  if (arguments.length) throw Error('UI_WEBVIEW: useWebView takes no arguments');
+  if (arguments.length) throw Error('VIEW_WEBVIEW: useWebView takes no arguments');
   const key = hookKey('useWebView'), name = siteName(key);
   const session = `name:${name}`;
   const binding = local(key, latest.get(name) ?? empty, 'webview');
@@ -152,7 +152,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
   const bareSession = props[bareSessionMark];
   const name = props.web === undefined ? undefined : webSessionName(props.web);
   if (props.web !== undefined && name === undefined)
-    throw Error('UI_WEBVIEW: web takes the handle useWebView() returns');
+    throw Error('VIEW_WEBVIEW: web takes the handle useWebView() returns');
   const session = bareSession ?? (name === undefined ? `el:${identity}` : `name:${name}`);
   const candidateSources = render.candidate.webSources ??= new Map();
   if (props.src !== undefined) {
@@ -161,7 +161,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
   }
   const src = props.src ?? candidateSources.get(session) ?? latestSource.get(session);
   if (src === undefined)
-    throw Error('UI_WEBVIEW: a <webview> needs src, or a web handle another <webview> gives one');
+    throw Error('VIEW_WEBVIEW: a <webview> needs src, or a web handle another <webview> gives one');
   latestLabel.set(session, props.accessibilityLabel);
   wire('webSrc', src);
   wire('webSession', session);

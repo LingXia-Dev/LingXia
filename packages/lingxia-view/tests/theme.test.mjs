@@ -12,6 +12,6 @@ test('lines inside a lifted surface take its pair; other roles and surfaces keep
 
 test('a page cannot name an internal role', () => {
   for (const role of ['line-on-raised', 'line-strong-on-overlay/50'])
-    assert.throws(() => describe(() => h('view', { style: { borderColor: role, borderWidth: 1 } }), {}), /UI_COLOR/);
+    assert.throws(() => describe(() => h('view', { style: { borderColor: role, borderWidth: 1 } }), {}), /VIEW_COLOR/);
   describe(() => h('view', { style: { borderColor: 'line', borderWidth: 1 } }), {});
 });

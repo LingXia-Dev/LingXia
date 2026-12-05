@@ -33,7 +33,7 @@ pub trait ImageLoader: Send + Sync + 'static {
     /// Writes `canvas.toImage`'s bytes as a temporary file of the page's app; answers its path.
     fn write_picture(&self, owner: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
         let _ = (owner, bytes, extension);
-        Err("UI_CANVAS: this host keeps no pictures".into())
+        Err("VIEW_CANVAS: this host keeps no pictures".into())
     }
 }
 
@@ -499,7 +499,7 @@ impl EnvironmentSource for AndroidAdapter {
             Ok(Some(env.cast_local::<JString>(value)?.try_to_string(env)?))
         })?;
         let facts: serde_json::Value = serde_json::from_str(&encoded)
-            .map_err(|error| log(&format!("UI_ENVIRONMENT: {error}")))
+            .map_err(|error| log(&format!("VIEW_ENVIRONMENT: {error}")))
             .ok()?;
         let number = |key: &str| facts[key].as_f64().unwrap_or(0.0) as f32;
         let edges = |key: &str| {
@@ -556,7 +556,7 @@ impl ImageProvider for AndroidAdapter {
         };
         let Some(loader) = IMAGE_LOADER.get().filter(|_| self.owner != 0) else {
             if let Some(host) = host.upgrade() {
-                host.image_loaded(id, Err("UI_IMAGE: no image source for this page".into()));
+                host.image_loaded(id, Err("VIEW_IMAGE: no image source for this page".into()));
             }
             return;
         };

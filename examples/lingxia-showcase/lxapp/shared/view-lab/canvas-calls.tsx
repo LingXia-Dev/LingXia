@@ -173,11 +173,11 @@ export const effects: readonly Call[] = [
   },
 ];
 
-// The standard's error name, or UI_CANVAS for a LingXia limit.
+// The standard's error name, or VIEW_CANVAS for a LingXia limit.
 const caught = (run: () => void) => {
   try { run(); return 'none'; } catch (error) {
     const { name, message } = error as Error;
-    return name === 'Error' && message.startsWith('UI_CANVAS') ? 'UI_CANVAS' : name;
+    return name === 'Error' && message.startsWith('VIEW_CANVAS') ? 'VIEW_CANVAS' : name;
   }
 };
 

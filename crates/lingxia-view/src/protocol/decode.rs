@@ -105,19 +105,19 @@ fn walk(
     let mut cursor = 0;
     let mut depths = Vec::new();
     if buffer.len() > limits::WIRE_VALUES {
-        return Err("UI_LIMIT: buffer too large".into());
+        return Err("VIEW_LIMIT: buffer too large".into());
     }
     while cursor < buffer.len() {
         if records.len() >= limits::NODES {
-            return Err("UI_LIMIT: too many nodes".into());
+            return Err("VIEW_LIMIT: too many nodes".into());
         }
         let start = cursor;
         let header = buffer
             .get_mut(cursor..cursor + 6)
-            .ok_or("UI_BUFFER: truncated header")?;
+            .ok_or("VIEW_BUFFER: truncated header")?;
         match header[0].as_i64() {
             Some(WIRE_SERIAL) => {
-                serial = header[1].as_u64().ok_or("UI_BUFFER: invalid serial")?;
+                serial = header[1].as_u64().ok_or("VIEW_BUFFER: invalid serial")?;
                 cursor += 6;
                 continue;
             }
@@ -140,49 +140,49 @@ fn walk(
         let tag = header[0]
             .as_u64()
             .filter(|v| *v < TAGS.len() as u64 && !TAGS[*v as usize].starts_with("reserved-"))
-            .ok_or("UI_TAG: unknown tag id")? as usize;
+            .ok_or("VIEW_TAG: unknown tag id")? as usize;
         let parent_offset = header[1]
             .as_i64()
-            .ok_or("UI_PARENT: expected a parent offset")?;
+            .ok_or("VIEW_PARENT: expected a parent offset")?;
         let parent = if records.is_empty() && parent_offset == -1 {
             None
         } else {
             let index = *offsets
                 .get(&parent_offset)
-                .ok_or("UI_PARENT: must precede child")?;
+                .ok_or("VIEW_PARENT: must precede child")?;
             admission::child(&records, index, tag)?;
             Some(index)
         };
         let parent_tag = parent.map(|p| records[p].tag);
-        let key = take_string(&mut header[2]).ok_or("UI_KEY: expected a string key")?;
+        let key = take_string(&mut header[2]).ok_or("VIEW_KEY: expected a string key")?;
         let depth = parent.map(|p| depths[p] + 1).unwrap_or(0);
         if depth > limits::DEPTH {
-            return Err("UI_LIMIT: tree too deep".into());
+            return Err("VIEW_LIMIT: tree too deep".into());
         }
         depths.push(depth);
         if !key.is_empty() && !keys.insert((parent, key.clone())) {
             return Err(format!(
-                "UI_KEY: duplicate sibling key {key:?} under <{}>",
+                "VIEW_KEY: duplicate sibling key {key:?} under <{}>",
                 TAGS[tag]
             ));
         }
-        let test_id = take_string(&mut header[3]).ok_or("UI_TEST_ID: expected a string test id")?;
-        let text = take_string(&mut header[4]).ok_or("UI_TEXT: expected string text")?;
+        let test_id = take_string(&mut header[3]).ok_or("VIEW_TEST_ID: expected a string test id")?;
+        let text = take_string(&mut header[4]).ok_or("VIEW_TEXT: expected string text")?;
         if text.len() > limits::TEXT_BYTES
             || test_id.len() > limits::IDENTIFIER_BYTES
             || key.len() > limits::IDENTIFIER_BYTES
         {
-            return Err("UI_LIMIT: string too large".into());
+            return Err("VIEW_LIMIT: string too large".into());
         }
         admission::text(tag, &text).map_err(|error| placed_at(error, tag, &test_id, &key, None))?;
         let count = header[5]
             .as_u64()
             .filter(|v| *v <= FIELDS.len() as u64)
-            .ok_or("UI_FIELDS: field count out of range")? as usize;
+            .ok_or("VIEW_FIELDS: field count out of range")? as usize;
         cursor += 6;
         let pairs = buffer
             .get_mut(cursor..cursor + count * 2)
-            .ok_or("UI_BUFFER: truncated fields")?;
+            .ok_or("VIEW_BUFFER: truncated fields")?;
         let mut fields = Vec::with_capacity(count);
         let mut steps = Vec::new();
         let mut states = Vec::new();
@@ -195,14 +195,14 @@ fn walk(
             let id = pair[0]
                 .as_u64()
                 .filter(|v| *v < FIELDS.len() as u64)
-                .ok_or_else(|| place("UI_FIELD: unknown field id".into(), None))?
+                .ok_or_else(|| place("VIEW_FIELD: unknown field id".into(), None))?
                 as usize;
             let mut decode_field = || -> Result<bool, String> {
                 admission::field(tag, parent_tag, id)?;
                 let value = &pair[1];
                 if id == field::STATE_STYLES {
                     if seen_state_styles {
-                        return Err("UI_FIELD: duplicate".into());
+                        return Err("VIEW_FIELD: duplicate".into());
                     }
                     seen_state_styles = true;
                     states = super::values::state_styles(tag, value)?;
@@ -224,7 +224,7 @@ fn walk(
                         value
                             .as_u64()
                             .filter(|n| *n < count)
-                            .ok_or("UI_LIST: invalid row index")?;
+                            .ok_or("VIEW_LIST: invalid row index")?;
                     }
                     _ => values::check(tag, id, value)?,
                 }
@@ -262,7 +262,7 @@ fn walk(
         }
         fields.sort_unstable_by_key(|(id, _)| *id);
         if fields.windows(2).any(|w| w[0].0 == w[1].0) {
-            return Err(place("UI_FIELD: duplicate".into(), None));
+            return Err(place("VIEW_FIELD: duplicate".into(), None));
         }
         admission::record(tag, parent_tag, &key, &fields).map_err(|error| place(error, None))?;
         page.rows(records.len(), parent, &key, &fields)
@@ -281,7 +281,7 @@ fn walk(
         cursor += count * 2;
     }
     if records.is_empty() {
-        return Err("UI_ROOT: empty buffer".into());
+        return Err("VIEW_ROOT: empty buffer".into());
     }
     budgets(&records)?;
     element_ids(&records)?;
@@ -310,7 +310,7 @@ fn refused_ring() -> Value {
 }
 
 /// A refusal named after its own code by the element, the field and the value it refused:
-/// `UI_STYLE: invalid length (at <column> data-testid="card", field width = "12qu")`.
+/// `VIEW_STYLE: invalid length (at <column> data-testid="card", field width = "12qu")`.
 fn placed_at(
     error: String,
     tag: usize,
@@ -339,7 +339,7 @@ fn element_ids(records: &[Record]) -> Result<(), String> {
     let mut seen = HashSet::new();
     for id in records.iter().filter_map(|r| r.string(field::ELEMENT_ID)) {
         if !seen.insert(id) {
-            return Err(format!("UI_ID: two elements have the id \"{id}\""));
+            return Err(format!("VIEW_ID: two elements have the id \"{id}\""));
         }
     }
     Ok(())
@@ -358,7 +358,7 @@ fn reuse(
     keys: &mut HashSet<(Option<usize>, String)>,
     depths: &mut Vec<usize>,
 ) -> Result<(), String> {
-    let stale = || String::from("UI_BUFFER: reference to a buffer the host does not hold");
+    let stale = || String::from("VIEW_BUFFER: reference to a buffer the host does not hold");
     let previous = previous.ok_or_else(stale)?;
     if header[2].as_u64() != Some(previous.serial) || previous.serial == 0 {
         return Err(stale());
@@ -378,14 +378,14 @@ fn reuse(
         .and_then(|end| previous.records.get(from..end))
         .ok_or_else(stale)?;
     if records.len().saturating_add(count) > limits::NODES {
-        return Err("UI_LIMIT: too many nodes".into());
+        return Err("VIEW_LIMIT: too many nodes".into());
     }
     let parent_offset = header[1]
         .as_i64()
-        .ok_or("UI_PARENT: expected a parent offset")?;
+        .ok_or("VIEW_PARENT: expected a parent offset")?;
     let parent = *offsets
         .get(&parent_offset)
-        .ok_or("UI_PARENT: must precede child")?;
+        .ok_or("VIEW_PARENT: must precede child")?;
     let root = &nodes[0];
     // Inside the subtree every record keeps its parent; only the root moves.
     if nodes[1..]
@@ -403,21 +403,21 @@ fn reuse(
             value
                 .as_u64()
                 .filter(|n| *n < rows)
-                .ok_or("UI_LIST: invalid row index")?;
+                .ok_or("VIEW_LIST: invalid row index")?;
         }
     }
     admission::record(root.tag, parent_tag, &root.key, &root.fields)?;
     let base = records.len();
     page.rows(base, Some(parent), &root.key, &root.fields)?;
     if !root.key.is_empty() && !keys.insert((Some(parent), root.key.clone())) {
-        return Err("UI_KEY: duplicate sibling".into());
+        return Err("VIEW_KEY: duplicate sibling".into());
     }
     let shift = depths[parent] + 1;
     let first = previous.depths[from];
     for (i, record) in nodes.iter().enumerate() {
         let depth = previous.depths[from + i] - first + shift;
         if depth > limits::DEPTH {
-            return Err("UI_LIMIT: tree too deep".into());
+            return Err("VIEW_LIMIT: tree too deep".into());
         }
         depths.push(depth);
         if let Some(bytes) = record.fields.animation_bytes() {
@@ -452,7 +452,7 @@ impl Page {
         let approx_bytes: usize = items.iter().map(|s| s.len() + 3).sum::<usize>() + 2;
         self.item_key_bytes = self.item_key_bytes.saturating_add(approx_bytes);
         if self.item_key_bytes > limits::ITEM_KEY_BYTES {
-            return Err("UI_LIST: itemKeys page budget exceeded".into());
+            return Err("VIEW_LIST: itemKeys page budget exceeded".into());
         }
         self.item_keys.insert(record, items);
         Ok(())
@@ -464,9 +464,9 @@ impl Page {
         self.animation_bytes = self
             .animation_bytes
             .checked_add(encoded_len)
-            .ok_or("UI_ANIMATION: page payload budget exceeded")?;
+            .ok_or("VIEW_ANIMATION: page payload budget exceeded")?;
         if self.animation_bytes > limits::ANIMATION_BYTES {
-            return Err("UI_ANIMATION: page payload budget exceeded".into());
+            return Err("VIEW_ANIMATION: page payload budget exceeded".into());
         }
         invalid.map_or(Ok(()), Err)
     }
@@ -476,7 +476,7 @@ impl Page {
         let total = self.data_bytes.saturating_add(bytes);
         if total > limits::DATA_ATTRIBUTE_BYTES {
             return Err(format!(
-                "UI_PROP: the page's data-* props take more than {} bytes of JSON; keep their \
+                "VIEW_PROP: the page's data-* props take more than {} bytes of JSON; keep their \
                  values short and put larger data in page state",
                 limits::DATA_ATTRIBUTE_BYTES
             ));
@@ -489,9 +489,9 @@ impl Page {
         let value = value
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 8192)
-            .ok_or("UI_LIST: invalid identity")?;
+            .ok_or("VIEW_LIST: invalid identity")?;
         if !self.lists.insert(value.to_owned()) {
-            return Err("UI_LIST: duplicate identity".into());
+            return Err("VIEW_LIST: duplicate identity".into());
         }
         Ok(())
     }
@@ -510,7 +510,7 @@ impl Page {
                 .find(|(id, _)| *id == field::LIST_COUNT)
                 .and_then(|(_, v)| v.as_u64());
             if count != Some(roster.len() as u64) {
-                return Err("UI_LIST: itemKeys must match count".into());
+                return Err("VIEW_LIST: itemKeys must match count".into());
             }
         }
         if let Some(roster) = parent.and_then(|p| self.item_keys.get(&p)) {
@@ -518,12 +518,12 @@ impl Page {
                 .iter()
                 .find(|(id, _)| *id == field::LIST_ROW_INDEX)
                 .and_then(|(_, v)| v.as_u64())
-                .ok_or("UI_LIST: missing row index")? as usize;
+                .ok_or("VIEW_LIST: missing row index")? as usize;
             if roster
                 .get(row)
                 .is_none_or(|item| crate::layout::list::item_key(item) != key)
             {
-                return Err("UI_LIST: row key does not match itemKeys".into());
+                return Err("VIEW_LIST: row key does not match itemKeys".into());
             }
         }
         Ok(())
@@ -539,7 +539,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
     for record in records.iter().filter(|r| r.tag == tag::VECTOR) {
         vector_work += record.fields.vector_work()?;
         if vector_work > limits::VECTOR_WORK {
-            return Err("UI_LIMIT: vector geometry budget exceeded".into());
+            return Err("VIEW_LIMIT: vector geometry budget exceeded".into());
         }
     }
     let mut plot_work = 0;
@@ -548,7 +548,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
             crate::scene::plot::Plot::from_record(record, &crate::theme::Palette::builtin(false))?;
         plot_work += plot.work();
         if plot_work > limits::PLOT_WORK {
-            return Err("UI_LIMIT: plot geometry budget exceeded".into());
+            return Err("VIEW_LIMIT: plot geometry budget exceeded".into());
         }
     }
     for record in records
@@ -561,7 +561,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
                 // A list row's sticky box pins inside its row while the row is in view.
                 Some(tag::SCROLL | tag::LIST) => break,
                 Some(_) => ancestor = records[ancestor.unwrap()].parent,
-                None => return Err("UI_STYLE: sticky needs an ancestor scroll".into()),
+                None => return Err("VIEW_STYLE: sticky needs an ancestor scroll".into()),
             }
         }
         let percent = [
@@ -575,7 +575,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         .iter()
         .any(|id| record.string(*id).is_some_and(|v| v.ends_with('%')));
         if percent || record.fields.iter().any(|(id, _)| *id == field::TRANSFORM) {
-            return Err("UI_STYLE: sticky takes pixel insets and no transform".into());
+            return Err("VIEW_STYLE: sticky takes pixel insets and no transform".into());
         }
     }
     // Runs shape as one paragraph, so their text counts against one node's bound together.
@@ -588,7 +588,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         *bytes += record.text.len();
         if *bytes > limits::TEXT_BYTES {
             return Err(format!(
-                "UI_TEXT: the runs of one text hold more than {} bytes",
+                "VIEW_TEXT: the runs of one text hold more than {} bytes",
                 limits::TEXT_BYTES
             ));
         }
@@ -601,7 +601,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         group.0 += 1;
         group.1 += usize::from(record.number(field::CHECKED) == Some(1.0));
         if !group.2.insert(record.key.as_str()) || group.0 > 64 || group.1 > 1 {
-            return Err("UI_RADIO: duplicate, oversized or multiply selected options".into());
+            return Err("VIEW_RADIO: duplicate, oversized or multiply selected options".into());
         }
     }
     if records
@@ -609,7 +609,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         .enumerate()
         .any(|(i, r)| r.tag == tag::RADIO && !groups.contains_key(&i))
     {
-        return Err("UI_RADIO: group requires options".into());
+        return Err("VIEW_RADIO: group requires options".into());
     }
     Ok(())
 }

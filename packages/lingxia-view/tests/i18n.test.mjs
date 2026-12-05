@@ -31,7 +31,7 @@ test('t speaks the page language, narrowed to a catalogue, else the source', () 
   assert.equal(say({ language: 'zh-Hant-TW' }, 'cart.items', { n: 2 }), '2 items', 'zh-Hant never falls back across scripts to zh-CN');
   assert.equal(say({ language: 'ja-JP' }, 'cart.items', { n: 2 }), '2 items');
   assert.equal(say({ language: 'zh-CN' }, 'cart.only'), 'English only');
-  assert.throws(() => say({ language: 'en-US' }, 'cart.gone'), /UI_I18N: no message 'cart.gone'/);
+  assert.throws(() => say({ language: 'en-US' }, 'cart.gone'), /VIEW_I18N: no message 'cart.gone'/);
   // Release builds never throw on a missing key: they log once and return the key.
   configureI18n(false);
   try {
@@ -42,7 +42,7 @@ test('t speaks the page language, narrowed to a catalogue, else the source', () 
       assert.equal(say({ language: 'en-US' }, 'cart.gone'), 'cart.gone');
       assert.equal(say({ language: 'en-US' }, 'cart.gone'), 'cart.gone');
       assert.equal(warnings.length, 1);
-      assert.match(warnings[0], /UI_I18N: missing message 'cart\.gone'/);
+      assert.match(warnings[0], /VIEW_I18N: missing message 'cart\.gone'/);
     } finally {
       console.warn = origWarn;
     }
@@ -53,7 +53,7 @@ test('t speaks the page language, narrowed to a catalogue, else the source', () 
 
 test('a handler calls t after an await, in the shown language', async () => {
   registerCatalogues({ source: 'en-US', formatter, languages: { 'en-US': { 'cart.items': f }, 'zh-CN': { 'cart.items': zh } } });
-  assert.throws(() => t('cart.items', { n: 1 }), /UI_SCOPE: t\('cart.items'\) before the page's first frame; call it in render or an event handler/);
+  assert.throws(() => t('cart.items', { n: 1 }), /VIEW_SCOPE: t\('cart.items'\) before the page's first frame; call it in render or an event handler/);
   let said;
   const records = prepare(() => h('button', { onClick: async () => { await Promise.resolve(); said = t('cart.items', { n: 2 }); } }, 'go'), createView({}, { language: 'zh-CN' }), all);
   commit();
@@ -89,5 +89,5 @@ test('errorText says a failure by its code, in the page language; a cancel says 
   assert.equal(saidOr({ code: 'VIDEO_NOT_GRANTED' }, 'This video cannot play'), 'This needs your permission. You can allow it in Settings.');
   registerCatalogues({ source: 'en-US', formatter, languages: { 'en-US': { '@view.error.timeout': () => 'Still waiting on the server.' } } });
   assert.equal(said(en, { code: 'E_TIMEOUT' }), 'Still waiting on the server.', "an lxapp's catalogue overrides the word");
-  assert.throws(() => { reset(); errorText({ code: 'E_IO' }); }, /UI_SCOPE: errorText before the page's first frame/);
+  assert.throws(() => { reset(); errorText({ code: 'E_IO' }); }, /VIEW_SCOPE: errorText before the page's first frame/);
 });

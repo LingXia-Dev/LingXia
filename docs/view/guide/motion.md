@@ -49,7 +49,7 @@ An editor, a `<scroll>` or a `<slider>` cannot be scaled or rotated, nor can a b
 at rest, in a state or by a keyframe animation; the build names the class and the element it holds.
 Translate it, or transform a sibling:
 
-```tsx error UI_TRANSFORM
+```tsx error VIEW_TRANSFORM
 export function render() {
   return <page><view className="hover:scale-105"><input aria-label="Name" /></view></page>;
 }
@@ -67,7 +67,7 @@ build refuses only the ones it can see in class names.
 Layout does not animate per frame. A transition of padding, margin, gap, insets or font size is
 refused, naming the alternatives:
 
-```tsx error UI_CLASS_UNSUPPORTED
+```tsx error VIEW_CLASS_UNSUPPORTED
 export function render() {
   return <page><view className="h-10 bg-accent transition-[padding]" /></page>;
 }
@@ -227,7 +227,7 @@ gradient across its box: `background: linear-gradient(…) 0 0 / 250% 100%` with
 `animate-none` removes an animation. Fill modes work as in CSS: `forwards` keeps the last keyframe after
 the run, `backwards` shows the first during the delay, `both` does both. An element runs one animation; several comma-separated
 animations and `alternate`/`reverse` directions are refused, as are keyframes of any other
-property (`UI_CLASS_UNSUPPORTED`). An animation starts when its element first appears on screen; an
+property (`VIEW_CLASS_UNSUPPORTED`). An animation starts when its element first appears on screen; an
 element scrolled out of a list and back does not restart it. A keyframe value wins over a transition of
 the same property.
 
@@ -246,4 +246,4 @@ Shared-element transitions between pages, 3D transforms, `transition-behavior`, 
 animations, `setTimeout` and `requestAnimationFrame`. Per-frame JavaScript draws on a canvas with
 [`onFrame`](canvas.md#motion-onframe); `useEvery` repeats no faster than every 100 ms and is not motion
 ([timers](state-and-data.md#usetimer-and-useevery)). An inline `style.animation` fails
-with `UI_ANIMATION`; use `animate-*`.
+with `VIEW_ANIMATION`; use `animate-*`.

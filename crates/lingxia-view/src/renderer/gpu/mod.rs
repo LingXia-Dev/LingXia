@@ -143,7 +143,7 @@ impl Context {
         Ok(self
             .1
             .lock()
-            .map_err(|_| "UI_SURFACE: poisoned renderer registry")?
+            .map_err(|_| "VIEW_SURFACE: poisoned renderer registry")?
             .len())
     }
 
@@ -188,12 +188,12 @@ impl Context {
     ) -> Result<crate::renderer::gpu::pass::SceneRenderer, String> {
         let context = self.lock()?;
         if device_id >= context.devices.len() {
-            return Err("UI_SURFACE: missing renderer device".into());
+            return Err("VIEW_SURFACE: missing renderer device".into());
         }
         Ok(self
             .1
             .lock()
-            .map_err(|_| "UI_SURFACE: poisoned renderer registry")?
+            .map_err(|_| "VIEW_SURFACE: poisoned renderer registry")?
             .entry(device_id)
             .or_default()
             .clone())
@@ -201,7 +201,7 @@ impl Context {
 }
 
 /// Prefix of the error for an adapter whose driver crashed a previous process.
-const BLOCKED: &str = "UI_SURFACE: GPU driver failed during a previous launch";
+const BLOCKED: &str = "VIEW_SURFACE: GPU driver failed during a previous launch";
 
 /// One frame being drawn into a presenter's target slot, with the drawing state it borrowed.
 pub(crate) struct PrepareJob {
@@ -290,7 +290,7 @@ impl PrepareJob {
             return Ok(());
         }
 
-        let target = self.target.as_ref().ok_or("UI_SURFACE: no target")?;
+        let target = self.target.as_ref().ok_or("VIEW_SURFACE: no target")?;
 
         let size = vello_gpu::RenderSize {
             width: width as u16,
@@ -392,7 +392,7 @@ impl PrepareJob {
             let first = if damage.is_some() {
                 None
             } else {
-                Some(scenes.next().ok_or("UI_SURFACE: no base scene")?)
+                Some(scenes.next().ok_or("VIEW_SURFACE: no base scene")?)
             };
             if let Some(first) = first.filter(|_| self.base.is_none()) {
                 let view = spare.take().unwrap_or_else(|| {
@@ -415,9 +415,9 @@ impl PrepareJob {
                 self.pass_us.push([encode, submit]);
                 self.base = Some((id, view));
             }
-            let base = &self.base.as_ref().ok_or("UI_SURFACE: no base")?.1;
+            let base = &self.base.as_ref().ok_or("VIEW_SURFACE: no base")?.1;
             if base.texture() == target.texture() {
-                return Err("UI_SURFACE: base is the render target".into());
+                return Err("VIEW_SURFACE: base is the render target".into());
             }
             bindings.insert(crate::renderer::gpu::scene::UNDERLAY, base.clone());
         }
@@ -504,7 +504,7 @@ impl Offscreen {
                 .job
                 .target
                 .as_ref()
-                .ok_or("UI_SURFACE: no target")?
+                .ok_or("VIEW_SURFACE: no target")?
                 .texture(),
         };
         Ok((
@@ -628,11 +628,11 @@ pub unsafe trait CompositionVisual: Send + Sync {
 /// Refuses a surface no page can draw: empty, or past the largest texture side.
 fn surface_size(width: u32, height: u32) -> Result<(), String> {
     if width == 0 || height == 0 {
-        return Err(format!("UI_SURFACE: empty size {width}x{height}"));
+        return Err(format!("VIEW_SURFACE: empty size {width}x{height}"));
     }
     if width > 4096 || height > 4096 {
         return Err(format!(
-            "UI_SURFACE: {width}x{height} is larger than 4096 on a side"
+            "VIEW_SURFACE: {width}x{height} is larger than 4096 on a side"
         ));
     }
     Ok(())
@@ -924,14 +924,14 @@ impl Presenter {
 
     fn bind(&mut self, width: u32, height: u32) -> Result<(), String> {
         surface_size(width, height)?;
-        let source = self.target.clone().ok_or("UI_SURFACE: no target")?;
+        let source = self.target.clone().ok_or("VIEW_SURFACE: no target")?;
         // A window carries one EGL surface at a time; release the old one, and everything drawn
         // for it, before binding anew.
         self.suspend();
         let mut context = self.context.lock()?;
         let surface = pollster::block_on(context.create_surface(&source, width, height))?;
         if surface.dev_id != self.device_id {
-            return Err("UI_SURFACE: device changed".into());
+            return Err("VIEW_SURFACE: device changed".into());
         }
         self.depth = None;
         self.surface = Some(surface);
@@ -1052,7 +1052,7 @@ impl Presenter {
             return Ok(None);
         }
         if u32::from(display.width) != width || u32::from(display.height) != height {
-            return Err("UI_SURFACE: display dimensions mismatch".into());
+            return Err("VIEW_SURFACE: display dimensions mismatch".into());
         }
         self.configure_for_prepare(width, height, display.composites_with_alpha())?;
         let Some(surface) = &mut self.surface else {
@@ -1079,7 +1079,12 @@ impl Presenter {
             }
             surface.ensure_targets(&device.device);
             (
-                Some(surface.target(slot).ok_or("UI_SURFACE: no target")?.clone()),
+                Some(
+                    surface
+                        .target(slot)
+                        .ok_or("VIEW_SURFACE: no target")?
+                        .clone(),
+                ),
                 self.depth.clone(),
             )
         };
@@ -1460,7 +1465,7 @@ impl Presenter {
                 log::debug!(target: "lingxia_view", "gpu present refused: surface occluded");
                 return Ok(PresentOutcome::Refused);
             }
-            other => return Err(format!("UI_SURFACE: {other:?}")),
+            other => return Err(format!("VIEW_SURFACE: {other:?}")),
         };
         self.presentation_us[0] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
@@ -1476,7 +1481,7 @@ impl Presenter {
             &mut encoder,
             match &self.composed[slot] {
                 Some(output) => output.view(),
-                None => surface.target(slot).ok_or("UI_SURFACE: no target")?,
+                None => surface.target(slot).ok_or("VIEW_SURFACE: no target")?,
             },
             &view,
         );
@@ -1546,7 +1551,7 @@ impl Presenter {
     ) -> Result<PrepareJob, String> {
         let (width, height) = (u32::from(display.width), u32::from(display.height));
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
-            return Err(format!("UI_SURFACE: no capture at {width}x{height}"));
+            return Err(format!("VIEW_SURFACE: no capture at {width}x{height}"));
         }
         let (device, queue) = self.device_queue()?;
         let composed = display.requires_composition();
@@ -1674,15 +1679,15 @@ fn read_texture(
             submission_index: None,
             timeout: Some(timeout),
         })
-        .map_err(|e| format!("UI_SURFACE: readback: {e}"))?;
+        .map_err(|e| format!("VIEW_SURFACE: readback: {e}"))?;
     receive
         .recv_timeout(timeout)
-        .map_err(|e| format!("UI_SURFACE: readback: {e}"))?
-        .map_err(|e| format!("UI_SURFACE: readback: {e}"))?;
+        .map_err(|e| format!("VIEW_SURFACE: readback: {e}"))?
+        .map_err(|e| format!("VIEW_SURFACE: readback: {e}"))?;
     let mapped = buffer
         .slice(..)
         .get_mapped_range()
-        .map_err(|e| format!("UI_SURFACE: readback: {e}"))?;
+        .map_err(|e| format!("VIEW_SURFACE: readback: {e}"))?;
     let mut pixels = Vec::with_capacity((row * size.height) as usize);
     for line in mapped.chunks(stride as usize) {
         pixels.extend_from_slice(&line[..row as usize]);

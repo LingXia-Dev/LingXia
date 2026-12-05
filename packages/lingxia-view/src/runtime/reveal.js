@@ -7,9 +7,9 @@ const MOST = 16;
 
 export function reveal(id, options) {
   outsideRender('reveal');
-  if (typeof id !== 'string' || !id.length || id.length > 256) throw Error('UI_ID: reveal takes an element id of 1..256 characters');
+  if (typeof id !== 'string' || !id.length || id.length > 256) throw Error('VIEW_ID: reveal takes an element id of 1..256 characters');
   const block = options?.block ?? 'nearest';
-  if (block !== 'nearest' && block !== 'start') throw Error("UI_PROP: reveal options.block must be 'nearest' or 'start'");
+  if (block !== 'nearest' && block !== 'start') throw Error("VIEW_PROP: reveal options.block must be 'nearest' or 'start'");
   if (pending.length < MOST) pending.push(block === 'start' ? { id, block: 'start' } : id);
 }
 

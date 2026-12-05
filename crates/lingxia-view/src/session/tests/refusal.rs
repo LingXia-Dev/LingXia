@@ -25,7 +25,7 @@ fn a_refused_value_leaves_its_node_ringed_and_the_page_rendered() {
     let refusals = page.take_refusals();
     assert_eq!(refusals.len(), 1);
     assert!(
-        refusals[0].contains("data-testid=\"bad\"") && refusals[0].contains("UI_GRID"),
+        refusals[0].contains("data-testid=\"bad\"") && refusals[0].contains("VIEW_GRID"),
         "{refusals:?}"
     );
     page.layout(300, 300, 1.0).unwrap();

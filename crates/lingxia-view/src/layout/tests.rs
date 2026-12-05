@@ -1023,7 +1023,7 @@ mod box_model {
         );
         let hint = crate::layout::style::page_bottom_wrapper_hint(&crowded).unwrap();
         assert!(
-            hint.starts_with("UI_LAYOUT: <scroll key=\"content\">"),
+            hint.starts_with("VIEW_LAYOUT: <scroll key=\"content\">"),
             "{hint}"
         );
     }

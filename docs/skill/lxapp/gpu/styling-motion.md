@@ -4,21 +4,21 @@
 
 - Style with complete Tailwind classes. `style` (CSS-named: `backgroundColor`, `marginTop`,
   `gridTemplateColumns`) is only for values computed at render time; a `style` object of fixed values
-  warns `UI_STYLE_STATIC`. Unitless `lineHeight` is a multiplier. Each element accepts only styles it renders.
+  warns `VIEW_STYLE_STATIC`. Unitless `lineHeight` is a multiplier. Each element accepts only styles it renders.
 - RTL: use `ps`/`ms`/`start-`/`text-start` etc.; they mirror with `env.direction` (from the
   display language) or a `dir` prop. Mirror icons with `rtl:-scale-x-100`.
 - One colour grammar everywhere (classes, `style`, shadows, gradients, vector paints, plot, canvas, theme): any CSS colour,
   `light-dark()`, `color-mix()` (over roles it stays live), a role (`accent/12`) or `app.<name>`; `rgb(from …)` is refused.
-  A bad literal fails the build (`UI_COLOR`); a bad run-time value is dropped and logged, which fails `lxdev test`.
+  A bad literal fails the build (`VIEW_COLOR`); a bad run-time value is dropped and logged, which fails `lxdev test`.
 - Prefer theme roles to fixed colours: `bg-surface`, `text-muted`, `border-line` (decorative) or
-  `border-line-strong` (editors, controls; a border, divide, ring or 1 px divider fill (`h-px bg-text/8`) in another role at an opacity fails `UI_CLASS_EDGE`; a divider fill is `bg-line`), `bg-accent-solid text-on-accent-solid` (pressed or switched controls; badges and labels keep `bg-accent text-on-accent`, `accent` text and rings), `bg-text/8`; plot series
-  `chart-1`..`chart-8`; controls over video `bg-media text-on-media` (tracks `on-media/25`). Roles follow appearance, so `dark:` on a role fails (`UI_COLOR`). Inside `bg-surface-raised` or `bg-surface-overlay`, `line` and `line-strong` draw with that surface's own pair, so keep writing `border-line`.
+  `border-line-strong` (editors, controls; a border, divide, ring or 1 px divider fill (`h-px bg-text/8`) in another role at an opacity fails `VIEW_CLASS_EDGE`; a divider fill is `bg-line`), `bg-accent-solid text-on-accent-solid` (pressed or switched controls; badges and labels keep `bg-accent text-on-accent`, `accent` text and rings), `bg-text/8`; plot series
+  `chart-1`..`chart-8`; controls over video `bg-media text-on-media` (tracks `on-media/25`). Roles follow appearance, so `dark:` on a role fails (`VIEW_COLOR`). Inside `bg-surface-raised` or `bg-surface-overlay`, `line` and `line-strong` draw with that surface's own pair, so keep writing `border-line`.
 - Type, radius, spacing and motion are theme steps: `text-sm`, `rounded-lg`, `p-4`, `duration-fast|base|slow`,
   `ease-standard|enter|exit|spring` (not milliseconds). Liuli's names come from the same ramps:
   `text-caption|footnote|body|callout|title|display`, `rounded-checkbox|segment|control|container|dialog`, `*-control-sm|md|lg`.
   Arbitrary values (`p-[13px]`) stay fixed and do not follow the theme; `text-[1.5em]` is the parent's size × 1.5.
 - Fonts: `style.font` takes the CSS shorthand; `fontStyle` (incl. `oblique 12deg`), `fontVariantCaps`, `fontStretch` too.
-  `sans-serif`/`serif`/`monospace` take the theme's `type.family` faces; `system-ui`/`ui-*` stay the platform's. Undeclared families fail (`UI_FONT`).
+  `sans-serif`/`serif`/`monospace` take the theme's `type.family` faces; `system-ui`/`ui-*` stay the platform's. Undeclared families fail (`VIEW_FONT`).
 
 ## Theme
 
@@ -56,7 +56,7 @@
 - `drag="x|y" dragSnapPoints={[0, 120, '50%']}` (≤8, px or % of its own size; `x` mirrors in RTL) lets the
   finger move an element; it springs (its `transition-transform duration-* ease-spring*`) to the nearest point, a flick one on.
   `snapBind={cell}` is the point's index (setting it springs there), `onDragStart()`, `onDragEnd({ index, velocity })`.
-  Needs `aria-label` (it throws `UI_A11Y` without): screen readers and arrow keys step it; tests read the point as `toHaveValue('1')`.
+  Needs `aria-label` (it throws `VIEW_A11Y` without): screen readers and arrow keys step it; tests read the point as `toHaveValue('1')`.
   A same-axis scroll inside it scrolls only once it is fully open (lowest offset) and returns to its top before it closes.
 - Swipe row: `<button drag="x" dragSnapPoints={[0, -144, '-100%']} aria-actions="archive-1 delete-1">` over `<button id="archive-1">`s;
   screen readers get those as the row's actions; tests call `locator.performAction('Delete')` (or `increment`/`decrement`/`dismiss`).

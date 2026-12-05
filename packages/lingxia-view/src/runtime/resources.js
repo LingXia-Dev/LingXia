@@ -55,7 +55,7 @@ export function requestResource(state) {
   };
 }
 
-const unmounted = () => Object.freeze({ ok: false, error: Object.freeze({ code: 'UI_ACTION', message: 'the component is no longer mounted' }) });
+const unmounted = () => Object.freeze({ ok: false, error: Object.freeze({ code: 'VIEW_ACTION', message: 'the component is no longer mounted' }) });
 
 // One action run from handlers: the latest run owns the state, and `run` never rejects. A stream's
 // run settles with its return value; `onData` takes its items instead of `value`.
@@ -95,7 +95,7 @@ export function actionResource(state) {
   return {
     get state() { return snapshot; },
     async run(...params) {
-      if (params.length > 1) throw Error('UI_ACTION: expected at most one JSON payload');
+      if (params.length > 1) throw Error('VIEW_ACTION: expected at most one JSON payload');
       if (!mounted || !definition.action) return unmounted();
       stop();
       const current = ++ticket;

@@ -224,7 +224,7 @@ pub enum ColorError {
 impl fmt::Display for ColorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (ColorError::Invalid(message) | ColorError::Unsupported(message)) = self;
-        write!(f, "UI_COLOR: {message}")
+        write!(f, "VIEW_COLOR: {message}")
     }
 }
 

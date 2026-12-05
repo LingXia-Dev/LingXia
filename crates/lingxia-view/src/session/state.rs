@@ -73,7 +73,7 @@ impl StateReplica {
         match write {
             StateWrite::Snapshot { rev, state } => {
                 if !state.is_object() {
-                    return Err("UI_STATE: expected state object".into());
+                    return Err("VIEW_STATE: expected state object".into());
                 }
                 self.data = Some(state);
                 self.revision = rev;
@@ -152,12 +152,12 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
             *root = match value {
                 None => json!({}),
                 Some((_, value)) if value.is_object() => value,
-                Some(_) => return Err("UI_PATCH: root must be object".into()),
+                Some(_) => return Err("VIEW_PATCH: root must be object".into()),
             };
             continue;
         }
         if !path.starts_with('/') {
-            return Err("UI_PATCH: invalid pointer".into());
+            return Err("VIEW_PATCH: invalid pointer".into());
         }
         let segments: Vec<std::borrow::Cow<'_, str>> = path[1..]
             .split('/')
@@ -170,7 +170,7 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
             })
             .collect();
         if segments.len() > 128 {
-            return Err("UI_PATCH: excessive depth".into());
+            return Err("VIEW_PATCH: excessive depth".into());
         }
         let mut current = &mut *root;
         for (index, segment) in segments[..segments.len() - 1].iter().enumerate() {
@@ -189,12 +189,12 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
                     }
                     object
                         .get_mut(segment.as_ref())
-                        .ok_or("UI_PATCH: missing container")?
+                        .ok_or("VIEW_PATCH: missing container")?
                 }
                 Value::Array(array) => array
                     .get_mut(array_index(segment)?)
-                    .ok_or("UI_PATCH: missing array item")?,
-                _ => return Err("UI_PATCH: invalid container".into()),
+                    .ok_or("VIEW_PATCH: missing array item")?,
+                _ => return Err("VIEW_PATCH: invalid container".into()),
             };
         }
         let key = segments.last().unwrap();
@@ -223,7 +223,7 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
                     Some((true, value)) => {
                         // Native state patches use dense arrays; cap sparse expansion before allocating.
                         if index > 65535 {
-                            return Err("UI_PATCH: array index too large".into());
+                            return Err("VIEW_PATCH: array index too large".into());
                         }
                         if index >= array.len() {
                             array.resize(index + 1, Value::Null);
@@ -232,7 +232,7 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
                     }
                 }
             }
-            _ => return Err("UI_PATCH: invalid container".into()),
+            _ => return Err("VIEW_PATCH: invalid container".into()),
         }
     }
     Ok(())
@@ -240,11 +240,11 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
 
 fn array_index(value: &str) -> Result<usize, String> {
     if value.is_empty() || !value.bytes().all(|c| c.is_ascii_digit()) {
-        return Err("UI_PATCH: invalid array index".into());
+        return Err("VIEW_PATCH: invalid array index".into());
     }
     value
         .parse()
-        .map_err(|_| "UI_PATCH: invalid array index".into())
+        .map_err(|_| "VIEW_PATCH: invalid array index".into())
 }
 
 #[cfg(test)]
@@ -272,7 +272,7 @@ mod tests {
             assert!(
                 apply_patch(&mut root, ops)
                     .unwrap_err()
-                    .starts_with("UI_PATCH:")
+                    .starts_with("VIEW_PATCH:")
             );
         }
     }

@@ -85,8 +85,8 @@ export function acceptsProp(tag, key) {
 }
 
 export function styleProblem(tag, name) {
-  if (!has(styleTable, name) || styleTable[name].internal) return `UI_STYLE: unknown style property ${name}`;
-  if (!kindOf(tag).style.includes(name)) return `UI_STYLE: ${name} is not supported on <${kindOf(tag).of ?? tag}>${appliesTo(name)}`;
+  if (!has(styleTable, name) || styleTable[name].internal) return `VIEW_STYLE: unknown style property ${name}`;
+  if (!kindOf(tag).style.includes(name)) return `VIEW_STYLE: ${name} is not supported on <${kindOf(tag).of ?? tag}>${appliesTo(name)}`;
 }
 
 const position = (file, node) => {
@@ -102,13 +102,13 @@ function unnamed(tag, node, file) {
   const attributes = node.attributes.properties;
   if (attributes.some(ts.isJsxSpreadAttribute)) return undefined;
   const has = name => attributes.some(prop => prop.name?.getText(file) === name);
-  if (tag === 'image' && !has('alt')) return 'UI_A11Y: <image> needs alt (describe it, or alt="" when decorative)';
+  if (tag === 'image' && !has('alt')) return 'VIEW_A11Y: <image> needs alt (describe it, or alt="" when decorative)';
   if (labelled.has(tag) && !has('aria-label'))
-    return `UI_A11Y: <${tag}> needs an accessible name; add aria-label="…"${editors.has(tag) ? ' (a placeholder is a hint, not a name)' : ''}`;
+    return `VIEW_A11Y: <${tag}> needs an accessible name; add aria-label="…"${editors.has(tag) ? ' (a placeholder is a hint, not a name)' : ''}`;
   if (contentNamed.has(tag) && !has('aria-label') && ts.isJsxOpeningElement(node) && !spoken(node.parent))
-    return `UI_A11Y: <${tag}> has no text to name it; add text or aria-label="…"`;
+    return `VIEW_A11Y: <${tag}> has no text to name it; add text or aria-label="…"`;
   if (contentNamed.has(tag) && !has('aria-label') && ts.isJsxSelfClosingElement(node))
-    return `UI_A11Y: <${tag}> has no text to name it; add text or aria-label="…"`;
+    return `VIEW_A11Y: <${tag}> has no text to name it; add text or aria-label="…"`;
   return undefined;
 }
 // Whether children may produce text: literal text, an expression, or a text element.
@@ -160,7 +160,7 @@ function pageRoot(node) {
 const fontLonghands = new Set(['fontStyle', 'fontVariantCaps', 'fontWeight', 'fontStretch', 'fontSize', 'lineHeight', 'fontFamily']);
 function fontProblem(name, text) {
   const parsed = name === 'font' ? parseFont(text) : parseFontLonghand(name, text);
-  return parsed.kind === 'invalid' || parsed.kind === 'unsupported' ? parsed.message.replace(/^UI_FONT: /, `UI_FONT: ${name}: `) : undefined;
+  return parsed.kind === 'invalid' || parsed.kind === 'unsupported' ? parsed.message.replace(/^VIEW_FONT: /, `VIEW_FONT: ${name}: `) : undefined;
 }
 
 export function audit(source, filename, { appColors } = {}) {
@@ -206,13 +206,13 @@ export function audit(source, filename, { appColors } = {}) {
         const problem = colorProblem(literal.text, 'addColorStop', appColors);
         if (problem) report(literal, problem);
       }
-    if (ts.isJsxFragment(node) && pageRoot(node)) report(node, 'UI_FRAGMENT: a page returns one layout node; put the fragment inside <page>');
+    if (ts.isJsxFragment(node) && pageRoot(node)) report(node, 'VIEW_FRAGMENT: a page returns one layout node; put the fragment inside <page>');
     if (ts.isJsxElement(node) && ['button', 'checkbox'].includes(node.openingElement.tagName.getText(file))) {
       const content = node.children.filter(child => !(ts.isJsxText(child) && !child.text.trim()));
       const only = content.length === 1 && (ts.isJsxElement(content[0]) || ts.isJsxSelfClosingElement(content[0])) ? content[0] : undefined;
       const inner = only && (ts.isJsxElement(only) ? only.openingElement.tagName : only.tagName).getText(file);
       if (inner && interactiveTags.has(inner))
-        report(node.openingElement, `UI_BUTTON: <${node.openingElement.tagName.getText(file)}> holds only a <${inner}>; put the action on that control`);
+        report(node.openingElement, `VIEW_BUTTON: <${node.openingElement.tagName.getText(file)}> holds only a <${inner}>; put the action on that control`);
     }
     if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName) && /^[A-Z]/.test(node.tagName.text)) {
       // `<Part key={Part.name}>`: release builds rename functions, so the key and every local
@@ -220,7 +220,7 @@ export function audit(source, filename, { appColors } = {}) {
       for (const prop of node.attributes.properties) {
         const value = ts.isJsxAttribute(prop) && prop.name.getText(file) === 'key' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
         if (value && ts.isPropertyAccessExpression(value) && value.name.text === 'name' && ts.isIdentifier(value.expression) && value.expression.text === node.tagName.text)
-          report(prop, `UI_KEY: ${node.tagName.text}.name is not a stable key; release builds rename functions, so key by a label or index`);
+          report(prop, `VIEW_KEY: ${node.tagName.text}.name is not a stable key; release builds rename functions, so key by a label or index`);
       }
     }
     if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text)) {
@@ -232,22 +232,22 @@ export function audit(source, filename, { appColors } = {}) {
       if (intrinsic) for (const [at, message] of admissionProblems(node, file)) report(at, message);
       if (tag === 'link') {
         const named = name => node.attributes.properties.some(prop => ts.isJsxSpreadAttribute(prop) || prop.name.getText(file) === name);
-        if (!named('to') && !named('onClick') && !named('popoverTarget') && !named('interestFor')) report(node, 'UI_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
+        if (!named('to') && !named('onClick') && !named('popoverTarget') && !named('interestFor')) report(node, 'VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
         const around = enclosingTags(node);
         const text = around.findIndex(name => name === 'text');
         if (elementKind(node) === 'link-box' && around.slice(0, text < 0 ? undefined : text).includes('link'))
-          report(node, 'UI_LINK: a block link cannot sit inside another block link');
+          report(node, 'VIEW_LINK: a block link cannot sit inside another block link');
       }
-      if (!intrinsic) report(node, `UI_TAG: unsupported tag <${tag}>${tag === 'list' ? '; use <List> from @lingxia/view' : tagHint(tag)}`);
+      if (!intrinsic) report(node, `VIEW_TAG: unsupported tag <${tag}>${tag === 'list' ? '; use <List> from @lingxia/view' : tagHint(tag)}`);
       else for (const prop of node.attributes.properties) {
         if (ts.isJsxSpreadAttribute(prop)) {
           for (const symbol of checker.getTypeAtLocation(prop.expression).getProperties())
-            if (!acceptsProp(tag, symbol.getName())) report(prop, `UI_PROP: ${symbol.getName()} is not a property of <${tag}> (spread)${propHint(symbol.getName())}`);
+            if (!acceptsProp(tag, symbol.getName())) report(prop, `VIEW_PROP: ${symbol.getName()} is not a property of <${tag}> (spread)${propHint(symbol.getName())}`);
           continue;
         }
         const key = prop.name.getText(file);
         if (!acceptsProp(tag, key))
-          report(prop, `UI_PROP: ${key} is not a property of <${tag}>${propHint(key)}`);
+          report(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key)}`);
         const expression = prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
         if (tag === 'plot' && key === 'colors' && expression && ts.isArrayLiteralExpression(expression)) for (const item of expression.elements)
           for (const literal of stringLiterals(checker, item)) {
@@ -259,7 +259,7 @@ export function audit(source, filename, { appColors } = {}) {
         if (style && ts.isObjectLiteralExpression(style)) for (const entry of style.properties) {
           if (!ts.isPropertyAssignment(entry) && !ts.isShorthandPropertyAssignment(entry)) continue;
           const name = entry.name.getText(file).replace(/['"]/g, '');
-          if (name === 'animation') report(entry, 'UI_ANIMATION: inline animation is not supported; use animate-* utilities');
+          if (name === 'animation') report(entry, 'VIEW_ANIMATION: inline animation is not supported; use animate-* utilities');
           else { const problem = styleProblem(elementKind(node), name); if (problem) report(entry, problem); }
           const valueExpr = ts.isPropertyAssignment(entry) ? entry.initializer : entry.name;
           if (styleTable[name]?.lower === 'color') for (const literal of stringLiterals(checker, valueExpr)) {
@@ -288,24 +288,24 @@ export function audit(source, filename, { appColors } = {}) {
       }
     }
     const hook = keyedHook(node);
-    if (hook && inLoop(node)) report(node, `UI_HOOK: ${hook} runs in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
-    if (contextCall(node) && !moduleContext(node.parent)) report(node, 'UI_CONTEXT: createContext belongs at module top level, as a const');
+    if (hook && inLoop(node)) report(node, `VIEW_HOOK: ${hook} runs in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
+    if (contextCall(node) && !moduleContext(node.parent)) report(node, 'VIEW_CONTEXT: createContext belongs at module top level, as a const');
     if (ts.isIdentifier(node) && ['window', 'document', 'HTMLElement', 'localStorage'].includes(node.text)) {
       const parent = node.parent;
       const propertyName = parent.name === node && !ts.isShorthandPropertyAssignment(parent);
       const symbol = ts.isShorthandPropertyAssignment(parent) ? checker.getShorthandAssignmentValueSymbol(parent) : checker.getSymbolAtLocation(node);
-      if (!propertyName && !symbol) report(node, `UI_DOM: ${node.text} is unavailable in GPU Views`);
+      if (!propertyName && !symbol) report(node, `VIEW_DOM: ${node.text} is unavailable in GPU Views`);
     }
     // `@lingxia/logic` carries the host's `lx`; a View imports only its types.
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === '@lingxia/logic') {
       const clause = node.importClause;
       const values = clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && (ts.isNamespaceImport(clause.namedBindings) || clause.namedBindings.elements.some(element => !element.isTypeOnly))));
-      if (values) report(node, "UI_LX: @lingxia/logic is Logic-only; a View imports its types with `import type`, and does a call in a Logic action");
+      if (values) report(node, "VIEW_LX: @lingxia/logic is Logic-only; a View imports its types with `import type`, and does a call in a Logic action");
     }
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === '@lingxia/native') {
       const clause = node.importClause;
       const values = clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && (ts.isNamespaceImport(clause.namedBindings) || clause.namedBindings.elements.some(element => !element.isTypeOnly))));
-      if (values) report(node, "UI_LX: @lingxia/native is Logic-only; a GPU View cannot call native routes directly, call them from a Logic action");
+      if (values) report(node, "VIEW_LX: @lingxia/native is Logic-only; a GPU View cannot call native routes directly, call them from a Logic action");
     }
     // `lx` is Logic's; a View reaches it only through an action. A local binding named lx is fine.
     if (ts.isIdentifier(node) && node.text === 'lx') {
@@ -313,7 +313,7 @@ export function audit(source, filename, { appColors } = {}) {
       const propertyName = parent.name === node && !ts.isShorthandPropertyAssignment(parent);
       const symbol = ts.isShorthandPropertyAssignment(parent) ? checker.getShorthandAssignmentValueSymbol(parent) : checker.getSymbolAtLocation(node);
       const ambient = !symbol || (symbol.declarations ?? []).every(declaration => declaration.getSourceFile().isDeclarationFile);
-      if (!propertyName && ambient) report(node, 'UI_LX: lx is Logic-only; do the call in a Logic action and call the action from the View');
+      if (!propertyName && ambient) report(node, 'VIEW_LX: lx is Logic-only; do the call in a Logic action and call the action from the View');
     }
     ts.forEachChild(node, visit);
   };
@@ -480,18 +480,18 @@ const disabledEdge = (rule, name) => rule.when?.state === 'disabled' || rule.whe
 function classProblems(rule, name, tag, suggestions, grid, focusable = false) {
   if (!rule) {
     const nearest = suggestions.get(name);
-    return [`UI_CLASS_UNKNOWN: ${name} is not a Tailwind utility${nearest && nearest !== name ? `; nearest supported: ${nearest}` : ''}`];
+    return [`VIEW_CLASS_UNKNOWN: ${name} is not a Tailwind utility${nearest && nearest !== name ? `; nearest supported: ${nearest}` : ''}`];
   }
-  if (rule.error?.category === 'color') return [`UI_COLOR: ${name}: ${rule.error.message}`];
-  if (rule.error) return [`UI_CLASS_UNSUPPORTED: ${name}: the native renderer does not support ${rule.error.message}`];
+  if (rule.error?.category === 'color') return [`VIEW_COLOR: ${name}: ${rule.error.message}`];
+  if (rule.error) return [`VIEW_CLASS_UNSUPPORTED: ${name}: the native renderer does not support ${rule.error.message}`];
   if (!kindOf(tag) || rule.when?.children) return [];
   // A part's properties were checked when it compiled; it needs a control that draws it.
   if (rule.when?.part) {
     const { part, checked } = rule.when;
     if (tag === 'switch' && (part === 'track' || part === 'thumb')) return [];
-    if (tag !== 'slider') return [`UI_CLASS_ELEMENT: ${name} styles ${part === 'track' || part === 'thumb' ? 'a <slider> or <switch>' : 'a <slider>'}'s ${part}, not <${tag}>`];
-    if (checked) return [`UI_CLASS_ELEMENT: ${name}: a <slider> is never checked; checked: goes on a <switch> part`];
-    return part === 'track' && rule.style?.width !== undefined ? [`UI_CLASS_ELEMENT: ${name}: a <slider> track spans the slider; size the slider instead`] : [];
+    if (tag !== 'slider') return [`VIEW_CLASS_ELEMENT: ${name} styles ${part === 'track' || part === 'thumb' ? 'a <slider> or <switch>' : 'a <slider>'}'s ${part}, not <${tag}>`];
+    if (checked) return [`VIEW_CLASS_ELEMENT: ${name}: a <slider> is never checked; checked: goes on a <switch> part`];
+    return part === 'track' && rule.style?.width !== undefined ? [`VIEW_CLASS_ELEMENT: ${name}: a <slider> track spans the slider; size the slider instead`] : [];
   }
   const runs = tag === 'span' || tag === 'link';
   const props = [...Object.keys(rule.style ?? {}).filter(prop => !(runs && rule.pairedLeading && prop === 'lineHeight')), ...(rule.gradient ? ['backgroundImage'] : []),
@@ -503,12 +503,12 @@ function classProblems(rule, name, tag, suggestions, grid, focusable = false) {
   const problems = unsupported ? [classElementProblem(name, unsupported, tag)] : [];
   const flexOnly = grid && !Object.keys(rule.when ?? {}).length && gridRefuses(props);
   if (flexOnly) problems.push(gridProblem(name, flexOnly));
-  if (state === 'focus' && !editors.has(tag) && tag !== 'select') problems.push(`UI_CLASS_ELEMENT: ${name} needs an editor or <select>; <${tag}> never takes focus`);
-  if (state === 'focusVisible' && !focusables.has(tag) && !focusable) problems.push(`UI_CLASS_ELEMENT: ${name} needs an element that takes focus; <${tag}> never does`);
-  if (state === 'active' && !controls.has(tag)) problems.push(`UI_CLASS_ELEMENT: ${name} needs a control; <${tag}> is never pressed`);
+  if (state === 'focus' && !editors.has(tag) && tag !== 'select') problems.push(`VIEW_CLASS_ELEMENT: ${name} needs an editor or <select>; <${tag}> never takes focus`);
+  if (state === 'focusVisible' && !focusables.has(tag) && !focusable) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs an element that takes focus; <${tag}> never does`);
+  if (state === 'active' && !controls.has(tag)) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs a control; <${tag}> is never pressed`);
   const layout = state && state !== 'disabled' ? props.filter(prop => !styleTable[prop]?.paint) : [];
-  if (layout.length) problems.push(`UI_CLASS_ELEMENT: ${name}: ${state} styles change paint only, not ${layout.join(', ')}`);
-  if (state === 'disabled' && !has(kindOf(tag).props, 'disabled')) problems.push(`UI_CLASS_ELEMENT: ${name} needs a disableable element, not <${tag}>`);
+  if (layout.length) problems.push(`VIEW_CLASS_ELEMENT: ${name}: ${state} styles change paint only, not ${layout.join(', ')}`);
+  if (state === 'disabled' && !has(kindOf(tag).props, 'disabled')) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs a disableable element, not <${tag}>`);
   return problems;
 }
 
@@ -609,7 +609,7 @@ async function appColorNames(root) {
   const colors = existsSync(path) ? JSON.parse(await readFile(path, 'utf8')).colors ?? {} : {};
   const list = Object.entries(colors).flatMap(([name, color]) => color?.use === 'fill' ? [name, `on-${name}`] : [name]);
   const problems = (await appColorClashes(list))
-    .map(({ name, utility }) => `theme.json: UI_COLOR: colour ${name} would make ${utility}, which Tailwind already defines; rename it`);
+    .map(({ name, utility }) => `theme.json: VIEW_COLOR: colour ${name} would make ${utility}, which Tailwind already defines; rename it`);
   return { list, names: new Set(list), theme: appColorTheme(list), problems };
 }
 
@@ -624,7 +624,7 @@ async function packageTokens(root, packages, problems) {
     const path = typeof tokens === 'string' ? resolve(dir, tokens) : '';
     const inside = relative(dir, path);
     if (!path || inside.startsWith('..') || isAbsolute(inside) || !existsSync(path)) {
-      problems.push(`${name}/package.json: UI_CSS: lingxia.tokens names a stylesheet inside the package that exists, not ${JSON.stringify(tokens)}`);
+      problems.push(`${name}/package.json: VIEW_CSS: lingxia.tokens names a stylesheet inside the package that exists, not ${JSON.stringify(tokens)}`);
       continue;
     }
     const label = sourceLabel(root, path);
@@ -639,14 +639,14 @@ async function packageTokens(root, packages, problems) {
     let clean = true;
     for (const node of sheet.nodes) {
       if (node.type === 'comment' || (node.type === 'atrule' && ['theme', 'utility'].includes(node.name))) continue;
-      problems.push(`${label}:${node.source?.start?.line ?? 1}: UI_CSS: a package's tokens are @theme and @utility only; colours and faces belong to the app`);
+      problems.push(`${label}:${node.source?.start?.line ?? 1}: VIEW_CSS: a package's tokens are @theme and @utility only; colours and faces belong to the app`);
       clean = false;
     }
     sheet.walkAtRules('theme', rule => rule.each(decl => {
       if (decl.type !== 'decl') return;
       const other = owners.get(decl.prop);
       if (other && other.value !== decl.value) {
-        problems.push(`${label}:${decl.source?.start?.line ?? 1}: UI_CSS: ${decl.prop} is ${decl.value} here and ${other.value} in ${other.name}; set it once in the app's stylesheet`);
+        problems.push(`${label}:${decl.source?.start?.line ?? 1}: VIEW_CSS: ${decl.prop} is ${decl.value} here and ${other.value} in ${other.name}; set it once in the app's stylesheet`);
         clean = false;
       }
       owners.set(decl.prop, { name, value: decl.value });
@@ -658,7 +658,7 @@ async function packageTokens(root, packages, problems) {
 
 /**
  * An app stylesheet that sets a package's step alias (`--radius-control: var(--radius-lg)`) to a literal:
- * the literal does not follow the theme. One hint per declaration, as `label:line: UI_SCALE: …`.
+ * the literal does not follow the theme. One hint per declaration, as `label:line: VIEW_SCALE: …`.
  */
 export function literalAliasHints(packageSheets, appSheets, labelOf = path => path) {
   const aliases = new Map();
@@ -668,7 +668,7 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
   const hints = [];
   for (const [path, text] of appSheets) postcss.parse(text).walkAtRules('theme', rule => rule.each(decl => {
     if (decl.type !== 'decl' || !aliases.has(decl.prop) || /var\(--/.test(decl.value)) return;
-    hints.push(`${labelOf(path)}:${decl.source?.start?.line ?? 1}: UI_SCALE: ${decl.prop} is ${decl.value.trim()}, which does not follow the theme; point it at a step, as the package does: ${aliases.get(decl.prop)}`);
+    hints.push(`${labelOf(path)}:${decl.source?.start?.line ?? 1}: VIEW_SCALE: ${decl.prop} is ${decl.value.trim()}, which does not follow the theme; point it at a step, as the package does: ${aliases.get(decl.prop)}`);
   }));
   return hints;
 }
@@ -677,7 +677,7 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
  * Compiles GPU pages. `pages` are page source paths relative to `root`, the pages of an lxapp whose
  * Views export `render`. Output is `<base>.js` beside a copy of the page config,
  * when the page has one; a page config naming a renderer is refused.
- * Returns the `UI_PERF`, `UI_STYLE_STATIC`, `UI_INERT` and entering/leaving `UI_TRANSFORM` warnings (also printed; they never stop the build), whether Tailwind ran
+ * Returns the `VIEW_PERF`, `VIEW_STYLE_STATIC`, `VIEW_INERT` and entering/leaving `VIEW_TRANSFORM` warnings (also printed; they never stop the build), whether Tailwind ran
  * warm, how many files were analysed afresh, and `untracedClasses`: each place a className cannot be
  * followed to literals (`{ location, expression, reason }`).
  */
@@ -805,10 +805,10 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             for (const face of fontFaces(stylesheet)) {
               const file = isAbsolute(face.url) ? face.url : resolve(dirname(path), face.url);
               const inside = relative(root, file).split('\\').join('/');
-              if (inside.startsWith('..') || isAbsolute(inside)) problems.push(`${path}:${face.line}: UI_FONT: ${inside} is outside the lxapp; bundle the face file with it`);
-              else if (!existsSync(file)) problems.push(`${path}:${face.line}: UI_FONT: ${inside} is declared by @font-face but missing`);
+              if (inside.startsWith('..') || isAbsolute(inside)) problems.push(`${path}:${face.line}: VIEW_FONT: ${inside} is outside the lxapp; bundle the face file with it`);
+              else if (!existsSync(file)) problems.push(`${path}:${face.line}: VIEW_FONT: ${inside} is declared by @font-face but missing`);
               // Faces load through the image transport and share its per-file cap.
-              else if (statSync(file).size > limits.imageBytes) problems.push(`${path}:${face.line}: UI_FONT: ${inside} is over ${limits.imageBytes >> 20} MiB; subset the face`);
+              else if (statSync(file).size > limits.imageBytes) problems.push(`${path}:${face.line}: VIEW_FONT: ${inside} is over ${limits.imageBytes >> 20} MiB; subset the face`);
               else fonts.push({ family: face.family, src: inside, ...(face.weight ? { weight: face.weight } : {}), ...(face.style ? { style: face.style } : {}) });
             }
             return { contents: '', loader: 'js' };
@@ -843,7 +843,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     } catch (error) {
       if (!problems.length) throw error;
     }
-    if (themes.size > 1) problems.push(`${page}: UI_CSS: import one shared @theme stylesheet per page`);
+    if (themes.size > 1) problems.push(`${page}: VIEW_CSS: import one shared @theme stylesheet per page`);
     const tokenPackages = peerTokenPackages(root, bundledPackages, problems);
     // Packages' tokens sit below the app's own, so the app's stylesheet overrides any of them.
     const packageSheets = await packageTokens(root, tokenPackages, problems);
@@ -862,7 +862,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     // `font-sans` lowers the theme's `--font-sans`; a non-default one is the page's family.
     const classes = await compileUtilities(new Set([...candidates, 'font-sans']), theme);
     const sans = classes.find(rule => rule.name === 'font-sans');
-    if (sans?.error && !candidates.has('font-sans')) problems.push(`${page}: UI_FONT: --font-sans: ${sans.error.message}`);
+    if (sans?.error && !candidates.has('font-sans')) problems.push(`${page}: VIEW_FONT: --font-sans: ${sans.error.message}`);
     const pageFamily = sans?.style?.fontFamily === 'sans-serif' ? undefined : sans?.style?.fontFamily;
     const rulesByName = new Map();
     for (const rule of classes) rulesByName.set(rule.name, [...(rulesByName.get(rule.name) ?? []), rule]);
@@ -876,17 +876,17 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       for (const name of names) {
         const late = rulesByName.has(name) ? undefined : uncollected.get(name);
         if (late && !late.error) {
-          problems.push(`${location}: UI_CLASS_UNKNOWN: ${name} is a utility, but the build found it in no string of this page's sources, so it was not compiled; write '${name}' as one whole word in a string literal`);
+          problems.push(`${location}: VIEW_CLASS_UNKNOWN: ${name} is a utility, but the build found it in no string of this page's sources, so it was not compiled; write '${name}' as one whole word in a string literal`);
           continue;
         }
         const found = rulesByName.get(name) ?? [late];
         for (const problem of new Set(found.flatMap(rule => classProblems(rule, name, tag, suggestions, grid, focusable)))) problems.push(`${location}: ${problem}`);
         const tint = !disabled && found.map(rule => rule && !rule.error && !disabledEdge(rule, name) && edgeRole({ ...rule.style, ...rule.shadow })).find(Boolean);
         const fill = tint && found.some(rule => rule?.shadow?.insetRingColor) && pressedFill(names, rulesByName);
-        if (tint && !fill && !softFilled(tint, names, rulesByName)) problems.push(`${location}: UI_CLASS_EDGE: ${name} tints an edge ${tint}, which high contrast does not strengthen; use a line role: border-line or ring-line for a separator, border-line-strong or ring-line-strong for an interactive boundary`);
+        if (tint && !fill && !softFilled(tint, names, rulesByName)) problems.push(`${location}: VIEW_CLASS_EDGE: ${name} tints an edge ${tint}, which high contrast does not strengthen; use a line role: border-line or ring-line for a separator, border-line-strong or ring-line-strong for an interactive boundary`);
       }
       const divider = !disabled && dividerFill(names, rulesByName);
-      if (divider) problems.push(`${location}: UI_CLASS_EDGE: ${divider.name} fills a 1 px divider ${divider.tint}, which high contrast does not strengthen; use bg-line`);
+      if (divider) problems.push(`${location}: VIEW_CLASS_EDGE: ${divider.name} fills a 1 px divider ${divider.tint}, which high contrast does not strengthen; use bg-line`);
       for (const problem of gradientTextProblems(names, rulesByName, looks)) problems.push(`${location}: ${problem}`);
     }
     const ownFile = file => !file.fileName.includes(`${sep}node_modules${sep}`);
@@ -965,7 +965,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   }
   // A value built at run time may name classes the table lacks; strictClasses also names each className not followed to literals.
   const classWarnings = [...untracedClasses.values()].filter(place => place.built || strictClasses)
-    .map(place => `${place.location}: UI_CLASS: ${place.reason}; ${place.built ? 'its classes exist only at run time, so the table may lack them' : 'write it where the build can follow it to literals'}`);
+    .map(place => `${place.location}: VIEW_CLASS: ${place.reason}; ${place.built ? 'its classes exist only at run time, so the table may lack them' : 'write it where the build can follow it to literals'}`);
   if (classWarnings.length) {
     const lines = report(classWarnings, '');
     warnings.push(...lines.text.split('\n'));

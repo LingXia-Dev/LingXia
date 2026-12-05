@@ -22,18 +22,18 @@ test('a reader sees the nearest provider, and the default with none above it', (
 test('a Provider wraps one element and holds plain values; useContext belongs to render', () => {
   const Ctx = createContext(0);
   const throws = (render, pattern) => assert.throws(() => describe(render, createView({}, {})), pattern);
-  throws(() => h(Ctx.Provider, { value: 1 }, h('view'), h('view')), /UI_CONTEXT: a Provider wraps one element/);
-  throws(() => h(Ctx.Provider, { value: 1 }, 'text'), /UI_CONTEXT: a Provider wraps one element/);
+  throws(() => h(Ctx.Provider, { value: 1 }, h('view'), h('view')), /VIEW_CONTEXT: a Provider wraps one element/);
+  throws(() => h(Ctx.Provider, { value: 1 }, 'text'), /VIEW_CONTEXT: a Provider wraps one element/);
   function Pair() { return [h('view', { key: 'a' }), h('view', { key: 'b' })]; }
-  throws(() => h(Ctx.Provider, { value: 1 }, h(Pair)), /UI_CONTEXT: a Provider wraps one element/);
-  throws(() => h(Ctx.Provider, {}, h('view')), /UI_CONTEXT: a Provider needs a value/);
-  throws(() => h(Ctx.Provider, { value: 1, className: 'p-1' }, h('view')), /UI_CONTEXT: a Provider takes only value/);
-  throws(() => h(Ctx.Provider, { value: new Map() }, h('view')), /UI_CONTEXT: value must be plain data/);
-  throws(() => h(Ctx.Provider, { value: { at: new Date() } }, h('view')), /UI_CONTEXT: value must be plain data/);
-  assert.throws(() => createContext(), /UI_CONTEXT: createContext takes a default value/);
-  assert.throws(() => useContext(Ctx), /UI_SCOPE/);
-  throws(() => { createContext(1); return h('view'); }, /UI_CONTEXT: createContext belongs at module top level/);
-  throws(() => { useContext({ Provider: {} }); return h('view'); }, /UI_CONTEXT: expected a context/);
+  throws(() => h(Ctx.Provider, { value: 1 }, h(Pair)), /VIEW_CONTEXT: a Provider wraps one element/);
+  throws(() => h(Ctx.Provider, {}, h('view')), /VIEW_CONTEXT: a Provider needs a value/);
+  throws(() => h(Ctx.Provider, { value: 1, className: 'p-1' }, h('view')), /VIEW_CONTEXT: a Provider takes only value/);
+  throws(() => h(Ctx.Provider, { value: new Map() }, h('view')), /VIEW_CONTEXT: value must be plain data/);
+  throws(() => h(Ctx.Provider, { value: { at: new Date() } }, h('view')), /VIEW_CONTEXT: value must be plain data/);
+  assert.throws(() => createContext(), /VIEW_CONTEXT: createContext takes a default value/);
+  assert.throws(() => useContext(Ctx), /VIEW_SCOPE/);
+  throws(() => { createContext(1); return h('view'); }, /VIEW_CONTEXT: createContext belongs at module top level/);
+  throws(() => { useContext({ Provider: {} }); return h('view'); }, /VIEW_CONTEXT: expected a context/);
   // A Local binding is a handle: providing it reads nothing.
   let ran = 0;
   function Reader() { ran++; return h('text', {}, String(useContext(Ctx).value)); }

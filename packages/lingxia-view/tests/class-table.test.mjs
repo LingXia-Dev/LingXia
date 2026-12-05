@@ -7,7 +7,7 @@ import { build } from './support/build.mjs';
 import { maxField } from '../src/generated/wire.js';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // Builds `files`, renders the page with `data.on` set, and returns the page's class names.
 async function built(files) {
@@ -58,7 +58,7 @@ test('class table holds the classes of a template over known values', async () =
 test('class table adds nothing from a className with a part known only at run time', async () => {
   const page = cxPage(`import { cx } from '@lingxia/view';`, 'const n = 4;', '`p-${n} ${view.data.more}`');
   const error = await built({ 'page.tsx': page }).catch(error => error);
-  assert.match(String(error?.message ?? ''), /UI_CLASS_UNKNOWN: p-4 is a utility, but the build found it in no string/);
+  assert.match(String(error?.message ?? ''), /VIEW_CLASS_UNKNOWN: p-4 is a utility, but the build found it in no string/);
 });
 
 test('class table holds the keys of a cx map built elsewhere and passed by name', async () => {
@@ -91,7 +91,7 @@ test('class table ignores a JSON file the page does not import', async () => {
   assert.ok(!table.includes('italic'));
 });
 
-test('UI_CLASS_UNKNOWN says a valid utility was not collected instead of offering it back', async () => {
+test('VIEW_CLASS_UNKNOWN says a valid utility was not collected instead of offering it back', async () => {
   // The declaration file names the class, but the className also holds the page's data, so it is not
   // followed in full and adds nothing to the table; the module that runs builds the name, so no string spells it.
   const error = await built({
@@ -99,38 +99,38 @@ test('UI_CLASS_UNKNOWN says a valid utility was not collected instead of offerin
     'h.js': `export const k = ['ital', 'ic'].join('');`,
     'h.d.ts': `export declare const k = 'italic';`,
   }).catch(error => error);
-  assert.match(error.message, /UI_CLASS_UNKNOWN: italic is a utility, but the build found it in no string of this page's sources, so it was not compiled; write 'italic' as one whole word in a string literal/);
+  assert.match(error.message, /VIEW_CLASS_UNKNOWN: italic is a utility, but the build found it in no string of this page's sources, so it was not compiled; write 'italic' as one whole word in a string literal/);
   assert.doesNotMatch(error.message, /nearest supported: italic/);
 });
 
-// Builds `files` and returns the build's UI_CLASS warnings.
+// Builds `files` and returns the build's VIEW_CLASS warnings.
 const loose = JSON.stringify({ name: 'example', lingxia: { strictClasses: false } });
 async function classWarnings(files) {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-class-warnings-'));
   try {
     for (const [name, contents] of Object.entries(files)) await writeFile(join(root, name), contents);
     const { warnings } = await build(root, ['page.tsx'], join(root, 'dist'));
-    return warnings.filter(line => line.includes('UI_CLASS:'));
+    return warnings.filter(line => line.includes('VIEW_CLASS:'));
   } finally { await rm(root, { recursive: true, force: true }); }
 }
 
-test('UI_CLASS warns where a className is built at run time, in any mode', async () => {
+test('VIEW_CLASS warns where a className is built at run time, in any mode', async () => {
   const page = `import { cx } from '@lingxia/view';
 function Badge({ tone }: { tone: string }) { return <text className={cx('p-1', tone)}>x</text>; }
 export function render(view){ return <view className={'gap-' + view.data.n}><Badge tone={view.data.tone}/><text className={\`text-\${view.data.size}\`}>y</text></view> }`;
   const warnings = await classWarnings({ 'page.tsx': page });
   assert.equal(warnings.length, 3, warnings.join('\n'));
-  assert.match(warnings.join('\n'), /page\.tsx:3:\d+: UI_CLASS: `'gap-' \+ view\.data\.n` is computed with `\+` at run time; its classes exist only at run time/);
-  assert.match(warnings.join('\n'), /page\.tsx:\d+:\d+: UI_CLASS: `view` comes from the page's View, known only at run time; its classes exist only at run time/);
-  assert.match(warnings.join('\n'), /UI_CLASS: `view\.data\.size` is joined into a class name at run time, and its values are not known to the build/);
+  assert.match(warnings.join('\n'), /page\.tsx:3:\d+: VIEW_CLASS: `'gap-' \+ view\.data\.n` is computed with `\+` at run time; its classes exist only at run time/);
+  assert.match(warnings.join('\n'), /page\.tsx:\d+:\d+: VIEW_CLASS: `view` comes from the page's View, known only at run time; its classes exist only at run time/);
+  assert.match(warnings.join('\n'), /VIEW_CLASS: `view\.data\.size` is joined into a class name at run time, and its values are not known to the build/);
   assert.deepEqual(await classWarnings({ 'page.tsx': page, 'package.json': loose }), warnings);
 });
 
-test('UI_CLASS names a className the build cannot follow by default, and silences it when strictClasses is false', async () => {
+test('VIEW_CLASS names a className the build cannot follow by default, and silences it when strictClasses is false', async () => {
   const page = `let tone = 'p-1';\nexport function render(view){ return <text className={tone}>x</text> }`;
   const warned = await classWarnings({ 'page.tsx': page });
   assert.equal(warned.length, 1, warned.join('\n'));
-  assert.match(warned[0], /^page\.tsx:2:\d+: UI_CLASS: `tone` is a `let` binding, which can be reassigned; write it where the build can follow it to literals$/);
+  assert.match(warned[0], /^page\.tsx:2:\d+: VIEW_CLASS: `tone` is a `let` binding, which can be reassigned; write it where the build can follow it to literals$/);
   assert.deepEqual(await classWarnings({ 'page.tsx': page, 'package.json': loose }), []);
 });
 

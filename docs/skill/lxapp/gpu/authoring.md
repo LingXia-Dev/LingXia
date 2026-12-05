@@ -33,9 +33,9 @@ export function render({ data, actions }: View) {
 - `console.log`/`info`/`warn`/`error`/`debug` in View code go to the app log tagged with the page (`lxdev logs`); arguments join as text and a call never throws.
 - The build reports every problem with `file:line:col`, split into unknown
   utilities, ones the renderer cannot draw, and ones the element ignores.
-- JSX evaluated at module scope fails the build (`UI_SCOPE`): build it inside the component, or make it a function.
-- `UI_COMPAT` means the installed host is older than the bundle: update it.
-- `UI_PERF` build warnings do not stop the build: use `<List>` past 50 literal rows, keep opacity and
+- JSX evaluated at module scope fails the build (`VIEW_SCOPE`): build it inside the component, or make it a function.
+- `VIEW_COMPAT` means the installed host is older than the bundle: update it.
+- `VIEW_PERF` build warnings do not stop the build: use `<List>` past 50 literal rows, keep opacity and
   backdrop off repeated rows, and ship bundled images at most 2048 px.
 
 ## Layout
@@ -55,15 +55,15 @@ export function render({ data, actions }: View) {
 
 ## State and handlers
 
-- Hooks take no names: the build keys each call by its call site (its variable, else its position), through custom hooks too. A hook under a condition is fine (its state drops while skipped); one in a loop or `.map`/`.forEach` callback fails the build (`UI_HOOK`): make each item a keyed component. A hook-holding helper called twice in one render is `UI_HOOK`.
+- Hooks take no names: the build keys each call by its call site (its variable, else its position), through custom hooks too. A hook under a condition is fine (its state drops while skipped); one in a loop or `.map`/`.forEach` callback fails the build (`VIEW_HOOK`): make each item a keyed component. A hook-holding helper called twice in one render is `VIEW_HOOK`.
 - `useLocal(value)` state belongs to the component instance and its call site; it survives hot edits.
 - `const last = useRef(initial)` is a per-instance `{ current }` box: setting it never renders; JSON data in it survives hot edits.
-- `const el = useElement()` + `ref={el}` on one element: from handlers, `el.focus()`, `el.reveal({ block? })`, `el.box` (last content box or `null`; never renders). Never null; throws `UI_RENDER` in render; a call after the element left does nothing. A wrong kind (a `useCanvas()` handle on a `<view>`) is a type error and `UI_REF`.
+- `const el = useElement()` + `ref={el}` on one element: from handlers, `el.focus()`, `el.reveal({ block? })`, `el.box` (last content box or `null`; never renders). Never null; throws `VIEW_RENDER` in render; a call after the element left does nothing. A wrong kind (a `useCanvas()` handle on a `<view>`) is a type error and `VIEW_REF`.
 - No effects: a handler acts, also after an `await` — `if (!(await signIn.run(form)).ok) password.focus()` (or `.set`, `reveal`). Its closure keeps the old render's `data`, so let the action's result answer, not `data` read after the await.
-- A handler that throws or rejects fails the page in a `lingxia dev` build and under test; a shipped app logs it (`UI_HANDLER: onClick of <button data-testid=…> rejected: …`) and the page stays. A sync throw discards that turn's writes; an async handler's writes made before it failed stay. Prefer `useAction(...).run`, which answers `{ ok: false }`; bare `await actions.x()` rejects — handle it or it is reported.
+- A handler that throws or rejects fails the page in a `lingxia dev` build and under test; a shipped app logs it (`VIEW_HANDLER: onClick of <button data-testid=…> rejected: …`) and the page stays. A sync throw discards that turn's writes; an async handler's writes made before it failed stay. Prefer `useAction(...).run`, which answers `{ ok: false }`; bare `await actions.x()` rejects — handle it or it is reported.
 - `onClick(event)`, `<video>` and `onVisibleChange` events carry `event.timeStamp`, epoch ms when the host took the event: stamp observations with it, not `Date.now()`.
 - `useNow('second' | 'minute')` (from `@lingxia/view`) is the wall clock in epoch ms, floored to that step; only what reads it re-renders, on the boundary. The host ticks it only while the page is shown, never wakes Logic, re-delivers at once on resume or a clock/time-zone change. For clocks and relative times; never `Date.now()` in render.
-- `const t = useTimer()`: from handlers, `t.after(ms, fn?)` (replaces a pending wait), `t.cancel()`; `t.running` re-renders what reads it. `useEvery(ms, fn, { enabled? })` repeats while mounted; a new `ms` or `enabled` turning true restarts the wait. Both count shown time only (hidden or `still` waits); 0..600000 ms, `useEvery` ≥ 100 ms (faster is motion), 64 pending (`UI_TIMER`). Polling stays in Logic.
+- `const t = useTimer()`: from handlers, `t.after(ms, fn?)` (replaces a pending wait), `t.cancel()`; `t.running` re-renders what reads it. `useEvery(ms, fn, { enabled? })` repeats while mounted; a new `ms` or `enabled` turning true restarts the wait. Both count shown time only (hidden or `still` waits); 0..600000 ms, `useEvery` ≥ 100 ms (faster is motion), 64 pending (`VIEW_TIMER`). Polling stays in Logic.
 - In a component, `useEnv()` (or `useView().env`) re-runs it only when an env field it read changes; reading `useView().data` re-runs it, and every component around it, on each render.
 - `cell.focus()` (text cells only, `LocalText`) focuses the editor bound (`bind`) to that cell; from a handler, never in render.
   `cell.showPicker()` opens a bound date or time editor's picker the same way (nothing if disabled or read-only).
@@ -80,7 +80,7 @@ export function render({ data, actions }: View) {
 - `useConfirmLeave({ enabled? })` holds Back/Home: `leaving` (`'back'|'home'|null`), `answer(leave)`, `request(reason)`. `useBackHandler(onBack, { enabled? })` takes Back only, newest first.
 - Lists: `<List items getKey renderItem />`; hooks inside rows need stable keys. `onReachEnd`/`onReachStart`
   on a `<List>` or `<scroll>` page more items in; `anchor="end"` starts at the last row (a chat).
-  Bound a list's height (fills `<page>`, `flex-1` in a bounded column, `h-*`/`max-h-*`): one grown to its rows never scrolls itself (`UI_LIST_UNBOUNDED`).
+  Bound a list's height (fills `<page>`, `flex-1` in a bounded column, `h-*`/`max-h-*`): one grown to its rows never scrolls itself (`VIEW_LIST_UNBOUNDED`).
 - `cx(...)` joins class names (the build still checks each class); `useId()` makes the ids `popoverTarget`,
   `anchor` and `aria-actions` name, unique per row; `createContext`/`useContext` pass values down.
 - A component taking a child as its trigger: `elementType(child)` tells what it is; `cloneElement(child, props)` adds props in its place (`className` joins; replacing a handler it has needs `{ override: ['onClick'] }`).
@@ -106,7 +106,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
   runs take text paint only; links are accent + underline by default. `<link to={{ page: 'detail', params }}>`
   navigates without an action: `to` takes `lx.nav.go` targets or `{ back: n }`, type-checked against the page registry (`replace` swaps the current page); a link to the current page does nothing, and a refused target reports like a failed action. `decoration-dotted`/`-dashed` and `decoration-<role>/<alpha>` style an underline or strike. `select-text` lets users
   long-press to select the nearest word and copy; there a long-press on a link selects, elsewhere it presses.
-- Outside `<text>`, `<link>` is a block link: a card of any content with `<button>`'s classes, role link; a button inside keeps its own press, Enter opens it, Space does not. Block links do not nest; every `<link>` needs `to`, `onClick`, `popoverTarget` or `interestFor` (`UI_LINK`).
+- Outside `<text>`, `<link>` is a block link: a card of any content with `<button>`'s classes, role link; a button inside keeps its own press, Enter opens it, Space does not. Block links do not nest; every `<link>` needs `to`, `onClick`, `popoverTarget` or `interestFor` (`VIEW_LINK`).
 - Semantics: `role="heading" headingLevel={2}`, `list`/`listitem`, `menu`/`menuitem`, `alert`/`status`
   (announced), `aria-hidden` for decoration, `role="img" aria-label` on a drawn picture (avatar, rating) speaks only the label. A layout element with a role, or a scroll,
   groups its content for screen readers ("item 2 of 3"); plain wrappers collapse.
@@ -114,11 +114,11 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `role="grid"` > `role="row"` > `role="gridcell"`: one Tab stop, arrows by row and column, Home/End to the row's ends, Ctrl+Home/Ctrl+End (Command on Apple) to the grid's first and last cell; `onPage("previous" | "next")` on the grid takes PageUp/PageDown.
 - Buttons may contain text, icons and images; their text names them for
   accessibility. Images need `alt` (`""` for decoration).
-- The build fails with `UI_A11Y` when an editor, slider, radio group, select, plot, dialog, `<canvas>` or `<webview>` lacks `aria-label`,
+- The build fails with `VIEW_A11Y` when an editor, slider, radio group, select, plot, dialog, `<canvas>` or `<webview>` lacks `aria-label`,
   a button, link, checkbox or switch has neither text nor a label, or an `<image>` lacks `alt`; a placeholder is not a name.
-- Under `lingxia dev` the running page logs `UI_A11Y <rule>` once for what the build cannot see (an empty computed name,
+- Under `lingxia dev` the running page logs `VIEW_A11Y <rule>` once for what the build cannot see (an empty computed name,
   a missing `aria-selected`/`aria-checked`, a tablist without one selected tab, an item outside its composite, twin
-  sibling names, a composite taking two Tab stops); read them with `lxdev logs --grep UI_A11Y`.
+  sibling names, a composite taking two Tab stops); read them with `lxdev logs --grep VIEW_A11Y`.
 - Text follows the system font size, up to 2× by default: lxapp.json `maxTextScale` (1 to 3) sets the cap and a
   page's json may lower it; `env.textScale` reads the applied factor (1 at default) for a layout that must change
   shape. Prefer `min-h-*` over fixed heights. Whitespace
@@ -168,7 +168,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `onFrame={(ctx, frame) => …}` redraws once per display frame without rendering the page; `frame` = `{ width, height, time, delta }` ms on the canvas's own clock (starts at 0, `delta` ≤ 100). Runs only while the page shows and the canvas is on screen; `frameRate={30}` caps it. Pass `undefined` to stop (the last frame stays), e.g. `onFrame={env.reducedMotion ? undefined : tick}`. With `paint` too, `paint` shows whenever no frame runs; a throw stops it until a render passes a new `onFrame`. Use it only for canvas motion; everything else animates with `animate-*`/transitions.
 - `const pad = useCanvas()` + `<canvas ref={pad}>` (a canvas takes no other handle; it also has `focus`, `reveal`, `box`): from handlers, timers and streams, `pad.draw((ctx, size) => …)` replaces the picture and `pad.append(…)` adds only the new calls (ink, live series). Limits bound one append: a long chain is flattened into pixels, which keep their colours through a theme switch and their size through a resize. Both throw in render, and a render with `paint` repaints over what was appended. `await pad.toImage({ scale, type: 'png'|'jpeg', quality })` (handlers only) resolves to a temporary file path once the images it draws have loaded.
 - `ctx` is a subset of the standard 2D context: what exists behaves as on the web, what is missing is absent from the types. Content-box points; each callback starts from the default state. Paths incl. `arcTo`/`ellipse`, transforms, `clip`, `clearRect`, dashes, gradients, `fillText`/`strokeText` with a CSS `font` (`em`/`%`/`rem`/keywords follow the `<canvas>` font size and the system text size; `px`/`pt` stay fixed), `drawImage(src, …)` with an image path or URL (draws once loaded). Colours are any CSS colour plus theme roles; roles, `app.*`, `light-dark()` and `color-mix()` of them follow light/dark without a redraw; `currentColor` is the default. A colour or font the canvas cannot take is ignored (the previous one stays) and logged once, which fails a test; calls throw where the web throws (`IndexSizeError`, `SyntaxError`, `TypeError`). `Path2D` (also from SVG path data), `isPointInPath`/`isPointInStroke`, `globalCompositeOperation` (all but `clear`/`plus-darker`), `reset()`, `letterSpacing`/`wordSpacing`/`fontKerning`/`fontStretch`/`fontVariantCaps` and synchronous `measureText` are standard; measure in `paint`, which reruns when a relative size resolves or a font loads (a handle's text reshapes natively). `textRendering` has no visual effect; `fontVariantCaps` needs the font's own caps. Shadows, `createPattern(src, repetition)` (draws once loaded), `createImageData`/`putImageData` (pixels at canvas points, ignoring transform, alpha and clip) and `filter` with `blur()`/`opacity()`/`drop-shadow()` are standard; other filter functions are ignored and logged. No `getImageData`.
-- `ctx.points(xy, r)` and `ctx.rects(xywh)` draw thousands of marks as one set; `ctx.lines(xy)` strokes one polyline in one command. A recording past a `canvas*` limit keeps the previous picture and logs `UI_CANVAS` once; it never throws into the callback. A frame's drawings past `canvasWork` wait for the next frame.
+- `ctx.points(xy, r)` and `ctx.rects(xywh)` draw thousands of marks as one set; `ctx.lines(xy)` strokes one polyline in one command. A recording past a `canvas*` limit keeps the previous picture and logs `VIEW_CANVAS` once; it never throws into the callback. A frame's drawings past `canvasWork` wait for the next frame.
 - `<vector paths gradients>`: paths take SVG `transform`, caps, joins, dash offset and
   `fill`/`stroke: 'url(#id)'` naming a `gradients` entry (linear, radial or conic, ≤8).
 - `<image>` `onLoad`/`onError` fire once per `src`; changing `retryKey` loads it again after an error.

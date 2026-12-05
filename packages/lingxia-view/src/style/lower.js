@@ -67,8 +67,8 @@ export function mergeStyle(direction, ...layers) {
 export function admitStyle(tag, style) {
   const accepted = kindOf(tag).style;
   for (const name of Object.keys(style)) {
-    if (!has(table, name)) throw Error(`UI_STYLE: unknown style property ${name}`);
-    if (!accepted.includes(name)) throw Error(`UI_STYLE: ${name} is not supported on <${tag}>${appliesTo(name)}`);
+    if (!has(table, name)) throw Error(`VIEW_STYLE: unknown style property ${name}`);
+    if (!accepted.includes(name)) throw Error(`VIEW_STYLE: ${name} is not supported on <${tag}>${appliesTo(name)}`);
   }
 }
 
@@ -80,7 +80,7 @@ function invalid(name, value, takes) {
     try { got = (JSON.stringify(value) ?? typeof value).slice(0, 40); }
     catch { got = typeof value; }
   }
-  throw Error(`UI_STYLE_VALUE: ${name} takes ${takes}; got ${got}`);
+  throw Error(`VIEW_STYLE_VALUE: ${name} takes ${takes}; got ${got}`);
 }
 
 // A theme step the host resolves: `[slot, times, plus]`.
@@ -101,7 +101,7 @@ function length(name, value, { signed = false, max = limits.styleNumber, clamp =
   if (value > max || value < min) {
     if (!clamp) invalid(name, value, `a number from ${min} to ${max}`);
     const bound = value < min ? min : max;
-    warn?.(name, `UI_STYLE_VALUE: ${name} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
+    warn?.(name, `VIEW_STYLE_VALUE: ${name} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
     return bound;
   }
   return value;
@@ -151,7 +151,7 @@ function option(name, key, value) {
 
 const fontValue = (name, value) => {
   const parsed = parseFontLonghand(name, value);
-  if (parsed.kind !== 'value') throw Error(parsed.message.replace(/^UI_FONT: /, `UI_FONT: ${name}: `));
+  if (parsed.kind !== 'value') throw Error(parsed.message.replace(/^VIEW_FONT: /, `VIEW_FONT: ${name}: `));
   return parsed.value;
 };
 
@@ -165,7 +165,7 @@ export function family(name, value) {
   let generic;
   for (const entry of families) {
     if (entry.generic) { generic = genericWire[entry.name]; break; }
-    if (!declaredFamily(entry.name)) dropValue(`UI_FONT: ${entry.name} is not declared with @font-face; ${name} skipped it`);
+    if (!declaredFamily(entry.name)) dropValue(`VIEW_FONT: ${entry.name} is not declared with @font-face; ${name} skipped it`);
     else if (!faces.includes(entry.name)) faces.push(entry.name);
   }
   return [...faces, generic ?? 'sans'].join(',');
@@ -174,7 +174,7 @@ export function family(name, value) {
 // The `font` shorthand as its longhands, each written as that longhand takes it.
 function fontLonghands(value) {
   const font = parseFont(value);
-  if (font.kind !== 'font') throw Error(font.message.replace(/^UI_FONT: /, 'UI_FONT: font: '));
+  if (font.kind !== 'font') throw Error(font.message.replace(/^VIEW_FONT: /, 'VIEW_FONT: font: '));
   const measure = ({ value, unit, keyword }) => keyword ?? (unit === '' ? value : `${value}${unit}`);
   return {
     fontStyle: font.style === 'oblique' ? `oblique ${font.obliqueAngle}deg` : font.style,
@@ -296,13 +296,13 @@ function transitionValue(value) {
 
 function animation(value) {
   if (value === null) return undefined;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('UI_ANIMATION: expected definition');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('VIEW_ANIMATION: expected definition');
   const encoded = JSON.stringify(value, (_, item) => {
     if ((typeof item === 'number' && !Number.isFinite(item)) || ['undefined', 'function', 'symbol', 'bigint'].includes(typeof item))
-      throw Error('UI_ANIMATION: invalid payload value');
+      throw Error('VIEW_ANIMATION: invalid payload value');
     return item;
   });
-  if (utf8Bytes(encoded, 32768) > 32768) throw Error('UI_ANIMATION: wire budget exceeded');
+  if (utf8Bytes(encoded, 32768) > 32768) throw Error('VIEW_ANIMATION: wire budget exceeded');
   return JSON.parse(encoded);
 }
 
@@ -334,7 +334,7 @@ function objectPosition(value) {
 
 // Refusals of a value, which may come from data: with `refuse`, the property is left off its node.
 // A property the element does not take, an animation and a theme step misused stay authoring errors.
-const refusable = error => /^UI_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? '');
+const refusable = error => /^VIEW_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? '');
 // What marks a node that lost a property, as the native decoder marks one that lost a field.
 const refusedRing = { inner: { width: 2, color: '#ff3b30' } };
 
@@ -467,7 +467,7 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
         out[key] = option(name, key, axis); break;
       }
       case 'option':
-        if (name === 'userSelect' && ['input', 'textarea'].includes(tag)) throw Error('UI_STYLE: editors select their text already; userSelect is for static text');
+        if (name === 'userSelect' && ['input', 'textarea'].includes(tag)) throw Error('VIEW_STYLE: editors select their text already; userSelect is for static text');
         out[key] = option(name, key, value); break;
       case 'alignment': out[key] = aligned(name, key, value, alignment, safe); break;
       case 'justification': out[key] = aligned(name, key, value, justification, safe); break;
@@ -506,7 +506,7 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
       case 'object-position':
         out[key] = objectPosition(value); break;
       case 'part': out[key] = partRecord(name, value, env); break;
-      default: throw Error(`UI_STYLE: ${name} has no native lowering`);
+      default: throw Error(`VIEW_STYLE: ${name} has no native lowering`);
     }
   }
   if (refused.size && marksDropped() && kindOf(tag).style.includes('ring')) out.ring = normalizeRing(refusedRing);
@@ -527,7 +527,7 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
     if (!isStep(pixels)) {
       if (!(pixels > 0)) invalid('lineHeight', pixels, `a height above 0 up to ${limits.styleNumber} points`);
       if (pixels > limits.styleNumber) {
-        warn?.('lineHeight', `UI_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels}; clamped to ${limits.styleNumber}`);
+        warn?.('lineHeight', `VIEW_STYLE_VALUE: lineHeight takes a height above 0 up to ${limits.styleNumber} points; got ${pixels}; clamped to ${limits.styleNumber}`);
         pixels = limits.styleNumber;
       }
     }
@@ -538,7 +538,7 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
     const value = out[key];
     if (!isStep(value)) continue;
     const { name, family } = scales[value[0]];
-    if (!scaledFields[family].includes(key)) throw Error(`UI_SCALE: ${key} does not take the theme step ${name}; it takes ${Object.entries(scaledFields).filter(([, keys]) => keys.includes(key)).map(([family]) => family).join(', ') || 'no step'}`);
+    if (!scaledFields[family].includes(key)) throw Error(`VIEW_SCALE: ${key} does not take the theme step ${name}; it takes ${Object.entries(scaledFields).filter(([, keys]) => keys.includes(key)).map(([family]) => family).join(', ') || 'no step'}`);
   }
   return { fields: out, typography: { fontSize, lineHeight, ...(fontWeight === undefined ? {} : { fontWeight }) } };
 }
@@ -559,5 +559,5 @@ function partRecord(name, value, env) {
 export function paintOnly(state, tag, style) {
   admitStyle(tag, style);
   for (const name of Object.keys(style))
-    if (!table[name].paint) throw Error(`UI_STYLE: ${state}: supports paint properties only, not ${name}`);
+    if (!table[name].paint) throw Error(`VIEW_STYLE: ${state}: supports paint properties only, not ${name}`);
 }

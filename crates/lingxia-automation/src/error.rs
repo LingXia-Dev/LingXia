@@ -335,7 +335,7 @@ mod tests {
             ("no current page", E_PAGE_NOT_READY),
             ("E_PAGE_NOT_READY: no presented frame", E_PAGE_NOT_READY),
             (
-                "E_PAGE_FAILED: the page failed before its first frame: UI_KEY: duplicate sibling",
+                "E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: duplicate sibling",
                 E_PAGE_FAILED,
             ),
             (

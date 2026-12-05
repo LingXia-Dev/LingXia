@@ -1,7 +1,7 @@
 # Styling
 
 Tailwind classes in `className` are the styling dialect. `style` is for values computed at render time;
-a `style` object whose every value is fixed builds with a `UI_STYLE_STATIC` warning.
+a `style` object whose every value is fixed builds with a `VIEW_STYLE_STATIC` warning.
 
 ```css
 @theme {
@@ -47,7 +47,7 @@ whole words of template literals, and the arguments of `cx` from `@lingxia/view`
 code. `cx('p-4', on && 'font-bold', { 'opacity-50': off })` joins class text as `clsx` does. A name
 assembled at runtime is not compiled and fails when it renders:
 
-```tsx error UI_CLASS
+```tsx error VIEW_CLASS
 import { useLocal } from '@lingxia/view';
 
 export function render() {
@@ -57,7 +57,7 @@ export function render() {
 ```
 
 Choose between complete names instead: `size.value === 4 ? 'p-4' : 'p-8'`.
-The build warns (`UI_CLASS`) where a className is assembled at run time; `"lingxia": { "strictClasses": true }`
+The build warns (`VIEW_CLASS`) where a className is assembled at run time; `"lingxia": { "strictClasses": true }`
 in the app's `package.json` also warns wherever it cannot follow a className to literals.
 
 When two classes set the same property under the same variants, the one written later wins, as with
@@ -76,7 +76,7 @@ colours, which are roles (`Canvas` is `surface`). A fixed colour is the same in 
 role follows the theme, and `color-mix()` over roles is mixed again whenever the palette changes.
 Relative colour syntax (`rgb(from …)`) is valid CSS that the View does not take.
 
-A colour the build can see that the grammar refuses fails it with `UI_COLOR`. A colour computed at
+A colour the build can see that the grammar refuses fails it with `VIEW_COLOR`. A colour computed at
 run time that it refuses is dropped, as the web drops it: the rest of the style stays, the node is
 ringed in development, and the error is logged once, which fails an `lxdev test` that does not
 expect it. A release build only logs.
@@ -86,7 +86,7 @@ Prefer roles: `bg-surface`, `text-muted`, `border-line`,
 pressed or switched (a primary or destructive button, a checked mark, a switch track, a selected day, a
 stepper, a floating button) takes `accent-solid` or `danger-solid`: in dark they are a deeper fill than
 `accent` and `danger`, which stay for text, icons, rings and filled labels such as a badge (`bg-accent text-on-accent`). The theme pack resolves roles per
-appearance, so `dark:` on a role fails with `UI_COLOR`; on a fixed colour (`bg-white dark:bg-gray-900`)
+appearance, so `dark:` on a role fails with `VIEW_COLOR`; on a fixed colour (`bg-white dark:bg-gray-900`)
 it picks one per appearance. The roles are listed in [styles](../reference/styles.md#colour-roles).
 
 On `<text>`, `bg-clip-text` draws its background (colour or gradient) through the glyphs instead of
@@ -138,7 +138,7 @@ Colours the app owns, such as a connection type, a data series or a brand band, 
 `bg-center`). Text on a gradient that has an app colour among its stops names a stop's pair and is measured
 against every stop in each look. `lingxia theme check` lists every app colour's pairs and ratios.
 
-```tsx error UI_COLOR
+```tsx error VIEW_COLOR
 export function render() {
   return <page className="bg-surface dark:bg-surface-sunken"><text className="text-[#12345]">Neither builds</text></page>;
 }
@@ -159,7 +159,7 @@ a pack change restyles the page without a rebuild:
 A step is frozen at the built-in pack's value at build time in translations (`translate-*`), border widths,
 shadows and rings, mask edge positions and slider part sizes. `calc(var(--spacing) * 4 + 1px)` stays a step;
 a value that adds two steps, multiplies or divides by one, or takes `min()`/`max()` over one fails with
-`UI_SCALE`. Literals (`p-[13px]`, `text-[15px]`, inline `style`) and your own tokens are fixed.
+`VIEW_SCALE`. Literals (`p-[13px]`, `text-[15px]`, inline `style`) and your own tokens are fixed.
 
 Two consequences of the pack deciding:
 
@@ -192,7 +192,7 @@ A page imports at most one stylesheet (it may `@import` relative token files). I
   An empty `@utility name {}` declares a class that sets nothing here (such as a web density scope).
 - `@font-face` declares a bundled face ([text](text.md#fonts)).
 
-Rules, selectors, nested rules in `@utility` and `@apply` are refused (`UI_CSS`). A token that differs
+Rules, selectors, nested rules in `@utility` and `@apply` are refused (`VIEW_CSS`). A token that differs
 between the two blocks compiles into a light and a dark rule; the View picks one from `env.appearance`. A font
 stack lowers to its declared face, or to the generic of a system stack (`system-ui, …, sans-serif`,
 `ui-serif, …, serif`).
@@ -225,7 +225,7 @@ Colours and faces stay the app's; two packages giving one token different values
 `data-*` resolves at render, so it may set any utility. `active:`, `focus:`, `focus-visible:`, `hover:`,
 `has-*`, `group-active:` and `focus-within:` may change paint only: color, background color and image, opacity,
 border color, box shadow, placeholder color and the static transforms (`active:scale-95`). They cannot
-change size or spacing (`UI_CLASS_ELEMENT`). The change is immediate unless a `transition-*` utility
+change size or spacing (`VIEW_CLASS_ELEMENT`). The change is immediate unless a `transition-*` utility
 animates it ([motion](motion.md)).
 
 Variants that test DOM state are refused with the alternative named in the message: other `group-*`, `peer-*`,
@@ -263,7 +263,7 @@ export function render() {
 Every element accepts only the style properties it draws. A utility on an element that ignores it is
 a build error, not a silent no-op:
 
-```tsx error UI_CLASS_ELEMENT
+```tsx error VIEW_CLASS_ELEMENT
 export function render() {
   return <page><text className="gap-2">Text has no gap</text></page>;
 }
@@ -284,7 +284,7 @@ conic), `boxShadow` an array of `{ offsetX, offsetY, blur, spread, color }`, `tr
 number or a pair, `rotate` degrees, `transformOrigin` a pair of box fractions. Colours in `style` take the
 grammar above; `font` takes the CSS shorthand ([text](text.md#fonts)).
 
-```tsx error UI_STYLE
+```tsx error VIEW_STYLE
 export function render() {
   return <page><text style={{ alignItems: 'center' }}>Text is not a flex container</text></page>;
 }
@@ -292,7 +292,7 @@ export function render() {
 
 ## Refused, and why
 
-Each of these fails the build with `UI_CLASS_UNSUPPORTED` rather than rendering differently from CSS:
+Each of these fails the build with `VIEW_CLASS_UNSUPPORTED` rather than rendering differently from CSS:
 
 - Filters other than `blur-*` (`brightness-*`, `drop-shadow-*`, …); `backdrop-blur-*` and `backdrop-saturate-*` work.
 - Inset shadows, outlines, `text-shadow-*`, radial and conic masks, blend modes.
@@ -302,15 +302,15 @@ Each of these fails the build with `UI_CLASS_UNSUPPORTED` rather than rendering 
 - Floats, columns, tables, `visibility`, `static` and scroll margins. `snap-proximity` too: every snap is mandatory ([Lists and scrolling](lists-and-scrolling.md)).
 - Transitions of padding, margin, gap or font size ([Motion](motion.md)); a box's size animates with `transition-size` and its position with `transition-layout`.
 
-```tsx error UI_CLASS_UNSUPPORTED
+```tsx error VIEW_CLASS_UNSUPPORTED
 export function render() {
   return <page><view className="h-10 sepia bg-line" /></page>;
 }
 ```
 
-A misspelled or invented utility is `UI_CLASS_UNKNOWN`; the message names the nearest supported one.
+A misspelled or invented utility is `VIEW_CLASS_UNKNOWN`; the message names the nearest supported one.
 
-```tsx error UI_CLASS_UNKNOWN
+```tsx error VIEW_CLASS_UNKNOWN
 export function render() {
   return <page><view className="flex-center" /></page>;
 }

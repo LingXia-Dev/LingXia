@@ -74,10 +74,10 @@ test('onLayout is the primitive: each of its elements takes it, with or without 
 
 test('onLayout and box refuse other elements and values', () => {
   reset();
-  assert.throws(() => prepare(() => h('page', {}, h('image', { src: 'a.png', onLayout() {} })), { env: {} }), /UI_PROP/);
-  assert.throws(() => prepare(() => h('page', {}, h('view', { onLayout: 1 })), { env: {} }), /UI_PROP: onLayout takes a function/);
-  assert.throws(() => prepare(() => h('page', {}, h('view', { box: { value: null } })), { env: {} }), /UI_PROP: box takes the handle useBox/);
-  assert.throws(() => prepare(() => { useBox('plot'); return h('page', {}); }, { env: {} }), /UI_PROP: useBox takes no arguments/);
+  assert.throws(() => prepare(() => h('page', {}, h('image', { src: 'a.png', onLayout() {} })), { env: {} }), /VIEW_PROP/);
+  assert.throws(() => prepare(() => h('page', {}, h('view', { onLayout: 1 })), { env: {} }), /VIEW_PROP: onLayout takes a function/);
+  assert.throws(() => prepare(() => h('page', {}, h('view', { box: { value: null } })), { env: {} }), /VIEW_PROP: box takes the handle useBox/);
+  assert.throws(() => prepare(() => { useBox('plot'); return h('page', {}); }, { env: {} }), /VIEW_PROP: useBox takes no arguments/);
 });
 
 const page = `import { useBox } from '@lingxia/view';

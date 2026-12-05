@@ -9,7 +9,7 @@ use taffy::style::{
 pub(crate) const MAX_TRACKS: usize = crate::protocol::limits::GRID_TRACKS;
 
 fn invalid(token: &str) -> String {
-    format!("UI_GRID: invalid track or line `{token}`")
+    format!("VIEW_GRID: invalid track or line `{token}`")
 }
 
 /// Whitespace-separated tokens, keeping parenthesized groups whole.
@@ -178,7 +178,7 @@ pub(crate) fn template(source: &str) -> Result<Vec<GridTemplateComponent<String>
         }
         if expanded > MAX_TRACKS {
             return Err(format!(
-                "UI_GRID: more than {MAX_TRACKS} tracks in `{source}`"
+                "VIEW_GRID: more than {MAX_TRACKS} tracks in `{source}`"
             ));
         }
     }
@@ -264,7 +264,7 @@ mod tests {
         ] {
             let error = template(source).unwrap_err();
             assert!(
-                error.starts_with("UI_GRID") && error.contains(token),
+                error.starts_with("VIEW_GRID") && error.contains(token),
                 "{source}: {error}"
             );
         }

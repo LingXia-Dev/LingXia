@@ -896,7 +896,7 @@ fn hot_swap(
             RestartOutcome::Failed(message) => {
                 eprintln!("  {} {path}: {message}", "✗".red());
                 // A shared View chunk mismatch needs a full reload so the runtime drops the old chunk.
-                if message.contains("UI_MODULE:") {
+                if message.contains("VIEW_MODULE:") {
                     return false;
                 }
             }

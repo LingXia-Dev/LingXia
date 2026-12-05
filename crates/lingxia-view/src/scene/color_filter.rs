@@ -16,7 +16,7 @@ impl Saturation {
 
     pub fn with_luma_clamp(amount: f32, min_luma: f32, max_luma: f32) -> Result<Self, String> {
         if !amount.is_finite() || !(0.0..=16.0).contains(&amount) {
-            return Err("UI_FILTER: saturation must be finite and within 0..16".into());
+            return Err("VIEW_FILTER: saturation must be finite and within 0..16".into());
         }
         if !min_luma.is_finite()
             || !max_luma.is_finite()
@@ -25,7 +25,7 @@ impl Saturation {
             || min_luma > max_luma
         {
             return Err(
-                "UI_FILTER: brightness clamp must be finite and 0 <= min <= max <= 1".into(),
+                "VIEW_FILTER: brightness clamp must be finite and 0 <= min <= max <= 1".into(),
             );
         }
         Ok(Self {

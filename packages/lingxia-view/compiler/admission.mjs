@@ -61,12 +61,12 @@ export function admissionProblems(node, file) {
   // A run outside <text>, when the nearest enclosing element is written here and is not a run holder.
   const [near] = enclosingTags(node);
   if (admission.tags[kindOf(kind).wire].parent === 'text' && near && has(elements, near) && near !== 'text' && elements[near].children !== 'runs')
-    return [[node, `UI_TEXT: <${kind}> belongs inside <text>; wrap it in a <text>`]];
+    return [[node, `VIEW_TEXT: <${kind}> belongs inside <text>; wrap it in a <text>`]];
   const only = rules.elementRole[kind];
   const problems = [];
   const run = has(rules.run, kind) ? rules.run[kind] : undefined;
   if (run) for (const [name, attribute] of named)
-    if (commonProps.includes(name) && !run.includes(name)) problems.push([attribute, `UI_PROP: <${kind}> is a run of its <text>; put ${name} on the <text>`]);
+    if (commonProps.includes(name) && !run.includes(name)) problems.push([attribute, `VIEW_PROP: <${kind}> is a run of its <text>; put ${name} on the <text>`]);
   const role = named.get('role');
   // null: the source does not fix the role, so no role-gated rule fails.
   const roles = (values('role') ?? [null]).map(value => value === undefined ? only?.implied : value);
@@ -81,13 +81,13 @@ export function admissionProblems(node, file) {
     if (typeof value !== 'string') continue;
     // A role's own rule names where it goes, which says more than the element's list.
     const broken = (has(rules.role, value) ? rules.role[value] : []).find(rule => breaks(rule, value));
-    if (broken) problems.push([role, `UI_PROP: ${broken.error}`]);
-    else if (only && !only.roles.includes(value)) problems.push([role, `UI_PROP: ${only.error}`]);
+    if (broken) problems.push([role, `VIEW_PROP: ${broken.error}`]);
+    else if (only && !only.roles.includes(value)) problems.push([role, `VIEW_PROP: ${only.error}`]);
   }
   // A group whose orElse prop stands in when none of it is set: only a spread may hide one.
   if (!spread) for (const group of Object.values(rules.exclusive))
     if (group.orElse && group.on.includes(kind) && ![...group.props, group.orElse].some(name => named.has(name)))
-      problems.push([node.tagName, `UI_PROP: ${group.missing}`]);
+      problems.push([node.tagName, `VIEW_PROP: ${group.missing}`]);
   for (const [name, list] of Object.entries(rules.prop)) {
     const attribute = named.get(name);
     const set = attribute && attributeValues(attribute);
@@ -96,7 +96,7 @@ export function admissionProblems(node, file) {
     const broken = list.find(rule => (!rule.on || rule.on.includes(kind))
       && (!('value' in rule) || (set && set.includes(rule.value)))
       && roles.every(value => breaks(rule, value)));
-    if (broken) problems.push([attribute, `UI_PROP: ${broken.error}`]);
+    if (broken) problems.push([attribute, `VIEW_PROP: ${broken.error}`]);
   }
   return problems;
 }

@@ -26,16 +26,16 @@ export function createStream(id, cancel, report, error) {
     id, result,
     on(kind, fn) {
       if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== 'function')
-        throw Error('UI_STREAM: invalid listener');
+        throw Error('VIEW_STREAM: invalid listener');
       if (!done) {
-        if (listeners[kind].size >= 256) throw Error('UI_LIMIT: too many stream listeners');
+        if (listeners[kind].size >= 256) throw Error('VIEW_LIMIT: too many stream listeners');
         listeners[kind].add(fn);
       }
       return handle;
     },
     cancel() { if (!done) cancel(); },
     [Symbol.asyncIterator]() {
-      if (iterator) throw Error('UI_STREAM: only one iterator is allowed');
+      if (iterator) throw Error('VIEW_STREAM: only one iterator is allowed');
       iterator = true;
       return {
         next() {
@@ -44,7 +44,7 @@ export function createStream(id, cancel, report, error) {
             return Promise.resolve({ done: false, value: item.value });
           }
           if (done) return failure ? Promise.reject(failure) : Promise.resolve({ done: true, value: finalValue });
-          if (reads.length >= 256) return Promise.reject(error('UI_LIMIT', 'Too many pending stream reads'));
+          if (reads.length >= 256) return Promise.reject(error('VIEW_LIMIT', 'Too many pending stream reads'));
           return new Promise((resolve, reject) => reads.push({ resolve, reject }));
         },
         return() {
@@ -65,7 +65,7 @@ export function createStream(id, cancel, report, error) {
       else if (iterator) {
         const size = JSON.stringify(value).length * 2;
         if (queue.length >= 256 || bytes + size > 1048576) {
-          cancel(error('UI_LIMIT', 'Stream consumer queue exceeded'));
+          cancel(error('VIEW_LIMIT', 'Stream consumer queue exceeded'));
           return;
         }
         queue.push({ value, bytes: size }); bytes += size;

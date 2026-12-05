@@ -263,7 +263,7 @@ impl Renderer {
                     || !(value * scale).is_finite()
                     || (value * scale).abs() > 1e12
             }) {
-                return Err("UI_LIMIT: layout geometry exceeds coordinate budget".into());
+                return Err("VIEW_LIMIT: layout geometry exceeds coordinate budget".into());
             }
 
             let border_widths = [
@@ -689,7 +689,7 @@ impl Renderer {
                 };
                 vector_work += work;
                 if vector_work > crate::protocol::limits::VECTOR_WORK {
-                    return Err("UI_LIMIT: vector geometry budget exceeded".into());
+                    return Err("VIEW_LIMIT: vector geometry budget exceeded".into());
                 }
                 for (path, tint) in shapes {
                     let box_ = path.control_box();
@@ -698,7 +698,7 @@ impl Renderer {
                             .iter()
                             .any(|value| value.abs() * f64::from(scale.max(1.0)) > 1e12)
                     {
-                        return Err("UI_LIMIT: vector geometry exceeds coordinate budget".into());
+                        return Err("VIEW_LIMIT: vector geometry exceeds coordinate budget".into());
                     }
                     let (tint, gradient) = match tint {
                         crate::scene::vector::Tint::Color(tint) => (
@@ -1437,7 +1437,7 @@ impl Renderer {
                 commands.push(Paint::Image {
                     src: record
                         .string(field::IMAGE_SRC)
-                        .ok_or("UI_IMAGE: missing source")?
+                        .ok_or("VIEW_IMAGE: missing source")?
                         .to_owned(),
                     bounds: control_bounds,
                     radius: if content_clip.is_some() { 0.0 } else { radius },

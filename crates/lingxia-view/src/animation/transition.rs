@@ -65,7 +65,7 @@ struct Wire {
 
 impl TransitionDef {
     pub fn decode(source: &serde_json::Value) -> Result<Self, String> {
-        let invalid = || "UI_TRANSITION: invalid transition".to_string();
+        let invalid = || "VIEW_TRANSITION: invalid transition".to_string();
         let wire = Wire::deserialize(source).map_err(|_| invalid())?;
         let mut properties = [false; 11];
         for name in &wire.properties {
@@ -149,7 +149,7 @@ impl TransitionDef {
         let mut wire = release.clone();
         let object = wire
             .as_object_mut()
-            .ok_or_else(|| "UI_TRANSITION: invalid transition".to_string())?;
+            .ok_or_else(|| "VIEW_TRANSITION: invalid transition".to_string())?;
         object.insert("properties".into(), serde_json::json!(["transform"]));
         object.insert("delayMs".into(), 0.into());
         Self::decode(&wire)
@@ -801,7 +801,7 @@ impl Transitions {
                 origin,
             } = input.into();
             if next.len() == super::MAX_INSTANCES {
-                return Err("UI_TRANSITION: instance budget exceeded".into());
+                return Err("VIEW_TRANSITION: instance budget exceeded".into());
             }
             let mut instances = BTreeMap::new();
             let old = self.0.get(&*identity);
@@ -1048,7 +1048,7 @@ impl Transitions {
                 (Property::Parts, Value::Parts(v)) => overrides.parts = Some(v),
                 (Property::Ring, Value::Ring(v)) => overrides.ring = Some(v),
                 (Property::Path, Value::Paths(v)) => overrides.paths = Some(v),
-                _ => return Err("UI_TRANSITION: mismatched value".into()),
+                _ => return Err("VIEW_TRANSITION: mismatched value".into()),
             }
         }
         // The FLIP offset rides on top of the node's own (possibly transitioning) transform.

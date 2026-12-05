@@ -132,7 +132,7 @@ pub(crate) fn evaluate(
     let (width, height) = (f32::from(environment.width), f32::from(environment.height));
     crate::engine::compatibility::validate(module)?;
     if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
-        return Err("UI_VIEWPORT: invalid dimensions".into());
+        return Err("VIEW_VIEWPORT: invalid dimensions".into());
     }
     let runtime = RongJS::runtime();
     let context = runtime.context();
@@ -157,7 +157,7 @@ pub(crate) fn decode_context(
 }
 
 /// A JS failure as text. Thrown values keep their own message, which carries
-/// the `UI_*` code and the JSX trace; rong's display of them drops both.
+/// the `VIEW_*` code and the JSX trace; rong's display of them drops both.
 pub(crate) fn js_error(context: &JSContext, error: rong::RongJSError) -> String {
     if error.is_thrown() {
         if let Some(host) = error.into_host_in(context).into_host_error() {
@@ -230,7 +230,7 @@ impl DevWarnings {
             std::mem::take(&mut *self.0.lock().unwrap_or_else(|p| p.into_inner()));
         if dropped > 0 {
             warnings.push(format!(
-                "UI_LIMIT: {dropped} more dev warnings were left out"
+                "VIEW_LIMIT: {dropped} more dev warnings were left out"
             ));
         }
         warnings
@@ -344,7 +344,7 @@ pub(crate) fn decode_buffer(
 
 fn wire_values_exceeded() -> String {
     format!(
-        "UI_LIMIT: buffer too large: one frame carries at most {} values, nested arrays and objects included; render fewer elements or move bulk data into a <canvas> or <List>",
+        "VIEW_LIMIT: buffer too large: one frame carries at most {} values, nested arrays and objects included; render fewer elements or move bulk data into a <canvas> or <List>",
         crate::protocol::limits::WIRE_VALUES
     )
 }
@@ -357,7 +357,7 @@ fn js_to_wire_value(
     budget: &mut usize,
 ) -> Result<serde_json::Value, String> {
     if depth > 16 {
-        return Err("UI_BUFFER: structured value too deep".into());
+        return Err("VIEW_BUFFER: structured value too deep".into());
     }
     if value.is_number() {
         let n: f64 = value.to_rust().map_err(|e| e.to_string())?;
@@ -366,7 +366,7 @@ fn js_to_wire_value(
         }
         return serde_json::Number::from_f64(n)
             .map(serde_json::Value::Number)
-            .ok_or_else(|| "UI_BUFFER: non-finite number".into());
+            .ok_or_else(|| "VIEW_BUFFER: non-finite number".into());
     }
     if value.is_string() {
         return value
@@ -408,7 +408,7 @@ fn js_to_wire_value(
         }
         return Ok(serde_json::Value::Object(map));
     }
-    Err("UI_BUFFER: unsupported wire value".into())
+    Err("VIEW_BUFFER: unsupported wire value".into())
 }
 
 #[cfg(test)]
@@ -425,7 +425,7 @@ mod tests {
         assert_eq!(taken.len(), super::DEV_WARNINGS_KEPT + 1);
         assert_eq!(
             taken.last().unwrap(),
-            "UI_LIMIT: 3 more dev warnings were left out"
+            "VIEW_LIMIT: 3 more dev warnings were left out"
         );
         assert!(first.take().is_empty());
     }
@@ -437,7 +437,7 @@ mod tests {
         let runtime = RongJS::runtime();
         let context = runtime.context();
         let error=decode_context(&context,"(()=>{const values=[];values.length=100001;Object.defineProperty(values,0,{get(){throw Error('element read before bound')}});return values})()").unwrap_err();
-        assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
+        assert!(error.contains("VIEW_LIMIT: buffer too large"), "{error}");
         let valid = decode_context(&context, "[2,-1,'','label','Still usable',0]").unwrap();
         assert_eq!(valid[0].text, "Still usable");
     }
@@ -448,14 +448,14 @@ mod tests {
         let context = runtime.context();
         // A nested length near 2^32 must be refused before any element is read or allocated.
         let error = decode_context(&context, "(()=>{const huge=[];huge.length=2**32-1;Object.defineProperty(huge,0,{get(){throw Error('element read before bound')}});return [2,-1,'','label','x',1,0,huge]})()").unwrap_err();
-        assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
+        assert!(error.contains("VIEW_LIMIT: buffer too large"), "{error}");
         assert!(error.contains("100000 values"), "{error}");
         // Nested values add up across fields: two arrays each under the limit, together over it.
         let half = crate::protocol::limits::WIRE_VALUES / 2;
         let error = decode_context(&context, &format!("(()=>{{const a=new Array({half}).fill(0);return [2,-1,'','label','x',2,0,a,1,a]}})()")).unwrap_err();
-        assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
+        assert!(error.contains("VIEW_LIMIT: buffer too large"), "{error}");
         let error = decode_context(&context, &format!("(()=>{{const o={{}};for(let i=0;i<{};i++)o['k'+i]=0;return [2,-1,'','label','x',1,0,o]}})()", crate::protocol::limits::WIRE_VALUES)).unwrap_err();
-        assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
+        assert!(error.contains("VIEW_LIMIT: buffer too large"), "{error}");
         assert!(decode_context(&context, "[2,-1,'','label','Still usable',0]").is_ok());
     }
 

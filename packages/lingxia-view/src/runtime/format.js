@@ -7,7 +7,7 @@ import { noteEnv } from './memo.js';
 const cache = new Map();
 
 function bound() {
-  if (!render.active) throw Error('UI_SCOPE: format outside render; call it while rendering');
+  if (!render.active) throw Error('VIEW_SCOPE: format outside render; call it while rendering');
   noteEnv('language');
   noteEnv('timeZone');
   noteEnv('hourCycle');

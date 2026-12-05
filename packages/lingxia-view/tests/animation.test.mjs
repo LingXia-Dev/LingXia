@@ -68,7 +68,7 @@ test('animation wire preserves exact payload and bounds serialization before tra
   assert.equal(encoded[6],field.animation);
   assert.deepEqual(encoded[7],fixture.blink);
   for (const value of [false,[],42,'blink', {value:NaN},{value:Infinity},{value:undefined},{value:()=>{}},{value:'x'.repeat(32768)}]) {
-    assert.throws(()=>describe(()=>h('view',{style:{animation:value}})),/UI_ANIMATION/);
+    assert.throws(()=>describe(()=>h('view',{style:{animation:value}})),/VIEW_ANIMATION/);
   }
   const circular={}; circular.self=circular;
   assert.throws(()=>describe(()=>h('view',{style:{animation:circular}})),/circular|cyclic/i);
@@ -149,7 +149,7 @@ test('unsupported modes and unbounded effects fail explicitly', () => {
   for (const value of ['enter 0ms','enter -1s','enter 1s -1s','enter 86401s','enter 1s 1.5',
     'enter 1s reverse','enter 1s forwards both','enter 1s paused','enter 1s, enter 2s',
     'enter 1s steps(2)','enter 1s cubic-bezier(2,0,1,1)','enter 1s 4294967296']) {
-    assert.throws(()=>lower(fade,value),/UI_ANIMATION/,value);
+    assert.throws(()=>lower(fade,value),/VIEW_ANIMATION/,value);
   }
   for (const body of ['from {width:10px} to {width:20px}',
     'from {opacity:2} to {opacity:0}',
@@ -157,7 +157,7 @@ test('unsupported modes and unbounded effects fail explicitly', () => {
     'from {transform:scale(1) translateY(2px)} to {transform:translateY(0) scale(1)}',
     'from {opacity:0!important} to {opacity:1}',
     'from {transform:translateY(2%) translateX(1px)} to {transform:translateY(0) translateX(1%)}']) {
-    assert.throws(()=>lower(`@keyframes enter {${body}}`),/UI_ANIMATION/,body);
+    assert.throws(()=>lower(`@keyframes enter {${body}}`),/VIEW_ANIMATION/,body);
   }
   assert.throws(()=>lower('@media (min-width:1px){'+fade+'}'),/conditional keyframes/);
   assert.throws(()=>lower(`@keyframes enter {${Array.from({length:65},(_,i)=>`${i*100/64}%{opacity:0}`).join('')}}`),/budget/);

@@ -72,7 +72,7 @@ impl Region {
             || padded_height > 4096
             || padded_width * padded_height > 4 * 1024 * 1024
         {
-            return Err("UI_COMPOSITE: padded filter region exceeds limit".into());
+            return Err("VIEW_COMPOSITE: padded filter region exceeds limit".into());
         }
         Ok(Some(Self {
             x: x0,

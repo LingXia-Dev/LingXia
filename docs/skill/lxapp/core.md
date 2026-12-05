@@ -35,7 +35,7 @@ Keep that in `tsconfig.logic.json`; the View has its own config, and the root
 
 - Import shapes from the same place: `import type { PickCodeResult } from '@lingxia/logic'`.
 - `lx` without the import is a type error that names it; a View never imports it
-  (`UI_LX` at build), it calls an action. Automation types come from
+  (`VIEW_LX` at build), it calls an action. Automation types come from
   `@lingxia/logic/automation`; Logic `lx.automation()` needs the `automation`
   (and, for other apps, `host`) [grant](../native/permissions.md).
 - Navigation takes a configured **page name**, never a path. A name computed at

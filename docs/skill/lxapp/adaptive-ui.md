@@ -82,7 +82,7 @@ export function render({ data, env }: View) {
   through page data; `navigationBar.update({ title })` on a GPU page rejects.
 - `bleed` (`true`, `'top'`, `'bottom'`, `'horizontal'`) on a direct child of `<page>` runs it to
   the screen edge under bars and cutouts (a map, a video, a cover); elsewhere it throws
-  `UI_BLEED_PARENT`. Only the first in-flow child reaches the top and the last the bottom.
+  `VIEW_BLEED_PARENT`. Only the first in-flow child reaches the top and the last the bottom.
 - A custom header row is `<TopBar>` from `@liulidesign/core/TopBar`. The page already keeps
   clear of host chrome: never pad a header by `env.insets`.
 - `env.insets` and `env.safeArea` also carry `inlineStart` and `inlineEnd`, which follow the

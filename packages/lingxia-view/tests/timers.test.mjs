@@ -50,8 +50,8 @@ test('cancel drops the pending call, and after and cancel are refused in render'
   runTimers(1000);
   assert.deepEqual(log, []);
   assert.equal(timer.running, false);
-  assert.throws(() => prepare(() => { useTimer().after(10); return h('page', {}); }, { env: {} }), /UI_RENDER: timer after during render/);
-  assert.throws(() => prepare(() => { useTimer().cancel(); return h('page', {}); }, { env: {} }), /UI_RENDER: timer cancel during render/);
+  assert.throws(() => prepare(() => { useTimer().after(10); return h('page', {}); }, { env: {} }), /VIEW_RENDER: timer after during render/);
+  assert.throws(() => prepare(() => { useTimer().cancel(); return h('page', {}); }, { env: {} }), /VIEW_RENDER: timer cancel during render/);
 });
 
 test('timers due together run by due time, then start order, in one turn', () => {
@@ -127,7 +127,7 @@ test('a component that leaves takes its timers, and a call on its handle does no
   assert.deepEqual(log, []);
   timer.after(10); timer.after(10);
   assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /UI_TIMER: after\(\) on the useTimer "~0" in .* did nothing/);
+  assert.match(warnings[0], /VIEW_TIMER: after\(\) on the useTimer "~0" in .* did nothing/);
 });
 
 test('a reset drops every timer and tells the host nothing is pending', () => {
@@ -139,21 +139,21 @@ test('a reset drops every timer and tells the host nothing is pending', () => {
   assert.equal(reported.at(-1), -1);
 });
 
-test('bounds: durations, the useEvery floor and the page limit throw UI_TIMER', () => {
+test('bounds: durations, the useEvery floor and the page limit throw VIEW_TIMER', () => {
   let timer;
   render(() => { timer = useTimer(); return h('page', {}); });
-  assert.throws(() => timer.after(-1), /UI_TIMER: after takes a duration/);
-  assert.throws(() => timer.after(NaN), /UI_TIMER/);
-  assert.throws(() => timer.after(600_001), /UI_TIMER: after waits at most 600000 ms/);
-  assert.throws(() => timer.after(10, 'x'), /UI_TIMER: after takes \(ms, fn\?\)/);
-  assert.throws(() => prepare(() => { useEvery(50, () => {}); return h('page', {}); }, { env: {} }), /UI_TIMER: useEvery repeats at most every 100 ms; got 50\. .*onFrame/);
-  assert.throws(() => prepare(() => { useEvery(100, () => {}, { enable: true }); return h('page', {}); }, { env: {} }), /UI_TIMER: useEvery takes options/);
+  assert.throws(() => timer.after(-1), /VIEW_TIMER: after takes a duration/);
+  assert.throws(() => timer.after(NaN), /VIEW_TIMER/);
+  assert.throws(() => timer.after(600_001), /VIEW_TIMER: after waits at most 600000 ms/);
+  assert.throws(() => timer.after(10, 'x'), /VIEW_TIMER: after takes \(ms, fn\?\)/);
+  assert.throws(() => prepare(() => { useEvery(50, () => {}); return h('page', {}); }, { env: {} }), /VIEW_TIMER: useEvery repeats at most every 100 ms; got 50\. .*onFrame/);
+  assert.throws(() => prepare(() => { useEvery(100, () => {}, { enable: true }); return h('page', {}); }, { env: {} }), /VIEW_TIMER: useEvery takes options/);
   reset();
   const handles = [];
   function Many() { for (let i = 0; i < 65; i++) handles.push(useTimer()); return h('page', {}); }
   render(Many);
   for (let i = 0; i < 64; i++) handles[i].after(1000);
-  assert.throws(() => handles[64].after(1000), /UI_TIMER: after: the page already has 64 timers pending/);
+  assert.throws(() => handles[64].after(1000), /VIEW_TIMER: after: the page already has 64 timers pending/);
   handles[0].after(2000);
 });
 
@@ -162,7 +162,7 @@ test('a callback that throws keeps the writes before it and fails the turn as a 
   render(() => { timer = useTimer(); count = useLocal(0); return h('page', {}); });
   timer.after(10, () => { count.set(1); throw Error('boom'); });
   runTimers(10);
-  assert.match(takeHandlerFailure(), /UI_HANDLER: the useTimer .* threw: boom/);
+  assert.match(takeHandlerFailure(), /VIEW_HANDLER: the useTimer .* threw: boom/);
   assert.equal(count.value, 0, 'the throwing callback\'s writes are dropped');
 });
 
@@ -215,7 +215,7 @@ export function render() {
 `, async page => {
   const screen = await renderPage(page);
   screen.press(screen.getByTestId('go'));
-  assert.throws(() => screen.advance(10), /UI_HANDLER: .* threw: late/);
+  assert.throws(() => screen.advance(10), /VIEW_HANDLER: .* threw: late/);
 }));
 
 test('screen.advance re-renders between due times, so a repetition a timer disables stops', () => withPage(`import { useLocal, useEvery, useTimer } from '@lingxia/view';
@@ -243,5 +243,5 @@ export function render() {
 `, async page => {
   const screen = await renderPage(page);
   screen.press(screen.getByTestId('go'));
-  assert.throws(() => screen.advance(600_000), /UI_TIMER: more than 1000 timer runs in one advance/);
+  assert.throws(() => screen.advance(600_000), /VIEW_TIMER: more than 1000 timer runs in one advance/);
 }));

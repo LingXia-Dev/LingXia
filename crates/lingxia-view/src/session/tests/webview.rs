@@ -11,9 +11,9 @@ fn webview_requires_aria_label_and_projects_semantics_and_replaced_layout() {
     let missing = source("function render(){return h('webview',{src:'https://example.com'})}");
     let mut broken = ViewSession::new(&missing).unwrap();
     let Err(err) = broken.layout(300, 200, 1.0) else {
-        panic!("expected UI_WEBVIEW error");
+        panic!("expected VIEW_WEBVIEW error");
     };
-    assert!(err.contains("UI_WEBVIEW"), "unexpected error: {err}");
+    assert!(err.contains("VIEW_WEBVIEW"), "unexpected error: {err}");
 
     let module = source(
         "globalThis.src='https://example.com/a';globalThis.sheet=false;globalThis.show=true;\

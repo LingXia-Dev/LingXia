@@ -77,7 +77,7 @@ placeholder. Long image lists should be virtual (`<List>`), which keeps only vis
 ### Accessibility
 
 `alt` names the image. `alt=""` marks it decorative and hides it from accessibility. `alt` is required:
-leaving it out fails the build with `UI_A11Y`.
+leaving it out fails the build with `VIEW_A11Y`.
 
 ## `<vector>`
 

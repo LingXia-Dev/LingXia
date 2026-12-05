@@ -34,8 +34,8 @@ test('action references wait for the catalog and reject stale or arbitrary funct
   const [frame] = frames(); assert.equal(frame.method,'probe'); assert.deepEqual(frame.params,{id:1});
   answer(frame.id, {title:'Typed'}); await flush(); assert.equal(request.value.title,'Typed');
   const stale = view.actions.probe, next = setup();
-  assert.throws(() => describe(() => { useRequest(stale); return h('text'); }, next), /UI_REQUEST/);
-  assert.throws(() => describe(() => { useRequest(async () => 1); return h('text'); }, next), /UI_REQUEST/);
+  assert.throws(() => describe(() => { useRequest(stale); return h('text'); }, next), /VIEW_REQUEST/);
+  assert.throws(() => describe(() => { useRequest(async () => 1); return h('text'); }, next), /VIEW_REQUEST/);
 });
 
 test('request starts after commit only and survives refinement without duplication', async () => {
@@ -95,7 +95,7 @@ test('foreign actions, bad options and render-time reload are rejected without i
     () => { useRequest(view.actions.probe, { param: 1 }); return h('text'); },
     () => { useRequest(view.actions.probe, { enabled: 'yes' }); return h('text'); },
     () => { useRequest(view.actions.probe).reload(); return h('text'); },
-  ]) { assert.throws(() => prepare(render, view), /UI_REQUEST|UI_RENDER|UI_ACTION: `(host\.call|missing)` is not an action/); discard(); assert.deepEqual(frames(), []); }
+  ]) { assert.throws(() => prepare(render, view), /VIEW_REQUEST|VIEW_RENDER|VIEW_ACTION: `(host\.call|missing)` is not an action/); discard(); assert.deepEqual(frames(), []); }
 });
 
 test('reload keeps the previous value visible and marks it stale until the reply lands', async () => {

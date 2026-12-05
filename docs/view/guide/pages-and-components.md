@@ -84,9 +84,9 @@ page's data, deeply read-only. `view.actions` holds Logic's `actions`: each retu
 
 Return `<page>` as the root. It absorbs the safe-area insets and the keyboard into its padding, and
 a `<scroll>` or `<List>` directly inside it fills the remaining height. `<page>` is valid only as the
-root. The page must return exactly one element (`UI_ROOT`), so a fragment cannot be the root (`UI_FRAGMENT`).
+root. The page must return exactly one element (`VIEW_ROOT`), so a fragment cannot be the root (`VIEW_FRAGMENT`).
 
-```tsx error UI_FRAGMENT
+```tsx error VIEW_FRAGMENT
 export function render() {
   return <><text>One</text><text>Two</text></>;
 }
@@ -151,7 +151,7 @@ export function render() {
 `elementType(child)` says what a child is: its tag name, its component (compare by identity), or
 `undefined` for text and empty values. `cloneElement(child, props)` returns the child with `props`
 merged over its own, in the child's place, so its local state carries over. `className` is joined;
-`key` and `children` cannot change. Adding a handler the child already has throws `UI_PROP` unless
+`key` and `children` cannot change. Adding a handler the child already has throws `VIEW_PROP` unless
 it is named in `{ override: [...] }`; the child's own handler is not readable, so wrap the child
 when both must run.
 
@@ -191,11 +191,11 @@ export function render() {
 
 ## Keys
 
-`key` is a string, unique among its siblings (`UI_KEY` otherwise). It gives a child an identity that
+`key` is a string, unique among its siblings (`VIEW_KEY` otherwise). It gives a child an identity that
 survives reordering, so its local state and resources move with it. Unkeyed children are identified
 by position.
 
-```tsx error UI_KEY
+```tsx error VIEW_KEY
 export function render() {
   return (
     <page>
@@ -216,17 +216,17 @@ cell loses its value while the condition is false.
 
 A component's identity is its module and declaration name (`pages/lab/index#Inputs`), fixed at build
 time, so minified release builds and hot swaps agree. Declare components at the top level of a module;
-keying by `Component.name` fails the build (`UI_KEY`).
+keying by `Component.name` fails the build (`VIEW_KEY`).
 
 ## Context
 
 `createContext(default)` hands a value to a whole subtree, for parts of one compound component. Declare
-it as a module-level `const` (`UI_CONTEXT` otherwise). `<X.Provider value={…}>` wraps exactly one
+it as a module-level `const` (`VIEW_CONTEXT` otherwise). `<X.Provider value={…}>` wraps exactly one
 element; `useContext(X)` returns the nearest provider's value, or the default. Values are plain data,
 functions or handles such as a `Local`; to change one, provide a `Local` and `set` it from a handler.
 A changed value re-runs only the components that read it, including `List` rows.
 
-Every element takes an `id`, unique on the page (`UI_ID`). Inside a component, build ids with
+Every element takes an `id`, unique on the page (`VIEW_ID`). Inside a component, build ids with
 `useId()`: it is unique per component instance and list row, and stable across renders and hot swaps,
 so a compound control can name its parts (`` `${id}-panel` ``).
 

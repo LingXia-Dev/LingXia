@@ -99,7 +99,7 @@ public class GpuSessionRecoveryTest {
         });
         main(() -> {
             Method error = GpuView.class.getDeclaredMethod("nativeFail", long.class, String.class); error.setAccessible(true);
-            error.invoke(null, host(view), "UI_TIMEOUT: instrumentation session fault");
+            error.invoke(null, host(view), "VIEW_TIMEOUT: instrumentation session fault");
             return null;
         });
         assertNotNull(main(() -> reload(view)));

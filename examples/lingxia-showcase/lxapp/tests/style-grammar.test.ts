@@ -5,7 +5,7 @@ import { sample } from './pixels';
 // no build check sees.
 test('a vector paints short hex, a bad run-time colour is dropped and reported, em sizes follow the parent', {
   covers: ['view:styling'], start: { page: 'spec-style' },
-  expectErrors: [/UI_COLOR: backgroundColor: .*#12.*backgroundColor was left off its node/],
+  expectErrors: [/VIEW_COLOR: backgroundColor: .*#12.*backgroundColor was left off its node/],
 }, async (t) => {
   const view = t.app.view;
   await view.environment({ appearance: 'light', still: true });

@@ -13,7 +13,7 @@ test('every conformance case parses to its canonical form or is refused with its
     const parsed = entry.longhand ? parseFontLonghand(entry.longhand, entry.in) : parseFont(entry.in);
     const name = `${entry.longhand ?? 'font'} ${JSON.stringify(entry.in)}`;
     if (entry.refuse) {
-      if (parsed.kind !== entry.refuse || !parsed.message?.startsWith('UI_FONT: ')) failures.push(`${name}: expected ${entry.refuse}, got ${parsed.kind}`);
+      if (parsed.kind !== entry.refuse || !parsed.message?.startsWith('VIEW_FONT: ')) failures.push(`${name}: expected ${entry.refuse}, got ${parsed.kind}`);
     } else if (entry.longhand) {
       if (parsed.kind !== 'value') failures.push(`${name}: ${parsed.message}`);
       else assert.deepEqual(JSON.parse(JSON.stringify(parsed.value)), entry.value, name);

@@ -80,7 +80,7 @@ out small reusable entries.
 
 GPU page modules compiled by QuickJS persist under the OS cache dir at
 `lingxia/view-bytecode`, one `.qbc` file per key. The key hashes the source, the module specifier, the View crate version,
-the QuickJS version and the UI ABI, so any engine change is a miss rather than
+the QuickJS version and the View ABI, so any engine change is a miss rather than
 a bad load. The header repeats key and length; a renamed or truncated file is
 removed on read. A read refreshes the file's mtime, and trimming drops the
 oldest files beyond 32 MB, never the one just written. On Windows the bootstrap

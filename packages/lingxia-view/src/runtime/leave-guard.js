@@ -24,7 +24,7 @@ export function createLeaveGuards(callHost, report, fail) {
   const request = reason => {
     const backOnly = reason === 'back:root';
     if (backOnly) reason = 'back';
-    if (!['back', 'home'].includes(reason)) throw Error('UI_LEAVE: invalid reason');
+    if (!['back', 'home'].includes(reason)) throw Error('VIEW_LEAVE: invalid reason');
     if (asking) return;
     asking = true;
     const source = backOnly ? backHolders : holders;
@@ -53,7 +53,7 @@ export function createLeaveGuards(callHost, report, fail) {
       let snapshot = state.value, answer, enabled = false, mounted = false, registeredEpoch = epoch;
       const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
       const decide = leave => {
-        if (typeof leave !== 'boolean') throw Error('UI_LEAVE: expected boolean answer');
+        if (typeof leave !== 'boolean') throw Error('VIEW_LEAVE: expected boolean answer');
         const resolve = answer; answer = undefined;
         if (!resolve) return;
         update({ leaving: null }); resolve(leave);
@@ -71,7 +71,7 @@ export function createLeaveGuards(callHost, report, fail) {
         get state() { return snapshot; },
         answer: decide,
         request(reason) {
-          if (!mounted || registeredEpoch !== epoch) throw Error('UI_LEAVE: stale guard');
+          if (!mounted || registeredEpoch !== epoch) throw Error('VIEW_LEAVE: stale guard');
           request(reason);
         },
         commit(next) {
@@ -93,7 +93,7 @@ export function createLeaveGuards(callHost, report, fail) {
         ask(reason) {
           // Only intercept Back, never Home.
           if (!enabled || reason !== 'back') return Promise.resolve(true);
-          const failed = (verb, error) => fail(`UI_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`);
+          const failed = (verb, error) => fail(`VIEW_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`);
           try {
             const result = callback?.();
             if (result && typeof result.then === 'function') Promise.resolve(result).catch(error => failed('rejected', error));

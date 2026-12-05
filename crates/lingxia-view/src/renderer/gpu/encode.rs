@@ -333,7 +333,7 @@ impl DisplayList {
                     )?;
                     let id = image_ids
                         .get(&(Arc::as_ptr(raster.bitmap.pixels()) as usize))
-                        .ok_or("UI_SHADOW: texture not uploaded")?;
+                        .ok_or("VIEW_SHADOW: texture not uploaded")?;
                     context.push_clip_path(&clip);
                     context.set_paint(vello_gpu::Image {
                         image: id.clone(),
@@ -417,7 +417,7 @@ impl DisplayList {
                 }
                 Paint::Opacity { alpha, .. } => context.push_opacity_layer(*alpha),
                 Paint::Backdrop { .. } | Paint::PopBackdrop => {
-                    return Err("UI_COMPOSITE: backdrop requires composition".into());
+                    return Err("VIEW_COMPOSITE: backdrop requires composition".into());
                 }
                 Paint::Border {
                     corners,
@@ -513,7 +513,7 @@ impl DisplayList {
                         )?;
                         let id = image_ids
                             .get(&(Arc::as_ptr(bitmap.pixels()) as usize))
-                            .ok_or("UI_IMAGE: texture not uploaded")?;
+                            .ok_or("VIEW_IMAGE: texture not uploaded")?;
                         context.push_clip_path(&clip);
                         context.set_paint(vello_gpu::Image {
                             image: id.clone(),
@@ -579,7 +579,7 @@ impl DisplayList {
                         )?;
                         let id = image_ids
                             .get(&(Arc::as_ptr(bitmap.pixels()) as usize))
-                            .ok_or("UI_IMAGE: texture not uploaded")?;
+                            .ok_or("VIEW_IMAGE: texture not uploaded")?;
                         context.push_clip_path(
                             &ClipSnapshot {
                                 bounds: *bounds,

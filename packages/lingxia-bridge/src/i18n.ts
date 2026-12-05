@@ -88,10 +88,10 @@ function catalogueFor(compiled: CompiledCatalogues, language: string): string {
  */
 export function t<K extends MessageKey>(key: K, ...rest: MessageArgs<K>): string {
   const args = rest[0];
-  if (!catalogues) throw Error(`UI_I18N: t('${key}') but the lxapp has no i18n/ catalogues`);
+  if (!catalogues) throw Error(`VIEW_I18N: t('${key}') but the lxapp has no i18n/ catalogues`);
   const tag = catalogueFor(catalogues, getLanguage());
   const message = catalogues.languages[tag]?.[key] ?? catalogues.languages[catalogues.source]?.[key];
-  if (!message) throw Error(`UI_I18N: no message '${key}'`);
+  if (!message) throw Error(`VIEW_I18N: no message '${key}'`);
   let formatter = formatters.get(tag);
   if (formatter === undefined) formatters.set(tag, (formatter = catalogues.formatter(tag)));
   const text = message((args ?? {}) as Record<string, unknown>, formatter);

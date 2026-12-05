@@ -10,7 +10,7 @@ pub(crate) fn apply(
     palette: &crate::theme::Palette,
     size: [f32; 2],
 ) -> Result<Resolved, String> {
-    let invalid = || "UI_TRANSITION: invalid presence style".to_string();
+    let invalid = || "VIEW_TRANSITION: invalid presence style".to_string();
     let mut resolved = base.clone();
     let color = |value: &serde_json::Value| {
         value

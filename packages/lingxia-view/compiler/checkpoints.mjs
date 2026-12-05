@@ -32,8 +32,8 @@ export function reservedNames(file) {
   const found = [];
   const visit = (node, inFunction, parent) => {
     if (ts.isIdentifier(node) && !propertyName(node, parent)) {
-      if (node.text === '__lx_abort' || node.text === '__lx_load') found.push({ node, message: `UI_RESERVED: ${node.text} belongs to the page's abort check; rename this binding` });
-      else if (node.text === 'arguments' && !inFunction) found.push({ node, message: 'UI_RESERVED: arguments outside a function reaches the host; use rest parameters' });
+      if (node.text === '__lx_abort' || node.text === '__lx_load') found.push({ node, message: `VIEW_RESERVED: ${node.text} belongs to the page's abort check; rename this binding` });
+      else if (node.text === 'arguments' && !inFunction) found.push({ node, message: 'VIEW_RESERVED: arguments outside a function reaches the host; use rest parameters' });
     }
     const bindsArguments = isFunction(node) && !ts.isArrowFunction(node);
     ts.forEachChild(node, child => visit(child, inFunction || bindsArguments, node));

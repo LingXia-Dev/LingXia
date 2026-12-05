@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
-import { uiAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
+import { viewAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
 import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
 
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
@@ -35,7 +35,7 @@ export function points(value) {
 /** Loads a compiled page module into its own context, announcing what a current native host does. */
 export function installHost(source) {
   const host = createContext({
-    __lingxiaViewHost: { uiAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] },
+    __lingxiaViewHost: { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] },
     console, setTimeout, clearTimeout, queueMicrotask,
   });
   const module = { exports: {} }, load = Atomics.load;
@@ -272,7 +272,7 @@ function screen(host, view, resolved) {
         const failure = host.__lingxiaTakeHandlerFailure();
         if (failure) throw Error(failure);
         if (runs > limits.timerRuns)
-          throw Error(`UI_TIMER: more than ${limits.timerRuns} timer runs in one advance: a timer that keeps restarting itself is a busy loop`);
+          throw Error(`VIEW_TIMER: more than ${limits.timerRuns} timer runs in one advance: a timer that keeps restarting itself is a busy loop`);
         refresh();
       }
       clock = start + ms; shownTime = end;

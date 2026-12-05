@@ -16,7 +16,7 @@ pub(crate) fn load_image(
     done: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
 ) -> ImageLoad {
     let Some(page) = page_of(token) else {
-        done(Err("UI_IMAGE: page closed".into()));
+        done(Err("VIEW_IMAGE: page closed".into()));
         return ImageLoad { _cancel: None };
     };
     let (cancel, cancelled) = oneshot::channel::<()>();
@@ -46,7 +46,7 @@ pub(crate) fn video_url(token: Token, source: &str) -> Result<String, String> {
 
 /// Writes a canvas picture as a temporary file of the page's lxapp; answers its `lx://` uri.
 pub(crate) fn write_picture(token: Token, bytes: &[u8], extension: &str) -> Result<String, String> {
-    let page = page_of(token).ok_or("UI_CANVAS: page closed")?;
+    let page = page_of(token).ok_or("VIEW_CANVAS: page closed")?;
     page.write_gpu_picture(bytes, extension)
         .map_err(|error| error.to_string())
 }

@@ -42,10 +42,10 @@ test('restore brings back the paint state, so the next fill sends its colour aga
 test('an unmatched restore does nothing and open saves close at the end, so native always sees them balanced', () => {
   const { ops } = record(ctx => { ctx.restore(); ctx.save(); ctx.save(); ctx.translate(2, 3); });
   assert.deepEqual(ops, [OP.SAVE, OP.SAVE, OP.TRANSFORM, 1, 0, 0, 1, 2, 3, OP.RESTORE, OP.RESTORE]);
-  assert.throws(() => record(ctx => { for (let i = 0; i < 65; i++) ctx.save(); }), /UI_CANVAS: save nests at most 64/);
+  assert.throws(() => record(ctx => { for (let i = 0; i < 65; i++) ctx.save(); }), /VIEW_CANVAS: save nests at most 64/);
   // A refused save is not counted: the drawing still closes with as many restores as saves.
   const refused = record(ctx => {
-    assert.throws(() => { for (let i = 0; i < 65; i++) ctx.save(); }, /UI_CANVAS: save nests at most 64/);
+    assert.throws(() => { for (let i = 0; i < 65; i++) ctx.save(); }, /VIEW_CANVAS: save nests at most 64/);
     for (let i = 0; i < 70; i++) ctx.restore();
     ctx.save();
   }).ops;
@@ -64,8 +64,8 @@ test('a call with a non-finite or far-off number is dropped, as on the web; a ma
 test('batch marks take any list of numbers, typed arrays too, and carry one header for the whole set', () => {
   const { ops } = record(ctx => { ctx.rects(new Float32Array([0, 0, 1, 2, 3, 3, 1, 1])); });
   assert.deepEqual(ops, [OP.RECTS, 2, 0, 0, 1, 2, 3, 3, 1, 1]);
-  assert.throws(() => record(ctx => ctx.rects([1, 2, 3])), /UI_CANVAS: rects takes a flat list of numbers, 4 per mark/);
-  assert.throws(() => record(ctx => ctx.points([1, 2], 0)), /UI_CANVAS: points takes a radius above 0/);
+  assert.throws(() => record(ctx => ctx.rects([1, 2, 3])), /VIEW_CANVAS: rects takes a flat list of numbers, 4 per mark/);
+  assert.throws(() => record(ctx => ctx.points([1, 2], 0)), /VIEW_CANVAS: points takes a radius above 0/);
 });
 
 test('an odd dash list repeats, a solid one clears, and more than 16 lengths are refused', () => {
@@ -75,13 +75,13 @@ test('an odd dash list repeats, a solid one clears, and more than 16 lengths are
   });
   assert.deepEqual(ops, [OP.LINE_DASH, 1, 6, 4, 2, 1, 4, 2, 1, OP.STROKE_RECT, 0, 0, 5, 5,
     OP.LINE_DASH, 1, 0, OP.STROKE_RECT, 0, 0, 5, 5]);
-  assert.throws(() => record(ctx => ctx.setLineDash(new Array(17).fill(1))), /UI_CANVAS: setLineDash takes up to 16/);
+  assert.throws(() => record(ctx => ctx.setLineDash(new Array(17).fill(1))), /VIEW_CANVAS: setLineDash takes up to 16/);
 });
 
 test('roundRect radii follow the CSS shorthand and an arc remembers its direction', () => {
   const { ops } = record(ctx => { ctx.roundRect(0, 0, 8, 8, [1, 2]); ctx.arc(5, 5, 3, 0, Math.PI, true); });
   assert.deepEqual(ops, [OP.ROUND_RECT, 0, 0, 8, 8, 1, 2, 1, 2, OP.ARC, 5, 5, 3, 0, Math.PI, 1]);
-  assert.throws(() => record(ctx => ctx.arc(0, 0, -1, 0, 1)), { name: 'IndexSizeError', code: 'UI_CANVAS' });
+  assert.throws(() => record(ctx => ctx.arc(0, 0, -1, 0, 1)), { name: 'IndexSizeError', code: 'VIEW_CANVAS' });
   record(ctx => ctx.arc(0, 0, -1, NaN, 1));
   record(ctx => {
     assert.throws(() => ctx.roundRect(0, 0, 1, 1, -1), RangeError);
@@ -89,7 +89,7 @@ test('roundRect radii follow the CSS shorthand and an arc remembers its directio
     assert.throws(() => ctx.roundRect(0, 0, 1, 1, ['1']), TypeError);
     ctx.roundRect(NaN, 0, 1, 1, -1);
     ctx.roundRect(0, 0, 1, 1, [NaN]);
-    assert.throws(() => ctx.fill('both'), { name: 'TypeError', code: 'UI_CANVAS' });
+    assert.throws(() => ctx.fill('both'), { name: 'TypeError', code: 'VIEW_CANVAS' });
     assert.throws(() => ctx.setLineDash(5), TypeError);
   });
 });
@@ -114,30 +114,30 @@ test('every CSS colour is taken; one the canvas cannot take is ignored, keeps th
   assert.deepEqual(styles, ['canvas', 'accent/40', 'light-dark(#ffffff,#000000)', 'color-mix(in oklab, accent 40%, surface 60%)']);
   assert.deepEqual(ops.slice(0, 12), [OP.FILL_RGBA, 0xff0000ff, OP.FILL_RECT, 0, 0, 1, 1, OP.FILL_RGBA, 0x0000ff80, OP.FILL_RECT, 0, 0]);
   assert.equal(failures.length, 3, 'once per distinct value');
-  assert.match(failures[0], /UI_CANVAS: strokeStyle = "not a colour" was ignored \(invalid\); the previous value stays/);
+  assert.match(failures[0], /VIEW_CANVAS: strokeStyle = "not a colour" was ignored \(invalid\); the previous value stays/);
   assert.match(failures[1], /\(valid CSS, not supported\)/);
   assert.match(failures[2], /strokeStyle = 42 was ignored \(invalid\)/);
 });
 
-test('a drawing past its own limits fails with UI_CANVAS', () => {
+test('a drawing past its own limits fails with VIEW_CANVAS', () => {
   const marks = new Array((limits.canvasMarks + 1) * 2).fill(1);
-  assert.throws(() => record(ctx => ctx.points(marks, 1)), /UI_CANVAS: a drawing adds at most/);
-  assert.throws(() => record(ctx => { for (let i = 0; i <= limits.canvasOps; i++) ctx.beginPath(); }), /UI_CANVAS: a drawing records at most \d+ commands/);
+  assert.throws(() => record(ctx => ctx.points(marks, 1)), /VIEW_CANVAS: a drawing adds at most/);
+  assert.throws(() => record(ctx => { for (let i = 0; i <= limits.canvasOps; i++) ctx.beginPath(); }), /VIEW_CANVAS: a drawing records at most \d+ commands/);
   const colours = Array.from({ length: 600 }, (_, i) => `app.colour-${i}`);
   assert.throws(() => record(ctx => { for (const colour of colours) { ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1); } }),
-    /UI_CANVAS: a drawing names at most/);
+    /VIEW_CANVAS: a drawing names at most/);
 });
 
 test('<canvas> needs an aria-label, and ref takes a useCanvas handle on one canvas', () => {
   reset();
-  assert.throws(() => render(() => h('page', {}, h('canvas', {}))), /UI_CANVAS: aria-label is required/);
+  assert.throws(() => render(() => h('page', {}, h('canvas', {}))), /VIEW_CANVAS: aria-label is required/);
   discard(); reset();
-  assert.throws(() => render(() => h('page', {}, h('canvas', { ref: {}, 'aria-label': 'Chart' }))), /UI_CANVAS: ref takes the handle useCanvas\(\) returns/);
+  assert.throws(() => render(() => h('page', {}, h('canvas', { ref: {}, 'aria-label': 'Chart' }))), /VIEW_CANVAS: ref takes the handle useCanvas\(\) returns/);
   discard(); reset();
-  assert.throws(() => render(() => h('page', {}, h('canvas', { canvas: {}, 'aria-label': 'Chart' }))), /UI_PROP: canvas is not a property of <canvas>/);
+  assert.throws(() => render(() => h('page', {}, h('canvas', { canvas: {}, 'aria-label': 'Chart' }))), /VIEW_PROP: canvas is not a property of <canvas>/);
   discard(); reset();
   assert.throws(() => render(() => { const pad = useCanvas(); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'A' }), h('canvas', { ref: pad, 'aria-label': 'B' })); }),
-    /UI_CANVAS: a useCanvas handle attaches to one <canvas>/);
+    /VIEW_CANVAS: a useCanvas handle attaches to one <canvas>/);
   discard();
 });
 
@@ -189,14 +189,14 @@ test('a handle draws and appends from handlers only, and after its canvas left d
   assert.deepEqual(taken.map(([, , ops]) => [...ops]), [[OP.POINTS, 2, 1, 2, 2]], 'a replacement supersedes the drawing still waiting');
   pad.draw(ctx => ctx.points([2, 2], 2));
   assert.deepEqual(takeCanvas(), [], 'the same picture sends nothing');
-  assert.throws(() => render(() => { useCanvas().draw(() => {}); return h('page', {}); }), /UI_CANVAS: draw runs in a handler; in render, pass the picture as the <canvas> paint prop/);
+  assert.throws(() => render(() => { useCanvas().draw(() => {}); return h('page', {}); }), /VIEW_CANVAS: draw runs in a handler; in render, pass the picture as the <canvas> paint prop/);
   discard();
   shown = false; render(view);
   pad.draw(ctx => ctx.fillRect(0, 0, 1, 1));
   pad.append(ctx => ctx.fillRect(0, 0, 1, 1));
   assert.deepEqual(takeCanvas(), []);
   assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /UI_CANVAS: draw on a canvas did nothing: its <canvas> is not on the page/);
+  assert.match(warnings[0], /VIEW_CANVAS: draw on a canvas did nothing: its <canvas> is not on the page/);
   assert.equal(renders, 2, 'drawing never rendered the page');
 });
 
@@ -255,7 +255,7 @@ test('limits bound one append, not what it extends; a draw past a limit keeps th
   const nodes = render(view);
   dispatch(byId(nodes, 'full').props.onLayout, layout(10, 10));
   takeCanvas();
-  assert.throws(() => render(() => { useCanvas().append(() => {}); return h('page', {}); }), /UI_CANVAS: append runs in a handler/);
+  assert.throws(() => render(() => { useCanvas().append(() => {}); return h('page', {}); }), /VIEW_CANVAS: append runs in a handler/);
   discard();
   const every = new Array(limits.canvasMarks * 2 - 2).fill(1);
   pad.append(ctx => ctx.points(every, 1));
@@ -268,8 +268,8 @@ test('limits bound one append, not what it extends; a draw past a limit keeps th
   pad.append(ctx => ctx.points(past, 1));
   assert.deepEqual(takeCanvas(), []);
   assert.deepEqual(native.failures, [
-    'UI_CANVAS: draw of a canvas was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
-    'UI_CANVAS: append of a canvas was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
+    'VIEW_CANVAS: draw of a canvas was not shown, the previous picture stays: VIEW_CANVAS: a drawing adds at most 65536 marks',
+    'VIEW_CANVAS: append of a canvas was not shown, the previous picture stays: VIEW_CANVAS: a drawing adds at most 65536 marks',
   ]);
   // An author error still throws.
   assert.throws(() => pad.draw(ctx => ctx.arc(0, 0, -1, 0, 1)), { name: 'IndexSizeError' });
@@ -286,8 +286,8 @@ test('ellipse and arcTo record as the context takes them, and negative radii thr
     ctx.arcTo(0, 0, 1, Infinity, 1);
   });
   assert.deepEqual(ops, [OP.BEGIN_PATH, OP.ELLIPSE, 50, 50, 20, 10, Math.PI / 4, 0, Math.PI, 1, OP.ARC_TO, 0, 0, 10, 0, 5], 'a non-finite argument drops the call');
-  assert.throws(() => record(ctx => ctx.ellipse(0, 0, -1, 1, 0, 0, 1)), { name: 'IndexSizeError', code: 'UI_CANVAS' });
-  assert.throws(() => record(ctx => ctx.arcTo(0, 0, 1, 1, -1)), { name: 'IndexSizeError', code: 'UI_CANVAS' });
+  assert.throws(() => record(ctx => ctx.ellipse(0, 0, -1, 1, 0, 0, 1)), { name: 'IndexSizeError', code: 'VIEW_CANVAS' });
+  assert.throws(() => record(ctx => ctx.arcTo(0, 0, 1, 1, -1)), { name: 'IndexSizeError', code: 'VIEW_CANVAS' });
   record(ctx => { ctx.ellipse(0, 0, -1, 1, 0, Infinity, 1); ctx.arcTo(NaN, 0, 1, 1, -1); });
 });
 
@@ -304,7 +304,7 @@ test('transform multiplies, resetTransform and setTransform replace, and save ke
     OP.TRANSFORM, 1, 0, 0, 1, 10, 0, OP.TRANSFORM, 2, 0, 0, 2, 0, 0,
     OP.SAVE, OP.SET_TRANSFORM, 1, 0, 0, 1, 0, 0, OP.RESTORE,
   ]);
-  assert.throws(() => record(ctx => { ctx.scale(100, 100); ctx.scale(1000, 1); }), /UI_CANVAS: a transform scales past 10000/);
+  assert.throws(() => record(ctx => { ctx.scale(100, 100); ctx.scale(1000, 1); }), /VIEW_CANVAS: a transform scales past 10000/);
 });
 
 test('miterLimit starts at 10, ignores a value that is not above 0, and reaches the stream with a stroke', () => {
@@ -360,15 +360,15 @@ test('a gradient goes ahead of the fill that uses it, its stops sorted, and agai
 test('gradients refuse what the standard refuses', () => {
   record(ctx => {
     assert.throws(() => ctx.createLinearGradient(0, 0, NaN, 0), TypeError);
-    assert.throws(() => ctx.createRadialGradient(0, 0, -1, 0, 0, 1), { name: 'IndexSizeError', code: 'UI_CANVAS' });
+    assert.throws(() => ctx.createRadialGradient(0, 0, -1, 0, 0, 1), { name: 'IndexSizeError', code: 'VIEW_CANVAS' });
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 5);
-    assert.throws(() => g.addColorStop(1.5, 'accent'), { name: 'IndexSizeError', code: 'UI_CANVAS' });
-    assert.throws(() => g.addColorStop(Infinity, 'accent'), { name: 'TypeError', code: 'UI_CANVAS' });
-    assert.throws(() => g.addColorStop(0, 'not a colour'), { name: 'SyntaxError', code: 'UI_CANVAS' });
+    assert.throws(() => g.addColorStop(1.5, 'accent'), { name: 'IndexSizeError', code: 'VIEW_CANVAS' });
+    assert.throws(() => g.addColorStop(Infinity, 'accent'), { name: 'TypeError', code: 'VIEW_CANVAS' });
+    assert.throws(() => g.addColorStop(0, 'not a colour'), { name: 'SyntaxError', code: 'VIEW_CANVAS' });
     assert.throws(() => g.addColorStop(0, 'color(--brand 1 0 0)'), { name: 'SyntaxError' });
     g.addColorStop(0, 'rgb(255 0 0)'); g.addColorStop(0, 'currentColor');
     for (let i = 2; i < 64; i++) g.addColorStop(i / 64, 'accent');
-    assert.throws(() => g.addColorStop(1, 'accent'), /UI_CANVAS: a gradient takes at most 64 colour stops/);
+    assert.throws(() => g.addColorStop(1, 'accent'), /VIEW_CANVAS: a gradient takes at most 64 colour stops/);
   });
 });
 
@@ -447,7 +447,7 @@ test('drawImage takes its three forms, a source string, and sends smoothing and 
   record(ctx => {
     assert.throws(() => ctx.drawImage('a.png', 1, 2, 3), TypeError);
     assert.throws(() => ctx.drawImage({}, 1, 2), TypeError);
-    assert.throws(() => ctx.drawImage('', 1, 2), /UI_CANVAS: drawImage takes a source/);
+    assert.throws(() => ctx.drawImage('', 1, 2), /VIEW_CANVAS: drawImage takes a source/);
   });
 });
 
@@ -592,7 +592,7 @@ test('an onFrame that throws stops, shows paint and is reported, until a render 
   boom = true;
   canvasFrame(8, [a, b]);
   assert.equal(native.failures.length, 1);
-  assert.match(native.failures[0], /^UI_CANVAS: onFrame of a canvas threw and stopped until a render passes a new one: bad/);
+  assert.match(native.failures[0], /^VIEW_CANVAS: onFrame of a canvas threw and stopped until a render passes a new one: bad/);
   assert.deepEqual(ops(), [[OP.FILL_RECT, 0, 0, 1, 1]], 'paint shows for the stopped canvas; the other runs on, unchanged');
   assert.equal(native.ids.at(-1), String(b), 'only the failed canvas stops');
   n++; render(view);
@@ -622,7 +622,7 @@ test('a frame past a recording limit is skipped, keeps the picture and the clock
   canvasFrame(33, [id]);
   assert.deepEqual(takeCanvas(), [], 'the picture stays');
   assert.equal(native.failures.length, 1, 'reported once');
-  assert.match(native.failures[0], /^UI_CANVAS: onFrame of a canvas was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most/);
+  assert.match(native.failures[0], /^VIEW_CANVAS: onFrame of a canvas was not shown, the previous picture stays: VIEW_CANVAS: a drawing adds at most/);
   assert.equal(native.ids.at(-1), String(id), 'it keeps animating');
   big = false;
   canvasFrame(50, [id]);
@@ -665,7 +665,7 @@ test('a Path2D is sent once per version and named at each fill, stroke and clip'
     OP.PATH, 8, OP.RECT, 0, 0, 4, 4, OP.LINE, 9, 9, OP.FILL_PATH, 1, 1,
   ]);
   record(ctx => {
-    assert.throws(() => ctx.stroke({}), { name: 'TypeError', code: 'UI_CANVAS' });
+    assert.throws(() => ctx.stroke({}), { name: 'TypeError', code: 'VIEW_CANVAS' });
     assert.throws(() => ctx.fill(new Path2D(), 'both'), TypeError);
   });
 });
@@ -733,7 +733,7 @@ test('isPointInPath and isPointInStroke answer in JS, for the current path and a
 test('lines strokes one polyline in one command, dropping a non-finite pair', () => {
   const { ops } = record(ctx => { ctx.lineWidth = 2; ctx.lines([0, 0, 5, NaN, 10, 10, 20, 0]); ctx.lines([1, 1]); });
   assert.deepEqual(ops, [OP.LINE_WIDTH, 2, OP.LINES, 3, 0, 0, 10, 10, 20, 0]);
-  assert.throws(() => record(ctx => ctx.lines([1, 2, 3])), /UI_CANVAS: lines takes a flat list of numbers, 2 per mark/);
+  assert.throws(() => record(ctx => ctx.lines([1, 2, 3])), /VIEW_CANVAS: lines takes a flat list of numbers, 2 per mark/);
 });
 
 test('reset closes the saves, clears the canvas and returns every setting to its default', () => {
@@ -935,14 +935,14 @@ test('toImage asks native for the picture and settles by its answer; options are
   const jpeg = pad.toImage({ type: 'jpeg', scale: 2, quality: 0.5 });
   assert.deepEqual(asked.map(([, ...rest]) => rest), [[id, 0, 0, 0.92], [id, 2, 1, 0.5]]);
   canvasPicture(asked[0][0], 'lx://temp/canvas/a.png', null);
-  canvasPicture(asked[1][0], null, 'UI_CANVAS: toImage: the image "x.png" failed to load');
+  canvasPicture(asked[1][0], null, 'VIEW_CANVAS: toImage: the image "x.png" failed to load');
   assert.equal(await png, 'lx://temp/canvas/a.png');
-  await assert.rejects(jpeg, { code: 'UI_CANVAS', message: /failed to load/ });
+  await assert.rejects(jpeg, { code: 'VIEW_CANVAS', message: /failed to load/ });
   assert.throws(() => pad.toImage({ type: 'webp' }), TypeError);
   assert.throws(() => pad.toImage({ scale: 5 }), RangeError);
   assert.throws(() => pad.toImage({ scale: 0 }), RangeError);
   assert.throws(() => pad.toImage({ quality: 2 }), RangeError);
-  assert.throws(() => render(() => { useCanvas().toImage(); return h('page', {}); }), /UI_CANVAS: toImage runs in a handler/);
+  assert.throws(() => render(() => { useCanvas().toImage(); return h('page', {}); }), /VIEW_CANVAS: toImage runs in a handler/);
   discard();
   const pending = pad.toImage();
   reset();
@@ -972,5 +972,5 @@ test('toImage waits for its canvas\'s queued drawings, and a hidden page refuses
   canvasPicture(asked[1][0], 'lx://temp/a', null);
   assert.equal(await shot, 'lx://temp/a');
   hidden = true;
-  await assert.rejects(pad.toImage(), { code: 'UI_CANVAS', message: /page is hidden/ });
+  await assert.rejects(pad.toImage(), { code: 'VIEW_CANVAS', message: /page is hidden/ });
 });

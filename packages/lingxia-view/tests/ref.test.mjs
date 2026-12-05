@@ -29,7 +29,7 @@ test('useRef keeps one box per component instance across renders, and setting it
   assert.notEqual(a1, b1, 'one box per instance');
   assert.equal(a2.current, 2);
   assert.equal(b2.current, 0);
-  assert.throws(() => useRef(0), /UI_SCOPE: useRef outside render/);
+  assert.throws(() => useRef(0), /VIEW_SCOPE: useRef outside render/);
 });
 
 test('a ref holding data carries over a hot swap; one holding anything else starts again', () => {

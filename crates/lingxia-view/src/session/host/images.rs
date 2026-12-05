@@ -103,7 +103,7 @@ impl<A: PlatformAdapter> Inner<A> {
                             .unwrap_or_else(|error| {
                                 inner
                                     .adapter
-                                    .warn(&format!("UI_IMAGE: {} failed: {error}", request.source));
+                                    .warn(&format!("VIEW_IMAGE: {} failed: {error}", request.source));
                                 false
                             })
                     }
@@ -111,7 +111,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         if !error.is_empty() {
                             inner
                                 .adapter
-                                .warn(&format!("UI_IMAGE: {} failed: {error}", request.source));
+                                .warn(&format!("VIEW_IMAGE: {} failed: {error}", request.source));
                         }
                         false
                     }

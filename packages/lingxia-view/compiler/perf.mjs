@@ -256,7 +256,7 @@ function dimensions(bytes) {
 const mib = bytes => `${(bytes / 1048576).toFixed(1)} MiB`;
 
 /**
- * Patterns that build but cost every frame, as `file:line:col: UI_PERF: …`: literal row sets above
+ * Patterns that build but cost every frame, as `file:line:col: VIEW_PERF: …`: literal row sets above
  * `literalRows` outside `<list>`, opacity or backdrop layers repeated per row, and bundled images
  * too large to load or larger than any screen paints them.
  */
@@ -269,11 +269,11 @@ export async function perfWarnings(root, files, checker, rulesByName) {
     if (name === 'className') for (const piece of classPieces(checker, expression, condition => evaluate(checker, condition, props)))
       for (const cls of piece.text.split(/\s+/).filter(Boolean))
         if ((rulesByName.get(cls) ?? []).some(composites))
-          perRow.add(`${at(piece.node)}: UI_PERF: ${cls} composites a layer for every row; apply it once to the container, or use a translucent colour`);
+          perRow.add(`${at(piece.node)}: VIEW_PERF: ${cls} composites a layer for every row; apply it once to the container, or use a translucent colour`);
     if (name === 'style' && expression && ts.isObjectLiteralExpression(expression))
       for (const prop of expression.properties)
         if (ts.isPropertyAssignment(prop) && prop.name.getText().replace(/['"]/g, '') === 'opacity' && ts.isNumericLiteral(prop.initializer) && Number(prop.initializer.text) > 0 && Number(prop.initializer.text) < 1)
-          perRow.add(`${at(prop)}: UI_PERF: opacity composites a layer for every row; apply it once to the container, or use a translucent colour`);
+          perRow.add(`${at(prop)}: VIEW_PERF: opacity composites a layer for every row; apply it once to the container, or use a translucent colour`);
   });
   const images = [];
   for (const file of files) {
@@ -282,7 +282,7 @@ export async function perfWarnings(root, files, checker, rulesByName) {
         const callback = node.arguments[arrayFrom(node) ? 1 : 0];
         const count = mapper(node) ? staticLength(checker, node.expression.expression) : staticLength(checker, node);
         if (functionLike(callback) && yieldsJsx(callback) && count > literalRows)
-          warnings.push(`${at(node)}: UI_PERF: ${count} rows built at once; above ${literalRows} use <List> so only rows near the viewport exist`);
+          warnings.push(`${at(node)}: VIEW_PERF: ${count} rows built at once; above ${literalRows} use <List> so only rows near the viewport exist`);
       }
       if (ts.isJsxAttribute(node) && node.initializer && node.name.getText() === 'src' && tagName(node.parent.parent).getText() === 'image') {
         const expression = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
@@ -301,12 +301,12 @@ export async function perfWarnings(root, files, checker, rulesByName) {
     const size = await stat(path).then(info => info.size, () => undefined);
     if (size === undefined) continue;
     if (size > limits.imageBytes) {
-      warnings.push(`${at(literal)}: UI_PERF: ${src} is ${mib(size)}; images above ${mib(limits.imageBytes)} fail to load`);
+      warnings.push(`${at(literal)}: VIEW_PERF: ${src} is ${mib(size)}; images above ${mib(limits.imageBytes)} fail to load`);
       continue;
     }
     const pixels = dimensions(await readFile(path));
     if (pixels && Math.max(...pixels) > imageSide)
-      warnings.push(`${at(literal)}: UI_PERF: ${src} is ${pixels[0]}×${pixels[1]}; every load decodes it, so ship it at most ${imageSide} px on its long side`);
+      warnings.push(`${at(literal)}: VIEW_PERF: ${src} is ${pixels[0]}×${pixels[1]}; every load decodes it, so ship it at most ${imageSide} px on its long side`);
   }
   return warnings;
 }

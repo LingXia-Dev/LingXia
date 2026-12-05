@@ -16,7 +16,7 @@ Object.defineProperty(SizeClassContext, '__lxid', { value: SIZE_CLASS_CONTEXT_ID
 /** Overrides `env.sizeClass` and `regular:` class matching for its subtree. */
 export function SizeClassScope({ value, children }) {
   if (value !== 'compact' && value !== 'regular')
-    throw Error('UI_PROP: SizeClassScope value must be "compact" or "regular"');
+    throw Error('VIEW_PROP: SizeClassScope value must be "compact" or "regular"');
   return h(SizeClassContext.Provider, { value }, children);
 }
 
@@ -42,7 +42,7 @@ export function hookOut(value) { render.hookPath.pop(); return value; }
  * path, else (code the compiler did not see) its order among such calls in the scope.
  */
 export function hookKey(what) {
-  if (!render.active || render.scope === null) throw Error(`UI_SCOPE: ${what} outside render`);
+  if (!render.active || render.scope === null) throw Error(`VIEW_SCOPE: ${what} outside render`);
   const { candidate, scope, hookPath } = render;
   let key;
   if (hookPath.length) key = hookPath.join('/');
@@ -54,7 +54,7 @@ export function hookKey(what) {
   }
   const site = `${scope}\u0000${key}`;
   if (candidate.hookSites.has(site))
-    throw Error(`UI_HOOK: ${what} at ${JSON.stringify(key)} ran twice in one render of ${scope}; call a function that holds hooks once, or make it a component`);
+    throw Error(`VIEW_HOOK: ${what} at ${JSON.stringify(key)} ran twice in one render of ${scope}; call a function that holds hooks once, or make it a component`);
   candidate.hookSites.add(site);
   return key;
 }
@@ -62,7 +62,7 @@ export function hookKey(what) {
 /** One cell per `kind` and key in the scope now rendering; a plain local has no kind. */
 export function local(key, initial, kind = '') {
   if (!render.active || render.scope === null || typeof key !== 'string' || !key || key.length > 1024)
-    throw Error('UI_SCOPE: invalid local state');
+    throw Error('VIEW_SCOPE: invalid local state');
   const { candidate, scope } = render;
   const id = JSON.stringify(kind ? [scope, kind, key] : [scope, key]);
   const cell = candidate.locals.get(id) ?? render.lookupLocals?.get(id) ?? page.locals.get(id) ?? { value: immutable(initial, 0, true) };
@@ -80,20 +80,20 @@ export function local(key, initial, kind = '') {
       outsideRender('state mutation');
       // A cell of the prepared candidate takes the value when that candidate commits.
       if (page.locals.get(id) !== cell && render.candidate?.locals.get(id) !== cell)
-        throw Error(`UI_LOCAL: ${where} is no longer mounted`);
+        throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
       if (typeof value === 'function') value = value(page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       page.updates.set(cell, immutable(value, 0, true));
     },
     focus() {
       outsideRender('focus');
-      if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where} is no longer mounted`);
+      if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
       // The bound editor sends the bumped request; re-rendering with the current value carries it.
       cell.focus = (cell.focus ?? 0) + 1;
       page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
     },
     showPicker() {
       outsideRender('showPicker');
-      if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where} is no longer mounted`);
+      if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
       cell.picker = (cell.picker ?? 0) + 1;
       page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
     },
@@ -108,7 +108,7 @@ export function local(key, initial, kind = '') {
       outsideRender('replaceRange');
       const value = editorValue(id, cell, where, 'replaceRange');
       selectionRange(value, start, end, 'replaceRange');
-      if (typeof text !== 'string') throw Error('UI_LOCAL: replaceRange takes (start, end, text) with text a string');
+      if (typeof text !== 'string') throw Error('VIEW_LOCAL: replaceRange takes (start, end, text) with text a string');
       const at = start + text.length;
       cell.selection = [(cell.selection?.[0] ?? 0) + 1, at, at];
       page.updates.set(cell, immutable(value.slice(0, start) + text + value.slice(end), 0, true));
@@ -120,9 +120,9 @@ export function local(key, initial, kind = '') {
 
 // A text cell's latest value, for the selection calls on the editor bound to it.
 function editorValue(id, cell, where, call) {
-  if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where} is no longer mounted`);
+  if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
   const value = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
-  if (typeof value !== 'string') throw Error(`UI_LOCAL: ${call} belongs to a text cell bound to an editor`);
+  if (typeof value !== 'string') throw Error(`VIEW_LOCAL: ${call} belongs to a text cell bound to an editor`);
   return value;
 }
 
@@ -130,12 +130,12 @@ function editorValue(id, cell, where, call) {
 function selectionRange(value, start, end, call) {
   const splits = at => at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at]);
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > value.length || splits(start) || splits(end))
-    throw Error(`UI_LOCAL: ${call} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
+    throw Error(`VIEW_LOCAL: ${call} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
 }
 
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export function useRef(initial) {
-  if (arguments.length !== 1) throw Error('UI_LOCAL: useRef takes (initial)');
+  if (arguments.length !== 1) throw Error('VIEW_LOCAL: useRef takes (initial)');
   const { cell } = bindings.get(local(hookKey('useRef'), null));
   // A hot swap brings the value over as data.
   return cell.ref ??= Object.seal({ current: cell.imported ? JSON.parse(JSON.stringify(cell.value)) : initial });
@@ -143,10 +143,10 @@ export function useRef(initial) {
 
 /** A cell of JSON state keyed by its call site. */
 export function useLocal(initial) {
-  if (arguments.length !== 1) throw Error('UI_LOCAL: useLocal takes (initial)');
+  if (arguments.length !== 1) throw Error('VIEW_LOCAL: useLocal takes (initial)');
   return local(hookKey('useLocal'), initial);
 }
-// Two 32-bit FNV-1a passes with different seeds: an id collision would fail the page with UI_ID.
+// Two 32-bit FNV-1a passes with different seeds: an id collision would fail the page with VIEW_ID.
 function hashId(text) {
   let a = 0x811c9dc5, b = 0x9747b28c;
   for (let i = 0; i < text.length; i++) {
@@ -176,7 +176,7 @@ const ids = new Map();
 export function hasLocalUpdates() { return page.updates.size > 0 || page.invalidated === true; }
 
 export function useView() {
-  if (!render.active) throw Error('UI_SCOPE: useView outside render');
+  if (!render.active) throw Error('VIEW_SCOPE: useView outside render');
   const scoped = scopedEnv();
   let view = render.view;
   if (scoped) {
@@ -206,9 +206,9 @@ function viewTracked(view) {
       if (!Object.hasOwn(view, key)) return undefined;
       return { value: key === 'env' ? fieldTracked(view.env) : (whole(), view[key]), writable: false, enumerable: true, configurable: true };
     },
-    set() { throw TypeError('UI_SCOPE: the View is read-only'); },
-    defineProperty() { throw TypeError('UI_SCOPE: the View is read-only'); },
-    deleteProperty() { throw TypeError('UI_SCOPE: the View is read-only'); },
+    set() { throw TypeError('VIEW_SCOPE: the View is read-only'); },
+    defineProperty() { throw TypeError('VIEW_SCOPE: the View is read-only'); },
+    deleteProperty() { throw TypeError('VIEW_SCOPE: the View is read-only'); },
   });
   trackedViews.set(view, proxy);
   const raw = rawEnvs.get(view);
@@ -218,7 +218,7 @@ function viewTracked(view) {
 
 /** The environment alone: a component re-runs only when a field it read changes. */
 export function useEnv() {
-  if (!render.active) throw Error('UI_SCOPE: useEnv outside render');
+  if (!render.active) throw Error('VIEW_SCOPE: useEnv outside render');
   return fieldTracked(scopedEnv()?.env ?? render.view.env);
 }
 
@@ -321,9 +321,9 @@ function view(resource, fields, methods) {
 /** Loads a Logic action after commit, and again when `params` (as JSON) change; a stream's `value` is its latest item. */
 export function useRequest(action, settings) {
   const key = hookKey('useRequest');
-  if (arguments.length > 2) throw Error('UI_REQUEST: useRequest takes (action, { params, enabled })');
-  const { params, enabled = true } = options(settings, ['params', 'enabled'], 'UI_REQUEST', '{ params?, enabled? }');
-  const target = pageAction(action, 'UI_REQUEST', ['call', 'stream']);
+  if (arguments.length > 2) throw Error('VIEW_REQUEST: useRequest takes (action, { params, enabled })');
+  const { params, enabled = true } = options(settings, ['params', 'enabled'], 'VIEW_REQUEST', '{ params?, enabled? }');
+  const target = pageAction(action, 'VIEW_REQUEST', ['call', 'stream']);
   const payload = params === undefined ? undefined : immutable(params);
   const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'request', requestResource,
     { action: target?.action, stream: target?.stream, paused: !enabled, params: payload, key: JSON.stringify(payload) });
@@ -334,9 +334,9 @@ export function useRequest(action, settings) {
 /** One action run from handlers; a stream adds `cancel` and `onData`. */
 export function useAction(action, settings) {
   const key = hookKey('useAction');
-  if (arguments.length > 2) throw Error('UI_ACTION: useAction takes (action, { onData })');
-  const target = pageAction(action, 'UI_ACTION', ['call', 'stream']);
-  const { onData } = options(settings, target?.stream === false ? [] : ['onData'], 'UI_ACTION', target?.stream === false ? 'no options for a unary action' : '{ onData? }');
+  if (arguments.length > 2) throw Error('VIEW_ACTION: useAction takes (action, { onData })');
+  const target = pageAction(action, 'VIEW_ACTION', ['call', 'stream']);
+  const { onData } = options(settings, target?.stream === false ? [] : ['onData'], 'VIEW_ACTION', target?.stream === false ? 'no options for a unary action' : '{ onData? }');
   const resource = own(key, { status: 'idle', value: null, result: null, error: null }, 'action', actionResource, { action: target?.action, stream: target?.stream, onData });
   const run = guard('action run', resource.run);
   if (!target?.stream) return view(resource, ['status', 'value', 'error'], { run });
@@ -346,9 +346,9 @@ export function useAction(action, settings) {
 /** A two-way channel to a Logic action, open while mounted; reopens when `params` change. */
 export function useChannel(action, settings) {
   const key = hookKey('useChannel');
-  if (arguments.length > 2) throw Error('UI_CHANNEL: useChannel takes (action, { params, onData })');
-  const { params: given, onData } = options(settings, ['params', 'onData'], 'UI_CHANNEL', '{ params?, onData? }');
-  const target = pageAction(action, 'UI_CHANNEL', ['call']);
+  if (arguments.length > 2) throw Error('VIEW_CHANNEL: useChannel takes (action, { params, onData })');
+  const { params: given, onData } = options(settings, ['params', 'onData'], 'VIEW_CHANNEL', '{ params?, onData? }');
+  const target = pageAction(action, 'VIEW_CHANNEL', ['call']);
   const params = given === undefined ? undefined : immutable(given);
   const resource = own(key, { status: 'closed', value: null, error: null }, 'channel',
     state => channelResource(state, report),
@@ -363,7 +363,7 @@ export function useChannel(action, settings) {
 /** While `enabled`, Back and Home ask the page before it leaves. */
 export function useConfirmLeave(settings) {
   const key = hookKey('useConfirmLeave');
-  const { enabled = true } = options(settings, ['enabled'], 'UI_LEAVE', '{ enabled? }');
+  const { enabled = true } = options(settings, ['enabled'], 'VIEW_LEAVE', '{ enabled? }');
   const resource = own(key, { leaving: null, requests: 0, error: null }, 'leave', leaveGuards.resource, { enabled });
   return Object.freeze({
     get leaving() { return resource.state.leaving; },
@@ -376,8 +376,8 @@ export function useConfirmLeave(settings) {
 /** LIFO back-navigation handler (intercepts Back only, never Home). */
 export function useBackHandler(onBack, settings) {
   const key = hookKey('useBackHandler');
-  if (typeof onBack !== 'function') throw Error('UI_BACK: useBackHandler takes (onBack, { enabled })');
-  const { enabled = true } = options(settings, ['enabled'], 'UI_BACK', '{ enabled? }');
+  if (typeof onBack !== 'function') throw Error('VIEW_BACK: useBackHandler takes (onBack, { enabled })');
+  const { enabled = true } = options(settings, ['enabled'], 'VIEW_BACK', '{ enabled? }');
   own(key, null, 'back', leaveGuards.backHandler, { enabled, onBack });
 }
 

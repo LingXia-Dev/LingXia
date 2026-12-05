@@ -29,14 +29,14 @@ function pageEvents(beforeRead = () => {}) {
 test("an undeclared page failure fails the test that saw it", async () => {
   const ring = pageEvents();
   installFakeHost(createWorld(), { pageEvents: ring });
-  lxTest("breaks", async () => { ring.push({ code: "UI_TIMEOUT", message: "render timed out" }); });
+  lxTest("breaks", async () => { ring.push({ code: "VIEW_TIMEOUT", message: "render timed out" }); });
   lxTest("clean", async () => {});
   const report = await run();
   const [broken, clean] = report.cases;
   assert.equal(broken.status, "failed");
   assert.equal(broken.error.code, "E_PAGE_HEALTH");
   assert.equal(broken.error.phase, "page");
-  assert.match(broken.error.message, /page_failed UI_TIMEOUT on app pages\/home: render timed out/);
+  assert.match(broken.error.message, /page_failed VIEW_TIMEOUT on app pages\/home: render timed out/);
   assert.equal(broken.page_health.events[0].expected, false);
   assert.equal(clean.status, "passed");
   assert.equal(clean.page_health, undefined);
@@ -46,10 +46,10 @@ test("an undeclared page failure fails the test that saw it", async () => {
 test("expectPageFailure declares the failure; every event must match and one must occur", async () => {
   const ring = pageEvents();
   installFakeHost(createWorld(), { pageEvents: ring });
-  lxTest("declared", { expectPageFailure: /UI_TIMEOUT/ }, async () => { ring.push({ code: "UI_TIMEOUT" }); });
-  lxTest("never failed", { expectPageFailure: "UI_TIMEOUT" }, async () => {});
-  lxTest("other failure too", { expectPageFailure: { code: "UI_TIMEOUT", page: "pages/home" } }, async () => {
-    ring.push({ code: "UI_TIMEOUT" });
+  lxTest("declared", { expectPageFailure: /VIEW_TIMEOUT/ }, async () => { ring.push({ code: "VIEW_TIMEOUT" }); });
+  lxTest("never failed", { expectPageFailure: "VIEW_TIMEOUT" }, async () => {});
+  lxTest("other failure too", { expectPageFailure: { code: "VIEW_TIMEOUT", page: "pages/home" } }, async () => {
+    ring.push({ code: "VIEW_TIMEOUT" });
     ring.push({ kind: "webview_crashed", page: "pages/web", message: "process gone" });
   });
   const report = await run();
@@ -57,7 +57,7 @@ test("expectPageFailure declares the failure; every event must match and one mus
   assert.equal(declared.status, "passed", JSON.stringify(declared.error));
   assert.equal(declared.page_health.events[0].expected, true);
   assert.equal(never.status, "failed");
-  assert.match(never.error.message, /expectPageFailure UI_TIMEOUT: no page failed during the test/);
+  assert.match(never.error.message, /expectPageFailure VIEW_TIMEOUT: no page failed during the test/);
   assert.equal(other.status, "failed");
   assert.match(other.error.message, /webview_crashed on app pages\/web: process gone/);
   assert.match(other.error.message, /does not match them/);
@@ -68,10 +68,10 @@ test("test.fail never absorbs a page failure", async () => {
   const ring = pageEvents();
   installFakeHost(createWorld(), { pageEvents: ring });
   lxTest.fail("known bug", async () => {
-    ring.push({ code: "UI_TIMEOUT" });
+    ring.push({ code: "VIEW_TIMEOUT" });
     throw new Error("the known bug");
   });
-  lxTest.fail("passes but breaks a page", async () => { ring.push({ code: "UI_TIMEOUT" }); });
+  lxTest.fail("passes but breaks a page", async () => { ring.push({ code: "VIEW_TIMEOUT" }); });
   const report = await run();
   const [known, xpass] = report.cases;
   assert.equal(known.status, "failed");
@@ -101,7 +101,7 @@ test("pageHealth turns a check off; its events are recorded, not graded", async 
 
 test("a page failure between tests names the test before it", async () => {
   // Reads: before the first test, grading "first", before "second".
-  const ring = pageEvents((n, self) => { if (n === 3) self.push({ code: "UI_TIMEOUT", message: "late" }); });
+  const ring = pageEvents((n, self) => { if (n === 3) self.push({ code: "VIEW_TIMEOUT", message: "late" }); });
   const { events } = installFakeHost(createWorld(), { pageEvents: ring });
   lxTest("first", async () => {});
   lxTest("second", async () => {});
@@ -168,7 +168,7 @@ test("an error log record between tests fails the run, naming the test before it
 
 test("a host without page events grades nothing", async () => {
   installFakeHost(createWorld());
-  lxTest("plain", { expectPageFailure: /UI_TIMEOUT/ }, async () => {});
+  lxTest("plain", { expectPageFailure: /VIEW_TIMEOUT/ }, async () => {});
   const report = await run();
   assert.equal(report.cases[0].status, "passed");
   assert.equal(report.page_health, undefined);

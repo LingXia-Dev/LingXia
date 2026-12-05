@@ -84,7 +84,7 @@ impl Scales {
                 let value = (!pointer.is_empty())
                     .then(|| pack.pointer(pointer))
                     .flatten();
-                let missing = || format!("UI_ENVIRONMENT: theme pack has no {name}");
+                let missing = || format!("VIEW_ENVIRONMENT: theme pack has no {name}");
                 Ok(match (*family, value) {
                     ("em", _) => Slot::None,
                     ("ease", Some(Value::String(css))) => {
@@ -124,7 +124,7 @@ impl Scales {
     /// The host's `scales` push: `{revision, values, families}`, one value per slot and the
     /// `sans`, `serif` and `mono` faces (`null` for the platform's).
     pub fn decode(pushed: &Value) -> Result<Scales, String> {
-        let invalid = || "UI_ENVIRONMENT: invalid scales".to_string();
+        let invalid = || "VIEW_ENVIRONMENT: invalid scales".to_string();
         let revision = pushed["revision"].as_u64().ok_or_else(invalid)?;
         let values = pushed["values"]
             .as_array()
@@ -239,15 +239,15 @@ fn number(tag: usize, id: usize, step: &Step, scales: &Scales) -> Result<Value, 
     };
     let base = scales
         .number(slot)
-        .ok_or_else(|| format!("UI_SCALE: no value for {}", SCALES[slot].0))?;
+        .ok_or_else(|| format!("VIEW_SCALE: no value for {}", SCALES[slot].0))?;
     let resolved = times * base + plus;
     let signed = id == field::LETTER_SPACING || matches!(FIELDS[id].1, "margin" | "inset");
     if !signed && resolved < 0.0 {
-        return Err(format!("UI_STYLE: {} resolves below 0", FIELDS[id].0));
+        return Err(format!("VIEW_STYLE: {} resolves below 0", FIELDS[id].0));
     }
     let resolved = serde_json::Number::from_f64(resolved)
         .map(Value::Number)
-        .ok_or("UI_STYLE: invalid length")?;
+        .ok_or("VIEW_STYLE: invalid length")?;
     values::check(tag, id, &resolved)?;
     Ok(resolved)
 }
@@ -255,7 +255,9 @@ fn number(tag: usize, id: usize, step: &Step, scales: &Scales) -> Result<Value, 
 /// A slider part's `[field, value, …]` with its number steps replaced by their values; `None`
 /// when it has none. The part has no box, so an `em` step keeps the built-in value it decodes to.
 fn part(tag: usize, encoded: &Value, scales: &Scales) -> Result<Option<Value>, String> {
-    let raw = encoded.as_array().ok_or("UI_STYLE: invalid slider part")?;
+    let raw = encoded
+        .as_array()
+        .ok_or("VIEW_STYLE: invalid slider part")?;
     let mut pairs = raw.clone();
     let mut changed = false;
     for pair in pairs.chunks_exact_mut(2) {
@@ -307,7 +309,7 @@ pub(crate) fn resolve_states(
 fn transition(encoded: &Value, scales: &Scales) -> Result<Option<Value>, String> {
     let object = encoded
         .as_object()
-        .ok_or("UI_TRANSITION: invalid transition")?;
+        .ok_or("VIEW_TRANSITION: invalid transition")?;
     let slot = |value: Option<&Value>| match value.and_then(Value::as_array).map(Vec::as_slice) {
         Some([slot, _, _]) => values::index(slot),
         _ => None,
@@ -321,12 +323,12 @@ fn transition(encoded: &Value, scales: &Scales) -> Result<Option<Value>, String>
     if let Some(slot) = duration_slot {
         let ms = scales
             .number(slot)
-            .ok_or("UI_TRANSITION: invalid transition")?;
+            .ok_or("VIEW_TRANSITION: invalid transition")?;
         value["durationMs"] = ms.into();
     }
     if let Some(slot) = easing_slot {
         let Some(Slot::Easing(points)) = scales.slots.get(slot) else {
-            return Err("UI_TRANSITION: invalid transition".into());
+            return Err("VIEW_TRANSITION: invalid transition".into());
         };
         value["easing"] = points.iter().copied().collect();
     }

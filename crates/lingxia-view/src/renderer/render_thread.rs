@@ -169,7 +169,7 @@ fn lost(
                 .to_owned()
         })
         .unwrap_or_default();
-    let error = format!("UI_GPU_LOST: {} ({adapter})", message(&*panic));
+    let error = format!("VIEW_GPU_LOST: {} ({adapter})", message(&*panic));
     log::error!(target: "lingxia_view", "{error}");
     if LOSSES.fetch_add(1, Ordering::AcqRel) > 0 {
         return Err(error);
@@ -495,7 +495,9 @@ mod tests {
         assert_eq!(RESETS.load(Ordering::SeqCst), 1);
         let second = panicking_frame(9_000_003);
         assert!(
-            second.as_ref().is_err_and(|e| e.starts_with("UI_GPU_LOST")),
+            second
+                .as_ref()
+                .is_err_and(|e| e.starts_with("VIEW_GPU_LOST")),
             "a second loss reaches the page as an error: {second:?}"
         );
         assert_eq!(RESETS.load(Ordering::SeqCst), 1);

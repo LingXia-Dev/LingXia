@@ -1,15 +1,15 @@
 use rong::Source;
 use serde::Deserialize;
 
-const PREFIX: &str = "// LingXia UI module; ";
-const ABI: u32 = crate::protocol::UI_ABI;
+const PREFIX: &str = "// LingXia View module; ";
+const ABI: u32 = crate::protocol::VIEW_ABI;
 
 // Unknown fields are ignored: an older host must load a newer module, and a field it has to
 // understand goes into `requiredFeatures`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Manifest {
-    pub(crate) ui_abi: u32,
+    pub(crate) view_abi: u32,
     pub(crate) min_field: usize,
     pub(crate) required_features: Vec<String>,
     pub(crate) compiler: String,
@@ -35,10 +35,10 @@ pub(crate) fn parse_manifest(source: &str) -> Result<Option<Manifest>, String> {
         return Ok(None);
     }
     if header.len() > 4096 {
-        return Err("UI_COMPAT: manifest exceeds 4096 bytes".into());
+        return Err("VIEW_COMPAT: manifest exceeds 4096 bytes".into());
     }
     let manifest: Manifest = serde_json::from_str(header)
-        .map_err(|error| format!("UI_COMPAT: invalid manifest: {error}"))?;
+        .map_err(|error| format!("VIEW_COMPAT: invalid manifest: {error}"))?;
     Ok(Some(manifest))
 }
 
@@ -46,15 +46,15 @@ pub(crate) fn validate(source: &str) -> Result<(), String> {
     let Some(manifest) = parse_manifest(source)? else {
         return Ok(());
     };
-    if manifest.ui_abi != ABI {
+    if manifest.view_abi != ABI {
         return Err(format!(
-            "UI_COMPAT: UI ABI {} required, host provides {ABI}",
-            manifest.ui_abi
+            "VIEW_COMPAT: View ABI {} required, host provides {ABI}",
+            manifest.view_abi
         ));
     }
     if manifest.min_field >= crate::protocol::FIELDS.len() {
         return Err(format!(
-            "UI_COMPAT: wire field {} is unavailable",
+            "VIEW_COMPAT: wire field {} is unavailable",
             manifest.min_field
         ));
     }
@@ -62,14 +62,14 @@ pub(crate) fn validate(source: &str) -> Result<(), String> {
         || manifest.compiler.len() > 128
         || manifest.required_features.len() > 32
     {
-        return Err("UI_COMPAT: invalid compiler or feature inventory".into());
+        return Err("VIEW_COMPAT: invalid compiler or feature inventory".into());
     }
     for feature in &manifest.required_features {
         if !super::features()
             .iter()
             .any(|known| known.name() == feature)
         {
-            return Err(format!("UI_COMPAT: host lacks {feature}"));
+            return Err(format!("VIEW_COMPAT: host lacks {feature}"));
         }
     }
     Ok(())
@@ -81,7 +81,7 @@ pub(crate) fn script_module(manifest: Option<&Manifest>) -> Result<(), String> {
     match manifest {
         Some(manifest) if manifest.required_features.iter().any(|f| f == feature) => Ok(()),
         _ => Err(format!(
-            "UI_COMPAT: this View bundle predates {feature}; rebuild the lxapp"
+            "VIEW_COMPAT: this View bundle predates {feature}; rebuild the lxapp"
         )),
     }
 }
@@ -92,7 +92,7 @@ pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
         .map(|feature| feature.name())
         .collect();
     let host = serde_json::json!({
-        "uiAbi": ABI, "maxField": crate::protocol::FIELDS.len() - 1, "features": features,
+        "viewAbi": ABI, "maxField": crate::protocol::FIELDS.len() - 1, "features": features,
         "version": env!("CARGO_PKG_VERSION"),
     });
     context.eval::<()>(Source::from_bytes(format!(
@@ -110,7 +110,7 @@ mod tests {
         let source = |abi, field, features| {
             format!(
                 "{PREFIX}{}\nthrow new Error('must not execute');",
-                serde_json::json!({"uiAbi":abi,"minField":field,"requiredFeatures":features,"compiler":"0.25.1"})
+                serde_json::json!({"viewAbi":abi,"minField":field,"requiredFeatures":features,"compiler":"0.25.1"})
             )
         };
         assert!(validate(&source(2, 102, vec!["candidate-transactions"])).is_ok());
@@ -128,16 +128,16 @@ mod tests {
                 crate::ViewSession::new(&invalid)
                     .err()
                     .unwrap()
-                    .starts_with("UI_COMPAT:")
+                    .starts_with("VIEW_COMPAT:")
             );
         }
         assert!(validate(&format!("{PREFIX}{{bad json")).is_err());
-        assert!(validate("// LingXia UI module; schema 0.25\n").is_ok());
+        assert!(validate("// LingXia View module; schema 0.25\n").is_ok());
     }
 
     #[test]
     fn a_manifest_field_this_host_does_not_know_still_loads() {
-        let manifest = serde_json::json!({"uiAbi":ABI,"minField":0,"requiredFeatures":[],"compiler":"9.0.0","laterField":{"any":1}});
+        let manifest = serde_json::json!({"viewAbi":ABI,"minField":0,"requiredFeatures":[],"compiler":"9.0.0","laterField":{"any":1}});
         let module = crate::session::tests::script_module(
             &format!(
                 "{}\nfunction render(){{return h('text',{{}},'hi')}}\n__lingxiaPublish(render);",

@@ -27,7 +27,7 @@ fn api() -> Result<&'static sys::ArkUI_NativeNodeAPI_1, String> {
     });
     // SAFETY: a non-null result is the `ArkUI_NativeNodeAPI_1` table.
     unsafe { (api as *const sys::ArkUI_NativeNodeAPI_1).as_ref() }
-        .ok_or_else(|| "UI_SURFACE: no ArkUI native node API".into())
+        .ok_or_else(|| "VIEW_SURFACE: no ArkUI native node API".into())
 }
 
 /// A touch pointer from its down to its up: ArkUI's id, its kind, its recent samples.
@@ -127,7 +127,7 @@ impl Node {
                 handle = (api.create_node)(sys::ARKUI_NODE_XCOMPONENT);
             }
             if handle.is_null() {
-                return Err("UI_SURFACE: XComponent node creation failed".into());
+                return Err("VIEW_SURFACE: XComponent node creation failed".into());
             }
             let string = |s: &CString| sys::ArkUI_AttributeItem {
                 value: std::ptr::null(),
@@ -168,12 +168,12 @@ impl Node {
             for &kind in events {
                 let code = (api.register_node_event)(handle, kind, 0, user);
                 if code != 0 {
-                    log::warn!(target: "lingxia_view", "UI_INPUT: node event {kind} refused ({code})");
+                    log::warn!(target: "lingxia_view", "VIEW_INPUT: node event {kind} refused ({code})");
                 }
             }
             let code = (api.add_node_event_receiver)(handle, on_event);
             if code != 0 {
-                log::warn!(target: "lingxia_view", "UI_INPUT: node event receiver refused ({code})");
+                log::warn!(target: "lingxia_view", "VIEW_INPUT: node event receiver refused ({code})");
             }
 
             let holder = sys::OH_ArkUI_SurfaceHolder_Create(handle);
@@ -192,7 +192,9 @@ impl Node {
             }
             let code = sys::OH_ArkUI_NodeContent_AddNode(content, handle);
             if code != 0 {
-                return Err(format!("UI_SURFACE: ContentSlot refused the node ({code})"));
+                return Err(format!(
+                    "VIEW_SURFACE: ContentSlot refused the node ({code})"
+                ));
             }
             Ok(Self {
                 token,
@@ -260,13 +262,13 @@ mod vsync {
         }
         let Some(vsync) = source() else {
             PENDING.store(false, Ordering::Release);
-            return log::warn!(target: "lingxia_view", "UI_VSYNC: no display sync");
+            return log::warn!(target: "lingxia_view", "VIEW_VSYNC: no display sync");
         };
         // SAFETY: the vsync source lives for the process; the callback ignores its data.
         let code = unsafe { sys::OH_NativeVSync_RequestFrame(vsync, fired, std::ptr::null_mut()) };
         if code != 0 {
             PENDING.store(false, Ordering::Release);
-            log::warn!(target: "lingxia_view", "UI_VSYNC: frame request refused ({code})");
+            log::warn!(target: "lingxia_view", "VIEW_VSYNC: frame request refused ({code})");
         }
     }
 }
@@ -312,7 +314,9 @@ unsafe extern "C" fn surface_created(holder: *mut sys::OH_ArkUI_SurfaceHolder) {
     );
     pages::with(token, |host| match window {
         Some(window) => host.adapter().surface_created(host, window),
-        None => log::warn!(target: "lingxia_view", "UI_SURFACE: page {token} has no native window"),
+        None => {
+            log::warn!(target: "lingxia_view", "VIEW_SURFACE: page {token} has no native window")
+        }
     });
 }
 

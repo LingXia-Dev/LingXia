@@ -122,7 +122,7 @@ public class GpuRecoveryTest {
     @Test public void aDevBuildShowsTheErrorUnderTheMessageAndAReleaseBuildDoesNot() {
         FrameLayout host = new FrameLayout(RuntimeEnvironment.getApplication());
         GpuRecovery recovery = new GpuRecovery(host);
-        String error = "UI_HANDLER: onClick of <button data-testid=\"save\"> rejected: offline";
+        String error = "VIEW_HANDLER: onClick of <button data-testid=\"save\"> rejected: offline";
         recovery.show(true, UPDATE_FAILED, RETRY, error, () -> { }, null);
         LinearLayout panel = (LinearLayout)host.getChildAt(0);
         android.widget.TextView detail = null;

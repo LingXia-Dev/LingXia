@@ -361,14 +361,14 @@ fn a_swap_that_reloaded_is_reported_and_a_silent_one_counts_as_landed() {
     swaps.expect("module-a");
     swaps.expect("module-a");
     report("module-a", Ok(()));
-    report("module-a", Err("UI_ANIMATION: refused".into()));
+    report("module-a", Err("VIEW_ANIMATION: refused".into()));
     // Nobody waits for another module.
     report("module-b", Err("unrelated".into()));
     let error = swaps
         .outcome(2, std::time::Duration::from_secs(1))
         .unwrap_err()
         .to_string();
-    assert!(error.contains("UI_ANIMATION: refused"), "{error}");
+    assert!(error.contains("VIEW_ANIMATION: refused"), "{error}");
     assert!(!error.contains("unrelated"), "{error}");
 
     let swaps = Swaps::new();

@@ -160,7 +160,7 @@ fn rounding_never_makes_a_list_that_nearly_fits_scroll() {
     assert_eq!(
         warnings
             .iter()
-            .any(|w| w.starts_with("UI_POPOVER") && w.contains("#list")),
+            .any(|w| w.starts_with("VIEW_POPOVER") && w.contains("#list")),
         page.loud,
         "{warnings:?}"
     );

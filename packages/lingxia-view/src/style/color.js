@@ -9,7 +9,7 @@ function appNames(parsed, out = []) {
 }
 
 const appList = appColors => appColors?.size ? `; this app's colours: ${[...appColors].map(name => `app.${name}`).join(', ')}` : '';
-const named = (where, message) => where ? `UI_COLOR: ${where}: ${message.replace(/^UI_COLOR: /, '')}` : message;
+const named = (where, message) => where ? `VIEW_COLOR: ${where}: ${message.replace(/^VIEW_COLOR: /, '')}` : message;
 
 /**
  * Why `value` is not a colour, or undefined. With `appColors`, the names the app's theme declares,
@@ -24,7 +24,7 @@ export function colorProblem(value, where, appColors, { current = true } = {}) {
 }
 
 /**
- * `value` as the wire carries it; throws `UI_COLOR` naming `where` for one the grammar refuses.
+ * `value` as the wire carries it; throws `VIEW_COLOR` naming `where` for one the grammar refuses.
  * Gradient stops have no element colour to follow, so they pass `{ current: false }`.
  */
 export function lowerColor(value, where, { current = true } = {}) {

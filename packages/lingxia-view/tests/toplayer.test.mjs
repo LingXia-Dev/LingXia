@@ -67,7 +67,7 @@ test('a closed dialog renders nothing; closedBy="none" ignores Escape and the ba
   dispatch(byId(nodes, 'd-backdrop').props.onClick);
   assert.equal(escapeOverlay(), false);
   assert.equal(close, 0);
-  assert.throws(() => render(() => h('page', {}, h('dialog', { open: true }))), /UI_A11Y/);
+  assert.throws(() => render(() => h('page', {}, h('dialog', { open: true }))), /VIEW_A11Y/);
 });
 
 test('popoverTarget toggles an uncontrolled popover anchored to its invoker; light dismiss closes it', () => {
@@ -148,8 +148,8 @@ test('a trigger mid-sentence keeps its popover out of the paragraph', () => {
   assert.equal(nodes.find(node => node.text === 'after').props.childSlot, '1');
   // Inside text a fragment holds runs and top-layer parts only; a root paragraph has no place for them.
   function Boxed() { return h(Fragment, null, h('span', {}, 'a'), h('view', {})); }
-  assert.throws(() => render(() => h('page', {}, h('text', {}, h(Boxed)))), /UI_TEXT: a component inside <text> returns a <view> beside its text/);
-  assert.throws(() => render(() => h('text', {}, h(When))), /UI_ROOT: a <text> page root/);
+  assert.throws(() => render(() => h('page', {}, h('text', {}, h(Boxed)))), /VIEW_TEXT: a component inside <text> returns a <view> beside its text/);
+  assert.throws(() => render(() => h('text', {}, h(When))), /VIEW_ROOT: a <text> page root/);
 });
 
 test('a popover its invoker opened is owned; closing it as an orphan tells the page once', () => {
@@ -217,8 +217,8 @@ test('a popover that names its anchor is placed against that element however it 
   assert.equal(byId(nodes, 'field').props.anchorName, '--lx-popover-list');
   assert.equal(byId(nodes, 'more').props.anchorName, undefined, 'the named element anchors it, not a button that targets it');
   assert.deepEqual(ownedPopovers(), ['list']);
-  assert.throws(() => prepare(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', anchor: 'two words' })), { env: {} }), /UI_ID: anchor names an element id/);
-  assert.throws(() => prepare(() => h('page', {}, h('view', { anchor: 'field' })), { env: {} }), /UI_PROP: anchor is not a property of <view>/);
+  assert.throws(() => prepare(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', anchor: 'two words' })), { env: {} }), /VIEW_ID: anchor names an element id/);
+  assert.throws(() => prepare(() => h('page', {}, h('view', { anchor: 'field' })), { env: {} }), /VIEW_PROP: anchor is not a property of <view>/);
 });
 
 test('an invoker in a list row anchors the popover it opens and announces it open', () => {
@@ -276,15 +276,15 @@ test('a controlled popover follows open; opening one auto popover closes the oth
 
 test('popover ids are unique, invokers name one, and past the budget an overlay stays closed', () => {
   reset();
-  assert.throws(() => render(() => h('page', {}, h('button', { popoverTarget: 'x' }, 'X'))), /UI_ID: popoverTarget "x"/);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'x', mode: 'auto' }), h('popover', { id: 'x', mode: 'auto' }))), /UI_ID/);
+  assert.throws(() => render(() => h('page', {}, h('button', { popoverTarget: 'x' }, 'X'))), /VIEW_ID: popoverTarget "x"/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'x', mode: 'auto' }), h('popover', { id: 'x', mode: 'auto' }))), /VIEW_ID/);
   assert.throws(() => render(() => h('page', {}, h('view', { open: true }))), /open is not a property of <view>/);
   assert.throws(() => render(() => h('page', {}, h('button', { role: 'menuitem' }, 'X'))), /inside a popover/);
   reset();
   const many = () => h('page', {}, ...Array.from({ length: 17 }, (_, i) => h('dialog', { key: `d${i}`, open: true, 'aria-label': `d${i}`, 'data-testid': `d${i}` })));
   const nodes = render(many);
   assert.equal(nodes.filter(node => node.props.role === 'dialog').length, 16);
-  assert.match(takeActionErrors().join(), /UI_BUDGET/);
+  assert.match(takeActionErrors().join(), /VIEW_BUDGET/);
 });
 
 test('backdrop: styles a dialog backdrop and nothing else', async () => {
@@ -294,8 +294,8 @@ test('backdrop: styles a dialog backdrop and nothing else', async () => {
   assert.equal(byId(menu, 'm').props.anchorArea, 'top span-inline-start');
   const nodes = render(() => h('page', {}, h('dialog', { open: true, 'aria-label': 'x', 'data-testid': 'd', className: 'bg-surface backdrop:bg-text/40' })));
   assert.notEqual(byId(nodes, 'd-backdrop').props.backgroundColor, 'scrim');
-  assert.throws(() => render(() => h('page', {}, h('view', { className: 'backdrop:bg-text/40' }))), /UI_STYLE: backdrop:/);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'h', mode: 'manual', open: true, className: 'backdrop:bg-text/40' }))), /UI_STYLE: backdrop:/, 'a manual popover has no backdrop');
+  assert.throws(() => render(() => h('page', {}, h('view', { className: 'backdrop:bg-text/40' }))), /VIEW_STYLE: backdrop:/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'h', mode: 'manual', open: true, className: 'backdrop:bg-text/40' }))), /VIEW_STYLE: backdrop:/, 'a manual popover has no backdrop');
   configureClasses([]);
 });
 
@@ -316,7 +316,7 @@ test('a dialog backdrop fades in and leaves with its dialog, on the dialog\'s ti
   assert.deepEqual(timing(own), [500, [0.4, 0, 1, 1]], 'backdrop:duration-* wins; the easing stays the dialog\'s');
   assert.deepEqual([own.stateStyles?.starting, own.stateStyles?.exit], [{ opacity: 0.2 }, { opacity: 0.5 }]);
   assert.deepEqual(backdropOf('exit:backdrop:opacity-50').stateStyles?.exit, { opacity: 0.5 }, 'either order of the variants');
-  assert.throws(() => backdropOf('backdrop:exit:p-2'), /UI_STYLE: backdrop:exit: supports paint properties only/);
+  assert.throws(() => backdropOf('backdrop:exit:p-2'), /VIEW_STYLE: backdrop:exit: supports paint properties only/);
   configureClasses([]);
 });
 
@@ -397,8 +397,8 @@ test('a menu item with keepOpen runs its click and leaves its menu open', () => 
   dispatch(byId(render(view), 'reset').props.onClick);
   assert.equal(byId(render(view), 'menu'), undefined, 'an item without it still closes the menu');
   assert.deepEqual(calls, [true, 'zoom', 'zoom', 'reset', false]);
-  assert.throws(() => render(() => h('page', {}, h('button', { keepOpen: true }, 'X'))), /UI_PROP: keepOpen/);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'm', mode: 'auto', open: true }, h('button', { role: 'menuitem', keepOpen: 1 }, 'X')))), /UI_PROP: keepOpen/);
+  assert.throws(() => render(() => h('page', {}, h('button', { keepOpen: true }, 'X'))), /VIEW_PROP: keepOpen/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'm', mode: 'auto', open: true }, h('button', { role: 'menuitem', keepOpen: 1 }, 'X')))), /VIEW_PROP: keepOpen/);
 });
 
 test('onCloseRequest hears Escape before a popover closes and can refuse it; a press outside still closes', () => {
@@ -421,8 +421,8 @@ test('onCloseRequest hears Escape before a popover closes and can refuse it; a p
   assert.equal(escapeOverlay(), true);
   assert.equal(byId(render(view), 'form'), undefined, 'anything but false lets it close');
   assert.deepEqual(calls.slice(3), [true, 'request', false]);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', onCloseRequest: () => false }))), /UI_PROP: onCloseRequest/);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'auto', onCloseRequest: true }))), /UI_PROP: onCloseRequest/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', onCloseRequest: () => false }))), /VIEW_PROP: onCloseRequest/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'auto', onCloseRequest: true }))), /VIEW_PROP: onCloseRequest/);
   assert.throws(() => render(() => h('page', {}, h('view', { onCloseRequest: () => false }))), /onCloseRequest is not a property of <view>/);
 });
 
@@ -459,7 +459,7 @@ test('interestFor shows a hint on the core\'s word; a hint closes other hints, a
   assert.equal(escapeOverlay(), true);
   assert.equal(byId(render(view), 'tip'), undefined, 'Escape closes the newest, the hint');
   assert.equal(interest('tip', 0, false), false, 'already hidden');
-  assert.throws(() => render(() => h('page', {}, h('button', { interestFor: 'nope' }, 'X'))), /UI_ID: interestFor "nope"/);
+  assert.throws(() => render(() => h('page', {}, h('button', { interestFor: 'nope' }, 'X'))), /VIEW_ID: interestFor "nope"/);
 });
 
 test('closeAfter rides a manual popover\'s layer and its expiry closes it as a light dismiss does', async () => {
@@ -486,7 +486,7 @@ test('closeAfter rides a manual popover\'s layer and its expiry closes it as a l
     () => h('popover', { id: 't', mode: 'manual', closeAfter: 60001 }),
     () => h('popover', { id: 't', mode: 'manual', closeAfter: 1.5 }),
     () => h('view', { closeAfter: 1000 }),
-  ]) assert.throws(() => render(() => h('page', {}, bad())), /UI_PROP/);
+  ]) assert.throws(() => render(() => h('page', {}, bad())), /VIEW_PROP/);
 });
 
 

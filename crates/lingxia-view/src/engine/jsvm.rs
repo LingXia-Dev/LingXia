@@ -25,7 +25,7 @@ impl Engine for Jsvm {
         let key = super::bytecode::key_for(name, source);
         let value = context
             .eval::<super::JSValue>(rong::Source::from_bytes(source).with_name(name))
-            .map_err(|e| format!("UI_MODULE: {}", super::js_error(context, e)))?;
+            .map_err(|e| format!("VIEW_MODULE: {}", super::js_error(context, e)))?;
         Ok((value, key))
     }
 

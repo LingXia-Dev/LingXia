@@ -94,8 +94,8 @@ sans-serif;`) makes the face the page's default: the root takes it, so every tex
 family does. Keep face files in a static directory such as `public/`; `src` is one `.ttf`, `.otf`
 or `.ttc` of at most 8 MiB, so subset large CJK faces. Faces load after the first frame: text shows
 in the fallback until its face arrives. A family the build sees that is not declared (an installed
-face differs between platforms) is a `UI_FONT` error; one computed at run time is skipped and
-reported, and a file that fails to load is a `UI_FONT` warning. Each file's own metadata picks it by
+face differs between platforms) is a `VIEW_FONT` error; one computed at run time is skipped and
+reported, and a file that fails to load is a `VIEW_FONT` warning. Each file's own metadata picks it by
 weight, style and width. The
 display language is the shaping locale, so Han characters pick the Simplified, Traditional,
 Japanese or Korean face that language expects.
@@ -115,13 +115,13 @@ hold at most 64 KiB of text (`textBytes`); each run is a node of the page's `nod
 Runs take text paint only: color, size, weight, family, italic, letter spacing, decoration, numeric variants and a
 background color. Layout, padding and borders on a run are refused.
 
-```tsx error UI_CLASS_ELEMENT
+```tsx error VIEW_CLASS_ELEMENT
 export function render() {
   return <page><text>Pay <span className="px-2">now</span></text></page>;
 }
 ```
 
-`<span>` is valid only inside `<text>` (`UI_TEXT` elsewhere); `<link>` outside `<text>` is a block link ([Interaction](interaction.md#composed-controls)).
+`<span>` is valid only inside `<text>` (`VIEW_TEXT` elsewhere); `<link>` outside `<text>` is a block link ([Interaction](interaction.md#composed-controls)).
 
 An underline or a strike takes a line style and its own colour, on the element that draws the line:
 `underline decoration-dotted decoration-accent/50` (`decoration-dashed` too). Without a colour the line
@@ -133,7 +133,7 @@ follows the text. Thickness, offset and a wavy line are refused; an older host d
 `active:` while pressed, and exposed to accessibility as a link named by its text (or
 `aria-label`). Only the link's own line pieces respond to taps. `disabled` removes its handler.
 A link may contain `<span>` runs (`<link>Read the <span className="font-semibold">terms</span></link>`); the
-whole link is one target and one accessible name. Links do not nest. Use `to={{ page, params }}` to navigate through Logic, `onClick` for an action, or `popoverTarget`/`interestFor` for an overlay; a `<link>` needs at least one of them (`UI_LINK`).
+whole link is one target and one accessible name. Links do not nest. Use `to={{ page, params }}` to navigate through Logic, `onClick` for an action, or `popoverTarget`/`interestFor` for an overlay; a `<link>` needs at least one of them (`VIEW_LINK`).
 
 ## Selection
 

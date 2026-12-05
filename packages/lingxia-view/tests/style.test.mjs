@@ -18,30 +18,30 @@ test('a number out of range clamps and warns once in dev, stays quiet in release
     assert.equal(style({ width: -1 }).width, 0);
     assert.equal(style({ marginTop: -20000 }).marginTop, -16384);
     assert.deepEqual(warnings, [
-      'UI_STYLE_VALUE: flexGrow takes a number from 0 to 16384; got 20000; clamped to 16384',
-      'UI_STYLE_VALUE: width takes a number from 0 to 16384; got -1; clamped to 0',
-      'UI_STYLE_VALUE: marginTop takes a number from -16384 to 16384; got -20000; clamped to -16384',
+      'VIEW_STYLE_VALUE: flexGrow takes a number from 0 to 16384; got 20000; clamped to 16384',
+      'VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got -1; clamped to 0',
+      'VIEW_STYLE_VALUE: marginTop takes a number from -16384 to 16384; got -20000; clamped to -16384',
     ]);
   } finally { delete globalThis.__lingxiaWarn; }
   // Release build: no __lingxiaWarn, still clamps without throwing.
   reset();
   assert.equal(style({ flexGrow: 20000 }).grow, 16384);
-  rejects({ flexGrow: 'big' }, /UI_STYLE_VALUE: flexGrow takes a number from 0 to 16384; got "big"$/m);
-  rejects({ width: NaN }, /UI_STYLE_VALUE: width takes a number from 0 to 16384; got NaN$/m);
-  rejects({ width: Infinity }, /UI_STYLE_VALUE: width takes a number from 0 to 16384; got Infinity$/m);
+  rejects({ flexGrow: 'big' }, /VIEW_STYLE_VALUE: flexGrow takes a number from 0 to 16384; got "big"$/m);
+  rejects({ width: NaN }, /VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got NaN$/m);
+  rejects({ width: Infinity }, /VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got Infinity$/m);
 });
 
 test('any refused value names what the property takes and what it got', () => {
-  rejects({ opacity: 1.5 }, /UI_STYLE_VALUE: opacity takes a number from 0 to 1; got 1\.5$/m);
-  rejects({ zIndex: 2.5 }, /UI_STYLE_VALUE: zIndex takes a whole number from -10000 to 10000; got 2\.5$/m);
-  rejects({ alignItems: 'middle' }, /UI_STYLE_VALUE: alignItems takes one of .*center.*; got "middle"$/m);
-  rejects({ rotate: '45deg' }, /UI_STYLE_VALUE: rotate takes degrees from -36000 to 36000; got "45deg"$/m);
-  rejects({ lineClamp: 0 }, /UI_STYLE_VALUE: lineClamp takes a whole number of lines from 1 to 1024; got 0$/m, 'text');
-  rejects({ objectFit: 'stretch' }, /UI_STYLE_VALUE: objectFit takes cover, contain or fill; got "stretch"$/m, 'image');
-  rejects({ gridColumn: '1 / 2 / 3' }, /UI_STYLE_VALUE: gridColumn takes start \/ end; got "1 \/ 2 \/ 3"$/m);
+  rejects({ opacity: 1.5 }, /VIEW_STYLE_VALUE: opacity takes a number from 0 to 1; got 1\.5$/m);
+  rejects({ zIndex: 2.5 }, /VIEW_STYLE_VALUE: zIndex takes a whole number from -10000 to 10000; got 2\.5$/m);
+  rejects({ alignItems: 'middle' }, /VIEW_STYLE_VALUE: alignItems takes one of .*center.*; got "middle"$/m);
+  rejects({ rotate: '45deg' }, /VIEW_STYLE_VALUE: rotate takes degrees from -36000 to 36000; got "45deg"$/m);
+  rejects({ lineClamp: 0 }, /VIEW_STYLE_VALUE: lineClamp takes a whole number of lines from 1 to 1024; got 0$/m, 'text');
+  rejects({ objectFit: 'stretch' }, /VIEW_STYLE_VALUE: objectFit takes cover, contain or fill; got "stretch"$/m, 'image');
+  rejects({ gridColumn: '1 / 2 / 3' }, /VIEW_STYLE_VALUE: gridColumn takes start \/ end; got "1 \/ 2 \/ 3"$/m);
   const cyclic = {}; cyclic.self = cyclic;
-  rejects({ width: 10n }, /UI_STYLE_VALUE: width takes a number from 0 to 16384; got bigint$/m);
-  rejects({ width: cyclic }, /UI_STYLE_VALUE: width takes a number from 0 to 16384; got object$/m);
+  rejects({ width: 10n }, /VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got bigint$/m);
+  rejects({ width: cyclic }, /VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got object$/m);
 });
 
 test('dimensions lower lengths, percentages, viewport units and sizing keywords', () => {
@@ -51,23 +51,23 @@ test('dimensions lower lengths, percentages, viewport units and sizing keywords'
     assert.equal(style({ [name]: -1 })[name], 0);
     assert.equal(style({ [name]: '16385%' })[`${name}Percent`], 16384);
     for (const value of [NaN, Infinity, null, '-1%', '2px', '1e2%', '50 %', '10%junk'])
-      rejects({ [name]: value }, /UI_STYLE_VALUE/);
+      rejects({ [name]: value }, /VIEW_STYLE_VALUE/);
   }
   assert.equal(style({ height: 'auto' }).heightAuto, 1);
   assert.equal(style({ width: 'fit-content' }).widthKeyword, 'fit-content');
   assert.equal(style({ minWidth: 'fit-content' }).minWidthKeyword, 'fit-content');
   assert.equal(style({ maxHeight: 'min-content' }).maxHeightKeyword, 'min-content');
-  rejects({ flexBasis: 'fit-content' }, /UI_STYLE_VALUE/);
+  rejects({ flexBasis: 'fit-content' }, /VIEW_STYLE_VALUE/);
   const viewport = rendered(() => h('view', { style: { width: '100vw', height: '50vh' } }), { env: { viewport: { width: 360, height: 800 } } }).props;
   assert.deepEqual([viewport.width, viewport.height], [360, 400]);
-  rejects({ widthPercent: 50 }, /UI_STYLE: unknown style property widthPercent/);
+  rejects({ widthPercent: 50 }, /VIEW_STYLE: unknown style property widthPercent/);
 });
 
 test('flex basis encodes auto, logical lengths and percentages without mixing them', () => {
   for (const value of ['auto', '0%', '50%', 0, 48]) assert.equal(style({ flexBasis: value }).flexBasis, value);
   assert.equal(style({ flexBasis: -1 }).flexBasis, 0);
   assert.equal(style({ flexBasis: 16385 }).flexBasis, 16384);
-  for (const value of [Infinity, NaN, '-1%', '1e2%', 'auto ', '10px', 'content', null]) rejects({ flexBasis: value }, /UI_STYLE_VALUE/);
+  for (const value of [Infinity, NaN, '-1%', '1e2%', 'auto ', '10px', 'content', null]) rejects({ flexBasis: value }, /VIEW_STYLE_VALUE/);
 });
 
 test('CSS names lower to the native box: colors, radii, flex factors and alignment', () => {
@@ -76,7 +76,7 @@ test('CSS names lower to the native box: colors, radii, flex factors and alignme
   assert.deepEqual([props.background, props.radius, props.radiusTopLeft, props.radiusTopRight, props.grow, props.shrink, props.align, props.justify, props.alignSelf],
     ['surface', 8, 2, 8, 1, 0, 'start', 'between', 'end']);
   assert.deepEqual([style({ justifyContent: 'space-around' }).justify, style({ justifyContent: 'space-evenly' }).justify], ['around', 'evenly']);
-  for (const value of [{ alignItems: 'space-between' }, { justifyContent: 'stretch' }, { alignSelf: 'auto' }, { alignItems: 1 }]) rejects(value, /UI_STYLE_VALUE/);
+  for (const value of [{ alignItems: 'space-between' }, { justifyContent: 'stretch' }, { alignSelf: 'auto' }, { alignItems: 1 }]) rejects(value, /VIEW_STYLE_VALUE/);
   for (const value of [{ alignItems: 'center' }, { justifyContent: 'flex-end' }])
     assert.throws(() => describe(() => h(listTag, { count: 0, row: () => h('text', {}, 'row'), style: value }), {}), /is not supported on <list>/);
 });
@@ -89,9 +89,9 @@ test('longhands win over shorthands regardless of declaration order', () => {
     const wire = name === 'padding' ? 'paddingTop' : name;
     assert.equal(style({ [name]: -1 })[wire], 0);
     assert.equal(style({ [name]: 16385 })[wire], 16384);
-    for (const value of [Infinity, NaN, '12', null, true]) rejects({ [name]: value }, /UI_STYLE_VALUE/);
+    for (const value of [Infinity, NaN, '12', null, true]) rejects({ [name]: value }, /VIEW_STYLE_VALUE/);
   }
-  rejects({ margin: 'x' }, /UI_STYLE_VALUE/);
+  rejects({ margin: 'x' }, /VIEW_STYLE_VALUE/);
   assert.equal(style({ marginTop: -8 }).marginTop, -8);
 });
 
@@ -100,32 +100,32 @@ test('positioning, layering and clipping are native box properties', () => {
   assert.deepEqual([props.position, props.insetTop, props.insetRight, props.insetLeft, props.zIndex, props.overflow], ['absolute', 0, '10%', 0, 3, 'hidden']);
   assert.equal(style({ position: 'fixed' }).position, 'fixed');
   assert.equal(style({ position: 'sticky', top: 0 }).position, 'sticky');
-  for (const value of [{ position: 'static' }, { zIndex: 1.5 }, { zIndex: 10001 }, { top: 'auto' }, { overflow: 'scroll' }]) rejects(value, /UI_STYLE_VALUE/);
+  for (const value of [{ position: 'static' }, { zIndex: 1.5 }, { zIndex: 10001 }, { top: 'auto' }, { overflow: 'scroll' }]) rejects(value, /VIEW_STYLE_VALUE/);
 });
 
 test('outer shadows, gradients and backdrop filters are bounded composite values', () => {
   assert.deepEqual(style({ boxShadow: [{ offsetY: 2, blur: 4 }] }).boxShadow, [{ offsetX: 0, offsetY: 2, blur: 4, spread: 0, color: 'currentColor' }]);
   for (const value of [null, {}, 'red', [{ inset: true }], [{ blur: -1 }], [{ blur: 257 }], [{ spread: 1025 }], [{ offsetX: null }], Array(9).fill({})])
-    rejects({ boxShadow: value }, /UI_SHADOW: boxShadow takes 'none' or 0\.\.8 layers of \{ offsetX\?: -1024\.\.1024.*a colour \}; got /);
+    rejects({ boxShadow: value }, /VIEW_SHADOW: boxShadow takes 'none' or 0\.\.8 layers of \{ offsetX\?: -1024\.\.1024.*a colour \}; got /);
   assert.equal(style({ boxShadow: [{ color: 'red' }] }).boxShadow[0].color, '#ff0000');
-  rejects({ boxShadow: [{ color: 'redd' }] }, /UI_COLOR: a shadow: 'redd' is not a colour; did you mean 'red'/);
-  rejects({ ring: { outer: { width: -1 } } }, /UI_SHADOW: ring takes 'none' or \{ outer\?: .*a colour.*?\}; got \{"outer":\{"width":-1\}\}/);
+  rejects({ boxShadow: [{ color: 'redd' }] }, /VIEW_COLOR: a shadow: 'redd' is not a colour; did you mean 'red'/);
+  rejects({ ring: { outer: { width: -1 } } }, /VIEW_SHADOW: ring takes 'none' or \{ outer\?: .*a colour.*?\}; got \{"outer":\{"width":-1\}\}/);
   assert.equal(style({ boxShadow: 'none' }).boxShadow, 'none');
   const gradient = { direction: 'right', stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff80' }] };
   assert.deepEqual(style({ backgroundImage: gradient }).backgroundGradient, { ...gradient, colorSpace: 'srgb' });
   for (const value of [null, 'red', {}, { ...gradient, angle: 30 }, { ...gradient, unknown: true }, { ...gradient, colorSpace: 'hsl' }, { ...gradient, stops: [] }])
-    rejects({ backgroundImage: value }, /UI_GRADIENT/);
+    rejects({ backgroundImage: value }, /VIEW_GRADIENT/);
   const stops = [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff' }];
   for (const value of [{ kind: 'radial', shape: 'circle', size: 'closest-side', at: [0.25, 0.75], stops }, { kind: 'conic', from: 90, at: [0.5, 0.5], stops }])
     assert.deepEqual(style({ backgroundImage: value }).backgroundGradient, { ...value, colorSpace: 'srgb' });
   for (const value of [{ kind: 'radial', angle: 30, stops }, { kind: 'conic', shape: 'circle', stops }, { kind: 'linear', at: [0, 0], stops },
     { kind: 'radial', stops: [{ offset: -0.1, color: '#ff0000' }, stops[1]] }, { kind: 'conic', stops: [stops[0], { offset: 1.5, color: '#0000ff' }] }, { kind: 'repeating', stops }])
-    rejects({ backgroundImage: value }, /UI_GRADIENT/);
+    rejects({ backgroundImage: value }, /VIEW_GRADIENT/);
   const filter = style({ backdropFilter: 'blur(12px) saturate(150%)' });
   assert.deepEqual([filter.backdropBlur, filter.backdropSaturation], [12, 1.5]);
-  for (const value of ['blur(65px)', 'saturate(17)', 'blur(4)', 'invert(1)', 4, null]) rejects({ backdropFilter: value }, /UI_STYLE_VALUE/);
-  rejects({ maskImage: 'fade' }, /UI_STYLE_VALUE: maskImage takes 'none' or 1\.\.4 layers of .*?; got "fade"$/m);
-  rejects({ transition: { properties: ['opacity'], durationMs: 0 } }, /UI_STYLE_VALUE: transition takes 'none' or \{ properties: 1\.\.\d+ of .*?, durationMs: 1\.\.\d+ or duration step.*ease step \}; got \{"properties":\["opacity"\],"durationMs":0/m);
+  for (const value of ['blur(65px)', 'saturate(17)', 'blur(4)', 'invert(1)', 4, null]) rejects({ backdropFilter: value }, /VIEW_STYLE_VALUE/);
+  rejects({ maskImage: 'fade' }, /VIEW_STYLE_VALUE: maskImage takes 'none' or 1\.\.4 layers of .*?; got "fade"$/m);
+  rejects({ transition: { properties: ['opacity'], durationMs: 0 } }, /VIEW_STYLE_VALUE: transition takes 'none' or \{ properties: 1\.\.\d+ of .*?, durationMs: 1\.\.\d+ or duration step.*ease step \}; got \{"properties":\["opacity"\],"durationMs":0/m);
 });
 
 test('static transform style keys lower to one bounded wire transform', () => {
@@ -133,7 +133,7 @@ test('static transform style keys lower to one bounded wire transform', () => {
     { translate: [4, 0], rotate: 30, scale: [2, 2], origin: [0, 1] });
   assert.deepEqual(style({ translate: ['-50%', 3] }).transform, { translate: ['-50%', 3] });
   for (const value of [{ translate: '2000%' }, { rotate: 'x' }, { scale: [1, 1, 1] }, { scale: 1e4 }, { transformOrigin: 0.5 }, { translate: [1, 'a'] }])
-    rejects(value, /UI_STYLE_VALUE/);
+    rejects(value, /VIEW_STYLE_VALUE/);
 });
 
 test('a later physical edge replaces an earlier flow-relative one on the side it maps to, by direction', () => {
@@ -157,8 +157,8 @@ test('typography: CSS line-height multipliers inherit and recompute per font siz
   assert.equal(style({ fontSize: 20, letterSpacing: '0.1em' }, 'text').letterSpacing, 2);
   assert.equal(style({ fontFamily: 'monospace', fontWeight: 650 }, 'text').fontFamily, 'mono');
   assert.equal(style({ fontWeight: 'bold' }, 'text').fontWeight, 700);
-  for (const value of [{ lineHeight: 0 }, { lineHeight: Infinity }, { lineHeight: '24' }]) rejects(value, /UI_STYLE_VALUE/, 'text');
-  for (const value of [{ fontWeight: 0 }, { fontWeight: 1001 }, { fontFamily: 'mono' }, { fontFamily: 'Brand, cursive' }]) rejects(value, /UI_FONT/, 'text');
+  for (const value of [{ lineHeight: 0 }, { lineHeight: Infinity }, { lineHeight: '24' }]) rejects(value, /VIEW_STYLE_VALUE/, 'text');
+  for (const value of [{ fontWeight: 0 }, { fontWeight: 1001 }, { fontFamily: 'mono' }, { fontFamily: 'Brand, cursive' }]) rejects(value, /VIEW_FONT/, 'text');
   // A unitless number is a multiple of the font size; past 4 it clamps at run time and warns once in dev.
   assert.equal(style({ fontSize: 10, lineHeight: 4 }, 'text').lineHeight, 40);
   reset();
@@ -167,35 +167,35 @@ test('typography: CSS line-height multipliers inherit and recompute per font siz
   try {
     assert.equal(style({ fontSize: 10, lineHeight: 24 }, 'text').lineHeight, 40);
     assert.equal(style({ fontSize: 10, lineHeight: 24 }, 'text').lineHeight, 40);
-    assert.deepEqual(lhWarnings, ['UI_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not points; write "24px", or a leading-* class; clamped to 4']);
+    assert.deepEqual(lhWarnings, ['VIEW_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not points; write "24px", or a leading-* class; clamped to 4']);
   } finally { delete globalThis.__lingxiaWarn; }
-  rejects({ fontFamily: 'Arial' }, /UI_FONT: Arial is not declared with @font-face/, 'text');
+  rejects({ fontFamily: 'Arial' }, /VIEW_FONT: Arial is not declared with @font-face/, 'text');
   assert.equal(style({ fontFamily: 'serif' }, 'text').fontFamily, 'serif');
   const text = style({ textTransform: 'uppercase', whiteSpace: 'nowrap', textOverflow: 'ellipsis', textDecorationLine: 'underline' }, 'text');
   assert.deepEqual([text.textTransform, text.whiteSpace, text.textOverflow, text.textDecorationLine], ['uppercase', 'nowrap', 'ellipsis', 'underline']);
   const line = style({ textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: 'accent/50' }, 'text');
   assert.deepEqual([line.textDecorationStyle, line.textDecorationColor], ['dotted', 'accent/50']);
   assert.equal(style({ textDecorationColor: 'currentColor' }, 'text').textDecorationColor, 'currentColor');
-  rejects({ textDecorationStyle: 'wavy' }, /UI_STYLE_VALUE/, 'text');
+  rejects({ textDecorationStyle: 'wavy' }, /VIEW_STYLE_VALUE/, 'text');
   assert.equal(style({ textDecorationColor: 'red' }, 'text').textDecorationColor, '#ff0000');
-  rejects({ textDecorationColor: '#12345' }, /UI_COLOR: textDecorationColor: /, 'text');
+  rejects({ textDecorationColor: '#12345' }, /VIEW_COLOR: textDecorationColor: /, 'text');
 });
 
 test('opacity, placeholder and scroll axes accept only their element and range', () => {
   for (const opacity of [0, 0.25, 1]) assert.equal(style({ opacity }).opacity, opacity);
-  for (const opacity of [-0.01, 1.01, NaN, Infinity, '0.5', null, true]) rejects({ opacity }, /UI_STYLE_VALUE/);
+  for (const opacity of [-0.01, 1.01, NaN, Infinity, '0.5', null, true]) rejects({ opacity }, /VIEW_STYLE_VALUE/);
   assert.equal(style({ placeholderColor: 'text-muted/50' }, 'input').placeholderColor, 'text-muted/50');
-  for (const value of [null, 1, true, {}]) rejects({ placeholderColor: value }, /UI_COLOR: placeholderColor: a colour is a string/, 'input');
+  for (const value of [null, 1, true, {}]) rejects({ placeholderColor: value }, /VIEW_COLOR: placeholderColor: a colour is a string/, 'input');
   rejects({ placeholderColor: 'text-muted' }, /not supported on <view>/);
   assert.equal(style({ overflowX: 'auto' }, 'scroll').scrollAxis, 'horizontal');
-  rejects({ overflowX: 'auto' }, /UI_STYLE: overflowX is not supported on <view>/);
+  rejects({ overflowX: 'auto' }, /VIEW_STYLE: overflowX is not supported on <view>/);
 });
 
 test('every style property is checked against the element that renders it', () => {
   for (const [tag, name, value] of [['text', 'alignItems', 'center'], ['text', 'gap', 4], ['image', 'color', 'text'],
     ['plot', 'fontSize', 12], ['view', 'lineClamp', 2], ['checkbox', 'flexDirection', 'row'], ['slider', 'fontSize', 12]])
-    rejects({ [name]: value }, new RegExp(`UI_STYLE: ${name} is not supported on <${tag}>`), tag);
-  rejects({ unknownThing: 1 }, /UI_STYLE: unknown style property unknownThing/);
+    rejects({ [name]: value }, new RegExp(`VIEW_STYLE: ${name} is not supported on <${tag}>`), tag);
+  rejects({ unknownThing: 1 }, /VIEW_STYLE: unknown style property unknownThing/);
 });
 
 const rules = list => configureClasses(list.map(([name, style, when = {}]) => ({ name, when, style })));
@@ -209,7 +209,7 @@ test('active and hover variants become paint deltas whatever the primary pointer
   assert.deepEqual(touch.props.stateStyles.hover, { background: 'accent' });
   const mouse = rendered(() => h('button', { className: 'bg-surface hover:bg-accent' }, 'Go'), { env: { pointer: 'fine' } });
   assert.deepEqual(mouse.props.stateStyles.hover, { background: 'accent' });
-  assert.throws(() => describe(() => h('view', { className: 'active:bg-line-strong' }), {}), /UI_STYLE: active: requires a control, not <view>/);
+  assert.throws(() => describe(() => h('view', { className: 'active:bg-line-strong' }), {}), /VIEW_STYLE: active: requires a control, not <view>/);
   assert.throws(() => describe(() => h('button', { className: 'active:p-2' }, 'x'), {}), /active: supports paint properties only, not paddingTop/);
 });
 
@@ -222,8 +222,8 @@ test('data-* variants match the element own data-* props, layout included', () =
   assert.equal(node({ 'data-state': 'closed' }).paddingTop, 4);
   assert.equal(node({ 'data-active': true }).background, 'accent');
   assert.equal(node({ 'data-active': false }).background, undefined);
-  assert.throws(() => describe(() => h('view', { 'data-x': {} }), {}), /UI_PROP: data-x must be a string, number or boolean/);
-  assert.throws(() => describe(() => h('view', { 'dataX': 1 }), {}), /UI_PROP: dataX is not a property/);
+  assert.throws(() => describe(() => h('view', { 'data-x': {} }), {}), /VIEW_PROP: data-x must be a string, number or boolean/);
+  assert.throws(() => describe(() => h('view', { 'dataX': 1 }), {}), /VIEW_PROP: dataX is not a property/);
 });
 
 test('has-checked and has-disabled follow descendants; focus-within reaches native', () => {
@@ -265,8 +265,8 @@ test('space and divide rules style every child but the last, below the child own
 test('out-of-range percentage string literals fail audit, runtime values clamp, and className clamp warns per element', async () => {
   const { audit } = await import('../compiler/index.mjs');
   const problems = audit('export function render(){return <view style={{ width: "20000%", left: "-20000%" }} />}', 'page.tsx');
-  assert.match(problems.join('\n'), /UI_STYLE_VALUE: width takes a number from 0 to 16384; got 20000/);
-  assert.match(problems.join('\n'), /UI_STYLE_VALUE: left takes a number from -16384 to 16384; got -20000/);
+  assert.match(problems.join('\n'), /VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got 20000/);
+  assert.match(problems.join('\n'), /VIEW_STYLE_VALUE: left takes a number from -16384 to 16384; got -20000/);
 
   rules([['w-huge', { width: 20000 }]]);
   const warns = [];
@@ -286,7 +286,7 @@ test('one colour grammar in every slot: CSS colours lower to hex, roles and colo
   assert.deepEqual([props.background, props.borderColor], ['#ff0000', 'color-mix(in oklab, accent 30%, surface 70%)']);
   assert.equal(style({ color: 'rgb(255 0 0 / 50%)' }, 'text').color, '#ff000080');
   assert.equal(style({ color: 'light-dark(#fff, text)' }, 'text').color, 'light-dark(#ffffff,text)');
-  rejects({ color: 'rgb(from red r g b)' }, /UI_COLOR: color: relative colour syntax .* is valid CSS but not supported/, 'text');
+  rejects({ color: 'rgb(from red r g b)' }, /VIEW_COLOR: color: relative colour syntax .* is valid CSS but not supported/, 'text');
 });
 
 test('a colour computed at run time that the grammar refuses is dropped on a device, logged once, and rings its node in dev', t => {
@@ -304,7 +304,7 @@ test('a colour computed at run time that the grammar refuses is dropped on a dev
   assert.ok(props.ring, 'dev rings the node that lost a value');
   style({ backgroundColor: bad });
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /^UI_COLOR: backgroundColor: .*backgroundColor was left off its node/);
+  assert.match(errors[0], /^VIEW_COLOR: backgroundColor: .*backgroundColor was left off its node/);
 });
 
 test('text sizes in em and % follow the parent, as CSS; the font shorthand sets its longhands', () => {

@@ -1132,7 +1132,7 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         if warn {
             self.adapter.warn(
-                "UI_FRAME: presenterSingleTarget: the presenter refused 3 frames in a row that had a newer frame prepared behind them; Presenter::prepare must keep each prepared frame presentable until it is presented or dropped (one target per frame in flight, presented by its own revision). Frames are no longer prepared ahead on this page.",
+                "VIEW_FRAME: presenterSingleTarget: the presenter refused 3 frames in a row that had a newer frame prepared behind them; Presenter::prepare must keep each prepared frame presentable until it is presented or dropped (one target per frame in flight, presented by its own revision). Frames are no longer prepared ahead on this page.",
             );
         }
     }
@@ -1461,7 +1461,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 let delay = match result {
                     Some(Ok(Some(delay))) => delay,
                     Some(Err(error)) => {
-                        inner.adapter.warn(&format!("UI_ANIMATION: {error}"));
+                        inner.adapter.warn(&format!("VIEW_ANIMATION: {error}"));
                         return;
                     }
                     _ => return,
@@ -1542,7 +1542,7 @@ impl<A: PlatformAdapter> Inner<A> {
             |inner, result| match result {
                 // What the rejection set shows when the page does.
                 Some(Ok(true)) => inner.main().dirty = true,
-                Some(Err(error)) => inner.adapter.warn(&format!("UI_CANVAS: {error}")),
+                Some(Err(error)) => inner.adapter.warn(&format!("VIEW_CANVAS: {error}")),
                 _ => {}
             },
         );
@@ -1562,7 +1562,7 @@ impl<A: PlatformAdapter> Inner<A> {
             move |_, session| session.set_animation_surface(None, at),
             |inner, result| {
                 if let Some(Err(error)) = result {
-                    inner.adapter.warn(&format!("UI_ANIMATION: {error}"));
+                    inner.adapter.warn(&format!("VIEW_ANIMATION: {error}"));
                 }
             },
         );

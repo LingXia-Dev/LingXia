@@ -486,7 +486,7 @@ function rust(schema) {
   const limits = Object.keys(schema.limits).map(name => `    pub const ${screaming(name)}: usize = ${schema.limits[name]};`).join('\n');
   return `${header}//! Wire ids are dense per ABI; native validation stays independent of the JS runtime.
 
-pub const UI_ABI: u32 = ${schema.uiAbi};
+pub const VIEW_ABI: u32 = ${schema.viewAbi};
 
 /// Wire tag ids.
 pub mod tag {
@@ -631,7 +631,7 @@ pub(crate) const SOURCE_BYTES: usize = ${schema.limits.sourceBytes};
 
 function wire(schema) {
   const options = schema.fields.filter(field => schema.options[field.kind]).map(field => [field.key, schema.options[field.kind]]);
-  return `${header}export const uiAbi = ${schema.uiAbi};
+  return `${header}export const viewAbi = ${schema.viewAbi};
 export const maxField = ${schema.fields.length - 1};
 // Accessibility-only fields a page drops, with one warning, on a host older than them.
 export const ignorableFields = ${JSON.stringify(schema.fields.filter(field => field.ignorable).map(field => field.key))};

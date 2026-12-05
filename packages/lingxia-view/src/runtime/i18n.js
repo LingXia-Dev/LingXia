@@ -94,19 +94,19 @@ function catalogueFor(language) {
 }
 
 export function t(key, args) {
-  if (!catalogues) throw Error(`UI_I18N: t('${key}') but the lxapp has no i18n/ catalogues`);
+  if (!catalogues) throw Error(`VIEW_I18N: t('${key}') but the lxapp has no i18n/ catalogues`);
   // Elsewhere (a handler) it is a plain read in the shown page's language.
   const view = render.active ? render.view : page.committed?.view;
-  if (!view) throw Error(`UI_SCOPE: t('${key}') before the page's first frame; call it in render or an event handler`);
+  if (!view) throw Error(`VIEW_SCOPE: t('${key}') before the page's first frame; call it in render or an event handler`);
   if (render.active) { noteEnv('language'); noteEnv('timeZone'); }
   const env = envOf(view);
   const { tag, messages } = catalogueFor(env?.language);
   const message = messages?.[key] ?? catalogues.languages[catalogues.source]?.[key];
   if (!message) {
-    if (strictMissing) throw Error(`UI_I18N: no message '${key}'`);
+    if (strictMissing) throw Error(`VIEW_I18N: no message '${key}'`);
     if (!warnedMissing.has(key)) {
       warnedMissing.add(key);
-      console.warn(`UI_I18N: missing message '${key}'`);
+      console.warn(`VIEW_I18N: missing message '${key}'`);
     }
     return String(key);
   }
@@ -114,7 +114,7 @@ export function t(key, args) {
 }
 
 export function packageText(words, key, args) {
-  if (!render.active) throw Error('UI_SCOPE: packageText outside render');
+  if (!render.active) throw Error('VIEW_SCOPE: packageText outside render');
   noteEnv('language');
   noteEnv('timeZone');
   const { language, timeZone } = envOf(render.view) ?? {};
@@ -122,7 +122,7 @@ export function packageText(words, key, args) {
   if (own !== undefined) return own;
   const tag = narrowTag(language, Object.keys(words.languages), words.source);
   const message = words.languages[tag][key] ?? words.languages[words.source][key];
-  if (!message) throw Error(`UI_I18N: no package word '${key}'`);
+  if (!message) throw Error(`VIEW_I18N: no package word '${key}'`);
   const text = join(message(args ?? {}, words.formatter(tag, zone(timeZone))));
   return isPseudoEnXA(language) ? pseudoText(text) : text;
 }

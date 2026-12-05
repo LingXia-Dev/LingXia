@@ -20,24 +20,24 @@ const over = { position: 'absolute', top: 0, left: 0, right: 0 };
 export function rangeSlider(props) {
   let { values, bind, thumbLabels, onChange, onChangeEnd, onPressChange, className, style, min, max, step, disabled, key, id, role,
     'data-testid': testId, 'aria-label': ariaLabel, accessibilityLabel = ariaLabel, ...rest } = props;
-  for (const name of ['value', 'defaultValue', 'secondaryValue', 'aria-valuetext']) if (rest[name] !== undefined) throw Error(`UI_SLIDER: ${name} belongs to a slider with one value`);
+  for (const name of ['value', 'defaultValue', 'secondaryValue', 'aria-valuetext']) if (rest[name] !== undefined) throw Error(`VIEW_SLIDER: ${name} belongs to a slider with one value`);
   if (bind !== undefined) {
-    if (values !== undefined) throw Error('UI_SLIDER: bind cannot be used with values');
+    if (values !== undefined) throw Error('VIEW_SLIDER: bind cannot be used with values');
     const cell = cellOf(bind);
     if (!cell || render.candidate.locals.get(cell.key) !== cell.cell || !Array.isArray(bind.value) || bind.value.length !== 2)
-      throw Error('UI_SLIDER: bind requires a mounted [number, number] useLocal cell');
+      throw Error('VIEW_SLIDER: bind requires a mounted [number, number] useLocal cell');
     values = bind.value;
     const heard = onChange;
     onChange = heard ? next => { bind.set(next); heard(next); } : next => bind.set(next);
   }
-  if (role !== undefined) throw Error('UI_SLIDER: a slider with two values is a group of two sliders; it takes no role');
+  if (role !== undefined) throw Error('VIEW_SLIDER: a slider with two values is a group of two sliders; it takes no role');
   if (!Array.isArray(values) || values.length !== 2 || !values.every(value => typeof value === 'number' && Number.isFinite(value)) || values[0] > values[1])
-    throw Error('UI_SLIDER: values is [lower, upper], two numbers in order');
+    throw Error('VIEW_SLIDER: values is [lower, upper], two numbers in order');
   if (!Array.isArray(thumbLabels) || thumbLabels.length !== 2 || !thumbLabels.every(label => typeof label === 'string' && label.trim()))
-    throw Error('UI_A11Y: a slider with two values needs a name for each thumb; add thumbLabels={["From", "To"]}');
-  if (typeof accessibilityLabel !== 'string' || !accessibilityLabel.trim()) throw Error('UI_A11Y: <slider> needs an accessible name; add aria-label="…"');
+    throw Error('VIEW_A11Y: a slider with two values needs a name for each thumb; add thumbLabels={["From", "To"]}');
+  if (typeof accessibilityLabel !== 'string' || !accessibilityLabel.trim()) throw Error('VIEW_A11Y: <slider> needs an accessible name; add aria-label="…"');
   for (const [name, handler] of [['onChange', onChange], ['onChangeEnd', onChangeEnd]])
-    if (handler !== undefined && typeof handler !== 'function') throw Error(`UI_SLIDER: ${name} takes a function`);
+    if (handler !== undefined && typeof handler !== 'function') throw Error(`VIEW_SLIDER: ${name} takes a function`);
   // Each end snaps as a slider's value does, so the two meet on the same grid.
   const snap = value => { const one = { min, max, step, value, accessibilityLabel }; checkSlider(one); return one.value; };
   const [lower, upper] = [snap(values[0]), snap(values[1])];

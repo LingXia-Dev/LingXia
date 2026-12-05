@@ -22,9 +22,9 @@ const extensions = new WeakMap();
 export const extended = items => extensions.get(items);
 
 export function immutable(value, depth = 0, omitUndefined = false, budget) {
-  if (depth > 64) throw Error('UI_LOCAL: value too deep');
+  if (depth > 64) throw Error('VIEW_LOCAL: value too deep');
   // `budget` bounds what crosses to Logic about as its JSON text would, without encoding it.
-  if (budget && (budget.left -= typeof value === 'string' ? value.length + 2 : 8) < 0) throw Error(`UI_LIMIT: ${budget.what} payload too large`);
+  if (budget && (budget.left -= typeof value === 'string' ? value.length + 2 : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (Array.isArray(value)) return freeze(value.map(v => immutable(v, depth + 1, omitUndefined, budget)));
@@ -41,13 +41,13 @@ export function immutable(value, depth = 0, omitUndefined = false, budget) {
     }
     return freeze(out);
   }
-  throw Error('UI_LOCAL: expected JSON value');
+  throw Error('VIEW_LOCAL: expected JSON value');
 }
 
 /** `immutable(value)` that hands back `previous`'s frozen parts wherever they hold the same value,
  *  so a patched page's unchanged data keeps its identity and what was built from it can stand. */
 export function shared(value, previous, depth = 0) {
-  if (depth > 64) throw Error('UI_LOCAL: value too deep');
+  if (depth > 64) throw Error('VIEW_LOCAL: value too deep');
   if (previous === undefined || value === null || typeof value !== 'object') return immutable(value, depth);
   if (Array.isArray(value)) {
     const old = Array.isArray(previous) ? previous : [];

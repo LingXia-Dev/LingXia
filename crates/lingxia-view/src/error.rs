@@ -1,4 +1,4 @@
-//! Structured internal errors for `lingxia-view`, keeping the exact `UI_*` wire/log `Display` text.
+//! Structured internal errors for `lingxia-view`, keeping the exact `VIEW_*` wire/log `Display` text.
 use crate::session::lifecycle::FailureKind;
 use std::fmt;
 
@@ -48,17 +48,17 @@ impl ViewError {
             Self::NotReady
         } else if msg == crate::session::AHEAD_REFUSED {
             Self::AheadRefused
-        } else if msg.contains("UI_COMPAT") {
+        } else if msg.contains("VIEW_COMPAT") {
             Self::Compat(msg)
-        } else if msg.contains("UI_TIMEOUT:") {
+        } else if msg.contains("VIEW_TIMEOUT:") {
             Self::Timeout(msg)
         } else if msg.starts_with(crate::session::OVERRUN) {
             Self::Overrun(msg)
-        } else if msg.starts_with("UI_LIMIT:") {
+        } else if msg.starts_with("VIEW_LIMIT:") {
             Self::Protocol(ProtocolError::Limit(msg))
-        } else if msg.starts_with("UI_TAG:") || msg.starts_with("UI_PARENT:") {
+        } else if msg.starts_with("VIEW_TAG:") || msg.starts_with("VIEW_PARENT:") {
             Self::Protocol(ProtocolError::Wire(msg))
-        } else if msg.starts_with("UI_WORKER:") {
+        } else if msg.starts_with("VIEW_WORKER:") {
             Self::Panic(msg)
         } else {
             Self::Other(msg)
@@ -139,11 +139,11 @@ mod tests {
     #[test]
     fn classifies_and_preserves_display_text() {
         assert_eq!(
-            ViewError::from_message("UI_COMPAT: newer host").failure_kind(),
+            ViewError::from_message("VIEW_COMPAT: newer host").failure_kind(),
             FailureKind::Compatibility
         );
         assert_eq!(
-            ViewError::from_message("UI_TIMEOUT: budget").failure_kind(),
+            ViewError::from_message("VIEW_TIMEOUT: budget").failure_kind(),
             FailureKind::Session
         );
         assert!(ViewError::from_message(crate::session::FRAME_DECLINED).is_frame_declined());
@@ -159,12 +159,12 @@ mod tests {
             crate::session::AHEAD_REFUSED
         );
         assert_eq!(
-            ViewError::from_message("UI_TAG: bad tag"),
-            ViewError::Protocol(ProtocolError::Wire("UI_TAG: bad tag".into()))
+            ViewError::from_message("VIEW_TAG: bad tag"),
+            ViewError::Protocol(ProtocolError::Wire("VIEW_TAG: bad tag".into()))
         );
         assert_eq!(
-            ViewError::from_message("UI_LIMIT: too many nodes"),
-            ViewError::Protocol(ProtocolError::Limit("UI_LIMIT: too many nodes".into()))
+            ViewError::from_message("VIEW_LIMIT: too many nodes"),
+            ViewError::Protocol(ProtocolError::Limit("VIEW_LIMIT: too many nodes".into()))
         );
     }
 }

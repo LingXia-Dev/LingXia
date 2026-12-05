@@ -47,7 +47,7 @@ function collected() {
 function admitted(identity) {
   const top = collected();
   if (top.entries.length >= limits.topLayer) {
-    if (!refused.has(identity)) { refused.add(identity); report(Error(`UI_BUDGET: more than ${limits.topLayer} dialogs and popovers open; ${identity} stays closed`)); }
+    if (!refused.has(identity)) { refused.add(identity); report(Error(`VIEW_BUDGET: more than ${limits.topLayer} dialogs and popovers open; ${identity} stays closed`)); }
     return false;
   }
   refused.delete(identity);
@@ -163,15 +163,15 @@ export function expand(tag, props, children, identity, parent) {
 }
 
 function common(props, parent, what) {
-  if (parent.inControl) throw Error(`UI_BUTTON: a ${what} cannot sit inside a pressable control`);
-  if (props.open !== undefined && typeof props.open !== 'boolean') throw Error('UI_PROP: open must be boolean');
+  if (parent.inControl) throw Error(`VIEW_BUTTON: a ${what} cannot sit inside a pressable control`);
+  if (props.open !== undefined && typeof props.open !== 'boolean') throw Error('VIEW_PROP: open must be boolean');
 }
 
 function dialog(props, children, identity, parent) {
   common(props, parent, '<dialog>');
   const { open, onClose, closedBy = 'closerequest', ...rest } = props;
-  if (onClose !== undefined && typeof onClose !== 'function') throw Error('UI_PROP: onClose');
-  if (!closers.has(closedBy)) throw Error('UI_PROP: closedBy must be "any", "closerequest" or "none"');
+  if (onClose !== undefined && typeof onClose !== 'function') throw Error('VIEW_PROP: onClose');
+  if (!closers.has(closedBy)) throw Error('VIEW_PROP: closedBy must be "any", "closerequest" or "none"');
   const opening = !opened.has(identity);
   if (!open || !admitted(identity)) return null;
   const bound = rest.drag !== undefined && rest.snapBind !== undefined ? cellOf(rest.snapBind) : undefined;
@@ -199,20 +199,20 @@ function popover(props, children, identity, parent) {
   common(props, parent, '<popover>');
   const { mode = 'auto', id, open, onToggle, onCloseRequest, closeAfter, anchor: anchorProp, ...rest } = props;
   const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
-  if (!kind) throw Error('UI_PROP: popover mode is "auto", "manual" or "hint"');
+  if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
   if (kind === 'manual' && onCloseRequest !== undefined)
-    throw Error('UI_PROP: onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one');
-  if (typeof id !== 'string' || !id.length || id.length > 256) throw Error('UI_ID: a popover needs an id of 1..256 characters');
-  if (onToggle !== undefined && typeof onToggle !== 'function') throw Error('UI_PROP: onToggle');
-  if (onCloseRequest !== undefined && typeof onCloseRequest !== 'function') throw Error('UI_PROP: onCloseRequest takes a function');
+    throw Error('VIEW_PROP: onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one');
+  if (typeof id !== 'string' || !id.length || id.length > 256) throw Error('VIEW_ID: a popover needs an id of 1..256 characters');
+  if (onToggle !== undefined && typeof onToggle !== 'function') throw Error('VIEW_PROP: onToggle');
+  if (onCloseRequest !== undefined && typeof onCloseRequest !== 'function') throw Error('VIEW_PROP: onCloseRequest takes a function');
   if (anchorProp !== undefined && (typeof anchorProp !== 'string' || !anchorProp.length || anchorProp.length > 256 || /\s/.test(anchorProp)))
-    throw Error('UI_ID: anchor names an element id');
+    throw Error('VIEW_ID: anchor names an element id');
   // `editor:caret` or `editor:selection`: the core places it against that part of the editor, each frame.
   const [, anchorId, anchorPart] = anchorProp === undefined ? [] : /^(.+?)(?::(caret|selection))?$/.exec(anchorProp);
   if (closeAfter !== undefined && (kind !== 'manual' || !Number.isInteger(closeAfter) || closeAfter < 1 || closeAfter > 60000))
-    throw Error('UI_PROP: closeAfter takes 1..60000 ms on a <popover mode="manual">');
+    throw Error('VIEW_PROP: closeAfter takes 1..60000 ms on a <popover mode="manual">');
   const top = collected();
-  if (top.popovers.has(id)) throw Error(`UI_ID: two popovers have the id "${id}"`);
+  if (top.popovers.has(id)) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
   const controlled = open !== undefined;
   const shown = controlled ? open : uncontrolled.has(id);
   const scope = parent.popovers ?? [];
@@ -342,12 +342,12 @@ export function dismissHints(keep) {
  */
 export function invokerHandler(props, identity, scope) {
   const { popoverTarget: target, onClick, role, keepOpen } = props;
-  if (keepOpen !== undefined && typeof keepOpen !== 'boolean') throw Error('UI_PROP: keepOpen is a boolean');
+  if (keepOpen !== undefined && typeof keepOpen !== 'boolean') throw Error('VIEW_PROP: keepOpen is a boolean');
   if (target !== undefined) {
-    if (typeof target !== 'string' || !target.length) throw Error('UI_ID: popoverTarget names a popover id');
+    if (typeof target !== 'string' || !target.length) throw Error('VIEW_ID: popoverTarget names a popover id');
     collected().invokers.push({ target, identity, scope });
   }
-  if (role === 'menuitem' && !scope.length) throw Error('UI_PROP: role="menuitem" belongs inside a popover menu');
+  if (role === 'menuitem' && !scope.length) throw Error('VIEW_PROP: role="menuitem" belongs inside a popover menu');
   if (target === undefined && (role !== 'menuitem' || keepOpen)) return onClick;
   return event => {
     onClick?.(event);
@@ -361,7 +361,7 @@ export function invokerHandler(props, identity, scope) {
 export function interestTrigger(props, identity, scope) {
   const target = props.interestFor;
   if (target === undefined) return;
-  if (typeof target !== 'string' || !target.length || target.length > 256 || /\s/.test(target)) throw Error('UI_ID: interestFor names a popover id');
+  if (typeof target !== 'string' || !target.length || target.length > 256 || /\s/.test(target)) throw Error('VIEW_ID: interestFor names a popover id');
   collected().interests.push({ target, identity, scope });
 }
 
@@ -404,7 +404,7 @@ function wireInvokers(top, tree) {
     const interest = interests.get(node.identity);
     if (interest) {
       const target = top.popovers.get(interest.target);
-      if (!target) throw Error(`UI_ID: interestFor "${interest.target}" names no popover on this page`);
+      if (!target) throw Error(`VIEW_ID: interestFor "${interest.target}" names no popover on this page`);
       // While it shows, the hint describes its trigger; the trigger keeps its own description if it has one.
       if (target.open && node.props['aria-describedby'] === undefined) node.wire.push(['ariaDescribedBy', interest.target]);
       if (!invokers.has(node.identity) && target.open && !target.anchorId && anchors.get(interest.target) === node.identity)
@@ -413,7 +413,7 @@ function wireInvokers(top, tree) {
     const entry = invokers.get(node.identity);
     if (entry && (node.element === 'button' || node.element === 'link')) {
       const target = top.popovers.get(entry.target);
-      if (!target) throw Error(`UI_ID: popoverTarget "${entry.target}" names no popover on this page`);
+      if (!target) throw Error(`VIEW_ID: popoverTarget "${entry.target}" names no popover on this page`);
       if (node.props.accessibilityState?.expanded === undefined) node.wire.push(['stateExpanded', +target.open]);
       // The invoker that opened the popover carries the CSS anchor name it sits against.
       if (target.open && !target.anchorId && anchors.get(entry.target) === node.identity) names.push(anchorName(entry.target));

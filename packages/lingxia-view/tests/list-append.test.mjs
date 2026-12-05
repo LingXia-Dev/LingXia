@@ -44,7 +44,7 @@ test('an append keeps duplicate keys refused and the keys of a replaced row in p
   assert.ok(syncData(revision, ++revision, [{ op: 'replace', path: '/rows/0/title', value: 'First' }, { op: 'add', path: '/rows/-', value: row(4) }]));
   assert.ok(tree(prepare(page, createView(undefined, {}))).children[0].props.listCount === 5); commit();
   assert.ok(syncData(revision, ++revision, appendOps(1, 1)));
-  assert.throws(() => prepare(page, createView(undefined, {})), /UI_LIST/);
+  assert.throws(() => prepare(page, createView(undefined, {})), /VIEW_LIST/);
 });
 
 test('an array frozen outside the runtime still counts as frozen', async () => {

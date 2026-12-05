@@ -38,7 +38,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 Some(Ok(update)) => {
                     log::info!(
                         target: "lingxia_view",
-                        "UI_SWAP applied ms={}",
+                        "VIEW_SWAP applied ms={}",
                         started.elapsed().as_millis()
                     );
                     if let Some((connection, update)) = update {

@@ -57,7 +57,7 @@ export const formatter = () => ({ j: parts => parts.join('') });
       const screen = await render(join(root, 'page.tsx'), {}, { messages });
       assert.equal(textOf(screen.getByTestId('title')), 'Your cart', messages);
     }
-    await assert.rejects(render(join(root, 'page.tsx')), /UI_I18N/);
+    await assert.rejects(render(join(root, 'page.tsx')), /VIEW_I18N/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

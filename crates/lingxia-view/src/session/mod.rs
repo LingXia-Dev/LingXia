@@ -250,13 +250,13 @@ pub struct ClickRecord {
 }
 
 /// Prefix of the warning for a frame that finished past its budget; the frame is kept.
-pub const OVERRUN: &str = "UI_OVERRUN:";
+pub const OVERRUN: &str = "VIEW_OVERRUN:";
 /// Prefix of a frame asked for before Logic sent the connection's first snapshot.
-pub(crate) const NOT_READY: &str = "UI_STATE: waiting for first snapshot";
+pub(crate) const NOT_READY: &str = "VIEW_STATE: waiting for first snapshot";
 /// Prefix of a failure that was a caught panic in native code.
-pub(crate) const PANIC: &str = "UI_RENDER: native panic";
+pub(crate) const PANIC: &str = "VIEW_RENDER: native panic";
 /// A frame asked to build ahead while two frames already wait under it.
-pub(crate) const AHEAD_REFUSED: &str = "UI_ANIMATION: two frames already wait for presentation";
+pub(crate) const AHEAD_REFUSED: &str = "VIEW_ANIMATION: two frames already wait for presentation";
 
 /// Whether a handler's throw or rejection fails the page (a dev build, or a host under
 /// automation) instead of being logged while the page stays.
@@ -484,7 +484,7 @@ impl ViewSession {
                 "['Render','Prepare','Commit','Discard','Reset','Dispatch','CreateView'].every(name=>typeof globalThis['__lingxia'+name]==='function')"
             )).map_err(|e| e.to_string())?;
             if !valid {
-                return Err("UI_MODULE: missing render or compiled UI runtime exports".into());
+                return Err("VIEW_MODULE: missing render or compiled UI runtime exports".into());
             }
             <crate::engine::Active as crate::engine::Engine>::drain_jobs(&context)?;
             seed_lowered(&context, &module);
@@ -725,7 +725,7 @@ impl ViewSession {
     }
 
     /// One frame's View render: one that finishes past its budget is kept and warned about
-    /// (`UI_OVERRUN`); one that reaches the limit is interrupted and the page discarded.
+    /// (`VIEW_OVERRUN`); one that reaches the limit is interrupted and the page discarded.
     pub(super) fn execute_frame<T>(
         &self,
         work: impl FnOnce() -> Result<T, String>,
@@ -760,7 +760,7 @@ impl ViewSession {
     ) -> Result<T, String> {
         use crate::protocol::limits::EVAL_WARMUP_MULTIPLIER;
         if self.poisoned.get() || self.abort.is_set() {
-            return Err("UI_TIMEOUT: discard the interrupted page before reusing it".into());
+            return Err("VIEW_TIMEOUT: discard the interrupted page before reusing it".into());
         }
         let budget = match (frame, self.warm.get()) {
             (true, true) => frame_budget() * EVAL_WARMUP_MULTIPLIER as u32,
@@ -798,7 +798,7 @@ impl ViewSession {
         }
         if result
             .as_ref()
-            .is_err_and(|error| error.starts_with("UI_TIMEOUT:"))
+            .is_err_and(|error| error.starts_with("VIEW_TIMEOUT:"))
         {
             // A render that threw on its own and only then passed the limit is that throw.
             if frame && let Some(thrown) = self.recorded_throw() {

@@ -34,9 +34,9 @@ export function render() {
 
 Only controls receive input: `<button onClick>`, `<link onClick>`, `<checkbox>`, `<switch>`, `<radio>`,
 the editors, `<slider>`, and `<plot onSelect>`. Containers, text and images have no `onClick`
-(`UI_PROP`). To make a row, card or image tappable, make it the content of a `<button>`.
+(`VIEW_PROP`). To make a row, card or image tappable, make it the content of a `<button>`.
 
-```tsx error UI_PROP
+```tsx error VIEW_PROP
 export function render() {
   return <page><view onClick={() => {}}><text>Not a control</text></view></page>;
 }
@@ -81,10 +81,10 @@ export function render() {
 }
 ```
 
-A `<scroll>` or `<List>` inside a composed control fails (`UI_BUTTON`): a drag in it would both scroll
+A `<scroll>` or `<List>` inside a composed control fails (`VIEW_BUTTON`): a drag in it would both scroll
 and press. So does a control whose only content is another control; put the action on that control:
 
-```tsx error UI_BUTTON
+```tsx error VIEW_BUTTON
 export function render() {
   return (
     <page>

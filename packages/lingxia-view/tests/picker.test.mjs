@@ -311,7 +311,7 @@ test('showPicker() asks a date editor for its picker and warns on an editor that
     assert.equal(request(nodes, 'day'), 1, 'the date editor carries the request');
     assert.equal(request(nodes, 'off'), undefined, 'a disabled editor opens nothing');
     assert.equal(request(nodes, 'name'), undefined);
-    assert.deepEqual(warnings, ['UI_INPUT: showPicker() does nothing on <input>; only a date or time editor opens a picker']);
+    assert.deepEqual(warnings, ['VIEW_INPUT: showPicker() does nothing on <input>; only a date or time editor opens a picker']);
   } finally { delete globalThis.__lingxiaWarn; }
 });
 

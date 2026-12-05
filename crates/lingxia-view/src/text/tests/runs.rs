@@ -146,12 +146,12 @@ fn run_admission_and_budgets_are_native() {
     assert!(
         text(vec![run(tag::SPAN)], "inline")
             .unwrap_err()
-            .contains("UI_TEXT")
+            .contains("VIEW_TEXT")
     );
     assert!(
         text(vec![json!([tag::COLUMN, 0, "", "", "", 0])], "")
             .unwrap_err()
-            .contains("UI_TEXT")
+            .contains("VIEW_TEXT")
     );
     // Runs share one node's text bound; their count is bounded only by the page's nodes.
     assert!(text((0..1024).map(|_| run(tag::SPAN)).collect(), "").is_ok());
@@ -159,7 +159,7 @@ fn run_admission_and_budgets_are_native() {
     assert!(
         text(vec![long(tag::SPAN), long(tag::LINK)], "")
             .unwrap_err()
-            .contains("UI_TEXT")
+            .contains("VIEW_TEXT")
     );
     // A link inside a button's text keeps its own target.
     let wire = json!([

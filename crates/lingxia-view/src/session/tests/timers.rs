@@ -129,7 +129,7 @@ fn a_timer_restarting_itself_fails_advance_time() {
         answer["error"]
             .as_str()
             .unwrap_or_default()
-            .contains("UI_TIMER"),
+            .contains("VIEW_TIMER"),
         "{answer}"
     );
 }

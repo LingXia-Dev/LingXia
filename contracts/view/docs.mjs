@@ -1,5 +1,5 @@
 // The View language reference (docs/view/reference), derived from schema.json, the
-// authoring API types, the real Tailwind lowering and the sources that raise UI_* codes.
+// authoring API types, the real Tailwind lowering and the sources that raise VIEW_* codes.
 // `--check` fails on drift instead of writing.
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -66,21 +66,21 @@ async function elements(schema) {
     const children = element.children === 'runs' && element.wire === 'link' ? 'text and `<span>` runs; links do not nest' : childKinds[element.children];
     const facts = [element.block ? `Inside ${code(`<${parents[element.wire]}>`)}, a run: children ${children}.` : `Children: ${children}.`];
     if (element.wire !== name) facts.push(`Renders as ${code(element.wire)}.`);
-    if (element.block) facts.push(`Elsewhere, a block link (${code(element.block.wire)}): a pressable box whose children are ${childKinds[element.block.children]}, styled like \`<button>\`; a block link never sits inside another (\`UI_LINK\`).`);
+    if (element.block) facts.push(`Elsewhere, a block link (${code(element.block.wire)}): a pressable box whose children are ${childKinds[element.block.children]}, styled like \`<button>\`; a block link never sits inside another (\`VIEW_LINK\`).`);
     else if (parents[element.wire]) facts.push(`Only inside ${code(`<${parents[element.wire]}>`)}.`);
     const run = rules(schema).run[name];
-    if (run) facts.push(`${element.block ? 'As a run it' : 'It'} takes, of the props every element takes, only ${run.filter(prop => prop !== 'children').map(code).join(', ')}; the rest go on its \`<text>\` (\`UI_PROP\`). Its \`data-testid\` finds the run itself: its rect is the run's own words, so a tap lands on them.`);
+    if (run) facts.push(`${element.block ? 'As a run it' : 'It'} takes, of the props every element takes, only ${run.filter(prop => prop !== 'children').map(code).join(', ')}; the rest go on its \`<text>\` (\`VIEW_PROP\`). Its \`data-testid\` finds the run itself: its rect is the run's own words, so a tap lands on them.`);
     for (const trait of Object.values(rules(schema).trait).filter(entry => entry.on.includes(name))) {
       const refused = (trait.forms ?? []).flatMap(form => Object.keys(form.without ?? {}).map(prop => `${code(prop)} not with ${form.values.map(value => code(`${trait.key}=${JSON.stringify(value)}`)).join(' or ')}`));
-      facts.push(`${trait.props.filter(prop => element.props[prop]).map(code).join(', ')} need ${code(trait.key)}${refused.length ? `; ${refused.join('; ')}` : ''}: ${typedTrait(element, trait) ? 'tsc and the build refuse' : 'the build refuses'} them otherwise (\`UI_PROP\`).`);
+      facts.push(`${trait.props.filter(prop => element.props[prop]).map(code).join(', ')} need ${code(trait.key)}${refused.length ? `; ${refused.join('; ')}` : ''}: ${typedTrait(element, trait) ? 'tsc and the build refuse' : 'the build refuses'} them otherwise (\`VIEW_PROP\`).`);
     }
     for (const group of Object.values(rules(schema).exclusive).filter(entry => entry.on.includes(name)))
-      facts.push(`At most one of ${group.props.map(prop => `${code(prop)}${group.with?.[prop] ? ` (and its ${group.with[prop].map(code).join(', ')})` : ''}`).join(' or ')} (\`UI_PROP\`).`);
-    if (name === 'link') facts.push('Needs `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`UI_LINK`). Enter activates it; Space does not.');
+      facts.push(`At most one of ${group.props.map(prop => `${code(prop)}${group.with?.[prop] ? ` (and its ${group.with[prop].map(code).join(', ')})` : ''}`).join(' or ')} (\`VIEW_PROP\`).`);
+    if (name === 'link') facts.push('Needs `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.');
     if (admission.root) facts.push('The page root.');
     // Controls nest inside a pressable control; scrolls, lists and webviews are refused there.
-    if (name === 'scroll' || element.wire === 'list' || name === 'webview') facts.push('Not allowed inside a pressable control (`UI_BUTTON`).');
-    if (name === 'webview') facts.push('Moves live with a translation. Under opacity, a mask, a blur, a scale or a rotation it shows a still picture of the page and takes no input until the effect ends. Scaling or rotating it outside entering and leaving fails the build (`UI_TRANSFORM`); a scale or rotation applied at run time shows the still picture.');
+    if (name === 'scroll' || element.wire === 'list' || name === 'webview') facts.push('Not allowed inside a pressable control (`VIEW_BUTTON`).');
+    if (name === 'webview') facts.push('Moves live with a translation. Under opacity, a mask, a blur, a scale or a rotation it shows a still picture of the page and takes no input until the effect ends. Scaling or rotating it outside entering and leaving fails the build (`VIEW_TRANSFORM`); a scale or rotation applied at run time shows the still picture.');
     if (name === 'webview') facts.push('Its page\'s `prefers-color-scheme` follows the View page\'s appearance, live.');
     out.push(facts.join(' '), '');
     if (element.binding) {
@@ -109,8 +109,8 @@ const propNotes = {
   switch: '`defaultValue`: where a switch without `value` or `bind` starts; it applies once, and a later change does nothing.',
   slider: '`defaultValue`: where a slider without `value` or `bind` starts, snapped to `step`; it applies once, and a later change does nothing.',
   select: '`defaultValue`: the option a select without `value` or `bind` starts on; it applies once, and a later change does nothing.',
-  scroll: '`snapBind` and `snapIndex` are the index of the snap point a `scrollSnapType` scroll rests on, not its offset: `snapBind={local}` with a number `useLocal` cell, or `snapIndex={n}` with `onSnapChange(index)` to follow it from the page\'s or Logic\'s state. Not both (`UI_PROP`). After a swipe the element waits for the page\'s answer; if the page keeps its index, the element returns to it. The answer may come through a Logic action `onSnapChange` starts; the wait ends at 400 ms. Only actions the handler calls directly count: one started after an `await` or in a timer is not waited for, and the page is taken to keep its index after the next frame. The same holds on a dragged element.',
-  video: '`src` plays one file; `sources` offers the same video at several qualities; not both (`UI_PROP`). Props apply when they change: a new `src` or `sources` starts over from the beginning, showing the last frame until the new first one; `paused`, `muted`, `loop`, `playbackRate` and `volume`: each applies on mount and when its value changes; writing the same value again does nothing, so a handle\'s `play()` or `pause()` stands until that prop itself changes. To act, use the player handle. A named player is the advanced case: `player={useVideo()}` on the `<video>` that gives the source makes it the page\'s player, and another `<video player>` with no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.',
+  scroll: '`snapBind` and `snapIndex` are the index of the snap point a `scrollSnapType` scroll rests on, not its offset: `snapBind={local}` with a number `useLocal` cell, or `snapIndex={n}` with `onSnapChange(index)` to follow it from the page\'s or Logic\'s state. Not both (`VIEW_PROP`). After a swipe the element waits for the page\'s answer; if the page keeps its index, the element returns to it. The answer may come through a Logic action `onSnapChange` starts; the wait ends at 400 ms. Only actions the handler calls directly count: one started after an `await` or in a timer is not waited for, and the page is taken to keep its index after the next frame. The same holds on a dragged element.',
+  video: '`src` plays one file; `sources` offers the same video at several qualities; not both (`VIEW_PROP`). Props apply when they change: a new `src` or `sources` starts over from the beginning, showing the last frame until the new first one; `paused`, `muted`, `loop`, `playbackRate` and `volume`: each applies on mount and when its value changes; writing the same value again does nothing, so a handle\'s `play()` or `pause()` stands until that prop itself changes. To act, use the player handle. A named player is the advanced case: `player={useVideo()}` on the `<video>` that gives the source makes it the page\'s player, and another `<video player>` with no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.',
   webview: '`handlesDrags`: the web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. Off by default. When the screen takes a drag the page had started, the page gets `pointercancel` and `touchcancel`; on HarmonyOS they are synthetic (`isTrusted` false), and the page\'s own overflow scrolling, fixed when the finger lands, keeps scrolling.',
 };
 
@@ -121,7 +121,7 @@ function styles(schema) {
   const names = Object.keys(schema.elements);
   const out = [header, '# Style properties', '',
     'CSS-named keys of the `style` prop and the targets of every utility. A key is accepted only by the',
-    'elements listed; anything else fails the build with `UI_STYLE` (inline) or `UI_CLASS_ELEMENT` (utility).',
+    'elements listed; anything else fails the build with `VIEW_STYLE` (inline) or `VIEW_CLASS_ELEMENT` (utility).',
     'Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:` and `hover:` may change.', '',
     table(['Key', 'Type', 'CSS', 'Paint', 'Accepted by', 'Notes'], Object.entries(schema.style).filter(([, entry]) => !entry.internal).map(([key, entry]) => {
       const by = names.filter(name => accepted[name].includes(key));
@@ -198,7 +198,7 @@ function family(name, roots) {
 
 // Messages name concrete values; collapse them so one reason summarizes a family.
 const reason = message => message
-  .replace(/^UI_[A-Z_]+: /, '')
+  .replace(/^VIEW_[A-Z_]+: /, '')
   .replace(/^([a-z-]+): .*$/, '$1')
   .replace(/:.*$/, '')
   .replace(/ \(.*\)$/, '')
@@ -322,7 +322,7 @@ function variants(schema, system, rules) {
     const sample = candidate.slice(0, -probe.length - 1);
     const error = name === 'placeholder' ? result('placeholder:text-muted') : parts[name] ? result(`${name}:bg-accent`) : result(candidate);
     if (error) refused.push([code(`${name}:`), code(`${sample}:`), error === 'not generated'
-      ? 'matches no rule; the build reports it as `UI_CLASS_UNKNOWN`' : error.replace(/^UI_[A-Z_]+: /, '')]);
+      ? 'matches no rule; the build reports it as `VIEW_CLASS_UNKNOWN`' : error.replace(/^VIEW_[A-Z_]+: /, '')]);
     else supported.push([code(`${name}:`), admission[name] ?? 'any element']);
   }
   return [header, '# Variants', '',
@@ -346,10 +346,10 @@ const limitNotes = {
   visibleImageBytes: 'Decoded image bytes one page paints at once; past it an image gets `onError` and a placeholder.',
   decodedImageBytes: 'Decoded-image cache shared by every page; it evicts, never fails.',
   transitionMs: 'Longest transition duration or delay, in milliseconds.',
-  evalBudgetMs: 'CPU-time budget for one View render or callback. A render that finishes past it is kept and warned about (`UI_OVERRUN`); a callback past it keeps its effects.',
+  evalBudgetMs: 'CPU-time budget for one View render or callback. A render that finishes past it is kept and warned about (`VIEW_OVERRUN`); a callback past it keeps its effects.',
   evalBudgetDebugMultiplier: 'Multiplier on that budget in unoptimized (debug) builds.',
   evalWarmupMultiplier: 'Budget multiple for a module\'s first render after it loads, reloads or is hot-swapped (that render also warms the engine), and for the render an appearance, language, text-size or size-class change causes, which runs the whole page again.',
-  evalLimitMs: 'CPU time at which any render or callback is interrupted (ten times that in wall time for a hang) and the page fails with UI_TIMEOUT; scaled like `evalBudgetMs` in debug builds. It only catches runaway scripts, so a slow device running a long render keeps the page.',
+  evalLimitMs: 'CPU time at which any render or callback is interrupted (ten times that in wall time for a hang) and the page fails with VIEW_TIMEOUT; scaled like `evalBudgetMs` in debug builds. It only catches runaway scripts, so a slow device running a long render keeps the page.',
   editorTextBytes: 'Text one editor holds, as UTF-8.',
   inputRequestBytes: 'One input-method request from the platform, as UTF-8 JSON.',
   pasteHtmlBytes: 'The HTML flavour an `onPaste` event carries; a larger one is listed in `omitted`.',
@@ -367,7 +367,7 @@ const limitNotes = {
   vectorPathWork: 'Path elements one `<vector>` draws, strokes outlined.',
   vectorWork: 'Path elements all vectors of one frame draw.',
   plotWork: 'Geometry all plots of one frame draw.',
-  canvasOps: 'Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `onFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `UI_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels.',
+  canvasOps: 'Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `onFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `VIEW_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels.',
   canvasValues: 'Numbers one `<canvas>` drawing records, its commands and their arguments together.',
   canvasMarks: 'Dots and rectangles the `points` and `rects` calls of one drawing add.',
   canvasStyleBytes: 'Distinct colours one drawing names, as UTF-8.',
@@ -383,16 +383,16 @@ const limitNotes = {
   layoutMotions: 'Elements moving to a new layout position under `transition-layout` at once; past it further moves land at once.',
   blurLayers: 'Elements a frame draws with `blur-*`; past it further ones draw sharp.',
   dragSnapPoints: 'Snap points one `drag` element declares in `dragSnapPoints`.',
-  topLayer: 'Dialogs and popovers open at once; a further one stays closed (`UI_BUDGET`) and fires no `onClose` or `onToggle`.',
+  topLayer: 'Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onClose` or `onToggle`.',
   dataAttributeBytes: '`data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them.',
   webMessageBytes: 'One `window.lingxia.postMessage` payload of a `<webview>` page, as UTF-8 JSON; past it the call throws in the web page.',
   lineHeightMultiplier: 'Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as points, so it fails (build and render) and names `"<n>px"` or a `leading-*` class.',
-  styleNumber: 'Largest length in points a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `UI_STYLE_VALUE`.',
+  styleNumber: 'Largest length in points a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `VIEW_STYLE_VALUE`.',
   webMessageQueue: 'Queued (`{ queue: true }`) messages of one `<webview>` waiting for `onMessage`; past it the oldest is dropped and `onError` reports `WEBVIEW_MESSAGE_DROPPED` once.',
   timerMs: 'Longest `useTimer` `after` or `useEvery` interval, in milliseconds (ten minutes); a longer wait is a deadline: keep the time and read `useNow`, or wait in Logic.',
   everyMs: 'Shortest `useEvery` interval, and the least wait of an `after` started from a timer callback, in milliseconds; faster repetition is motion (`onFrame`, `animate-*`).',
-  timers: 'Timers pending at once on a page, `useEvery` included; the next `after` or `useEvery` throws `UI_TIMER`.',
-  timerRuns: 'Timer runs one `advance` or `advanceTime` step may make; past it the step fails with `UI_TIMER`.',
+  timers: 'Timers pending at once on a page, `useEvery` included; the next `after` or `useEvery` throws `VIEW_TIMER`.',
+  timerRuns: 'Timer runs one `advance` or `advanceTime` step may make; past it the step fails with `VIEW_TIMER`.',
   outlineGlyphs: "Glyphs the platform outlines (Apple's PingFang UI faces) in one frame, each filled as a path; past it frames slow down.",
 };
 
@@ -417,7 +417,7 @@ function limits(schema) {
   for (const key of Object.keys(schema.limits)) if (!limitNotes[key]) throw Error(`docs.mjs: limit ${key} needs a note`);
   return [header, '# Limits', '',
     'Page-wide bounds the runtime and the native decoder both enforce. Exceeding one fails the frame',
-    '(`UI_LIMIT`, `UI_LIST`, `UI_TEXT`, `UI_ANIMATION`), except the image budgets noted below.', '',
+    '(`VIEW_LIMIT`, `VIEW_LIST`, `VIEW_TEXT`, `VIEW_ANIMATION`), except the image budgets noted below.', '',
     limitTable(schema, key => !engineLimits.has(key)), ''].join('\n');
 }
 
@@ -426,7 +426,7 @@ function engineLimitsPage(schema) {
     'Wire and renderer bounds behind the public [limits](../view/reference/limits.md): they keep a frame',
     'decodable and its GPU memory bounded, and page code cannot act on them.', '',
     limitTable(schema, key => engineLimits.has(key)), '',
-    `Wire ABI: ${schema.uiAbi}. Highest field id: ${schema.fields.length - 1}.`, '',
+    `Wire ABI: ${schema.viewAbi}. Highest field id: ${schema.fields.length - 1}.`, '',
     '## Dev-session globals', '',
     'An isolate created while a `lingxia dev` session is attached also has these globals. They exist only',
     'there; a page must not depend on them, and production isolates are created without them.', '',
@@ -435,7 +435,7 @@ function engineLimitsPage(schema) {
     '- `__lingxiaClock.phases = true` opts the page into eval-phase totals: the runtime times its render',
     '  phases with the clock and reports them in the frame metrics (`viewPhases`). Off, a span costs one',
     '  property read.',
-    '- `__lingxiaWarn(message)`: the runtime\'s dev diagnostics (`UI_COMPAT`, `UI_INPUT`, style clamps). The',
+    '- `__lingxiaWarn(message)`: the runtime\'s dev diagnostics (`VIEW_COMPAT`, `VIEW_INPUT`, style clamps). The',
     '  host logs them with the frame\'s budget warnings; at most 32 wait between collections.', ''].join('\n');
 }
 
@@ -449,7 +449,7 @@ async function environment(schema) {
 function semantics(schema) {
   const { roles, liveRegions, actions } = schema.semantics;
   const authored = schema.options.role, admits = rules(schema);
-  // Where a role goes, from schema.json `rules`; a failing combination stops the build (`UI_PROP`).
+  // Where a role goes, from schema.json `rules`; a failing combination stops the build (`VIEW_PROP`).
   const where = role => (admits.role[role] ?? []).map(rule => [rule.tags.map(tag => code(`<${tag === 'link-box' ? 'link' : tag}>`)).join(' or '),
     ...(rule.with ?? []).map(prop => `with ${code(prop)}`)].join(' ')).join('; ') || 'any non-control element';
   const projected = role => role === 'img' ? 'image' : roles.includes(role) ? role : roles.find(name => name.replace(/-/g, '') === role);
@@ -457,10 +457,10 @@ function semantics(schema) {
     'The accessibility tree the platform adapter exposes. Elements get their role from what they are;',
     'the `role` prop sets one of the authored roles on any non-control element.', '',
     '## Authored roles', '', table(['`role`', 'Goes on', 'Exposed as'], authored.map(role => [code(role), where(role), code(projected(role))])), '',
-    ...Object.entries(admits.elementRole).filter(([, rule]) => rule.roles.length).map(([tag, rule]) => `A ${tag === 'link-box' ? `block ${code('<link>')}` : code(`<${shown(schema, tag)}>`)} takes only ${list(rule.roles)} (\`UI_PROP\`).`), '',
-    `${Object.entries(admits.elementRole).filter(([, rule]) => !rule.roles.length).map(([tag]) => code(`<${shown(schema, tag)}>`)).join(', ')} keep their own role and take no \`role\` (\`UI_PROP\`).`, '',
+    ...Object.entries(admits.elementRole).filter(([, rule]) => rule.roles.length).map(([tag, rule]) => `A ${tag === 'link-box' ? `block ${code('<link>')}` : code(`<${shown(schema, tag)}>`)} takes only ${list(rule.roles)} (\`VIEW_PROP\`).`), '',
+    `${Object.entries(admits.elementRole).filter(([, rule]) => !rule.roles.length).map(([tag]) => code(`<${shown(schema, tag)}>`)).join(', ')} keep their own role and take no \`role\` (\`VIEW_PROP\`).`, '',
     '## Props with conditions', '',
-    'A literal combination that breaks one of these fails the build; a computed one fails at render (`UI_PROP`).', '',
+    'A literal combination that breaks one of these fails the build; a computed one fails at render (`VIEW_PROP`).', '',
     table(['Prop', 'Needs'], Object.entries(admits.prop).map(([prop, list]) => [code(prop), list.map(rule => `${rule.on ? `on ${rule.on.map(tag => code(`<${tag}>`)).join(', ')}: ` : ''}${code(rule.error)}`).join(' · ')])), '',
     '## All exposed roles', '', list(roles), '',
     '## Live regions', '', `\`aria-live\`: ${list(schema.options['live-region'])}. Announced politeness: ${list(liveRegions)}.`, '',
@@ -471,9 +471,9 @@ function semantics(schema) {
 
 // Codes no host test can trigger, and why; every other code needs a test that names it.
 const untestable = {
-  UI_SURFACE: 'needs a device without a compatible GPU or surface format',
-  UI_WORKER: 'needs the OS to refuse a thread',
-  UI_FONT: "needs the platform's system font files",
+  VIEW_SURFACE: 'needs a device without a compatible GPU or surface format',
+  VIEW_WORKER: 'needs the OS to refuse a thread',
+  VIEW_FONT: "needs the platform's system font files",
 };
 
 // Native modules keep their tests in a trailing `#[cfg(test)] mod … {`; only shipped code raises
@@ -488,7 +488,7 @@ const shipped = (path, text) => {
 export function raisedCodesInJs(text) {
   const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   const codes = new Set();
-  for (const match of stripped.matchAll(/(?:["'`]|:\s+)(UI_[A-Z][A-Z0-9_]*[A-Z0-9])(?=:)|["'`](UI_[A-Z][A-Z0-9_]*[A-Z0-9])["'`]/g)) {
+  for (const match of stripped.matchAll(/(?:["'`]|:\s+)(VIEW_[A-Z][A-Z0-9_]*[A-Z0-9])(?=:)|["'`](VIEW_[A-Z][A-Z0-9_]*[A-Z0-9])["'`]/g)) {
     codes.add(match[1] ?? match[2]);
   }
   return codes;
@@ -548,7 +548,7 @@ export async function errors(schema) {
     const raw = await readFile(path, 'utf8');
     const text = shipped(path, raw);
     const codes = where === 'native'
-      ? [...text.matchAll(/["'`](UI_[A-Z][A-Z0-9_]*[A-Z0-9])(?=[:"'`])/g)].map(m => m[1])
+      ? [...text.matchAll(/["'`](VIEW_[A-Z][A-Z0-9_]*[A-Z0-9])(?=[:"'`])/g)].map(m => m[1])
       : [...raisedCodesInJs(raw)];
     for (const key of codes) {
       const entry = found.get(key) ?? { where: new Set() };

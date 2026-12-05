@@ -30,7 +30,7 @@ export function errorText(error, fallback) {
   const code = typeof error?.code === 'string' ? error.code : undefined;
   if (code === 'E_ABORT') return null;
   const view = render.active ? render.view : page.committed?.view;
-  if (!view) throw Error('UI_SCOPE: errorText before the page\'s first frame; call it in render or an event handler');
+  if (!view) throw Error('VIEW_SCOPE: errorText before the page\'s first frame; call it in render or an event handler');
   if (render.active) noteEnv('language');
   const specific = ERROR_WORDS[code];
   if (!specific && fallback !== undefined) return fallback;

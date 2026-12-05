@@ -57,7 +57,7 @@ impl ViewSession {
             let data = self
                 .state
                 .data()
-                .ok_or("UI_STATE: waiting for first snapshot")?;
+                .ok_or("VIEW_STATE: waiting for first snapshot")?;
             self.execute(|| {
                 let ctx = &self.context;
                 let fail = |e| crate::engine::js_error(ctx, e);
@@ -288,7 +288,9 @@ impl ViewSession {
         visible: impl IntoIterator<Item = &'a str>,
         build: impl FnOnce(DisplayList) -> Result<T, String>,
     ) -> Result<T, String> {
-        let surface = self.animation_surface.ok_or("UI_ANIMATION: parked page")?;
+        let surface = self
+            .animation_surface
+            .ok_or("VIEW_ANIMATION: parked page")?;
         let mut timeline = self.animations.fork();
         let animation = timeline.prepare_visible(now, definitions, visible)?;
         let frame = self.prepare_native_visuals(
@@ -350,7 +352,9 @@ impl ViewSession {
         ahead: bool,
         build: impl FnOnce(DisplayList) -> Result<T, String>,
     ) -> Result<T, String> {
-        let surface = self.animation_surface.ok_or("UI_ANIMATION: parked page")?;
+        let surface = self
+            .animation_surface
+            .ok_or("VIEW_ANIMATION: parked page")?;
         let base = if ahead {
             if self.presenting_animation.is_some() {
                 return Err(super::AHEAD_REFUSED.into());
@@ -539,10 +543,10 @@ impl ViewSession {
             }
         });
         if offsets.len() > 4096 || offsets.values().any(|offset| !offset.is_finite()) {
-            return Err("UI_SCROLL: invalid offsets".into());
+            return Err("VIEW_SCROLL: invalid offsets".into());
         }
         if !self.ready_to_render() {
-            return Err("UI_STATE: waiting for first snapshot or bridge ready".into());
+            return Err("VIEW_STATE: waiting for first snapshot or bridge ready".into());
         }
         if width == 0
             || height == 0
@@ -551,7 +555,7 @@ impl ViewSession {
             || !scale.is_finite()
             || scale <= 0.0
         {
-            return Err("UI_VIEWPORT: invalid dimensions".into());
+            return Err("VIEW_VIEWPORT: invalid dimensions".into());
         }
         self.canvas_answer()?;
         // Drawings made outside render repaint the canvases this layout already shows.
@@ -1012,7 +1016,9 @@ impl ViewSession {
                     });
                 }
             }
-            Err(String::from("UI_LIST: window measurement did not converge"))
+            Err(String::from(
+                "VIEW_LIST: window measurement did not converge",
+            ))
         })();
         let candidate = candidate.and_then(|candidate| {
             if prepared_js {
@@ -1371,7 +1377,7 @@ impl ViewSession {
             })
             .collect();
         self.budget_warnings.push(format!(
-            "UI_POPOVER: the height of {} did not settle between capped and uncapped; it stays capped",
+            "VIEW_POPOVER: the height of {} did not settle between capped and uncapped; it stays capped",
             named.join(", ")
         ));
     }

@@ -54,7 +54,7 @@ test('ClickableCard: a control inside is refused by the View', async () => {
       export function render() {
         return <page><ClickableCard label="Plan" onClick={() => {}}><button onClick={() => {}}>Inner</button></ClickableCard></page>;
       }
-  `), /UI_BUTTON/);
+  `), /VIEW_BUTTON/);
 });
 
 test('a pressed card keeps its surface under a wash of the text colour', async () => {

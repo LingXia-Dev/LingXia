@@ -15,7 +15,7 @@ import { loadScripts } from './support/script.mjs';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const docs = join(packageRoot, '../../docs/view');
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 const env = {
   appearance: 'light', viewport: { width: 390, height: 844 }, insets: { top: 47, right: 0, bottom: 34, left: 0 },
@@ -38,7 +38,7 @@ async function chapters() {
       if (lang === 'css') theme = source;
       if (lang === 'json' && /i18n\//.test(info)) messages = JSON.parse(source);
       if (lang !== 'tsx') continue;
-      const expected = info.match(/\berror\s+(UI_[A-Z0-9_]+)/)?.[1];
+      const expected = info.match(/\berror\s+(VIEW_[A-Z0-9_]+)/)?.[1];
       const data = JSON.parse(info.match(/\bdata=(\{.*\})/)?.[1] ?? '{}');
       const name = `${relative(docs, file)}:${line}`;
       const logic = source.includes("from './$types'") ? logicAt(index + 1) ?? logicAt(index - 1) : undefined;

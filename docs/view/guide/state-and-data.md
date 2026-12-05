@@ -54,7 +54,7 @@ read-only, and every update re-renders the page. `import type { View } from './$
 
 ## Actions
 
-`view.actions` holds the Logic page's `actions`. Call one from an event handler (calling during render is refused with `UI_RENDER`) with at most one
+`view.actions` holds the Logic page's `actions`. Call one from an event handler (calling during render is refused with `VIEW_RENDER`) with at most one
 JSON payload; it returns a `Promise` of the action's JSON result. An `async *action()` generator is a streaming action and returns a
 `Stream`. A failed action rejects with an error carrying `code` and `message`. An action promise that
 rejects inside an event handler without a `catch` is reported in the page log.
@@ -92,9 +92,9 @@ Call order is never read at run time, so a hook may sit under a condition: while
 its state is dropped, and it starts again from `initial` when it runs again. No hook takes a name.
 
 A hook in a loop, or in a `.map`/`.forEach` callback, would share one state across its passes and
-fails the build with `UI_HOOK`:
+fails the build with `VIEW_HOOK`:
 
-```tsx error UI_HOOK
+```tsx error VIEW_HOOK
 import { useLocal } from '@lingxia/view';
 
 export function render() {
@@ -127,14 +127,14 @@ export function render() {
 ```
 
 A function holding hooks that runs twice in one render (a helper called for two fields) fails with
-`UI_HOOK`: call it once, or make it a component.
+`VIEW_HOOK`: call it once, or make it a component.
 
 ## `useLocal(initial)`
 
 A cell of JSON state that belongs to the component instance ([Pages and components](pages-and-components.md)).
 
 - `.value` is deeply read-only. `.set(next)` replaces it and re-renders; it is refused during render
-  (`UI_RENDER`) and on a cell whose component has unmounted (`UI_LOCAL`). `.set(latest => next)`
+  (`VIEW_RENDER`) and on a cell whose component has unmounted (`VIEW_LOCAL`). `.set(latest => next)`
   derives the next value from the latest one, including one set earlier in the same turn.
 - A text cell (`LocalText`, any cell whose type is `string`) has `.focus()`: it focuses the editor bound
   to the cell with `bind`, from a handler (refused in render and after unmount, as `.set`). See
@@ -144,7 +144,7 @@ A cell of JSON state that belongs to the component instance ([Pages and componen
 - A cell survives hot edits while its call site keeps its key.
 - A `set` made while a render is being prepared applies when that render commits. A frame the screen
   only declined keeps the change for the next one; a frame that fails (the render throws, or its
-  description is rejected with a `UI_*` error) discards it, and the page keeps its last good state.
+  description is rejected with a `VIEW_*` error) discards it, and the page keeps its last good state.
 
 ## `useElement()`
 
@@ -178,10 +178,10 @@ export function render() {
 }
 ```
 
-In render the members throw `UI_RENDER`. A call after the element left the page does nothing (dev
-builds log it). A handle attaches to one element (`UI_REF` on a second) of its kind: a `useCanvas()`
+In render the members throw `VIEW_RENDER`. A call after the element left the page does nothing (dev
+builds log it). A handle attaches to one element (`VIEW_REF` on a second) of its kind: a `useCanvas()`
 handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, and a `<canvas>` takes
-only that; the wrong one is a type error, and refused at run time with `UI_REF` (`UI_CANVAS` on a
+only that; the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
 `<canvas>`). When the size should re-render the page, use `useBox()` with
 `box={box}` ([Layout](layout.md#reading-a-laid-out-size)).
 
@@ -198,7 +198,7 @@ Timers for what only this UI shows; polling and anything Logic keeps stay in Log
   A component that leaves takes its timers; a call on its handle then does nothing (dev builds warn once).
 - A callback runs as a handler: its `set`s render, and a throw keeps the writes before it and fails
   as a handler would. `after` from a callback waits at least 100 ms.
-- Bounds (`UI_TIMER`): up to 600000 ms, 64 pending per page. A longer wait is a deadline: keep it
+- Bounds (`VIEW_TIMER`): up to 600000 ms, 64 pending per page. A longer wait is a deadline: keep it
   and read `useNow`. Repetition under 100 ms is motion: a transition, `animate-*` or a canvas `onFrame`.
 
 ```tsx
@@ -410,4 +410,4 @@ Show `error.message` (or `errorText(error)` for words in the page's language) an
 The View runs in an isolate without host capabilities: no `lx`, `fetch`, `XMLHttpRequest`, `WebSocket`,
 `setTimeout`, `setInterval`, `requestAnimationFrame` or storage. Its waits are
 [`useTimer` and `useEvery`](#usetimer-and-useevery). Polling, network, persistence and locale formatting
-(`Intl`) live in Logic; send their results through `data`, an action, a stream or a channel. A render that runs past its budget is kept and warned about (`UI_OVERRUN`); only a runaway script stops the page (`UI_TIMEOUT`), which reloads when shown again.
+(`Intl`) live in Logic; send their results through `data`, an action, a stream or a channel. A render that runs past its budget is kept and warned about (`VIEW_OVERRUN`); only a runaway script stops the page (`VIEW_TIMEOUT`), which reloads when shown again.

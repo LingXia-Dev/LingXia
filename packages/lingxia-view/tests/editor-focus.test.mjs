@@ -29,7 +29,7 @@ test('a disabled editor gets no focus handlers; a value that is not a function i
   reset();
   const off = byId(render(() => h('page', {}, h('input', { value: '', disabled: true, onFocus() {}, 'aria-label': 'A', 'data-testid': 'a' }))), 'a');
   assert.equal(off.props.onFocus, undefined);
-  assert.throws(() => prepare(() => h('page', {}, h('input', { value: '', onBlur: true, 'aria-label': 'A' })), { env: {} }), /UI_PROP: onBlur takes a function/);
+  assert.throws(() => prepare(() => h('page', {}, h('input', { value: '', onBlur: true, 'aria-label': 'A' })), { env: {} }), /VIEW_PROP: onBlur takes a function/);
 });
 
 test('readOnly travels as a flag only when true, and takes a boolean', () => {
@@ -39,7 +39,7 @@ test('readOnly travels as a flag only when true, and takes a boolean', () => {
     h('textarea', { value: 'kept', readOnly: false, 'aria-label': 'B', 'data-testid': 'b' })));
   assert.equal(byId(nodes, 'a').props.readOnly, 1);
   assert.equal(byId(nodes, 'b').props.readOnly, undefined);
-  assert.throws(() => prepare(() => h('page', {}, h('input', { value: '', readOnly: 'yes', 'aria-label': 'A' })), { env: {} }), /UI_INPUT: readOnly must be boolean/);
+  assert.throws(() => prepare(() => h('page', {}, h('input', { value: '', readOnly: 'yes', 'aria-label': 'A' })), { env: {} }), /VIEW_INPUT: readOnly must be boolean/);
 });
 
 test('setSelection and replaceRange reach the bound editor as a counted range, after the value', () => {
@@ -67,7 +67,7 @@ test('a selection call checks its offsets against the value and keeps a surrogat
   reset();
   let cell;
   render(() => { cell = useLocal('a\u{1f600}b'); return h('page', {}, h('input', { bind: cell, 'aria-label': 'T' })); });
-  assert.throws(() => cell.setSelection(2, 1), /UI_LOCAL: setSelection takes UTF-16 offsets/);
+  assert.throws(() => cell.setSelection(2, 1), /VIEW_LOCAL: setSelection takes UTF-16 offsets/);
   assert.throws(() => cell.setSelection(0, 5), /0 <= start <= end <= 4/);
   assert.throws(() => cell.setSelection(2, 2), /split no character/);
   assert.throws(() => cell.replaceRange(0, 1, 7), /text a string/);
@@ -97,5 +97,5 @@ test('a button and a link hear focus and blur with focusVisible; an editor\'s fo
   assert.equal(byId(nodes, 'off').props.onFocus, undefined, 'a disabled control takes no focus');
   assert.equal(dispatch(byId(nodes, 'save').props.onFocus, 'yes'), false, 'only a boolean modality');
   assert.deepEqual([byId(nodes, 'a').props.ariaControls, byId(nodes, 'a').props.ariaActiveDescendant], ['list', 'list-0']);
-  assert.throws(() => prepare(() => h('page', {}, h('button', { onClick() {}, onFocus: 1 }, 'B')), { env: {} }), /UI_PROP: onFocus takes a function/);
+  assert.throws(() => prepare(() => h('page', {}, h('button', { onClick() {}, onFocus: 1 }, 'B')), { env: {} }), /VIEW_PROP: onFocus takes a function/);
 });

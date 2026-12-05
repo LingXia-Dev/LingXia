@@ -752,7 +752,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         // Page switches re-dispatch an unchanged configuration before the incoming page is
         // laid out; sampling then would describe the previous page's chrome.
         if (hostConfiguration.diff(configuration) == 0) return;
-        Log.i("LingXia.UI", "UI_SURFACE: configuration changed diff=0x" + Integer.toHexString(hostConfiguration.diff(configuration)));
+        Log.i("LingXia.UI", "VIEW_SURFACE: configuration changed diff=0x" + Integer.toHexString(hostConfiguration.diff(configuration)));
         if (configuration.screenWidthDp != hostConfiguration.screenWidthDp
                 || configuration.screenHeightDp != hostConfiguration.screenHeightDp) {
             unoccludedWidth = unoccludedHeight = 0;
@@ -992,7 +992,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         boolean resized = width != surfaceWidth || height != surfaceHeight;
         surfaceWidth = width;
         surfaceHeight = height;
-        Log.i("LingXia.UI", "UI_SURFACE: changed " + width + "x" + height + (resized ? "" : " (same size)"));
+        Log.i("LingXia.UI", "VIEW_SURFACE: changed " + width + "x" + height + (resized ? "" : " (same size)"));
         // At the same size only the environment can have moved (a scheme or contrast change): the
         // View runs again only for what it read, as on the other platforms.
         if (resized) nativeSurfaceChanged(host);
@@ -1084,7 +1084,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             if (destroyed) return;
             // Past the retries the next surface callback binds again.
             if (++surfaceRefusals <= SURFACE_RETRIES) main.postDelayed(GpuView.this::attachGpu, SURFACE_RETRY_MS);
-            else Log.w("LingXia.UI", "UI_SURFACE: refused " + surfaceRefusals + " times; waiting for the surface to change");
+            else Log.w("LingXia.UI", "VIEW_SURFACE: refused " + surfaceRefusals + " times; waiting for the surface to change");
         }); }
         @Override public void gpuAttached(boolean attached) { onMain(() -> {
             attaching = false;
@@ -1442,7 +1442,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                     tracked.add(event.getPointerId(index));
                     handled = sendPointer(event, index, 0, 0, 0, minFling);
                     if (action == MotionEvent.ACTION_DOWN && !handled) {
-                        Log.i("LingXia.UI", "UI_INPUT: touch at " + Math.round(event.getX()) + "," + Math.round(event.getY())
+                        Log.i("LingXia.UI", "VIEW_INPUT: touch at " + Math.round(event.getX()) + "," + Math.round(event.getY())
                             + " hit nothing that takes it worker=" + worker);
                     }
                     break;
@@ -1561,7 +1561,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             // Every refused touch start shows; the moves of one only once a second.
             if (event.getActionMasked() != MotionEvent.ACTION_DOWN && now - refusedInputLoggedAt < 1000) return;
             refusedInputLoggedAt = now;
-            Log.w("LingXia.UI", "UI_INPUT: pointer refused before core worker=" + worker + " reason=" + reason
+            Log.w("LingXia.UI", "VIEW_INPUT: pointer refused before core worker=" + worker + " reason=" + reason
                 + " action=" + MotionEvent.actionToString(event.getActionMasked())
                 + " at " + Math.round(event.getX()) + "," + Math.round(event.getY()));
         }

@@ -173,10 +173,10 @@ impl ViewWorker {
                     }
                 }
             })
-            .map_err(|error| format!("UI_WORKER: {error}"))?;
+            .map_err(|error| format!("VIEW_WORKER: {error}"))?;
         started
             .recv()
-            .map_err(|_| "UI_WORKER: worker exited during startup".to_string())??;
+            .map_err(|_| "VIEW_WORKER: worker exited during startup".to_string())??;
         Ok(queue)
     }
 

@@ -22,5 +22,5 @@ for(let i=0;i<2;i++){
 }
 await writeFile('target/showcase-gpu-evidence/reach-host.log',log());
 await writeFile('target/showcase-gpu-evidence/reach-start.png',run('exec-out','screencap','-p'));
-assert.doesNotMatch(log(),/UI_LIST:|UI_SCROLL:|UI_PROP:|Render failed|FATAL EXCEPTION/);
+assert.doesNotMatch(log(),/VIEW_LIST:|VIEW_SCROLL:|VIEW_PROP:|Render failed|FATAL EXCEPTION/);
 console.log('PASS: start/end callbacks update local state only on edge entry; repeated jumps work; idle stops');

@@ -84,9 +84,9 @@ export interface CitationProps {
 /** A source's number after the claim it backs, among the words of a `<text>` inside a CitationGroup. */
 export function Citation({ source, 'data-testid': testId }: CitationProps) {
   const group = useContext(Sources);
-  if (group === null) throw Error(`UI_PROP: Citation "${source}" goes inside a CitationGroup`);
+  if (group === null) throw Error(`VIEW_PROP: Citation "${source}" goes inside a CitationGroup`);
   const entry = Object.prototype.hasOwnProperty.call(group.byId, source) ? group.byId[source] : undefined;
-  if (entry === undefined) throw Error(`UI_PROP: Citation "${source}" names no source of its CitationGroup`);
+  if (entry === undefined) throw Error(`VIEW_PROP: Citation "${source}" names no source of its CitationGroup`);
   // A run takes no name of its own: it reads its number, then the card it describes.
   return (
     <link

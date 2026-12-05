@@ -567,9 +567,9 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn number(&mut self) -> Result<f64, String> {
-        let value = *self.ops.get(self.at).ok_or("UI_CANVAS: truncated op")?;
+        let value = *self.ops.get(self.at).ok_or("VIEW_CANVAS: truncated op")?;
         if !(value.is_finite() && value.abs() <= COORD) {
-            return Err("UI_CANVAS: expected a finite number within ±1e7".into());
+            return Err("VIEW_CANVAS: expected a finite number within ±1e7".into());
         }
         self.at += 1;
         Ok(value)
@@ -579,7 +579,7 @@ impl Reader<'_> {
     fn count(&mut self, max: usize) -> Result<usize, String> {
         let value = self.number()?;
         if value < 0.0 || value.fract() != 0.0 || value > max as f64 {
-            return Err(format!("UI_CANVAS: expected a whole number up to {max}"));
+            return Err(format!("VIEW_CANVAS: expected a whole number up to {max}"));
         }
         Ok(value as usize)
     }
@@ -590,9 +590,9 @@ impl Reader<'_> {
 
     /// A colour packed as `0xRRGGBBAA`.
     fn rgba(&mut self) -> Result<[u8; 4], String> {
-        let value = *self.ops.get(self.at).ok_or("UI_CANVAS: truncated op")?;
+        let value = *self.ops.get(self.at).ok_or("VIEW_CANVAS: truncated op")?;
         if !(0.0..=f64::from(u32::MAX)).contains(&value) || value.fract() != 0.0 {
-            return Err("UI_CANVAS: expected a packed colour".into());
+            return Err("VIEW_CANVAS: expected a packed colour".into());
         }
         self.at += 1;
         Ok((value as u32).to_be_bytes())
@@ -671,7 +671,7 @@ fn bounded(ctm: Affine) -> Result<Affine, String> {
     {
         Ok(ctm)
     } else {
-        Err("UI_CANVAS: a transform scales past 1e4 or moves past 1e7".into())
+        Err("VIEW_CANVAS: a transform scales past 1e4 or moves past 1e7".into())
     }
 }
 
@@ -935,7 +935,7 @@ fn path_op(
             let (start, end) = (reader.number()?, reader.number()?);
             let counterclockwise = reader.count(1)? == 1;
             if radii.0 < 0.0 || radii.1 < 0.0 {
-                return Err("UI_CANVAS: an arc or ellipse takes radii of 0 or more".into());
+                return Err("VIEW_CANVAS: an arc or ellipse takes radii of 0 or more".into());
             }
             let swept = sweep(start, end, counterclockwise);
             arc(path, ctm, center, radii, rotation, start, swept);
@@ -944,7 +944,7 @@ fn path_op(
             let (p1, p2) = (reader.point()?, reader.point()?);
             let radius = reader.number()?;
             if radius < 0.0 {
-                return Err("UI_CANVAS: arcTo takes a radius of 0 or more".into());
+                return Err("VIEW_CANVAS: arcTo takes a radius of 0 or more".into());
             }
             arc_to(path, ctm, p1, p2, radius);
         }
@@ -970,7 +970,7 @@ fn path_op(
             for radius in &mut radii {
                 *radius = reader.number()?;
                 if !(0.0..=RADIUS_MAX).contains(&*radius) {
-                    return Err("UI_CANVAS: a corner radius is 0..1e4".into());
+                    return Err("VIEW_CANVAS: a corner radius is 0..1e4".into());
                 }
             }
             let rounded = RoundedRect::from_rect(
@@ -1202,17 +1202,17 @@ impl Drawing {
         let over = |what: String| {
             if appending {
                 format!(
-                    "UI_CANVAS: a canvas holds at most {what} across its appends; redraw it with draw"
+                    "VIEW_CANVAS: a canvas holds at most {what} across its appends; redraw it with draw"
                 )
             } else {
-                format!("UI_CANVAS: a drawing holds at most {what}")
+                format!("VIEW_CANVAS: a drawing holds at most {what}")
             }
         };
         // Counted before a renderer flattens anything, so one shape cannot run away either.
         let charge = |totals: &mut Totals, segments: f64| {
             if segments > limits::CANVAS_SEGMENTS as f64 {
                 return Err(format!(
-                    "UI_CANVAS: one shape flattens into more than {} segments; draw it smaller, \
+                    "VIEW_CANVAS: one shape flattens into more than {} segments; draw it smaller, \
                      with fewer dashes or with less scale",
                     limits::CANVAS_SEGMENTS
                 ));
@@ -1331,13 +1331,13 @@ impl Drawing {
             match code {
                 SAVE => {
                     if saved.len() >= SAVE_DEPTH {
-                        return Err("UI_CANVAS: save nests too deep".into());
+                        return Err("VIEW_CANVAS: save nests too deep".into());
                     }
                     saved.push(state.clone());
                     state.clips = 0;
                 }
                 RESTORE => {
-                    let outer = saved.pop().ok_or("UI_CANVAS: unbalanced restore")?;
+                    let outer = saved.pop().ok_or("VIEW_CANVAS: unbalanced restore")?;
                     items.extend((0..state.clips).map(|_| Item::Unclip));
                     state = outer;
                 }
@@ -1346,13 +1346,13 @@ impl Drawing {
                 ALPHA => {
                     let alpha = reader.number()?;
                     if !(0.0..=1.0).contains(&alpha) {
-                        return Err("UI_CANVAS: globalAlpha is 0..1".into());
+                        return Err("VIEW_CANVAS: globalAlpha is 0..1".into());
                     }
                     state.alpha = alpha as f32;
                 }
                 FILL_STYLE | STROKE_STYLE => {
                     let index = reader.count(slots.len().saturating_sub(1))?;
-                    let slot = *slots.get(index).ok_or("UI_CANVAS: unknown colour")?;
+                    let slot = *slots.get(index).ok_or("VIEW_CANVAS: unknown colour")?;
                     if code == FILL_STYLE {
                         state.fill = Ink::Color(Some(slot));
                     } else {
@@ -1366,7 +1366,7 @@ impl Drawing {
                             let radial: [f64; 6] = numbers(&mut reader)?;
                             if radial[2] < 0.0 || radial[5] < 0.0 {
                                 return Err(
-                                    "UI_CANVAS: a radial gradient's radii are 0 or more".into()
+                                    "VIEW_CANVAS: a radial gradient's radii are 0 or more".into()
                                 );
                             }
                             Geometry::Radial(radial)
@@ -1375,19 +1375,19 @@ impl Drawing {
                     };
                     let count = reader.count(GRADIENT_STOPS)?;
                     if reader.left() < count * 3 {
-                        return Err("UI_CANVAS: truncated op".into());
+                        return Err("VIEW_CANVAS: truncated op".into());
                     }
                     let mut stops = Vec::with_capacity(count);
                     for _ in 0..count {
                         let offset = reader.number()?;
                         if !(0.0..=1.0).contains(&offset) {
-                            return Err("UI_CANVAS: a colour stop's offset is 0..1".into());
+                            return Err("VIEW_CANVAS: a colour stop's offset is 0..1".into());
                         }
                         let color = if reader.count(1)? == 1 {
                             StopColor::Rgba(reader.rgba()?)
                         } else {
                             let index = reader.count(slots.len().saturating_sub(1))?;
-                            StopColor::Slot(*slots.get(index).ok_or("UI_CANVAS: unknown colour")?)
+                            StopColor::Slot(*slots.get(index).ok_or("VIEW_CANVAS: unknown colour")?)
                         };
                         stops.push((offset as f32, color));
                     }
@@ -1408,7 +1408,7 @@ impl Drawing {
                     let index = reader.count(gradient_slots.len().saturating_sub(1))?;
                     let index = *gradient_slots
                         .get(index)
-                        .ok_or("UI_CANVAS: unknown gradient")?;
+                        .ok_or("VIEW_CANVAS: unknown gradient")?;
                     let ink = Ink::Gradient {
                         index,
                         transform: Affine::IDENTITY,
@@ -1422,7 +1422,7 @@ impl Drawing {
                 LINE_WIDTH => {
                     let width = reader.number()?;
                     if !(width > 0.0 && width <= LINE_WIDTH_MAX) {
-                        return Err("UI_CANVAS: lineWidth is above 0, up to 1e4".into());
+                        return Err("VIEW_CANVAS: lineWidth is above 0, up to 1e4".into());
                     }
                     state.stroke.width = width;
                 }
@@ -1437,7 +1437,7 @@ impl Drawing {
                 MITER_LIMIT => {
                     let limit = reader.number()?;
                     if limit <= 0.0 {
-                        return Err("UI_CANVAS: miterLimit is above 0".into());
+                        return Err("VIEW_CANVAS: miterLimit is above 0".into());
                     }
                     state.stroke = state.stroke.clone().with_miter_limit(limit);
                 }
@@ -1448,7 +1448,7 @@ impl Drawing {
                     for dash in dashes.iter_mut().take(count) {
                         *dash = reader.number()?;
                         if *dash < 0.0 {
-                            return Err("UI_CANVAS: a dash length is 0 or more".into());
+                            return Err("VIEW_CANVAS: a dash length is 0 or more".into());
                         }
                     }
                     let dashes = &dashes[..count];
@@ -1552,21 +1552,25 @@ impl Drawing {
                     let slant = reader.count(2)?;
                     let angle = reader.number()?;
                     let family = reader.count(texts.len().saturating_sub(1))?;
-                    let family = texts.get(family).ok_or("UI_CANVAS: unknown font family")?;
+                    let family = texts
+                        .get(family)
+                        .ok_or("VIEW_CANVAS: unknown font family")?;
                     if !(0.0..=FONT_SIZE_MAX).contains(&size)
                         || !(1.0..=1000.0).contains(&weight)
                         || !(-90.0..=90.0).contains(&angle)
                     {
-                        return Err("UI_CANVAS: a font is 0 up to 1e4 in size, weight 1..1000, \
+                        return Err(
+                            "VIEW_CANVAS: a font is 0 up to 1e4 in size, weight 1..1000, \
                              oblique within ±90deg"
-                            .into());
+                                .into(),
+                        );
                     }
                     // Declared names, then the generic slot, one a line.
                     let mut names: Vec<&str> = family.split('\n').collect();
                     let generic = names.pop().unwrap_or("sans");
                     if names.len() > FAMILIES || names.iter().any(|name| name.is_empty()) {
                         return Err(format!(
-                            "UI_CANVAS: a font names at most {FAMILIES} families"
+                            "VIEW_CANVAS: a font names at most {FAMILIES} families"
                         ));
                     }
                     let size = match unit {
@@ -1593,12 +1597,12 @@ impl Drawing {
                 DIRECTION => state.rtl = reader.count(1)? == 1,
                 FILL_TEXT | STROKE_TEXT => {
                     let index = reader.count(texts.len().saturating_sub(1))?;
-                    let text = texts.get(index).ok_or("UI_CANVAS: unknown text")?;
+                    let text = texts.get(index).ok_or("VIEW_CANVAS: unknown text")?;
                     let (x, y) = (reader.number()?, reader.number()?);
                     let max_width = if reader.count(1)? == 1 {
                         let max = reader.number()?;
                         if max <= 0.0 {
-                            return Err("UI_CANVAS: maxWidth is above 0".into());
+                            return Err("VIEW_CANVAS: maxWidth is above 0".into());
                         }
                         Some(max)
                     } else {
@@ -1658,14 +1662,16 @@ impl Drawing {
                         Ink::Rgba(reader.rgba()?)
                     } else {
                         let index = reader.count(slots.len().saturating_sub(1))?;
-                        Ink::Color(Some(*slots.get(index).ok_or("UI_CANVAS: unknown colour")?))
+                        Ink::Color(Some(
+                            *slots.get(index).ok_or("VIEW_CANVAS: unknown colour")?,
+                        ))
                     };
                     state.settle_effects();
                 }
                 SHADOW => {
                     let [blur, dx, dy] = numbers::<3>(&mut reader)?;
                     if blur < 0.0 {
-                        return Err("UI_CANVAS: shadowBlur is 0 or more".into());
+                        return Err("VIEW_CANVAS: shadowBlur is 0 or more".into());
                     }
                     // A wider blur is no more visible, only slower.
                     state.shadow = [blur.min(BLUR_MAX * 2.0), dx, dy];
@@ -1678,14 +1684,14 @@ impl Drawing {
                         let blur = |value: f64| {
                             (value >= 0.0)
                                 .then_some(value.min(BLUR_MAX))
-                                .ok_or("UI_CANVAS: a filter blurs 0 or more")
+                                .ok_or("VIEW_CANVAS: a filter blurs 0 or more")
                         };
                         steps.push(match reader.count(2)? {
                             0 => Step::Blur(blur(reader.number()?)?),
                             1 => {
                                 let amount = reader.number()?;
                                 if !(0.0..=1.0).contains(&amount) {
-                                    return Err("UI_CANVAS: a filter opacity is 0 to 1".into());
+                                    return Err("VIEW_CANVAS: a filter opacity is 0 to 1".into());
                                 }
                                 Step::Opacity(amount as f32)
                             }
@@ -1698,7 +1704,7 @@ impl Drawing {
                                 } else {
                                     let index = reader.count(slots.len().saturating_sub(1))?;
                                     Ink::Color(Some(
-                                        *slots.get(index).ok_or("UI_CANVAS: unknown colour")?,
+                                        *slots.get(index).ok_or("VIEW_CANVAS: unknown colour")?,
                                     ))
                                 };
                                 Step::DropShadow(Shadow {
@@ -1714,9 +1720,9 @@ impl Drawing {
                 }
                 PATTERN => {
                     let index = reader.count(texts.len().saturating_sub(1))?;
-                    let src = texts.get(index).ok_or("UI_CANVAS: unknown image")?;
+                    let src = texts.get(index).ok_or("VIEW_CANVAS: unknown image")?;
                     if src.is_empty() || src.len() > limits::SOURCE_BYTES || src.contains('\0') {
-                        return Err("UI_CANVAS: invalid image source".into());
+                        return Err("VIEW_CANVAS: invalid image source".into());
                     }
                     let repeat = reader.count(3)? as u8;
                     let matrix = bounded(affine(&mut reader)?)?;
@@ -1738,7 +1744,7 @@ impl Drawing {
                     let index = reader.count(pattern_slots.len().saturating_sub(1))?;
                     let index = *pattern_slots
                         .get(index)
-                        .ok_or("UI_CANVAS: unknown pattern")?;
+                        .ok_or("VIEW_CANVAS: unknown pattern")?;
                     let ink = Ink::Pattern {
                         index,
                         transform: Affine::IDENTITY,
@@ -1751,11 +1757,13 @@ impl Drawing {
                 }
                 PUT_IMAGE => {
                     let index = reader.count(pixels.len().saturating_sub(1))?;
-                    let bytes = pixels.get(index).ok_or("UI_CANVAS: unknown pixels")?;
+                    let bytes = pixels.get(index).ok_or("VIEW_CANVAS: unknown pixels")?;
                     let [x, y] = numbers::<2>(&mut reader)?;
                     let (w, h) = (reader.count(4096)?, reader.count(4096)?);
                     if w == 0 || h == 0 || bytes.len() != w * h * 4 {
-                        return Err("UI_CANVAS: putImageData pixels do not match their size".into());
+                        return Err(
+                            "VIEW_CANVAS: putImageData pixels do not match their size".into()
+                        );
                     }
                     elements += 5;
                     charge(&mut totals, 5.0)?;
@@ -1777,7 +1785,7 @@ impl Drawing {
                         || !(50.0..=200.0).contains(&width)
                     {
                         return Err(
-                            "UI_CANVAS: a spacing is within ±1e4, a stretch 50% to 200%".into()
+                            "VIEW_CANVAS: a spacing is within ±1e4, a stretch 50% to 200%".into(),
                         );
                     }
                     state.text = TextStyle {
@@ -1791,7 +1799,7 @@ impl Drawing {
                 PATH => {
                     let count = reader.count(limits::CANVAS_VALUES)?;
                     if reader.left() < count {
-                        return Err("UI_CANVAS: truncated op".into());
+                        return Err("VIEW_CANVAS: truncated op".into());
                     }
                     let mut inner = Reader {
                         ops: &ops[reader.at..reader.at + count],
@@ -1805,14 +1813,14 @@ impl Drawing {
                         if code == SET_TRANSFORM {
                             placed_by = bounded(affine(&mut inner)?)?;
                         } else if !path_op(code, &mut inner, &mut shape, placed_by)? {
-                            return Err(format!("UI_CANVAS: op {code} in a Path2D"));
+                            return Err(format!("VIEW_CANVAS: op {code} in a Path2D"));
                         }
                     }
                     paths.push(Arc::new(shape.path));
                 }
                 FILL_PATH | STROKE_PATH | CLIP_PATH => {
                     let index = reader.count(paths.len().saturating_sub(1))?;
-                    let shape = Arc::clone(paths.get(index).ok_or("UI_CANVAS: unknown Path2D")?);
+                    let shape = Arc::clone(paths.get(index).ok_or("VIEW_CANVAS: unknown Path2D")?);
                     let fill_rule = if code == STROKE_PATH {
                         Fill::NonZero
                     } else {
@@ -1865,7 +1873,7 @@ impl Drawing {
                         return Err(over(format!("{} marks", limits::CANVAS_MARKS)));
                     }
                     if reader.left() < count * 2 {
-                        return Err("UI_CANVAS: truncated op".into());
+                        return Err("VIEW_CANVAS: truncated op".into());
                     }
                     let mut line = BezPath::new();
                     for at in 0..count {
@@ -1895,7 +1903,7 @@ impl Drawing {
                 }
                 RESET => {
                     if !saved.is_empty() {
-                        return Err("UI_CANVAS: reset inside a save".into());
+                        return Err("VIEW_CANVAS: reset inside a save".into());
                     }
                     if appending {
                         // What earlier appends drew is erased too, within no clip.
@@ -1923,9 +1931,9 @@ impl Drawing {
                 }
                 DRAW_IMAGE => {
                     let index = reader.count(texts.len().saturating_sub(1))?;
-                    let src = texts.get(index).ok_or("UI_CANVAS: unknown image")?;
+                    let src = texts.get(index).ok_or("VIEW_CANVAS: unknown image")?;
                     if src.is_empty() || src.len() > limits::SOURCE_BYTES || src.contains('\0') {
-                        return Err("UI_CANVAS: invalid image source".into());
+                        return Err("VIEW_CANVAS: invalid image source".into());
                     }
                     let form = reader.count(2)?;
                     let source = (form == 2).then(|| numbers::<4>(&mut reader)).transpose()?;
@@ -1974,7 +1982,7 @@ impl Drawing {
                     let radius = if code == POINTS {
                         let radius = reader.number()?;
                         if !(radius > 0.0 && radius <= RADIUS_MAX) {
-                            return Err("UI_CANVAS: a point radius is above 0, up to 1e4".into());
+                            return Err("VIEW_CANVAS: a point radius is above 0, up to 1e4".into());
                         }
                         radius
                     } else {
@@ -1987,7 +1995,7 @@ impl Drawing {
                         return Err(over(format!("{} marks", limits::CANVAS_MARKS)));
                     }
                     if reader.left() < count * stride {
-                        return Err("UI_CANVAS: truncated op".into());
+                        return Err("VIEW_CANVAS: truncated op".into());
                     }
                     // Every mark of the set is one subpath of a single path.
                     let mut shape = BezPath::new();
@@ -2022,11 +2030,11 @@ impl Drawing {
                         );
                     }
                 }
-                _ => return Err(format!("UI_CANVAS: unknown op {code}")),
+                _ => return Err(format!("VIEW_CANVAS: unknown op {code}")),
             }
         }
         if !saved.is_empty() {
-            return Err("UI_CANVAS: unbalanced save".into());
+            return Err("VIEW_CANVAS: unbalanced save".into());
         }
         items.extend((0..state.clips).map(|_| Item::Unclip));
         // The next chunk starts drawing source-over, plain.
@@ -2369,8 +2377,8 @@ mod tests {
 
     #[test]
     fn an_unknown_op_is_refused() {
-        assert!(parse(&[99.]).unwrap_err().starts_with("UI_CANVAS"));
-        assert!(parse(&[1.5]).unwrap_err().starts_with("UI_CANVAS"));
+        assert!(parse(&[99.]).unwrap_err().starts_with("VIEW_CANVAS"));
+        assert!(parse(&[1.5]).unwrap_err().starts_with("VIEW_CANVAS"));
     }
 
     #[test]
@@ -2479,7 +2487,7 @@ mod tests {
         // A drawing that ends composing hands the next append source-over.
         let open = parse(&[44., 6., 23., 0., 0., 4., 4.]).unwrap();
         assert_eq!(kinds(&open), ["composite 6", "fill", "composite 0"]);
-        assert!(parse(&[44., 27.]).unwrap_err().starts_with("UI_CANVAS"));
+        assert!(parse(&[44., 27.]).unwrap_err().starts_with("VIEW_CANVAS"));
     }
 
     #[test]
@@ -2638,14 +2646,14 @@ mod tests {
         assert!(
             parse(&[25., 1., marks])
                 .unwrap_err()
-                .starts_with("UI_CANVAS")
+                .starts_with("VIEW_CANVAS")
         );
         assert!(
             parse(&[10., 0., (DASHES + 1) as f64])
                 .unwrap_err()
-                .starts_with("UI_CANVAS")
+                .starts_with("VIEW_CANVAS")
         );
-        assert!(parse(&[5., 2.]).unwrap_err().starts_with("UI_CANVAS"));
+        assert!(parse(&[5., 2.]).unwrap_err().starts_with("VIEW_CANVAS"));
         assert!(
             parse(&[2., 1e5, 0., 0., 1., 0., 0.])
                 .unwrap_err()
@@ -2666,7 +2674,7 @@ mod tests {
         assert!(
             Drawing::parse(&[], &["nope".into()])
                 .unwrap_err()
-                .starts_with("UI_COLOR")
+                .starts_with("VIEW_COLOR")
         );
     }
 

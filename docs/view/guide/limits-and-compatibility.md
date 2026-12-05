@@ -34,11 +34,11 @@ Both the View runtime and the host enforce fixed bounds on every frame; the curr
   once, past which images get `onError` instead of failing the frame.
 - **JavaScript time.** One render or callback may use a fixed amount of CPU time on the View's thread
   (twice that for a page's first render and for the one a theme, language, text-size or size-class
-  change causes); a render that finishes past it is kept and warned about (`UI_OVERRUN`). Only a
-  runaway script, interrupted at a much higher limit, stops the page with `UI_TIMEOUT`, and the
+  change causes); a render that finishes past it is kept and warned about (`VIEW_OVERRUN`). Only a
+  runaway script, interrupted at a much higher limit, stops the page with `VIEW_TIMEOUT`, and the
   page reloads when shown again. A busy machine does not count against it.
 
-Exceeding a limit fails the frame with `UI_LIMIT`, `UI_LIST` or `UI_TEXT`, and the previous frame stays.
+Exceeding a limit fails the frame with `VIEW_LIMIT`, `VIEW_LIST` or `VIEW_TEXT`, and the previous frame stays.
 Per-element bounds (options, plot values, vector paths, gradient stops, grid tracks, shadow layers) are
 stated in each chapter and checked the same way.
 
@@ -50,11 +50,11 @@ banner before running any of the page's code:
 
 - A host at least as new as the page runs it. Element, prop and style ids are only ever appended, so new
   hosts keep running old pages unchanged, and an older host runs a page that uses nothing newer.
-- A host older than the banner refuses the page with `UI_COMPAT`. A newer field the banner could not see
-  (a prop passed through a spread) fails the render that first writes it, with `UI_COMPAT` naming the
+- A host older than the banner refuses the page with `VIEW_COMPAT`. A newer field the banner could not see
+  (a prop passed through a spread) fails the render that first writes it, with `VIEW_COMPAT` naming the
   prop. Either way the user sees "update the app"; the page itself is fine.
 - An older host that lacks only accessibility details (`aria-describedby`, `aria-invalid`,
-  `aria-required`, `aria-activedescendant`) runs the page without them and logs one `UI_COMPAT`
+  `aria-required`, `aria-activedescendant`) runs the page without them and logs one `VIEW_COMPAT`
   warning in a dev session. Anything that changes layout, paint or behaviour needs the newer host.
 - The page needs an engine that can interrupt runaway View code. Every host that renders native pages
   has one.

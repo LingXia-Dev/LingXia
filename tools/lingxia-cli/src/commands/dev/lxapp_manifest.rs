@@ -103,18 +103,19 @@ pub(crate) fn view_requirement(dist_dir: &Path) -> Option<ViewWire> {
         let Some(header) = module_header(&dist_dir.join(page)) else {
             continue;
         };
-        let (Some(ui_abi), Some(field)) = (header["uiAbi"].as_u64(), header["minField"].as_u64())
+        let (Some(view_abi), Some(field)) =
+            (header["viewAbi"].as_u64(), header["minField"].as_u64())
         else {
             continue;
         };
-        let (ui_abi, field) = (ui_abi as u32, field as u32);
+        let (view_abi, field) = (view_abi as u32, field as u32);
         need = Some(match need {
             Some(seen) => ViewWire {
-                ui_abi: seen.ui_abi.max(ui_abi),
+                view_abi: seen.view_abi.max(view_abi),
                 max_field: seen.max_field.max(field),
             },
             None => ViewWire {
-                ui_abi,
+                view_abi,
                 max_field: field,
             },
         });
@@ -129,7 +130,7 @@ fn module_header(page: &Path) -> Option<serde_json::Value> {
     let read = fs::File::open(page).ok()?.read(&mut head).ok()?;
     let head = String::from_utf8_lossy(&head[..read]);
     let line = head.lines().next()?;
-    let json = line.strip_prefix(crate::lxapp::UI_MODULE_HEADER)?;
+    let json = line.strip_prefix(crate::lxapp::VIEW_MODULE_HEADER)?;
     serde_json::from_str(json).ok()
 }
 
@@ -547,8 +548,8 @@ mod tests {
         fs::create_dir_all(dist.join("pages/b")).unwrap();
         let header = |field: u32| {
             format!(
-                "{}{{\"uiAbi\":1,\"minField\":{field},\"requiredFeatures\":[],\"compiler\":\"0.28.0\"}}\n(function(){{}})()",
-                crate::lxapp::UI_MODULE_HEADER
+                "{}{{\"viewAbi\":1,\"minField\":{field},\"requiredFeatures\":[],\"compiler\":\"0.28.0\"}}\n(function(){{}})()",
+                crate::lxapp::VIEW_MODULE_HEADER
             )
         };
         fs::write(dist.join("pages/a/index.js"), header(224)).unwrap();
@@ -561,7 +562,7 @@ mod tests {
         assert_eq!(
             view_requirement(dist),
             Some(ViewWire {
-                ui_abi: 1,
+                view_abi: 1,
                 max_field: 230
             })
         );

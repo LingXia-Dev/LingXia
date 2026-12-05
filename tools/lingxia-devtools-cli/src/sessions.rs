@@ -313,7 +313,7 @@ mod tests {
             version: "0.30.0".into(),
             protocol: 2,
             view: Some(ViewWire {
-                ui_abi: 1,
+                view_abi: 1,
                 max_field: 231,
             }),
         });
@@ -321,7 +321,7 @@ mod tests {
         let value = to_json(&[session("aaa111", None)], std::slice::from_ref(&ready));
         assert_eq!(
             value[0]["host_build"]["view"],
-            json!({"uiAbi": 1, "maxField": 231})
+            json!({"viewAbi": 1, "maxField": 231})
         );
     }
 }

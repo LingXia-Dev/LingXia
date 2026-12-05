@@ -46,12 +46,12 @@ function warnUnfrozen(props, renderItem) {
   if (warnedLists.has(site)) return;
   warnedLists.add(site);
   const name = props['data-testid'] ? ` "${props['data-testid']}"` : '';
-  globalThis.__lingxiaWarn(`UI_LIST: <List>${name} got items that are not frozen, so every row renders again on every render; ` +
+  globalThis.__lingxiaWarn(`VIEW_LIST: <List>${name} got items that are not frozen, so every row renders again on every render; ` +
     'pass the Logic data rows through (filtering or slicing them keeps reuse), or Object.freeze each item the View builds');
 }
 
 function runCandidate(view, lookup, build, recall = null) {
-  if (render.active) throw Error('UI_RENDER: recursive render');
+  if (render.active) throw Error('VIEW_RENDER: recursive render');
   view = ensureNormalizedView(view);
   render.thrown = '';
   resetArena();
@@ -86,8 +86,8 @@ export function prepare(renderPage, view, windows = {}, deferAnchors = false) {
     candidate.tree = resolveNode(root, 'root');
     spent('resolve', since);
     render.site = null;
-    if (!candidate.tree || candidate.tree.fragment) throw Error('UI_ROOT: page must return one layout node');
-    if (candidate.tree.lifted) throw Error('UI_ROOT: a <text> page root has no place for a popover it holds; wrap it in <view>');
+    if (!candidate.tree || candidate.tree.fragment) throw Error('VIEW_ROOT: page must return one layout node');
+    if (candidate.tree.lifted) throw Error('VIEW_ROOT: a <text> page root has no place for a popover it holds; wrap it in <view>');
     // The root may be a recalled subtree the committed page shares; layers go into a copy.
     candidate.tree = { ...candidate.tree, children: [...candidate.tree.children] };
     const env = envOf(view);
@@ -135,7 +135,7 @@ export function prepare(renderPage, view, windows = {}, deferAnchors = false) {
 // and ordinary components remain untouched; a failed candidate never replaces committed rows.
 export function prepareWindows(windows) {
   const base = render.candidate ?? page.committed;
-  if (!base) throw Error('UI_LIST: no retained description');
+  if (!base) throw Error('VIEW_LIST: no retained description');
   return runCandidate(base.view, base.locals, candidate => {
     candidate.resources = new Map(base.resources);
     candidate.topLayer = base.topLayer;
@@ -161,7 +161,7 @@ export function commit() {
 
 function commitCandidate() {
   const { candidate } = render;
-  if (!candidate) throw Error('UI_COMMIT: no candidate');
+  if (!candidate) throw Error('VIEW_COMMIT: no candidate');
   const previous = page.committed;
   for (const cell of candidate.locals.values()) if (page.updates.has(cell)) cell.value = page.updates.get(cell);
   commitClock();
@@ -291,7 +291,7 @@ export function dispatch(handle, value, timeStamp) {
     if (result && typeof result.then === 'function') Promise.resolve(result).catch(thrown => {
       if (!hasActionEpoch(epoch)) return;
       reportHandlerFailure(entry.site, sited(thrown));
-      const message = `UI_HANDLER: ${where(entry)} rejected: ${messageOf(sited(thrown))}`;
+      const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf(sited(thrown))}`;
       if (entry.isolated) report(message); else failHandler(message);
     });
     // The host inserts the pasted text itself unless the handler took the paste.
@@ -300,7 +300,7 @@ export function dispatch(handle, value, timeStamp) {
   } catch (thrown) {
     const error = sited(thrown);
     reportHandlerFailure(entry.site, error);
-    if (error instanceof Error && entry.site) error.message = `UI_HANDLER: ${where(entry)} threw: ${error.message}`;
+    if (error instanceof Error && entry.site) error.message = `VIEW_HANDLER: ${where(entry)} threw: ${error.message}`;
     // The writes of the turn that threw are discarded; the page keeps its last state.
     page.updates.clear();
     if (!entry.isolated && loudFailures()) throw error;

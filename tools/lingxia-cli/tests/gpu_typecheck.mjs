@@ -94,7 +94,7 @@ fs.writeFileSync(logic, `${logicSource}\nconst logicWrong: number = 'logic';\nvo
 try {
   const all = [/pages\/home\/index\.tsx:\d+:\d+: TS2322: Type 'string' is not assignable to type 'number'/,
     /pages\/home\/index\.ts:\d+:\d+: TS2322: Type 'string' is not assignable to type 'number'/,
-    /pages\/home\/index\.tsx:\d+:\d+: UI_LX: lx is Logic-only/];
+    /pages\/home\/index\.tsx:\d+:\d+: VIEW_LX: lx is Logic-only/];
   for (const args of [['check'], ['build']]) {
     const result = run(cli, args, app);
     assert.notEqual(result.status, 0, result.output);
@@ -102,7 +102,7 @@ try {
   }
   const skipped = run(cli, ['build', '--no-typecheck'], app);
   assert.notEqual(skipped.status, 0, skipped.output);
-  assert.match(skipped.output, /UI_LX/, skipped.output);
+  assert.match(skipped.output, /VIEW_LX/, skipped.output);
   assert.doesNotMatch(skipped.output, /TS2322/, skipped.output);
 } finally {
   fs.writeFileSync(view, source);

@@ -198,7 +198,7 @@ impl Budget {
     ) -> (Result<T, String>, Option<Overrun>) {
         if abort.is_set() {
             return (
-                Err("UI_TIMEOUT: this page was interrupted; discard it".into()),
+                Err("VIEW_TIMEOUT: this page was interrupted; discard it".into()),
                 None,
             );
         }
@@ -249,7 +249,7 @@ impl Budget {
             let used = cpu.map_or("n/a".to_owned(), |cpu| format!("{}ms", cpu.as_millis()));
             return (
                 Err(format!(
-                    "UI_TIMEOUT: View JavaScript exceeded its execution limit (cpu {used}, wall {}ms, limit {}ms); discard this page",
+                    "VIEW_TIMEOUT: View JavaScript exceeded its execution limit (cpu {used}, wall {}ms, limit {}ms); discard this page",
                     wall.as_millis(),
                     limit.as_millis()
                 )),
@@ -378,7 +378,7 @@ mod tests {
         });
         let error = burned.unwrap_err();
         assert!(
-            error.starts_with("UI_TIMEOUT:") && error.contains("cpu ") && error.contains("wall "),
+            error.starts_with("VIEW_TIMEOUT:") && error.contains("cpu ") && error.contains("wall "),
             "{error}"
         );
         // Past the budget but within the limit, the work finishes and is reported as an overrun.
@@ -421,20 +421,20 @@ mod tests {
             }
         };
         let (own, _) = budget.run(&page, limit, limit, || -> Result<(), String> {
-            Err("UI_KEY: duplicate sibling".into())
+            Err("VIEW_KEY: duplicate sibling".into())
         });
-        assert_eq!(own.unwrap_err(), "UI_KEY: duplicate sibling");
+        assert_eq!(own.unwrap_err(), "VIEW_KEY: duplicate sibling");
         let (swallowed, _) = budget.run(&page, limit, limit, || -> Result<(), String> {
             burn();
-            Err("UI_KEY: duplicate sibling".into())
+            Err("VIEW_KEY: duplicate sibling".into())
         });
         let error = swallowed.unwrap_err();
-        assert!(error.starts_with("UI_TIMEOUT:"), "{error}");
+        assert!(error.starts_with("VIEW_TIMEOUT:"), "{error}");
         assert!(page.is_set());
         let (refused, _) = budget.run(&page, limit, limit, || -> Result<(), String> {
             panic!("a failed page runs no more work")
         });
-        assert!(refused.unwrap_err().starts_with("UI_TIMEOUT:"));
+        assert!(refused.unwrap_err().starts_with("VIEW_TIMEOUT:"));
         let sibling = Abort::detached();
         let (fine, _) = budget.run(&sibling, limit, limit, || Ok(1));
         assert_eq!(fine, Ok(1));

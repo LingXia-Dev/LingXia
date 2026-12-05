@@ -137,7 +137,7 @@ where
             ..
         } = layer
         else {
-            return Err("UI_COMPOSITE: expected backdrop".into());
+            return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         let (width, height) = (source.width(), source.height());
         let Some(region) = crate::scene::backdrop_region::Region::new(*clip, width, height, *blur)?

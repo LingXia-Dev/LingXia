@@ -61,5 +61,5 @@ export function render() { return <text data-testid="t">{String(typeof useNow)}<
 test('useNow refuses another granularity', () => withPage(`import { useNow } from '@lingxia/view';
 export function render() { return <text>{String(useNow('hour' as 'minute'))}</text>; }
 `, async page => {
-  await assert.rejects(render(page), /UI_PROP: useNow takes "second" or "minute"/);
+  await assert.rejects(render(page), /VIEW_PROP: useNow takes "second" or "minute"/);
 }));

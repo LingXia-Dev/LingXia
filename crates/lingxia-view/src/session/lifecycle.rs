@@ -135,7 +135,7 @@ pub struct Lifecycle {
 
 /// Logic sent no first state for the current connection in time.
 pub const BOOTSTRAP_TIMEOUT: &str =
-    "UI_BOOTSTRAP_TIMEOUT: initial state not received within 5 seconds";
+    "VIEW_BOOTSTRAP_TIMEOUT: initial state not received within 5 seconds";
 
 impl Lifecycle {
     pub fn new(logic: bool) -> Self {
@@ -418,14 +418,14 @@ mod tests {
     fn failures_choose_redraw_restart_or_nothing() {
         let logic = Lifecycle::new(true);
         ready(&logic);
-        assert_eq!(logic.fail("UI_LAYOUT: bad").retry, Retry::Redraw);
+        assert_eq!(logic.fail("VIEW_LAYOUT: bad").retry, Retry::Redraw);
         assert_eq!(
-            logic.fail("UI_COMPAT: newer host").kind,
+            logic.fail("VIEW_COMPAT: newer host").kind,
             FailureKind::Compatibility
         );
-        assert_eq!(logic.fail("UI_COMPAT: x").retry, Retry::None);
+        assert_eq!(logic.fail("VIEW_COMPAT: x").retry, Retry::None);
         let page = logic.page();
-        let session = logic.fail("UI_TIMEOUT: budget");
+        let session = logic.fail("VIEW_TIMEOUT: budget");
         assert_eq!(
             session,
             Recovery {
@@ -435,12 +435,12 @@ mod tests {
         );
         assert!(logic.session_failed() && !logic.accepts_input());
         assert!(!logic.is_current_page(page));
-        assert_eq!(logic.fail("UI_TIMEOUT: again").retry, Retry::Restart);
+        assert_eq!(logic.fail("VIEW_TIMEOUT: again").retry, Retry::Restart);
         let standalone = Lifecycle::new(false);
         let page = standalone.load();
-        assert_eq!(standalone.fail("UI_LAYOUT: early").retry, Retry::None);
+        assert_eq!(standalone.fail("VIEW_LAYOUT: early").retry, Retry::None);
         standalone.loaded(page);
-        assert_eq!(standalone.fail("UI_TIMEOUT: x").retry, Retry::Reload);
+        assert_eq!(standalone.fail("VIEW_TIMEOUT: x").retry, Retry::Reload);
         standalone.load();
         assert!(
             !standalone.session_failed(),

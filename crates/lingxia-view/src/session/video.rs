@@ -21,7 +21,7 @@ pub(super) fn install(
                     presentation(value);
                     String::new()
                 }
-                None => format!("UI_VIDEO: unknown orientation {text}"),
+                None => format!("VIEW_VIDEO: unknown orientation {text}"),
             },
         )
         .map_err(|e| e.to_string())?;

@@ -151,7 +151,7 @@ impl crate::ViewSession {
             if used as f64 >= BUDGET_WARN * limit as f64 && self.budget_warned.insert(name) {
                 let share = (used as f64 / limit as f64 * 100.0).round();
                 self.budget_warnings.push(format!(
-                    "UI_BUDGET: this page uses {share}% of `{name}` ({used} of {limit}); {consequence}"
+                    "VIEW_BUDGET: this page uses {share}% of `{name}` ({used} of {limit}); {consequence}"
                 ));
             }
         }

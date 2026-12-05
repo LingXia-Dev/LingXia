@@ -152,7 +152,7 @@ test('AlertDialog: an action that fails after the dialog has gone settles quietl
     console.error = original;
   }
   assert.equal(shown(screen, 'gone'), 0);
-  assert.ok(errors.every(line => !line.includes('UI_LOCAL')), errors.join('\n'));
+  assert.ok(errors.every(line => !line.includes('VIEW_LOCAL')), errors.join('\n'));
 });
 
 test('a close button carries <id>-close, over media too, and an AlertDialog keeps its data-* props', async () => {

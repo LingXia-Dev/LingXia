@@ -149,7 +149,7 @@ impl Renderer {
     ) -> Result<crate::text::input::Change, String> {
         let (next, change) = editor
             .batch_applied(edits, &mut self.fonts, &mut self.text)
-            .map_err(|e| format!("UI_INPUT: {e:?}"))?;
+            .map_err(|e| format!("VIEW_INPUT: {e:?}"))?;
         if let Some(next) = next {
             *editor = std::sync::Arc::new(next);
         }
@@ -255,13 +255,13 @@ impl Renderer {
                 .iter()
                 .any(|(field, _)| *field == field::ANIMATION)
         }) {
-            return Err("UI_ANIMATION: page requires animation presentation scheduling".into());
+            return Err("VIEW_ANIMATION: page requires animation presentation scheduling".into());
         }
         self.text_time = std::time::Duration::ZERO;
         self.text_cache.begin_frame();
         crate::scene::build::trim_ink(&mut self.ink_cache, &mut self.ink_pass);
         if offsets.values().any(|value| !value.is_finite()) {
-            return Err("UI_SCROLL: non-finite offset".into());
+            return Err("VIEW_SCROLL: non-finite offset".into());
         }
         if width == 0
             || height == 0
@@ -270,7 +270,7 @@ impl Renderer {
             || !scale.is_finite()
             || scale <= 0.0
         {
-            return Err("UI_VIEWPORT: invalid dimensions".into());
+            return Err("VIEW_VIEWPORT: invalid dimensions".into());
         }
         let groups = crate::semantics::groups::control_groups(records)?;
         let directions = style::directions(records, self.rtl);
@@ -424,7 +424,7 @@ impl Renderer {
             kept.set_children(ids[parent], &nodes)?;
         }
         kept.prune()?;
-        let root = *ids.first().ok_or("UI_ROOT: missing")?;
+        let root = *ids.first().ok_or("VIEW_ROOT: missing")?;
         let tree = &mut kept.tree;
         let mut measure = |mut inputs: taffy::LayoutInput,
                            _: taffy::NodeId,

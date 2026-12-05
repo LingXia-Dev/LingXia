@@ -1,6 +1,6 @@
 import ts from 'typescript';
 
-const code = 'UI_SCOPE';
+const code = 'VIEW_SCOPE';
 
 const at = node => {
   const file = node.getSourceFile();
@@ -12,7 +12,7 @@ const at = node => {
 const isStatic = node => node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.StaticKeyword);
 const deferred = node => ts.isFunctionLike(node) || (ts.isPropertyDeclaration(node) && !isStatic(node)) || ts.isTypeNode(node);
 
-/** JSX evaluated when the module loads, which the runtime refuses at page open, as `file:line:col: UI_SCOPE: …`. */
+/** JSX evaluated when the module loads, which the runtime refuses at page open, as `file:line:col: VIEW_SCOPE: …`. */
 export function moduleJsxProblems(files) {
   const problems = [];
   for (const file of files) {

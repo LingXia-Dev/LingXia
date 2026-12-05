@@ -10,7 +10,7 @@ const acting = {
   slider: ['onChange', 'bind'],
 };
 
-const code = 'UI_INERT';
+const code = 'VIEW_INERT';
 
 const at = node => {
   const file = node.getSourceFile();
@@ -18,7 +18,7 @@ const at = node => {
   return `${file.fileName}:${line + 1}:${character + 1}`;
 };
 
-/** Controls written with no handler, no `bind` and no `disabled`, as `file:line:col: UI_INERT: …`. */
+/** Controls written with no handler, no `bind` and no `disabled`, as `file:line:col: VIEW_INERT: …`. */
 export function inertControlWarnings(files) {
   const warnings = [];
   for (const file of files) {

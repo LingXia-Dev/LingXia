@@ -7,7 +7,7 @@ const LONGEST_MS = 60000;
 /** Measure this page's frames for `ms` from now; resolves with the window's frame stats. */
 export function measureFrames(ms) {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0 || ms > LONGEST_MS) {
-    return Promise.reject(new RangeError(`UI_PROP: measureFrames takes 1–${LONGEST_MS} ms`));
+    return Promise.reject(new RangeError(`VIEW_PROP: measureFrames takes 1–${LONGEST_MS} ms`));
   }
   const token = nextToken++;
   pending.push([token, Math.round(ms)]);

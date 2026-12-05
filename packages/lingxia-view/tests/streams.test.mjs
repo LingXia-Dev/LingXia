@@ -45,7 +45,7 @@ test('iterator preserves ordered payloads and final result; early return cancels
 test('malformed ordering cannot consume the expected event; reset rejects pending reads', async () => {
   const {stream,event}=start(), iterator=stream[Symbol.asyncIterator]();
   assert.throws(()=>event(1,'bad'),/sequence/);
-  assert.throws(()=>event(-1,'bad'),/UI_ACTION: response takes \{ v: 2, kind: 'res'\|'event'.*?; got /);
+  assert.throws(()=>event(-1,'bad'),/VIEW_ACTION: response takes \{ v: 2, kind: 'res'\|'event'.*?; got /);
   assert.throws(()=>event(0,NaN),/JSON/);
   event(0,'good');assert.deepEqual(await iterator.next(),{done:false,value:'good'});
   assert.throws(()=>event(0,'duplicate'),/sequence/);
@@ -57,7 +57,7 @@ test('malformed ordering cannot consume the expected event; reset rejects pendin
 test('slow consumers are bounded while event-only listeners do not accumulate a queue', async () => {
   let {stream,event}=start();stream[Symbol.asyncIterator]();
   for(let n=0;n<=256;n++)event(n,n);
-  await assert.rejects(stream.result,{code:'UI_LIMIT'});
+  await assert.rejects(stream.result,{code:'VIEW_LIMIT'});
   assert.equal(takeActionRequests().length,1);
   ({stream,event}=start());let count=0;stream.on('data',()=>count++);
   for(let n=0;n<1000;n++)event(n,n);
@@ -85,5 +85,5 @@ test('cancellation still has capacity when all request slots are occupied', asyn
 test('iterator payload bytes are bounded independently of the item count', async () => {
   const {stream,event}=start();stream[Symbol.asyncIterator]();
   for(let i=0;i<18;i++)event(i,'x'.repeat(32768));
-  await assert.rejects(stream.result,{code:'UI_LIMIT'});
+  await assert.rejects(stream.result,{code:'VIEW_LIMIT'});
 });

@@ -11,7 +11,7 @@ export function loadScripts(dist, context, abort = new Uint32Array(1)) {
   const cache = new Map();
   const call = (source, module = { exports: {} }) => { run(source)(require, module, module.exports, abort, load); return module.exports; };
   function require(specifier) {
-    if (!specifier.startsWith('lx:view/')) throw Error(`UI_MODULE: ${specifier} is not lx:view/*`);
+    if (!specifier.startsWith('lx:view/')) throw Error(`VIEW_MODULE: ${specifier} is not lx:view/*`);
     if (!cache.has(specifier)) {
       const module = { exports: {} };
       cache.set(specifier, module);
@@ -22,4 +22,4 @@ export function loadScripts(dist, context, abort = new Uint32Array(1)) {
   return { run: source => call(source), require };
 }
 
-export const manifestOf = text => JSON.parse(text.split('\n', 1)[0].replace('// LingXia UI module; ', ''));
+export const manifestOf = text => JSON.parse(text.split('\n', 1)[0].replace('// LingXia View module; ', ''));

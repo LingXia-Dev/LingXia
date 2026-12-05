@@ -575,7 +575,7 @@ mod frames {
         page.eval("globalThis.boom=50").unwrap();
         frame(&mut page, 16, false, 0.0);
         let failed = frame(&mut page, 66, false, 0.0);
-        page.eval("if(failures.length!==1||!failures[0].startsWith('UI_CANVAS: onFrame of a canvas threw'))throw Error(JSON.stringify(failures))")
+        page.eval("if(failures.length!==1||!failures[0].startsWith('VIEW_CANVAS: onFrame of a canvas threw'))throw Error(JSON.stringify(failures))")
             .unwrap();
         assert_eq!(
             pixel(failed, 20, 20),
@@ -874,7 +874,7 @@ fn to_image_writes_the_picture_once_its_images_load_and_rejects_when_one_fails()
     );
     page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
-    page.eval("if(!/^UI_CANVAS .*public\\/gone.png.* failed to load/.test(globalThis.gone))throw Error(String(globalThis.gone))")
+    page.eval("if(!/^VIEW_CANVAS .*public\\/gone.png.* failed to load/.test(globalThis.gone))throw Error(String(globalThis.gone))")
         .unwrap();
     page.eval("pad.draw(ctx=>{ctx.fillStyle='#ffffff';ctx.fillRect(0,0,10,10)});pad.toImage({type:'jpeg',quality:1})")
         .unwrap();
@@ -934,7 +934,7 @@ fn a_picture_whose_image_never_answers_rejects_once_its_wait_runs_out() {
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
     page.eval(
-        "if(!/^UI_CANVAS .*not ready/.test(globalThis.slow))throw Error(String(globalThis.slow))",
+        "if(!/^VIEW_CANVAS .*not ready/.test(globalThis.slow))throw Error(String(globalThis.slow))",
     )
     .unwrap();
     assert!(page.canvas_picture_poll().is_none());
@@ -1147,9 +1147,9 @@ fn to_image_on_a_canvas_its_handler_mounts_waits_for_the_layout_that_shows_it() 
 fn a_full_report_set_stays_silent_instead_of_reporting_every_frame() {
     let mut page = pad_page();
     for n in 0..256 {
-        assert!(page.canvas_report(format!("UI_CANVAS: report {n}")));
+        assert!(page.canvas_report(format!("VIEW_CANVAS: report {n}")));
     }
-    assert!(!page.canvas_report("UI_CANVAS: report 0".into()));
-    assert!(!page.canvas_report("UI_CANVAS: one more".into()));
-    assert!(!page.canvas_report("UI_CANVAS: one more".into()));
+    assert!(!page.canvas_report("VIEW_CANVAS: report 0".into()));
+    assert!(!page.canvas_report("VIEW_CANVAS: one more".into()));
+    assert!(!page.canvas_report("VIEW_CANVAS: one more".into()));
 }

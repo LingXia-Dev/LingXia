@@ -20,16 +20,16 @@ Two primitives, spelled as HTML spells them. A sheet and a menu are not primitiv
 | Web | Here |
 | --- | --- |
 | `<dialog open>`, `close` event, `closedby="any\|closerequest\|none"`, `::backdrop` | `<dialog open onClose closedby>`, `backdrop:` (paint only). Default `closerequest`, as a modal's is |
-| `popover` (`auto`, `manual`), `popovertarget`, `toggle` | `popover`, `popoverTarget`, `onToggle(open)`; `auto` behaves as `closedby="any"`, `manual` as `none` (no `closedby` on popovers, as in HTML); `id` is new, page-unique (`UI_ID`), read only by `popoverTarget` and `aria-actions` |
+| `popover` (`auto`, `manual`), `popovertarget`, `toggle` | `popover`, `popoverTarget`, `onToggle(open)`; `auto` behaves as `closedby="any"`, `manual` as `none` (no `closedby` on popovers, as in HTML); `id` is new, page-unique (`VIEW_ID`), read only by `popoverTarget` and `aria-actions` |
 | `position-area`, `position-try-fallbacks`, `anchor-name` | `positionArea` (`top`/`bottom`, optionally `span-inline-start\|end`; style or `[position-area:…]`); flips and stays on screen always, 4 px from the anchor; the opening invoker carries the anchor name |
 | `showPopover()` | `open` + `onToggle`: controlled as a dialog's `open` is, uncontrolled without `open` |
 
 **Departures, all deliberate:**
-- `<dialog>` is always modal. HTML's non-modal form needs an imperative `showModal()` to tell them apart; a non-modal floating box is a `popover`. `popover` on `<dialog>` is `UI_PROP`.
+- `<dialog>` is always modal. HTML's non-modal form needs an imperative `showModal()` to tell them apart; a non-modal floating box is a `popover`. `popover` on `<dialog>` is `VIEW_PROP`.
 - A tap outside a `popover="auto"` closes it and is swallowed, on every platform: a mouse click on macOS too, so no button fires under a closing menu. The web lets it through. The picker already behaves this way.
 - A `role="menuitem"` closes its popover after `onClick`. The web has no shipped menu element; this is what the ARIA menu pattern prescribes, and otherwise every item repeats a close.
 - `onToggle` takes a boolean, not the `toggle` event's `newState: "open"|"closed"`.
-- `role="dialog"` leaves the author's role list (`UI_PROP` names `<dialog>`). `role="menu"` and `menuitem` are added.
+- `role="dialog"` leaves the author's role list (`VIEW_PROP` names `<dialog>`). `role="menu"` and `menuitem` are added.
 
 **Departures made while building it:** placement is the `positionArea` style (or `[position-area:…]`), not new
 utilities; the popover sits a fixed 4 px from its anchor rather than taking the author's margin; `closedby` is
@@ -41,7 +41,7 @@ dialog-only, as in HTML; the opening invoker carries a CSS anchor name the popov
 
 **Dismissal.** One close-request stack, topmost first: Escape, Android back, VoiceOver's escape gesture, TalkBack's back. Opening a `popover="auto"` closes other autos unless it is nested in one. `manual` has no light dismiss.
 
-**Semantics and focus.** A dialog hides the rest of the page from assistive tech, traps focus (the existing `active_dialog`, now top-layer aware) and returns it on close. It needs a name (`UI_A11Y`). An invoker gets `aria-expanded` and `aria-haspopup` for free. A menu takes arrows, Home/End and type-ahead (the picker's logic, shared). Automation: `click` on an invoker opens; the "page is behind an open dialog" refusal covers `<dialog>`; a click outside a popover dismisses, as a finger would.
+**Semantics and focus.** A dialog hides the rest of the page from assistive tech, traps focus (the existing `active_dialog`, now top-layer aware) and returns it on close. It needs a name (`VIEW_A11Y`). An invoker gets `aria-expanded` and `aria-haspopup` for free. A menu takes arrows, Home/End and type-ahead (the picker's logic, shared). Automation: `click` on an invoker opens; the "page is behind an open dialog" refusal covers `<dialog>`; a click outside a popover dismisses, as a finger would.
 
 **Internals move onto it.** `overlay.js`: modal and action sheet become `<dialog>`, toast a `popover="manual"` with `role="status"`. `picker.js`: popover with a mouse, sheet dialog on touch. `zIndex: 10000`, the private anchor plumbing and the separate Escape path go; `lx-*` test ids stay.
 
@@ -91,13 +91,13 @@ A `bind` value from JS during a gesture waits for release: the finger wins, as s
 1. A `<slider>` or text selection keeps what it has today, as does a scroll or `drag` on the other axis, which is not in the chain.
 2. Dragging toward *expansion* inside a `drag` holding a scroll: the `drag` moves until it is at its most expanded point, then the scroll takes over. Dragging toward *collapse*: the scroll moves until its edge, then the `drag`. Handoff is continuous within one gesture, so a sheet's inner scroll at top hands the drag to the sheet with no re-touch. `overscroll-contain` on the scroll stops the chain.
 3. Otherwise innermost first; leftover distance passes outward, as now.
-4. A press inside a `drag` is cancelled at slop, as in a scroll. `UI_BUTTON`'s ban on scrolls in buttons stands, which is why swipe rows are `drag` and not nested scrolls: a row is a button, and a scroll per row would also cost a clip region and a semantic scroll node per row.
+4. A press inside a `drag` is cancelled at slop, as in a scroll. `VIEW_BUTTON`'s ban on scrolls in buttons stands, which is why swipe rows are `drag` and not nested scrolls: a row is a button, and a scroll per row would also cost a clip region and a semantic scroll node per row.
 
 Considered and rejected: sheets as a scroll with a transparent top region. It needs hit-through on part of a scroll, drags the sheet from the scrim, and has the wrong order for rule 2.
 
 A scroll inside a sheet at a partial detent extends its `max_offset` by the part off screen, or its end could never be reached.
 
-**Accessibility: every gesture has an equivalent, enforced at build (`UI_A11Y`).** A `drag` needs one of:
+**Accessibility: every gesture has an equivalent, enforced at build (`VIEW_A11Y`).** A `drag` needs one of:
 - `aria-label`: adjustable. Increment and decrement move between points in index order; the value is a range from 1 to the number of points, read as a number. Keyboard arrows on the element's axis, Home and End do the same when focused. A `<dialog>` is named already.
 - `aria-actions` (ARIA 1.3 draft, attribute shipping in Chromium; IDs of the elements behind): the row speaks those as custom actions, and they leave linear navigation while hidden.
 
@@ -115,7 +115,7 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 - **Settling.** Finished when the envelope is under half a device pixel, capped at `transitionMs`.
 - **Reduced motion.** Land at once; a finger still tracks, and release lands. `animatorDurationScale` scales duration; 0 reads as reduced.
 - **Scroll snap** moves from `session/host/snap.rs`'s timed ease to this solver, keeping the fling's velocity. `snap-always` releases into the spring, skipping `Effect::Fling`.
-- `@keyframes` refuses spring (`UI_ANIMATION`): a keyframe has no velocity to preserve.
+- `@keyframes` refuses spring (`VIEW_ANIMATION`): a keyframe has no velocity to preserve.
 
 **A limit that must move.** A transform of a subtree holding an editor, scroll or slider lands at once (`Resolved::transform = None`), which would make every real sheet jump in. A pure-translate `starting:`, `exit:` or `transition-layout` on such a subtree goes through composition translation instead, as a drag does. Scale and rotate keep the rule.
 
@@ -137,7 +137,7 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 
 **Schema, append-only, with a contract feature:** elements `dialog`; props `id`, `open`, `closedby`, `popover`, `popoverTarget`, `drag`, `dragSnapPoints`, `aria-actions`; styles `positionArea`, `snapStop`, the `backdrop` state style, a spring form of `Ease`; `bind` on `<scroll>` and on `drag` elements. Handlers stay JS-side.
 
-**Limits (schema, `UI_BUDGET` past them):** 16 open top-layer nodes, 8 snap points, 256 `drag` nodes laid out per page. A 17th open is refused with `UI_BUDGET` and stays closed; it never opened, so no `onToggle(false)` or `onClose` fires. `FrameMetrics` gains `drags` and `springs`.
+**Limits (schema, `VIEW_BUDGET` past them):** 16 open top-layer nodes, 8 snap points, 256 `drag` nodes laid out per page. A 17th open is refused with `VIEW_BUDGET` and stays closed; it never opened, so no `onToggle(false)` or `onClose` fires. `FrameMetrics` gains `drags` and `springs`.
 
 **Tests.**
 - Host (`session/tests`): the arbitration table as pointer sequences, handoff in one gesture, RTL, row eviction, value and velocity continuous across a retarget, reduced motion, close-request order, focus return, modal semantics.

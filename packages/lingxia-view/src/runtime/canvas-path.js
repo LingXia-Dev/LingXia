@@ -20,7 +20,7 @@ const all = values => { for (let i = 0; i < values.length; i++) if (!finite(valu
 export const thrown = (name, message) => {
   const error = name === 'TypeError' ? TypeError(message) : name === 'RangeError' ? RangeError(message) : Error(message);
   if (error.name !== name) error.name = name;
-  error.code = 'UI_CANVAS';
+  error.code = 'VIEW_CANVAS';
   return error;
 };
 
@@ -242,7 +242,7 @@ export function opLength(ops, i) {
     case 40: return 3 + [2, 4, 8][ops[i + 2]]; // DRAW_IMAGE
     case 45: return 2 + ops[i + 1]; // PATH n …
     case 49: return 2 + 2 * ops[i + 1]; // LINES n …
-    default: throw Error(`UI_CANVAS: unknown op ${code}`);
+    default: throw Error(`VIEW_CANVAS: unknown op ${code}`);
   }
 }
 

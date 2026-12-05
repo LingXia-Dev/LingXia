@@ -23,7 +23,7 @@ pub struct ViewApp {
 impl ViewApp {
     pub fn new(page_limit: usize) -> Result<Self, String> {
         if page_limit == 0 || page_limit > 64 {
-            return Err("UI_LIMIT: page limit must be between 1 and 64".into());
+            return Err("VIEW_LIMIT: page limit must be between 1 and 64".into());
         }
         let runtime = RongJS::runtime();
         let budget = crate::engine::budget::Budget::new(&runtime);
@@ -59,12 +59,12 @@ impl ViewApp {
         console: Option<crate::engine::console::ConsoleSink>,
     ) -> Result<ViewPageId, String> {
         if self.pages.len() >= self.limit {
-            return Err("UI_LIMIT: discard a page before creating another context".into());
+            return Err("VIEW_LIMIT: discard a page before creating another context".into());
         }
         let next = self
             .next
             .checked_add(1)
-            .ok_or("UI_LIMIT: page identities exhausted")?;
+            .ok_or("VIEW_LIMIT: page identities exhausted")?;
         let chunks = self.chunks.clone().or_else(|| {
             self.worker_key
                 .as_deref()
@@ -87,7 +87,7 @@ impl ViewApp {
     pub fn page(&mut self, id: ViewPageId) -> Result<&mut ViewSession, String> {
         self.pages
             .get_mut(&id)
-            .ok_or_else(|| "UI_PAGE: discarded context".into())
+            .ok_or_else(|| "VIEW_PAGE: discarded context".into())
     }
 
     pub fn discard(&mut self, id: ViewPageId) -> bool {
@@ -120,7 +120,7 @@ mod tests {
             assert!(
                 page.click(page.generation(), frame.nodes[0].on_click.unwrap())
                     .unwrap_err()
-                    .starts_with("UI_TIMEOUT:")
+                    .starts_with("VIEW_TIMEOUT:")
             );
             app.discard(bad);
             assert_eq!(
@@ -173,7 +173,11 @@ mod tests {
         assert!(!app.discard(a));
         let c = app.create(&source, false).unwrap();
         assert_ne!(a, c);
-        assert!(app.page(a).err().is_some_and(|e| e.starts_with("UI_PAGE:")));
+        assert!(
+            app.page(a)
+                .err()
+                .is_some_and(|e| e.starts_with("VIEW_PAGE:"))
+        );
         assert_eq!(
             app.page(c).unwrap().layout(300, 500, 1.0).unwrap().nodes[0].text,
             "0/0"
@@ -205,7 +209,7 @@ mod tests {
             assert!(
                 app.create(&page(&format!("while(true){{{CHECK}}}")), false)
                     .unwrap_err()
-                    .contains("UI_TIMEOUT")
+                    .contains("VIEW_TIMEOUT")
             );
             let bad = app
                 .create(
@@ -221,7 +225,7 @@ mod tests {
                     .layout(300, 500, 1.0)
                     .err()
                     .unwrap()
-                    .contains("UI_TIMEOUT")
+                    .contains("VIEW_TIMEOUT")
             );
             assert_eq!(app.page(bad).unwrap().generation().get(), 0);
             assert!(
@@ -229,7 +233,7 @@ mod tests {
                     .unwrap()
                     .reset()
                     .unwrap_err()
-                    .contains("UI_TIMEOUT")
+                    .contains("VIEW_TIMEOUT")
             );
             let click = app
             .create(
@@ -248,7 +252,7 @@ mod tests {
                         frame.nodes[0].on_click.unwrap()
                     )
                     .unwrap_err()
-                    .contains("UI_TIMEOUT")
+                    .contains("VIEW_TIMEOUT")
             );
             let good = app
                 .create(
@@ -332,7 +336,7 @@ mod tests {
                     )
                     .unwrap();
                 let error = app.page(bad).unwrap().layout(300, 500, 1.0).err().unwrap();
-                assert!(error.starts_with("UI_TIMEOUT:"), "{render}: {error}");
+                assert!(error.starts_with("VIEW_TIMEOUT:"), "{render}: {error}");
                 assert_eq!(app.page(bad).unwrap().generation().get(), 0, "{render}");
                 assert!(
                     app.page(bad)
@@ -340,7 +344,7 @@ mod tests {
                         .layout(300, 500, 1.0)
                         .err()
                         .unwrap()
-                        .starts_with("UI_TIMEOUT:"),
+                        .starts_with("VIEW_TIMEOUT:"),
                     "a failed page stays failed"
                 );
                 assert!(app.discard(bad));
@@ -367,7 +371,7 @@ mod tests {
                 page.layout(300, 500, 1.0)
                     .err()
                     .unwrap()
-                    .starts_with("UI_TIMEOUT:")
+                    .starts_with("VIEW_TIMEOUT:")
             );
             // Run what the failed page left behind directly, as an engine that cannot discard its
             // queue would.

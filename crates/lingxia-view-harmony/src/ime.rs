@@ -148,7 +148,7 @@ fn send(edits: Vec<Value>, submit: bool) {
         host.caret(true, Some(caret));
         host.input(request.to_string(), |reply| {
             if reply.is_none() {
-                log::debug!(target: "lingxia_view", "UI_INPUT: edit batch went stale");
+                log::debug!(target: "lingxia_view", "VIEW_INPUT: edit batch went stale");
             }
             dispatch::post_main(Box::new(|| {
                 mirror(|m| m.in_flight = m.in_flight.saturating_sub(1));
@@ -795,7 +795,7 @@ mod os {
                 drop(connection);
                 return update();
             }
-            log::warn!(target: "lingxia_view", "UI_INPUT: input method show failed ({code}); attaching again");
+            log::warn!(target: "lingxia_view", "VIEW_INPUT: input method show failed ({code}); attaching again");
             drop(connection);
             release();
             connection = CONNECTION.lock().unwrap_or_else(|p| p.into_inner());
@@ -804,7 +804,7 @@ mod os {
         unsafe {
             let editor = sys::OH_TextEditorProxy_Create();
             if editor.is_null() {
-                return log::warn!(target: "lingxia_view", "UI_INPUT: no text editor proxy");
+                return log::warn!(target: "lingxia_view", "VIEW_INPUT: no text editor proxy");
             }
             sys::OH_TextEditorProxy_SetGetTextConfigFunc(editor, get_text_config);
             sys::OH_TextEditorProxy_SetInsertTextFunc(editor, insert_text);
@@ -827,7 +827,7 @@ mod os {
             sys::OH_AttachOptions_Destroy(options);
             if code != 0 || proxy.is_null() {
                 sys::OH_TextEditorProxy_Destroy(editor);
-                return log::warn!(target: "lingxia_view", "UI_INPUT: input method attach failed ({code})");
+                return log::warn!(target: "lingxia_view", "VIEW_INPUT: input method attach failed ({code})");
             }
             *connection = Some(Connection {
                 editor,
@@ -868,7 +868,7 @@ mod os {
                 )
             };
             if code != 0 {
-                log::warn!(target: "lingxia_view", "UI_INPUT: input method configuration refused ({code})");
+                log::warn!(target: "lingxia_view", "VIEW_INPUT: input method configuration refused ({code})");
             }
         }
         // SAFETY: a live controller proxy; the text outlives the call.
@@ -883,7 +883,7 @@ mod os {
         };
         if code == DETACHED {
             // The IME went to another input; the next focus attaches again.
-            log::warn!(target: "lingxia_view", "UI_INPUT: input method detached from the editor");
+            log::warn!(target: "lingxia_view", "VIEW_INPUT: input method detached from the editor");
             if let Some(gone) = guard.take() {
                 // SAFETY: releases what `attach` created; the proxy is already detached.
                 unsafe { sys::OH_TextEditorProxy_Destroy(gone.editor) };

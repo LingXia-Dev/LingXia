@@ -47,7 +47,7 @@ export function channelResource(state, report) {
     connect,
     close,
     send(value) {
-      if (!mounted || !channel) throw Error('UI_CHANNEL: resource is disconnected');
+      if (!mounted || !channel) throw Error('VIEW_CHANNEL: resource is disconnected');
       channel.send(value);
     },
     commit(next) {

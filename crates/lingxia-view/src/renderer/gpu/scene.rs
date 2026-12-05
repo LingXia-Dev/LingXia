@@ -646,7 +646,7 @@ impl SceneCache {
         let over = self
             .over
             .as_ref()
-            .ok_or("UI_SURFACE: nothing over the base")?;
+            .ok_or("VIEW_SURFACE: nothing over the base")?;
         let entry = self.damage.get_or_insert_with(Entry::new);
         entry.glyph_images.clear();
         let images = display

@@ -799,7 +799,7 @@ impl ViewInteraction {
                             #[cfg(feature = "dev")]
                             log::warn!(
                                 target: "lingxia_view",
-                                "UI_FOCUS: focusRequest on non-focusable element {} (add tabIndex={{-1}})",
+                                "VIEW_FOCUS: focusRequest on non-focusable element {} (add tabIndex={{-1}})",
                                 snapshot.identity
                             );
                         } else if frame::visible(snapshot) {
@@ -814,7 +814,7 @@ impl ViewInteraction {
                             {
                                 log::warn!(
                                     target: "lingxia_view",
-                                    "UI_FOCUS: tabIndex={{-1}} element {} has no accessible name",
+                                    "VIEW_FOCUS: tabIndex={{-1}} element {} has no accessible name",
                                     snapshot.identity
                                 );
                             }

@@ -28,7 +28,7 @@ test('channel establishment replays initial data and preserves independent seque
 test('malformed frames and duplicate ack leave the valid channel usable',async()=>{
   const {promise,frame}=start();
   assert.throws(()=>frame('ch.data',{seq:0,payload:1}),/before acknowledgement/);
-  assert.throws(()=>frame('ch.ack',{ok:'yes'}),/UI_CHANNEL: frame takes \{ v: 2, kind: 'ch\.ack'\|'ch\.data'\|'ch\.close'.*?; got /);
+  assert.throws(()=>frame('ch.ack',{ok:'yes'}),/VIEW_CHANNEL: frame takes \{ v: 2, kind: 'ch\.ack'\|'ch\.data'\|'ch\.close'.*?; got /);
   frame('ch.ack',{ok:true});const channel=await promise;
   assert.throws(()=>frame('ch.ack',{ok:true}),/duplicate/);
   assert.throws(()=>frame('ch.data',{seq:1,payload:1}),/sequence/);
@@ -38,7 +38,7 @@ test('malformed frames and duplicate ack leave the valid channel usable',async()
   let closes=0,closed;channel.on('close',event=>{closes++;closed=event;});
   frame('ch.close',{error:{code:'E_NOT_FOUND',message:'gone',reason:'tabAlreadyOpen'}});assert.equal(closes,1);channel.close();assert.equal(closes,1);
   assert.deepEqual([closed.error.code,closed.error.message,closed.error.reason],['E_NOT_FOUND','gone','tabAlreadyOpen']);
-  assert.throws(()=>frame('ch.close',{error:'gone'}),/UI_CHANNEL: frame takes/);
+  assert.throws(()=>frame('ch.close',{error:'gone'}),/VIEW_CHANNEL: frame takes/);
   assert.deepEqual(await reader.next(),{done:true,value:undefined});
 });
 test('rejected opens and resets settle pending promises and invalidate old handles',async()=>{
@@ -69,9 +69,9 @@ test('initial-message and iterator backlogs are bounded and close the producer',
     const reader=iterate?channel[Symbol.asyncIterator]():null;let cause;
     channel.on('error',e=>cause=e);
     for(let i=0;i<257;i++)frame('ch.data',{seq:i,payload:i});
-    assert.equal(cause.code,'UI_LIMIT');
+    assert.equal(cause.code,'VIEW_LIMIT');
     assert.equal(takeActionRequests().map(JSON.parse)[0].kind,'ch.close');
-    if(reader)await assert.rejects(reader.next(),{code:'UI_LIMIT'});
+    if(reader)await assert.rejects(reader.next(),{code:'VIEW_LIMIT'});
   }
 });
 test('a failed send does not consume sequence and iterator return closes once',async()=>{
@@ -117,6 +117,6 @@ test('byte limits close a slow consumer and listener failures do not stop delive
   ({promise,frame}=start());frame('ch.ack',{ok:true});channel=await promise;
   const reader=channel[Symbol.asyncIterator]();
   for(let i=0;i<9;i++)frame('ch.data',{seq:i,payload:'x'.repeat(65530)});
-  await assert.rejects(reader.next(),{code:'UI_LIMIT'});
+  await assert.rejects(reader.next(),{code:'VIEW_LIMIT'});
   assert.equal(JSON.parse(takeActionRequests()[0]).kind,'ch.close');
 });

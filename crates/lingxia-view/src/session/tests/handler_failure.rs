@@ -25,7 +25,7 @@ fn failed_by(handler: &str, name: &str) -> String {
 fn a_sync_throw_names_its_handler_and_element() {
     let error = failed_by("()=>{throw Error('no seats')}", "test-handler-throw");
     assert!(
-        error.starts_with("UI_HANDLER: onClick of <button data-testid=\"go\"> threw: no seats"),
+        error.starts_with("VIEW_HANDLER: onClick of <button data-testid=\"go\"> threw: no seats"),
         "{error}"
     );
 }
@@ -46,7 +46,7 @@ fn a_rejection_fails_the_page_as_the_throw_would() {
         let error = failed_by(handler, name);
         assert!(
             error.starts_with(
-                "UI_HANDLER: onClick of <button data-testid=\"go\"> rejected: no seats"
+                "VIEW_HANDLER: onClick of <button data-testid=\"go\"> rejected: no seats"
             ),
             "{handler}: {error}"
         );
@@ -87,7 +87,7 @@ fn without_automation_a_failed_handler_is_logged_and_the_page_stays() {
         assert!(host.failure().is_none(), "{name}: the page stays");
         assert_eq!(last(&host), [shown], "{name}");
         let expected =
-            format!("UI_HANDLER: onClick of <button data-testid=\"go\"> {verb}: no seats");
+            format!("VIEW_HANDLER: onClick of <button data-testid=\"go\"> {verb}: no seats");
         let warnings = host.adapter().log.lock().unwrap().warnings.clone();
         let logged: Vec<_> = warnings
             .iter()
@@ -110,7 +110,7 @@ fn in_a_dev_build_a_failed_handler_fails_the_page_without_automation() {
     platform.settle(&[&host]);
     let error = host.failure().expect("the page failed").error;
     assert!(
-        error.starts_with("UI_HANDLER: onClick of <button data-testid=\"go\"> threw: no seats"),
+        error.starts_with("VIEW_HANDLER: onClick of <button data-testid=\"go\"> threw: no seats"),
         "{error}"
     );
 }

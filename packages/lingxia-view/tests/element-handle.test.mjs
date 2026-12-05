@@ -32,7 +32,7 @@ test('useElement focuses and reveals the element ref attaches it to, and reads i
   card.reveal({ block: 'start' });
   field.reveal();
   assert.equal(takeReveals(), JSON.stringify([{ id: 'card', block: 'start' }, byId(nodes, 'name').props.elementId]));
-  assert.throws(() => prepare(() => { useElement().focus(); return h('page', {}); }, { env: {} }), /UI_RENDER: focus during render/);
+  assert.throws(() => prepare(() => { useElement().focus(); return h('page', {}); }, { env: {} }), /VIEW_RENDER: focus during render/);
 });
 
 test('a handle whose element left does nothing and says so once in dev', () => {
@@ -46,15 +46,15 @@ test('a handle whose element left does nothing and says so once in dev', () => {
     handle.focus(); handle.reveal();
     assert.equal(takeReveals(), '[]');
     assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /UI_REF: focus\(\) on the useElement handle .* did nothing: its element is not on the page/);
+    assert.match(warnings[0], /VIEW_REF: focus\(\) on the useElement handle .* did nothing: its element is not on the page/);
   } finally { delete globalThis.__lingxiaWarn; }
 });
 
 test('ref takes a handle of its element\'s kind, on one element', () => {
-  assert.throws(() => render(() => h('page', {}, h('view', { ref: useCanvas() }))), /UI_REF: a useCanvas handle attaches to a <canvas>; a <view> takes useElement\(\)/);
-  assert.throws(() => render(() => h('page', {}, h('canvas', { ref: useElement(), 'aria-label': 'A' }))), /UI_CANVAS: ref takes the handle useCanvas\(\) returns/);
-  assert.throws(() => render(() => h('page', {}, h('view', { ref: {} }))), /UI_REF: ref on <view> takes the handle useElement\(\) returns/);
-  assert.throws(() => render(() => { const one = useElement(); return h('page', {}, h('view', { ref: one }), h('text', { ref: one }, 'x')); }), /UI_REF: a useElement handle attaches to one element/);
+  assert.throws(() => render(() => h('page', {}, h('view', { ref: useCanvas() }))), /VIEW_REF: a useCanvas handle attaches to a <canvas>; a <view> takes useElement\(\)/);
+  assert.throws(() => render(() => h('page', {}, h('canvas', { ref: useElement(), 'aria-label': 'A' }))), /VIEW_CANVAS: ref takes the handle useCanvas\(\) returns/);
+  assert.throws(() => render(() => h('page', {}, h('view', { ref: {} }))), /VIEW_REF: ref on <view> takes the handle useElement\(\) returns/);
+  assert.throws(() => render(() => { const one = useElement(); return h('page', {}, h('view', { ref: one }), h('text', { ref: one }, 'x')); }), /VIEW_REF: a useElement handle attaches to one element/);
 });
 
 test('a canvas handle reaches its element too', () => {

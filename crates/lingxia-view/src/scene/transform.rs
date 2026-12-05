@@ -37,7 +37,7 @@ fn pair<T: Copy>(value: &Value, item: impl Fn(&Value) -> Option<T>) -> Option<[T
 
 impl StaticTransform {
     pub fn parse(value: &Value) -> Result<Self, String> {
-        let invalid = || "UI_TRANSFORM: invalid transform".to_string();
+        let invalid = || "VIEW_TRANSFORM: invalid transform".to_string();
         let object = value.as_object().ok_or_else(invalid)?;
         let mut transform = Self {
             scale: [1.0; 2],
@@ -231,7 +231,7 @@ mod tests {
                 .layout(100, 100, 1.0)
                 .err()
                 .unwrap()
-                .contains("UI_TRANSFORM")
+                .contains("VIEW_TRANSFORM")
         );
         let mut moved =
             page("h('view',{style:{translate:[5,5]}},h('input',{'data-testid':'i',value:''}))");

@@ -59,7 +59,7 @@ export function useTrigger() {
  */
 export function Trigger({ children, wiring: own, passed, className, 'data-testid': testId, ...attributes }: { children: Child; wiring: TriggerWiring; passed?: TriggerWiring; className?: string; 'data-testid'?: string }) {
   const nodes = childrenToArray(children);
-  if (nodes.length !== 1) throw Error('UI_PROP: an overlay takes one element as its trigger');
+  if (nodes.length !== 1) throw Error('VIEW_PROP: an overlay takes one element as its trigger');
   const [child] = nodes;
   // An outer overlay this one is the trigger of hands its wiring down; the one button takes both.
   const wiring = passed ? { ...passed, ...own } : own;

@@ -96,7 +96,7 @@ impl Bitmap {
     /// Decode no larger than a `bucket` box needs to draw without upsampling.
     pub fn decode_to(bytes: &[u8], bucket: Bucket) -> Result<Self, String> {
         if bytes.is_empty() || bytes.len() > crate::protocol::limits::IMAGE_BYTES {
-            return Err("UI_IMAGE: encoded size exceeds limit or is empty".into());
+            return Err("VIEW_IMAGE: encoded size exceeds limit or is empty".into());
         }
         if is_svg(bytes) {
             return Self::rasterize_svg(bytes, bucket);
@@ -108,7 +108,7 @@ impl Bitmap {
             format,
             ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif
         ) {
-            return Err("UI_IMAGE: only PNG, JPEG, WebP and GIF are supported".into());
+            return Err("VIEW_IMAGE: only PNG, JPEG, WebP and GIF are supported".into());
         }
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
         let mut limits = Limits::default();
@@ -119,7 +119,7 @@ impl Bitmap {
         let mut decoder = reader.into_decoder().map_err(image_error)?;
         let (width, height) = decoder.dimensions();
         if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_SOURCE_PIXELS {
-            return Err("UI_IMAGE: decoded dimensions exceed limit or are empty".into());
+            return Err("VIEW_IMAGE: decoded dimensions exceed limit or are empty".into());
         }
         let orientation = decoder.orientation().map_err(image_error)?;
         let mut decoded = DynamicImage::from_decoder(decoder).map_err(image_error)?;
@@ -185,7 +185,7 @@ impl Bitmap {
         let size = tree.size();
         let (width, height) = (f64::from(size.width()), f64::from(size.height()));
         if !(width >= 1.0 && height >= 1.0) {
-            return Err("UI_IMAGE: SVG has no size".into());
+            return Err("VIEW_IMAGE: SVG has no size".into());
         }
         let fit = need(bucket, [width, height]);
         let fit = if fit.is_finite() { fit } else { 1.0 };
@@ -198,7 +198,7 @@ impl Bitmap {
             ((height * scale).round() as u32).clamp(1, MAX_DIMENSION),
         ];
         let mut canvas = tiny_skia::Pixmap::new(target[0], target[1])
-            .ok_or("UI_IMAGE: SVG raster size is invalid")?;
+            .ok_or("VIEW_IMAGE: SVG raster size is invalid")?;
         resvg::render(
             &tree,
             tiny_skia::Transform::from_scale(
@@ -264,7 +264,7 @@ fn is_svg(bytes: &[u8]) -> bool {
 }
 
 fn image_error(error: impl std::fmt::Display) -> String {
-    format!("UI_IMAGE: {error}")
+    format!("VIEW_IMAGE: {error}")
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -303,7 +303,7 @@ pub fn placement_at(
         || bounds[2] < 0.0
         || bounds[3] < 0.0
     {
-        return Err("UI_IMAGE: invalid image geometry".into());
+        return Err("VIEW_IMAGE: invalid image geometry".into());
     }
     let [x, y, width, height] = bounds.map(f64::from);
     let [iw, ih] = size.map(f64::from);
@@ -312,7 +312,7 @@ pub fn placement_at(
         // A wrong picture early is worse than the right one late: an old capture keeps its
         // own size, cropped by a smaller box, never scaled.
         Fit::Natural if texels > 0.0 => (iw / f64::from(texels), ih / f64::from(texels)),
-        Fit::Natural => return Err("UI_IMAGE: invalid image geometry".into()),
+        Fit::Natural => return Err("VIEW_IMAGE: invalid image geometry".into()),
         _ => {
             let scale = if fit == Fit::Cover {
                 (width / iw).max(height / ih)
@@ -329,7 +329,7 @@ pub fn placement_at(
         h as f32,
     ];
     if !placed.iter().all(|value| value.is_finite()) {
-        return Err("UI_IMAGE: image geometry overflow".into());
+        return Err("VIEW_IMAGE: image geometry overflow".into());
     }
     Ok(placed)
 }

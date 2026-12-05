@@ -40,7 +40,7 @@ await until(x=>node(x,'hello-count')?.includes('Hello received 1 time.'));
 const pid=shell('pidof',pkg).trim();
 const logs=()=>run('logcat','-d',`--pid=${pid}`).toString();
 let log=logs(); assert.match(log,/rebuild=false/); assert.match(log,/scroll fling velocity=/);
-assert.doesNotMatch(log,/Render failed|FATAL EXCEPTION|UnsatisfiedLinkError|UI_SCROLL:|UI_TAG/);
+assert.doesNotMatch(log,/Render failed|FATAL EXCEPTION|UnsatisfiedLinkError|VIEW_SCROLL:|VIEW_TAG/);
 await delay(2000); const frames=(logs().match(/present generation=/g)||[]).length;
 await delay(5000); assert.equal((logs().match(/present generation=/g)||[]).length,frames,'Idle page kept rendering');
 await writeFile('target/showcase-gpu-evidence/scroll-host.log',logs());

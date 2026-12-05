@@ -198,7 +198,7 @@ pub(super) fn decode(
             }
             Bitmap::decode_to(&bytes, bucket)
         }))
-        .unwrap_or_else(|_| Err("UI_IMAGE: the decoder failed on these bytes".into()));
+        .unwrap_or_else(|_| Err("VIEW_IMAGE: the decoder failed on these bytes".into()));
         let ready = {
             let mut cache = cache();
             #[cfg(test)]
@@ -290,7 +290,7 @@ mod tests {
         // Two in a row: the pool has two threads, and each panic must leave its thread alive.
         for _ in 0..2 {
             let error = decoded(PANICKING_BYTES.to_vec()).unwrap_err();
-            assert!(error.starts_with("UI_IMAGE:"), "{error}");
+            assert!(error.starts_with("VIEW_IMAGE:"), "{error}");
         }
         assert!(decoded(png(8, 8)).is_ok(), "the pool still decodes");
         assert!(

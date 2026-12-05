@@ -108,8 +108,8 @@ mod tests {
             ^
 
 Error: pages/home/index.tsx: 2 authoring problems
-pages/home/index.tsx:8:13, 9:13: UI_PROP: testId is not a property of <text>
-pages/home/index.tsx:10:15: UI_PROP: testId is not a property of <button>
+pages/home/index.tsx:8:13, 9:13: VIEW_PROP: testId is not a property of <text>
+pages/home/index.tsx:10:15: VIEW_PROP: testId is not a property of <button>
     at buildPages (file:///repo/packages/lingxia-view/compiler/index.mjs:473:13)
     at async file:///app/[eval1]:1:54
 
@@ -118,8 +118,8 @@ Node.js v25.8.1
         assert_eq!(
             super::diagnostic(stderr),
             "pages/home/index.tsx: 2 authoring problems
-pages/home/index.tsx:8:13, 9:13: UI_PROP: testId is not a property of <text>
-pages/home/index.tsx:10:15: UI_PROP: testId is not a property of <button>"
+pages/home/index.tsx:8:13, 9:13: VIEW_PROP: testId is not a property of <text>
+pages/home/index.tsx:10:15: VIEW_PROP: testId is not a property of <button>"
         );
         assert_eq!(
             super::diagnostic("node: bad option\n"),

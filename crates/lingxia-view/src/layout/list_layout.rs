@@ -82,7 +82,7 @@ fn anchor_target(
     let scroll = node
         .scroll
         .as_ref()
-        .ok_or("UI_LIST: missing scroll geometry")?;
+        .ok_or("VIEW_LIST: missing scroll geometry")?;
     let [padding, _, bottom, _] = scroll.content_insets;
     if value == "end" {
         return Ok(
@@ -92,7 +92,7 @@ fn anchor_target(
     }
     let row = value["index"]
         .as_u64()
-        .ok_or("UI_LIST: invalid anchor index")? as usize;
+        .ok_or("VIEW_LIST: invalid anchor index")? as usize;
     let align = if value["align"] == "end" {
         Align::End
     } else {
@@ -127,7 +127,7 @@ pub(crate) fn anchor_windows(
             continue;
         }
         let value: serde_json::Value =
-            serde_json::from_str(encoded).map_err(|_| "UI_LIST: invalid anchor")?;
+            serde_json::from_str(encoded).map_err(|_| "VIEW_LIST: invalid anchor")?;
         // An index past a shrunk list is the render's error to report, after layout.
         let Ok(target) = anchor_target(state, node, &value) else {
             continue;
@@ -206,14 +206,14 @@ pub(crate) fn reconcile(
     {
         let id = record
             .string(field::LIST_ID)
-            .ok_or("UI_LIST: missing identity")?
+            .ok_or("VIEW_LIST: missing identity")?
             .to_owned();
         alive.insert(id.clone());
         let node = &display.nodes[index];
         let scroll = node
             .scroll
             .as_ref()
-            .ok_or("UI_LIST: missing scroll geometry")?;
+            .ok_or("VIEW_LIST: missing scroll geometry")?;
         let count = record.number(field::LIST_COUNT).unwrap_or(0.0) as usize;
         let padding = scroll.content_insets[0];
         // Resolved by layout: the record still holds an `em` step as authored.
@@ -417,7 +417,7 @@ pub(crate) fn unbounded_hint(
         key => format!("<List key=\"{key}\">"),
     };
     Some(format!(
-        "UI_LIST_UNBOUNDED: {name} has no height bound and grows to fit its rows, so it never \
+        "VIEW_LIST_UNBOUNDED: {name} has no height bound and grows to fit its rows, so it never \
          scrolls itself; give it one (flex-1 inside a column of bounded height, or an h-* or \
          max-h-* class) so its anchor and scroll edges work"
     ))

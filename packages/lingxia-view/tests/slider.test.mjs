@@ -35,11 +35,11 @@ test('slider validates bounds, finite numeric binding, labels and disabled callb
   assert.equal(rendered(render).props.sliderValue, -0.5);
   for (const props of [{ value: null }, { value: '1' }, { value: NaN }, { min: null }, { max: 0 }, { step: 0 }, { step: 101 }, { step: 0.00000001 },
     { min: 1e9, max: 1e9 + 1 }, { 'aria-label': '' }, { onChange: 1 }, { bind: { value: 1, set() {} } }])
-    assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', ...props }), {}), /UI_SLIDER/);
-  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', min: 10, max: 5, step: 1 }), {}), /UI_SLIDER: range takes finite min < max within ±1e9 and step > 0 .*?; got min=10, max=5, step=1/);
+    assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', ...props }), {}), /VIEW_SLIDER/);
+  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', min: 10, max: 5, step: 1 }), {}), /VIEW_SLIDER: range takes finite min < max within ±1e9 and step > 0 .*?; got min=10, max=5, step=1/);
   reset();
-  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', bind: useLocal('1') }), {}), /UI_SLIDER/);
-  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range' }, 'label'), {}), /UI_CHILD/);
+  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', bind: useLocal('1') }), {}), /VIEW_SLIDER/);
+  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range' }, 'label'), {}), /VIEW_CHILD/);
   const disabled = rendered(() => h('slider', { 'aria-label': 'Range', disabled: true, onChange() {} }));
   assert.equal(disabled.props.onSliderChange, undefined);
   assert.equal(disabled.props.enabled, 0);
@@ -87,7 +87,7 @@ test('onChangeEnd hears a change when its press lifts, and at once without a pre
   dispatch(rendered(render).props.onSliderPress);
   releasePress();
   assert.deepEqual(calls, [], 'a press that changed nothing ends nothing');
-  assert.throws(() => describe(() => h('slider', { 'aria-label': 'x', onChangeEnd: 1 }), {}), /UI_SLIDER: onChangeEnd/);
+  assert.throws(() => describe(() => h('slider', { 'aria-label': 'x', onChangeEnd: 1 }), {}), /VIEW_SLIDER: onChangeEnd/);
 });
 
 test('two values make a named group of two sliders over one track that cannot cross', async () => {
@@ -127,10 +127,10 @@ test('two values make a named group of two sliders over one track that cannot cr
   assert.deepEqual(calls, [['change', [60, 80]], ['change', [60, 100]], ['end', [60, 100]]]);
   configureClasses([]);
   const bad = props => () => describe(() => h('slider', { 'aria-label': 'Price', thumbLabels: ['From', 'To'], values: [1, 2], ...props }), {});
-  assert.throws(bad({ values: [5, 1] }), /UI_SLIDER: values/);
-  assert.throws(bad({ values: [1] }), /UI_SLIDER: values/);
-  assert.throws(bad({ thumbLabels: ['From'] }), /UI_A11Y/);
-  assert.throws(bad({ thumbLabels: undefined }), /UI_A11Y/);
-  assert.throws(bad({ value: 3 }), /UI_SLIDER: value belongs/);
-  assert.throws(bad({ 'aria-label': undefined }), /UI_A11Y/);
+  assert.throws(bad({ values: [5, 1] }), /VIEW_SLIDER: values/);
+  assert.throws(bad({ values: [1] }), /VIEW_SLIDER: values/);
+  assert.throws(bad({ thumbLabels: ['From'] }), /VIEW_A11Y/);
+  assert.throws(bad({ thumbLabels: undefined }), /VIEW_A11Y/);
+  assert.throws(bad({ value: 3 }), /VIEW_SLIDER: value belongs/);
+  assert.throws(bad({ 'aria-label': undefined }), /VIEW_A11Y/);
 });

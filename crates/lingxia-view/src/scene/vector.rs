@@ -244,11 +244,11 @@ fn tint<'a>(
         return gradients
             .get(id)
             .map(|gradient| Some(Paint::Gradient(gradient)))
-            .ok_or_else(|| format!("UI_VECTOR: unknown gradient {id}"));
+            .ok_or_else(|| format!("VIEW_VECTOR: unknown gradient {id}"));
     }
     if value != "currentColor" {
         crate::theme::parse(&value).map_err(|_| {
-            "UI_VECTOR: expected a hex color, role, currentColor, url(#id) or none".to_string()
+            "VIEW_VECTOR: expected a hex color, role, currentColor, url(#id) or none".to_string()
         })?;
     }
     Ok(Some(Paint::Color(value)))
@@ -265,7 +265,7 @@ fn bounded(value: f64, limit: f64) -> bool {
 
 impl VectorGradient {
     fn check(&self, id: &str) -> Result<(), String> {
-        let invalid = || format!("UI_VECTOR: invalid gradient {id}");
+        let invalid = || format!("VIEW_VECTOR: invalid gradient {id}");
         let linear = self.r#type == "linear";
         let coordinates = [
             self.x1, self.y1, self.x2, self.y2, self.cx, self.cy, self.fx, self.fy,
@@ -400,10 +400,10 @@ impl Vector {
         palette: &crate::theme::Palette,
     ) -> Result<Self, String> {
         if !value.is_object() {
-            return Err("UI_VECTOR: invalid source".into());
+            return Err("VIEW_VECTOR: invalid source".into());
         }
         let source: Source =
-            serde_json::from_value(value.clone()).map_err(|_| "UI_VECTOR: invalid source")?;
+            serde_json::from_value(value.clone()).map_err(|_| "VIEW_VECTOR: invalid source")?;
         if source.paths.is_empty()
             || source.paths.len() > 32
             || source
@@ -413,16 +413,16 @@ impl Vector {
             || source.view_box[2] < 1.0 / 64.0
             || source.view_box[3] < 1.0 / 64.0
         {
-            return Err("UI_VECTOR: invalid paths or viewBox".into());
+            return Err("VIEW_VECTOR: invalid paths or viewBox".into());
         }
         if source.gradients.len() > 8 {
-            return Err("UI_VECTOR: at most 8 gradients".into());
+            return Err("VIEW_VECTOR: at most 8 gradients".into());
         }
         for (id, gradient) in &source.gradients {
             gradient.check(id)?;
         }
         if !matches!(source.fit.as_deref(), None | Some("contain" | "fill")) {
-            return Err("UI_VECTOR: invalid fit".into());
+            return Err("VIEW_VECTOR: invalid fit".into());
         }
         let fill_bounds = source.fit.as_deref() == Some("fill");
         let mut tints = Vec::new();
@@ -434,25 +434,25 @@ impl Vector {
             if path_source.key.as_ref().is_some_and(|key| {
                 key.is_empty() || key.len() > 64 || keys.contains(&Some(key.clone()))
             }) {
-                return Err("UI_VECTOR: path keys are unique and 1..64 characters".into());
+                return Err("VIEW_VECTOR: path keys are unique and 1..64 characters".into());
             }
             if path_source.d.is_empty()
                 || path_source.d.len() > crate::protocol::limits::VECTOR_PATH_BYTES
             {
-                return Err("UI_VECTOR: invalid path length".into());
+                return Err("VIEW_VECTOR: invalid path length".into());
             }
             bounded_numbers(&path_source.d)?;
             let local =
-                BezPath::from_svg(&path_source.d).map_err(|_| "UI_VECTOR: invalid SVG path")?;
+                BezPath::from_svg(&path_source.d).map_err(|_| "VIEW_VECTOR: invalid SVG path")?;
             let segments = local.elements().len();
             if segments > crate::protocol::limits::VECTOR_PATH_SEGMENTS {
                 return Err(format!(
-                    "UI_VECTOR: a path has {segments} segments; the limit is {} per path: split it into several paths",
+                    "VIEW_VECTOR: a path has {segments} segments; the limit is {} per path: split it into several paths",
                     crate::protocol::limits::VECTOR_PATH_SEGMENTS
                 ));
             }
             if segments == 0 || !local.is_finite() || out_of_bounds(&local) {
-                return Err("UI_VECTOR: invalid path geometry".into());
+                return Err("VIEW_VECTOR: invalid path geometry".into());
             }
             let transform = path_source
                 .transform
@@ -462,13 +462,13 @@ impl Vector {
                 .unwrap_or(Affine::IDENTITY);
             let path = transform * local.clone();
             if !path.is_finite() || out_of_bounds(&path) {
-                return Err("UI_VECTOR: transformed path exceeds geometry limit".into());
+                return Err("VIEW_VECTOR: transformed path exceeds geometry limit".into());
             }
             let fill = tint(path_source.fill.clone(), "currentColor", &source.gradients)?;
             let line = tint(path_source.stroke.clone(), "none", &source.gradients)?;
             let width = path_source.stroke_width.unwrap_or(1.0);
             if !width.is_finite() || !(0.0..=1024.0).contains(&width) {
-                return Err("UI_VECTOR: invalid stroke width".into());
+                return Err("VIEW_VECTOR: invalid stroke width".into());
             }
             let dashes = path_source.stroke_dasharray.clone().unwrap_or_default();
             if dashes.len() > 16
@@ -476,29 +476,29 @@ impl Vector {
                     .iter()
                     .any(|value| !value.is_finite() || !(1.0 / 64.0..=1024.0).contains(value))
             {
-                return Err("UI_VECTOR: invalid dash pattern".into());
+                return Err("VIEW_VECTOR: invalid dash pattern".into());
             }
             let offset = path_source.stroke_dashoffset.unwrap_or(0.0);
             if !bounded(offset, 16384.0) {
-                return Err("UI_VECTOR: invalid dash offset".into());
+                return Err("VIEW_VECTOR: invalid dash offset".into());
             }
             let cap = match path_source.stroke_linecap.as_deref() {
                 None | Some("butt") => Cap::Butt,
                 Some("round") => Cap::Round,
                 Some("square") => Cap::Square,
-                _ => return Err("UI_VECTOR: invalid stroke-linecap".into()),
+                _ => return Err("VIEW_VECTOR: invalid stroke-linecap".into()),
             };
             let join = match path_source.stroke_linejoin.as_deref() {
                 None | Some("miter") => Join::Miter,
                 Some("round") => Join::Round,
                 Some("bevel") => Join::Bevel,
-                _ => return Err("UI_VECTOR: invalid stroke-linejoin".into()),
+                _ => return Err("VIEW_VECTOR: invalid stroke-linejoin".into()),
             };
             if !matches!(
                 path_source.vector_effect.as_deref(),
                 None | Some("none" | "non-scaling-stroke")
             ) {
-                return Err("UI_VECTOR: invalid vector effect".into());
+                return Err("VIEW_VECTOR: invalid vector effect".into());
             }
             let resolve = |paint: Paint| match paint {
                 Paint::Color(color) => Tint::Color(color),
@@ -512,7 +512,7 @@ impl Vector {
                 .path_length
                 .is_some_and(|length| !length.is_finite() || length <= 0.0 || length > 16384.0)
             {
-                return Err("UI_VECTOR: invalid pathLength".into());
+                return Err("VIEW_VECTOR: invalid pathLength".into());
             }
             let line = line.filter(|_| width > 0.0);
             let fixed = path_source.vector_effect.as_deref() == Some("non-scaling-stroke");
@@ -601,7 +601,7 @@ impl Vector {
                 }
             }
             if work > crate::protocol::limits::VECTOR_PATH_WORK {
-                return Err("UI_VECTOR: geometry budget exceeded".into());
+                return Err("VIEW_VECTOR: geometry budget exceeded".into());
             }
         }
         Ok((shapes, work))
@@ -667,18 +667,18 @@ impl Vector {
             if let Some((style, length)) = fixed {
                 let bbox = path.control_box();
                 if !path.is_finite() || bbox.width() > 32768.0 || bbox.height() > 32768.0 {
-                    return Err("UI_VECTOR: transformed stroke exceeds geometry limit".into());
+                    return Err("VIEW_VECTOR: transformed stroke exceeds geometry limit".into());
                 }
                 if [bbox.x0, bbox.y0, bbox.x1, bbox.y1]
                     .iter()
                     .any(|v| v.abs() > 1e12)
                 {
-                    return Err("UI_VECTOR: transformed stroke exceeds coordinate limit".into());
+                    return Err("VIEW_VECTOR: transformed stroke exceeds coordinate limit".into());
                 }
                 path = stroke_outline(&path, &measured(style, &path, length))?;
                 work += path.elements().len();
                 if work > crate::protocol::limits::VECTOR_PATH_WORK {
-                    return Err("UI_VECTOR: geometry budget exceeded".into());
+                    return Err("VIEW_VECTOR: geometry budget exceeded".into());
                 }
             }
             resolved.push(path);
@@ -708,7 +708,7 @@ fn out_of_bounds(path: &BezPath) -> bool {
 
 /// An SVG transform list: `matrix`, `translate`, `scale`, `rotate`, `skewX`, `skewY`.
 fn parse_transform(source: &str) -> Result<Affine, String> {
-    let invalid = || "UI_VECTOR: invalid transform".to_string();
+    let invalid = || "VIEW_VECTOR: invalid transform".to_string();
     if source.len() > 512 {
         return Err(invalid());
     }
@@ -777,15 +777,15 @@ fn stroke_outline(path: &BezPath, style: &Stroke) -> Result<BezPath, String> {
             .fold(f64::INFINITY, f64::min);
         // Bound subdivision before the stroke library allocates the outline.
         if path.perimeter(0.01) / shortest + path.elements().len() as f64 > 4096.0 {
-            return Err("UI_VECTOR: dash geometry budget exceeded".into());
+            return Err("VIEW_VECTOR: dash geometry budget exceeded".into());
         }
     }
     let outline = stroke(path.iter(), style, &StrokeOpts::default(), 0.01);
     if !outline.is_finite() {
-        return Err("UI_VECTOR: invalid stroke geometry".into());
+        return Err("VIEW_VECTOR: invalid stroke geometry".into());
     }
     if outline.elements().len() > crate::protocol::limits::VECTOR_PATH_WORK {
-        return Err("UI_VECTOR: geometry budget exceeded".into());
+        return Err("VIEW_VECTOR: geometry budget exceeded".into());
     }
     Ok(outline)
 }
@@ -822,13 +822,13 @@ fn bounded_numbers(source: &str) -> Result<(), String> {
             }
         }
         if i == start {
-            return Err("UI_VECTOR: invalid path token".into());
+            return Err("VIEW_VECTOR: invalid path token".into());
         }
         let number: f64 = source[start..i]
             .parse()
-            .map_err(|_| "UI_VECTOR: invalid path number")?;
+            .map_err(|_| "VIEW_VECTOR: invalid path number")?;
         if !number.is_finite() || number.abs() > 16384.0 {
-            return Err("UI_VECTOR: path number exceeds limit".into());
+            return Err("VIEW_VECTOR: path number exceeds limit".into());
         }
     }
     Ok(())
@@ -990,7 +990,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             error,
-            "UI_VECTOR: a path has 8193 segments; the limit is 8192 per path: split it into several paths"
+            "VIEW_VECTOR: a path has 8193 segments; the limit is 8192 per path: split it into several paths"
         );
         for d in [
             "",

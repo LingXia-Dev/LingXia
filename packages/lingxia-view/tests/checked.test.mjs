@@ -55,19 +55,19 @@ test('defaultValue and defaultValue start an unbound control once and are refuse
     // The value buffer carries no booleans: the flag travels as 0/1.
     assert.deepEqual([props.checked, props.defaultValue], [undefined, 1]);
     assert.equal(rendered(() => h(tag, { defaultValue: false, 'aria-label': 'x' })).props.defaultValue, 0);
-    assert.throws(() => describe(() => h(tag, { defaultValue: true, value: false, onChange() {}, 'aria-label': 'x' }), {}), /UI_CHECK: defaultValue starts a control without value or bind/);
-    assert.throws(() => describe(() => h(tag, { defaultValue: true, bind: useLocal(false), 'aria-label': 'x' }), {}), /UI_CHECK: bind requires/);
-    assert.throws(() => describe(() => h(tag, { defaultValue: 1, 'aria-label': 'x' }), {}), /UI_CHECK: defaultValue must be boolean/);
+    assert.throws(() => describe(() => h(tag, { defaultValue: true, value: false, onChange() {}, 'aria-label': 'x' }), {}), /VIEW_CHECK: defaultValue starts a control without value or bind/);
+    assert.throws(() => describe(() => h(tag, { defaultValue: true, bind: useLocal(false), 'aria-label': 'x' }), {}), /VIEW_CHECK: bind requires/);
+    assert.throws(() => describe(() => h(tag, { defaultValue: 1, 'aria-label': 'x' }), {}), /VIEW_CHECK: defaultValue must be boolean/);
   }
   // A slider's start snaps as its value would.
   const slider = rendered(() => h('slider', { defaultValue: 47, step: 10, 'aria-label': 'Volume' })).props;
   assert.deepEqual([slider.sliderValue, slider.defaultValue], [undefined, 50]);
-  assert.throws(() => describe(() => h('slider', { defaultValue: 5, value: 5, onChange() {}, 'aria-label': 'x' }), {}), /UI_SLIDER: defaultValue starts a slider without value or bind/);
-  assert.throws(() => describe(() => h('slider', { defaultValue: '5', 'aria-label': 'x' }), {}), /UI_SLIDER: defaultValue must be a finite number/);
-  assert.throws(() => describe(() => h('slider', { defaultValue: 5, values: [1, 9], thumbLabels: ['a', 'b'], 'aria-label': 'x' }), {}), /UI_SLIDER: defaultValue belongs to a slider with one value/);
+  assert.throws(() => describe(() => h('slider', { defaultValue: 5, value: 5, onChange() {}, 'aria-label': 'x' }), {}), /VIEW_SLIDER: defaultValue starts a slider without value or bind/);
+  assert.throws(() => describe(() => h('slider', { defaultValue: '5', 'aria-label': 'x' }), {}), /VIEW_SLIDER: defaultValue must be a finite number/);
+  assert.throws(() => describe(() => h('slider', { defaultValue: 5, values: [1, 9], thumbLabels: ['a', 'b'], 'aria-label': 'x' }), {}), /VIEW_SLIDER: defaultValue belongs to a slider with one value/);
   // A select shows its start's label until the core shows a later choice.
   const select = rendered(() => h('select', { options, defaultValue: 'y', placeholder: 'Plan', 'aria-label': 'Plan' }));
   assert.deepEqual([select.props.inputValue, select.props.defaultValue, select.text], [undefined, 'y', 'Yearly']);
   for (const props of [{ defaultValue: 'q' }, { defaultValue: 'y', value: 'm', onChange() {} }])
-    assert.throws(() => describe(() => h('select', { options, 'aria-label': 'Plan', ...props }), {}), /UI_SELECT: defaultValue names an option of a select without value or bind/);
+    assert.throws(() => describe(() => h('select', { options, 'aria-label': 'Plan', ...props }), {}), /VIEW_SELECT: defaultValue names an option of a select without value or bind/);
 });

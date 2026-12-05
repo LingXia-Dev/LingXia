@@ -9,7 +9,7 @@ impl TextScale {
         let Some(value) = value else {
             return Ok(Self::default());
         };
-        let invalid = || "UI_ENVIRONMENT: invalid text scale mapping".to_owned();
+        let invalid = || "VIEW_ENVIRONMENT: invalid text scale mapping".to_owned();
         let rows = value.as_array().ok_or_else(invalid)?;
         if !(2..=512).contains(&rows.len()) {
             return Err(invalid());
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn map_capped_clamps_growth_and_keeps_unscaled_runs_bounded() {
-        // UI_TEXT_SCALE: text-scale-none (cap = 1.0) and text-scale-max-[1.3] clamp growth.
+        // VIEW_TEXT_SCALE: text-scale-none (cap = 1.0) and text-scale-max-[1.3] clamp growth.
         let mapping = TextScale::decode(Some(&json!([[0, 0], [14, 28], [16384, 32768]]))).unwrap();
         assert_eq!(mapping.map_capped(14.0, None), 28.0);
         assert_eq!(mapping.map_capped(14.0, Some(1.0)), 14.0);

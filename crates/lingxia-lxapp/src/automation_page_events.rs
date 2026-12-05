@@ -203,7 +203,7 @@ pub fn read(since: u64) -> Option<(Vec<PageEvent>, u64)> {
     Some((events, dropped))
 }
 
-/// `UI_TIMEOUT: render took too long` → the code and the rest.
+/// `VIEW_TIMEOUT: render took too long` → the code and the rest.
 fn split_code(error: &str) -> (Option<String>, String) {
     if let Some((code, rest)) = error.split_once(':') {
         let is_code = code.len() >= 2
@@ -235,14 +235,14 @@ mod tests {
     // One test: the ring is process-wide.
     #[test]
     fn records_only_while_armed_and_counts_what_the_bound_lost() {
-        record(event("UI_TIMEOUT: before"));
+        record(event("VIEW_TIMEOUT: before"));
         assert!(read(0).is_none());
 
         let token = arm();
-        record(event("UI_TIMEOUT: render took too long"));
+        record(event("VIEW_TIMEOUT: render took too long"));
         let (events, dropped) = read(0).unwrap();
         assert_eq!(dropped, 0);
-        assert_eq!(events[0].code.as_deref(), Some("UI_TIMEOUT"));
+        assert_eq!(events[0].code.as_deref(), Some("VIEW_TIMEOUT"));
         assert_eq!(events[0].message, "render took too long");
         assert!(read(1).unwrap().0.is_empty());
 

@@ -1293,7 +1293,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             if event.phase == crate::interaction::view::PointerPhase::Down {
                 log::info!(
                     target: "lingxia_view",
-                    "UI_INPUT: touch at {:.0},{:.0} refused: the page is {}",
+                    "VIEW_INPUT: touch at {:.0},{:.0} refused: the page is {}",
                     event.x,
                     event.y,
                     self.inner.lifecycle.input_refusal()
@@ -1611,7 +1611,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         };
         if let Some(reason) = refusal {
             self.adapter().debug(&format!(
-                "UI_A11Y: refused page={} id={id} action={label} reason={reason}",
+                "VIEW_A11Y: refused page={} id={id} action={label} reason={reason}",
                 page.get()
             ));
         }
@@ -2073,7 +2073,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         args: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, String> {
         if !self.inner.logic {
-            return Err("UI_ACTION: this page has no Logic".into());
+            return Err("VIEW_ACTION: this page has no Logic".into());
         }
         let call = self.automation_call()?;
         let name = name.to_owned();
@@ -2305,7 +2305,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             .filter(|failure| {
                 main.stalled_at.is_some()
                     || failure.covers_page()
-                    || failure.error.starts_with("UI_HANDLER")
+                    || failure.error.starts_with("VIEW_HANDLER")
             })
             .map(failure_answer)
     }
@@ -2932,12 +2932,12 @@ fn dev_problems(update: &str) -> Result<Option<Option<String>>, String> {
         report: Option<String>,
     }
     let value: serde_json::Value =
-        serde_json::from_str(update).map_err(|error| format!("UI_ENVIRONMENT: {error}"))?;
+        serde_json::from_str(update).map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
     if value["kind"] != "devProblems" {
         return Ok(None);
     }
     let problems: DevProblems =
-        serde_json::from_value(value).map_err(|error| format!("UI_ENVIRONMENT: {error}"))?;
+        serde_json::from_value(value).map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
     Ok(Some(
         problems.report.filter(|report| !report.trim().is_empty()),
     ))

@@ -43,7 +43,7 @@ export default definePage({
 ```
 
 Problems surface in three places: the build, the View runtime, and the host. Each message starts with
-a code (`UI_…: detail`); the meaning of every code is in [errors](../reference/errors.md).
+a code (`VIEW_…: detail`); the meaning of every code is in [errors](../reference/errors.md).
 
 ## Build errors
 
@@ -52,31 +52,31 @@ once, each with its source position, and writes no module for a page that has an
 
 ```text
 pages/profile/index.tsx: 5 authoring problems
-pages/profile/index.tsx:4:7: UI_TAG: unsupported tag <div>
-pages/profile/index.tsx:5:39: UI_PROP: onClick is not a property of <text>
-pages/profile/index.tsx:4:22: UI_CLASS_UNKNOWN: flex-center is not a Tailwind utility
-pages/profile/index.tsx:5:23: UI_CLASS_ELEMENT: gap-2 does not apply to <text>; layout classes go on the element that holds it
-pages/profile/index.tsx:6:25: UI_CLASS_ELEMENT: active:p-2: active styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft
+pages/profile/index.tsx:4:7: VIEW_TAG: unsupported tag <div>
+pages/profile/index.tsx:5:39: VIEW_PROP: onClick is not a property of <text>
+pages/profile/index.tsx:4:22: VIEW_CLASS_UNKNOWN: flex-center is not a Tailwind utility
+pages/profile/index.tsx:5:23: VIEW_CLASS_ELEMENT: gap-2 does not apply to <text>; layout classes go on the element that holds it
+pages/profile/index.tsx:6:25: VIEW_CLASS_ELEMENT: active:p-2: active styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft
 ```
 
 | Code | Fix |
 | --- | --- |
-| `UI_TAG` | use an element of the language ([elements](../reference/elements.md)) |
-| `UI_PROP` | the element does not take that prop; spreads are checked too |
-| `UI_STYLE` | an inline `style` key the element does not render |
-| `UI_CLASS_UNKNOWN` | not a Tailwind utility; the message names the nearest supported one when it is close |
-| `UI_CLASS_UNSUPPORTED` | real Tailwind the renderer cannot draw; the message says what and often what to use instead |
-| `UI_CLASS_ELEMENT` | a utility on an element that ignores it, a state variant the element never enters, or a state style that changes layout |
-| `UI_DOM` | `window`, `document`, `localStorage` or `HTMLElement` in View code |
-| `UI_LX` | `lx` in View code; do the call in a Logic action and call the action |
-| `UI_FRAGMENT` | the page returns a fragment; put it inside `<page>` |
-| `UI_CSS` | the stylesheet holds more than tokens, or a page imports two |
-| `UI_ANIMATION` | an inline `style.animation` or invalid `@keyframes` ([Motion](motion.md)) |
+| `VIEW_TAG` | use an element of the language ([elements](../reference/elements.md)) |
+| `VIEW_PROP` | the element does not take that prop; spreads are checked too |
+| `VIEW_STYLE` | an inline `style` key the element does not render |
+| `VIEW_CLASS_UNKNOWN` | not a Tailwind utility; the message names the nearest supported one when it is close |
+| `VIEW_CLASS_UNSUPPORTED` | real Tailwind the renderer cannot draw; the message says what and often what to use instead |
+| `VIEW_CLASS_ELEMENT` | a utility on an element that ignores it, a state variant the element never enters, or a state style that changes layout |
+| `VIEW_DOM` | `window`, `document`, `localStorage` or `HTMLElement` in View code |
+| `VIEW_LX` | `lx` in View code; do the call in a Logic action and call the action |
+| `VIEW_FRAGMENT` | the page returns a fragment; put it inside `<page>` |
+| `VIEW_CSS` | the stylesheet holds more than tokens, or a page imports two |
+| `VIEW_ANIMATION` | an inline `style.animation` or invalid `@keyframes` ([Motion](motion.md)) |
 
 A class problem points at the string literal that holds the class, which may be in another module
 (a shared `const` or class map). Line and column are 1-based.
 
-`UI_PERF` lines are warnings: the page still builds. They flag more than 50 rows from a literal set
+`VIEW_PERF` lines are warnings: the page still builds. They flag more than 50 rows from a literal set
 outside `<List>`, a partial `opacity-*` or a `backdrop-*` layer repeated in every row, and a bundled image
 longer than 2048 px or larger than 8 MiB.
 
@@ -86,7 +86,7 @@ A render that throws fails its frame. The error keeps its code and gains the JSX
 innermost first:
 
 ```text
-UI_KEY: duplicate sibling
+VIEW_KEY: duplicate sibling
   at <view> (pages/profile/index.tsx:3:5)
   at Tags (pages/profile/index.tsx:10:16)
   at <page> (pages/profile/index.tsx:10:10)
@@ -94,18 +94,18 @@ UI_KEY: duplicate sibling
 
 `<tag>` lines are elements, bare names are components. The page keeps showing its last good frame;
 the host offers a Retry that renders again in the same session. Read these messages with
-`lxdev logs --grep UI_`. At debug level every executed tap also logs a
-`UI_INPUT: click page=… node=… commit=… current=… reresolved=…` line, and a tap whose handler is gone
+`lxdev logs --grep VIEW_`. At debug level every executed tap also logs a
+`VIEW_INPUT: click page=… node=… commit=… current=… reresolved=…` line, and a tap whose handler is gone
 warns as a dropped activation.
 
 A page whose first render fails has no frame to keep. A spec that looks for an element on it fails at
-once with that error (`E_PAGE_FAILED: the page failed before its first frame: UI_KEY: …`) instead of
+once with that error (`E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: …`) instead of
 waiting for the page to become ready.
 
-Common runtime codes: `UI_KEY` (duplicate or non-string keys), `UI_LOCAL` (a duplicate `useLocal` name, or
-`set` on an unmounted cell), `UI_RENDER` (state changed or an action called during render), `UI_CLASS`
-(a class name built at runtime), `UI_LIST` (keys, anchors, row hooks), `UI_INPUT`/`UI_CHECK`/`UI_RADIO`/
-`UI_SLIDER` (control values and bindings).
+Common runtime codes: `VIEW_KEY` (duplicate or non-string keys), `VIEW_LOCAL` (a duplicate `useLocal` name, or
+`set` on an unmounted cell), `VIEW_RENDER` (state changed or an action called during render), `VIEW_CLASS`
+(a class name built at runtime), `VIEW_LIST` (keys, anchors, row hooks), `VIEW_INPUT`/`VIEW_CHECK`/`VIEW_RADIO`/
+`VIEW_SLIDER` (control values and bindings).
 
 ## Resource errors are values
 
@@ -115,9 +115,9 @@ platform's) pass through unchanged.
 
 ## Host errors
 
-The host validates every frame again before laying it out. A frame it refuses (`UI_STYLE` for a sticky
-box outside a scroll, `UI_LIMIT`, `UI_GRID`, …) is dropped and the previous frame stays on screen, with
-the message in the log. View code that runs too long is stopped with `UI_TIMEOUT`; the page then needs a
+The host validates every frame again before laying it out. A frame it refuses (`VIEW_STYLE` for a sticky
+box outside a scroll, `VIEW_LIMIT`, `VIEW_GRID`, …) is dropped and the previous frame stays on screen, with
+the message in the log. View code that runs too long is stopped with `VIEW_TIMEOUT`; the page then needs a
 reload, which resets its local state. The budget is CPU time on the View's thread, so a busy machine does
 not stop a page; the message gives the CPU and wall time it used.
 
@@ -167,11 +167,11 @@ export function render() {
 }
 ```
 
-## `UI_COMPAT`
+## `VIEW_COMPAT`
 
 ```text
-UI_COMPAT: this UI bundle requires a compatible native host (ABI <abi>, field <n>, candidate-transactions, bounded-jobs)
-UI_COMPAT: <prop> needs wire field <n> (<field>), but this app's native View (LingXia <version>) knows fields up to <m>; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave <prop> out
+VIEW_COMPAT: this View bundle requires a compatible native host (ABI <abi>, field <n>, candidate-transactions, bounded-jobs)
+VIEW_COMPAT: <prop> needs wire field <n> (<field>), but this app's native View (LingXia <version>) knows fields up to <m>; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave <prop> out
 ```
 
 The page uses something newer than the installed host knows. The first form refuses the page before any

@@ -97,7 +97,7 @@ fn invalid_tracks_name_the_offending_token() {
     page.layout(100, 100, 1.0).unwrap();
     let error = page.take_refusals().join("\n");
     assert!(
-        error.contains("UI_GRID") && error.contains("repeat(auto-fill, 1fr)"),
+        error.contains("VIEW_GRID") && error.contains("repeat(auto-fill, 1fr)"),
         "{error}"
     );
 }

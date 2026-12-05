@@ -117,7 +117,7 @@ impl SystemFonts {
             .filter_map(|(lang, family)| {
                 let found = find(family);
                 if found.is_none() {
-                    log::debug!(target: "lingxia_view", "UI_FONT: no file for {family} ({lang})");
+                    log::debug!(target: "lingxia_view", "VIEW_FONT: no file for {family} ({lang})");
                 }
                 let (file, postscript) = found?;
                 Some((lang.clone(), file, postscript))
@@ -127,7 +127,7 @@ impl SystemFonts {
         for (family, candidates) in generics {
             match candidates.iter().find_map(|name| find(name)) {
                 Some((file, postscript)) => fonts = fonts.with_generic(*family, file, postscript),
-                None => log::warn!(target: "lingxia_view", "UI_FONT: no face for {family:?}"),
+                None => log::warn!(target: "lingxia_view", "VIEW_FONT: no face for {family:?}"),
             }
         }
         fonts
@@ -151,7 +151,7 @@ impl SystemFonts {
                 .ok()
                 .and_then(|file| map_face_file(&file))
             else {
-                log::warn!(target: "lingxia_view", "UI_FONT: cannot read {}", path.display());
+                log::warn!(target: "lingxia_view", "VIEW_FONT: cannot read {}", path.display());
                 continue;
             };
             crate::text::outlines::note_file(blob.id(), path);
@@ -178,7 +178,7 @@ impl SystemFonts {
                     .map(|(_, id)| *id)
             });
             if id.is_none() {
-                log::warn!(target: "lingxia_view", "UI_FONT: no face {face} for {lang}");
+                log::warn!(target: "lingxia_view", "VIEW_FONT: no face {face} for {lang}");
             }
             Some((lang, id?))
         });
@@ -189,7 +189,7 @@ impl SystemFonts {
         let mut generics: Vec<(GenericFamily, Vec<parley::fontique::FamilyId>)> = Vec::new();
         for (family, face) in &self.generics {
             let Some(id) = by_postscript.get(face).copied() else {
-                log::warn!(target: "lingxia_view", "UI_FONT: no face {face} for {family:?}");
+                log::warn!(target: "lingxia_view", "VIEW_FONT: no face {face} for {family:?}");
                 continue;
             };
             match generics.iter_mut().find(|(f, _)| f == family) {

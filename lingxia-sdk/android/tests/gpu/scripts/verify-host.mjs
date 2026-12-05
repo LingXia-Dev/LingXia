@@ -46,7 +46,7 @@ await until(xml => node(xml, 'hello-count')?.includes('Hello received 1 time.'))
 const pid = shell('pidof', pkg).trim();
 const logs = run('logcat', '-d', `--pid=${pid}`).toString();
 assert.match(logs, /backend=vello-vulkan/);
-assert.doesNotMatch(logs, /FATAL EXCEPTION|UnsatisfiedLinkError|UI_MODULE:|Render failed/);
+assert.doesNotMatch(logs, /FATAL EXCEPTION|UnsatisfiedLinkError|VIEW_MODULE:|Render failed/);
 const output = 'target/showcase-gpu-evidence';
 await mkdir(output, { recursive: true });
 await writeFile(`${output}/formal-host.png`, run('exec-out', 'screencap', '-p'));

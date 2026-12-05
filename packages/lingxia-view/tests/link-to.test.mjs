@@ -48,5 +48,5 @@ test('a block link with role="menuitem" navigates and closes its menu; elsewhere
   assert.equal(JSON.parse(takeActionRequests()[0]).method, 'nav.go');
   assert.deepEqual(toggled, [true, false], 'the menu closed');
   assert.throws(() => describe(() => h('page', {}, h('link', { to: { page: 'a' }, role: 'heading' }, h('text', {}, 'A'))), {}), /a block <link> takes only role="menuitem"/);
-  assert.throws(() => describe(() => h('text', {}, h('link', { to: { page: 'a' }, role: 'menuitem' }, 'A')), {}), /UI_PROP/);
+  assert.throws(() => describe(() => h('text', {}, h('link', { to: { page: 'a' }, role: 'menuitem' }, 'A')), {}), /VIEW_PROP/);
 });

@@ -158,7 +158,7 @@ impl Pool {
         let max_side = device.limits().max_texture_dimension_2d;
         if !leasable(width, height, state.budget, max_side) {
             return Err(format!(
-                "UI_COMPOSITE: a {width}x{height} layer is past what this frame and device allow \
+                "VIEW_COMPOSITE: a {width}x{height} layer is past what this frame and device allow \
                  ({max_side} px a side)"
             ));
         }
@@ -170,7 +170,7 @@ impl Pool {
         } else {
             while state.bytes + bytes > state.budget {
                 if state.free.is_empty() {
-                    return Err("UI_COMPOSITE: live texture leases exceed budget".into());
+                    return Err("VIEW_COMPOSITE: live texture leases exceed budget".into());
                 }
                 // `Lease::drop` appends to `free`, so index 0 is the oldest unused texture
                 // (e.g. a stale root surface from an earlier resize step), keeping active

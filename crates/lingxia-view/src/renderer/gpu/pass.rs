@@ -93,7 +93,7 @@ impl SceneRenderer {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| "UI_SURFACE: poisoned scene renderer")?;
+            .map_err(|_| "VIEW_SURFACE: poisoned scene renderer")?;
         Ok(record(
             &mut created(&mut state, device, queue, width, height).1,
         ))
@@ -104,7 +104,7 @@ impl SceneRenderer {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| "UI_SURFACE: poisoned scene renderer")?;
+            .map_err(|_| "VIEW_SURFACE: poisoned scene renderer")?;
         created(&mut state, device, queue, 256, 256);
         Ok(())
     }
@@ -127,7 +127,7 @@ impl SceneRenderer {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| "UI_SURFACE: poisoned scene renderer")?;
+            .map_err(|_| "VIEW_SURFACE: poisoned scene renderer")?;
         let (renderer, resources) = created(
             &mut state,
             device,

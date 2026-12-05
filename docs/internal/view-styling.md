@@ -183,6 +183,6 @@ size is `calc(var(--spacing) * N)`. A literal there lowers to a fixed number the
 
 `docs/view/reference/utilities.md`, generated from the schema and the compiler, lists every
 Tailwind family as supported or refused with its reason; the selectors and variants are in
-`variants.md`. A refused utility fails with `UI_CLASS_UNSUPPORTED` naming what to use, rather than
+`variants.md`. A refused utility fails with `VIEW_CLASS_UNSUPPORTED` naming what to use, rather than
 rendering differently from CSS or compiling to nothing: a utility that lowers to no drawn style is
 refused.

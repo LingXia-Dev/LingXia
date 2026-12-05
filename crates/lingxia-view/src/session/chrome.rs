@@ -34,13 +34,13 @@ impl ChromeSnapshots {
         rect: [f32; 4],
     ) -> Result<(), String> {
         if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
-            return Err("UI_CHROME: snapshot size out of range".into());
+            return Err("VIEW_CHROME: snapshot size out of range".into());
         }
         if rgba.len() as u64 != u64::from(width) * u64::from(height) * 4 {
-            return Err("UI_CHROME: snapshot bytes do not match its size".into());
+            return Err("VIEW_CHROME: snapshot bytes do not match its size".into());
         }
         if rect.iter().any(|v| !v.is_finite()) || rect[2] <= 0.0 || rect[3] <= 0.0 {
-            return Err("UI_CHROME: invalid snapshot rect".into());
+            return Err("VIEW_CHROME: invalid snapshot rect".into());
         }
         let mut pixels = vello_cpu::Pixmap::new(width as u16, height as u16);
         pixels.data_as_u8_slice_mut().copy_from_slice(rgba);

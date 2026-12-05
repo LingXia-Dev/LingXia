@@ -94,7 +94,7 @@ impl SaturationPass {
                     || texture.mip_level_count() != 1
             })
         {
-            return Err("UI_FILTER: expected distinct, same-sized RGBA8 filter textures".into());
+            return Err("VIEW_FILTER: expected distinct, same-sized RGBA8 filter textures".into());
         }
         let mut bytes = [0; 16];
         let [min_luma, max_luma] = saturation.luma_clamp();

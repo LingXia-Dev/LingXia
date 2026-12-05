@@ -623,13 +623,13 @@ impl RetainedLayout {
         #[cfg(test)]
         COMPOSES.with(|count| count.set(count.get() + 1));
         if offsets.values().any(|offset| !offset.is_finite()) {
-            return Err("UI_SCROLL: non-finite offset".into());
+            return Err("VIEW_SCROLL: non-finite offset".into());
         }
         if visuals
             .keys()
             .any(|id| !self.identity_index.contains_key(id))
         {
-            return Err("UI_ANIMATION: visual identity missing from layout".into());
+            return Err("VIEW_ANIMATION: visual identity missing from layout".into());
         }
         let animated = !visuals.is_empty() || self.transforms.iter().any(Option::is_some);
         let count = self.nodes.len();
@@ -997,7 +997,7 @@ impl RetainedLayout {
                 && (node.input.is_some() || node.scroll.is_some() || node.range.is_some())
             {
                 return Err(
-                    "UI_TRANSFORM: editors, scrolls and sliders cannot rotate or scale".into(),
+                    "VIEW_TRANSFORM: editors, scrolls and sliders cannot rotate or scale".into(),
                 );
             }
             let mut alpha = visual
@@ -1007,7 +1007,7 @@ impl RetainedLayout {
                 alpha *= self.scrim_share(index, translation, offsets, viewport);
             }
             if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
-                return Err("UI_ANIMATION: invalid visual opacity".into());
+                return Err("VIEW_ANIMATION: invalid visual opacity".into());
             }
             unseen[index] = alpha == 0.0 || parent.is_some_and(|p| unseen[p]);
             shown[index] = alpha as f32 * parent.map_or(1.0, |p| shown[p]);

@@ -16,5 +16,5 @@ export function pathSegments(d) {
 /** The problem with a path of `segments`, or undefined within the limit. */
 export function pathSegmentsProblem(segments) {
   if (segments <= limits.vectorPathSegments) return undefined;
-  return `UI_VECTOR: a path has ${segments} segments; the limit is ${limits.vectorPathSegments} per path: split it into several paths`;
+  return `VIEW_VECTOR: a path has ${segments} segments; the limit is ${limits.vectorPathSegments} per path: split it into several paths`;
 }

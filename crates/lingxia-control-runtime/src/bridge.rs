@@ -173,10 +173,12 @@ fn run_dev_bridge(ws_url: String) {
                             capabilities::REQUESTS.to_string(),
                             capabilities::LOG_EVENTS.to_string(),
                         ],
-                        build: Some(PeerBuild::current(
-                            lingxia::dev::view_wire()
-                                .map(|(ui_abi, max_field)| ViewWire { ui_abi, max_field }),
-                        )),
+                        build: Some(PeerBuild::current(lingxia::dev::view_wire().map(
+                            |(view_abi, max_field)| ViewWire {
+                                view_abi,
+                                max_field,
+                            },
+                        ))),
                     },
                 ) {
                     #[cfg(feature = "test-runtime")]

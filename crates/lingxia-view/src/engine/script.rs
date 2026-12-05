@@ -15,7 +15,7 @@ const run = (fn) => { const module = { exports: {} }; fn(require, module, module
 function require(id) {
   id = String(id);
   if (cache.has(id)) return cache.get(id);
-  if (loading.has(id)) throw new Error("UI_MODULE: the View chunk " + id + " requires itself");
+  if (loading.has(id)) throw new Error("VIEW_MODULE: the View chunk " + id + " requires itself");
   loading.add(id);
   try { cache.set(id, run(load(id))); } finally { loading.delete(id); }
   return cache.get(id);
@@ -28,7 +28,7 @@ return run;
 /// `instanceof Function` still holds.
 const HARDEN: &str = r#"(() => {
 "use strict";
-const refuse = (name) => function () { throw new EvalError("UI_MODULE: " + name + " is disabled in View code"); };
+const refuse = (name) => function () { throw new EvalError("VIEW_MODULE: " + name + " is disabled in View code"); };
 const lock = (proto, name) => {
   const stub = refuse(name);
   Object.defineProperty(stub, "prototype", { value: proto });
@@ -77,7 +77,7 @@ impl Modules {
                     )?;
                     function(&ctx, &specifier, &source).map(|(value, _)| value)
                 }))
-                .unwrap_or_else(|_| Err("UI_MODULE: the chunk loader panicked".into()));
+                .unwrap_or_else(|_| Err("VIEW_MODULE: the chunk loader panicked".into()));
                 loaded.map_err(|error| {
                     recorded.borrow_mut().get_or_insert_with(|| error.clone());
                     rong::HostError::new(rong::error::E_INVALID_DATA, error).into()
@@ -115,10 +115,10 @@ impl Modules {
         if let Some(failure) = self.failure.borrow_mut().take() {
             return failure;
         }
-        if error.starts_with("UI_") || error.contains(rong::error::E_INTERRUPTED) {
+        if error.starts_with("VIEW_") || error.contains(rong::error::E_INTERRUPTED) {
             error
         } else {
-            format!("UI_MODULE: {error}")
+            format!("VIEW_MODULE: {error}")
         }
     }
 }
@@ -134,7 +134,7 @@ fn function(
     let (value, key) = <super::Active as super::Engine>::evaluate_script(context, name, source)?;
     if !value.is_function() {
         return Err(format!(
-            "UI_MODULE: {name} does not complete to a module function; rebuild the lxapp"
+            "VIEW_MODULE: {name} does not complete to a module function; rebuild the lxapp"
         ));
     }
     Ok((value, key))
@@ -168,20 +168,20 @@ mod tests {
         let mut app = ViewApp::new(1).unwrap();
         let header = |features: &str| {
             format!(
-                "// LingXia UI module; {{\"uiAbi\":{},\"minField\":0,\"requiredFeatures\":[{features}],\"compiler\":\"test\"}}\n",
-                crate::protocol::UI_ABI
+                "// LingXia View module; {{\"viewAbi\":{},\"minField\":0,\"requiredFeatures\":[{features}],\"compiler\":\"test\"}}\n",
+                crate::protocol::VIEW_ABI
             )
         };
         for (module, code) in [
-            (page("const broken = ;"), "UI_MODULE"),
-            (page("throw Error('module rejected');"), "UI_MODULE"),
-            (page("await new Promise(()=>{});"), "UI_MODULE"),
-            (page("import 'unbundled-package';"), "UI_MODULE"),
-            (page("globalThis.__lingxiaRender = 42;"), "UI_MODULE"),
-            (header("\"script-modules\"") + "42", "UI_MODULE"),
+            (page("const broken = ;"), "VIEW_MODULE"),
+            (page("throw Error('module rejected');"), "VIEW_MODULE"),
+            (page("await new Promise(()=>{});"), "VIEW_MODULE"),
+            (page("import 'unbundled-package';"), "VIEW_MODULE"),
+            (page("globalThis.__lingxiaRender = 42;"), "VIEW_MODULE"),
+            (header("\"script-modules\"") + "42", "VIEW_MODULE"),
             // An ES module bundle from an older compiler, and a file with no manifest.
-            (header("") + "export const render = 1;", "UI_COMPAT"),
-            ("globalThis.ran = 1;".to_owned(), "UI_COMPAT"),
+            (header("") + "export const render = 1;", "VIEW_COMPAT"),
+            ("globalThis.ran = 1;".to_owned(), "VIEW_COMPAT"),
         ] {
             let error = app.create(&module, false).unwrap_err();
             assert!(error.starts_with(code), "{module}: {error}");

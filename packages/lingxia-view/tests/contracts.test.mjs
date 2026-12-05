@@ -90,39 +90,39 @@ test('element and style tables reach the authoring types and runtime admission t
 
 test('error code reference is generated from schema.errors, ignores prose mentions, and rejects stage or code drift', async () => {
   assert.deepEqual([...raisedCodesInJs(`
-    // UI_TIMEOUT in comment
-    /* UI_OVERRUN in block comment */
-    const note = "drops the frame (UI_TIMEOUT after several) or see UI_BUDGET: info";
-    const err = Error('UI_PROP: bad');
-    const tpl = \`\${loc}: UI_CLASS: dynamic\`;
-    const arg = label(v, 'UI_PLOT', true);
-  `)].sort(), ['UI_CLASS', 'UI_PLOT', 'UI_PROP']);
+    // VIEW_TIMEOUT in comment
+    /* VIEW_OVERRUN in block comment */
+    const note = "drops the frame (VIEW_TIMEOUT after several) or see VIEW_BUDGET: info";
+    const err = Error('VIEW_PROP: bad');
+    const tpl = \`\${loc}: VIEW_CLASS: dynamic\`;
+    const arg = label(v, 'VIEW_PLOT', true);
+  `)].sort(), ['VIEW_CLASS', 'VIEW_PLOT', 'VIEW_PROP']);
 
   const schema = await readSchema();
   const errorsPage = await errors(schema);
   assert.match(errorsPage, /\| Code \| Raised at \| Severity \| When \| Fix \|/);
-  assert.match(errorsPage, /\| `UI_STYLE_VALUE` \| build, runtime, native \| error \|/);
-  assert.match(errorsPage, /\| `UI_VECTOR` \| build, runtime, native \| error \|/);
-  assert.match(errorsPage, /\| `UI_MODULE` \| build, native \| error \|/);
+  assert.match(errorsPage, /\| `VIEW_STYLE_VALUE` \| build, runtime, native \| error \|/);
+  assert.match(errorsPage, /\| `VIEW_VECTOR` \| build, runtime, native \| error \|/);
+  assert.match(errorsPage, /\| `VIEW_MODULE` \| build, native \| error \|/);
 
   const missingStage = structuredClone(schema);
-  missingStage.errors.UI_VECTOR.stages = ['runtime', 'native'];
-  await assert.rejects(errors(missingStage), /UI_VECTOR is raised at build/);
+  missingStage.errors.VIEW_VECTOR.stages = ['runtime', 'native'];
+  await assert.rejects(errors(missingStage), /VIEW_VECTOR is raised at build/);
 
   const extraStage = structuredClone(schema);
-  extraStage.errors.UI_ACTION.stages = ['build', 'runtime', 'native'];
-  await assert.rejects(errors(extraStage), /UI_ACTION \(build\)/);
+  extraStage.errors.VIEW_ACTION.stages = ['build', 'runtime', 'native'];
+  await assert.rejects(errors(extraStage), /VIEW_ACTION \(build\)/);
 
   const missingCode = structuredClone(schema);
-  delete missingCode.errors.UI_CLASS;
-  await assert.rejects(errors(missingCode), /missing from schema\.json: UI_CLASS/);
+  delete missingCode.errors.VIEW_CLASS;
+  await assert.rejects(errors(missingCode), /missing from schema\.json: VIEW_CLASS/);
 
   const staleJsOnly = structuredClone(schema);
-  staleJsOnly.errors.UI_GHOST = {
+  staleJsOnly.errors.VIEW_GHOST = {
     stages: ['build'],
     severity: 'error',
     when: 'Never raised.',
     fix: 'Remove it.',
   };
-  await assert.rejects(errors(staleJsOnly), /UI_GHOST \(build\)/);
+  await assert.rejects(errors(staleJsOnly), /VIEW_GHOST \(build\)/);
 });

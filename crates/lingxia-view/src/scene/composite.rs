@@ -51,7 +51,7 @@ impl Layer {
             Self::Mask(_) => (None, 1.0),
             Self::Blur(radius) => {
                 if !radius.is_finite() || !(0.0..=256.0).contains(radius) {
-                    return Err("UI_COMPOSITE: blur outside 0..256 device pixels".into());
+                    return Err("VIEW_COMPOSITE: blur outside 0..256 device pixels".into());
                 }
                 (None, 1.0)
             }
@@ -63,13 +63,13 @@ impl Layer {
                 ..
             } => {
                 if !blur.is_finite() || !(0.0..=256.0).contains(blur) {
-                    return Err("UI_COMPOSITE: blur outside 0..256 device pixels".into());
+                    return Err("VIEW_COMPOSITE: blur outside 0..256 device pixels".into());
                 }
                 (Some(clip), *opacity)
             }
         };
         if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
-            return Err("UI_COMPOSITE: invalid opacity".into());
+            return Err("VIEW_COMPOSITE: invalid opacity".into());
         }
         if let Some(clip) = clip {
             let valid = clip.bounds.iter().all(|n| n.is_finite() && n.abs() <= 1e12)
@@ -83,7 +83,7 @@ impl Layer {
                         .all(|n| n.is_finite() && (0.0..=1e12).contains(n))
                 });
             if !valid {
-                return Err("UI_COMPOSITE: invalid clip".into());
+                return Err("VIEW_COMPOSITE: invalid clip".into());
             }
         }
         Ok(())
@@ -113,7 +113,7 @@ pub struct Plan {
     working_bytes: u64,
 }
 
-const OVER_BUDGET: &str = "UI_COMPOSITE: working surfaces exceed limit";
+const OVER_BUDGET: &str = "VIEW_COMPOSITE: working surfaces exceed limit";
 
 impl Plan {
     /// [`Plan::new`], flattening the deepest groups until the working surfaces fit: a frame
@@ -211,14 +211,14 @@ impl Plan {
         extents: &mut [Extent],
     ) -> Result<u64, String> {
         if extents.len() != pushes(steps) {
-            return Err("UI_COMPOSITE: extent count".into());
+            return Err("VIEW_COMPOSITE: extent count".into());
         }
         for extent in extents.iter_mut() {
             *extent = within_frame(*extent, width, height);
         }
         let pixels = u64::from(width) * u64::from(height);
         if width == 0 || height == 0 || width > 4096 || height > 4096 || steps.len() > 4096 {
-            return Err("UI_COMPOSITE: frame or program limit exceeded".into());
+            return Err("VIEW_COMPOSITE: frame or program limit exceeded".into());
         }
         let mut depth = 1u64;
         let mut peak = depth;
@@ -232,7 +232,7 @@ impl Plan {
                 Step::Draw(range)
                     if range.start < drawn || range.start > range.end || range.end > draw_count =>
                 {
-                    return Err("UI_COMPOSITE: invalid draw span".into());
+                    return Err("VIEW_COMPOSITE: invalid draw span".into());
                 }
                 Step::Draw(range) => {
                     drawn = range.end;
@@ -291,7 +291,7 @@ impl Plan {
                     }
                 }
                 Step::Pop if layers.is_empty() => {
-                    return Err("UI_COMPOSITE: unmatched pop".into());
+                    return Err("VIEW_COMPOSITE: unmatched pop".into());
                 }
                 Step::Pop => {
                     if !matches!(layers.pop(), Some((Layer::Clip(_), _))) {
@@ -302,7 +302,7 @@ impl Plan {
             }
         }
         if !layers.is_empty() {
-            return Err("UI_COMPOSITE: unclosed layer".into());
+            return Err("VIEW_COMPOSITE: unclosed layer".into());
         }
         // GPU surfaces return to a bounded pool after their last use is submitted;
         // later writes are ordered behind those reads. CPU writes finish before
@@ -591,7 +591,7 @@ pub trait Backend {
         _frame: (u16, u16),
         _clips: &[ClipSnapshot],
     ) -> Result<(), String> {
-        Err("UI_COMPOSITE: backdrops need a surface on this backend".into())
+        Err("VIEW_COMPOSITE: backdrops need a surface on this backend".into())
     }
     /// The owner's surface for backdrop `layer` from an earlier frame's filtering, when nothing
     /// beneath it changed: no capture is needed.

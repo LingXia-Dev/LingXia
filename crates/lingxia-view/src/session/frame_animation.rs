@@ -251,12 +251,12 @@ fn validate_record_animations(
     if !records.iter().any(|record| record.has(field::ANIMATION)) {
         return Ok(());
     }
-    let frame = frame.ok_or("UI_ANIMATION: page requires animation presentation scheduling")?;
+    let frame = frame.ok_or("VIEW_ANIMATION: page requires animation presentation scheduling")?;
     for (record, identity) in records.iter().zip(crate::protocol::identities(records)) {
         if let Some(source) = record.get(field::ANIMATION) {
             let definition = crate::animation::decode_definition(source)?;
             if !frame.contains_definition(&identity, &definition) {
-                return Err("UI_ANIMATION: frame definition does not match View record".into());
+                return Err("VIEW_ANIMATION: frame definition does not match View record".into());
             }
         }
     }

@@ -116,7 +116,7 @@ pub trait Shell: Send + Sync + 'static {
     /// Writes `canvas.toImage`'s bytes as a temporary file of the page's app; answers its path.
     fn write_picture(&self, token: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
         let _ = (token, bytes, extension);
-        Err("UI_CANVAS: this host keeps no pictures".into())
+        Err("VIEW_CANVAS: this host keeps no pictures".into())
     }
     /// Reconcile the page's embedded `<webview>` mounts; on the page's thread.
     fn sync_webviews(&self, token: i64, mounts: &[lingxia_view::scene::webview::WebViewMount]);
@@ -1240,7 +1240,7 @@ impl Page {
             return Ok(None);
         }
         render::run_now(move || lingxia_view::renderer::surfaces::readback(id))
-            .ok_or("UI_SURFACE: render thread gone")?
+            .ok_or("VIEW_SURFACE: render thread gone")?
     }
 
     /// The newest GPU frame as straight RGBA rows; `None` on the CPU path.
@@ -1250,7 +1250,7 @@ impl Page {
             return Ok(None);
         }
         render::run_now(move || lingxia_view::renderer::surfaces::capture(id))
-            .ok_or("UI_SURFACE: render thread gone")?
+            .ok_or("VIEW_SURFACE: render thread gone")?
     }
 
     /// The newest GPU frame as a PNG; `None` on the CPU path.
@@ -1260,7 +1260,7 @@ impl Page {
             return Ok(None);
         }
         render::run_now(move || lingxia_view::renderer::surfaces::screenshot_png(id))
-            .ok_or("UI_SURFACE: render thread gone")?
+            .ok_or("VIEW_SURFACE: render thread gone")?
     }
 
     /// No attach runs against the window from now on. Pumps this thread's messages while one

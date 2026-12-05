@@ -804,7 +804,7 @@ impl DisplayList {
         for src in self.image_sources() {
             if seen.insert(src) {
                 if seen.len() > 128 {
-                    return Err("UI_IMAGE: too many visible sources".into());
+                    return Err("VIEW_IMAGE: too many visible sources".into());
                 }
                 if let Some(image) = images.get(src) {
                     bound.insert(src.to_owned(), image.clone());
@@ -886,7 +886,7 @@ impl DisplayList {
                     let [sx, _, _, sy, _, _] = transform.as_coeffs();
                     if sx != sy || !axis_aligned(transform) {
                         return Err(
-                            "UI_TRANSFORM: backdrops need a uniform, unrotated transform".into(),
+                            "VIEW_TRANSFORM: backdrops need a uniform, unrotated transform".into(),
                         );
                     }
                     let clip = transformed_clip(*clip, transform)?.scaled(self.scale);
@@ -934,7 +934,7 @@ impl DisplayList {
                     match groups.pop() {
                         Some(5) if kind == 0 => Some(None),
                         Some(open) if open == kind => Some(Some(Step::Pop)),
-                        _ => return Err("UI_COMPOSITE: mismatched display-list group".into()),
+                        _ => return Err("VIEW_COMPOSITE: mismatched display-list group".into()),
                     }
                 }
                 _ => None,
@@ -1010,7 +1010,7 @@ impl DisplayList {
                 | Paint::PopMask(_)
                 | Paint::PopBlur => {
                     let Some((ordinal, mut painted, exit)) = open.pop() else {
-                        return Err("UI_COMPOSITE: mismatched display-list group".into());
+                        return Err("VIEW_COMPOSITE: mismatched display-list group".into());
                     };
                     painted = match exit {
                         Exit::Keep => painted,
@@ -1029,7 +1029,7 @@ impl DisplayList {
                     }
                     let parent = open
                         .last_mut()
-                        .ok_or("UI_COMPOSITE: mismatched display-list group")?;
+                        .ok_or("VIEW_COMPOSITE: mismatched display-list group")?;
                     parent.1 = union(parent.1, painted);
                     continue;
                 }
@@ -1174,7 +1174,7 @@ impl DisplayList {
         span: Range<usize>,
     ) -> Result<(bool, Range<usize>), String> {
         if span.start > span.end || span.end > self.commands.len() + 1 {
-            return Err("UI_COMPOSITE: draw span outside display list".into());
+            return Err("VIEW_COMPOSITE: draw span outside display list".into());
         }
         Ok((
             span.start == 0 && !span.is_empty(),

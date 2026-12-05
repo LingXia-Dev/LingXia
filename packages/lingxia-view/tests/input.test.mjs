@@ -10,7 +10,7 @@ test('editor labels are distinct from values and placeholder hints', () => {
     const { props } = rendered(() => h(tag, { ...kind, value: 'Ada', placeholder: 'Your name', 'aria-label': 'Name' }));
     assert.deepEqual([props.accessibilityLabel, props.inputValue, props.placeholder], ['Name', 'Ada', 'Your name']);
     assert.equal(rendered(() => h(tag, { ...kind, 'aria-label': '  ' })).props.accessibilityLabel, undefined);
-    assert.throws(() => describe(() => h(tag, { ...kind, 'aria-label': 7 }), {}), /UI_INPUT/);
+    assert.throws(() => describe(() => h(tag, { ...kind, 'aria-label': 7 }), {}), /VIEW_INPUT/);
   }
 });
 
@@ -46,7 +46,7 @@ test('beside bind, onInput hears each change after the cell took it, and may rew
   assert.deepEqual(heard, [['Hi', 'Hi']]);
   assert.equal(dispatch(rendered(render).props.onInput, '# Title'), true);
   assert.equal(rendered(render).props.inputValue, 'Title');
-  assert.throws(() => describe(() => h('input', { bind: useLocal(''), onInput: 'x' }), {}), /UI_INPUT/);
+  assert.throws(() => describe(() => h('input', { bind: useLocal(''), onInput: 'x' }), {}), /VIEW_INPUT/);
 });
 
 test('input callbacks survive discarded candidates and disabled inputs register none', () => {
@@ -63,11 +63,11 @@ test('input callbacks survive discarded candidates and disabled inputs register 
 test('input descriptions validate text, bindings, children and props', () => {
   for (const props of [{ value: null }, { value: 1 }, { value: '中'.repeat(22000) }, { value: '\uD800' }, { placeholder: false }, { type: 'url' },
     { autoFocus: 1 }, { inputMode: 'url' }, { inputMode: 'search' }, { type: 'number', inputMode: 'tel' }, { onInput: 1 }, { bind: { value: 'x', set() {} } }])
-    assert.throws(() => describe(() => h('input', props), {}), /UI_INPUT/);
-  assert.throws(() => describe(() => h('textarea', {}, 'child'), {}), /UI_CHILD/);
-  assert.throws(() => describe(() => h('input', { onClick() {} }), {}), /UI_PROP/);
-  assert.throws(() => describe(() => h('input', { bind: useLocal(42) }), {}), /UI_INPUT/);
-  assert.throws(() => describe(() => h('input', { bind: useLocal(''), value: 'x' }), {}), /UI_INPUT/);
+    assert.throws(() => describe(() => h('input', props), {}), /VIEW_INPUT/);
+  assert.throws(() => describe(() => h('textarea', {}, 'child'), {}), /VIEW_CHILD/);
+  assert.throws(() => describe(() => h('input', { onClick() {} }), {}), /VIEW_PROP/);
+  assert.throws(() => describe(() => h('input', { bind: useLocal(42) }), {}), /VIEW_INPUT/);
+  assert.throws(() => describe(() => h('input', { bind: useLocal(''), value: 'x' }), {}), /VIEW_INPUT/);
 });
 
 test('text event validation rejects oversized and malformed UTF-16 payloads', () => {
@@ -83,7 +83,7 @@ test('bind rejects cells removed from the current candidate', () => {
   reset(); let saved;
   describe(() => { saved = useLocal('old'); return h('text', {}, saved.value); }, {});
   describe(() => h('text', {}, 'removed'), {});
-  assert.throws(() => describe(() => h('input', { bind: saved }), {}), /UI_INPUT/);
+  assert.throws(() => describe(() => h('input', { bind: saved }), {}), /VIEW_INPUT/);
 });
 
 test('ASCII fast validation preserves the exact UTF-8 byte limit', () => {
@@ -101,9 +101,9 @@ test('search binds committed text and submits through a search keyboard', () => 
   assert.equal(dispatch(first.props.onInput, 'coffee'), true);
   const next = rendered(render); assert.equal(next.props.inputValue, 'coffee');
   assert.equal(dispatch(next.props.onSubmit, 'coffee'), true); assert.equal(submitted, 'coffee');
-  assert.throws(() => describe(() => h('search', {}), {}), /UI_TAG/);
+  assert.throws(() => describe(() => h('search', {}), {}), /VIEW_TAG/);
   assert.throws(() => describe(() => h('input', { type: 'search', inputMode: 'text' }), {}), /picks its own keyboard/);
-  assert.throws(() => describe(() => h('input', { type: 'search' }, 'child'), {}), /UI_CHILD/);
+  assert.throws(() => describe(() => h('input', { type: 'search' }, 'child'), {}), /VIEW_CHILD/);
   const disabled = rendered(() => h('input', { type: 'search', disabled: true, onInput() {}, onSubmit() {} }));
   assert.equal(disabled.props.onInput, undefined); assert.equal(disabled.props.onSubmit, undefined);
 });
@@ -111,7 +111,7 @@ test('search binds committed text and submits through a search keyboard', () => 
 test('auto height is explicit, while unsupported auto dimensions are rejected', () => {
   reset();
   assert.equal(rendered(() => h('textarea', { style: { height: 'auto' } })).props.heightAuto, 1);
-  assert.throws(() => describe(() => h('textarea', { style: { maxHeight: 'auto' } }), {}), /UI_STYLE_VALUE/);
+  assert.throws(() => describe(() => h('textarea', { style: { maxHeight: 'auto' } }), {}), /VIEW_STYLE_VALUE/);
 });
 
 test('type and inputMode pick the keyboard; password is secure', () => {
@@ -124,12 +124,12 @@ test('type and inputMode pick the keyboard; password is secure', () => {
   // A decimal keyboard is still a number field: its range is checked as numbers.
   const decimal = kind({ type: 'number', inputMode: 'decimal', min: 0, max: 9.5, step: 0.5 });
   assert.deepEqual([decimal.keyboard, decimal.inputMax, decimal.inputStep], ['decimal', 9.5, 0.5]);
-  assert.throws(() => describe(() => h('input', { value: '', type: 'number', inputMode: 'decimal', min: '1' }), {}), /UI_INPUT: min must be a number/);
+  assert.throws(() => describe(() => h('input', { value: '', type: 'number', inputMode: 'decimal', min: '1' }), {}), /VIEW_INPUT: min must be a number/);
   assert.equal(kind({}).secure, undefined);
   assert.equal(rendered(() => h('textarea', { inputMode: 'email' })).props.keyboard, 'email');
-  assert.throws(() => describe(() => h('textarea', { type: 'email' }), {}), /UI_PROP/);
+  assert.throws(() => describe(() => h('textarea', { type: 'email' }), {}), /VIEW_PROP/);
   for (const prop of ['secure', 'keyboard', 'submitOnEnter'])
-    assert.throws(() => describe(() => h('textarea', { [prop]: true }), {}), /UI_PROP/);
+    assert.throws(() => describe(() => h('textarea', { [prop]: true }), {}), /VIEW_PROP/);
 });
 
 test('a textarea whose Return key names an action submits on Return', () => {
@@ -149,8 +149,8 @@ test('focus styles lower to paint deltas on editors and are rejected elsewhere',
     { name: 'focus:p-4', when: { state: 'focus' }, style: { paddingTop: 16 } },
   ]);
   assert.deepEqual(rendered(() => h('input', { className: 'focus:bg-surface' })).props.stateStyles.focus, { background: 'surface' });
-  assert.throws(() => describe(() => h('view', { className: 'focus:bg-surface' }), {}), /UI_STYLE: focus: requires an editor/);
-  assert.throws(() => describe(() => h('input', { className: 'focus:p-4' }), {}), /UI_STYLE: focus: supports paint properties only/);
+  assert.throws(() => describe(() => h('view', { className: 'focus:bg-surface' }), {}), /VIEW_STYLE: focus: requires an editor/);
+  assert.throws(() => describe(() => h('input', { className: 'focus:p-4' }), {}), /VIEW_STYLE: focus: supports paint properties only/);
   configureClasses([]);
 });
 

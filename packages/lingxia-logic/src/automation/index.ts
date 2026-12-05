@@ -183,7 +183,7 @@ export interface PageEvent {
   instance?: string;
   /** Overlay or surface id. */
   surface?: string;
-  /** The error code, e.g. `UI_TIMEOUT`, when there is one. */
+  /** The error code, e.g. `VIEW_TIMEOUT`, when there is one. */
   code?: string;
   message: string;
   /** `frame_gap`: how long the frame was owed; `blank_page`: how long the page showed blank; in ms. */

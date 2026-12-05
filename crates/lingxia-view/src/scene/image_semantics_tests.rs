@@ -37,7 +37,7 @@ fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
         assert!(
             protocol::decode(values.as_array().unwrap())
                 .unwrap_err()
-                .contains("UI_IMAGE")
+                .contains("VIEW_IMAGE")
         );
     }
     let values = json!([
@@ -53,7 +53,7 @@ fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
     assert!(
         protocol::decode(values.as_array().unwrap())
             .unwrap_err()
-            .contains("UI_FIELD: alt is not accepted on <text>")
+            .contains("VIEW_FIELD: alt is not accepted on <text>")
     );
 }
 

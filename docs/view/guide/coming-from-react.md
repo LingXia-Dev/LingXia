@@ -70,14 +70,14 @@ no React and no DOM. This page lists what changes.
 | `canvas` | `<canvas paint onFrame>` with the web's 2D context, no effect or `getContext`; [Canvas](canvas.md) |
 | scrolling `div` | `<scroll>`; long lists `<List>` |
 
-Unknown tags fail the build (`UI_TAG`). Text must be inside `<text>`; a bare string becomes one.
+Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare string becomes one.
 
 ## Hooks
 
 | React | View |
 | --- | --- |
 | `useState` | `useLocal(initial)`; JSON values only |
-| Rules of Hooks | a hook may sit under a condition (each call is keyed by its call site; a skipped one drops its state), but not in a loop or `.map` callback (`UI_HOOK`): render each item as a keyed component |
+| Rules of Hooks | a hook may sit under a condition (each call is keyed by its call site; a skipped one drops its state), but not in a loop or `.map` callback (`VIEW_HOOK`): render each item as a keyed component |
 | `useEffect` + `fetch` | `useRequest(action, { params })` |
 | `useEffect` + `setInterval` | `useEvery(ms, fn, { enabled })` |
 | `setTimeout` in a handler | `const t = useTimer()`, then `t.after(ms, fn)` |
@@ -97,7 +97,7 @@ in Logic. A handler may act after an `await` too: await the action, then act on 
 The handler's closure keeps the `data` of the render that made it, so the action must answer for itself
 (its result says whether it passed) rather than the handler reading `data` afterwards.
 A handler that throws or rejects fails the page in a `lingxia dev` build and under test, so it cannot
-be missed; a shipped app logs it with the element and handler (`UI_HANDLER: onClick of <button data-testid="save">
+be missed; a shipped app logs it with the element and handler (`VIEW_HANDLER: onClick of <button data-testid="save">
 rejected: …`) and the page stays. A synchronous throw discards the writes of that turn; an async handler's
 writes made before it failed have already been drawn and stay. `useAction`'s `run` answers `{ ok: false }`
 instead of rejecting, so the handler handles the failure; a bare `await actions.save(form)` rejects —
@@ -106,7 +106,7 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 
 ## Components and JSX
 
-- Fragments work as in React, except as the page root (`UI_FRAGMENT`) or a `<List>` row.
+- Fragments work as in React, except as the page root (`VIEW_FRAGMENT`) or a `<List>` row.
 - `key` must be a string.
 - `{count && <x/>}` renders `0` when `count` is `0`, as in React.
 - Children are passed through as given; there is no `React.Children`, only `childrenToArray`,

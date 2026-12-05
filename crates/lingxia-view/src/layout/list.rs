@@ -11,21 +11,21 @@ pub(crate) fn item_key(value: &str) -> String {
 }
 
 pub(crate) fn decode_item_keys(value: &serde_json::Value) -> Result<Vec<String>, String> {
-    let list = value.as_array().ok_or("UI_LIST: invalid itemKeys")?;
+    let list = value.as_array().ok_or("VIEW_LIST: invalid itemKeys")?;
     if list.len() > MAX_ROWS {
-        return Err("UI_LIST: too many itemKeys".into());
+        return Err("VIEW_LIST: too many itemKeys".into());
     }
     let mut keys = Vec::with_capacity(list.len());
     let mut seen = HashSet::with_capacity(list.len());
     let mut approx_bytes = 2usize;
     for entry in list {
-        let key = entry.as_str().ok_or("UI_LIST: invalid itemKeys")?;
+        let key = entry.as_str().ok_or("VIEW_LIST: invalid itemKeys")?;
         approx_bytes = approx_bytes.saturating_add(key.len() + 3);
         if approx_bytes > crate::protocol::limits::ITEM_KEY_BYTES {
-            return Err("UI_LIST: itemKeys budget exceeded".into());
+            return Err("VIEW_LIST: itemKeys budget exceeded".into());
         }
         if item_key(key).len() > 256 || !seen.insert(key) {
-            return Err("UI_LIST: invalid or duplicate itemKey".into());
+            return Err("VIEW_LIST: invalid or duplicate itemKey".into());
         }
         keys.push(key.to_owned());
     }
@@ -102,7 +102,7 @@ impl ListMetrics {
     pub fn window(&self, offset: f64, viewport: f64, overscan: f64) -> Result<Window, String> {
         validate_viewport(offset, viewport)?;
         if !overscan.is_finite() || overscan < 0.0 {
-            return Err("UI_LIST: invalid overscan".into());
+            return Err("VIEW_LIST: invalid overscan".into());
         }
         let total = self.total();
         let offset = self.clamp_offset(offset, viewport);
@@ -141,7 +141,7 @@ impl ListMetrics {
     ) -> Result<f64, String> {
         validate_viewport(offset, viewport)?;
         if rows.len() > self.len() {
-            return Err("UI_LIST: too many measurements".into());
+            return Err("VIEW_LIST: too many measurements".into());
         }
         let mut seen = HashSet::new();
         for &(index, height) in rows {
@@ -150,7 +150,7 @@ impl ListMetrics {
                 || !(0.0..=MAX_HEIGHT).contains(&height)
                 || !seen.insert(index)
             {
-                return Err("UI_LIST: invalid measurement".into());
+                return Err("VIEW_LIST: invalid measurement".into());
             }
         }
         let position = self.position(offset, viewport);
@@ -234,7 +234,7 @@ impl ListMetrics {
             Anchor::End => self.total(),
             Anchor::Row { index, align } => {
                 if index >= self.len() {
-                    return Err("UI_LIST: anchor index out of range".into());
+                    return Err("VIEW_LIST: anchor index out of range".into());
                 }
                 match align {
                     Align::Start => self.prefix(index),
@@ -332,21 +332,21 @@ fn low_bit(value: usize) -> usize {
 
 fn validate_count(count: usize) -> Result<(), String> {
     if count > MAX_ROWS {
-        return Err("UI_LIST: row count exceeds limit".into());
+        return Err("VIEW_LIST: row count exceeds limit".into());
     }
     Ok(())
 }
 
 fn validate_estimate(estimate: f64) -> Result<(), String> {
     if !estimate.is_finite() || estimate <= 0.0 || estimate > MAX_HEIGHT {
-        return Err("UI_LIST: invalid estimated height".into());
+        return Err("VIEW_LIST: invalid estimated height".into());
     }
     Ok(())
 }
 
 fn validate_viewport(offset: f64, viewport: f64) -> Result<(), String> {
     if !offset.is_finite() || !viewport.is_finite() || viewport < 0.0 {
-        return Err("UI_LIST: invalid viewport".into());
+        return Err("VIEW_LIST: invalid viewport".into());
     }
     Ok(())
 }

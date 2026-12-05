@@ -10,15 +10,15 @@ const by = (list, testId) => list.find(node => node.testId === testId);
 test('compiler requires aria-label on <webview>, rejects nesting inside controls, and hints on <iframe>', () => {
   assert.deepEqual(
     audit('export function render() { return <page><webview src="https://example.com"/></page>; }', 'page.tsx'),
-    ['page.tsx:1:41: UI_A11Y: <webview> needs an accessible name; add aria-label="…"'],
+    ['page.tsx:1:41: VIEW_A11Y: <webview> needs an accessible name; add aria-label="…"'],
   );
   assert.deepEqual(
     audit('export function render() { return <page><button aria-label="Open" onClick={go}><webview src="https://example.com" aria-label="Map"/></button></page>; }', 'page.tsx'),
-    ['page.tsx:1:41: UI_BUTTON: <button> holds only a <webview>; put the action on that control'],
+    ['page.tsx:1:41: VIEW_BUTTON: <button> holds only a <webview>; put the action on that control'],
   );
   assert.deepEqual(
     audit('export function render() { return <page><iframe/></page>; }', 'page.tsx'),
-    ['page.tsx:1:41: UI_TAG: unsupported tag <iframe>; use <webview>'],
+    ['page.tsx:1:41: VIEW_TAG: unsupported tag <iframe>; use <webview>'],
   );
   assert.deepEqual(
     audit('export function render() { return <page><webview src="https://example.com" aria-label="Map" style={{ width: "100%", height: 240 }}/></page>; }', 'page.tsx'),
@@ -32,23 +32,23 @@ test('handlesDrags reaches the wire only when set, and takes a boolean', () => {
   assert.equal(web({ handlesDrags: true }).webHandlesDrags, 1);
   assert.equal(web({ handlesDrags: false }).webHandlesDrags, undefined);
   assert.equal(web({}).webHandlesDrags, undefined);
-  assert.throws(() => web({ handlesDrags: 'yes' }), /UI_WEBVIEW: handlesDrags takes a boolean/);
+  assert.throws(() => web({ handlesDrags: 'yes' }), /VIEW_WEBVIEW: handlesDrags takes a boolean/);
 });
 
 test('runtime validates <webview> and useWebView props and refuses children or pressable ancestors', () => {
   reset();
-  assert.throws(() => describe(() => h('webview', { 'aria-label': 'Map' }), {}), /UI_WEBVIEW: a <webview> needs src, or a web handle/);
-  assert.throws(() => describe(() => h('webview', { src: '', 'aria-label': 'Map' }), {}), /UI_WEBVIEW: invalid source/);
-  assert.throws(() => describe(() => h('webview', { src: 'a\0b', 'aria-label': 'Map' }), {}), /UI_WEBVIEW: invalid source/);
-  assert.throws(() => describe(() => h('webview', { src: 'https://example.com' }), {}), /UI_WEBVIEW: aria-label is required/);
-  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': '   ' }), {}), /UI_WEBVIEW: aria-label is required/);
-  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', web: {} }), {}), /UI_WEBVIEW: web takes the handle useWebView/);
-  assert.throws(() => describe(() => { useWebView('map'); return h('page', {}); }, {}), /UI_WEBVIEW: useWebView takes no arguments/);
-  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', onMessage: 42 }), {}), /UI_WEBVIEW: onMessage takes a function/);
-  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map' }, 'child'), {}), /UI_CHILD: <webview> takes no children/);
+  assert.throws(() => describe(() => h('webview', { 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: a <webview> needs src, or a web handle/);
+  assert.throws(() => describe(() => h('webview', { src: '', 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: invalid source/);
+  assert.throws(() => describe(() => h('webview', { src: 'a\0b', 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: invalid source/);
+  assert.throws(() => describe(() => h('webview', { src: 'https://example.com' }), {}), /VIEW_WEBVIEW: aria-label is required/);
+  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': '   ' }), {}), /VIEW_WEBVIEW: aria-label is required/);
+  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', web: {} }), {}), /VIEW_WEBVIEW: web takes the handle useWebView/);
+  assert.throws(() => describe(() => { useWebView('map'); return h('page', {}); }, {}), /VIEW_WEBVIEW: useWebView takes no arguments/);
+  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', onMessage: 42 }), {}), /VIEW_WEBVIEW: onMessage takes a function/);
+  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map' }, 'child'), {}), /VIEW_CHILD: <webview> takes no children/);
   assert.throws(
     () => describe(() => h('button', { onClick() {} }, h('text', {}, 'Open'), h('webview', { src: 'https://example.com', 'aria-label': 'Map' })), {}),
-    /UI_BUTTON: a <webview> cannot sit inside a pressable control/,
+    /VIEW_BUTTON: a <webview> cannot sit inside a pressable control/,
   );
 });
 

@@ -42,20 +42,20 @@ the `role` prop sets one of the authored roles on any non-control element.
 | `combobox` | `<input>` or `<button>` | `combo-box` |
 | `spinbutton` | `<input>` | `undefined` |
 
-A `<popover>` takes only `dialog`, `menu`, `listbox`, `tooltip`, `alert`, `status`, `group`, `grid`, `tree` (`UI_PROP`).
-A `<text>` takes only `heading`, `listitem`, `alert`, `status`, `tooltip`, `gridcell`, `columnheader`, `rowheader`, `option`, `img` (`UI_PROP`).
-A `<button>` takes only `tab`, `radio`, `option`, `gridcell`, `columnheader`, `rowheader`, `treeitem`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `combobox` (`UI_PROP`).
-A `<scroll>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`UI_PROP`).
-A `<List>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`UI_PROP`).
-A `<input>` takes only `combobox`, `spinbutton` (`UI_PROP`).
-A block `<link>` takes only `menuitem` (`UI_PROP`).
-A `<dialog>` takes only `alertdialog` (`UI_PROP`).
+A `<popover>` takes only `dialog`, `menu`, `listbox`, `tooltip`, `alert`, `status`, `group`, `grid`, `tree` (`VIEW_PROP`).
+A `<text>` takes only `heading`, `listitem`, `alert`, `status`, `tooltip`, `gridcell`, `columnheader`, `rowheader`, `option`, `img` (`VIEW_PROP`).
+A `<button>` takes only `tab`, `radio`, `option`, `gridcell`, `columnheader`, `rowheader`, `treeitem`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `combobox` (`VIEW_PROP`).
+A `<scroll>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`VIEW_PROP`).
+A `<List>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`VIEW_PROP`).
+A `<input>` takes only `combobox`, `spinbutton` (`VIEW_PROP`).
+A block `<link>` takes only `menuitem` (`VIEW_PROP`).
+A `<dialog>` takes only `alertdialog` (`VIEW_PROP`).
 
-`<page>`, `<image>`, `<vector>`, `<plot>`, `<textarea>`, `<checkbox>`, `<switch>`, `<radio>`, `<slider>`, `<select>`, `<video>`, `<webview>`, `<canvas>`, `<link>` keep their own role and take no `role` (`UI_PROP`).
+`<page>`, `<image>`, `<vector>`, `<plot>`, `<textarea>`, `<checkbox>`, `<switch>`, `<radio>`, `<slider>`, `<select>`, `<video>`, `<webview>`, `<canvas>`, `<link>` keep their own role and take no `role` (`VIEW_PROP`).
 
 ## Props with conditions
 
-A literal combination that breaks one of these fails the build; a computed one fails at render (`UI_PROP`).
+A literal combination that breaks one of these fails the build; a computed one fails at render (`VIEW_PROP`).
 
 | Prop | Needs |
 | --- | --- |

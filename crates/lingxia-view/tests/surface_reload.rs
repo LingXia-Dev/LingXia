@@ -47,7 +47,7 @@ fn pixel(id: u64) -> [u8; 4] {
 
 fn page(colour: &str) -> ViewSession {
     ViewSession::new(&format!(
-        "// LingXia UI module; {{\"uiAbi\":2,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'{colour}'}}}})}}\n__lingxiaPublish(render);\n}})",
+        "// LingXia View module; {{\"viewAbi\":2,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'{colour}'}}}})}}\n__lingxiaPublish(render);\n}})",
         include_str!("../src/session/tests/runtime.js")
     ))
     .unwrap()

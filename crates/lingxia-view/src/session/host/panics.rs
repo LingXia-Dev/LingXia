@@ -60,7 +60,7 @@ mod tests {
     fn a_dev_failure_names_the_panic_and_where_it_was() {
         assert_eq!(
             super::text(Some("min > max"), Some("core/f32.rs:1565")),
-            "UI_RENDER: native panic: min > max at core/f32.rs:1565"
+            "VIEW_RENDER: native panic: min > max at core/f32.rs:1565"
         );
         assert_eq!(super::text(None, None), crate::session::PANIC);
         // Outside a dev session the payload is not read.

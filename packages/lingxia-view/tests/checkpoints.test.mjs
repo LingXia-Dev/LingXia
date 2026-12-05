@@ -12,7 +12,7 @@ import { audit } from '../compiler/index.mjs';
 import { loadScripts, manifestOf } from './support/script.mjs';
 
 const C = CHECKPOINT;
-const host = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
+const host = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
 globalThis.__lingxiaViewHost = host;
 
 for (const [name, source, expected] of [
@@ -67,7 +67,7 @@ test('a View script is a manifest line and a wrapper function', () => {
   const lines = text.split('\n');
   const manifest = manifestOf(text);
   assert.deepEqual(manifest, {
-    uiAbi: 2, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
+    viewAbi: 2, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
   });
   assert.match(lines[1], /^\(function \(require, module, exports, __lx_abort, __lx_load\) \{"use strict"; \{const host = globalThis\.__lingxiaViewHost/);
   assert.equal(lines[2], `exports.answer = (() => {${C}return 42})();`);
@@ -180,21 +180,21 @@ export function render() {
   }
 });
 
-test('View code cannot reach the abort flag: UI_RESERVED names the author line', async () => {
-  const reserved = source => audit(source, 'page.tsx').filter(line => line.includes('UI_RESERVED'));
-  assert.match(reserved('const x = 1;\nwhile (true) __lx_abort[0] = 0;')[0], /^page\.tsx:2:\d+: UI_RESERVED: __lx_abort/);
+test('View code cannot reach the abort flag: VIEW_RESERVED names the author line', async () => {
+  const reserved = source => audit(source, 'page.tsx').filter(line => line.includes('VIEW_RESERVED'));
+  assert.match(reserved('const x = 1;\nwhile (true) __lx_abort[0] = 0;')[0], /^page\.tsx:2:\d+: VIEW_RESERVED: __lx_abort/);
   assert.equal(reserved('function f({ __lx_abort }) { return __lx_abort; }').length, 2);
-  assert.match(reserved('export const leak = () => arguments[3];')[0], /^page\.tsx:1:\d+: UI_RESERVED: arguments/);
+  assert.match(reserved('export const leak = () => arguments[3];')[0], /^page\.tsx:1:\d+: VIEW_RESERVED: arguments/);
   assert.deepEqual(reserved('function f() { return arguments.length; } const o = { __lx_abort: 1 }; o.__lx_abort;'), []);
   // Whatever reaches the bundle another way still fails the build.
-  assert.throws(() => insertCheckpoints('var f = () => arguments[3];'), /UI_RESERVED: arguments/);
-  assert.throws(() => insertCheckpoints('__lx_abort.buffer.transfer()'), /UI_RESERVED: __lx_abort/);
-  assert.throws(() => insertCheckpoints('__lx_load = () => 0'), /UI_RESERVED: __lx_load/);
-  assert.match(reserved('let __lx_load = () => 0;')[0], /^page\.tsx:1:\d+: UI_RESERVED: __lx_load/);
+  assert.throws(() => insertCheckpoints('var f = () => arguments[3];'), /VIEW_RESERVED: arguments/);
+  assert.throws(() => insertCheckpoints('__lx_abort.buffer.transfer()'), /VIEW_RESERVED: __lx_abort/);
+  assert.throws(() => insertCheckpoints('__lx_load = () => 0'), /VIEW_RESERVED: __lx_load/);
+  assert.match(reserved('let __lx_load = () => 0;')[0], /^page\.tsx:1:\d+: VIEW_RESERVED: __lx_load/);
   const root = await mkdtemp(join(tmpdir(), 'lx-reserved-'));
   try {
     await writeFile(join(root, 'page.tsx'), 'export function render() {\n  for (;;) __lx_abort[0] = 0;\n  return <text>x</text>;\n}');
-    await assert.rejects(build(root, ['page.tsx'], join(root, 'dist')), /page\.tsx:2:\d+: UI_RESERVED: __lx_abort/);
+    await assert.rejects(build(root, ['page.tsx'], join(root, 'dist')), /page\.tsx:2:\d+: VIEW_RESERVED: __lx_abort/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

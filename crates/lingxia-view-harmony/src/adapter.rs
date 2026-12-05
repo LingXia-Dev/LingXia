@@ -416,7 +416,7 @@ fn attach_after(
                     }
                     let (record, backend) = surfaces::describe(*id).unwrap_or_default();
                     if refused > 0 {
-                        log::warn!(target: "lingxia_view", "UI_SURFACE: the window took a surface after {refused} refusals over {} ms", refusal_ms(refused));
+                        log::warn!(target: "lingxia_view", "VIEW_SURFACE: the window took a surface after {refused} refusals over {} ms", refusal_ms(refused));
                     }
                     log::info!(target: "lingxia_view", "backend={backend} surface={id} adapter={record}");
                     Target::Ready

@@ -7,7 +7,7 @@ const show = value => {
 const COLOR_FORMS = 'a colour';
 export function normalizeShadows(value) {
   if (value === 'none') return value;
-  const invalid = () => { throw Error(`UI_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`); };
+  const invalid = () => { throw Error(`VIEW_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`); };
   if (!Array.isArray(value) || value.length > 8) invalid();
   return value.map(shadow => {
     if (!shadow || typeof shadow !== 'object' || Array.isArray(shadow) ||
@@ -29,7 +29,7 @@ const ringColor = value => value === undefined ? 'currentColor' : lowerColor(val
 /** A ring as `{ outer?: { width, offset, color, offsetColor? }, inner?: { width, color } }`, or `'none'`. */
 export function normalizeRing(value) {
   if (value === 'none') return value;
-  const invalid = () => { throw Error(`UI_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`); };
+  const invalid = () => { throw Error(`VIEW_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`); };
   const plain = (object, keys) => object && typeof object === 'object' && !Array.isArray(object) && Object.keys(object).every(key => keys.includes(key));
   const size = number => typeof number === 'number' && Number.isFinite(number) && number >= 0 && number <= 1024;
   if (!plain(value, ['outer', 'inner'])) invalid();

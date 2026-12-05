@@ -58,25 +58,25 @@ fn valid_segment(seg: &str) -> bool {
 pub(crate) fn specifier_to_dist_path(specifier: &str) -> Result<String, String> {
     let Some(rest) = specifier.strip_prefix("lx:view/") else {
         return Err(format!(
-            "UI_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
+            "VIEW_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
         ));
     };
     let mut parts = rest.split('/');
     let Some(id) = parts.next() else {
         return Err(format!(
-            "UI_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
+            "VIEW_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
         ));
     };
     if !valid_segment(id) {
         return Err(format!(
-            "UI_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
+            "VIEW_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
         ));
     }
     match (parts.next(), parts.next()) {
         (None, None) => Ok(format!("_view/{id}.js")),
         (Some(lang), None) if valid_segment(lang) => Ok(format!("_view/{id}/{lang}.js")),
         _ => Err(format!(
-            "UI_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
+            "VIEW_MODULE: a View page can import only its lxapp's View chunk (got '{specifier}')"
         )),
     }
 }
@@ -91,19 +91,19 @@ pub(crate) fn load_chunk(
     let dist_path = specifier_to_dist_path(specifier)?;
     let Some(loader) = loader else {
         return Err(format!(
-            "UI_MODULE: the View chunk {specifier} is not in this lxapp; rebuild it"
+            "VIEW_MODULE: the View chunk {specifier} is not in this lxapp; rebuild it"
         ));
     };
     let source = match loader(&dist_path) {
         Ok(source) => source,
         Err(ChunkLoadError::NotFound) => {
             return Err(format!(
-                "UI_MODULE: the View chunk {specifier} is not in this lxapp; rebuild it"
+                "VIEW_MODULE: the View chunk {specifier} is not in this lxapp; rebuild it"
             ));
         }
         Err(ChunkLoadError::IntegrityMismatch) => {
             return Err(format!(
-                "UI_MODULE: the View chunk {specifier} does not match this lxapp's build"
+                "VIEW_MODULE: the View chunk {specifier} does not match this lxapp's build"
             ));
         }
     };
@@ -114,7 +114,7 @@ pub(crate) fn load_chunk(
         if actual.as_deref() != Some(expected) {
             let actual_display = actual.as_deref().unwrap_or("none");
             return Err(format!(
-                "UI_MODULE: this page was built against View chunk {expected}, the lxapp has {actual_display}; rebuild the page"
+                "VIEW_MODULE: this page was built against View chunk {expected}, the lxapp has {actual_display}; rebuild the page"
             ));
         }
     }
@@ -155,7 +155,7 @@ mod tests {
 
     fn manifest(features: &[&str]) -> serde_json::Value {
         serde_json::json!({
-            "uiAbi": crate::protocol::UI_ABI,
+            "viewAbi": crate::protocol::VIEW_ABI,
             "minField": 102,
             "requiredFeatures": features,
             "compiler": "0.30.0",
@@ -224,7 +224,7 @@ mod tests {
             assert_eq!(
                 err,
                 format!(
-                    "UI_MODULE: a View page can import only its lxapp's View chunk (got '{bad}')"
+                    "VIEW_MODULE: a View page can import only its lxapp's View chunk (got '{bad}')"
                 ),
                 "specifier: {bad}"
             );
@@ -244,7 +244,7 @@ mod tests {
             .err()
             .expect("the page must fail");
         assert!(
-            err.contains("UI_MODULE: the chunk loader panicked"),
+            err.contains("VIEW_MODULE: the chunk loader panicked"),
             "{err}"
         );
     }
@@ -262,7 +262,7 @@ mod tests {
             ViewSession::new_with_chunks(&page, false, missing)
                 .err()
                 .unwrap(),
-            "UI_MODULE: the View chunk lx:view/abc123 is not in this lxapp; rebuild it"
+            "VIEW_MODULE: the View chunk lx:view/abc123 is not in this lxapp; rebuild it"
         );
 
         let tampered: ChunkLoader = Arc::new(|_| Err(ChunkLoadError::IntegrityMismatch));
@@ -270,7 +270,7 @@ mod tests {
             ViewSession::new_with_chunks(&page, false, tampered)
                 .err()
                 .unwrap(),
-            "UI_MODULE: the View chunk lx:view/abc123 does not match this lxapp's build"
+            "VIEW_MODULE: the View chunk lx:view/abc123 does not match this lxapp's build"
         );
 
         let chunk_v2 = chunk_with_runtime("", Some("build-b"));
@@ -291,7 +291,7 @@ mod tests {
             ViewSession::new_with_chunks(&stale_page, false, stale_loader)
                 .err()
                 .unwrap(),
-            "UI_MODULE: this page was built against View chunk build-a, the lxapp has build-b; rebuild the page"
+            "VIEW_MODULE: this page was built against View chunk build-a, the lxapp has build-b; rebuild the page"
         );
     }
 
@@ -364,7 +364,7 @@ mod tests {
             _ => Err(ChunkLoadError::NotFound),
         });
         let manifest = serde_json::json!({
-            "uiAbi": crate::protocol::UI_ABI,
+            "viewAbi": crate::protocol::VIEW_ABI,
             "minField": 102,
             "requiredFeatures": ["candidate-transactions", "bounded-jobs", "view-chunks"],
             "compiler": "0.30.0",
@@ -415,7 +415,7 @@ globalThis.__lingxiaRender = ({ env }) => h('text', {}, (globalThis.__cat[env.la
             _ => Err(ChunkLoadError::NotFound),
         });
         let manifest = serde_json::json!({
-            "uiAbi": crate::protocol::UI_ABI,
+            "viewAbi": crate::protocol::VIEW_ABI,
             "minField": 102,
             "requiredFeatures": ["candidate-transactions", "bounded-jobs", "view-chunks"],
             "compiler": "0.30.0",
@@ -469,7 +469,7 @@ globalThis.__lingxiaRender = () => h('text', {}, (globalThis.__cat['zh-CN']?.gre
             manifest(&["view-chunks"]),
         );
         let esm = format!(
-            "// LingXia UI module; {}\nexport const runtimeReady = true;",
+            "// LingXia View module; {}\nexport const runtimeReady = true;",
             manifest(&[])
         );
         let loader: ChunkLoader = Arc::new(move |path| match path {
@@ -501,13 +501,13 @@ globalThis.__lingxiaRender = () => h('text', {}, (globalThis.__cat['zh-CN']?.gre
             .err()
             .unwrap();
         assert!(
-            error.starts_with("UI_MODULE:") && error.contains("lx:view/cyclea"),
+            error.starts_with("VIEW_MODULE:") && error.contains("lx:view/cyclea"),
             "{error}"
         );
         let old = page_importing_chunk("lx:view/esm", "", None, None);
         let error = ViewSession::new_with_chunks(&old, false, loader)
             .err()
             .unwrap();
-        assert!(error.starts_with("UI_COMPAT:"), "{error}");
+        assert!(error.starts_with("VIEW_COMPAT:"), "{error}");
     }
 }

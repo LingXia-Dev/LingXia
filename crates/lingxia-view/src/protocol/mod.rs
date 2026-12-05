@@ -12,7 +12,7 @@ pub use generated::{
     BORDER_EDGES, Children, DIMENSIONS, ENVIRONMENT_KEYS, FIELD_ADMISSION, FIELDS,
     FOCUS_PAINT_FIELDS, FieldAdmission, PADDING_EDGES, PART_FIELDS, PARTS, RADIUS_CORNERS,
     SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, STATE_ADMISSION, STATES, TAG_ADMISSION, TAGS,
-    TagAdmission, UI_ABI, check_environment, env, field, limits, options, state, tag,
+    TagAdmission, VIEW_ABI, check_environment, env, field, limits, options, state, tag,
 };
 
 pub(crate) use decode::decode_wire_owned;
@@ -155,7 +155,7 @@ impl Fields {
             .get_or_init(|| {
                 let source = self
                     .get(field::VECTOR_SOURCE)
-                    .ok_or("UI_VECTOR: missing source")?;
+                    .ok_or("VIEW_VECTOR: missing source")?;
                 crate::scene::vector::Vector::parse(source).map(|vector| vector.work)
             })
             .clone()

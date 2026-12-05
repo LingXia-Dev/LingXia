@@ -58,7 +58,7 @@ function setFullscreen(name) {
 export const playerName = handle => players.get(handle);
 
 export function useVideo() {
-  if (arguments.length) throw Error('UI_VIDEO: useVideo takes no arguments');
+  if (arguments.length) throw Error('VIEW_VIDEO: useVideo takes no arguments');
   const key = hookKey('useVideo');
   return player(key, siteName(key));
 }
@@ -91,18 +91,18 @@ function player(key, name) {
     return Promise.reject(Object.assign(Error(failure), { code, recoverable: code === 'VIDEO_NETWORK' }));
   };
   const number = (what, value, min, max) => {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw Error(`UI_VIDEO: ${what} takes a number in ${min}..${max}`);
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw Error(`VIEW_VIDEO: ${what} takes a number in ${min}..${max}`);
     return value;
   };
   Object.assign(handle, {
     play: () => command('play'),
     pause: () => command('pause'),
     seek: seconds => command('seek', number('seek', seconds, 0, 1e7)),
-    setMuted: muted => { if (typeof muted !== 'boolean') throw Error('UI_VIDEO: setMuted takes a boolean'); return command('muted', +muted); },
+    setMuted: muted => { if (typeof muted !== 'boolean') throw Error('VIEW_VIDEO: setMuted takes a boolean'); return command('muted', +muted); },
     setVolume: volume => command('volume', number('setVolume', volume, 0, 1)),
     setPlaybackRate: rate => command('rate', number('setPlaybackRate', rate, 0.25, 4)),
     setQuality: quality => {
-      if (typeof quality !== 'string' || !quality) throw Error('UI_VIDEO: setQuality takes "auto" or a label of sources');
+      if (typeof quality !== 'string' || !quality) throw Error('VIEW_VIDEO: setQuality takes "auto" or a label of sources');
       return command('quality', quality);
     },
     retry: () => command('retry'),

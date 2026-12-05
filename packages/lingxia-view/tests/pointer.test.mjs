@@ -32,10 +32,10 @@ test('onPointer hears each event as a frozen object; pointerAxis travels only wh
 test('onPointer and pointerAxis refuse other elements and values', () => {
   reset();
   const page = node => () => prepare(() => h('page', {}, node()), { env: {} });
-  assert.throws(page(() => h('text', { onPointer() {} }, 'T')), /UI_PROP: onPointer is not a property of <text>/);
-  assert.throws(page(() => h('view', { onPointer: true })), /UI_PROP: onPointer takes a function/);
-  assert.throws(page(() => h('view', { pointerAxis: 'x' })), /UI_PROP: pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis/);
-  assert.throws(page(() => h('view', { onPointer() {}, pointerAxis: 'z' })), /UI_PROP: pointerAxis must be "x", "y" or "both"/);
+  assert.throws(page(() => h('text', { onPointer() {} }, 'T')), /VIEW_PROP: onPointer is not a property of <text>/);
+  assert.throws(page(() => h('view', { onPointer: true })), /VIEW_PROP: onPointer takes a function/);
+  assert.throws(page(() => h('view', { pointerAxis: 'x' })), /VIEW_PROP: pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis/);
+  assert.throws(page(() => h('view', { onPointer() {}, pointerAxis: 'z' })), /VIEW_PROP: pointerAxis must be "x", "y" or "both"/);
 });
 
 test('an onPointer element may report the value its handler steps; other elements still may not', () => {
@@ -46,7 +46,7 @@ test('an onPointer element may report the value its handler steps; other element
   assert.equal(node.props.ariaValueMax, 11);
   assert.equal(node.props.ariaValueText, 'March: 42');
   assert.throws(() => prepare(() => h('page', {}, h('view', { 'aria-valuenow': 2 })), { env: {} }),
-    /UI_PROP: aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element/);
+    /VIEW_PROP: aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element/);
 });
 
 const page = `import { useLocal } from '@lingxia/view';
@@ -91,16 +91,16 @@ test('multiPointer, onPinch and onWheel travel as their own fields; each handler
 test('the pointer, pinch and wheel props refuse what section 9 refuses', () => {
   reset();
   const page = node => () => prepare(() => h('page', {}, node()), { env: {} });
-  assert.throws(page(() => h('view', { multiPointer: true })), /UI_PROP: multiPointer needs onPointer on the same element/);
-  assert.throws(page(() => h('view', { onPointer() {}, multiPointer: 1 })), /UI_PROP: multiPointer is a boolean/);
+  assert.throws(page(() => h('view', { multiPointer: true })), /VIEW_PROP: multiPointer needs onPointer on the same element/);
+  assert.throws(page(() => h('view', { onPointer() {}, multiPointer: 1 })), /VIEW_PROP: multiPointer is a boolean/);
   assert.throws(page(() => h('view', { onPointer() {}, multiPointer: true, onPinch() {}, 'aria-label': 'Map' })),
-    /UI_PROP: two fingers are either two pointers \(multiPointer\) or one pinch \(onPinch\); keep one/);
-  assert.throws(page(() => h('view', { onPinch() {} })), /UI_PROP: onPinch needs aria-label/);
-  assert.throws(page(() => h('view', { onWheel: 'down' })), /UI_PROP: onWheel takes a function/);
-  assert.throws(page(() => h('button', { onPinch() {}, 'aria-label': 'Zoom' }, 'B')), /UI_PROP: onPinch is not a property of <button>; wrap it in a <view>/);
-  assert.throws(page(() => h('scroll', { onWheel() {} })), /UI_PROP: onWheel is not a property of <scroll>; wrap it in a <view>/);
+    /VIEW_PROP: two fingers are either two pointers \(multiPointer\) or one pinch \(onPinch\); keep one/);
+  assert.throws(page(() => h('view', { onPinch() {} })), /VIEW_PROP: onPinch needs aria-label/);
+  assert.throws(page(() => h('view', { onWheel: 'down' })), /VIEW_PROP: onWheel takes a function/);
+  assert.throws(page(() => h('button', { onPinch() {}, 'aria-label': 'Zoom' }, 'B')), /VIEW_PROP: onPinch is not a property of <button>; wrap it in a <view>/);
+  assert.throws(page(() => h('scroll', { onWheel() {} })), /VIEW_PROP: onWheel is not a property of <scroll>; wrap it in a <view>/);
   assert.throws(page(() => h('button', { onClick() {}, 'aria-label': 'Open' }, h('view', { onPinch() {}, 'aria-label': 'Photo' }))),
-    /UI_BUTTON: onPinch cannot sit inside a pressable control/);
+    /VIEW_BUTTON: onPinch cannot sit inside a pressable control/);
 });
 
 const zoomPage = `import { useLocal } from '@lingxia/view';

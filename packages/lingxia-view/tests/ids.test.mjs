@@ -12,8 +12,8 @@ test('every element takes an id; a run does not, and ids hold no spaces', () => 
   for (const tag of ['view', 'text', 'image', 'scroll'])
     assert.equal(rendered(() => h('page', {}, h(tag, { id: `the-${tag}`, ...(tag === 'image' ? { src: 'a.png' } : {}) }))).children[0].props.elementId, `the-${tag}`);
   assert.equal(rendered(() => h('page', {}, h('input', { id: 'field', value: '' }))).children[0].props.elementId, 'field');
-  assert.throws(() => describe(() => h('page', {}, h('text', {}, h('span', { id: 'run' }, 'x'))), {}), /UI_PROP: <span> is a run of its <text>; put id on the <text>/);
-  assert.throws(() => describe(() => h('page', {}, h('view', { id: 'a b' })), {}), /UI_ID: an id is 1\.\.256 characters without spaces/);
+  assert.throws(() => describe(() => h('page', {}, h('text', {}, h('span', { id: 'run' }, 'x'))), {}), /VIEW_PROP: <span> is a run of its <text>; put id on the <text>/);
+  assert.throws(() => describe(() => h('page', {}, h('view', { id: 'a b' })), {}), /VIEW_ID: an id is 1\.\.256 characters without spaces/);
 });
 
 test('an open popover carries its id as the element id', () => {
@@ -32,7 +32,7 @@ test('useId is stable across renders, distinct per instance, call site and list 
   assert.ok(first.every(id => /^lx-[0-9a-z]+$/.test(id)));
   n.set(1);
   assert.deepEqual(ids(prepare(page, createView({}, {}), all)), first);
-  assert.throws(() => useId(), /UI_SCOPE/);
+  assert.throws(() => useId(), /VIEW_SCOPE/);
 });
 
 test('uncompiled code keys useId by call order', () => {

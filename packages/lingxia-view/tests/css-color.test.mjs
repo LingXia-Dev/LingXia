@@ -21,7 +21,7 @@ test('every conformance case parses to its wire form or is refused with its kind
   for (const entry of cases) {
     const parsed = parseColor(entry.in);
     if (entry.refuse) {
-      if (parsed.kind !== entry.refuse || !parsed.message?.startsWith('UI_COLOR: ')) failures.push(`${JSON.stringify(entry.in)}: expected ${entry.refuse}, got ${wireColor(parsed) ?? parsed.kind}`);
+      if (parsed.kind !== entry.refuse || !parsed.message?.startsWith('VIEW_COLOR: ')) failures.push(`${JSON.stringify(entry.in)}: expected ${entry.refuse}, got ${wireColor(parsed) ?? parsed.kind}`);
     } else if (!sameWire(wireColor(parsed), entry.wire, entry.in.includes('('))) {
       failures.push(`${JSON.stringify(entry.in)}: expected ${entry.wire}, got ${wireColor(parsed) ?? parsed.message}`);
     }

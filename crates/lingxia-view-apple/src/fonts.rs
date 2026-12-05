@@ -59,7 +59,7 @@ pub(crate) fn system_fonts() -> SystemFonts {
     let Some(ui) =
         (unsafe { CTFont::new_ui_font_for_language(CTFontUIFontType::System, 12.0, None) })
     else {
-        log::warn!(target: "lingxia_view", "UI_FONT: no system UI font");
+        log::warn!(target: "lingxia_view", "VIEW_FONT: no system UI font");
         return fonts;
     };
     let dir = file(&ui).and_then(|path| Some(path.parent()?.to_path_buf()));
@@ -97,7 +97,7 @@ pub(crate) fn system_fonts() -> SystemFonts {
                 }
             }
             None => {
-                log::warn!(target: "lingxia_view", "UI_FONT: no file for the system {name} font")
+                log::warn!(target: "lingxia_view", "VIEW_FONT: no file for the system {name} font")
             }
         }
     }

@@ -3,7 +3,7 @@
 //   fixture: crates/lingxia-view/tests/fixtures, one renderer construct per page; cost budgets and
 //     an exact SHA-256 of each CPU frame.
 //   showcase: every GPU page of examples/lingxia-showcase with its captured Logic state; cost
-//     budgets and UI_* errors only, since its pixels follow product edits.
+//     budgets and VIEW_* errors only, since its pixels follow product edits.
 // Each lane keeps budgets.json (and the fixture lane renders.json) beside its pages. Timings are informative.
 //   node corpus/run.mjs [--lane fixture|showcase] [--only <substring>] [--update-budgets] [--png] [--nodes]
 //   node corpus/run.mjs --visual [--update-visual] [--only <substring>] | --diff <id>

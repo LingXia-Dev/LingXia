@@ -28,7 +28,7 @@ pub(crate) fn flex_basis(value: &Value) -> Result<Option<(f32, bool)>, String> {
     let percent = value.as_str().and_then(|v| v.strip_suffix('%'));
     let number = if let Some(text) = percent {
         if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
-            return Err("UI_STYLE: invalid flex basis".into());
+            return Err("VIEW_STYLE: invalid flex basis".into());
         }
         text.parse::<f64>().ok()
     } else {
@@ -36,7 +36,7 @@ pub(crate) fn flex_basis(value: &Value) -> Result<Option<(f32, bool)>, String> {
     };
     let number = number
         .filter(|v| v.is_finite() && (0.0..=limits::STYLE_NUMBER as f64).contains(v))
-        .ok_or("UI_STYLE: invalid flex basis")?;
+        .ok_or("VIEW_STYLE: invalid flex basis")?;
     Ok(Some((number as f32, percent.is_some())))
 }
 
@@ -52,16 +52,16 @@ pub(crate) fn state_styles(node_tag: usize, value: &Value) -> Result<Vec<StateSt
         .filter(|arr| {
             !arr.is_empty() && arr.len() <= 2 * STATES.len() && arr.len().is_multiple_of(2)
         })
-        .ok_or("UI_STYLE: invalid state styles")?;
+        .ok_or("VIEW_STYLE: invalid state styles")?;
     let mut out = Vec::with_capacity(entries.len() / 2);
     for chunk in entries.chunks_exact(2) {
         let state_id = index(&chunk[0])
             .filter(|id| *id < STATES.len())
-            .ok_or("UI_STYLE: unknown state style")?;
+            .ok_or("VIEW_STYLE: unknown state style")?;
         if let Some(allowed_tags) = STATE_ADMISSION[state_id]
             && !allowed_tags.contains(&node_tag)
         {
-            return Err("UI_STYLE: state not allowed on this tag".into());
+            return Err("VIEW_STYLE: state not allowed on this tag".into());
         }
         let pairs = chunk[1]
             .as_array()
@@ -70,31 +70,31 @@ pub(crate) fn state_styles(node_tag: usize, value: &Value) -> Result<Vec<StateSt
                     && p.len() <= 2 * FOCUS_PAINT_FIELDS.len()
                     && p.len().is_multiple_of(2)
             })
-            .ok_or("UI_STYLE: invalid state style pairs")?;
+            .ok_or("VIEW_STYLE: invalid state style pairs")?;
         let mut fields = Vec::with_capacity(pairs.len() / 2);
         for pair in pairs.chunks_exact(2) {
             let id = index(&pair[0])
                 .filter(|id| FOCUS_PAINT_FIELDS.contains(id))
-                .ok_or("UI_STYLE: state supports paint properties only")?;
+                .ok_or("VIEW_STYLE: state supports paint properties only")?;
             check(node_tag, id, &pair[1])?;
             fields.push((id, pair[1].clone()));
         }
         fields.sort_unstable_by_key(|(id, _)| *id);
         if fields.windows(2).any(|w| w[0].0 == w[1].0) {
-            return Err("UI_FIELD: duplicate".into());
+            return Err("VIEW_FIELD: duplicate".into());
         }
         out.push((state_id, fields));
     }
     out.sort_unstable_by_key(|(id, _)| *id);
     if out.windows(2).any(|w| w[0].0 == w[1].0) {
-        return Err("UI_STYLE: duplicate state style".into());
+        return Err("VIEW_STYLE: duplicate state style".into());
     }
     Ok(out)
 }
 
 /// A slider part record: native `[field, value, …]` array over `PART_FIELDS`, sizes in plain points.
 pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
-    let invalid = || "UI_STYLE: invalid slider part".to_string();
+    let invalid = || "VIEW_STYLE: invalid slider part".to_string();
     let pairs = value
         .as_array()
         .filter(|p| p.len() <= 2 * PART_FIELDS.len() && p.len().is_multiple_of(2))
@@ -126,7 +126,7 @@ pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
 pub fn color(value: &str) -> Result<[u8; 4], String> {
     match crate::theme::parse(value)? {
         lingxia_theme::Color::Rgba(rgba) => Ok(rgba.0),
-        _ => Err("UI_COLOR: expected a fixed colour".into()),
+        _ => Err("VIEW_COLOR: expected a fixed colour".into()),
     }
 }
 
@@ -184,7 +184,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         let value = value
             .as_str()
             .filter(|v| options.contains(v))
-            .ok_or("UI_STYLE: invalid style option")?;
+            .ok_or("VIEW_STYLE: invalid style option")?;
         if id == field::DIRECTION
             && value == "auto"
             && !matches!(
@@ -192,21 +192,21 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::TEXT | tag::SPAN | tag::LINK
             )
         {
-            return Err("UI_PROP: dir=\"auto\" is for editors and text".into());
+            return Err("VIEW_PROP: dir=\"auto\" is for editors and text".into());
         }
         if id == field::KEYBOARD {
             if (tag == tag::SEARCH) != (value == "search") {
-                return Err("UI_INPUT: search requires search keyboard".into());
+                return Err("VIEW_INPUT: search requires search keyboard".into());
             }
             if matches!(value, "date" | "time") && tag != tag::INPUT {
-                return Err("UI_INPUT: date and time pickers need input".into());
+                return Err("VIEW_INPUT: date and time pickers need input".into());
             }
         }
         return ensure(
             tag != tag::LIST
                 || !((id == field::ALIGN && value != "stretch")
                     || (id == field::JUSTIFY && value != "start")),
-            "UI_LIST: rows require stretch alignment and start justification",
+            "VIEW_LIST: rows require stretch alignment and start justification",
         );
     }
     match id {
@@ -229,38 +229,38 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                             )
                         }))
             }),
-            "UI_STYLE: invalid font-variant-numeric",
+            "VIEW_STYLE: invalid font-variant-numeric",
         ),
         field::GRID_TEMPLATE_COLUMNS | field::GRID_TEMPLATE_ROWS => {
-            crate::layout::grid::template(value.as_str().ok_or("UI_GRID: expected track list")?)
+            crate::layout::grid::template(value.as_str().ok_or("VIEW_GRID: expected track list")?)
                 .map(drop)
         }
         field::GRID_AUTO_COLUMNS | field::GRID_AUTO_ROWS => {
-            crate::layout::grid::auto_tracks(value.as_str().ok_or("UI_GRID: expected track list")?)
+            crate::layout::grid::auto_tracks(value.as_str().ok_or("VIEW_GRID: expected track list")?)
                 .map(drop)
         }
         field::GRID_COLUMN | field::GRID_ROW => {
-            crate::layout::grid::placement(value.as_str().ok_or("UI_GRID: expected line")?)
+            crate::layout::grid::placement(value.as_str().ok_or("VIEW_GRID: expected line")?)
                 .map(drop)
         }
         field::ORDER => ensure(
             value.as_i64().is_some_and(|v| v.abs() <= 10_000),
-            "UI_STYLE: invalid order",
+            "VIEW_STYLE: invalid order",
         ),
         field::HEADING_LEVEL => ensure(
             value.as_u64().is_some_and(|v| (1..=6).contains(&v)),
-            "UI_PROP: headingLevel must be 1..6",
+            "VIEW_PROP: headingLevel must be 1..6",
         ),
         field::ARIA_LEVEL => ensure(
             value.as_u64().is_some_and(|v| (1..=32).contains(&v)),
-            "UI_PROP: aria-level must be 1..32",
+            "VIEW_PROP: aria-level must be 1..32",
         ),
-        field::TAB_INDEX => ensure(value.as_i64() == Some(-1), "UI_PROP: tabIndex must be -1"),
+        field::TAB_INDEX => ensure(value.as_i64() == Some(-1), "VIEW_PROP: tabIndex must be -1"),
         field::TEXT_SCALE_MAX => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && (1.0..=10.0).contains(&v)),
-            "UI_STYLE: invalid textScaleMax",
+            "VIEW_STYLE: invalid textScaleMax",
         ),
         field::STATE_PRESSED
         | field::STATE_SELECTED
@@ -268,32 +268,32 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         | field::STATE_BUSY
         | field::STATE_INVALID
         | field::STATE_REQUIRED
-        | field::STATE_CHECKED => ensure(flag(value), "UI_PROP: invalid aria state"),
+        | field::STATE_CHECKED => ensure(flag(value), "VIEW_PROP: invalid aria state"),
         field::ARIA_VALUE_NOW | field::ARIA_VALUE_MIN | field::ARIA_VALUE_MAX => ensure(
             value.as_f64().is_some_and(f64::is_finite),
-            "UI_PROP: invalid aria value",
+            "VIEW_PROP: invalid aria value",
         ),
         field::ARIA_VALUE_TEXT => ensure(
             value.as_str().is_some_and(|text| text.len() <= 4096),
-            "UI_PROP: invalid aria-valuetext",
+            "VIEW_PROP: invalid aria-valuetext",
         ),
-        field::PAGE_TITLE => ensure(bounded_str(value, 4096), "UI_PROP: invalid page title"),
+        field::PAGE_TITLE => ensure(bounded_str(value, 4096), "VIEW_PROP: invalid page title"),
         field::ACCESSIBILITY_HIDDEN => ensure(
             value.as_u64() == Some(1),
-            "UI_PROP: invalid accessibilityHidden",
+            "VIEW_PROP: invalid accessibilityHidden",
         ),
         field::TRANSITION => transition(value),
         field::ASPECT_RATIO => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && v > 0.0 && v <= 10000.0),
-            "UI_STYLE: invalid aspect ratio",
+            "VIEW_STYLE: invalid aspect ratio",
         ),
         field::WIDTH_CH | field::MIN_WIDTH_CH | field::MAX_WIDTH_CH => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && (0.0..=4096.0).contains(&v)),
-            "UI_STYLE: invalid ch length",
+            "VIEW_STYLE: invalid ch length",
         ),
         field::TRANSFORM => crate::scene::transform::StaticTransform::parse(value).map(drop),
         field::STATE_STYLES => state_styles(tag, value).map(drop),
@@ -307,20 +307,20 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                         (1..=64).contains(&name.len()) && !name.chars().any(char::is_control)
                     })
             }),
-            "UI_STYLE: invalid font family",
+            "VIEW_STYLE: invalid font family",
         ),
         field::FONT_STYLE => ensure(
             value
                 .as_str()
                 .and_then(crate::text::style::Slant::parse)
                 .is_some(),
-            "UI_STYLE: invalid font style",
+            "VIEW_STYLE: invalid font style",
         ),
         field::FONT_STRETCH => ensure(
             value
                 .as_f64()
                 .is_some_and(|percent| (50.0..=200.0).contains(&percent)),
-            "UI_STYLE: font stretch is 50 to 200 percent",
+            "VIEW_STYLE: font stretch is 50 to 200 percent",
         ),
         field::MASK_IMAGE => crate::scene::mask::parse(value).map(drop),
         field::DATA_ATTRIBUTES => ensure(
@@ -335,14 +335,14 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
                     })
             }),
-            "UI_PROP: invalid data-* attributes",
+            "VIEW_PROP: invalid data-* attributes",
         ),
         field::VECTOR_SOURCE => {
-            ensure(value.is_object(), "UI_VECTOR: source requires vector node")?;
+            ensure(value.is_object(), "VIEW_VECTOR: source requires vector node")?;
             let bytes = serde_json::to_string(value).map_or(usize::MAX, |s| s.len());
             if bytes > limits::VECTOR_SOURCE_BYTES {
                 return Err(format!(
-                    "UI_VECTOR: a <vector> source takes {bytes} bytes of JSON, past {}; simplify \
+                    "VIEW_VECTOR: a <vector> source takes {bytes} bytes of JSON, past {}; simplify \
                      its paths or draw it as an <image>",
                     limits::VECTOR_SOURCE_BYTES
                 ));
@@ -353,12 +353,12 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             value
                 .as_u64()
                 .is_some_and(|id| (1..=MAX_HANDLE).contains(&id)),
-            "UI_CANVAS: expected the id of a useCanvas handle",
+            "VIEW_CANVAS: expected the id of a useCanvas handle",
         ),
-        field::SUBMIT_ON_ENTER => ensure(flag(value), "UI_INPUT: invalid submitOnEnter"),
+        field::SUBMIT_ON_ENTER => ensure(flag(value), "VIEW_INPUT: invalid submitOnEnter"),
         field::HEIGHT_AUTO => ensure(
             value.as_u64() == Some(1),
-            "UI_STYLE: invalid automatic height",
+            "VIEW_STYLE: invalid automatic height",
         ),
         field::RING => crate::scene::ring::Ring::parse(value).map(drop),
         field::BOX_SHADOW => crate::scene::shadow::BoxShadow::parse(value).map(drop),
@@ -367,57 +367,57 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         }
         field::LETTER_SPACING => ensure(
             finite_within(value, 1024.0),
-            "UI_STYLE: invalid letter spacing",
+            "VIEW_STYLE: invalid letter spacing",
         ),
         field::PLOT_MARKER_EMPHASIS_SCALE => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && (1.0..=4.0).contains(&v)),
-            "UI_PLOT: invalid marker emphasis scale",
+            "VIEW_PLOT: invalid marker emphasis scale",
         ),
-        field::PLOT_PIE_LAYOUT => ensure(value.is_object(), "UI_PLOT: invalid pie layout"),
+        field::PLOT_PIE_LAYOUT => ensure(value.is_object(), "VIEW_PLOT: invalid pie layout"),
         field::PLOT_DOMAIN_MIN | field::PLOT_DOMAIN_MAX => {
-            ensure(finite_within(value, 1e9), "UI_PLOT: invalid domain bound")
+            ensure(finite_within(value, 1e9), "VIEW_PLOT: invalid domain bound")
         }
-        field::ON_PLOT_SELECT => ensure(handle(value), "UI_PLOT: invalid selection callback"),
+        field::ON_PLOT_SELECT => ensure(handle(value), "VIEW_PLOT: invalid selection callback"),
         field::PLOT_SELECTED_INDEX => ensure(
             value.as_i64().is_some_and(|v| (-1..128).contains(&v)),
-            "UI_PLOT: invalid selected index",
+            "VIEW_PLOT: invalid selected index",
         ),
         field::PLOT_SMOOTH | field::PLOT_AREA => ensure(
             matches!(value.as_u64(), Some(0 | 1)),
-            "UI_PLOT: invalid boolean property",
+            "VIEW_PLOT: invalid boolean property",
         ),
-        field::PLOT_KIND => ensure(bounded_str(value, 64), "UI_PLOT: invalid kind"),
+        field::PLOT_KIND => ensure(bounded_str(value, 64), "VIEW_PLOT: invalid kind"),
         field::PLOT_VALUES | field::PLOT_COLORS => ensure(
             value.as_array().is_some_and(|arr| arr.len() <= 256),
-            "UI_PLOT: invalid encoded property",
+            "VIEW_PLOT: invalid encoded property",
         ),
         field::TEXT_LINES => ensure(
             value.as_u64().is_some_and(|v| (1..=1024).contains(&v)),
-            "UI_TEXT: lines must be an integer between 1 and 1024 on text",
+            "VIEW_TEXT: lines must be an integer between 1 and 1024 on text",
         ),
-        field::ON_SLIDER_CHANGE => ensure(handle(value), "UI_SLIDER: invalid callback"),
+        field::ON_SLIDER_CHANGE => ensure(handle(value), "VIEW_SLIDER: invalid callback"),
         field::SLIDER_VALUE
         | field::SLIDER_MIN
         | field::SLIDER_MAX
         | field::SLIDER_STEP
         | field::SLIDER_SECONDARY
-        | field::SLIDER_OTHER => ensure(finite_within(value, 1e9), "UI_SLIDER: invalid number"),
+        | field::SLIDER_OTHER => ensure(finite_within(value, 1e9), "VIEW_SLIDER: invalid number"),
         field::IMAGE_RETRY_KEY => ensure(
             value
                 .as_str()
                 .is_some_and(|s| s.len() <= 256 && !s.contains('\0')),
-            "UI_IMAGE: invalid retry key",
+            "VIEW_IMAGE: invalid retry key",
         ),
         field::ON_IMAGE_LOAD | field::ON_IMAGE_ERROR => {
-            ensure(handle(value), "UI_IMAGE: invalid callback")
+            ensure(handle(value), "VIEW_IMAGE: invalid callback")
         }
         field::IMAGE_ALT => ensure(
             value.as_str().is_some_and(|s| {
                 s.len() <= 1024 && !s.contains('\0') && (s.is_empty() || !s.trim().is_empty())
             }),
-            "UI_IMAGE: invalid alternative text",
+            "VIEW_IMAGE: invalid alternative text",
         ),
         // An authored child slot ("2", "0.1"): identity survives conditional siblings.
         field::CHILD_SLOT => ensure(
@@ -428,11 +428,11 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                         .split('.')
                         .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
             }),
-            "UI_FIELD: invalid child slot",
+            "VIEW_FIELD: invalid child slot",
         ),
         field::ACCESSIBILITY_LABEL => {
             if tag == tag::WEBVIEW && value.as_str().is_none_or(|s| s.trim().is_empty()) {
-                return Err("UI_WEBVIEW: aria-label is required".into());
+                return Err("VIEW_WEBVIEW: aria-label is required".into());
             }
             ensure(
                 value.as_str().is_some_and(|s| {
@@ -447,19 +447,19 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                                 | tag::WEBVIEW
                         ) && s.trim().is_empty())
                 }),
-                "UI_PROP: invalid accessibility label",
+                "VIEW_PROP: invalid accessibility label",
             )
         }
-        field::CHECKED => ensure(flag(value), "UI_CHECK: invalid flag or handle"),
-        field::ON_CHECKED_CHANGE => ensure(handle(value), "UI_CHECK: invalid flag or handle"),
+        field::CHECKED => ensure(flag(value), "VIEW_CHECK: invalid flag or handle"),
+        field::ON_CHECKED_CHANGE => ensure(handle(value), "VIEW_CHECK: invalid flag or handle"),
         field::INPUT_VALUE | field::PLACEHOLDER | field::DISPLAY_VALUE | field::SIZE_TEXT => {
             ensure(
                 bounded_str(value, crate::text::input::MAX_TEXT_BYTES),
-                "UI_INPUT: invalid text",
+                "VIEW_INPUT: invalid text",
             )
         }
         field::SECURE | field::AUTO_FOCUS | field::SPELL_CHECK | field::READ_ONLY => {
-            ensure(flag(value), "UI_INPUT: invalid flag")
+            ensure(flag(value), "VIEW_INPUT: invalid flag")
         }
         field::SELECT_OPTIONS => ensure(
             value.as_array().is_some_and(|options| {
@@ -469,12 +469,12 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                             && option["label"].is_string()
                     })
             }),
-            "UI_SELECT: invalid options",
+            "VIEW_SELECT: invalid options",
         ),
-        field::ON_SELECT => ensure(handle(value), "UI_SELECT: invalid handle"),
+        field::ON_SELECT => ensure(handle(value), "VIEW_SELECT: invalid handle"),
         field::ROWS | field::MAX_ROWS => ensure(
             value.as_u64().is_some_and(|v| (1..=100).contains(&v)),
-            "UI_INPUT: rows and maxRows must be 1..100",
+            "VIEW_INPUT: rows and maxRows must be 1..100",
         ),
         // `[request, start, end]`: a counter and a UTF-16 range.
         field::SELECTION_REQUEST => ensure(
@@ -485,29 +485,29 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                         .all(|v| v.as_u64().is_some_and(|v| v <= MAX_HANDLE))
                     && parts[1].as_u64() <= parts[2].as_u64()
             }),
-            "UI_INPUT: invalid selection request",
+            "VIEW_INPUT: invalid selection request",
         ),
         field::FOCUS_REQUEST | field::PICKER_REQUEST => ensure(
             value.as_u64().is_some_and(|v| v <= MAX_HANDLE),
-            "UI_INPUT: invalid focus or picker request",
+            "VIEW_INPUT: invalid focus or picker request",
         ),
         field::ALIGN_SAFE => ensure(
             value.as_u64().is_some_and(|v| (1..=63).contains(&v)),
-            "UI_STYLE: invalid safe alignment",
+            "VIEW_STYLE: invalid safe alignment",
         ),
         field::CLOSE_AFTER => ensure(
             value.as_u64().is_some_and(|v| (1..=60_000).contains(&v)),
-            "UI_PROP: closeAfter must be 1..60000 ms",
+            "VIEW_PROP: closeAfter must be 1..60000 ms",
         ),
         field::MAX_LENGTH => ensure(
             value.as_u64().is_some_and(|v| (1..=65536).contains(&v)),
-            "UI_INPUT: maxLength must be 1..65536",
+            "VIEW_INPUT: maxLength must be 1..65536",
         ),
         field::INPUT_STEP => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && v > 0.0 && v <= 1e15),
-            "UI_INPUT: invalid step",
+            "VIEW_INPUT: invalid step",
         ),
         field::INPUT_MIN | field::INPUT_MAX => ensure(
             finite_within(value, 1e15)
@@ -515,91 +515,91 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                     crate::interaction::input_rules::iso(text, "date")
                         || crate::interaction::input_rules::iso(text, "time")
                 }),
-            "UI_INPUT: invalid min or max",
+            "VIEW_INPUT: invalid min or max",
         ),
         field::ON_INPUT | field::ON_SUBMIT | field::ON_KEY_DOWN => {
-            ensure(handle(value), "UI_INPUT: invalid callback")
+            ensure(handle(value), "VIEW_INPUT: invalid callback")
         }
         field::IMAGE_SRC | field::IMAGE_PLACEHOLDER => ensure(
             value.as_str().is_some_and(|s| {
                 !s.is_empty() && s.len() <= limits::SOURCE_BYTES && !s.contains('\0')
             }),
-            "UI_IMAGE: invalid source",
+            "VIEW_IMAGE: invalid source",
         ),
         field::VIDEO_PLAYER => ensure(
             value.as_str().is_some_and(|s| {
                 (s.starts_with("name:") || s.starts_with("el:")) && s.len() <= 4096
             }),
-            "UI_VIDEO: invalid player",
+            "VIEW_VIDEO: invalid player",
         ),
         field::VIDEO_POSTER => ensure(
             value.as_str().is_some_and(|s| {
                 !s.is_empty() && s.len() <= limits::SOURCE_BYTES && !s.contains('\0')
             }),
-            "UI_VIDEO: invalid poster",
+            "VIEW_VIDEO: invalid poster",
         ),
         field::VIDEO_PAUSED | field::VIDEO_MUTED | field::VIDEO_LOOP => {
-            ensure(flag(value), "UI_VIDEO: invalid flag")
+            ensure(flag(value), "VIEW_VIDEO: invalid flag")
         }
         field::VIDEO_RATE => ensure(
             value.as_f64().is_some_and(|v| (0.25..=4.0).contains(&v)),
-            "UI_VIDEO: playbackRate takes 0.25..4",
+            "VIEW_VIDEO: playbackRate takes 0.25..4",
         ),
         field::VIDEO_VOLUME => ensure(
             value.as_f64().is_some_and(|v| (0.0..=1.0).contains(&v)),
-            "UI_VIDEO: volume takes 0..1",
+            "VIEW_VIDEO: volume takes 0..1",
         ),
-        field::ON_VIDEO_EVENT => ensure(handle(value), "UI_VIDEO: invalid handle"),
+        field::ON_VIDEO_EVENT => ensure(handle(value), "VIEW_VIDEO: invalid handle"),
         field::VIDEO_SOURCES => ensure(
             crate::scene::video::variants(value).is_some(),
-            "UI_VIDEO: invalid sources",
+            "VIEW_VIDEO: invalid sources",
         ),
         field::VIDEO_SRC => ensure(
             value.as_str().is_some_and(|s| {
                 !s.is_empty() && s.len() <= limits::SOURCE_BYTES && !s.contains('\0')
             }),
-            "UI_VIDEO: invalid source",
+            "VIEW_VIDEO: invalid source",
         ),
         field::WEB_SRC => ensure(
             value.as_str().is_some_and(|s| {
                 !s.is_empty() && s.len() <= limits::SOURCE_BYTES && !s.contains('\0')
             }),
-            "UI_WEBVIEW: invalid source",
+            "VIEW_WEBVIEW: invalid source",
         ),
         field::WEB_SESSION => ensure(
             value.as_str().is_some_and(|s| {
                 (s.starts_with("name:") || s.starts_with("el:")) && s.len() <= 4096
             }),
-            "UI_WEBVIEW: invalid session",
+            "VIEW_WEBVIEW: invalid session",
         ),
-        field::ON_WEB_EVENT => ensure(handle(value), "UI_WEBVIEW: invalid handle"),
+        field::ON_WEB_EVENT => ensure(handle(value), "VIEW_WEBVIEW: invalid handle"),
         field::IMAGE_FIT => ensure(
             matches!(value.as_str(), Some("cover" | "contain" | "fill")),
-            "UI_IMAGE: invalid fit",
+            "VIEW_IMAGE: invalid fit",
         ),
         field::IMAGE_POSITION => ensure(
             image_position(value).is_some(),
-            "UI_IMAGE: invalid position",
+            "VIEW_IMAGE: invalid position",
         ),
         field::ON_REACH_START | field::ON_REACH_END => {
-            ensure(handle(value), "UI_SCROLL: invalid endpoint handle")
+            ensure(handle(value), "VIEW_SCROLL: invalid endpoint handle")
         }
         field::LIST_COUNT => ensure(
             value
                 .as_u64()
                 .is_some_and(|n| n <= crate::layout::list::MAX_ROWS as u64),
-            "UI_LIST: invalid count",
+            "VIEW_LIST: invalid count",
         ),
         field::LIST_LEADING | field::LIST_TRAILING => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && (0.0..=1_638_400_000.0).contains(&v)),
-            "UI_LIST: invalid extent",
+            "VIEW_LIST: invalid extent",
         ),
         field::LIST_ANCHOR => list_anchor(value),
         field::SNAP_INDEX => ensure(
             value.as_u64().is_some_and(|index| index < 4096),
-            "UI_PROP: invalid snap index",
+            "VIEW_PROP: invalid snap index",
         ),
         field::ON_CLICK
         | field::ON_DRAG_EVENT
@@ -612,7 +612,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         | field::ON_PAGE
         | field::ON_FOCUS
         | field::ON_BLUR
-        | field::ON_SLIDER_PRESS => ensure(handle(value), "UI_PROP: invalid handle or flag"),
+        | field::ON_SLIDER_PRESS => ensure(handle(value), "VIEW_PROP: invalid handle or flag"),
         field::KEY_MAP => ensure(
             value.as_str().is_some_and(|keys| {
                 !keys.is_empty()
@@ -621,7 +621,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                         .split(' ')
                         .all(|key| crate::interaction::view::Key::from_editor_name(key).is_some())
             }),
-            "UI_INPUT: invalid key map",
+            "VIEW_INPUT: invalid key map",
         ),
         field::ELEMENT_ID
         | field::INTEREST_FOR
@@ -638,15 +638,15 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 8
             },
         ),
-        field::DRAG => ensure(drag(value), "UI_PROP: invalid drag"),
+        field::DRAG => ensure(drag(value), "VIEW_PROP: invalid drag"),
         // 1 takes close requests (Escape, back); 2 is a manual popover, which does not.
         field::TOP_LAYER => ensure(
             matches!(value.as_u64(), Some(1 | 2)),
-            "UI_FIELD: invalid top layer",
+            "VIEW_FIELD: invalid top layer",
         ),
         field::Z_INDEX => ensure(
             value.as_i64().is_some_and(|v| v.abs() <= 10_000),
-            "UI_STYLE: invalid z-index",
+            "VIEW_STYLE: invalid z-index",
         ),
         field::ANCHOR_TRY => {
             let valid = super::options("anchor-area").unwrap_or(&[]);
@@ -659,7 +659,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                             !trimmed.is_empty() && valid.contains(&trimmed)
                         })
                 }),
-                "UI_STYLE: invalid position-try fallback",
+                "VIEW_STYLE: invalid position-try fallback",
             )
         }
         field::COLOR
@@ -667,7 +667,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         | field::BORDER_COLOR
         | field::PLACEHOLDER_COLOR
         | field::TEXT_DECORATION_COLOR => {
-            let value = value.as_str().ok_or("UI_STYLE: expected color")?;
+            let value = value.as_str().ok_or("VIEW_STYLE: expected color")?;
             if value != "currentColor" {
                 crate::theme::parse(value)?;
             }
@@ -678,16 +678,16 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 value
                     .as_f64()
                     .is_some_and(|v| v.is_finite() && (0.0..=16384.0).contains(&v)),
-                "UI_STYLE: invalid percentage",
+                "VIEW_STYLE: invalid percentage",
             ),
             "margin" => ensure(
                 value.as_str() == Some("auto") || finite_within(value, 16384.0),
-                "UI_STYLE: invalid margin",
+                "VIEW_STYLE: invalid margin",
             ),
             "inset" => ensure(
                 length_or_percent(value, true).is_some()
                     || value.as_str() == Some(crate::scene::anchor::ANCHOR_CENTER),
-                "UI_STYLE: invalid inset",
+                "VIEW_STYLE: invalid inset",
             ),
             "state-styles" => state_styles(tag, value).map(drop),
             "part-style" => part_style(value).map(drop),
@@ -698,12 +698,12 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                         .as_f64()
                         .is_some_and(|v| v.is_finite() && v.abs() <= 1e9)
                     || value.as_str().is_some_and(|s| s.len() <= 4096),
-                "UI_PROP: invalid default value",
+                "VIEW_PROP: invalid default value",
             ),
             "number" => number(id, value),
             // A field of a common kind needs no arm of its own above.
-            "flag" => ensure(flag(value), "UI_PROP: invalid handle or flag"),
-            "handle" => ensure(handle(value), "UI_PROP: invalid handle or flag"),
+            "flag" => ensure(flag(value), "VIEW_PROP: invalid handle or flag"),
+            "handle" => ensure(handle(value), "VIEW_PROP: invalid handle or flag"),
             "element-id" => element_ids(value, 1),
             "element-ids" => element_ids(value, 8),
             // A popover's anchor: a node's native identity, or a CSS anchor name (`--…`).
@@ -712,10 +712,10 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                     (s.starts_with('/') || (s.starts_with("--") && s.len() > 2)) && s.len() <= 4096
                 }) && (id != field::ANCHOR_NAME
                     || value.as_str().is_some_and(|s| s.starts_with("--"))),
-                "UI_FIELD: invalid anchor",
+                "VIEW_FIELD: invalid anchor",
             ),
             other => Err(format!(
-                "UI_FIELD: unhandled field `{}` (kind `{other}`)",
+                "VIEW_FIELD: unhandled field `{}` (kind `{other}`)",
                 FIELDS[id].0
             )),
         },
@@ -736,13 +736,13 @@ pub(crate) fn scale_step(id: usize, step: &[Value]) -> Result<(usize, f64, f64),
         let slot = step
             .first()
             .map_or_else(|| "nothing".into(), Value::to_string);
-        return Err(format!("UI_SCALE: {name} does not take {slot}"));
+        return Err(format!("VIEW_SCALE: {name} does not take {slot}"));
     };
     // An `em` step is resolved at layout, past `check`: hold its numbers to the same bound.
     let bound = crate::protocol::limits::STYLE_NUMBER as f64;
     if times.abs() > bound || plus.abs() > bound {
         return Err(format!(
-            "UI_STYLE_VALUE: {name} takes a theme step whose multiplier and offset stay within \
+            "VIEW_STYLE_VALUE: {name} takes a theme step whose multiplier and offset stay within \
              ±{bound}, not {times} and {plus}"
         ));
     }
@@ -751,12 +751,12 @@ pub(crate) fn scale_step(id: usize, step: &[Value]) -> Result<(usize, f64, f64),
         .iter()
         .any(|(listed, ids)| *listed == family && ids.contains(&id))
     {
-        return Err(format!("UI_SCALE: {name} does not take {}", SCALES[slot].0));
+        return Err(format!("VIEW_SCALE: {name} does not take {}", SCALES[slot].0));
     }
     // Every slot's value is positive, so this one can only land below 0.
     let signed = id == field::LETTER_SPACING || matches!(FIELDS[id].1, "margin" | "inset");
     if !signed && times < 0.0 && plus <= 0.0 {
-        return Err(format!("UI_STYLE: {name} resolves below 0"));
+        return Err(format!("VIEW_STYLE: {name} resolves below 0"));
     }
     Ok((slot, times, plus))
 }
@@ -783,7 +783,7 @@ fn element_ids(value: &Value, max: usize) -> Result<(), String> {
             (1..=max).contains(&ids.split(' ').count())
                 && ids.split(' ').all(|id| (1..=256).contains(&id.len()))
         }),
-        "UI_PROP: invalid element id",
+        "VIEW_PROP: invalid element id",
     )
 }
 
@@ -791,27 +791,27 @@ fn number(id: usize, value: &Value) -> Result<(), String> {
     let value = value
         .as_f64()
         .filter(|v| v.is_finite() && *v >= 0.0 && *v <= 16384.0)
-        .ok_or("UI_STYLE: invalid length")?;
+        .ok_or("VIEW_STYLE: invalid length")?;
     if id == field::FONT_SIZE && value == 0.0 {
-        return Err("UI_STYLE: font size must be positive".into());
+        return Err("VIEW_STYLE: font size must be positive".into());
     }
     if (matches!(id, field::BACKDROP_BLUR | field::FILTER_BLUR) && value > 64.0)
         || (id == field::BACKDROP_SATURATION && value > 16.0)
     {
-        return Err("UI_STYLE: invalid backdrop filter".into());
+        return Err("VIEW_STYLE: invalid backdrop filter".into());
     }
     if id == field::OPACITY && value > 1.0 {
-        return Err("UI_STYLE: opacity must be between 0 and 1".into());
+        return Err("VIEW_STYLE: opacity must be between 0 and 1".into());
     }
     if id == field::FONT_WEIGHT && !(1.0..=1000.0).contains(&value) {
-        return Err("UI_STYLE: font weight must be between 1 and 1000".into());
+        return Err("VIEW_STYLE: font weight must be between 1 and 1000".into());
     }
     Ok(())
 }
 
 /// `{properties, durationMs, delayMs, easing}` with schema-bounded times.
 fn transition(value: &Value) -> Result<(), String> {
-    let invalid = || "UI_TRANSITION: invalid transition".to_string();
+    let invalid = || "VIEW_TRANSITION: invalid transition".to_string();
     let object = value.as_object().ok_or_else(invalid)?;
     let allowed = super::options("transition-property").unwrap_or_default();
     let time = |key: &str, minimum: f64| {
@@ -853,13 +853,13 @@ fn transition(value: &Value) -> Result<(), String> {
                 || motion_step(object.get("durationMs"), "duration"))
             && time("delayMs", 0.0)
             && easing,
-        "UI_TRANSITION: invalid transition",
+        "VIEW_TRANSITION: invalid transition",
     )
 }
 
 fn list_anchor(value: &Value) -> Result<(), String> {
     if value != "end" {
-        let object = value.as_object().ok_or("UI_LIST: invalid anchor")?;
+        let object = value.as_object().ok_or("VIEW_LIST: invalid anchor")?;
         if object
             .keys()
             .any(|k| !matches!(k.as_str(), "index" | "align" | "seq" | "duration"))
@@ -873,7 +873,7 @@ fn list_anchor(value: &Value) -> Result<(), String> {
                 .get("duration")
                 .is_some_and(|v| v.as_f64().is_none_or(|d| !(0.0..=60000.0).contains(&d)))
         {
-            return Err("UI_LIST: invalid anchor".into());
+            return Err("VIEW_LIST: invalid anchor".into());
         }
     }
     Ok(())

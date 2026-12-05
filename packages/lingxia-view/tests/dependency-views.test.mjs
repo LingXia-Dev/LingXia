@@ -10,7 +10,7 @@ import { maxField } from '../src/generated/wire.js';
 import { decode } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // A workspace package linked into the lxapp's node_modules (esbuild reads tsconfigs of linked
 // packages, not of installed ones), with its own tsconfig asking for the automatic JSX runtime,
@@ -131,17 +131,17 @@ test("a dependency's declared tokens reach the pages that bundle it, below the a
 
 test("a page that does not bundle the package does not get its tokens", async () => {
   await project({ ...tokenKit, 'page.tsx': 'export function render() { return <view className="rounded-control" />; }\n' }, async (root, build) => {
-    await assert.rejects(build(), /page.tsx:1:\d+: UI_CLASS_UNKNOWN: rounded-control/);
+    await assert.rejects(build(), /page.tsx:1:\d+: VIEW_CLASS_UNKNOWN: rounded-control/);
   });
 });
 
 test("a dependency's token file holds @theme and @utility only, and two packages may not disagree", async () => {
   const page = "import { Chip } from 'view-kit/chip';\nexport function render() { return <view><Chip /></view>; }\n";
   await project({ ...tokenKit, '../kit/tokens.css': ':root { --color-accent: #ff0000; }\n', 'page.tsx': page }, async (root, build) => {
-    await assert.rejects(build(), /view-kit\/tokens\.css:1: UI_CSS: a package's tokens are @theme and @utility only/);
+    await assert.rejects(build(), /view-kit\/tokens\.css:1: VIEW_CSS: a package's tokens are @theme and @utility only/);
   });
   await project({ ...tokenKit, '../kit/package.json': JSON.stringify({ name: 'view-kit', exports: { './chip': './src/chip.tsx' }, lingxia: { tokens: '../outside.css' } }), 'page.tsx': page }, async (root, build) => {
-    await assert.rejects(build(), /view-kit\/package\.json: UI_CSS: lingxia\.tokens names a stylesheet inside the package/);
+    await assert.rejects(build(), /view-kit\/package\.json: VIEW_CSS: lingxia\.tokens names a stylesheet inside the package/);
   });
   const other = {
     'node_modules/other-kit/package.json': JSON.stringify({ name: 'other-kit', exports: { './dot': './dot.tsx' }, lingxia: { tokens: './tokens.css' } }),
@@ -149,7 +149,7 @@ test("a dependency's token file holds @theme and @utility only, and two packages
     'node_modules/other-kit/dot.tsx': 'export function Dot() { return <view className="rounded-control" />; }\n',
   };
   await project({ ...tokenKit, ...other, 'page.tsx': "import { Chip } from 'view-kit/chip';\nimport { Dot } from 'other-kit/dot';\nexport function render() { return <view><Chip /><Dot /></view>; }\n" }, async (root, build) => {
-    await assert.rejects(build(), /view-kit\/tokens\.css:2: UI_CSS: --radius-control is 0\.75rem here and 0\.25rem in other-kit; set it once in the app's stylesheet/);
+    await assert.rejects(build(), /view-kit\/tokens\.css:2: VIEW_CSS: --radius-control is 0\.75rem here and 0\.25rem in other-kit; set it once in the app's stylesheet/);
   });
 });
 
@@ -173,7 +173,7 @@ test("a dependency's build problems name its file by package, linked or installe
   for (const install of ['link', 'copy']) {
     await project(files, async (root, build) => {
       const message = (await build().catch(error => error)).message;
-      assert.match(message, /^view-kit\/src\/card\.tsx:1:\d+: UI_CLASS_UNKNOWN: bg-acent/m, install);
+      assert.match(message, /^view-kit\/src\/card\.tsx:1:\d+: VIEW_CLASS_UNKNOWN: bg-acent/m, install);
       assert.doesNotMatch(message, /\/(tmp|var|private)\//, install);
     }, { install });
   }
@@ -190,7 +190,7 @@ test("tokens of a bundled package's peer dependencies load transitively, below t
     // Missing peer: pkg-b peers on pkg-a, which is not installed yet.
     await assert.rejects(
       build(app, ['page.tsx'], join(app, 'dist')),
-      /pkg-b\/package\.json: UI_MODULE:.*pkg-a.*pkg-b/,
+      /pkg-b\/package\.json: VIEW_MODULE:.*pkg-a.*pkg-b/,
     );
     // Install pkg-a: its tokens load for pkg-b.
     await symlink(join(base, 'pkg-a'), join(app, 'node_modules/pkg-a'), 'junction');

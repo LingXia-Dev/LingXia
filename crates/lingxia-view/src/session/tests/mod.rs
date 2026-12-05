@@ -285,7 +285,7 @@ fn a_list_grown_to_its_rows_inside_a_scroll_still_renders_a_window_and_says_why(
     assert!(
         warnings
             .iter()
-            .any(|w| w.starts_with("UI_LIST_UNBOUNDED: <List key=\"feed\">")),
+            .any(|w| w.starts_with("VIEW_LIST_UNBOUNDED: <List key=\"feed\">")),
         "{warnings:?}"
     );
     // The outer scroll moves the window down the rows.
@@ -316,7 +316,7 @@ fn a_bounded_list_gets_no_unbounded_hint() {
         !page
             .take_budget_warnings()
             .iter()
-            .any(|w| w.starts_with("UI_LIST_UNBOUNDED"))
+            .any(|w| w.starts_with("VIEW_LIST_UNBOUNDED"))
     );
 }
 
@@ -825,7 +825,7 @@ fn engines_without_bounded_jobs_refuse_page_actions() {
             .is_err()
     );
     let error = page.begin_bridge().unwrap_err();
-    assert!(error.contains("UI_ACTION"), "{error}");
+    assert!(error.contains("VIEW_ACTION"), "{error}");
 }
 
 /// The bundled runtime the page compiler links, published with `render` as the page.
@@ -845,7 +845,7 @@ pub(crate) fn page(body: &str) -> String {
     script_module(
         body,
         serde_json::json!({
-            "uiAbi": crate::protocol::UI_ABI,
+            "viewAbi": crate::protocol::VIEW_ABI,
             "minField": 0,
             "requiredFeatures": ["script-modules"],
             "compiler": "test",
@@ -862,7 +862,7 @@ pub(crate) fn script_module(body: &str, mut manifest: serde_json::Value) -> Stri
     }
     manifest["checkpoints"] = body.matches(CHECK).count().into();
     format!(
-        "// LingXia UI module; {manifest}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{body}\n}})"
+        "// LingXia View module; {manifest}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{body}\n}})"
     )
 }
 
@@ -1501,7 +1501,7 @@ fn editor_budget_failure_preserves_the_previous_input_connection() {
     for change in ["count=129", "count=100;large=true"] {
         page.eval(change).unwrap();
         let error = page.layout(200, 200, 1.0).err().unwrap();
-        assert!(error.contains("UI_INPUT:"), "{change}: {error}");
+        assert!(error.contains("VIEW_INPUT:"), "{change}: {error}");
         assert_eq!(page.input_state(token, &id).unwrap().state.text, "");
     }
 }
@@ -2129,7 +2129,7 @@ fn a_render_that_runs_out_of_time_names_the_element_it_was_building() {
         );
         let mut page = ViewSession::new(&module).unwrap();
         let error = page.layout(100, 100, 1.0).err().unwrap();
-        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
+        assert!(error.starts_with("VIEW_TIMEOUT"), "{error}");
         // Whether a checkpoint or the engine stops it, the runtime's cleanup throws at its own
         // first checkpoint and keeps the site.
         assert!(
@@ -2150,7 +2150,7 @@ fn a_loop_without_checkpoints_is_stopped_where_the_engine_preempts() {
         let module = source("function render(){for(;;){}}");
         let mut page = ViewSession::new(&module).unwrap();
         let error = page.layout(100, 100, 1.0).err().unwrap();
-        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
+        assert!(error.starts_with("VIEW_TIMEOUT"), "{error}");
     });
 }
 
@@ -2229,7 +2229,7 @@ fn a_handler_that_runs_out_of_time_names_no_element() {
         let frame = page.layout(200, 200, 1.0).unwrap();
         let spin = frame.nodes.iter().find_map(|n| n.on_click).unwrap();
         let error = page.click(page.generation(), spin).unwrap_err();
-        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
+        assert!(error.starts_with("VIEW_TIMEOUT"), "{error}");
         assert!(!error.contains("while rendering"), "{error}");
     });
 }
@@ -2411,7 +2411,7 @@ fn a_page_near_a_limit_is_warned_once() {
     let warnings = page.take_budget_warnings();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(
-        warnings[0].starts_with("UI_BUDGET: this page uses 80% of `visibleImageBytes`"),
+        warnings[0].starts_with("VIEW_BUDGET: this page uses 80% of `visibleImageBytes`"),
         "{warnings:?}"
     );
     page.layout(4096, 4096, 1.0).unwrap();
@@ -2472,7 +2472,7 @@ fn a_declined_frame_keeps_a_tap_and_a_rejected_one_reverts_it() {
             .unwrap()
     );
     let rejected = page.layout(100, 50, 1.0).err().unwrap();
-    assert!(rejected.starts_with("UI_"), "{rejected}");
+    assert!(rejected.starts_with("VIEW_"), "{rejected}");
     assert_eq!(page.layout(100, 50, 1.0).unwrap().nodes[0].text, "n 1");
 }
 
@@ -2678,7 +2678,7 @@ fn a_run_past_the_limit_is_interrupted_at_once_and_a_first_render_gets_the_warm_
             .unwrap();
         let error = fresh.render(300, 500, 1.0).map(|_| ()).unwrap_err();
         assert!(
-            error.starts_with("UI_TIMEOUT:") && error.contains("execution limit"),
+            error.starts_with("VIEW_TIMEOUT:") && error.contains("execution limit"),
             "{error}"
         );
     });
@@ -2703,7 +2703,7 @@ fn microtasks_past_the_budget_finish_and_only_the_limit_stops_them() {
         );
         let mut page = ViewSession::new(&module).unwrap();
         let error = page.layout(100, 100, 1.0).err().unwrap();
-        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
+        assert!(error.starts_with("VIEW_TIMEOUT"), "{error}");
     });
 }
 
@@ -2771,7 +2771,7 @@ fn a_render_that_throws_and_then_passes_the_limit_fails_the_page() {
         ))
         .unwrap();
     let ordinary = session.render(300, 500, 1.0).err().unwrap();
-    assert!(ordinary.starts_with("UI_KEY"), "{ordinary}");
+    assert!(ordinary.starts_with("VIEW_KEY"), "{ordinary}");
     // The same throw, with the time limit passing while it unwinds outside the render: the
     // watchdog set the page's flag, which script may have swallowed, so the page is failed.
     let limit = super::eval_limit();
@@ -2790,7 +2790,7 @@ fn a_render_that_throws_and_then_passes_the_limit_fails_the_page() {
             thrown
         })
         .unwrap_err();
-    assert!(late.starts_with("UI_TIMEOUT:"), "{late}");
+    assert!(late.starts_with("VIEW_TIMEOUT:"), "{late}");
     assert!(session.poisoned.get());
 }
 
@@ -2906,7 +2906,7 @@ fn element_ids_are_one_namespace_across_list_rows() {
     assert!(page("['a','b']").layout(300, 400, 1.0).is_ok());
     let error = page("['title','a']").layout(300, 400, 1.0).err().unwrap();
     assert!(
-        error.contains("UI_ID: two elements have the id \"title\""),
+        error.contains("VIEW_ID: two elements have the id \"title\""),
         "{error}"
     );
 }

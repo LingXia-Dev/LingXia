@@ -348,7 +348,7 @@ impl ViewSession {
         let mut rebuild = self.input_rebuild;
         if let (Some(text), Some(handle)) = (committed, inputs.handler(identity, false)) {
             if !self.text_event(self.generation, handle, &text)? {
-                return Err("UI_INPUT: unavailable input callback".into());
+                return Err("VIEW_INPUT: unavailable input callback".into());
             }
             rebuild = true;
         }
@@ -382,7 +382,7 @@ impl ViewSession {
         if submit && let Some(handle) = inputs.handler(identity, true) {
             let text = inputs.reply(identity, false).state.text;
             if !self.text_event(self.generation, handle, &text)? {
-                return Err("UI_INPUT: unavailable submit callback".into());
+                return Err("VIEW_INPUT: unavailable submit callback".into());
             }
             rebuild = true;
         }
@@ -413,7 +413,7 @@ impl ViewSession {
             return Ok(None);
         }
         if text.len() > crate::text::input::MAX_TEXT_BYTES {
-            return Err("UI_INPUT: paste exceeds the editor's text limit".into());
+            return Err("VIEW_INPUT: paste exceeds the editor's text limit".into());
         }
         let Some((handle, multiline, secure, [start, end])) = self.inputs.paste_target(identity)
         else {
@@ -533,7 +533,7 @@ impl ViewSession {
 
     pub(super) fn check_input_active(&self) -> Result<(), String> {
         if self.poisoned.get() {
-            Err("UI_TIMEOUT: discard the interrupted page before reusing it".into())
+            Err("VIEW_TIMEOUT: discard the interrupted page before reusing it".into())
         } else {
             Ok(())
         }

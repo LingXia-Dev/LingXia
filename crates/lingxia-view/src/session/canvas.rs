@@ -129,7 +129,7 @@ impl Measurer {
     /// and the family lines last. The answer: `[width, inkLeft, inkRight, inkAbove, inkBelow,
     /// ascent, descent, size]`, the ink from the line's left end and the baseline.
     fn measure(&mut self, spec: &str, text: &str) -> Result<String, String> {
-        let bad = || format!("UI_CANVAS: malformed measureText font {spec:?}");
+        let bad = || format!("VIEW_CANVAS: malformed measureText font {spec:?}");
         let mut parts = spec.splitn(15, '|');
         let mut numbers = [0.0f64; 14];
         for slot in &mut numbers {
@@ -486,10 +486,10 @@ impl ViewSession {
         frames.due = match due {
             Ok(due) => (due >= 0.0).then_some(due),
             // An interrupted page is discarded as for a render.
-            Err(error) if error.starts_with("UI_TIMEOUT:") => return Err(error),
+            Err(error) if error.starts_with("VIEW_TIMEOUT:") => return Err(error),
             Err(error) => {
                 if frames.warned(Kind::Failed) {
-                    log::error!(target: "lingxia_view", "UI_CANVAS: a canvas frame failed: {error}");
+                    log::error!(target: "lingxia_view", "VIEW_CANVAS: a canvas frame failed: {error}");
                 }
                 Some(0.0)
             }
@@ -585,7 +585,7 @@ impl ViewSession {
             }
             let Some(&at) = shown.get(&id) else {
                 self.canvas_report(
-                    "UI_CANVAS: a drawing for a canvas no longer shown was dropped".into(),
+                    "VIEW_CANVAS: a drawing for a canvas no longer shown was dropped".into(),
                 );
                 continue;
             };
@@ -706,7 +706,7 @@ impl ViewSession {
                 (
                     picture.token,
                     Err(
-                        "UI_CANVAS: toImage: the page was hidden before the picture was ready"
+                        "VIEW_CANVAS: toImage: the page was hidden before the picture was ready"
                             .into(),
                     ),
                 )
@@ -760,7 +760,7 @@ impl ViewSession {
                 Ok(None) if picture.asked.elapsed() >= PICTURE_WAIT => answers.push((
                     picture.token,
                     Err(format!(
-                        "UI_CANVAS: toImage: the picture was not ready within {:?}",
+                        "VIEW_CANVAS: toImage: the picture was not ready within {:?}",
                         PICTURE_WAIT
                     )),
                 )),
@@ -797,10 +797,10 @@ impl ViewSession {
                     .map_err(|e| crate::engine::js_error(&self.context, e))
             });
             if let Err(error) = ran {
-                if error.starts_with("UI_TIMEOUT:") {
+                if error.starts_with("VIEW_TIMEOUT:") {
                     return Err(error);
                 }
-                log::error!(target: "lingxia_view", "UI_CANVAS: a picture's answer failed: {error}");
+                log::error!(target: "lingxia_view", "VIEW_CANVAS: a picture's answer failed: {error}");
             }
         }
         Ok(())
@@ -821,7 +821,7 @@ impl ViewSession {
             return if mounted {
                 Ok(None)
             } else {
-                Err("UI_CANVAS: toImage needs its canvas on the page".into())
+                Err("VIEW_CANVAS: toImage needs its canvas on the page".into())
             };
         };
         // Its own drawings still on their way land first.
@@ -835,7 +835,7 @@ impl ViewSession {
         if let Some((source, failed)) = self.image_wait(drawing) {
             return if failed {
                 Err(format!(
-                    "UI_CANVAS: toImage: the image {source:?} failed to load"
+                    "VIEW_CANVAS: toImage: the image {source:?} failed to load"
                 ))
             } else {
                 Ok(None)
@@ -853,7 +853,7 @@ impl ViewSession {
         let writer = self
             .canvas_writer
             .as_ref()
-            .ok_or("UI_CANVAS: this host keeps no pictures")?;
+            .ok_or("VIEW_CANVAS: this host keeps no pictures")?;
         writer(&bytes, extension).map(Some)
     }
 
@@ -888,9 +888,9 @@ impl ViewSession {
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         });
         match ran {
-            Err(error) if error.starts_with("UI_TIMEOUT:") => Err(error),
+            Err(error) if error.starts_with("VIEW_TIMEOUT:") => Err(error),
             Err(error) => {
-                log::error!(target: "lingxia_view", "UI_CANVAS: a canvas repaint failed: {error}");
+                log::error!(target: "lingxia_view", "VIEW_CANVAS: a canvas repaint failed: {error}");
                 Ok(())
             }
             Ok(()) => Ok(()),
@@ -919,7 +919,7 @@ fn encode_picture(
             (quality * 100.0).round().clamp(1.0, 100.0) as u8,
         )
         .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
-        .map_err(|e| format!("UI_CANVAS: toImage: {e}"))?;
+        .map_err(|e| format!("VIEW_CANVAS: toImage: {e}"))?;
         Ok((out, "jpg"))
     } else {
         let rgba = pixels.take_rgba8(ImageAlphaType::Alpha);
@@ -930,7 +930,7 @@ fn encode_picture(
             h,
             image::ExtendedColorType::Rgba8,
         )
-        .map_err(|e| format!("UI_CANVAS: toImage: {e}"))?;
+        .map_err(|e| format!("VIEW_CANVAS: toImage: {e}"))?;
         Ok((out, "png"))
     }
 }
@@ -969,13 +969,13 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
         .map_err(fail)?;
     let len = queue.len().map_err(|e| e.to_string())?;
     if len as usize > limits::CANVAS_OPS {
-        return Err("UI_CANVAS: too many drawings queued for one frame".into());
+        return Err("VIEW_CANVAS: too many drawings queued for one frame".into());
     }
     let mut taken = Vec::with_capacity(len as usize);
     for index in 0..len {
         let entry = array(queue.get_value(index).map_err(fail)?)?;
         if entry.len().map_err(|e| e.to_string())? != 6 {
-            return Err("UI_CANVAS: malformed queued drawing".into());
+            return Err("VIEW_CANVAS: malformed queued drawing".into());
         }
         let id = entry
             .get_value(0)
@@ -983,7 +983,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
             .to_rust::<f64>()
             .map_err(fail)?;
         if !((1.0..=9_007_199_254_740_991.0).contains(&id) && id.fract() == 0.0) {
-            return Err("UI_CANVAS: malformed queued drawing".into());
+            return Err("VIEW_CANVAS: malformed queued drawing".into());
         }
         let append = entry
             .get_value(1)
@@ -1015,7 +1015,7 @@ fn array(value: JSValue) -> Result<JSArray, String> {
     value
         .into_object()
         .and_then(JSArray::from_object)
-        .ok_or_else(|| "UI_CANVAS: malformed queued drawing".into())
+        .ok_or_else(|| "VIEW_CANVAS: malformed queued drawing".into())
 }
 
 /// A drawing's numbers, copied out of its Float64Array once its length is known to fit. Every
@@ -1024,13 +1024,13 @@ fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
     let ops = value
         .into_object()
         .and_then(JSTypedArray::<f64>::from_object)
-        .ok_or("UI_CANVAS: a drawing crosses as a Float64Array")?;
+        .ok_or("VIEW_CANVAS: a drawing crosses as a Float64Array")?;
     if ops.len() > limits::CANVAS_VALUES {
-        return Err("UI_CANVAS: drawing has too many numbers".into());
+        return Err("VIEW_CANVAS: drawing has too many numbers".into());
     }
     let bytes = ops
         .byte_view()
-        .ok_or("UI_CANVAS: the drawing's buffer is gone")?;
+        .ok_or("VIEW_CANVAS: the drawing's buffer is gone")?;
     let mut out = Vec::with_capacity(ops.len());
     out.extend(
         bytes
@@ -1046,7 +1046,7 @@ fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, St
     let list = array(value)?;
     let len = list.len().map_err(|e| e.to_string())?;
     if len as usize > limits::CANVAS_OPS {
-        return Err("UI_CANVAS: a drawing puts too many images".into());
+        return Err("VIEW_CANVAS: a drawing puts too many images".into());
     }
     let (mut out, mut total) = (Vec::with_capacity(len as usize), 0usize);
     for index in 0..len {
@@ -1055,14 +1055,14 @@ fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, St
             .map_err(fail)?
             .into_object()
             .and_then(JSTypedArray::<rong_core::Uint8Clamped>::from_object)
-            .ok_or("UI_CANVAS: pixels cross as a Uint8ClampedArray")?;
+            .ok_or("VIEW_CANVAS: pixels cross as a Uint8ClampedArray")?;
         total += pixels.len();
         if total > limits::CANVAS_PIXEL_BYTES {
-            return Err("UI_CANVAS: a drawing puts too many pixels".into());
+            return Err("VIEW_CANVAS: a drawing puts too many pixels".into());
         }
         let bytes = pixels
             .byte_view()
-            .ok_or("UI_CANVAS: the pixels' buffer is gone")?;
+            .ok_or("VIEW_CANVAS: the pixels' buffer is gone")?;
         out.push(bytes.to_vec());
     }
     Ok(out)
@@ -1075,13 +1075,13 @@ fn strings(value: JSValue, context: &JSContext, bytes: usize) -> Result<Vec<Stri
     let styles = array(value)?;
     let len = styles.len().map_err(|e| e.to_string())?;
     if len as usize > bytes {
-        return Err("UI_CANVAS: a drawing's table has too many entries".into());
+        return Err("VIEW_CANVAS: a drawing's table has too many entries".into());
     }
     let mut out = Vec::with_capacity(len as usize);
     for index in 0..len {
         let value = styles.get_value(index).map_err(fail)?;
         if !value.is_string() {
-            return Err("UI_CANVAS: malformed queued drawing".into());
+            return Err("VIEW_CANVAS: malformed queued drawing".into());
         }
         out.push(value.to_rust::<String>().map_err(fail)?);
     }

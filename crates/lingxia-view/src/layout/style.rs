@@ -368,7 +368,7 @@ pub(crate) fn page_bottom_wrapper_hint(records: &[Record]) -> Option<String> {
                     key => format!("<{tag} key=\"{key}\">"),
                 };
                 return Some(format!(
-                    "UI_LAYOUT: {name} ends the page beside other in-flow content, so it stops \
+                    "VIEW_LAYOUT: {name} ends the page beside other in-flow content, so it stops \
                      above the bottom bars; make it the wrapper's only in-flow child (position the \
                      rest absolute) to let it run on under them"
                 ));

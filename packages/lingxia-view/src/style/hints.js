@@ -3,7 +3,7 @@ import { elements, blocks, limits, style } from '../generated/contract.js';
 /** A unitless lineHeight past the multiplier cap: almost always points written without a unit. */
 export function lineHeightProblem(value) {
   if (typeof value !== 'number' || !(value > limits.lineHeightMultiplier)) return undefined;
-  return `UI_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}×), not points; write "${value}px", or a leading-* class`;
+  return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}×), not points; write "${value}px", or a leading-* class`;
 }
 
 const unsignedStyleNumber = new Set(['dimension', 'length', 'number', 'basis']);
@@ -15,20 +15,20 @@ export function styleValueProblem(name, value) {
   if (!entry || typeof value !== 'number' || !Number.isFinite(value)) return undefined;
   if (entry.lower === 'line-height') {
     if (value > limits.lineHeightMultiplier) return lineHeightProblem(value);
-    if (value <= 0) return `UI_STYLE_VALUE: ${name} takes a multiplier above 0 up to ${limits.lineHeightMultiplier}, or <n>px; got ${value}`;
+    if (value <= 0) return `VIEW_STYLE_VALUE: ${name} takes a multiplier above 0 up to ${limits.lineHeightMultiplier}, or <n>px; got ${value}`;
     return undefined;
   }
   if (entry.lower === 'font-size') {
-    if (value <= 0) return `UI_STYLE_VALUE: ${name} takes a number above 0; got ${value}`;
-    if (value > limits.styleNumber) return `UI_STYLE_VALUE: ${name} takes a number from 0 to ${limits.styleNumber}; got ${value}`;
+    if (value <= 0) return `VIEW_STYLE_VALUE: ${name} takes a number above 0; got ${value}`;
+    if (value > limits.styleNumber) return `VIEW_STYLE_VALUE: ${name} takes a number from 0 to ${limits.styleNumber}; got ${value}`;
     return undefined;
   }
   if (unsignedStyleNumber.has(entry.lower)) {
-    if (value < 0 || value > limits.styleNumber) return `UI_STYLE_VALUE: ${name} takes a number from 0 to ${limits.styleNumber}; got ${value}`;
+    if (value < 0 || value > limits.styleNumber) return `VIEW_STYLE_VALUE: ${name} takes a number from 0 to ${limits.styleNumber}; got ${value}`;
     return undefined;
   }
   if (signedStyleNumber.has(entry.lower)) {
-    if (value < -limits.styleNumber || value > limits.styleNumber) return `UI_STYLE_VALUE: ${name} takes a number from ${-limits.styleNumber} to ${limits.styleNumber}; got ${value}`;
+    if (value < -limits.styleNumber || value > limits.styleNumber) return `VIEW_STYLE_VALUE: ${name} takes a number from ${-limits.styleNumber} to ${limits.styleNumber}; got ${value}`;
     return undefined;
   }
   return undefined;
@@ -64,19 +64,19 @@ const gridOnly = {
 /** The flex-only property among `props` that a grid refuses, if any. */
 export const gridRefuses = props => props.find(prop => Object.hasOwn(gridOnly, prop));
 
-/** `UI_CLASS_ELEMENT` for class `name` setting flex-only `prop` on a grid. */
+/** `VIEW_CLASS_ELEMENT` for class `name` setting flex-only `prop` on a grid. */
 export function gridProblem(name, prop) {
-  return `UI_CLASS_ELEMENT: ${name} does not apply to <view className="grid">${gridOnly[prop]}`;
+  return `VIEW_CLASS_ELEMENT: ${name} does not apply to <view className="grid">${gridOnly[prop]}`;
 }
 
-/** `UI_CLASS_ELEMENT` for class `name` setting `prop`, which `<tag>` does not render. */
+/** `VIEW_CLASS_ELEMENT` for class `name` setting `prop`, which `<tag>` does not render. */
 export function classElementProblem(name, prop, tag) {
   let hint = '';
   // Flex elements center with the flex pair; `place-items-*` and `justify-items-*` are grid-only.
   if (prop === 'justifyItems' && layouts.has(tag)) hint = '; on a flex element center with items-center justify-center';
   else if (container.has(prop) && !layouts.has(tag)) hint = '; layout classes go on the element that holds it';
   else hint = appliesTo(prop);
-  return `UI_CLASS_ELEMENT: ${name} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;
+  return `VIEW_CLASS_ELEMENT: ${name} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;
 }
 
 /** `; it applies to <a>, <b>` when only a few elements render `prop`, else nothing. */

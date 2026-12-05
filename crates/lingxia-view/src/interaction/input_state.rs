@@ -114,7 +114,7 @@ impl Inputs {
         self.token = self
             .token
             .checked_add(1)
-            .ok_or("UI_INPUT: exhausted focus tokens")?;
+            .ok_or("VIEW_INPUT: exhausted focus tokens")?;
         Ok(())
     }
 
@@ -127,7 +127,7 @@ impl Inputs {
             .map(|(_, id)| id.clone())
             .collect();
         if wanted.len() > MAX_EDITORS {
-            return Err("UI_INPUT: too many editors".into());
+            return Err("VIEW_INPUT: too many editors".into());
         }
         let projected: usize = records
             .iter()
@@ -149,7 +149,7 @@ impl Inputs {
             })
             .sum();
         if projected > MAX_EDITOR_BYTES {
-            return Err("UI_INPUT: editor text budget exceeded".into());
+            return Err("VIEW_INPUT: editor text budget exceeded".into());
         }
         self.entries.retain(|id, _| wanted.contains(id.as_str()));
         if self
@@ -189,7 +189,7 @@ impl Inputs {
                     id.to_string(),
                     Entry {
                         editor: std::sync::Arc::new(
-                            Editor::new(value).map_err(|e| format!("UI_INPUT: {e:?}"))?,
+                            Editor::new(value).map_err(|e| format!("VIEW_INPUT: {e:?}"))?,
                         ),
                         enabled: true,
                         visible: false,
@@ -623,16 +623,16 @@ impl Inputs {
             .iter()
             .any(|e| matches!(e, Edit::Focus | Edit::Blur | Edit::Value(_)))
         {
-            return Err("UI_INPUT: host edit cannot change control state".into());
+            return Err("VIEW_INPUT: host edit cannot change control state".into());
         }
         // Edits go one at a time below when rules trim them, so the batch limit is checked here.
         if edits.len() > MAX_BATCH_EDITS {
             return Err(format!(
-                "UI_INPUT: {:?}",
+                "VIEW_INPUT: {:?}",
                 crate::text::input::Error::TooManyEdits
             ));
         }
-        let entry = self.entries.get_mut(id).ok_or("UI_INPUT: missing editor")?;
+        let entry = self.entries.get_mut(id).ok_or("VIEW_INPUT: missing editor")?;
         let before = entry.editor.clone();
         let applied = Self::apply(entry, edits, renderer);
         let applied = applied.and_then(|input| self.check_budget().map(|()| input));
@@ -690,7 +690,7 @@ impl Inputs {
             Ok(())
         } else {
             Err(format!(
-                "UI_INPUT: {} inputs take an ISO value",
+                "VIEW_INPUT: {} inputs take an ISO value",
                 entry.rules.keyboard
             ))
         }
@@ -703,7 +703,7 @@ impl Inputs {
             .sum::<usize>()
             > MAX_EDITOR_BYTES
         {
-            Err("UI_INPUT: editor text budget exceeded".into())
+            Err("VIEW_INPUT: editor text budget exceeded".into())
         } else {
             Ok(())
         }

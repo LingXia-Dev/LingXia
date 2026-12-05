@@ -13,11 +13,11 @@ fn wire(values: Value) -> Result<Vec<crate::protocol::Record>, String> {
 
 #[test]
 fn malformed_wire_names_the_broken_part() {
-    assert_eq!(code(wire(json!([0, -1, "", ""]))), "UI_BUFFER");
-    assert_eq!(code(wire(json!([0, -1, "", "", "", 2, 0]))), "UI_BUFFER");
-    assert_eq!(code(wire(json!([0, "x", "", "", "", 0]))), "UI_PARENT");
-    assert_eq!(code(wire(json!([0, -1, "", 7, "", 0]))), "UI_TEST_ID");
-    assert_eq!(code(wire(json!([0, -1, "", "", "", 100000]))), "UI_FIELDS");
+    assert_eq!(code(wire(json!([0, -1, "", ""]))), "VIEW_BUFFER");
+    assert_eq!(code(wire(json!([0, -1, "", "", "", 2, 0]))), "VIEW_BUFFER");
+    assert_eq!(code(wire(json!([0, "x", "", "", "", 0]))), "VIEW_PARENT");
+    assert_eq!(code(wire(json!([0, -1, "", 7, "", 0]))), "VIEW_TEST_ID");
+    assert_eq!(code(wire(json!([0, -1, "", "", "", 100000]))), "VIEW_FIELDS");
 }
 
 #[test]
@@ -36,7 +36,7 @@ fn string_fields_parsed_again_are_bounded_before_parsing() {
         ]))
     };
     assert!(data(json!({"x": "1"})).is_ok());
-    assert_eq!(code(data(json!({"x": "a".repeat(2048)}))), "UI_PROP");
+    assert_eq!(code(data(json!({"x": "a".repeat(2048)}))), "VIEW_PROP");
     assert!(crate::protocol::image_position(&json!([0.5, 0.5])).is_some());
     assert!(crate::protocol::image_position(&json!([0.5, 0.5, 0.5])).is_none());
 }
@@ -47,10 +47,10 @@ fn host_inputs_outside_their_contract_fail_by_code() {
         "function render(){return h('text',{},'x')}",
     ))
     .unwrap();
-    assert_eq!(code(page.set_environment(json!("dark"))), "UI_ENVIRONMENT");
+    assert_eq!(code(page.set_environment(json!("dark"))), "VIEW_ENVIRONMENT");
     assert_eq!(
         code(page.set_environment(json!({"palette": {"revision": 1, "colors": ["red"]}}))),
-        "UI_ENVIRONMENT"
+        "VIEW_ENVIRONMENT"
     );
     assert_eq!(
         code(
@@ -59,7 +59,7 @@ fn host_inputs_outside_their_contract_fail_by_code() {
                 error: None,
             })
         ),
-        "UI_BRIDGE"
+        "VIEW_BRIDGE"
     );
     assert_eq!(
         code(
@@ -68,16 +68,16 @@ fn host_inputs_outside_their_contract_fail_by_code() {
                 state: json!([]),
             })
         ),
-        "UI_STATE"
+        "VIEW_STATE"
     );
-    assert_eq!(code(page.request_leave("sideways")), "UI_LEAVE");
+    assert_eq!(code(page.request_leave("sideways")), "VIEW_LEAVE");
     assert_eq!(
         code(crate::interaction::chrome::ChromeNode::parse("[")),
-        "UI_CHROME"
+        "VIEW_CHROME"
     );
     assert_eq!(
         code(crate::scene::color_filter::Saturation::new(-1.0)),
-        "UI_FILTER"
+        "VIEW_FILTER"
     );
 }
 
@@ -177,7 +177,7 @@ fn a_scale_step_outside_its_family_fails_with_the_slot_name() {
     assert_eq!(
         styled(field::PADDING_TOP, radius.clone()).unwrap_err(),
         format!(
-            "UI_SCALE: paddingTop does not take radius.lg (at <column>, field paddingTop = {radius})"
+            "VIEW_SCALE: paddingTop does not take radius.lg (at <column>, field paddingTop = {radius})"
         )
     );
     // The test id names the element; a long value is cut short.
@@ -196,16 +196,16 @@ fn a_scale_step_outside_its_family_fails_with_the_slot_name() {
     };
     assert_eq!(
         error(field::PADDING_TOP, step("radius.lg", 1.0, 0.0)),
-        "UI_SCALE: paddingTop does not take radius.lg"
+        "VIEW_SCALE: paddingTop does not take radius.lg"
     );
     assert_eq!(
         error(field::RADIUS, step("em", 1.0, 0.0)),
-        "UI_SCALE: radius does not take em"
+        "VIEW_SCALE: radius does not take em"
     );
     // A field no family lists reads an array by its own grammar.
     assert_eq!(
         error(field::COLOR, step("space", 1.0, 0.0)),
-        "UI_STYLE: expected color"
+        "VIEW_STYLE: expected color"
     );
     let slots = crate::protocol::SCALES.len();
     for bad in [
@@ -216,15 +216,15 @@ fn a_scale_step_outside_its_family_fails_with_the_slot_name() {
         json!([0, 1, 0, 0]),
         json!([0, "1", 0]),
     ] {
-        assert_eq!(code(styled(field::PADDING_TOP, bad)), "UI_SCALE");
+        assert_eq!(code(styled(field::PADDING_TOP, bad)), "VIEW_SCALE");
     }
     assert_eq!(
         error(field::PADDING_TOP, step("space", -1.0, 0.0)),
-        "UI_STYLE: paddingTop resolves below 0"
+        "VIEW_STYLE: paddingTop resolves below 0"
     );
     assert_eq!(
         code(styled(field::FONT_SIZE, step("text.sm", -1.0, -1.0))),
-        "UI_STYLE"
+        "VIEW_STYLE"
     );
     let transition = |duration: Value, easing: Value| {
         json!(json!({"properties": ["opacity"], "durationMs": duration, "delayMs": 0, "easing": easing})
@@ -239,7 +239,7 @@ fn a_scale_step_outside_its_family_fails_with_the_slot_name() {
     ] {
         assert_eq!(
             code(styled(field::TRANSITION, transition(duration, easing))),
-            "UI_TRANSITION"
+            "VIEW_TRANSITION"
         );
     }
 }
@@ -259,7 +259,7 @@ fn a_state_style_holds_paint_only_so_no_scale_step() {
             field::STATE_STYLES,
             pairs
         ]))),
-        "UI_STYLE"
+        "VIEW_STYLE"
     );
 }
 
@@ -296,7 +296,7 @@ fn size_keywords_decimal_keyboards_and_the_scale_flag_decode() {
         field::MAX_HEIGHT_KEYWORD,
     ] {
         styled(id, json!("min-content")).unwrap();
-        assert_eq!(code(styled(id, json!("auto"))), "UI_STYLE");
+        assert_eq!(code(styled(id, json!("auto"))), "VIEW_STYLE");
     }
     wire(json!([8, -1, "", "", "", 1, field::KEYBOARD, "decimal"])).unwrap();
     wire(json!([20, -1, "", "", "", 1, field::SCALE_REFS, 1])).unwrap();
@@ -474,7 +474,7 @@ fn a_canvas_names_its_drawing_by_id_and_a_bad_id_is_placed_and_left_off() {
     let bad = canvas(json!({"ops": [23, 0, 0, 4, 4], "styles": []}));
     let strict = wire(bad.clone()).err().expect("strict decode refuses");
     assert!(
-        strict.starts_with("UI_CANVAS") && strict.contains("data-testid=\"pad\""),
+        strict.starts_with("VIEW_CANVAS") && strict.contains("data-testid=\"pad\""),
         "{strict}"
     );
     let (records, _) = crate::protocol::decode_wire(bad.as_array().unwrap(), None).unwrap();

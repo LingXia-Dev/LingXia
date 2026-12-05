@@ -242,7 +242,7 @@ impl<A: PlatformAdapter> Inner<A> {
             Next::Failed(call) => self.answer_time(
                 call,
                 Err(format!(
-                    "UI_TIMER: more than {TIMER_RUNS} timer runs in one advanceTime: a timer that keeps restarting itself is a busy loop"
+                    "VIEW_TIMER: more than {TIMER_RUNS} timer runs in one advanceTime: a timer that keeps restarting itself is a busy loop"
                 )),
             ),
         }

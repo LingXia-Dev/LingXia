@@ -64,7 +64,7 @@ test('bleed is allowed on direct <page> children and rejected on nested nodes', 
   const invalid = () => h('page', {},
     h('view', {}, h('view', { bleed: true })),
   );
-  assert.throws(() => render(invalid, { sizeClass: 'compact' }), /UI_BLEED_PARENT/);
+  assert.throws(() => render(invalid, { sizeClass: 'compact' }), /VIEW_BLEED_PARENT/);
 });
 
 test('env.insets exposes logical inlineStart and inlineEnd for LTR and RTL', () => {
@@ -93,5 +93,5 @@ test('useBackHandler validates arguments cleanly', () => {
     useBackHandler({ enabled: { enabled: { enabled: { enabled: 'yes' } } } }, { enabled: { enabled: { enabled: { enabled: () => {} } } } });
     return h('page', {});
   };
-  assert.throws(() => render(badEnabled, { sizeClass: 'compact' }), /UI_BACK/);
+  assert.throws(() => render(badEnabled, { sizeClass: 'compact' }), /VIEW_BACK/);
 });

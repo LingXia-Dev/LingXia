@@ -15,7 +15,7 @@ const probes = new Set(['then', 'toJSON', 'constructor', 'prototype', '__proto__
 const catalog = (built, arrived) => new Proxy(Object.freeze(built), {
   get(target, key) {
     if (!arrived || typeof key === 'symbol' || has(target, key) || probes.has(key)) return target[key];
-    throw Error(`UI_ACTION: \`${key}\` is not an action of ${actionPage || 'this page'}: the build did not see it`);
+    throw Error(`VIEW_ACTION: \`${key}\` is not an action of ${actionPage || 'this page'}: the build did not see it`);
   },
 });
 /** The page the catalog belongs to, for the unknown-action message. */
@@ -26,7 +26,7 @@ const pendingActions = new Map();
 const activeChannels = new Map();
 const actionModes = new WeakMap();
 const actionNames = new WeakMap();
-const closedChannels = Object.freeze({ open() { throw Error('UI_CHANNEL: bridge not ready'); } });
+const closedChannels = Object.freeze({ open() { throw Error('VIEW_CHANNEL: bridge not ready'); } });
 let channels = closedChannels;
 
 export function report(error) {
@@ -84,7 +84,7 @@ export function cancelActions() {
 export function resetActions() { cancelActions(); actionErrors = []; handlerFailure = ''; }
 
 function admit(what) {
-  if (pendingActions.size + activeChannels.size >= 256 || requests.length >= 256) throw Error(`UI_LIMIT: too many pending ${what}`);
+  if (pendingActions.size + activeChannels.size >= 256 || requests.length >= 256) throw Error(`VIEW_LIMIT: too many pending ${what}`);
 }
 
 // An action's promise knows whether its caller observed it (await, then, catch, finally).
@@ -101,8 +101,8 @@ const kindOf = value => value === null ? 'null' : typeof value === 'number' ? St
 
 // JSON's rule: an `undefined` field is left out and an `undefined` element is `null`.
 function payload(value, refuse, path, depth, budget, ancestors) {
-  if (depth > 64) throw Error('UI_LOCAL: value too deep');
-  if ((budget.left -= typeof value === 'string' ? value.length + 2 : 8) < 0) throw Error(`UI_LIMIT: ${budget.what} payload too large`);
+  if (depth > 64) throw Error('VIEW_LOCAL: value too deep');
+  if ((budget.left -= typeof value === 'string' ? value.length + 2 : 8) < 0) throw Error(`VIEW_LIMIT: ${budget.what} payload too large`);
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const array = Array.isArray(value);
@@ -110,7 +110,7 @@ function payload(value, refuse, path, depth, budget, ancestors) {
   if (array || plain) {
     const here = path ? (path.startsWith('[') ? `argument${path}` : `argument.${path}`) : 'argument';
     if (ancestors.has(value)) {
-      const code = budget.what === 'action' ? 'UI_ACTION' : 'UI_CHANNEL';
+      const code = budget.what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL';
       throw Error(`${code}: ${budget.who} payload field ${here} refers back to ${ancestors.get(value)}; send a value without cycles`);
     }
     ancestors.set(value, here);
@@ -130,7 +130,7 @@ function payload(value, refuse, path, depth, budget, ancestors) {
   throw refuse(path, kindOf(value));
 }
 const bounded = (value, what, who) => payload(value, (path, kind) =>
-  Error(`${what === 'action' ? 'UI_ACTION' : 'UI_CHANNEL'}: ${who} payload ${path ? `field ${path}` : 'value'} is not JSON (${kind})`),
+  Error(`${what === 'action' ? 'VIEW_ACTION' : 'VIEW_CHANNEL'}: ${who} payload ${path ? `field ${path}` : 'value'} is not JSON (${kind})`),
   '', 0, { left: 65536, what, who }, new Map());
 
 const show = value => {
@@ -146,14 +146,14 @@ export function configureActions(metadata) {
   if (!Array.isArray(names) || names.length > 256 || !modes || typeof modes !== 'object' ||
       names.some(name => typeof name !== 'string' || !name || name.length > 256 || !has(modes, name) || !['call', 'stream'].includes(modes[name])) ||
       new Set(names).size !== names.length)
-    throw Error(`UI_ACTION: action catalog takes { __names: 0..256 unique non-empty strings (<= 256 chars), __modes: Record<name, 'call'|'stream'> }; got ${show(metadata)}`);
+    throw Error(`VIEW_ACTION: action catalog takes { __names: 0..256 unique non-empty strings (<= 256 chars), __modes: Record<name, 'call'|'stream'> }; got ${show(metadata)}`);
   cancelActions();
   const epoch = actionEpoch, built = Object.create(null);
   const reportLive = cause => { if (epoch === actionEpoch) report(cause); };
   for (const name of names) built[name] = (...args) => {
     outsideRender('action');
     if (epoch !== actionEpoch) throw bridgeError('E_ABORT', 'Stale page action');
-    if (args.length > 1) throw Error('UI_ACTION: expected at most one JSON payload');
+    if (args.length > 1) throw Error('VIEW_ACTION: expected at most one JSON payload');
     admit('actions');
     const params = args.length && args[0] !== undefined ? bounded(args[0], 'action', name) : undefined;
     const id = `ui-action:${nextRequest++}`;
@@ -162,7 +162,7 @@ export function configureActions(metadata) {
       const stream = createStream(id, cause => {
         if (!pendingActions.has(id)) return;
         // Reserve a bounded cancellation slot for every admitted request.
-        if (requests.length >= 512) throw Error('UI_LIMIT: too many pending cancellations');
+        if (requests.length >= 512) throw Error('VIEW_LIMIT: too many pending cancellations');
         requests.push({ kind: 'cancel', id });
         pendingActions.delete(id);
         stream.reject(cause ?? bridgeError('E_ABORT', 'Stream canceled'));
@@ -198,7 +198,7 @@ export function configureActions(metadata) {
       outsideRender('channel');
       if (epoch !== actionEpoch) throw bridgeError('E_ABORT', 'Stale page channel');
       if (typeof topic !== 'string' || !has(built, topic) || topic.includes('.') || modes[topic] !== 'call')
-        throw Error('UI_CHANNEL: expected a page channel handler');
+        throw Error('VIEW_CHANNEL: expected a page channel handler');
       admit('channels');
       const id = `ui-channel:${nextRequest++}`;
       const encoded = { kind: 'ch.open', id, topic, params: params === undefined ? undefined : bounded(params, 'channel', topic) };
@@ -207,14 +207,14 @@ export function configureActions(metadata) {
         outsideRender('channel send');
         const entry = activeChannels.get(id);
         if (epoch !== actionEpoch || !entry?.open) throw bridgeError('STREAM_CLOSED', 'Channel is closed');
-        if (requests.length >= 256) throw Error('UI_LIMIT: too many pending channel frames');
+        if (requests.length >= 256) throw Error('VIEW_LIMIT: too many pending channel frames');
         requests.push({ kind: 'ch.data', id, seq: outgoing, payload: bounded(payload, 'channel', topic) });
         outgoing++;
       }, (failed, cause) => {
         outsideRender('channel close');
         if (!activeChannels.has(id)) return;
         const wire = failed === undefined ? undefined : closeError(failed);
-        if (requests.length >= 512) throw Error('UI_LIMIT: too many pending cancellations');
+        if (requests.length >= 512) throw Error('VIEW_LIMIT: too many pending cancellations');
         requests.push(wire === undefined ? { kind: 'ch.close', id } : { kind: 'ch.close', id, error: wire });
         activeChannels.delete(id);
         if (cause) channel.reject(cause); else channel.finish(failed, true);
@@ -229,7 +229,7 @@ export function configureActions(metadata) {
 
 function callLeaveHost(method, params) {
   outsideRender('leave control');
-  if (!['navigation.setLeaveGuard', 'navigation.leave', 'navigation.setTitle'].includes(method)) throw Error('UI_LEAVE: invalid control');
+  if (!['navigation.setLeaveGuard', 'navigation.leave', 'navigation.setTitle'].includes(method)) throw Error('VIEW_LEAVE: invalid control');
   admit('actions');
   const id = `ui-action:${nextRequest++}`;
   const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject }));
@@ -280,11 +280,11 @@ export function takeActionRequests() {
 // Test automation calls a page action exactly as `view.actions[name](payload)` would.
 let automationResults = [];
 const automationError = (call, error) => automationResults.push({ call, error: {
-  code: typeof error?.code === 'string' ? error.code : 'UI_ACTION', message: String(error?.message ?? error) } });
+  code: typeof error?.code === 'string' ? error.code : 'VIEW_ACTION', message: String(error?.message ?? error) } });
 export function automationAction(call, name, payload) {
   const action = typeof name === 'string' && has(actions, name) ? actions[name] : undefined;
-  if (!action) return automationError(call, { code: 'UI_ACTION', message: `no page action ${JSON.stringify(name)}` });
-  if (actionModes.get(action) !== 'call') return automationError(call, { code: 'UI_ACTION', message: `${name} streams; automation calls only call actions` });
+  if (!action) return automationError(call, { code: 'VIEW_ACTION', message: `no page action ${JSON.stringify(name)}` });
+  if (actionModes.get(action) !== 'call') return automationError(call, { code: 'VIEW_ACTION', message: `${name} streams; automation calls only call actions` });
   try {
     (payload === undefined ? action() : action(payload)).then(
       value => automationResults.push({ call, value: value === undefined ? null : value }),
@@ -304,7 +304,7 @@ function closeError(failed) {
   const { code, message, reason, data } = failed ?? {};
   if (typeof code !== 'string' || code.length > 256 || (message !== undefined && (typeof message !== 'string' || message.length > 2048)) ||
       (reason !== undefined && (typeof reason !== 'string' || reason.length > 256)))
-    throw Error('UI_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }');
+    throw Error('VIEW_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }');
   return { code, message: message ?? code, ...(reason === undefined ? {} : { reason }), ...(data === undefined ? {} : { data: bounded(data, 'channel', 'close') }) };
 }
 
@@ -321,13 +321,13 @@ export function receiveActionResponse(frame) {
   if (frame?.v !== 2 || !['res', 'event'].includes(frame.kind) || typeof frame.id !== 'string' ||
       (frame.kind === 'res' && typeof frame.ok !== 'boolean') ||
       (frame.kind === 'event' && (!Number.isSafeInteger(frame.seq) || frame.seq < 0)))
-    throw Error(`UI_ACTION: response takes { v: 2, kind: 'res'|'event', id: string, ok: boolean | seq: integer >= 0 }; got ${show(frame)}`);
+    throw Error(`VIEW_ACTION: response takes { v: 2, kind: 'res'|'event', id: string, ok: boolean | seq: integer >= 0 }; got ${show(frame)}`);
   const pending = pendingActions.get(frame.id);
   if (!pending) return false;
   if (frame.kind === 'event') {
-    if (!pending.push) throw Error('UI_STREAM: event for unary action');
+    if (!pending.push) throw Error('VIEW_STREAM: event for unary action');
     if (frame.seq <= pending.sequence || (pending.sequence === -1 && frame.seq !== 0))
-      throw Error('UI_STREAM: invalid sequence');
+      throw Error('VIEW_STREAM: invalid sequence');
     const value = immutable(frame.payload ?? null);
     pending.sequence = frame.seq;
     pending.push(value);
@@ -346,11 +346,11 @@ function receiveChannelFrame(frame) {
       (frame.kind === 'ch.ack' && typeof frame.ok !== 'boolean') ||
       (frame.kind === 'ch.data' && (!Number.isSafeInteger(frame.seq) || frame.seq < 0)) ||
       (frame.kind === 'ch.close' && frame.error !== undefined && typeof frame.error?.code !== 'string'))
-    throw Error(`UI_CHANNEL: frame takes { v: 2, kind: 'ch.ack'|'ch.data'|'ch.close', id: string, ok?: boolean, seq?: integer >= 0, error?: { code: string, message?: string, reason?: string, data? } }; got ${show(frame)}`);
+    throw Error(`VIEW_CHANNEL: frame takes { v: 2, kind: 'ch.ack'|'ch.data'|'ch.close', id: string, ok?: boolean, seq?: integer >= 0, error?: { code: string, message?: string, reason?: string, data? } }; got ${show(frame)}`);
   const entry = activeChannels.get(frame.id);
   if (!entry) return false;
   if (frame.kind === 'ch.ack') {
-    if (entry.open) throw Error('UI_CHANNEL: duplicate acknowledgement');
+    if (entry.open) throw Error('VIEW_CHANNEL: duplicate acknowledgement');
     if (frame.ok) { entry.open = true; entry.resolve(entry.channel.handle); }
     else {
       const cause = failure(frame);
@@ -358,12 +358,12 @@ function receiveChannelFrame(frame) {
     }
     return true;
   }
-  if (!entry.open) throw Error('UI_CHANNEL: frame before acknowledgement');
+  if (!entry.open) throw Error('VIEW_CHANNEL: frame before acknowledgement');
   if (frame.kind === 'ch.close') {
     activeChannels.delete(frame.id); entry.channel.finish(frame.error === undefined ? undefined : failure(frame));
   } else {
     if (frame.seq <= entry.sequence || (entry.sequence === -1 && frame.seq !== 0))
-      throw Error('UI_CHANNEL: invalid sequence');
+      throw Error('VIEW_CHANNEL: invalid sequence');
     const value = immutable(frame.payload ?? null);
     entry.sequence = frame.seq; entry.channel.push(value);
   }

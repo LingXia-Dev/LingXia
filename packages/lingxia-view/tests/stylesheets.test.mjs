@@ -16,9 +16,9 @@ test('nested CSS imports retain source order and theme source locations', async 
     configureClasses(await compileUtilities(new Set(['rounded-brand']), (await loadStylesheet(join(root, 'theme.css'))).toString()));
     assert.equal(resolveClasses('rounded-brand').base.borderRadius, 3);
     await writeFile(join(root, 'base.css'), '@import "./theme.css";');
-    await assert.rejects(loadStylesheet(join(root, 'theme.css')), /UI_CSS: cyclic import/);
+    await assert.rejects(loadStylesheet(join(root, 'theme.css')), /VIEW_CSS: cyclic import/);
     await writeFile(join(root, 'base.css'), '@import "https://example.com/theme.css";');
-    await assert.rejects(loadStylesheet(join(root, 'theme.css')), /base.css.*UI_CSS/);
+    await assert.rejects(loadStylesheet(join(root, 'theme.css')), /base.css.*VIEW_CSS/);
     await writeFile(join(root, 'base.css'), '@import "./tokens.css" screen;');
     await assert.rejects(loadStylesheet(join(root, 'theme.css')), /without conditions/);
   } finally { await rm(root, { recursive: true, force: true }); }

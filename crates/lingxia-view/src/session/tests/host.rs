@@ -701,7 +701,7 @@ fn a_field_the_host_lacks_asks_for_an_update_without_a_retry() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal(0);if(n.value)throw Error('UI_COMPAT: aria-controls needs wire field 265 (ariaControls), but this app\\'s native View knows fields up to 264');return h('button',{onClick:()=>n.set(1),style:{height:60}},'go')}",
+            "function render(){const n=useLocal(0);if(n.value)throw Error('VIEW_COMPAT: aria-controls needs wire field 265 (ariaControls), but this app\\'s native View knows fields up to 264');return h('button',{onClick:()=>n.set(1),style:{height:60}},'go')}",
         ),
         false,
     );
@@ -730,14 +730,14 @@ fn a_field_the_host_lacks_asks_for_an_update_without_a_retry() {
 fn a_module_refused_at_load_asks_for_an_update_and_a_connection_keeps_it() {
     // A newer toolchain's module: its manifest names a feature this host lacks.
     let manifest = serde_json::json!({
-        "uiAbi": crate::protocol::UI_ABI, "minField": 0,
+        "viewAbi": crate::protocol::VIEW_ABI, "minField": 0,
         "requiredFeatures": ["example-later-feature"], "compiler": "9.0.0",
     });
     for logic in [false, true] {
         let worker = ViewWorker::spawn("test-view").unwrap();
         let platform = Platform::new(&[&worker]);
         let page = format!(
-            "// LingXia UI module; {manifest}\n{}\nglobalThis.__lingxiaActionCatalog={{__names:[],__modes:{{}}}};",
+            "// LingXia View module; {manifest}\n{}\nglobalThis.__lingxiaActionCatalog={{__names:[],__modes:{{}}}};",
             source("function render(){return h('text',{},'hi')}")
         );
         let host = platform.host(&worker, &page, logic);
@@ -991,7 +991,7 @@ fn a_retry_that_fails_again_shows_the_panel_again() {
     );
     host.set_visible(true);
     platform.settle(&[&host]);
-    let error = "UI_LAYOUT: the platform declined the frame".to_string();
+    let error = "VIEW_LAYOUT: the platform declined the frame".to_string();
     host.fail(error.clone());
     assert_eq!(
         host.failure().map(|f| f.action),
@@ -1579,7 +1579,7 @@ fn a_click_that_changes_the_look_logs_one_input_line() {
         .unwrap()
         .debug
         .iter()
-        .filter(|line| line.starts_with("UI_INPUT: click"))
+        .filter(|line| line.starts_with("VIEW_INPUT: click"))
         .cloned()
         .collect();
     assert_eq!(lines.len(), 2, "one line per tap: {lines:?}");
@@ -2157,7 +2157,7 @@ fn connections_report_connected_and_an_overdue_bootstrap() {
     if bounded_jobs() {
         // Never a blank page: the slow-load panel covers it, on the page's own canvas.
         let failure = host.failure().expect("an overdue bootstrap shows recovery");
-        assert!(failure.error.starts_with("UI_BOOTSTRAP_TIMEOUT:"));
+        assert!(failure.error.starts_with("VIEW_BOOTSTRAP_TIMEOUT:"));
         assert!(failure.covers_page());
         assert_eq!(failure.message, RecoveryMessage::SlowLoad);
         assert_eq!(failure.action, Some(RecoveryAction::Wait));
@@ -2206,11 +2206,11 @@ fn connections_report_connected_and_an_overdue_bootstrap() {
         let failure = host
             .failure()
             .expect("a reconnect without state shows recovery");
-        assert!(failure.error.starts_with("UI_BOOTSTRAP_TIMEOUT:"));
+        assert!(failure.error.starts_with("VIEW_BOOTSTRAP_TIMEOUT:"));
     } else {
         // Engines without bounded jobs refuse Logic actions; the failure is recoverable chrome.
         let failure = host.failure().unwrap();
-        assert!(failure.error.contains("UI_ACTION"), "{}", failure.error);
+        assert!(failure.error.contains("VIEW_ACTION"), "{}", failure.error);
     }
 }
 
@@ -2258,7 +2258,7 @@ fn the_bootstrap_clock_times_logic_not_the_views_own_startup() {
     platform.advance(Duration::from_secs(1));
     let failure = host.failure().expect("a silent Logic still times out");
     assert!(
-        failure.error.starts_with("UI_BOOTSTRAP_TIMEOUT:"),
+        failure.error.starts_with("VIEW_BOOTSTRAP_TIMEOUT:"),
         "{}",
         failure.error
     );
@@ -2966,7 +2966,7 @@ fn a_stopped_window_pauses_the_deadline_and_a_failure_reveals_at_once() {
 
     let first = revealing_page(&platform, &worker);
     first.reveal(false);
-    first.fail("UI_RENDER: broken".into());
+    first.fail("VIEW_RENDER: broken".into());
     assert_eq!(
         revealed(&first),
         [false],
@@ -3203,7 +3203,7 @@ fn a_failed_reveal_does_not_charge_its_wait_to_the_next_load() {
     let platform = Platform::new(&[&worker]);
     let host = revealing_page(&platform, &worker);
     host.reveal(false);
-    host.fail("UI_TIMEOUT: the render ran out of time".into());
+    host.fail("VIEW_TIMEOUT: the render ran out of time".into());
     host.set_visible(false);
     host.park();
     platform.settle(&[&host]);
@@ -3725,7 +3725,7 @@ fn automation_calls_page_actions_and_reads_data_once_the_frame_commits() {
     let missing = ask(serde_json::json!({"op": "action", "name": "nope"})).unwrap();
     let error = poll(&missing["call"]).unwrap_err();
     assert!(
-        error.starts_with("UI_ACTION") && error.contains("nope"),
+        error.starts_with("VIEW_ACTION") && error.contains("nope"),
         "{error}"
     );
     let failing = ask(serde_json::json!({"op": "action", "name": "bump"})).unwrap();
@@ -4034,7 +4034,7 @@ fn a_failed_session_leaves_touches_and_keys_to_the_platform() {
         "losing window focus ends the press"
     );
     assert!(host.key(Key::Tab, false, false));
-    host.fail("UI_TIMEOUT: View JavaScript exceeded its execution budget".into());
+    host.fail("VIEW_TIMEOUT: View JavaScript exceeded its execution budget".into());
     assert!(!host.pointer(down));
     assert!(!host.key(Key::Tab, false, false));
 }
@@ -4877,7 +4877,7 @@ fn a_single_target_presenter_is_named_in_the_log_and_falls_back_to_one_frame_at_
         .unwrap()
         .warnings
         .iter()
-        .filter(|w| w.starts_with("UI_FRAME: presenterSingleTarget"))
+        .filter(|w| w.starts_with("VIEW_FRAME: presenterSingleTarget"))
         .cloned()
         .collect();
     assert_eq!(warnings.len(), 1, "warned once: {warnings:?}");
@@ -5474,7 +5474,7 @@ fn dropped_warnings(host: &ViewHost<Fake>) -> Vec<String> {
         .unwrap()
         .warnings
         .iter()
-        .filter(|w| w.starts_with("UI_INPUT: dropped activation"))
+        .filter(|w| w.starts_with("VIEW_INPUT: dropped activation"))
         .cloned()
         .collect()
 }
@@ -5592,7 +5592,7 @@ fn every_tap_changes_state_exactly_once_while_the_presenter_declines_frames() {
         .unwrap()
         .debug
         .iter()
-        .filter(|line| line.starts_with("UI_INPUT: click page="))
+        .filter(|line| line.starts_with("VIEW_INPUT: click page="))
         .count();
     assert_eq!(clicks, 100);
 }
@@ -5987,7 +5987,7 @@ fn declared_font_faces_load_by_lxapp_path_and_reshape_their_text() {
     assert!(
         warnings
             .iter()
-            .any(|w| w.starts_with("UI_FONT: public/fonts/broken.ttf")),
+            .any(|w| w.starts_with("VIEW_FONT: public/fonts/broken.ttf")),
         "{warnings:?}"
     );
 }
@@ -8853,7 +8853,7 @@ fn a_held_catch_up_frame_runs_on_the_clock_a_later_park_moved() {
     let log = spinner.adapter().log.lock().unwrap();
     assert!(
         log.recovery.iter().all(Option::is_none)
-            && log.warnings.iter().all(|w| !w.contains("UI_ANIMATION")),
+            && log.warnings.iter().all(|w| !w.contains("VIEW_ANIMATION")),
         "{:?} {:?}",
         log.recovery,
         log.warnings

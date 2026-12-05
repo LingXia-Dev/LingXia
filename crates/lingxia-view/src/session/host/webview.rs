@@ -269,7 +269,7 @@ impl<A: PlatformAdapter> Inner<A> {
             Ok(bitmap) => bitmap,
             Err(error) => {
                 self.adapter
-                    .warn(&format!("UI_WEBVIEW: picture of {web_id} failed: {error}"));
+                    .warn(&format!("VIEW_WEBVIEW: picture of {web_id} failed: {error}"));
                 return;
             }
         };

@@ -132,7 +132,7 @@ export function Item(props: ItemProps) {
     try {
       status.set(message);
     } catch (error) {
-      if (!(error instanceof Error) || !error.message.startsWith('UI_LOCAL:')) throw error;
+      if (!(error instanceof Error) || !error.message.startsWith('VIEW_LOCAL:')) throw error;
     }
   };
   const descriptionId = `${baseId}-description`;

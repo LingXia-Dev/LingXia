@@ -53,13 +53,13 @@ impl SliderSnapshot {
             || min + step == min
             || max - step == max
         {
-            return Err("UI_SLIDER: invalid range or precision".into());
+            return Err("VIEW_SLIDER: invalid range or precision".into());
         }
         if record
             .string(field::ACCESSIBILITY_LABEL)
             .is_none_or(|label| label.trim().is_empty())
         {
-            return Err("UI_SLIDER: accessibilityLabel is required".into());
+            return Err("VIEW_SLIDER: accessibilityLabel is required".into());
         }
         let enabled = record.number(field::ENABLED) != Some(0.0);
         let other = record
@@ -70,7 +70,7 @@ impl SliderSnapshot {
         let pair = match (other, record.string(field::SLIDER_THUMB)) {
             (Some(other), Some(thumb)) => Some((other.clamp(min, max), thumb == "upper")),
             (None, None) => None,
-            _ => return Err("UI_SLIDER: a thumb of a pair needs the other thumb's value".into()),
+            _ => return Err("VIEW_SLIDER: a thumb of a pair needs the other thumb's value".into()),
         };
         let limit = match pair {
             Some((other, true)) => [other, max],

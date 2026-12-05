@@ -25,9 +25,9 @@ export function createChannel(id, send, close, report, error) {
     close(failed) { if (!closed) close(failed); },
     on(kind, fn) {
       if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== 'function')
-        throw Error('UI_CHANNEL: invalid listener');
+        throw Error('VIEW_CHANNEL: invalid listener');
       if (!closed) {
-        if (listeners[kind].size >= 256) throw Error('UI_LIMIT: too many channel listeners');
+        if (listeners[kind].size >= 256) throw Error('VIEW_LIMIT: too many channel listeners');
         listeners[kind].add(fn);
         // Logic may push its initial message before the open promise's consumer attaches.
         if (kind === 'data' && !iterator && queue.length) {
@@ -38,7 +38,7 @@ export function createChannel(id, send, close, report, error) {
       return handle;
     },
     [Symbol.asyncIterator]() {
-      if (iterator) throw Error('UI_CHANNEL: only one iterator is allowed');
+      if (iterator) throw Error('VIEW_CHANNEL: only one iterator is allowed');
       iterator = true;
       return {
         next() {
@@ -47,7 +47,7 @@ export function createChannel(id, send, close, report, error) {
             return Promise.resolve({ done: false, value: item.value });
           }
           if (closed) return failure ? Promise.reject(failure) : Promise.resolve({ done: true, value: undefined });
-          if (reads.length >= 256) return Promise.reject(error('UI_LIMIT', 'Too many pending channel reads'));
+          if (reads.length >= 256) return Promise.reject(error('VIEW_LIMIT', 'Too many pending channel reads'));
           return new Promise((resolve, reject) => reads.push({ resolve, reject }));
         },
         return() { handle.close(); return Promise.resolve({ done: true, value: undefined }); },
@@ -64,7 +64,7 @@ export function createChannel(id, send, close, report, error) {
       else if (iterator || !listeners.data.size) {
         const size = JSON.stringify(value).length * 2;
         if (queue.length >= 256 || bytes + size > 1048576) {
-          const limit = error('UI_LIMIT', 'Channel consumer queue exceeded');
+          const limit = error('VIEW_LIMIT', 'Channel consumer queue exceeded');
           close(limit, limit);
           return;
         }

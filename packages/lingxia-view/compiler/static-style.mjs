@@ -17,7 +17,7 @@ const literal = node => {
 
 /**
  * `style={{…}}` objects whose every value is a literal with a utility equivalent, as
- * `file:line:col: UI_STYLE_STATIC: …`. Tailwind is the styling dialect; `style` carries computed values.
+ * `file:line:col: VIEW_STYLE_STATIC: …`. Tailwind is the styling dialect; `style` carries computed values.
  */
 export function staticStyleWarnings(files) {
   const warnings = [];
@@ -28,7 +28,7 @@ export function staticStyleWarnings(files) {
         if (object && ts.isObjectLiteralExpression(object) && object.properties.length &&
           object.properties.every(prop => ts.isPropertyAssignment(prop) && !ts.isComputedPropertyName(prop.name) &&
             !styleOnly.has(prop.name.getText().replace(/['"]/g, '')) && literal(prop.initializer)))
-          warnings.push(`${at(node)}: UI_STYLE_STATIC: every value here is fixed; write it as Tailwind classes in className and keep style for computed values`);
+          warnings.push(`${at(node)}: VIEW_STYLE_STATIC: every value here is fixed; write it as Tailwind classes in className and keep style for computed values`);
       }
       ts.forEachChild(node, visit);
     };

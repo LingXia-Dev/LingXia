@@ -416,7 +416,7 @@ fn prepare_dev_bundle_for_open(app_id: &str) {
 static SYNCING: std::sync::Mutex<std::collections::BTreeSet<String>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-/// The GPU View wire this build renders, `(UI ABI, newest field id)`, for the dev session to
+/// The GPU View wire this build renders, `(View ABI, newest field id)`, for the dev session to
 /// tell whether its compiled pages run here; `None` on a platform without a View.
 #[cfg(any(
     target_os = "android",
@@ -434,7 +434,7 @@ pub fn view_wire() -> Option<(u32, u32)> {
     use lingxia_view_harmony::lingxia_view::protocol;
     #[cfg(target_os = "windows")]
     use lingxia_view_windows::lingxia_view::protocol;
-    Some((protocol::UI_ABI, (protocol::FIELDS.len() - 1) as u32))
+    Some((protocol::VIEW_ABI, (protocol::FIELDS.len() - 1) as u32))
 }
 
 /// No View on this platform.
@@ -506,7 +506,7 @@ pub fn hot_swap_gpu_pages(
     // Device-side swap timing: the bundle sync here, the module swap in the page host.
     log::info!(
         target: "lingxia_view",
-        "UI_SWAP pages={} sync_ms={}",
+        "VIEW_SWAP pages={} sync_ms={}",
         paths.len(),
         started.elapsed().as_millis()
     );

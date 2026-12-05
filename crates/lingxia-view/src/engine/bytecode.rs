@@ -46,7 +46,7 @@ pub(crate) fn key_for(specifier: &str, source: &str) -> Key {
             env!("CARGO_PKG_VERSION"),
             crate::engine::RongJS::name(),
             crate::engine::RongJS::version(),
-            crate::protocol::UI_ABI
+            crate::protocol::VIEW_ABI
         )
     });
     let mut hash = Sha256::new();

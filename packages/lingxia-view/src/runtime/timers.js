@@ -53,18 +53,18 @@ const show = value => { try { return (JSON.stringify(value) ?? typeof value).sli
 // A duration in whole ms within the bounds.
 function duration(ms, what, least) {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0)
-    throw Error(`UI_TIMER: ${what} takes a duration in ms from ${least} to ${timerMs}; got ${show(ms)}`);
+    throw Error(`VIEW_TIMER: ${what} takes a duration in ms from ${least} to ${timerMs}; got ${show(ms)}`);
   const whole = Math.round(ms);
   if (whole > timerMs)
-    throw Error(`UI_TIMER: ${what} waits at most ${timerMs} ms; for a longer wait keep the deadline and read useNow, or wait in Logic`);
+    throw Error(`VIEW_TIMER: ${what} waits at most ${timerMs} ms; for a longer wait keep the deadline and read useNow, or wait in Logic`);
   if (whole < least)
-    throw Error(`UI_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas onFrame`);
+    throw Error(`VIEW_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas onFrame`);
   return whole;
 }
 
 function room(what) {
   if (list.length >= maxTimers)
-    throw Error(`UI_TIMER: ${what}: the page already has ${maxTimers} timers pending`);
+    throw Error(`VIEW_TIMER: ${what}: the page already has ${maxTimers} timers pending`);
 }
 
 const messageOf = error => error instanceof Error ? `${error.name === 'Error' ? '' : `${error.name}: `}${error.message}` : String(error);
@@ -75,7 +75,7 @@ function call(owner, fn) {
   const fail = thrown => {
     const error = sited(thrown);
     reportHandlerFailure([owner.kind, 'timer', null], error);
-    failHandler(`UI_HANDLER: ${owner.where} threw: ${messageOf(error)}`);
+    failHandler(`VIEW_HANDLER: ${owner.where} threw: ${messageOf(error)}`);
   };
   try {
     const epoch = actionEpochNow();
@@ -94,7 +94,7 @@ function reach(owner, what) {
   if (owner.mounted) return true;
   if (!owner.warned && marksDropped()) {
     owner.warned = true;
-    globalThis.__lingxiaWarn?.(`UI_TIMER: ${what}() on ${owner.where} did nothing: its component is not on the page`);
+    globalThis.__lingxiaWarn?.(`VIEW_TIMER: ${what}() on ${owner.where} did nothing: its component is not on the page`);
   }
   return false;
 }
@@ -119,7 +119,7 @@ function oneShot(cell, where) {
   timer.handle = Object.freeze({
     after(ms, fn) {
       const wait = duration(ms, 'after', 0);
-      if (fn !== undefined && typeof fn !== 'function') throw Error('UI_TIMER: after takes (ms, fn?) with fn a function');
+      if (fn !== undefined && typeof fn !== 'function') throw Error('VIEW_TIMER: after takes (ms, fn?) with fn a function');
       if (!reach(timer, 'after')) return;
       if (!timer.entry) room('after');
       unschedule(timer, true);
@@ -142,7 +142,7 @@ function oneShot(cell, where) {
 
 /** A one-shot timer owned by the component: `after(ms, fn?)`, `cancel()` and `running`. */
 export function useTimer() {
-  if (arguments.length) throw Error('UI_TIMER: useTimer takes no arguments');
+  if (arguments.length) throw Error('VIEW_TIMER: useTimer takes no arguments');
   const key = hookKey('useTimer');
   const { cell } = cellOf(local(key, false, 'timer'));
   cell.timer ??= oneShot(cell, `the useTimer ${JSON.stringify(key)} in ${render.scope}`);
@@ -171,18 +171,18 @@ function repeat(where) {
 /** Calls `fn` every `ms` while the component is rendered, the page shows and `enabled` is not false. */
 export function useEvery(ms, fn, settings) {
   const key = hookKey('useEvery');
-  if (arguments.length < 2 || arguments.length > 3 || typeof fn !== 'function') throw Error('UI_TIMER: useEvery takes (ms, fn, { enabled? })');
+  if (arguments.length < 2 || arguments.length > 3 || typeof fn !== 'function') throw Error('VIEW_TIMER: useEvery takes (ms, fn, { enabled? })');
   if (settings !== undefined && (!settings || typeof settings !== 'object' || Array.isArray(settings) || Object.keys(settings).some(name => name !== 'enabled')))
-    throw Error('UI_TIMER: useEvery takes options { enabled? }');
+    throw Error('VIEW_TIMER: useEvery takes options { enabled? }');
   const enabled = settings?.enabled ?? true;
-  if (typeof enabled !== 'boolean') throw Error('UI_TIMER: enabled is a boolean');
+  if (typeof enabled !== 'boolean') throw Error('VIEW_TIMER: enabled is a boolean');
   const wait = duration(ms, 'useEvery', everyMs);
   const { cell } = cellOf(local(key, null, 'every'));
   cell.every ??= repeat(`the useEvery ${JSON.stringify(key)} in ${render.scope}`);
   if (enabled && !cell.every.entry) {
     const { candidate } = render;
     candidate.timerStarts = (candidate.timerStarts ?? 0) + 1;
-    if (list.length + candidate.timerStarts > maxTimers) throw Error(`UI_TIMER: useEvery: the page already has ${maxTimers} timers pending`);
+    if (list.length + candidate.timerStarts > maxTimers) throw Error(`VIEW_TIMER: useEvery: the page already has ${maxTimers} timers pending`);
   }
   render.candidate.resources.set(cell, { resource: cell.every, definition: { ms: wait, fn, enabled } });
 }

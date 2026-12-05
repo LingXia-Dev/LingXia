@@ -192,7 +192,7 @@ fn a_block_link_holds_controls_but_never_another_block_link() {
     assert_eq!(decode(card(3).as_array().unwrap()).unwrap().len(), 2);
     let nested = card(16);
     let error = decode(nested.as_array().unwrap()).unwrap_err();
-    assert!(error.contains("UI_LINK"), "{error}");
+    assert!(error.contains("VIEW_LINK"), "{error}");
 }
 
 #[test]
@@ -313,7 +313,7 @@ fn layout_style_values_are_validated_on_the_wire() {
         assert!(
             decode(json!([6, -1, "", "", "", 1, id, value]).as_array().unwrap())
                 .unwrap_err()
-                .contains("UI_LIST: rows require")
+                .contains("VIEW_LIST: rows require")
         );
     }
 }
@@ -670,7 +670,7 @@ fn compiled_wire_table_matches_the_contract_schema() {
 #[test]
 fn contract_drift_reports_fields_missing_on_either_side() {
     let current = json!({
-        "uiAbi": UI_ABI,
+        "viewAbi": VIEW_ABI,
         "tags": TAGS,
         "options": {},
         "fields": FIELDS.iter().enumerate().map(|(id, (wire, kind))| json!({"id": id, "wire": wire, "kind": kind})).collect::<Vec<_>>(),
@@ -730,8 +730,8 @@ fn contract_drift_reports_admission_and_limit_changes() {
 
 fn contract_drift(schema: &Value) -> Vec<String> {
     let mut errors = Vec::new();
-    if schema["uiAbi"] != UI_ABI {
-        errors.push(format!("uiAbi {} != {UI_ABI}", schema["uiAbi"]));
+    if schema["viewAbi"] != VIEW_ABI {
+        errors.push(format!("viewAbi {} != {VIEW_ABI}", schema["viewAbi"]));
     }
     let tags: Vec<&str> = schema["tags"]
         .as_array()
@@ -944,7 +944,7 @@ fn an_em_step_is_held_to_the_style_number_bound() {
     ] {
         let error = text(step.clone()).unwrap_err();
         assert!(
-            error.contains("UI_STYLE_VALUE") && error.contains("16384"),
+            error.contains("VIEW_STYLE_VALUE") && error.contains("16384"),
             "{step}: {error}"
         );
     }
@@ -999,7 +999,7 @@ fn data_attributes_are_held_to_the_page_budget_across_nodes() {
     }
     let error = decode(&wire).unwrap_err();
     assert!(
-        error.contains("UI_PROP") && error.contains("65536"),
+        error.contains("VIEW_PROP") && error.contains("65536"),
         "{error}"
     );
     wire.truncate(wire.len() - 8);
@@ -1017,7 +1017,7 @@ fn a_vector_source_past_its_bytes_is_refused() {
     )
     .unwrap_err();
     assert!(
-        error.contains("UI_VECTOR") && error.contains("262144"),
+        error.contains("VIEW_VECTOR") && error.contains("262144"),
         "{error}"
     );
 }
@@ -1035,5 +1035,5 @@ fn a_transition_decodes_once_per_fields_and_again_after_an_edit() {
     fields.remove(field::TRANSITION);
     assert_eq!(fields.transition().unwrap(), None);
     fields.set(field::TRANSITION, json!({"properties":[]}));
-    assert!(fields.transition().unwrap_err().contains("UI_TRANSITION"));
+    assert!(fields.transition().unwrap_err().contains("VIEW_TRANSITION"));
 }

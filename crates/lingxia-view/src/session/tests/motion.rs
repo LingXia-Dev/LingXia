@@ -24,7 +24,7 @@ fn transition_records_are_bounded_on_decode() {
         json!({"properties":["opacity"],"durationMs":200,"delayMs":0}),
     ] {
         assert!(
-            wire(broken.clone()).unwrap_err().contains("UI_TRANSITION"),
+            wire(broken.clone()).unwrap_err().contains("VIEW_TRANSITION"),
             "{broken}"
         );
     }

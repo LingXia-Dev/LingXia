@@ -881,7 +881,7 @@ impl<A: PlatformAdapter> Inner<A> {
             Ok(true) => {
                 self.main().activations += 1;
                 self.adapter.debug(&format!(
-                    "UI_INPUT: click page={} node={identity:?} commit={} current={} reresolved={}",
+                    "VIEW_INPUT: click page={} node={identity:?} commit={} current={} reresolved={}",
                     page.get(),
                     click.commit.get(),
                     click.current.get(),
@@ -910,7 +910,7 @@ impl<A: PlatformAdapter> Inner<A> {
     ) {
         self.main().dropped_activations += 1;
         self.adapter.warn(&format!(
-            "UI_INPUT: dropped activation page={} node={identity:?} reason={reason} commit={} current={}",
+            "VIEW_INPUT: dropped activation page={} node={identity:?} reason={reason} commit={} current={}",
             page.get(),
             commit.get(),
             current.get()

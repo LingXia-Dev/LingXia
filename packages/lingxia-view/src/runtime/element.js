@@ -17,7 +17,7 @@ export function elementMembers(cell, describe) {
     // A handler that continues after an await may outlive its element; dev builds say so once.
     if (!cell.warned && marksDropped()) {
       cell.warned = true;
-      globalThis.__lingxiaWarn?.(`UI_REF: ${what}() on ${describe()} did nothing: its element is not on the page`);
+      globalThis.__lingxiaWarn?.(`VIEW_REF: ${what}() on ${describe()} did nothing: its element is not on the page`);
     }
     return false;
   };
@@ -42,7 +42,7 @@ export function registerHandle(handle, cell, kind) { sources.set(handle, cell); 
 export const canvasSource = handle => kinds.get(handle) === 'canvas' ? sources.get(handle) : undefined;
 
 export function useElement() {
-  if (arguments.length) throw Error('UI_REF: useElement takes no arguments');
+  if (arguments.length) throw Error('VIEW_REF: useElement takes no arguments');
   const key = hookKey('useElement');
   const { cell } = cellOf(local(key, null, 'element'));
   if (cell.handle) return cell.handle;
@@ -59,11 +59,11 @@ export function useElement() {
 export function attachRef(tag, props, wire) {
   const kind = kinds.get(props.ref), cell = sources.get(props.ref);
   if (tag === 'canvas' ? kind !== 'canvas' : kind !== 'element')
-    throw Error(tag === 'canvas' ? 'UI_CANVAS: ref takes the handle useCanvas() returns'
-      : kind === 'canvas' ? `UI_REF: a useCanvas handle attaches to a <canvas>; a <${tag}> takes useElement()`
-      : `UI_REF: ref on <${tag}> takes the handle useElement() returns`);
+    throw Error(tag === 'canvas' ? 'VIEW_CANVAS: ref takes the handle useCanvas() returns'
+      : kind === 'canvas' ? `VIEW_REF: a useCanvas handle attaches to a <canvas>; a <${tag}> takes useElement()`
+      : `VIEW_REF: ref on <${tag}> takes the handle useElement() returns`);
   const { candidate } = render;
-  if (candidate.refs.has(cell)) throw Error(kind === 'canvas' ? 'UI_CANVAS: a useCanvas handle attaches to one <canvas>' : 'UI_REF: a useElement handle attaches to one element');
+  if (candidate.refs.has(cell)) throw Error(kind === 'canvas' ? 'VIEW_CANVAS: a useCanvas handle attaches to one <canvas>' : 'VIEW_REF: a useElement handle attaches to one element');
   for (const refs of [candidate.refs, ...render.frames.map(frame => frame.refs)]) refs.set(cell, true);
   noteRead(cell);
   cell.elementId = props.id ?? cell.elementName;

@@ -28,7 +28,7 @@ test('flex direction follows utility cascade, responsive rules and explicit styl
   assert.equal(rendered(() => h('view', { className: 'inline-flex' }, h('text', {}, 'a'))).props.flexDirection, 'row');
   assert.equal(rendered(() => h('page', { className: 'flex' }, h('text', {}, 'a'))).props.flexDirection, 'row');
   assert.equal(rendered(() => h('view', {}, h('text', {}, 'a'))).props.flexDirection, undefined);
-  assert.throws(() => describe(() => h('view', { className: 'flex-col', style: { display: 'grid', gridTemplateColumns: 2 } }), {}), /UI_CLASS_ELEMENT: flex-col does not apply to <view className="grid">; use grid-flow-col/);
+  assert.throws(() => describe(() => h('view', { className: 'flex-col', style: { display: 'grid', gridTemplateColumns: 2 } }), {}), /VIEW_CLASS_ELEMENT: flex-col does not apply to <view className="grid">; use grid-flow-col/);
 });
 
 test('display utilities, fixed positioning and dynamic viewport units lower to defined native semantics', async () => {
@@ -38,7 +38,7 @@ test('display utilities, fixed positioning and dynamic viewport units lower to d
   for (const name of ['block', 'inline-flex', 'inline-block']) assert.equal(classStyle(name).display, name);
   assert.equal(node('text', { className: 'hidden' }).display, 'none');
   assert.equal(node('image', { src: 'a.png', className: 'hidden' }).display, 'none');
-  for (const name of ['contents', 'table']) assert.throws(() => classStyle(name), /UI_CLASS/);
+  for (const name of ['contents', 'table']) assert.throws(() => classStyle(name), /VIEW_CLASS/);
   assert.equal(classStyle('sticky').position, 'sticky');
   assert.equal(classStyle('fixed').position, 'fixed');
   assert.deepEqual([classStyle('h-dvh').height, classStyle('min-h-svh').minHeight, classStyle('max-h-lvh').maxHeight, classStyle('w-dvw').width, classStyle('h-[50dvh]').height],
@@ -72,10 +72,10 @@ test('numeric variants compose across classes and white-space keeps CSS keywords
   assert.equal(classStyle('tabular-nums normal-nums').fontVariantNumeric, 'normal');
   assert.equal(node('text', { className: '[font-variant-numeric:tabular-nums_ordinal]' }).fontVariantNumeric, 'ordinal tabular-nums');
   for (const name of ['pre-line', 'pre-wrap', 'pre', 'nowrap']) assert.equal(classStyle(`whitespace-${name}`).whiteSpace, name);
-  assert.throws(() => classStyle('whitespace-break-spaces'), /UI_CLASS/);
+  assert.throws(() => classStyle('whitespace-break-spaces'), /VIEW_CLASS/);
   assert.equal(classStyle('break-all').wordBreak, 'break-all');
-  assert.throws(() => describe(() => h('text', { style: { fontVariantNumeric: 'tabular-nums proportional-nums' } }, '1'), {}), /UI_STYLE_VALUE/);
-  assert.throws(() => describe(() => h('text', { style: { fontVariantNumeric: 'small-caps' } }, '1'), {}), /UI_STYLE_VALUE/);
+  assert.throws(() => describe(() => h('text', { style: { fontVariantNumeric: 'tabular-nums proportional-nums' } }, '1'), {}), /VIEW_STYLE_VALUE/);
+  assert.throws(() => describe(() => h('text', { style: { fontVariantNumeric: 'small-caps' } }, '1'), {}), /VIEW_STYLE_VALUE/);
 });
 
 test('overlays have their own surface role', async () => {
@@ -91,11 +91,11 @@ test('aspect ratios, ch widths, current-color backgrounds, overscroll and select
   assert.equal(node('text', { className: 'max-w-[60ch]' }).maxWidthCh, 60);
   assert.equal(node('input', { className: 'w-[10ch]' }).widthCh, 10);
   assert.equal(node('input', { className: 'min-w-[5ch]' }).minWidthCh, 5);
-  assert.throws(() => describe(() => h('view', { className: 'h-[10ch]' }), {}), /UI_STYLE_VALUE: height/);
+  assert.throws(() => describe(() => h('view', { className: 'h-[10ch]' }), {}), /VIEW_STYLE_VALUE: height/);
   assert.equal(node('view', { className: 'bg-current' }).background, 'currentColor');
   assert.equal(node('scroll', { className: 'overscroll-contain' }).overscroll, 'contain');
   assert.equal(node('scroll', { className: 'overscroll-y-none' }).overscroll, 'none');
-  assert.throws(() => describe(() => h('view', { className: 'overscroll-contain' }), {}), /UI_CLASS_ELEMENT: overscroll-contain does not apply to <view>; it applies to <scroll>, <List>/);
+  assert.throws(() => describe(() => h('view', { className: 'overscroll-contain' }), {}), /VIEW_CLASS_ELEMENT: overscroll-contain does not apply to <view>; it applies to <scroll>, <List>/);
   assert.deepEqual(['select-none', 'select-text', 'select-all'].map(name => classStyle(name).userSelect), ['none', 'text', 'all']);
   assert.equal(node('text', { className: 'select-text' }).userSelect, 'text');
 });
@@ -113,7 +113,7 @@ test('CSS grid utilities lower to tracks, placements, alignment and order; named
   assert.deepEqual([box.display, box.gridAutoFlow, box.gridAutoRows, box.align, box.justifyItems, box.alignContent],
     ['grid', 'column-dense', 'minmax(0, 1fr)', 'center', 'center', 'between']);
   for (const name of ['grid-cols-[[a]_1fr]', 'grid-cols-[subgrid]']) assert.throws(() => classStyle(name), /named lines, subgrid and calc/);
-  assert.throws(() => classStyle('[grid-template-areas:"a_b"]'), /UI_CLASS/);
+  assert.throws(() => classStyle('[grid-template-areas:"a_b"]'), /VIEW_CLASS/);
 });
 
 test('-safe alignment utilities keep the plain value and mark each property safe', async () => {
@@ -142,7 +142,7 @@ test('-safe alignment utilities keep the plain value and mark each property safe
   // The later class wins whole, safety included.
   assert.equal(node('view', { className: 'justify-center-safe justify-center' }).alignSafe, undefined);
   assert.deepEqual([node('view', { style: { alignItems: 'safe flex-end' } }).align, node('view', { style: { alignItems: 'safe flex-end' } }).alignSafe], ['end', 2]);
-  assert.throws(() => describe(() => h('view', { style: { justifyContent: 'safe space-between' } }), {}), /UI_STYLE_VALUE: justifyContent/);
+  assert.throws(() => describe(() => h('view', { style: { justifyContent: 'safe space-between' } }), {}), /VIEW_STYLE_VALUE: justifyContent/);
 });
 
 test('*: places every child of a grid, so children overlap in one cell', async () => {
@@ -172,7 +172,7 @@ test('flow-relative utilities stay logical on the wire and rtl:/ltr: follow the 
   assert.equal(tree.children[0].props.marginLeft, undefined);
   assert.deepEqual([tree.children[1].children[0].props.marginLeft, tree.children[1].children[0].props.marginRight], [8, undefined]);
   assert.equal(rendered(() => h('view', { className: 'rtl:mr-2' }), { env: { direction: 'rtl' } }).props.marginRight, 8);
-  assert.throws(() => describe(() => h('view', { dir: 'sideways' }), {}), /UI_PROP: dir/);
+  assert.throws(() => describe(() => h('view', { dir: 'sideways' }), {}), /VIEW_PROP: dir/);
   assert.equal(rendered(() => h('input', { value: '', dir: 'auto' })).props.direction, 'auto');
 });
 
@@ -214,7 +214,7 @@ test('horizontal overflow lowers only onto scroll containers', async () => {
   assert.deepEqual(classStyle('md:overflow-x-auto', env('light', 320)), {});
   assert.deepEqual(classStyle('md:overflow-x-auto', env('light', 900)), { overflowX: 'auto' });
   assert.equal(node('scroll', { className: 'overflow-x-auto' }).scrollAxis, 'horizontal');
-  assert.throws(() => describe(() => h('view', { style: { flexDirection: 'row' }, className: 'overflow-x-auto' }), {}), /UI_CLASS_ELEMENT: overflow-x-auto does not apply to <view>; it applies to <scroll>/);
+  assert.throws(() => describe(() => h('view', { style: { flexDirection: 'row' }, className: 'overflow-x-auto' }), {}), /VIEW_CLASS_ELEMENT: overflow-x-auto does not apply to <view>; it applies to <scroll>/);
   assert.equal(node('view', { style: { flexDirection: 'row' }, className: 'overflow-hidden' }).overflow, 'hidden');
 });
 
@@ -271,7 +271,7 @@ test('percentages, fractions, viewport units and sizing keywords preserve relati
   assert.deepEqual([keywords.minWidthKeyword, keywords.minHeightKeyword, keywords.maxWidthKeyword, keywords.maxHeightKeyword],
     ['min-content', 'fit-content', 'max-content', 'min-content']);
   assert.deepEqual(classStyle('w-auto'), { width: 'auto' });
-  assert.throws(() => classStyle('gap-[10%]'), /UI_CLASS/);
+  assert.throws(() => classStyle('gap-[10%]'), /VIEW_CLASS/);
 });
 
 test('margins, positioning, layering and line clamps are native utilities', async () => {
@@ -288,7 +288,7 @@ test('margins, positioning, layering and line clamps are native utilities', asyn
   assert.deepEqual(node('image', { src: 'a.png', className: 'object-top-left' }).imagePosition, [0, 0]);
   assert.deepEqual(node('image', { src: 'a.png', className: 'object-bottom' }).imagePosition, [0.5, 1]);
   assert.deepEqual(node('image', { src: 'a.png', className: 'object-[25%_75%]' }).imagePosition, [0.25, 0.75]);
-  assert.throws(() => describe(() => h('view', { className: 'line-clamp-3' }), {}), /UI_CLASS_ELEMENT: line-clamp-3 does not apply to <view>; it applies to <text>/);
+  assert.throws(() => describe(() => h('view', { className: 'line-clamp-3' }), {}), /VIEW_CLASS_ELEMENT: line-clamp-3 does not apply to <view>; it applies to <text>/);
 });
 
 test('space and divide utilities target non-last children', async () => {
@@ -356,7 +356,7 @@ test('bg-clip-text paints a text background through its glyphs, on <text> only',
   const text = rendered(() => h('text', { className: 'bg-clip-text text-transparent bg-linear-to-r from-accent to-danger' }, 'Thinking')).props;
   assert.equal(text.backgroundClip, 'text');
   assert.ok(text.backgroundGradient);
-  assert.throws(() => describe(() => h('view', { className: 'bg-clip-text' }), {}), /UI_CLASS_ELEMENT: bg-clip-text does not apply to <view>; it applies to <text>/);
+  assert.throws(() => describe(() => h('view', { className: 'bg-clip-text' }), {}), /VIEW_CLASS_ELEMENT: bg-clip-text does not apply to <view>; it applies to <text>/);
 });
 
 test('mask edge fades and linear mask-image lower to intersected alpha fades', async () => {
@@ -381,7 +381,7 @@ test('blur utilities and filter: blur() lower to a subtree blur; other filters a
   assert.equal(rendered(() => h('view', { className: '[filter:blur(4px)]' })).props.filterBlur, 4);
   assert.throws(() => classStyle('brightness-50'), /sets nothing/);
   assert.throws(() => classStyle('[filter:grayscale(1)]'), /only blur/);
-  assert.throws(() => describe(() => h('view', { className: 'blur-[100px]' }), {}), /UI_STYLE_VALUE: filter/);
+  assert.throws(() => describe(() => h('view', { className: 'blur-[100px]' }), {}), /VIEW_STYLE_VALUE: filter/);
 });
 
 test('an underline takes a dotted or dashed style and its own colour; wavy and thickness fail by name', async () => {
@@ -446,7 +446,7 @@ test('arbitrary outer shadows retain currentColor and reject unsupported or exce
   assert.deepEqual(classStyle('shadow-[0_2px_4px]').boxShadow, [{ offsetX: 0, offsetY: 2, blur: 4, spread: 0, color: 'currentColor' }]);
   assert.deepEqual(classStyle('shadow-[2px_4px_0_3px_#ff0000]').boxShadow, [{ offsetX: 2, offsetY: 4, blur: 0, spread: 3, color: '#ff0000' }]);
   for (const name of ['shadow-[0_0_257px_black]', 'inset-shadow-sm', '[box-shadow:var(--tw-shadow)]', '[box-shadow:1_2_red]'])
-    assert.throws(() => classStyle(name), /UI_CLASS/);
+    assert.throws(() => classStyle(name), /VIEW_CLASS/);
 });
 
 test('shadow tokens and arbitrary variables expand to every layer they hold in each appearance', async () => {
@@ -512,7 +512,7 @@ test('gradient defaults, transparency, negative stops and unsupported spaces are
   assert.equal(gradient.stops[0].color, 'danger/50');
   assert.equal(classStyle('bg-linear-45 from-danger/50').backgroundImage.stops[1].color, '#00000000');
   assert.equal(classStyle('bg-linear-45').backgroundImage, 'none');
-  for (const name of ['bg-linear-to-r/hsl', 'via-[12px]']) assert.throws(() => classStyle(name), /UI_CLASS/);
+  for (const name of ['bg-linear-to-r/hsl', 'via-[12px]']) assert.throws(() => classStyle(name), /VIEW_CLASS/);
 });
 
 test('radial, conic and complete CSS gradients lower from utilities, arbitrary values and theme tokens', async () => {
@@ -564,7 +564,7 @@ test('radii: infinite radius clamps and corners cascade under shorthands', async
   assert.equal(classStyle('rounded-br-full').borderBottomRightRadius, 16384);
   const inline = node('view', { className: 'rounded-3xl rounded-br-md', style: { borderRadius: 8 } });
   assert.deepEqual([inline.radius, inline.radiusBottomRight], [8, 8], 'an inline shorthand resets class longhands');
-  assert.throws(() => classStyle('[width:calc(infinity*1px)]'), /UI_CLASS/);
+  assert.throws(() => classStyle('[width:calc(infinity*1px)]'), /VIEW_CLASS/);
 });
 
 test('real Tailwind utilities lower to native dimensions, typography and colors', async () => {
@@ -601,7 +601,7 @@ test('unsupported rendering and missing dynamic candidates fail visibly', async 
   assert.ok(Object.values(errors).every(error => error.category === 'unsupported'));
   assert.match(errors['transition-[padding]'].message, /animates layout/);
   configureClasses(rules);
-  for (const name of ['backdrop-invert', 'transition-[padding]', 'p-8']) assert.throws(() => classStyle(name), /UI_CLASS/);
+  for (const name of ['backdrop-invert', 'transition-[padding]', 'p-8']) assert.throws(() => classStyle(name), /VIEW_CLASS/);
   assert.throws(() => classStyle(false), /className must be a string/);
   assert.deepEqual(classStyle(undefined), {});
   assert.deepEqual(classStyle('p-4'), { paddingTop: 16, paddingRight: 16, paddingBottom: 16, paddingLeft: 16 });
@@ -609,14 +609,14 @@ test('unsupported rendering and missing dynamic candidates fail visibly', async 
 
 test('stylesheets cannot silently discard browser selectors or imports', async () => {
   for (const css of [':root { color: red; }', '@import "tailwindcss";', '.card .title { padding: 12px; }'])
-    await assert.rejects(compileUtilities(new Set(['p-4']), css), /UI_CSS/);
+    await assert.rejects(compileUtilities(new Set(['p-4']), css), /VIEW_CSS/);
 });
 
 test('role classes keep their role in every appearance and refuse dark:; fixed colours lower to hex', async () => {
   await use(['bg-surface/80', 'text-muted', 'text-accent', 'dark:text-on-accent', 'text-white', 'bg-[#123456]'], '@theme inline { --color-surface: #ffffff; }');
   for (const theme of ['light', 'dark']) assert.deepEqual(classStyle('bg-surface/80 text-muted', { theme }), { backgroundColor: 'surface/80', color: 'text-muted' });
   assert.equal(classStyle('text-accent', { appearance: 'dark' }).color, 'accent');
-  assert.throws(() => classStyle('dark:text-on-accent'), /UI_CLASS: dark:text-on-accent: roles follow appearance; drop dark:/);
+  assert.throws(() => classStyle('dark:text-on-accent'), /VIEW_CLASS: dark:text-on-accent: roles follow appearance; drop dark:/);
   assert.deepEqual([classStyle('text-white'), classStyle('bg-[#123456]')], [{ color: '#ffffff' }, { backgroundColor: '#123456' }]);
 });
 
@@ -645,11 +645,11 @@ test('palette rules obey source order and diagnose invalid variables in either a
   assert.equal(classStyle('rounded-card', { appearance: 'light' }).borderRadius, 6);
   for (const value of ['var(--missing)', 'var(--round)']) {
     await use(['rounded-card'], `@theme inline { --radius-card: var(--round); } :root { --round: 4px; } [data-theme="dark"] { --round: ${value}; }`);
-    assert.throws(() => classStyle('rounded-card', { appearance: 'light' }), /UI_CLASS.*(?:unresolved|cyclic)/);
+    assert.throws(() => classStyle('rounded-card', { appearance: 'light' }), /VIEW_CLASS.*(?:unresolved|cyclic)/);
   }
   for (const css of ['[data-theme="dark"] { color-scheme: light; }', '[data-theme="dark"] { --fill: black !important; }'])
-    await assert.rejects(compileUtilities(new Set(['p-4']), css), /UI_CSS/);
-  await assert.rejects(compileUtilities(new Set(['p-4']), '@theme { @keyframes 1spin { to { opacity: 0 } } }'), /UI_ANIMATION/);
+    await assert.rejects(compileUtilities(new Set(['p-4']), css), /VIEW_CSS/);
+  await assert.rejects(compileUtilities(new Set(['p-4']), '@theme { @keyframes 1spin { to { opacity: 0 } } }'), /VIEW_ANIMATION/);
 });
 
 test('relative line height and tracking follow font size across components and lists', async () => {
@@ -685,7 +685,7 @@ test('padding, borders and word breaking keep shorthand, axis, edge and variant 
   assert.deepEqual(classStyle('border-x-8'), { borderLeftWidth: 8, borderRightWidth: 8 });
   assert.equal(classStyle('border-current').borderColor, 'currentColor');
   assert.equal(classStyle('border-accent/50').borderColor, 'accent/50');
-  assert.throws(() => classStyle('border-none'), /UI_CLASS/);
+  assert.throws(() => classStyle('border-none'), /VIEW_CLASS/);
   assert.deepEqual(classStyle('break-normal'), { wordBreak: 'normal', overflowWrap: 'normal' });
   assert.equal(classStyle('wrap-anywhere').overflowWrap, 'anywhere');
   const textarea = rendered(() => h('textarea', { className: 'h-auto min-h-[42px] max-h-[120px]', value: 'hello' })).props;
@@ -705,7 +705,7 @@ test('backdrop variables compose through CSS order, variants and disabling', asy
   const filter = node('view', { className: '[backdrop-filter:blur(20px)_saturate(180%)]' });
   assert.deepEqual([filter.backdropBlur, filter.backdropSaturation], [20, 1.8]);
   for (const name of ['backdrop-brightness-125', 'backdrop-blur-[65px]', 'backdrop-saturate-[1700%]', '[backdrop-filter:saturate(180%)_blur(20px)]'])
-    assert.throws(() => classStyle(name), /UI_CLASS/);
+    assert.throws(() => classStyle(name), /VIEW_CLASS/);
 });
 
 test('placeholder color remains separate from text across theme and viewport', async () => {
@@ -727,7 +727,7 @@ test('editor focus paint preserves cascade order without affecting base style', 
   assert.ok(focus.boxShadow.length);
   assert.notEqual(focus.backgroundColor, resolveClasses(classes, env('light', 900)).focus.backgroundColor);
   assert.deepEqual(focus, resolveClasses(classes.split(' ').reverse().join(' '), env()).focus);
-  assert.throws(() => classStyle('focus:placeholder:text-muted'), /UI_CLASS/);
+  assert.throws(() => classStyle('focus:placeholder:text-muted'), /VIEW_CLASS/);
   assert.throws(() => describe(() => h('input', { className: 'focus:p-4' }), {}), /focus: supports paint properties only/);
   assert.throws(() => describe(() => h('button', { className: 'focus:bg-danger' }, 'x'), {}), /focus: requires an editor/);
 });
@@ -788,7 +788,7 @@ test('theme @utility classes lower like utilities, with background and border sh
   for (const marker of ['density-compact', 'group']) assert.deepEqual(rule(marker).style, {});
   assert.equal(rule('unknown-marker'), undefined);
   assert.deepEqual(rule('shadow-[var(--card-shadow)]', 'dark').shadow.layers, []);
-  await assert.rejects(compileUtilities(new Set(['x']), '@utility x { &:hover { color: red; } }'), /UI_CSS: @utility x takes declarations only/);
+  await assert.rejects(compileUtilities(new Set(['x']), '@utility x { &:hover { color: red; } }'), /VIEW_CSS: @utility x takes declarations only/);
 });
 
 // Tailwind themes write classes as plain rules or in `@layer components`; each is that `@utility`.
@@ -799,7 +799,7 @@ test('plain .class rules and @layer components classes are theme utilities', asy
   const rules = await compileUtilities(new Set(['brand', 'numeric']), theme);
   assert.deepEqual(rules.find(r => r.name === 'brand').gradient.fixed.stops.map(stop => stop.color), ['accent', 'chart-1']);
   assert.equal(rules.find(r => r.name === 'numeric').numeric.fixed, 'tabular-nums');
-  await assert.rejects(compileUtilities(new Set(['x']), '.card > .title { color: red; }'), /UI_CSS: expected @theme, :root or \[data-theme\] tokens, @utility, or a plain \.class rule/);
+  await assert.rejects(compileUtilities(new Set(['x']), '.card > .title { color: red; }'), /VIEW_CSS: expected @theme, :root or \[data-theme\] tokens, @utility, or a plain \.class rule/);
 });
 
 test('safe-area env() is zero inside a page; max() and min() fold; a font stack ends at its first generic', async () => {
@@ -828,7 +828,7 @@ test('dir="auto" takes the direction of the content\'s first strong character', 
   const root = rendered(() => h('view', {}, h('text', { dir: 'auto' }, '42 שלום world'), h('text', { dir: 'auto' }, '123 hello'),
     h('view', { style: { flexDirection: 'row' }, dir: 'auto' }, h('text', {}, 'مرحبا')), h('text', { dir: 'auto' }, '123')));
   assert.deepEqual(root.children.map(child => child.props.direction), ['rtl', 'ltr', 'rtl', undefined]);
-  assert.throws(() => rendered(() => h('text', { dir: 'up' }, 'x')), /UI_PROP: dir must be "ltr", "rtl" or "auto"/);
+  assert.throws(() => rendered(() => h('text', { dir: 'up' }, 'x')), /VIEW_PROP: dir must be "ltr", "rtl" or "auto"/);
 });
 
 // cva components merge the caller's className after their own, as tailwind-merge does.
@@ -876,7 +876,7 @@ test('slider parts lower to part records, and a state before the part carries it
   for (const [name, message] of [['thumb:active:size-4', /a state goes before the part: active:thumb:/], ['thumb:p-2', /thumb: takes bg-\*/],
     ['thumb:transition', /eases its own state changes over 150 ms/], ['range:shadow-md', /range: takes bg-\*, h-\* and rounded-\*/]])
     assert.throws(() => describe(() => h('slider', { 'aria-label': 'x', className: name }), {}), message);
-  assert.throws(() => describe(() => h('view', { className: 'thumb:size-4' }), {}), /UI_/);
+  assert.throws(() => describe(() => h('view', { className: 'thumb:size-4' }), {}), /VIEW_/);
 });
 
 test('checked: lowers to a checked style the core lays over a switch part, and a track takes a width there', async () => {

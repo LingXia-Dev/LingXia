@@ -127,7 +127,7 @@ impl BackgroundGradient {
         if source.as_str() == Some("none") {
             return Ok(None);
         }
-        let invalid = || "UI_GRADIENT: invalid gradient".to_string();
+        let invalid = || "VIEW_GRADIENT: invalid gradient".to_string();
         let value: Self = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
         let angle = |a: Option<f64>| a.is_some_and(|a| !a.is_finite() || a.abs() > 36000.0);
         // Each kind admits only its own geometry keys.

@@ -178,10 +178,10 @@ fn drain_jobs(context: &super::JSContext) -> Result<(), String> {
             let mut owner = std::ptr::null_mut();
             if qjs::JS_ExecutePendingJob(runtime, &mut owner) < 0 {
                 if owner.is_null() {
-                    return Err("UI_ACTION: microtask execution failed".into());
+                    return Err("VIEW_ACTION: microtask execution failed".into());
                 }
                 return Err(match describe(owner, qjs::JS_GetException(owner)) {
-                    Some(text) => format!("UI_ACTION: a microtask threw {text}"),
+                    Some(text) => format!("VIEW_ACTION: a microtask threw {text}"),
                     None => interrupted(),
                 });
             }
@@ -352,7 +352,7 @@ unsafe fn message(
     error: rong_quickjs_sys::JSValue,
 ) -> String {
     match unsafe { describe(ctx, error) } {
-        Some(text) => format!("UI_MODULE: {text}"),
+        Some(text) => format!("VIEW_MODULE: {text}"),
         None => interrupted(),
     }
 }

@@ -84,7 +84,7 @@ impl Inventory {
                 let keys = list
                     .keys
                     .as_ref()
-                    .ok_or("UI_ANIMATION: virtual rows require itemKeys")?;
+                    .ok_or("VIEW_ANIMATION: virtual rows require itemKeys")?;
                 if !keys.contains(&owner.key) {
                     break;
                 }
@@ -101,7 +101,7 @@ impl Inventory {
             };
             for owner in &owners[index] {
                 if lists[&owner.list].keys.is_none() {
-                    return Err("UI_ANIMATION: virtual rows require itemKeys".into());
+                    return Err("VIEW_ANIMATION: virtual rows require itemKeys".into());
                 }
             }
             next.insert(

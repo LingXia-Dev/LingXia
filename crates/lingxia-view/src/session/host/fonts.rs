@@ -30,7 +30,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         inner.adapter.fetch(token, &src);
                     }
                 }
-                Some(Err(error)) => inner.adapter.warn(&format!("UI_FONT: {error}")),
+                Some(Err(error)) => inner.adapter.warn(&format!("VIEW_FONT: {error}")),
                 _ => {}
             },
         );
@@ -51,7 +51,7 @@ impl<A: PlatformAdapter> Inner<A> {
             Ok(bytes) => bytes,
             Err(error) => {
                 self.adapter
-                    .warn(&format!("UI_FONT: {} failed to load: {error}", face.src));
+                    .warn(&format!("VIEW_FONT: {} failed to load: {error}", face.src));
                 return;
             }
         };
@@ -61,7 +61,7 @@ impl<A: PlatformAdapter> Inner<A> {
             move |_, session| {
                 session
                     .register_font(&face.family, bytes)
-                    .map_err(|error| format!("UI_FONT: {} {error}", face.src))
+                    .map_err(|error| format!("VIEW_FONT: {} {error}", face.src))
             },
             |inner, result| match result {
                 Some(Ok(())) => {

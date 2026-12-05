@@ -1,4 +1,4 @@
-// Errors keep their code prefix (`UI_PROP: …`); render errors gain the JSX
+// Errors keep their code prefix (`VIEW_PROP: …`); render errors gain the JSX
 // sites and components they passed through.
 export function located(error, frame) {
   const base = error instanceof Error ? error : Error(String(error));
@@ -30,7 +30,7 @@ export function resourceError(error) {
   });
   const text = String(error?.uiMessage ?? error?.message ?? error);
   const match = text.match(/^([A-Z][A-Z0-9_]+): ([\s\S]*)$/);
-  return Object.freeze(match ? { code: match[1], message: match[2] } : { code: 'UI_ERROR', message: text });
+  return Object.freeze(match ? { code: match[1], message: match[2] } : { code: 'VIEW_ERROR', message: text });
 }
 
 // Dev builds carry the page bundle's source map: `{ sources, mappings }`, with

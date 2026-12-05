@@ -23,7 +23,7 @@ test('an indeterminate checkbox is mixed on the wire and a press reports true', 
 test('indeterminate belongs to a checkbox and aria-checked="mixed" to a menuitemcheckbox', () => {
   reset();
   assert.throws(() => render(() => h('page', {}, h('switch', { value: false, indeterminate: true, onChange() {}, 'aria-label': 'S' }))), /indeterminate is not a property of <switch>/);
-  assert.throws(() => render(() => h('page', {}, h('checkbox', { value: false, indeterminate: 'yes', onChange() {}, 'aria-label': 'C' }))), /UI_CHECK: indeterminate/);
+  assert.throws(() => render(() => h('page', {}, h('checkbox', { value: false, indeterminate: 'yes', onChange() {}, 'aria-label': 'C' }))), /VIEW_CHECK: indeterminate/);
   reset();
   const item = byId(render(() => h('page', {}, h('button', { role: 'menuitemcheckbox', 'aria-checked': 'mixed', onClick() {}, 'data-testid': 'item' }, 'Columns'))), 'item');
   assert.equal(item.props.mixed, 1);

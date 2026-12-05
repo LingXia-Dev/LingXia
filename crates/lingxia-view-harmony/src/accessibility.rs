@@ -631,7 +631,7 @@ pub(crate) fn attach(
     };
     (code == sys::RESULT_SUCCESSFUL)
         .then_some(())
-        .ok_or_else(|| format!("UI_ACCESSIBILITY: provider registration failed ({code})"))
+        .ok_or_else(|| format!("VIEW_ACCESSIBILITY: provider registration failed ({code})"))
 }
 
 /// Publishes the core's accessibility events to the screen reader.

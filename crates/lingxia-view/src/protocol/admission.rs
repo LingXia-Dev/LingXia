@@ -7,22 +7,22 @@ use serde_json::Value;
 pub(super) fn child(records: &[Record], parent: usize, child: usize) -> Result<(), String> {
     let owner = TAG_ADMISSION[records[parent].tag];
     match owner.children {
-        Children::None | Children::Text => return Err("UI_CHILD: leaf node".into()),
+        Children::None | Children::Text => return Err("VIEW_CHILD: leaf node".into()),
         Children::Content if !records[parent].text.is_empty() => {
-            return Err("UI_BUTTON: a control with children carries no inline text".into());
+            return Err("VIEW_BUTTON: a control with children carries no inline text".into());
         }
         Children::Runs if !records[parent].text.is_empty() => {
-            return Err("UI_TEXT: a text with runs carries no inline text".into());
+            return Err("VIEW_TEXT: a text with runs carries no inline text".into());
         }
         Children::Runs if TAG_ADMISSION[child].parent != Some(records[parent].tag) => {
             return Err(format!(
-                "UI_TEXT: <{}> accepts only text runs",
+                "VIEW_TEXT: <{}> accepts only text runs",
                 TAGS[records[parent].tag]
             ));
         }
         Children::Options if TAG_ADMISSION[child].parent != Some(records[parent].tag) => {
             return Err(format!(
-                "UI_CHILD: <{}> accepts only its options",
+                "VIEW_CHILD: <{}> accepts only its options",
                 TAGS[records[parent].tag]
             ));
         }
@@ -35,7 +35,7 @@ pub(super) fn child(records: &[Record], parent: usize, child: usize) -> Result<(
         while let Some(owner) = ancestor {
             if TAG_ADMISSION[records[owner].tag].children == Children::Content {
                 return Err(
-                    "UI_BUTTON: a scroll or list cannot sit inside a pressable control".into(),
+                    "VIEW_BUTTON: a scroll or list cannot sit inside a pressable control".into(),
                 );
             }
             ancestor = records[owner].parent;
@@ -45,7 +45,7 @@ pub(super) fn child(records: &[Record], parent: usize, child: usize) -> Result<(
         let mut ancestor = Some(parent);
         while let Some(owner) = ancestor {
             if records[owner].tag == tag::LINK_BOX {
-                return Err("UI_LINK: a block link cannot sit inside another block link".into());
+                return Err("VIEW_LINK: a block link cannot sit inside another block link".into());
             }
             ancestor = records[owner].parent;
         }
@@ -60,7 +60,7 @@ pub(super) fn text(tag: usize, text: &str) -> Result<(), String> {
             Children::Text | Children::Content | Children::Runs
         )
     {
-        return Err("UI_TEXT: container".into());
+        return Err("VIEW_TEXT: container".into());
     }
     Ok(())
 }
@@ -68,7 +68,7 @@ pub(super) fn text(tag: usize, text: &str) -> Result<(), String> {
 /// Field `id` applies to a record of `tag` under a parent of `parent` tag.
 pub(super) fn field(tag: usize, parent: Option<usize>, id: usize) -> Result<(), String> {
     if FIELDS[id].1 == "reserved" {
-        return Err(format!("UI_FIELD: {} is not accepted", FIELDS[id].0));
+        return Err(format!("VIEW_FIELD: {} is not accepted", FIELDS[id].0));
     }
     let admission = FIELD_ADMISSION[id];
     if admission.tags.is_some_and(|tags| !tags.contains(&tag))
@@ -77,7 +77,7 @@ pub(super) fn field(tag: usize, parent: Option<usize>, id: usize) -> Result<(), 
             .is_some_and(|required| parent != Some(required))
     {
         return Err(format!(
-            "UI_FIELD: {} is not accepted on <{}>",
+            "VIEW_FIELD: {} is not accepted on <{}>",
             FIELDS[id].0, TAGS[tag]
         ));
     }
@@ -97,51 +97,51 @@ pub(super) fn record(
 ) -> Result<(), String> {
     for (absolute, percent) in super::DIMENSIONS {
         if has(fields, absolute) && has(fields, percent) {
-            return Err("UI_STYLE: conflicting absolute and percentage dimensions".into());
+            return Err("VIEW_STYLE: conflicting absolute and percentage dimensions".into());
         }
     }
     if has(fields, field::HEIGHT_AUTO)
         && (has(fields, field::HEIGHT) || has(fields, field::HEIGHT_PERCENT))
     {
-        return Err("UI_STYLE: conflicting automatic height".into());
+        return Err("VIEW_STYLE: conflicting automatic height".into());
     }
     let role = fields
         .iter()
         .find(|(id, _)| *id == field::ROLE)
         .and_then(|(_, value)| value.as_str());
     if has(fields, field::HEADING_LEVEL) && role != Some("heading") {
-        return Err("UI_PROP: headingLevel requires role heading".into());
+        return Err("VIEW_PROP: headingLevel requires role heading".into());
     }
     if has(fields, field::ARIA_LEVEL) && role != Some("treeitem") {
-        return Err("UI_PROP: aria-level requires role treeitem".into());
+        return Err("VIEW_PROP: aria-level requires role treeitem".into());
     }
     let admission = TAG_ADMISSION[tag];
     if admission.root && parent.is_some() {
-        return Err(format!("UI_CHILD: <{}> must be the root", TAGS[tag]));
+        return Err(format!("VIEW_CHILD: <{}> must be the root", TAGS[tag]));
     }
     if admission
         .parent
         .is_some_and(|required| parent != Some(required))
     {
         return Err(format!(
-            "UI_CHILD: <{}> requires a <{}> parent",
+            "VIEW_CHILD: <{}> requires a <{}> parent",
             TAGS[tag],
             TAGS[admission.parent.unwrap()]
         ));
     }
     if admission.keyed && key.is_empty() {
-        return Err(format!("UI_KEY: <{}> requires a key", TAGS[tag]));
+        return Err(format!("VIEW_KEY: <{}> requires a key", TAGS[tag]));
     }
     if let Some(missing) = admission.requires.iter().find(|id| !has(fields, **id)) {
         return Err(format!(
-            "UI_FIELD: <{}> requires {}",
+            "VIEW_FIELD: <{}> requires {}",
             TAGS[tag], FIELDS[*missing].0
         ));
     }
     if parent.is_some_and(|p| TAG_ADMISSION[p].children == Children::Rows)
         && !has(fields, field::LIST_ROW_INDEX)
     {
-        return Err("UI_LIST: expected row wrapper".into());
+        return Err("VIEW_LIST: expected row wrapper".into());
     }
     Ok(())
 }

@@ -10,7 +10,7 @@ import { resolveNode, handlesIssued, liftedFrom } from './elements.js';
 import { finishTopLayerRow } from './toplayer.js';
 
 // A host older than a field would refuse the frame: an ignorable (accessibility-only) field is left
-// out, and any other fails this render with UI_COMPAT, which the host shows as "update the app".
+// out, and any other fails this render with VIEW_COMPAT, which the host shows as "update the app".
 const ignorable = new Set(ignorableFields);
 let authored;
 function authoredName(key) {
@@ -28,7 +28,7 @@ function unknownToHost(key, host) {
   if (field[key] <= host.maxField) return false;
   if (ignorable.has(key)) return true;
   const name = authoredName(key);
-  throw Error(`UI_COMPAT: ${name} needs wire field ${field[key]} (${key}), but this app's native View${typeof host.version === 'string' ? ` (LingXia ${host.version})` : ''} knows fields up to ${host.maxField}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave ${name} out`);
+  throw Error(`VIEW_COMPAT: ${name} needs wire field ${field[key]} (${key}), but this app's native View${typeof host.version === 'string' ? ` (LingXia ${host.version})` : ''} knows fields up to ${host.maxField}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave ${name} out`);
 }
 
 export function copyTree(node) {
@@ -79,10 +79,10 @@ export function encodeTree(tree, windows) {
   // Header offsets, registered callbacks, lists written and the deepest level, for cutting slices.
   const heads = [], handled = []; let lists = 0, deepest = 0;
   const paste = (slice, parent, depth) => {
-    if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error('UI_LIMIT: candidate too large');
-    if ((plotWork += slice.plotWork) > 16384) throw Error('UI_LIMIT: plot geometry budget exceeded');
-    if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error('UI_ANIMATION: page payload budget exceeded');
-    if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error('UI_PROP: data-* page budget exceeded');
+    if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error('VIEW_LIMIT: candidate too large');
+    if ((plotWork += slice.plotWork) > 16384) throw Error('VIEW_LIMIT: plot geometry budget exceeded');
+    if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error('VIEW_ANIMATION: page payload budget exceeded');
+    if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error('VIEW_PROP: data-* page budget exceeded');
     for (let i = 0; i < slice.handlers.length; i++) { const entry = slice.handlers[i]; candidate.callbacks.set(entry[0], entry[1]); handled.push(entry); }
     const base = output.length, values = slice.values;
     deepest = Math.max(deepest, depth + slice.depth);
@@ -120,7 +120,7 @@ export function encodeTree(tree, windows) {
     deepest = Math.max(deepest, mark.deepest);
   };
   const writeNode = (node, parent, depth) => {
-    if (depth > limits.depth || ++count > limits.nodes) throw Error('UI_LIMIT: candidate too large');
+    if (depth > limits.depth || ++count > limits.nodes) throw Error('VIEW_LIMIT: candidate too large');
     deepest = Math.max(deepest, depth);
     const { tag, props, identity, fields, states, wire, handlers } = node;
     // Field pairs go straight after the node's header; its pair count is filled in last.
@@ -132,7 +132,7 @@ export function encodeTree(tree, windows) {
       const value = fields[key];
       if (key === 'animation') {
         animationBytes += utf8Bytes(JSON.stringify(value), 32768);
-        if (animationBytes > limits.animationBytes) throw Error('UI_ANIMATION: page payload budget exceeded');
+        if (animationBytes > limits.animationBytes) throw Error('VIEW_ANIMATION: page payload budget exceeded');
       }
       if (older(key)) continue;
       output.push(field[key], value);
@@ -148,7 +148,7 @@ export function encodeTree(tree, windows) {
       const key = wire[i][0], value = wire[i][1];
       if (key === 'dataAttributes') {
         dataBytes += utf8Bytes(JSON.stringify(value), limits.dataAttributeBytes);
-        if (dataBytes > limits.dataAttributeBytes) throw Error('UI_PROP: data-* page budget exceeded');
+        if (dataBytes > limits.dataAttributeBytes) throw Error('VIEW_PROP: data-* page budget exceeded');
       }
       put(key, value);
     }
@@ -159,7 +159,7 @@ export function encodeTree(tree, windows) {
     }
     if (node.plotWork) {
       plotWork += node.plotWork;
-      if (plotWork > 16384) throw Error('UI_LIMIT: plot geometry budget exceeded');
+      if (plotWork > 16384) throw Error('VIEW_LIMIT: plot geometry budget exceeded');
     }
     if (node.rowIndex !== undefined) put('listRowIndex', node.rowIndex);
     if (node.slot !== undefined) put('childSlot', node.slot);
@@ -169,7 +169,7 @@ export function encodeTree(tree, windows) {
       window = windows[identity] ?? node.list.window ?? initialWindow(props.count);
       if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 ||
           window.end < window.start || window.end > Math.max(props.count, node.list.previousCount) ||
-          ![window.leading, window.trailing].every(v => Number.isFinite(v) && v >= 0 && v <= 1638400000)) throw Error('UI_LIST: invalid window');
+          ![window.leading, window.trailing].every(v => Number.isFinite(v) && v >= 0 && v <= 1638400000)) throw Error('VIEW_LIST: invalid window');
       // A full render may shrink the list before native can reconcile its old window.
       if (window.end > props.count) window = initialWindow(props.count);
       const typography = node.list.rowSource ? JSON.stringify(node.typography ?? null) : undefined;
@@ -196,7 +196,7 @@ export function encodeTree(tree, windows) {
       if (props.itemKeys !== undefined) {
         const { bytes } = keyPayload(props.itemKeys);
         itemKeyBytes += bytes;
-        if (itemKeyBytes > limits.itemKeyBytes) throw Error('UI_LIST: itemKeys page budget exceeded');
+        if (itemKeyBytes > limits.itemKeyBytes) throw Error('VIEW_LIST: itemKeys page budget exceeded');
         put('listItemKeys', props.itemKeys);
       }
       if (props.anchor !== undefined) put('listAnchor', props.anchor);
@@ -231,7 +231,7 @@ function writeRows(node, window, index, depth, write) {
           candidate.hookSites.size === declarations && candidate.resources.size === resources;
         if (pure) node.list.pure.add(i); else node.list.pure.delete(i);
       } else { row = copyTree(row); retainCells(node.list.states.get(i).locals); }
-      if (visibleKeys.has(key)) throw Error('UI_KEY: duplicate list row');
+      if (visibleKeys.has(key)) throw Error('VIEW_KEY: duplicate list row');
       visibleKeys.add(key);
       sliceable.add(row);
       write(row, index, depth + 1);
@@ -261,23 +261,23 @@ function renderRowTimed(node, i, cells, depth) {
     const value = props.row(i);
     render.contexts = outerContexts;
     const declared = isNode(value) ? readNode(value)[1].key : undefined;
-    if (declared !== undefined && typeof declared !== 'string') throw Error('UI_KEY: expected string');
+    if (declared !== undefined && typeof declared !== 'string') throw Error('VIEW_KEY: expected string');
     if (suppliedKey === undefined && declared !== undefined && cells.size > 0)
-      throw Error('UI_LIST: keyed row factory hooks require itemKeys; alternatively move hooks into a keyed component');
-    if (suppliedKey !== undefined && declared !== undefined && suppliedKey !== declared) throw Error('UI_LIST: row key does not match itemKeys');
+      throw Error('VIEW_LIST: keyed row factory hooks require itemKeys; alternatively move hooks into a keyed component');
+    if (suppliedKey !== undefined && declared !== undefined && suppliedKey !== declared) throw Error('VIEW_LIST: row key does not match itemKeys');
     const rowKey = suppliedKey ?? declared;
     const key = rowKey === undefined ? `index:${i}` : `key:${JSON.stringify(rowKey)}`;
     render.scope = `${identity}/row/${key}`;
     const fields = {};
     if (props.height) {
       const height = props.height(i);
-      if (!Number.isFinite(height) || height < 0 || height > 16384) throw Error('UI_LIST: invalid row height');
+      if (!Number.isFinite(height) || height < 0 || height > 16384) throw Error('VIEW_LIST: invalid row height');
       fields.height = height;
     }
     // Rows are siblings in the list, so structural variants see their row index.
     const content = resolveNode(value, render.scope, depth + 2, { typography: node.typography, sibling: { index: i, count: props.count },
       direction: node.list.direction, contexts: node.list.contexts });
-    if (content?.fragment) throw Error('UI_LIST: a row returns one node; wrap its fragment in <view>');
+    if (content?.fragment) throw Error('VIEW_LIST: a row returns one node; wrap its fragment in <view>');
     const row = { tag: 'column', element: 'view', props: { key }, fields, states: {}, wire: [], handlers: [], identity: render.scope,
       rowIndex: i, text: '', children: content === null ? [] : [content, ...liftedFrom(content, 'row')] };
     return { row, key };

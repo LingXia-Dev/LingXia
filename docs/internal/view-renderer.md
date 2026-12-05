@@ -96,7 +96,7 @@ read the page's abort flag. The budget watchdog sets the flag, and also
 interrupts natively on QuickJS, on Windows JavaScriptCore, and on macOS with
 `jscore-interrupt` (the Runner turns it on; apps opt in, as App Store review
 can reject the private execution-time-limit SPI it uses; no effect on iOS).
-Once the flag is set, every run of that page is `UI_TIMEOUT`.
+Once the flag is set, every run of that page is `VIEW_TIMEOUT`.
 JavaScriptCore has no public code cache, so every open compiles the source;
 QuickJS keeps compiled scripts by source hash.
 
@@ -114,8 +114,8 @@ module. A failed candidate keeps the committed frame and exposes a host Retry
 that rebuilds in the same session. A field whose value the decoder refuses does not fail
 the candidate: it is left off its node, which is ringed in red, and logged
 once as an error. The View runtime does the same on the native engine for a
-style value it refuses (`UI_STYLE_VALUE`, `UI_COLOR`, `UI_SHADOW`,
-`UI_GRADIENT`): the property is left off, the node ringed and the message sent
+style value it refuses (`VIEW_STYLE_VALUE`, `VIEW_COLOR`, `VIEW_SHADOW`,
+`VIEW_GRADIENT`): the property is left off, the node ringed and the message sent
 to `console.error` once; in Node and `@lingxia/test` it still throws, so a test
 fails on it. A broken buffer, a list or animation field, a record-level
 check, an authoring error (a property the element does not take, an animation,
@@ -124,8 +124,8 @@ input and scheduling stop until an explicit reload resets locals and rebinds
 Logic through the current endpoint and generation.
 
 Draining microtasks runs inside the render's budget on every engine: past
-`evalBudgetMs` the frame is kept with `UI_OVERRUN`, and only `evalLimitMs`
-interrupts the drain with `UI_TIMEOUT`. JS errors keep their message, code
+`evalBudgetMs` the frame is kept with `VIEW_OVERRUN`, and only `evalLimitMs`
+interrupts the drain with `VIEW_TIMEOUT`. JS errors keep their message, code
 and JSX trace (`at <tag> (file:line:col)`, `at Component (…)`) through the
 engine boundary.
 
@@ -298,7 +298,7 @@ convert OS events and report pointer state; they compute no geometry.
   composite items and owners, required states, one choice per tab list, twin siblings, and
   one Tab stop per composite. Role behaviour itself (arrows, RTL, Escape, focus return) is the
   engine's and is not checked there. `dev` builds run it on each new commit and log each
-  violation once as `UI_A11Y <rule>`; release builds never run it.
+  violation once as `VIEW_A11Y <rule>`; release builds never run it.
 - Editor focus survives reorder by token; disable, removal and reset end it.
 - Pointers, pinch and wheel: the core owns the table of pointers that are down and every rule
   about a later finger (`interaction/view/pointers.rs`); adapters forward every pointer with the

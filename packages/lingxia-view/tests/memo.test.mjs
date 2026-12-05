@@ -62,7 +62,7 @@ test('a component reading only useEnv() is kept across data changes and re-runs 
   assert.deepEqual(texts(describe(render, view({ n: 2 }, { appearance: 'dark' }))), ['dark', '2']);
   assert.equal(runs, 2);
   assert.ok(Object.isFrozen(seen));
-  assert.throws(() => useEnv(), /UI_SCOPE/);
+  assert.throws(() => useEnv(), /VIEW_SCOPE/);
 });
 
 test('a useEnv() reader re-runs only when a field it read changes', () => {

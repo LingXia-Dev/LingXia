@@ -85,7 +85,7 @@ impl ImageRequests {
             .checked_add(added)
             .is_none_or(|next| next > i64::MAX as u64)
         {
-            return Err("UI_IMAGE: request identity exhausted".into());
+            return Err("VIEW_IMAGE: request identity exhausted".into());
         }
         self.wanted.retain(|entry| {
             wanted.contains(&(

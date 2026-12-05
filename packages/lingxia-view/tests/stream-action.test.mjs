@@ -19,7 +19,7 @@ test('stream action references preserve commit ownership and typed payload trans
   event(frame.id,0,{token:'hello'}); end(frame.id,2); await flush();
   assert.deepEqual(values,[{token:'hello'}]); assert.equal(stream.result,2);
   const stale = view.actions.ticks, next = setup();
-  assert.throws(() => describe(() => { useAction(stale, {onData(){}}); return h('text'); },next),/UI_ACTION: expected an action from view.actions/);
+  assert.throws(() => describe(() => { useAction(stale, {onData(){}}); return h('text'); },next),/VIEW_ACTION: expected an action from view.actions/);
 });
 
 test('a streaming action runs only after commit, retains callbacks across redraw and returns its result', async () => {
@@ -75,7 +75,7 @@ test('callback failure stops its producer and catalog replacement invalidates ow
   const view = setup(); let stream;
   const render = view => { stream = useAction(view.actions.ticks, { onData() { throw Error('bad payload'); } }); return h('text'); };
   describe(render, view); stream.run(); const [request] = frames(); event(request.id, 0, 1);
-  await flush(); assert.equal(stream.status, 'failed'); assert.deepEqual(stream.error, { code: 'UI_ERROR', message: 'bad payload' });
+  await flush(); assert.equal(stream.status, 'failed'); assert.deepEqual(stream.error, { code: 'VIEW_ERROR', message: 'bad payload' });
   assert.equal(frames()[0].kind, 'cancel');
   stream.run(); frames();
   configureActions({ __names: ['ticks'], __modes: { ticks: 'stream' } });
@@ -88,10 +88,10 @@ test('callback failure stops its producer and catalog replacement invalidates ow
 test('invalid methods, options and render mutations never issue requests', () => {
   const view = setup();
   for (const method of ['echo', 'host.ticks', 'missing']) {
-    assert.throws(() => prepare(() => { useAction(view.actions[method], { onData() {} }); return h('text'); }, view), /UI_ACTION/);
+    assert.throws(() => prepare(() => { useAction(view.actions[method], { onData() {} }); return h('text'); }, view), /VIEW_ACTION/);
     discard();
   }
-  assert.throws(() => prepare(() => { useAction(view.actions.ticks, { onData() {} }).run(); return h('text'); }, view), /UI_RENDER/);
+  assert.throws(() => prepare(() => { useAction(view.actions.ticks, { onData() {} }).run(); return h('text'); }, view), /VIEW_RENDER/);
   discard();
   assert.deepEqual(frames(), []);
 });
@@ -102,14 +102,14 @@ test('a stream without onData still reports its result', async () => {
   stream.run(); const [request] = frames();
   event(request.id, 0, 'ignored'); end(request.id, 'done'); await flush();
   assert.equal(stream.status, 'done'); assert.equal(stream.result, 'done');
-  assert.throws(() => describe(() => { useAction(view.actions.ticks, { onData: 1 }); return h('text'); }, view), /UI_ACTION: onData is a function/);
+  assert.throws(() => describe(() => { useAction(view.actions.ticks, { onData: 1 }); return h('text'); }, view), /VIEW_ACTION: onData is a function/);
 });
 
 test('a stream refuses a listener that is not a function, and a second iterator', () => {
   const view = setup();
   const stream = view.actions.ticks();
-  assert.throws(() => stream.on('data', 1), /UI_STREAM: invalid listener/);
+  assert.throws(() => stream.on('data', 1), /VIEW_STREAM: invalid listener/);
   stream[Symbol.asyncIterator]();
-  assert.throws(() => stream[Symbol.asyncIterator](), /UI_STREAM: only one iterator is allowed/);
+  assert.throws(() => stream[Symbol.asyncIterator](), /VIEW_STREAM: only one iterator is allowed/);
   stream.cancel(); frames();
 });

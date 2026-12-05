@@ -1491,8 +1491,8 @@ mod action_script_tests {
             ("E_QUOTA", "over quota")
         );
         assert_eq!(
-            split_action_error("UI_ACTION: unknown action 'x': try y"),
-            ("UI_ACTION", "unknown action 'x': try y")
+            split_action_error("VIEW_ACTION: unknown action 'x': try y"),
+            ("VIEW_ACTION", "unknown action 'x': try y")
         );
         assert_eq!(split_action_error("boom: it broke"), ("", "boom: it broke"));
         assert_eq!(split_action_error("no code"), ("", "no code"));

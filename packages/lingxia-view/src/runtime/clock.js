@@ -17,8 +17,8 @@ export function noteClock(cell) {
 
 export function useNow(granularity) {
   const cell = cells[granularity];
-  if (!cell) throw Error('UI_PROP: useNow takes "second" or "minute"');
-  if (!render.active) throw Error('UI_SCOPE: useNow is called during render');
+  if (!cell) throw Error('VIEW_PROP: useNow takes "second" or "minute"');
+  if (!render.active) throw Error('VIEW_SCOPE: useNow is called during render');
   if (now === null) setNow(Date.now());
   noteRead(cell);
   noteClock(cell);

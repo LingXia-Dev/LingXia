@@ -102,7 +102,7 @@ fn a_scales_push_that_puts_a_size_below_zero_is_refused() {
     pushed["values"][space] = 2.0.into();
     assert_eq!(
         page.set_environment(env(Some(pushed), 1.0)).unwrap_err(),
-        "UI_STYLE: paddingTop resolves below 0"
+        "VIEW_STYLE: paddingTop resolves below 0"
     );
     let mut wrong = Scales::builtin().push();
     wrong["values"][slot("ease.enter")] = 1.into();

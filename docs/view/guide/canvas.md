@@ -96,7 +96,7 @@ the theme is drawn again with `draw`.
 
 `await pad.toImage({ scale, type, quality })` writes the picture to a temporary PNG or JPEG and
 resolves to its path, ready for `<image src>` or an upload. It waits for the images the drawing
-uses, and rejects with `code: 'UI_CANVAS'` if one fails or the picture is not ready within 10
+uses, and rejects with `code: 'VIEW_CANVAS'` if one fails or the picture is not ready within 10
 seconds. `scale` is pixels a point, the device's by default; a JPEG is composed onto black, as on
 the web.
 
@@ -229,7 +229,7 @@ a test fails on it.
 
 ## Errors and limits
 
-A call throws where the standard throws, with the standard's error name and `code: 'UI_CANVAS'`: a
+A call throws where the standard throws, with the standard's error name and `code: 'VIEW_CANVAS'`: a
 bad gradient stop is a `SyntaxError`, a negative radius an `IndexSizeError`, a wrong `drawImage`
 argument count a `TypeError`. A call with a non-finite argument is ignored.
 

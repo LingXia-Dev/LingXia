@@ -28,7 +28,7 @@ fn retained() -> MutexGuard<'static, Option<super::gpu::Context>> {
 fn registry() -> Result<MutexGuard<'static, HashMap<u64, Shared>>, String> {
     SURFACES
         .lock()
-        .map_err(|_| "UI_SURFACE: poisoned presenters".into())
+        .map_err(|_| "VIEW_SURFACE: poisoned presenters".into())
 }
 
 /// Presenters share one device: binding a surface (configure waits for the device to idle)
@@ -44,7 +44,7 @@ fn gpu_binding() -> RwLockWriteGuard<'static, ()> {
 }
 
 /// Starts the error of a device that could not be opened or was lost.
-const LOST: &str = "UI_GPU_LOST";
+const LOST: &str = "VIEW_GPU_LOST";
 
 /// A presenter on `context`. A driver that has lost its device panics inside wgpu instead of
 /// answering; that is an error here, so the caller can move to another device or the CPU.
@@ -643,7 +643,7 @@ pub fn screenshot_png(id: u64) -> Result<Option<Vec<u8>>, String> {
     let mut png = Vec::new();
     image::codecs::png::PngEncoder::new(&mut png)
         .write_image(&pixels, width, height, image::ExtendedColorType::Rgba8)
-        .map_err(|e| format!("UI_SURFACE: screenshot: {e}"))?;
+        .map_err(|e| format!("VIEW_SURFACE: screenshot: {e}"))?;
     Ok(Some(png))
 }
 

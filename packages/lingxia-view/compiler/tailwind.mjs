@@ -12,7 +12,7 @@ import { parseFontLonghand } from '../src/style/font.js';
 // reports everything else instead of quietly producing a different design.
 
 class Unsupported extends Error {}
-// A colour the grammar refuses; reported as UI_COLOR rather than unsupported.
+// A colour the grammar refuses; reported as VIEW_COLOR rather than unsupported.
 class ColorError extends Unsupported {}
 const unsupported = message => { throw new Unsupported(message); };
 
@@ -105,7 +105,7 @@ function evaluate(text) {
 }
 
 class ScaleError extends Unsupported {}
-const scaled = (text, op) => { throw new ScaleError(`UI_SCALE: "${text}" combines a scale step with ${op}; write the step, a multiple of the spacing unit, or a fixed length`); };
+const scaled = (text, op) => { throw new ScaleError(`VIEW_SCALE: "${text}" combines a scale step with ${op}; write the step, a multiple of the spacing unit, or a fixed length`); };
 
 // A step reference on the wire: `[slot, times, plus]`, resolved by the host against the pack.
 const reference = ({ value, unit, plus }) => [scales.findIndex(slot => slot.name === unit.slice(1)), value || 0, plus || 0];
@@ -157,7 +157,7 @@ function values(value, count, lower) {
 // One colour through the shared grammar; Tailwind's `role(x)` theme values are the role itself.
 function parsed(value) {
   const result = parseCssColor(value.replace(/\brole\(((?:app\.)?[a-z0-9-]+)\)/g, '$1'));
-  if (result.kind === 'invalid' || result.kind === 'unsupported') throw new ColorError(result.message.replace(/^UI_COLOR: /, ''));
+  if (result.kind === 'invalid' || result.kind === 'unsupported') throw new ColorError(result.message.replace(/^VIEW_COLOR: /, ''));
   return result;
 }
 
@@ -259,7 +259,7 @@ let declaredFaces = new Set();
 // name before it must be a face the theme declared.
 function fontFamily(value) {
   const list = parseFontLonghand('fontFamily', value);
-  if (list.kind !== 'value') unsupported(`font-family: ${list.message.replace(/^UI_FONT: /, '')}`);
+  if (list.kind !== 'value') unsupported(`font-family: ${list.message.replace(/^VIEW_FONT: /, '')}`);
   const end = list.value.findIndex(entry => entry.generic);
   const faces = end < 0 ? list.value : list.value.slice(0, end);
   const missing = faces.find(entry => !declaredFaces.has(entry.name));
@@ -271,7 +271,7 @@ function fontFamily(value) {
 // A font longhand kept as authored once the shared grammar takes it; the element lowers it in place.
 function fontText(key, value) {
   const checked = parseFontLonghand(key, value.trim());
-  if (checked.kind !== 'value') unsupported(`${key}: ${checked.message.replace(/^UI_FONT: /, '')}`);
+  if (checked.kind !== 'value') unsupported(`${key}: ${checked.message.replace(/^VIEW_FONT: /, '')}`);
   return value.trim();
 }
 
@@ -1208,7 +1208,7 @@ export async function compileUtilities(candidates, theme = '') {
       else if (looks) rules.push({ name, when, ...looks });
       else rules.push({ name, when: { ...when, appearance: 'light' }, ...light }, { name, when: { ...when, appearance: 'dark' }, ...dark });
     } catch (error) {
-      if (!(error instanceof Unsupported) && !String(error.message).startsWith('UI_ANIMATION')) throw error;
+      if (!(error instanceof Unsupported) && !String(error.message).startsWith('VIEW_ANIMATION')) throw error;
       rules.push({ name, error: { category: error instanceof ColorError ? 'color' : 'unsupported', message: error.message } });
     }
   });

@@ -23,7 +23,7 @@ pub(crate) fn rasterize_canvas(
     let (w, h) = (pixels(size[0]), pixels(size[1]));
     if !(w >= 1.0 && h >= 1.0 && w <= 8192.0 && h <= 8192.0) {
         return Err(format!(
-            "UI_CANVAS: a picture is 1 to 8192 pixels a side, not {w}×{h}"
+            "VIEW_CANVAS: a picture is 1 to 8192 pixels a side, not {w}×{h}"
         ));
     }
     let (w, h) = (w as u16, h as u16);
@@ -81,7 +81,7 @@ impl DisplayList {
         let pixels = plan.render(&mut backend)?;
         drop(backend);
         let pixels = Arc::try_unwrap(pixels)
-            .map_err(|_| "UI_COMPOSITE: output still borrowed".to_owned())?;
+            .map_err(|_| "VIEW_COMPOSITE: output still borrowed".to_owned())?;
         Ok(Frame {
             pixels,
             nodes: self.nodes,
@@ -290,7 +290,7 @@ impl DisplayList {
                 }
                 Paint::Opacity { alpha, .. } => context.push_opacity_layer(alpha),
                 Paint::Backdrop { .. } | Paint::PopBackdrop => {
-                    return Err("UI_COMPOSITE: backdrop requires composition".into());
+                    return Err("VIEW_COMPOSITE: backdrop requires composition".into());
                 }
                 Paint::Border {
                     corners,

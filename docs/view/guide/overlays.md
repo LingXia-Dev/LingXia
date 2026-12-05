@@ -88,7 +88,7 @@ takes the same steps.
   otherwise), so it stays until the panel's exit ends; without them both come and go at once. `backdrop:starting:`, `backdrop:exit:` and `backdrop:duration-*`/`ease-*`
   change how it enters and leaves.
 - At most 16 are open at once ([limits](../reference/limits.md)); another stays closed with a
-  `UI_BUDGET` warning and calls no `onClose` or `onToggle`.
+  `VIEW_BUDGET` warning and calls no `onClose` or `onToggle`.
 
 ## Hints
 

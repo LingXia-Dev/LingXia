@@ -116,16 +116,16 @@ test('registration failure is visible to the page and reported', async () => {
   const guards = createLeaveGuards(async () => { throw Error('registration unavailable'); }, error => errors.push(error));
   const guard = guards.resource({ value: { leaving: null, requests: 0, error: null }, set() {} });
   guard.commit({ enabled: true }); await flush();
-  assert.deepEqual(guard.state.error, { code: 'UI_ERROR', message: 'registration unavailable' });
+  assert.deepEqual(guard.state.error, { code: 'VIEW_ERROR', message: 'registration unavailable' });
   assert.equal(errors.length, 1);
 });
 
 test('hooks, JSX and commits outside their phase fail by code', () => {
   reset();
-  assert.throws(() => useConfirmLeave({ enabled: true }), /^Error: UI_SCOPE:/);
-  assert.throws(() => h('text', {}, 'x'), /^Error: UI_SCOPE: JSX outside render/);
-  assert.throws(() => commit(), /^Error: UI_COMMIT: no candidate/);
-  assert.throws(() => describe(() => { useConfirmLeave(true); return h('text', {}, 'x'); }, {}), /UI_LEAVE: expected \{ enabled\? \}/);
+  assert.throws(() => useConfirmLeave({ enabled: true }), /^Error: VIEW_SCOPE:/);
+  assert.throws(() => h('text', {}, 'x'), /^Error: VIEW_SCOPE: JSX outside render/);
+  assert.throws(() => commit(), /^Error: VIEW_COMMIT: no candidate/);
+  assert.throws(() => describe(() => { useConfirmLeave(true); return h('text', {}, 'x'); }, {}), /VIEW_LEAVE: expected \{ enabled\? \}/);
 });
 
 test('sync tells the host a back handler is mounted, and clears it with the last one', async () => {
@@ -149,7 +149,7 @@ test('a throwing or rejecting onBack fails as a handler does, and Back stays int
   guards.request('back'); await flush();
   back.commit({ enabled: true, onBack: async () => { await 0; throw Error('later'); } });
   guards.request('back'); await flush();
-  assert.deepEqual(failures, ['UI_HANDLER: onBack threw: no seats', 'UI_HANDLER: onBack rejected: later']);
+  assert.deepEqual(failures, ['VIEW_HANDLER: onBack threw: no seats', 'VIEW_HANDLER: onBack rejected: later']);
   assert.deepEqual(errors, []);
   assert.deepEqual(calls, [], 'the page does not leave');
 });

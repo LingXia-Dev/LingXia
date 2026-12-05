@@ -870,26 +870,26 @@ pub mod dev_session {
         pub view: Option<ViewWire>,
     }
 
-    /// A GPU View wire: its UI ABI and the newest field id. A compiled page runs on a View
+    /// A GPU View wire: its View ABI and the newest field id. A compiled page runs on a View
     /// with the same ABI whose newest field is at least the page's.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
     pub struct ViewWire {
-        pub ui_abi: u32,
+        pub view_abi: u32,
         pub max_field: u32,
     }
 
     impl ViewWire {
         /// Whether a View with this wire runs pages that need `need`.
         pub fn renders(&self, need: &ViewWire) -> bool {
-            self.ui_abi == need.ui_abi && self.max_field >= need.max_field
+            self.view_abi == need.view_abi && self.max_field >= need.max_field
         }
     }
 
-    /// `1/231`: UI ABI, then the newest field.
+    /// `1/231`: View ABI, then the newest field.
     impl std::fmt::Display for ViewWire {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "{}/{}", self.ui_abi, self.max_field)
+            write!(f, "{}/{}", self.view_abi, self.max_field)
         }
     }
 
@@ -1019,17 +1019,20 @@ mod tests {
                 .unwrap();
         assert_eq!(old.view, None);
         let wire = ViewWire {
-            ui_abi: 1,
+            view_abi: 1,
             max_field: 230,
         };
         let build = PeerBuild::current(Some(wire));
         let json = serde_json::to_value(&build).unwrap();
         assert_eq!(
             json["view"],
-            serde_json::json!({ "uiAbi": 1, "maxField": 230 })
+            serde_json::json!({ "viewAbi": 1, "maxField": 230 })
         );
         assert_eq!(serde_json::from_value::<PeerBuild>(json).unwrap(), build);
-        let need = |ui_abi, max_field| ViewWire { ui_abi, max_field };
+        let need = |view_abi, max_field| ViewWire {
+            view_abi,
+            max_field,
+        };
         assert!(wire.renders(&need(1, 224)));
         assert!(!wire.renders(&need(1, 231)));
         assert!(!wire.renders(&need(2, 1)));

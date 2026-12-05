@@ -40,7 +40,7 @@ impl BoxShadow {
         if source.as_str() == Some("none") {
             return Ok(Vec::new());
         }
-        let invalid = || "UI_SHADOW: invalid box shadow".to_string();
+        let invalid = || "VIEW_SHADOW: invalid box shadow".to_string();
         let shadows: Vec<Self> = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
         if shadows.len() > 8
             || shadows.iter().any(|s| {
@@ -189,7 +189,7 @@ impl MaskCache {
                 .chain(corners.iter())
                 .any(|v| !v.is_finite() || *v < 0.0)
         {
-            return Err("UI_SHADOW: invalid mask geometry".into());
+            return Err("VIEW_SHADOW: invalid mask geometry".into());
         }
         let mut key: Vec<_> = size
             .into_iter()
@@ -240,7 +240,7 @@ impl MaskCache {
             let width = ((x + w) * scale).ceil() - left;
             let height = ((y + h) * scale).ceil() - top;
             if ![left, top, width, height].iter().all(|v| v.is_finite()) {
-                return Err("UI_SHADOW: invalid mask geometry".into());
+                return Err("VIEW_SHADOW: invalid mask geometry".into());
             }
             if fits(width, height) {
                 break (left, top, width, height);

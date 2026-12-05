@@ -73,7 +73,7 @@ pub(crate) fn checked_paint_transform(transform: Affine) -> Result<Affine, Strin
         .any(|n| !n.is_finite() || n.abs() > 1e12)
         || transform.determinant().abs() < 1e-12
     {
-        return Err("UI_TRANSFORM: unsupported or singular paint transform".into());
+        return Err("VIEW_TRANSFORM: unsupported or singular paint transform".into());
     }
     Ok(transform)
 }
@@ -100,7 +100,7 @@ pub(crate) fn transformed_clip(
             .iter()
             .any(|n| !n.is_finite() || n.abs() > 1e12)
         {
-            return Err("UI_TRANSFORM: transformed clip outside bounds".into());
+            return Err("VIEW_TRANSFORM: transformed clip outside bounds".into());
         }
         return Ok(clip);
     }
@@ -108,7 +108,7 @@ pub(crate) fn transformed_clip(
     let [x, y, w, h] = clip.bounds.map(f64::from);
     let bounds = [x * sx + tx, y * sy + ty, w * sx, h * sy];
     if bounds.iter().any(|n| !n.is_finite() || n.abs() > 1e12) {
-        return Err("UI_TRANSFORM: transformed clip outside bounds".into());
+        return Err("VIEW_TRANSFORM: transformed clip outside bounds".into());
     }
     clip.bounds = bounds.map(|n| n as f32);
     if sx == sy {

@@ -39,7 +39,7 @@ impl Timing {
         iterations: Option<NonZeroU32>,
     ) -> Result<Self, String> {
         if duration < Duration::from_millis(1) || duration > MAX_INTERVAL || delay > MAX_INTERVAL {
-            return Err("UI_ANIMATION: interval outside bounds".into());
+            return Err("VIEW_ANIMATION: interval outside bounds".into());
         }
         Ok(Self {
             duration,
@@ -274,7 +274,7 @@ impl Timeline {
     /// Takes effect from the next prepared frame.
     pub fn set_motion(&mut self, motion: Motion) -> Result<(), String> {
         if !motion.scale.is_finite() || !(0.01..=10.0).contains(&motion.scale) {
-            return Err("UI_ANIMATION: invalid duration scale".into());
+            return Err("VIEW_ANIMATION: invalid duration scale".into());
         }
         self.motion = motion;
         Ok(())
@@ -428,7 +428,7 @@ impl Timeline {
             if !NOTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
                 log::debug!(
                     target: "lingxia_view",
-                    "UI_ANIMATION: a clock sample {:?} behind the timeline; held at its last time",
+                    "VIEW_ANIMATION: a clock sample {:?} behind the timeline; held at its last time",
                     self.observed_at - now
                 );
             }
@@ -436,14 +436,14 @@ impl Timeline {
         });
         self.elapsed
             .checked_add(if self.visible { delta } else { Duration::ZERO })
-            .ok_or_else(|| "UI_ANIMATION: clock overflow".into())
+            .ok_or_else(|| "VIEW_ANIMATION: clock overflow".into())
     }
 
     fn invalidate(&mut self) -> Result<(), String> {
         self.ticket = self
             .ticket
             .checked_add(1)
-            .ok_or("UI_ANIMATION: exhausted frame tickets")?;
+            .ok_or("VIEW_ANIMATION: exhausted frame tickets")?;
         self.pending.clear();
         Ok(())
     }
@@ -480,10 +480,10 @@ impl Timeline {
         let mut visible = std::collections::BTreeSet::new();
         for identity in visible_identities {
             if identity.is_empty() || identity.len() > 1024 || visible.len() == MAX_INSTANCES {
-                return Err("UI_ANIMATION: visible identity budget exceeded".into());
+                return Err("VIEW_ANIMATION: visible identity budget exceeded".into());
             }
             if !visible.insert(identity.to_owned()) {
-                return Err("UI_ANIMATION: duplicate visible identity".into());
+                return Err("VIEW_ANIMATION: duplicate visible identity".into());
             }
         }
         self.prepare_window(now, now, definitions, Vec::new(), Some(visible), None)
@@ -506,10 +506,10 @@ impl Timeline {
         let mut visible = std::collections::BTreeSet::new();
         for identity in visible_identities {
             if identity.is_empty() || identity.len() > 1024 || visible.len() == MAX_INSTANCES {
-                return Err("UI_ANIMATION: visible identity budget exceeded".into());
+                return Err("VIEW_ANIMATION: visible identity budget exceeded".into());
             }
             if !visible.insert(identity.to_owned()) {
-                return Err("UI_ANIMATION: duplicate visible identity".into());
+                return Err("VIEW_ANIMATION: duplicate visible identity".into());
             }
         }
         self.prepare_window(now, sample, definitions, transitions, Some(visible), base)
@@ -539,7 +539,7 @@ impl Timeline {
                 assumed.transitions.start(assumed.elapsed);
                 Some(assumed)
             }
-            Some(_) => return Err("UI_ANIMATION: stale frame to build on".into()),
+            Some(_) => return Err("VIEW_ANIMATION: stale frame to build on".into()),
             None => None,
         };
         let (old_instances, old_transitions) = match &base {
@@ -562,7 +562,7 @@ impl Timeline {
         for (identity, definition) in definitions {
             effect_bytes = effect_bytes
                 .checked_add(definition.effect.storage_bytes() + definition.name.len())
-                .ok_or("UI_ANIMATION: effect budget exceeded")?;
+                .ok_or("VIEW_ANIMATION: effect budget exceeded")?;
             if instances.len() == MAX_INSTANCES
                 || definition.name.is_empty()
                 || definition.name.len() > 128
@@ -571,10 +571,10 @@ impl Timeline {
                 || definition.effect.storage_bytes() > 32768
                 || effect_bytes > MAX_EFFECT_BYTES
             {
-                return Err("UI_ANIMATION: instance budget exceeded".into());
+                return Err("VIEW_ANIMATION: instance budget exceeded".into());
             }
             if instances.contains_key(&identity) {
-                return Err("UI_ANIMATION: duplicate identity".into());
+                return Err("VIEW_ANIMATION: duplicate identity".into());
             }
             let started = old_instances
                 .get(&identity)
@@ -608,7 +608,7 @@ impl Timeline {
             ids.retain(|id| !transitions.contains(id));
         }
         if visible.is_some_and(|ids| !ids.is_empty()) {
-            return Err("UI_ANIMATION: visible identity has no definition".into());
+            return Err("VIEW_ANIMATION: visible identity has no definition".into());
         }
         for identity in transitions.identities() {
             let overrides = transitions.overrides(identity, elapsed)?;
@@ -623,7 +623,7 @@ impl Timeline {
             self.ticket = self
                 .ticket
                 .checked_add(1)
-                .ok_or("UI_ANIMATION: exhausted frame tickets")?;
+                .ok_or("VIEW_ANIMATION: exhausted frame tickets")?;
         } else {
             self.invalidate()?;
         }
@@ -658,7 +658,7 @@ impl Timeline {
             || !self.pending.contains(&frame.ticket)
             || now < frame.prepared_at
         {
-            return Err("UI_ANIMATION: stale or hidden presentation".into());
+            return Err("VIEW_ANIMATION: stale or hidden presentation".into());
         }
         self.time_at(now)
     }
@@ -876,7 +876,10 @@ mod tests {
             )
         };
         let stale = |result: Result<Prepared, String>| {
-            assert_eq!(result.unwrap_err(), "UI_ANIMATION: stale frame to build on");
+            assert_eq!(
+                result.unwrap_err(),
+                "VIEW_ANIMATION: stale frame to build on"
+            );
         };
         let a = frame(&mut t, 0, None).unwrap();
         let b = frame(&mut t, 0, Some(&a)).unwrap();

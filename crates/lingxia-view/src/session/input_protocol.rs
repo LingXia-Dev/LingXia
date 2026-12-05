@@ -130,13 +130,13 @@ impl ViewSession {
     /// Returns JSON null for an expired connection or stale focus request.
     pub fn input_request(&mut self, request: &str) -> Result<String, String> {
         if request.len() > MAX_PASTE_REQUEST_BYTES {
-            return Err("UI_INPUT: request budget exceeded".into());
+            return Err("VIEW_INPUT: request budget exceeded".into());
         }
         let size = request.len();
         let request: Request =
-            serde_json::from_str(request).map_err(|_| "UI_INPUT: invalid host request")?;
+            serde_json::from_str(request).map_err(|_| "VIEW_INPUT: invalid host request")?;
         if size > MAX_REQUEST_BYTES && !matches!(request, Request::Paste { .. }) {
-            return Err("UI_INPUT: request budget exceeded".into());
+            return Err("VIEW_INPUT: request budget exceeded".into());
         }
         if matches!(
             request,
@@ -189,7 +189,7 @@ impl ViewSession {
                 submit,
             } => {
                 if edits.len() + usize::from(submit) > MAX_BATCH_EDITS {
-                    return Err("UI_INPUT: too many edits".into());
+                    return Err("VIEW_INPUT: too many edits".into());
                 }
                 let edits: Vec<_> = edits.into_iter().map(Edit::from).collect();
                 self.edit_input(token, &identity, &edits, submit)?
@@ -204,7 +204,7 @@ impl ViewSession {
             } => {
                 let omitted = omitted.unwrap_or_default();
                 if omitted.iter().any(|flavour| flavour != "html") {
-                    return Err("UI_INPUT: a paste omits only html".into());
+                    return Err("VIEW_INPUT: a paste omits only html".into());
                 }
                 let html_omitted = !omitted.is_empty();
                 self.paste_input(token, &identity, text, html, plain, html_omitted)?

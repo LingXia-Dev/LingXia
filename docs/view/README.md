@@ -68,7 +68,7 @@ on a fresh checkout); the lxapp's `tsconfig.json` lists `.lingxia/types` in `roo
 - **The host owns chrome.** Navigation bar, tab bar, status bar, safe areas, keyboard, pull-to-refresh,
   the IME and accessibility services belong to the host. The View lays out inside them.
 - **Append-only contract.** Element, prop and style ids only ever grow. A page compiled against a newer
-  contract refuses to start on an older host (`UI_COMPAT`) instead of rendering wrongly.
+  contract refuses to start on an older host (`VIEW_COMPAT`) instead of rendering wrongly.
 
 ## Platform status
 
@@ -78,7 +78,7 @@ lxapp does not render natively yet; keep a WebView lxapp there.
 ## How to read this guide
 
 Each chapter opens with a complete page that compiles; every example in the guide is compiled and
-rendered by the test suite. Blocks marked `tsx error UI_…` show code that is refused with that code.
+rendered by the test suite. Blocks marked `tsx error VIEW_…` show code that is refused with that code.
 
 | Chapter | Covers |
 | --- | --- |

@@ -13,7 +13,7 @@ import { maxField, field } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 const clean = source => assert.deepEqual(audit(source, 'page.tsx'), []);
 const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('\n'), pattern);
 
@@ -35,10 +35,10 @@ test('compiled entry refuses old native and missing capabilities before author c
   const source = viewScript('0.25.1', { minField: 200 }, 'globalThis.didRender = true;');
   const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
   const features = ['candidate-transactions', 'bounded-jobs', 'script-modules'];
-  for (const host of [undefined, { uiAbi: 3, maxField, features: [] }, { uiAbi: 2, features }, { uiAbi: 2, maxField: 199, features },
-    { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] }]) {
+  for (const host of [undefined, { viewAbi: 3, maxField, features: [] }, { viewAbi: 2, features }, { viewAbi: 2, maxField: 199, features },
+    { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] }]) {
     const context = { __lingxiaViewHost: host };
-    assert.throws(() => run(context), /UI_COMPAT/);
+    assert.throws(() => run(context), /VIEW_COMPAT/);
     assert.equal(context.didRender, undefined);
   }
   for (const host of [globalThis.__lingxiaViewHost, { ...globalThis.__lingxiaViewHost, maxField: 200 }]) {
@@ -85,7 +85,7 @@ test('a field the host lacks fails the render that first writes it, naming the p
       await load(root);
       assert.equal(tree(describePage({ data: { open: false }, env: {} })).props.role, 'combobox');
       assert.throws(() => describePage({ data: { open: true }, env: {} }),
-        new RegExp(`^Error: UI_COMPAT: aria-controls needs wire field ${field.ariaControls} \\(ariaControls\\), but this app's native View \\(LingXia 0\\.30\\.1\\) knows fields up to ${field.ariaControls - 1}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave aria-controls out$`));
+        new RegExp(`^Error: VIEW_COMPAT: aria-controls needs wire field ${field.ariaControls} \\(ariaControls\\), but this app's native View \\(LingXia 0\\.30\\.1\\) knows fields up to ${field.ariaControls - 1}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave aria-controls out$`));
     } finally { globalThis.__lingxiaViewHost = current; }
   });
 });
@@ -93,27 +93,27 @@ test('a field the host lacks fails the render that first writes it, naming the p
 test('audit collects every problem with its source position', () => {
   const problems = audit('const a = <div/>;\nconst b = <text onClick={x} style={{alignItems:"center", widthPercent:1}}/>;\ndocument.title;', 'page.tsx');
   assert.deepEqual(problems, [
-    'page.tsx:1:11: UI_TAG: unsupported tag <div>',
-    'page.tsx:2:17: UI_PROP: onClick is not a property of <text>',
-    'page.tsx:2:37: UI_STYLE: alignItems is not supported on <text>',
-    'page.tsx:2:58: UI_STYLE: unknown style property widthPercent',
-    'page.tsx:3:1: UI_DOM: document is unavailable in GPU Views',
+    'page.tsx:1:11: VIEW_TAG: unsupported tag <div>',
+    'page.tsx:2:17: VIEW_PROP: onClick is not a property of <text>',
+    'page.tsx:2:37: VIEW_STYLE: alignItems is not supported on <text>',
+    'page.tsx:2:58: VIEW_STYLE: unknown style property widthPercent',
+    'page.tsx:3:1: VIEW_DOM: document is unavailable in GPU Views',
   ]);
 });
 
 test('component member expressions are not intrinsic tags; fragments and DOM globals are diagnosed', () => {
   clean("import * as components from './components'; export function render(){return <components.Card custom={true}/>}");
-  flags('export function render(){return <unsupported/>}', /UI_TAG/);
+  flags('export function render(){return <unsupported/>}', /VIEW_TAG/);
   for (const source of ['const metadata = {window: 1}; metadata.window;', 'function read(document) { return document.title; }', 'const window = 1; const metadata = {window};'])
     clean(source);
-  for (const source of ['window.location;', 'const metadata = {window};', 'function read(document) { return document; } document.title;']) flags(source, /UI_DOM/);
-  flags('export function render(){ return <button onClick={() => lx.ui.toast("hi")}>Hi</button> }', /UI_LX: lx is Logic-only; do the call in a Logic action/);
-  flags('import { lx } from "@lingxia/logic";\nexport function render(){ return <button onClick={() => lx.ui.toast("hi")}>Hi</button> }', /UI_LX: @lingxia\/logic is Logic-only/);
+  for (const source of ['window.location;', 'const metadata = {window};', 'function read(document) { return document; } document.title;']) flags(source, /VIEW_DOM/);
+  flags('export function render(){ return <button onClick={() => lx.ui.toast("hi")}>Hi</button> }', /VIEW_LX: lx is Logic-only; do the call in a Logic action/);
+  flags('import { lx } from "@lingxia/logic";\nexport function render(){ return <button onClick={() => lx.ui.toast("hi")}>Hi</button> }', /VIEW_LX: @lingxia\/logic is Logic-only/);
   for (const source of ['const lx = { n: 1 }; export const n = lx.n;', 'const metadata = { lx: 1 }; metadata.lx;', 'import type { NavTarget } from "@lingxia/logic"; export type T = NavTarget;']) clean(source);
-  flags('export function render(){return <><text>Hello</text></>}', /UI_FRAGMENT/);
-  flags('export const render = () => (<><text>Hello</text></>);', /UI_FRAGMENT/);
+  flags('export function render(){return <><text>Hello</text></>}', /VIEW_FRAGMENT/);
+  flags('export const render = () => (<><text>Hello</text></>);', /VIEW_FRAGMENT/);
   clean('export function render(){return <page data-state="open" className="data-[state=open]:p-4"><text>x</text></page>}');
-  flags('export function render(){return <page dataState="open"><text>x</text></page>}', /UI_PROP: dataState is not a property of <page>; data attributes are written data-state/);
+  flags('export function render(){return <page dataState="open"><text>x</text></page>}', /VIEW_PROP: dataState is not a property of <page>; data attributes are written data-state/);
   for (const name of ['testId', 'testID', 'dataTestId'])
     flags(`export function render(){return <text ${name}="t">x</text>}`, /; a test id is data-testid \(`id` names popover and aria targets\)/);
   clean('function Rows(){return <><text>a</text><text>b</text></>} export function render(){return <page><Rows/><>{[1].map(n => <text key={String(n)}>x</text>)}</></page>}');
@@ -121,30 +121,30 @@ test('component member expressions are not intrinsic tags; fragments and DOM glo
 
 test('spread and explicit props obey one element contract', () => {
   for (const source of ['const view = <text {...{typo:true}}>Hello</text>;', 'const props = {typo:true}; const view = <text {...props}/>;',
-    'const view = <input type="search" {...{secure:true}}/>;']) flags(source, /UI_PROP/);
+    'const view = <input type="search" {...{secure:true}}/>;']) flags(source, /VIEW_PROP/);
   clean('const props = {children:"Hello",className:"text-sm"}; const view = <text {...props}/>;');
-  flags('const view = <list count={keys.length} itemKeys={keys} row={renderRow}/>;', /UI_TAG: unsupported tag <list>; use <List> from @lingxia\/view/);
-  flags('const view = <scroll itemKeys={keys}/>;', /UI_PROP: itemKeys is not a property of <scroll>/);
+  flags('const view = <list count={keys.length} itemKeys={keys} row={renderRow}/>;', /VIEW_TAG: unsupported tag <list>; use <List> from @lingxia\/view/);
+  flags('const view = <scroll itemKeys={keys}/>;', /VIEW_PROP: itemKeys is not a property of <scroll>/);
   clean('const x = <input bind={draft} aria-label="Note" placeholder="Write" type="text" inputMode="numeric" autoFocus onSubmit={save} disabled/>;');
   clean('const x = <textarea aria-label="Note" value="" onInput={change} disabled={false}/>;');
-  flags('const x = <textarea enabled={false}/>;', /UI_PROP: enabled/);
+  flags('const x = <textarea enabled={false}/>;', /VIEW_PROP: enabled/);
   clean('const x = <checkbox value={true}><view className="flex-row"><text>Task</text></view></checkbox>;');
   clean('const x = <switch aria-label="Task" bind={on}/>;');
-  for (const prop of ['secure', 'keyboard="text"', 'onChange={find}']) flags(`const x=<input type="search" ${prop}/>;`, /UI_PROP/);
-  for (const name of ['onClick', 'onInput', 'onSubmit']) flags(`const x=<slider aria-label="Range" ${name}={update}/>;`, /UI_PROP/);
-  flags('const x=<radio-option/>;', /UI_TAG/);
-  flags('const x=<radio onClick={change}/>;', /UI_PROP/);
-  flags('const icon=<vector paths={paths} onClick={click}/>;', /UI_PROP/);
-  for (const [tag, prop] of [['text', 'lines={2}'], ['view', 'columns={3}'], ['image', 'fit="cover"']]) flags(`const x=<${tag} ${prop}/>;`, /UI_PROP/);
+  for (const prop of ['secure', 'keyboard="text"', 'onChange={find}']) flags(`const x=<input type="search" ${prop}/>;`, /VIEW_PROP/);
+  for (const name of ['onClick', 'onInput', 'onSubmit']) flags(`const x=<slider aria-label="Range" ${name}={update}/>;`, /VIEW_PROP/);
+  flags('const x=<radio-option/>;', /VIEW_TAG/);
+  flags('const x=<radio onClick={change}/>;', /VIEW_PROP/);
+  flags('const icon=<vector paths={paths} onClick={click}/>;', /VIEW_PROP/);
+  for (const [tag, prop] of [['text', 'lines={2}'], ['view', 'columns={3}'], ['image', 'fit="cover"']]) flags(`const x=<${tag} ${prop}/>;`, /VIEW_PROP/);
 });
 
 test('inline styles are CSS-named and checked per element', () => {
   clean('const x=<view className="grid" style={{gridTemplateColumns:3}}><text style={{lineClamp:2}}>Card</text></view>;');
   clean('const x=<view className="grid *:col-start-1 *:row-start-1"><text style={{position:"absolute",top:-5,left:10}}>Top</text></view>;');
   clean('const x=<view style={{display:"grid",gridTemplateColumns:3}}/>;');
-  flags('const x=<text style={{gridTemplateColumns:3}}>A</text>;', /UI_STYLE: gridTemplateColumns is not supported on <text>/);
-  flags('const x=<text style={{offset:{x:1}}}/>;', /UI_STYLE: unknown style property offset/);
-  flags('const view = <view style={{animation:null}}/>;', /UI_ANIMATION/);
+  flags('const x=<text style={{gridTemplateColumns:3}}>A</text>;', /VIEW_STYLE: gridTemplateColumns is not supported on <text>/);
+  flags('const x=<text style={{offset:{x:1}}}/>;', /VIEW_STYLE: unknown style property offset/);
+  flags('const view = <view style={{animation:null}}/>;', /VIEW_ANIMATION/);
 });
 
 test('a literal role on the wrong element fails the build with where it goes', () => {
@@ -171,7 +171,7 @@ test('a literal role on the wrong element fails the build with where it goes', (
   ]) {
     const problems = audit(`const a = ${source};`, 'page.tsx');
     assert.equal(problems.length, 1, source);
-    assert.ok(problems[0].startsWith(`page.tsx:1:${source.indexOf('role') + 11}: UI_PROP: ${message}`), problems[0]);
+    assert.ok(problems[0].startsWith(`page.tsx:1:${source.indexOf('role') + 11}: VIEW_PROP: ${message}`), problems[0]);
   }
 });
 
@@ -212,7 +212,7 @@ test('a prop its role or element cannot carry fails the build with what it needs
   ]) {
     const problems = audit(`const a = ${source};`, 'page.tsx');
     assert.equal(problems.length, 1, `${source}: ${problems.join('; ')}`);
-    assert.ok(problems[0].startsWith(`page.tsx:1:${source.indexOf(` ${prop}`) + 12}: UI_PROP: ${message}`), problems[0]);
+    assert.ok(problems[0].startsWith(`page.tsx:1:${source.indexOf(` ${prop}`) + 12}: VIEW_PROP: ${message}`), problems[0]);
   }
 });
 
@@ -220,11 +220,11 @@ test('snapBind and snapIndex on one element fail the build; either alone passes'
   clean('const a = <scroll snapIndex={i} onSnapChange={g}/>;');
   clean('const a = <view drag="y" snapBind={c} aria-label="S"/>;');
   clean('const a = <scroll {...rest} snapIndex={i}/>;');
-  assert.deepEqual(audit('const a = <scroll snapIndex={i}/>;', 'page.tsx'), ['page.tsx:1:19: UI_PROP: snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use snapBind to let the element keep the index itself']);
+  assert.deepEqual(audit('const a = <scroll snapIndex={i}/>;', 'page.tsx'), ['page.tsx:1:19: VIEW_PROP: snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use snapBind to let the element keep the index itself']);
   clean('const a = <scroll snapBind={controlled ? undefined : c} snapIndex={controlled ? i : undefined} onSnapChange={controlled ? g : undefined}/>;');
   assert.deepEqual(audit('const a = <scroll snapBind={c} snapIndex={1}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
-    'UI_PROP: snapBind and snapIndex both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
-    'UI_PROP: snapIndex and snapBind both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
+    'VIEW_PROP: snapBind and snapIndex both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
+    'VIEW_PROP: snapIndex and snapBind both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
   ]);
 });
 
@@ -232,10 +232,10 @@ test('a <video> names one source, or a player that has one', () => {
   clean('const a = <video src="a.mp4"/>;');
   clean('const a = <video player={hero}/>;');
   clean('const a = <video {...rest}/>;');
-  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: UI_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo()} to show a player another <video> gives a source']);
+  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: VIEW_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo()} to show a player another <video> gives a source']);
   assert.deepEqual(audit('const a = <video src="a.mp4" sources={list}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
-    'UI_PROP: src and sources both name the video; give src for one file, or sources for a choice of quality',
-    'UI_PROP: sources and src both name the video; give src for one file, or sources for a choice of quality',
+    'VIEW_PROP: src and sources both name the video; give src for one file, or sources for a choice of quality',
+    'VIEW_PROP: sources and src both name the video; give src for one file, or sources for a choice of quality',
   ]);
 });
 
@@ -243,42 +243,42 @@ test('a <span> outside <text> fails the build with the fix', () => {
   clean('const a = <text>A <span className="font-bold">b</span> <link to="/t"><span>c</span></link></text>;');
   clean('function Code() { return <span>x</span>; }');
   clean('const a = <view><Code/></view>;');
-  assert.deepEqual(audit('const a = <view><span>loose</span></view>;', 'page.tsx'), ['page.tsx:1:17: UI_TEXT: <span> belongs inside <text>; wrap it in a <text>']);
-  assert.deepEqual(audit('const a = <button onClick={f}><span>Go</span></button>;', 'page.tsx'), ['page.tsx:1:31: UI_TEXT: <span> belongs inside <text>; wrap it in a <text>']);
+  assert.deepEqual(audit('const a = <view><span>loose</span></view>;', 'page.tsx'), ['page.tsx:1:17: VIEW_TEXT: <span> belongs inside <text>; wrap it in a <text>']);
+  assert.deepEqual(audit('const a = <button onClick={f}><span>Go</span></button>;', 'page.tsx'), ['page.tsx:1:31: VIEW_TEXT: <span> belongs inside <text>; wrap it in a <text>']);
 });
 
 test('a run takes only its run props: an id or aria state on a <span> or an inline <link> fails the build', () => {
   clean('const a = <text dir="rtl">A <span className="font-bold" data-testid="b" key="b">b</span> <link to="/t" aria-describedby="h">c</link></text>;');
   clean('const a = <view><link to="/t" id="card" aria-describedby="h" aria-busy><text>Card</text></link></view>;');
-  assert.deepEqual(audit('const a = <text><span id="x">b</span></text>;', 'page.tsx'), ['page.tsx:1:23: UI_PROP: <span> is a run of its <text>; put id on the <text>']);
-  assert.deepEqual(audit('const a = <text><link to="/t" aria-hidden>b</link></text>;', 'page.tsx'), ['page.tsx:1:31: UI_PROP: <link> is a run of its <text>; put aria-hidden on the <text>']);
+  assert.deepEqual(audit('const a = <text><span id="x">b</span></text>;', 'page.tsx'), ['page.tsx:1:23: VIEW_PROP: <span> is a run of its <text>; put id on the <text>']);
+  assert.deepEqual(audit('const a = <text><link to="/t" aria-hidden>b</link></text>;', 'page.tsx'), ['page.tsx:1:31: VIEW_PROP: <link> is a run of its <text>; put aria-hidden on the <text>']);
 });
 
 test('a unitless lineHeight past the multiplier cap fails the build with both fixes', () => {
   clean('const a = <text style={{lineHeight: 1.5}}>x</text>;');
   clean('const a = <text style={{lineHeight: "24px"}}>x</text>;');
   assert.deepEqual(audit('const a = <text style={{lineHeight: 24}}>x</text>;', 'page.tsx'),
-    ['page.tsx:1:25: UI_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not points; write "24px", or a leading-* class']);
+    ['page.tsx:1:25: VIEW_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not points; write "24px", or a leading-* class']);
   assert.deepEqual(audit('const a = <view style={{flexGrow: 20000, width: -1, flexBasis: 16385, padding: -1, marginTop: -20000}} />;', 'page.tsx'), [
-    'page.tsx:1:25: UI_STYLE_VALUE: flexGrow takes a number from 0 to 16384; got 20000',
-    'page.tsx:1:42: UI_STYLE_VALUE: width takes a number from 0 to 16384; got -1',
-    'page.tsx:1:53: UI_STYLE_VALUE: flexBasis takes a number from 0 to 16384; got 16385',
-    'page.tsx:1:71: UI_STYLE_VALUE: padding takes a number from 0 to 16384; got -1',
-    'page.tsx:1:84: UI_STYLE_VALUE: marginTop takes a number from -16384 to 16384; got -20000',
+    'page.tsx:1:25: VIEW_STYLE_VALUE: flexGrow takes a number from 0 to 16384; got 20000',
+    'page.tsx:1:42: VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got -1',
+    'page.tsx:1:53: VIEW_STYLE_VALUE: flexBasis takes a number from 0 to 16384; got 16385',
+    'page.tsx:1:71: VIEW_STYLE_VALUE: padding takes a number from 0 to 16384; got -1',
+    'page.tsx:1:84: VIEW_STYLE_VALUE: marginTop takes a number from -16384 to 16384; got -20000',
   ]);
   assert.deepEqual(audit('const big = 20000; const a = <view style={{padding: big}} />;', 'page.tsx'),
-    ['page.tsx:1:44: UI_STYLE_VALUE: padding takes a number from 0 to 16384; got 20000']);
+    ['page.tsx:1:44: VIEW_STYLE_VALUE: padding takes a number from 0 to 16384; got 20000']);
 });
 
 test('a link is a block link outside text, a run inside it, and needs to or onClick in both forms', async () => {
   clean('const a = <view><link to="/p" className="p-4 gap-2 active:bg-accent focus-visible:ring-2"><text>A</text><button onClick={f}>B</button></link></view>;');
   clean('const a = <text>See <link to="/t" className="underline">terms</link></text>;');
   clean('const a = <text>{items.map(item => <link key={item} onClick={f}>{item}</link>)}</text>;');
-  flags('const a = <view><link className="p-4"><text>A</text></link></view>;', /UI_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
-  flags('const a = <text><link>x</link></text>;', /UI_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
-  flags('const a = <link to="/a"><view><link to="/b"><text>B</text></link></view></link>;', /UI_LINK: a block link cannot sit inside another block link/);
+  flags('const a = <view><link className="p-4"><text>A</text></link></view>;', /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
+  flags('const a = <text><link>x</link></text>;', /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
+  flags('const a = <link to="/a"><view><link to="/b"><text>B</text></link></view></link>;', /VIEW_LINK: a block link cannot sit inside another block link/);
   clean('const a = <link to="/a"><text>Read <link to="/b">more</link></text></link>;');
-  flags('const a = <text><link to="/t" style={{padding: 4}}>x</link></text>;', /UI_STYLE: padding is not supported on <link>/);
+  flags('const a = <text><link to="/t" style={{padding: 4}}>x</link></text>;', /VIEW_STYLE: padding is not supported on <link>/);
   await project({ 'page.tsx': `export function render() {
   return <view>
     <text><link to="/t" className="p-4">x</link></text>
@@ -286,7 +286,7 @@ test('a link is a block link outside text, a run inside it, and needs to or onCl
   </view>;
 }` }, async (root, build) => {
     const error = await build().catch(error => error);
-    assert.match(error.message, /page.tsx:3:\d+: UI_CLASS_ELEMENT: p-4 does not apply to <link>/);
+    assert.match(error.message, /page.tsx:3:\d+: VIEW_CLASS_ELEMENT: p-4 does not apply to <link>/);
     assert.doesNotMatch(error.message, /page.tsx:4:/);
   });
 });
@@ -295,8 +295,8 @@ test('one build reports every page with problems, not only the first', async () 
   const page = cls => `export function render() { return <view className="${cls}"><text>A</text></view>; }`;
   await project({ 'a.tsx': page('not-a-utility'), 'ok.tsx': page('p-4'), 'b.tsx': page('also-not-one') }, async root => {
     const error = await build(root, ['a.tsx', 'ok.tsx', 'b.tsx'], join(root, 'dist')).catch(error => error);
-    assert.match(error.message, /^a.tsx: 1 authoring problem\na.tsx:1:\d+: UI_CLASS_UNKNOWN: not-a-utility/);
-    assert.match(error.message, /\nb.tsx: 1 authoring problem\nb.tsx:1:\d+: UI_CLASS_UNKNOWN: also-not-one/);
+    assert.match(error.message, /^a.tsx: 1 authoring problem\na.tsx:1:\d+: VIEW_CLASS_UNKNOWN: not-a-utility/);
+    assert.match(error.message, /\nb.tsx: 1 authoring problem\nb.tsx:1:\d+: VIEW_CLASS_UNKNOWN: also-not-one/);
   });
 });
 
@@ -311,13 +311,13 @@ test('class diagnostics separate unknown, unsupported and wrong-element utilitie
     const lines = error.message.split('\n');
     assert.match(lines[0], /page.tsx: 7 authoring problems/);
     for (const pattern of [
-      /^page.tsx:3:\d+: UI_CLASS_ELEMENT: grid-cols-2 does not apply to <text>; layout classes go on the element that holds it$/,
-      /^page.tsx:2:\d+: UI_CLASS_UNKNOWN: not-a-utility is not a Tailwind utility$/,
-      /^page.tsx:2:\d+: UI_CLASS_UNSUPPORTED: transition-\[padding\]: the native renderer does not support transition of padding animates layout/,
-      /^page.tsx:3:\d+: UI_CLASS_ELEMENT: items-center does not apply to <text>; layout classes go on the element that holds it$/,
-      /^page.tsx:4:\d+: UI_CLASS_ELEMENT: active:bg-danger needs a control; <view> is never pressed$/,
-      /^page.tsx:4:\d+: UI_CLASS_ELEMENT: hover:p-4: hover styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft$/,
-      /^page.tsx:4:\d+: UI_CLASS_ELEMENT: focus-visible:bg-danger needs an element that takes focus; <view> never does$/,
+      /^page.tsx:3:\d+: VIEW_CLASS_ELEMENT: grid-cols-2 does not apply to <text>; layout classes go on the element that holds it$/,
+      /^page.tsx:2:\d+: VIEW_CLASS_UNKNOWN: not-a-utility is not a Tailwind utility$/,
+      /^page.tsx:2:\d+: VIEW_CLASS_UNSUPPORTED: transition-\[padding\]: the native renderer does not support transition of padding animates layout/,
+      /^page.tsx:3:\d+: VIEW_CLASS_ELEMENT: items-center does not apply to <text>; layout classes go on the element that holds it$/,
+      /^page.tsx:4:\d+: VIEW_CLASS_ELEMENT: active:bg-danger needs a control; <view> is never pressed$/,
+      /^page.tsx:4:\d+: VIEW_CLASS_ELEMENT: hover:p-4: hover styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft$/,
+      /^page.tsx:4:\d+: VIEW_CLASS_ELEMENT: focus-visible:bg-danger needs an element that takes focus; <view> never does$/,
     ]) assert.ok(lines.some(line => pattern.test(line)), `${pattern} in\n${error.message}`);
     await assert.rejects(readFile(join(root, 'dist/page.js')), { code: 'ENOENT' });
   });
@@ -335,9 +335,9 @@ test('a box that scales or rotates may not hold an editor, scroll, slider or web
 }` }, async (root, build) => {
     const message = (await build().catch(error => error)).message;
     for (const pattern of [
-      /page.tsx:2:\d+: UI_TRANSFORM: hover:scale-105 scales a box holding an <input> \(line 3\); editors, scrolls and sliders cannot rotate or scale/,
-      /page.tsx:4:\d+: UI_TRANSFORM: animate-spin rotates a box holding a <slider> \(line 4\)/,
-      /page.tsx:5:\d+: UI_TRANSFORM: rotate-90 rotates a <slider>;/,
+      /page.tsx:2:\d+: VIEW_TRANSFORM: hover:scale-105 scales a box holding an <input> \(line 3\); editors, scrolls and sliders cannot rotate or scale/,
+      /page.tsx:4:\d+: VIEW_TRANSFORM: animate-spin rotates a box holding a <slider> \(line 4\)/,
+      /page.tsx:5:\d+: VIEW_TRANSFORM: rotate-90 rotates a <slider>;/,
     ]) assert.match(message, pattern);
     assert.match(message, /3 authoring problems/);
   });
@@ -347,10 +347,10 @@ test('a box that scales or rotates may not hold an editor, scroll, slider or web
     <view className="exit:rotate-12"><scroll><text>A</text></scroll></view>
   </view>;
 }` }, async (root, build) => {
-    const transform = (await build()).warnings.filter(line => line.includes('UI_TRANSFORM'));
+    const transform = (await build()).warnings.filter(line => line.includes('VIEW_TRANSFORM'));
     assert.equal(transform.length, 2, transform.join('\n'));
-    assert.match(transform[0], /page.tsx:3:\d+: UI_TRANSFORM: starting:scale-95 scales a box holding an <input> \(line 3\) as it enters; only its translation moves/);
-    assert.match(transform[1], /page.tsx:4:\d+: UI_TRANSFORM: exit:rotate-12 rotates a box holding a <scroll> \(line 4\) as it leaves/);
+    assert.match(transform[0], /page.tsx:3:\d+: VIEW_TRANSFORM: starting:scale-95 scales a box holding an <input> \(line 3\) as it enters; only its translation moves/);
+    assert.match(transform[1], /page.tsx:4:\d+: VIEW_TRANSFORM: exit:rotate-12 rotates a box holding a <scroll> \(line 4\) as it leaves/);
   });
   await project({ 'page.tsx': `export function render() {
   return <view>
@@ -359,13 +359,13 @@ test('a box that scales or rotates may not hold an editor, scroll, slider or web
   </view>;
 }` }, async (root, build) => {
     const message = (await build().catch(error => error)).message;
-    assert.match(message, /page.tsx:3:\d+: UI_TRANSFORM: hover:scale-105 scales a box holding a <webview> \(line 3\); a web view cannot rotate or scale/);
+    assert.match(message, /page.tsx:3:\d+: VIEW_TRANSFORM: hover:scale-105 scales a box holding a <webview> \(line 3\); a web view cannot rotate or scale/);
     assert.match(message, /1 authoring problem/);
   });
   await project({ 'page.tsx': `export function render() {
   return <view className="starting:scale-95 exit:opacity-0"><webview aria-label="Map" src="https://example.com"/></view>;
 }` }, async (root, build) => {
-    const transform = (await build()).warnings.filter(line => line.includes('UI_TRANSFORM'));
+    const transform = (await build()).warnings.filter(line => line.includes('VIEW_TRANSFORM'));
     assert.equal(transform.length, 1, transform.join('\n'));
     assert.match(transform[0], /starting:scale-95 scales a box holding a <webview> \(line 2\) as it enters; the web page shows as a still picture while it does/);
   });
@@ -380,10 +380,10 @@ test('a part names the controls that draw it', async () => {
 }` }, async (root, build) => {
     const message = (await build().catch(error => error)).message;
     for (const pattern of [
-      /page.tsx:2:\d+: UI_CLASS_ELEMENT: thumb:size-4 styles a <slider> or <switch>'s thumb, not <view>/,
-      /page.tsx:3:\d+: UI_CLASS_ELEMENT: checked:thumb:bg-accent: a <slider> is never checked/,
-      /page.tsx:3:\d+: UI_CLASS_ELEMENT: track:w-8: a <slider> track spans the slider/,
-      /page.tsx:4:\d+: UI_CLASS_ELEMENT: range:bg-accent styles a <slider>'s range, not <switch>/,
+      /page.tsx:2:\d+: VIEW_CLASS_ELEMENT: thumb:size-4 styles a <slider> or <switch>'s thumb, not <view>/,
+      /page.tsx:3:\d+: VIEW_CLASS_ELEMENT: checked:thumb:bg-accent: a <slider> is never checked/,
+      /page.tsx:3:\d+: VIEW_CLASS_ELEMENT: track:w-8: a <slider> track spans the slider/,
+      /page.tsx:4:\d+: VIEW_CLASS_ELEMENT: range:bg-accent styles a <slider>'s range, not <switch>/,
     ]) assert.match(message, pattern);
     assert.doesNotMatch(message, /checked:track:bg-success|track:w-11/);
   });
@@ -411,10 +411,10 @@ test('motion classes are ordinary utilities', async () => {
 test('unknown utilities name the nearest form the native renderer supports', async () => {
   await project({ 'page.tsx': 'export function render(){return <view className="itmes-center md:roundd-lg tabluar-nums zzqqxx"/>}' }, async (root, build) => {
     const message = (await build().catch(error => error)).message;
-    assert.match(message, /UI_CLASS_UNKNOWN: itmes-center is not a Tailwind utility; nearest supported: items-center/);
-    assert.match(message, /UI_CLASS_UNKNOWN: md:roundd-lg is not a Tailwind utility; nearest supported: md:rounded-lg/);
-    assert.match(message, /UI_CLASS_UNKNOWN: tabluar-nums is not a Tailwind utility; nearest supported: tabular-nums/);
-    assert.match(message, /UI_CLASS_UNKNOWN: zzqqxx is not a Tailwind utility$/m);
+    assert.match(message, /VIEW_CLASS_UNKNOWN: itmes-center is not a Tailwind utility; nearest supported: items-center/);
+    assert.match(message, /VIEW_CLASS_UNKNOWN: md:roundd-lg is not a Tailwind utility; nearest supported: md:rounded-lg/);
+    assert.match(message, /VIEW_CLASS_UNKNOWN: tabluar-nums is not a Tailwind utility; nearest supported: tabular-nums/);
+    assert.match(message, /VIEW_CLASS_UNKNOWN: zzqqxx is not a Tailwind utility$/m);
   });
 });
 
@@ -422,11 +422,11 @@ test('class usage follows lexical constants, hidden branches and imported maps t
   await project({ 'styles.ts': 'export const bad = "nope-utility"; export const variants = {good:"text-sm", bad};' }, async (root, build) => {
     for (const expression of ['"nope-utility"', 'view.data.active ? "text-sm" : "nope-utility"', 'view.data.active && "nope-utility"', 'local', '(local as string)']) {
       await writeFile(join(root, 'page.tsx'), `const local = 'nope-utility'; export function render(view){return <view className={${expression}}/>}`);
-      await assert.rejects(build(), /page.tsx:1:\d+: UI_CLASS_UNKNOWN: nope-utility/);
+      await assert.rejects(build(), /page.tsx:1:\d+: VIEW_CLASS_UNKNOWN: nope-utility/);
     }
     for (const expression of ['bad', 'variants[view.data.mode]']) {
       await writeFile(join(root, 'page.tsx'), `import {bad, variants} from './styles'; export function render(view){return <text className={${expression}}>Hello</text>}`);
-      await assert.rejects(build(), /styles.ts:1:\d+: UI_CLASS_UNKNOWN: nope-utility/);
+      await assert.rejects(build(), /styles.ts:1:\d+: VIEW_CLASS_UNKNOWN: nope-utility/);
     }
     await writeFile(join(root, 'page.tsx'), 'export function render(){return <text {...{className:"nope-utility"}} className="text-sm">Hello</text>}');
     await build();
@@ -442,10 +442,10 @@ test('class usage follows cx arguments, class maps and template pieces', async (
     for (const expression of ['cx("text-sm", "nope-utility")', 'cx(view.data.on && "nope-utility")', 'cx(["p-1", ["nope-utility"]])',
       'cx({ "p-1": true, "nope-utility": view.data.on })', 'join("nope-utility")', 'local', '`p-1 ${view.data.extra} nope-utility`']) {
       await page(expression, 'const local = cx("p-1", "nope-utility"); ');
-      await assert.rejects(build(), /page.tsx:1:\d+: UI_CLASS_UNKNOWN: nope-utility/, expression);
+      await assert.rejects(build(), /page.tsx:1:\d+: VIEW_CLASS_UNKNOWN: nope-utility/, expression);
     }
     await page('cx(recipe.base, recipe.size[view.data.size])');
-    await assert.rejects(build(), /styles.ts:1:\d+: UI_CLASS_UNKNOWN: nope-utility/);
+    await assert.rejects(build(), /styles.ts:1:\d+: VIEW_CLASS_UNKNOWN: nope-utility/);
     // A class name an interpolation joins is unknowable, so it is not checked.
     for (const expression of ['`p-${view.data.n}`', '`nope-${view.data.n} text-sm`', '`${view.data.a}nope-utility`'])
       await page(expression), await build();
@@ -517,7 +517,7 @@ export function render() {
 }`);
     await build(root, ['page.tsx'], join(root, 'dist'), {}, { dev: true });
     await load(root);
-    assert.throws(() => describePage(), /UI_PROP: onClick is not a property of <text>\n  at <text> \(page.tsx:6:16\)\n  at <view> \(page.tsx:2:10\)\n  at Card \(page.tsx:6:10\)/);
+    assert.throws(() => describePage(), /VIEW_PROP: onClick is not a property of <text>\n  at <text> \(page.tsx:6:16\)\n  at <view> \(page.tsx:2:10\)\n  at Card \(page.tsx:6:10\)/);
   });
 });
 
@@ -553,11 +553,11 @@ test('compiled transparent and empty components follow the public children contr
 
 test('page builds reject invalid keyframes and inline animation before installing a module', async () => {
   await project({ 'page.tsx': 'export function render(){return <view style={{ animation: "spin 1s" }}><text>Pending</text></view>;}' }, async (root, build) => {
-    await assert.rejects(build(), /UI_ANIMATION: inline animation is not supported; use animate-\* utilities/);
+    await assert.rejects(build(), /VIEW_ANIMATION: inline animation is not supported; use animate-\* utilities/);
     await assert.rejects(readFile(join(root, 'dist/page.js')), { code: 'ENOENT' });
     await writeFile(join(root, 'tokens.css'), '@theme {--animate-enter:enter 1s;@keyframes enter{from{width:0px}to{width:10px}}}');
     await writeFile(join(root, 'page.tsx'), 'import "./tokens.css";export function render(){return <view className="animate-enter"/>;}');
-    await assert.rejects(build(), /UI_ANIMATION|UI_CLASS_UNSUPPORTED/);
+    await assert.rejects(build(), /VIEW_ANIMATION|VIEW_CLASS_UNSUPPORTED/);
     await writeFile(join(root, 'tokens.css'), '@theme {--animate-enter:enter 1s;@keyframes enter{from{opacity:0}to{opacity:1}}}');
     await build();
   });
@@ -576,7 +576,7 @@ test('compiler emits an executable UI script, carries the action catalog and pre
     const catalog = { __names: ['increment'], __modes: { increment: 'call' } };
     await build(root, ['page.tsx'], join(root, 'dist'), { 'page.tsx': catalog });
     const module = await load(root);
-    assert.match(module, /^\/\/ LingXia UI module/);
+    assert.match(module, /^\/\/ LingXia View module/);
     assert.deepEqual(globalThis.__lingxiaActionCatalog, catalog);
     const records = decode(describePage({ data: {}, actions: {}, env: {} }));
     const named = text => records.find(record => record.text === text);
@@ -609,7 +609,7 @@ test('bundled TSX classes lower roles, conditional strings and explicit style ov
     assert.equal(label(false, 'dark').color, 'text-muted/60');
     assert.doesNotMatch(source, /function compileUtilities|function declarations\(/);
     await writeFile(join(root, 'page.tsx'), 'export function render() { return <text className="backdrop-invert">Hello</text>; }');
-    await assert.rejects(build(), /page.tsx:1:\d+: UI_CLASS_UNSUPPORTED: backdrop-invert/);
+    await assert.rejects(build(), /page.tsx:1:\d+: VIEW_CLASS_UNSUPPORTED: backdrop-invert/);
   });
 });
 
@@ -628,11 +628,11 @@ test('@font-face declares bundled faces the page names by family, with a generic
     assert.deepEqual(JSON.parse(globalThis.__lingxiaFonts()), [{ family: 'Brand Serif', src: 'brand.ttf', weight: '400' }]);
     assert.deepEqual(tree(describePage()).children.map(child => child.props.fontFamily), ['Brand Serif,serif', 'Brand Serif,mono', 'serif']);
     await writeFile(join(root, 'theme.css'), '@font-face { font-family: Brand; src: url("./gone.ttf"); }');
-    await assert.rejects(build(), /theme\.css:1: UI_FONT: gone\.ttf is declared by @font-face but missing/);
+    await assert.rejects(build(), /theme\.css:1: VIEW_FONT: gone\.ttf is declared by @font-face but missing/);
     await writeFile(join(root, 'theme.css'), '@font-face { font-family: Brand; src: url("../outside.ttf"); }');
-    await assert.rejects(build(), /UI_FONT: \.\.\/outside\.ttf is outside the lxapp/);
+    await assert.rejects(build(), /VIEW_FONT: \.\.\/outside\.ttf is outside the lxapp/);
     await writeFile(join(root, 'theme.css'), '@font-face { font-family: Brand; src: url("./brand.woff2"); }');
-    await assert.rejects(build(), /UI_FONT: @font-face src is one url\(…\) of a bundled \.ttf, \.otf or \.ttc file/);
+    await assert.rejects(build(), /VIEW_FONT: @font-face src is one url\(…\) of a bundled \.ttf, \.otf or \.ttc file/);
   });
 });
 
@@ -660,7 +660,7 @@ test('a theme that redefines --font-sans re-fonts the whole page from its root',
     assert.doesNotMatch(await load(root), /configureFonts\(\[/);
     assert.equal(tree(describePage()).props.fontFamily, undefined, 'the default stack leaves the engine default');
     await writeFile(join(root, 'theme.css'), '@theme { --font-sans: Missing, sans-serif; }');
-    await assert.rejects(build(), /UI_FONT: --font-sans: unsupported font-family: Missing is not declared with @font-face/);
+    await assert.rejects(build(), /VIEW_FONT: --font-sans: unsupported font-family: Missing is not declared with @font-face/);
   });
 });
 
@@ -669,12 +669,12 @@ test('a palette class and a hex style are colours; dark: on a role and a malform
   await project({ 'page.tsx': '' }, async (root, build) => {
     const fails = async (page, message) => {
       await writeFile(join(root, 'page.tsx'), page);
-      await assert.rejects(build(), error => { assert.match(error.message, /page\.tsx:1:\d+: UI_COLOR/); assert.ok(error.message.includes(message), error.message); return true; });
+      await assert.rejects(build(), error => { assert.match(error.message, /page\.tsx:1:\d+: VIEW_COLOR/); assert.ok(error.message.includes(message), error.message); return true; });
     };
     await fails('export function render() { return <view className="bg-surface dark:bg-surface-raised" />; }',
-      'UI_COLOR: dark:bg-surface-raised: roles follow appearance; drop dark:');
+      'VIEW_COLOR: dark:bg-surface-raised: roles follow appearance; drop dark:');
     await fails(`export function render() { return <view style={{ backgroundColor: '#12345' }} />; }`,
-      'UI_COLOR: backgroundColor: ');
+      'VIEW_COLOR: backgroundColor: ');
     await fails(`export function render() { return <view style={{ backgroundColor: 'rgb(from red r g b)' }} />; }`,
       'is valid CSS but not supported');
     await writeFile(join(root, 'page.tsx'), `export function render() { return <view className="text-gray-500 bg-transparent dark:p-2 border-line-strong shadow-md" style={{ backgroundColor: '#fff' }} />; }`);
@@ -704,13 +704,13 @@ test("an app's own colours from theme.json are classes, style values and plot se
       await assert.rejects(build(), error => { assert.ok(error.message.includes(message), error.message); return true; });
     };
     await fails(`export function render() { return <text style={{ color: 'app.trend-down' }}>Hi</text>; }`,
-      `UI_COLOR: color: app.trend-down is not in this app's theme; this app's colours: app.trend-up, app.brand-band, app.on-brand-band`);
+      `VIEW_COLOR: color: app.trend-down is not in this app's theme; this app's colours: app.trend-up, app.brand-band, app.on-brand-band`);
     await fails(`export function render() { return <plot kind="line" aria-label="Trend" values={[1, 2]} colors={['app.trend-down']} />; }`,
       'app.trend-down is not in this app\'s theme');
     await writeFile(join(root, 'page.tsx'), `export function render() { return <plot kind="line" aria-label="Trend" values={[1, 2]} colors={['app.trend-up', 'chart-2']} />; }`);
     await build();
     await writeFile(join(root, 'theme.json'), JSON.stringify({ name: 'h', version: 1, colors: { center: { light: '#0f7b3f', dark: '#5bd28a', use: 'graphic' } } }));
-    await fails(page, 'theme.json: UI_COLOR: colour center would make bg-center, which Tailwind already defines; rename it');
+    await fails(page, 'theme.json: VIEW_COLOR: colour center would make bg-center, which Tailwind already defines; rename it');
   });
 });
 
@@ -729,9 +729,9 @@ test('text on a gradient over an app colour names its pair and reads against eve
       await assert.rejects(build(), error => { assert.ok(error.message.includes(message), error.message); return true; });
     };
     await fails('bg-linear-to-r from-brand-band to-accent-soft text-on-brand-band',
-      'UI_COLOR: text-on-brand-band is 1.11:1 on to-accent-soft in light; text on a gradient needs 4.5:1 against every stop');
+      'VIEW_COLOR: text-on-brand-band is 1.11:1 on to-accent-soft in light; text on a gradient needs 4.5:1 against every stop');
     await fails('bg-linear-to-r from-brand-band to-accent text-text',
-      "UI_COLOR: text-text on a gradient over an app colour cannot be checked; name the stop's pair, such as text-on-brand-band");
+      "VIEW_COLOR: text-text on a gradient over an app colour cannot be checked; name the stop's pair, such as text-on-brand-band");
     await writeFile(join(root, 'page.tsx'), 'export function render() { return <text className="bg-clip-text text-transparent bg-linear-to-r from-brand-band to-accent">A</text>; }');
     await build();
   });
@@ -748,13 +748,13 @@ test('a fixed colour builds in every slot, and dark: may change it', async () =>
 
 test('a colour or font literal the build sees fails at the literal, naming the fix', () => {
   for (const [source, pattern] of [
-    [`<view style={{ color: 'reed' }}/>`, /UI_COLOR: color: 'reed' is not a colour; did you mean 'red'\?/],
-    [`<view style={{ backgroundColor: on ? 'surface' : '#ggg' }}/>`, /UI_COLOR: backgroundColor: #ggg is not a hex colour/],
-    [`<view style={{ color: 'rgb(from red r g b)' }}/>`, /UI_COLOR: color: relative colour syntax .* is valid CSS but not supported/],
-    [`<plot kind="bar" values={[1]} colors={['chart-1', 'bleu']} aria-label="x"/>`, /UI_COLOR: a plot colour: 'bleu' is not a colour/],
-    [`<vector paths={[{ d: 'M0 0', fill: '#12' }]}/>`, /UI_COLOR: a vector fill: #12 is not a hex colour/],
-    [`<text style={{ font: 'bold serif' }}>x</text>`, /UI_FONT: font: /],
-    [`<text style={{ fontWeight: 'heavy' }}>x</text>`, /UI_FONT: fontWeight: /],
+    [`<view style={{ color: 'reed' }}/>`, /VIEW_COLOR: color: 'reed' is not a colour; did you mean 'red'\?/],
+    [`<view style={{ backgroundColor: on ? 'surface' : '#ggg' }}/>`, /VIEW_COLOR: backgroundColor: #ggg is not a hex colour/],
+    [`<view style={{ color: 'rgb(from red r g b)' }}/>`, /VIEW_COLOR: color: relative colour syntax .* is valid CSS but not supported/],
+    [`<plot kind="bar" values={[1]} colors={['chart-1', 'bleu']} aria-label="x"/>`, /VIEW_COLOR: a plot colour: 'bleu' is not a colour/],
+    [`<vector paths={[{ d: 'M0 0', fill: '#12' }]}/>`, /VIEW_COLOR: a vector fill: #12 is not a hex colour/],
+    [`<text style={{ font: 'bold serif' }}>x</text>`, /VIEW_FONT: font: /],
+    [`<text style={{ fontWeight: 'heavy' }}>x</text>`, /VIEW_FONT: fontWeight: /],
   ]) flags(`export function render(){ return ${source}; }`, pattern);
   for (const source of [
     `<view style={{ color: on ? '#f00' : 'text-muted', backgroundColor: 'color-mix(in oklab, accent 40%, surface)' }}/>`,
@@ -765,12 +765,12 @@ test('a colour or font literal the build sees fails at the literal, naming the f
 
 test('controls a screen reader announces need a name, and the message names the fix', () => {
   for (const [source, pattern] of [
-    ['<input placeholder="Date"/>', /UI_A11Y: <input> needs an accessible name; add aria-label="…" \(a placeholder is a hint, not a name\)/],
-    ['<slider value={1}/>', /UI_A11Y: <slider> needs an accessible name/],
-    ['<canvas canvas={c}/>', /UI_A11Y: <canvas> needs an accessible name/],
-    ['<button onClick={f}><image src="x.png" alt=""/></button>', /UI_A11Y: <button> has no text to name it/],
-    ['<checkbox value={v}/>', /UI_A11Y: <checkbox> has no text to name it/],
-    ['<image src="x.png"/>', /UI_A11Y: <image> needs alt/],
+    ['<input placeholder="Date"/>', /VIEW_A11Y: <input> needs an accessible name; add aria-label="…" \(a placeholder is a hint, not a name\)/],
+    ['<slider value={1}/>', /VIEW_A11Y: <slider> needs an accessible name/],
+    ['<canvas canvas={c}/>', /VIEW_A11Y: <canvas> needs an accessible name/],
+    ['<button onClick={f}><image src="x.png" alt=""/></button>', /VIEW_A11Y: <button> has no text to name it/],
+    ['<checkbox value={v}/>', /VIEW_A11Y: <checkbox> has no text to name it/],
+    ['<image src="x.png"/>', /VIEW_A11Y: <image> needs alt/],
   ]) flags(`export function render(){ return ${source}; }`, pattern);
   for (const source of [
     '<input aria-label="Date" placeholder="Pick a date"/>',
@@ -798,12 +798,12 @@ export function render() {
   }, async (root, build) => {
     const lines = (await build().catch(error => error)).message.split('\n');
     assert.match(lines[0], /page.tsx: 5 authoring problems/);
-    assert.deepEqual(lines.slice(1).map(line => line.match(/^([\w.]+):([\d:, ]+): (UI_\w+)/).slice(1, 4)), [
-      ['page.tsx', '3:26', 'UI_CLASS_UNKNOWN'],
-      ['page.tsx', '4:21, 6:21', 'UI_CLASS_UNSUPPORTED'],
-      ['page.tsx', '7:13', 'UI_PROP'],
-      ['card.tsx', '1:49', 'UI_CLASS_UNSUPPORTED'],
-      ['card.tsx', '1:60', 'UI_A11Y'],
+    assert.deepEqual(lines.slice(1).map(line => line.match(/^([\w.]+):([\d:, ]+): (VIEW_\w+)/).slice(1, 4)), [
+      ['page.tsx', '3:26', 'VIEW_CLASS_UNKNOWN'],
+      ['page.tsx', '4:21, 6:21', 'VIEW_CLASS_UNSUPPORTED'],
+      ['page.tsx', '7:13', 'VIEW_PROP'],
+      ['card.tsx', '1:49', 'VIEW_CLASS_UNSUPPORTED'],
+      ['card.tsx', '1:60', 'VIEW_A11Y'],
     ]);
   });
 });
@@ -871,7 +871,7 @@ test('a build names its messages and inputs record; a missing one is refused', a
   });
 });
 
-test('UI_PERF warnings name literal row sets, per-row layers and oversized bundled images without stopping the build', async () => {
+test('VIEW_PERF warnings name literal row sets, per-row layers and oversized bundled images without stopping the build', async () => {
   const png = (width, height) => { const bytes = Buffer.alloc(33); bytes.writeUInt32BE(0x89504e47, 0); bytes.writeUInt32BE(width, 16); bytes.writeUInt32BE(height, 20); return bytes; };
   await project({
     'page.tsx': `import { List } from '@lingxia/view';
@@ -895,7 +895,7 @@ export function render() {
   }, async (root, build) => {
     const { warnings } = await build();
     await load(root);
-    const codes = warnings.map(line => line.match(/^page.tsx:([\d:, ]+): UI_PERF: (.*)$/).slice(1, 3));
+    const codes = warnings.map(line => line.match(/^page.tsx:([\d:, ]+): VIEW_PERF: (.*)$/).slice(1, 3));
     assert.deepEqual(codes.map(([place]) => place), ['5:26', '9:6', '10:6', '11:51', '13:16', '15:16']);
     assert.match(codes[0][1], /backdrop-blur-md composites a layer for every row/);
     assert.match(codes[1][1], /^60 rows built at once; above 50 use <List>/);
@@ -933,12 +933,12 @@ async function rowLayers(rows) {
   let found;
   await project({ 'page.tsx': `${ROW_PARTS}export function render() {\n  return <view>\n${rows.map(row => `    <List items={items} getKey={i => i} renderItem={i => ${row}} />\n`).join('')}  </view>;\n}` }, async (root, build) => {
     const { warnings } = await build();
-    found = warnings.map(line => /UI_PERF: (\S+) composites/.exec(line)?.[1]).filter(Boolean).sort();
+    found = warnings.map(line => /VIEW_PERF: (\S+) composites/.exec(line)?.[1]).filter(Boolean).sort();
   });
   return found;
 }
 
-test('UI_PERF row layers follow the branch a literal prop selects; dialog and popover content is not row content', async () => {
+test('VIEW_PERF row layers follow the branch a literal prop selects; dialog and popover content is not row content', async () => {
   // variant="bar" passes through Player to Controls: the overlay branch and the map's overlay key never render.
   assert.deepEqual(await rowLayers(['<Player variant="bar" />', '<Chip flat />']), []);
   // An absent prop without a spread is undefined; a default fills it. Fully transparent draws
@@ -949,13 +949,13 @@ test('UI_PERF row layers follow the branch a literal prop selects; dialog and po
   assert.deepEqual(await rowLayers(['<view id="inline"><view className="opacity-80" /></view>']), ['opacity-80']);
 });
 
-test('UI_PERF row layers stay on for a prop the row computes and for a spread', async () => {
+test('VIEW_PERF row layers stay on for a prop the row computes and for a spread', async () => {
   assert.deepEqual(await rowLayers(['<Controls variant={i} on={i === "b"} />']), ['opacity-25', 'opacity-50']);
   assert.deepEqual(await rowLayers(['<Chip {...{ flat: i === "a" }} />']), ['backdrop-blur-sm']);
   assert.deepEqual(await rowLayers(['<Chip flat {...{ flat: i === "a" }} />']), ['backdrop-blur-sm']);
 });
 
-test('UI_PERF ignores transparent and state-variant row opacity and warns on partial opacity', async () => {
+test('VIEW_PERF ignores transparent and state-variant row opacity and warns on partial opacity', async () => {
   assert.deepEqual(await rowLayers([
     '<view className="opacity-0" />',
     '<view className="sr-only" />',
@@ -972,7 +972,7 @@ test('UI_PERF ignores transparent and state-variant row opacity and warns on par
   ]), ['opacity', 'opacity-40', 'opacity-[0.3]']);
 });
 
-test('UI_STYLE_STATIC warns on a style object of fixed values only; computed and style-only values stay quiet', async () => {
+test('VIEW_STYLE_STATIC warns on a style object of fixed values only; computed and style-only values stay quiet', async () => {
   await project({
     'page.tsx': `import { useView } from '@lingxia/view';
 export function render() {
@@ -988,12 +988,12 @@ export function render() {
   }, async (root, build) => {
     const { warnings } = await build();
     await load(root);
-    assert.deepEqual(warnings.map(line => line.replace(/: UI_STYLE_STATIC: .*/, '')), ['page.tsx:6:11']);
+    assert.deepEqual(warnings.map(line => line.replace(/: VIEW_STYLE_STATIC: .*/, '')), ['page.tsx:6:11']);
     assert.match(warnings[0], /write it as Tailwind classes in className and keep style for computed values/);
   });
 });
 
-test('UI_CLASS_EDGE fails a border, divide or ring tinted from a non-line role at an opacity; disabled looks, on-media edges, a tone edge on its soft fill and a pressed inset-ring fill pass', async () => {
+test('VIEW_CLASS_EDGE fails a border, divide or ring tinted from a non-line role at an opacity; disabled looks, on-media edges, a tone edge on its soft fill and a pressed inset-ring fill pass', async () => {
   await project({
     'page.tsx': `export function render() {
   return <view className="divide-y divide-text/10">
@@ -1019,15 +1019,15 @@ const field = { disabled: 'border border-text/8', offDisabled: 'border border-te
 const tone = { danger: 'bg-surface border border-danger/25' };`,
   }, async (root, build) => {
     const { message } = await build().catch(error => error);
-    const edges = message.split('\n').filter(line => line.includes('UI_CLASS_EDGE'));
-    const places = edges.flatMap(line => line.match(/^page\.tsx:(.*?): UI_CLASS_EDGE/)[1].split(', ')).sort();
+    const edges = message.split('\n').filter(line => line.includes('VIEW_CLASS_EDGE'));
+    const places = edges.flatMap(line => line.match(/^page\.tsx:(.*?): VIEW_CLASS_EDGE/)[1].split(', ')).sort();
     assert.deepEqual(places, ['16:21', '17:23', '17:23', '21:96', '22:24', '2:26', '3:21'], message);
     assert.ok(edges.some(line => /border-text\/12 tints an edge text\/12.*use a line role: border-line or ring-line/.test(line)), message);
     assert.ok(edges.some(line => /ring-text\/10 tints an edge text\/10/.test(line)) && edges.some(line => /inset-ring-muted\/20/.test(line)), message);
   });
 });
 
-test('UI_CLASS_EDGE fails a 1 px fill tinted from a non-line role; bg-line, thicker fills and on-media pass', async () => {
+test('VIEW_CLASS_EDGE fails a 1 px fill tinted from a non-line role; bg-line, thicker fills and on-media pass', async () => {
   await project({
     'page.tsx': `export function render() {
   return <view>
@@ -1041,7 +1041,7 @@ test('UI_CLASS_EDGE fails a 1 px fill tinted from a non-line role; bg-line, thic
 }`,
   }, async (root, build) => {
     const { message } = await build().catch(error => error);
-    const edges = message.split('\n').filter(line => line.includes('UI_CLASS_EDGE'));
+    const edges = message.split('\n').filter(line => line.includes('VIEW_CLASS_EDGE'));
     const places = edges.map(line => line.match(/^page\.tsx:(\d+):/)[1]).sort();
     assert.deepEqual(places, ['3', '4'], message);
     assert.ok(edges.some(line => /bg-text\/8 fills a 1 px divider text\/8.*use bg-line/.test(line)), message);
@@ -1061,11 +1061,11 @@ export function render() {
   }, async (root, build) => {
     const { warnings } = await build();
     await load(root);
-    assert.deepEqual(warnings.filter(line => line.includes('UI_INERT')), []);
+    assert.deepEqual(warnings.filter(line => line.includes('VIEW_INERT')), []);
   });
 });
 
-test('UI_INERT warns on a control with no handler, bind or disabled; invokers, menu items and spreads stay quiet', async () => {
+test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, menu items and spreads stay quiet', async () => {
   await project({
     'page.tsx': `import { useLocal } from '@lingxia/view';
 export function render() {
@@ -1084,8 +1084,8 @@ export function render() {
   }, async (root, build) => {
     const { warnings } = await build();
     await load(root);
-    const inert = warnings.filter(line => line.includes('UI_INERT'));
-    assert.deepEqual(inert.map(line => line.replace(/: UI_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5']);
+    const inert = warnings.filter(line => line.includes('VIEW_INERT'));
+    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5']);
     assert.match(inert[0], /this <select> does nothing: add onChange or bind, or mark it disabled/);
     assert.match(inert[1], /this <button> does nothing: add onClick, or mark it disabled/);
   });
@@ -1093,7 +1093,7 @@ export function render() {
 
 test('a component keyed by its own function name fails the build: release builds rename functions', () => {
   flags('function A(){return <text>a</text>} const parts=[A]; export function render(){ return <view>{parts.map(Part => <Part key={Part.name} />)}</view>; }',
-    /UI_KEY: Part\.name is not a stable key; release builds rename functions, so key by a label or index/);
+    /VIEW_KEY: Part\.name is not a stable key; release builds rename functions, so key by a label or index/);
   clean('function A(){return <text>a</text>} const parts=[A]; export function render(){ return <view>{parts.map((Part, i) => <Part key={String(i)} />)}</view>; }');
 });
 
@@ -1109,14 +1109,14 @@ test('a context gets a compile-time id only as a module-level const', () => {
   assert.match(out, /TabsContext\.__lxid = "pkg\/tabs#TabsContext";/);
   assert.match(out, /size\.__lxid = "pkg\/tabs#size";/);
   clean("import { createContext } from '@lingxia/view';\nexport const A = createContext(0);");
-  flags("import { createContext } from '@lingxia/view';\nfunction make() { const B = createContext(0); return B; }", /UI_CONTEXT: createContext belongs at module top level/);
-  flags("import { createContext } from '@lingxia/view';\nlet C = createContext(0);", /UI_CONTEXT/);
-  flags("import { createContext } from '@lingxia/view';\nexport const D = { ctx: createContext(0) };", /UI_CONTEXT/);
+  flags("import { createContext } from '@lingxia/view';\nfunction make() { const B = createContext(0); return B; }", /VIEW_CONTEXT: createContext belongs at module top level/);
+  flags("import { createContext } from '@lingxia/view';\nlet C = createContext(0);", /VIEW_CONTEXT/);
+  flags("import { createContext } from '@lingxia/view';\nexport const D = { ctx: createContext(0) };", /VIEW_CONTEXT/);
 });
 
 test('a pressable control around a single control fails the build; controls beside content are fine', () => {
   flags('export function render(){ return <button onClick={() => {}}><switch value={true} onChange={() => {}} aria-label="x" /></button>; }',
-    /UI_BUTTON: <button> holds only a <switch>; put the action on that control/);
+    /VIEW_BUTTON: <button> holds only a <switch>; put the action on that control/);
   clean('export function render(){ return <button onClick={() => {}}><view className="flex-row"><text>Wi-Fi</text><switch value={true} onChange={() => {}} aria-label="Wi-Fi" /></view></button>; }');
 });
 
@@ -1149,7 +1149,7 @@ test('classes in a map checked with `satisfies Record<…>` are traced like any 
   const source = (map) => `type V = 'a' | 'b';\nconst m = { v: ${map} } as const;\nexport function render(view) { const k: V = view.data.on ? 'a' : 'b'; return <page className={m.v[k]} />; }\n`;
   for (const map of ["{ a: 'p-4', b: 'bg-acent' } satisfies Record<V, string>", "{ a: 'p-4', b: 'bg-acent' } satisfies Partial<Record<V, string>>"]) {
     await project({ 'page.tsx': source(map) }, async (root, build) => {
-      assert.match((await build().catch(error => error)).message ?? '', /page\.tsx:2:\d+: UI_CLASS_UNKNOWN: bg-acent/, map);
+      assert.match((await build().catch(error => error)).message ?? '', /page\.tsx:2:\d+: VIEW_CLASS_UNKNOWN: bg-acent/, map);
     });
   }
 });
@@ -1157,7 +1157,7 @@ test('classes in a map checked with `satisfies Record<…>` are traced like any 
 test('JSX at module scope fails the build with the fix; inside a function or component it builds', async () => {
   await project({ 'rows.tsx': 'export const header = <text>Head</text>;\nexport const row = () => <text>Row</text>;' }, async (root, build) => {
     await writeFile(join(root, 'page.tsx'), "import {header} from './rows'; export function render(){return <view>{header}</view>}");
-    await assert.rejects(build(), /rows.tsx:1:23: UI_SCOPE: JSX at module scope runs when the page loads, outside render; build it inside the component, or make it a function/);
+    await assert.rejects(build(), /rows.tsx:1:23: VIEW_SCOPE: JSX at module scope runs when the page loads, outside render; build it inside the component, or make it a function/);
     await writeFile(join(root, 'rows.tsx'), [
       'declare const cond: boolean;',
       'declare function register(x: unknown): void;',
@@ -1170,7 +1170,7 @@ test('JSX at module scope fails the build with the fix; inside a function or com
     await writeFile(join(root, 'page.tsx'), "import { icon, ROWS, branch, Box } from './rows'; export function render(){return <view>{icon}{ROWS[0].label}{branch}{Box.badge}</view>}");
     const err = await build().catch(error => error);
     const message = err?.message ?? '';
-    assert.match(message, /rows\.tsx:3:21, 4:31, 5:30, 5:41, 6:10, 7:35: UI_SCOPE:/);
+    assert.match(message, /rows\.tsx:3:21, 4:31, 5:30, 5:41, 6:10, 7:35: VIEW_SCOPE:/);
     await writeFile(join(root, 'rows.tsx'), [
       'const memo = <T,>(fn: T) => fn;',
       'export type Alias = { x: number };',
@@ -1187,7 +1187,7 @@ test('JSX at module scope fails the build with the fix; inside a function or com
 test('a written-out path over the segment limit fails the build at its d; a computed one is left to render', async () => {
   const long = n => 'M0 0' + 'h1'.repeat(n - 1);
   await project({ 'page.tsx': `const icon = [{ d: '${long(8193)}' }];\nexport function render(){return <vector paths={icon} />}` }, async (root, build) => {
-    await assert.rejects(build(), /page.tsx:1:20: UI_VECTOR: a path has 8193 segments; the limit is 8192 per path: split it into several paths/);
+    await assert.rejects(build(), /page.tsx:1:20: VIEW_VECTOR: a path has 8193 segments; the limit is 8192 per path: split it into several paths/);
     await writeFile(join(root, 'page.tsx'), `const icon = [{ d: '${long(8192)}' }, { d: 'M0 0' + 'h1'.repeat(10000) }];\nexport function render(){return <vector paths={icon} />}`);
     await build();
   });
@@ -1202,7 +1202,7 @@ test('GPU View rejects importing @lingxia/native directly', async () => {
     );
     await assert.rejects(
       () => buildPages(dir, ['page.tsx'], join(dir, 'dist'), {}, { messages: null, inputsRecord: join(dir, 'inputs.json') }),
-      /UI_LX: @lingxia\/native is Logic-only/,
+      /VIEW_LX: @lingxia\/native is Logic-only/,
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -1214,7 +1214,7 @@ test('an app stylesheet that sets a package alias to a literal gets a hint; a st
   // A step formula (`calc(var(--spacing) * 12)`) follows the theme; only a bare length warns.
   const app = new Map([['theme/index.css', '@theme {\n  --radius-control: 12px;\n  --text-footnote: var(--text-xs);\n  --radius-brand: 3px;\n  --spacing-control-md: 44px;\n  --spacing-control-lg: calc(var(--spacing) * 12);\n}']]);
   assert.deepEqual(literalAliasHints(pkg, app), [
-    'theme/index.css:2: UI_SCALE: --radius-control is 12px, which does not follow the theme; point it at a step, as the package does: var(--radius-lg)',
-    'theme/index.css:5: UI_SCALE: --spacing-control-md is 44px, which does not follow the theme; point it at a step, as the package does: calc(var(--spacing) * 10)',
+    'theme/index.css:2: VIEW_SCALE: --radius-control is 12px, which does not follow the theme; point it at a step, as the package does: var(--radius-lg)',
+    'theme/index.css:5: VIEW_SCALE: --spacing-control-md is 44px, which does not follow the theme; point it at a step, as the package does: calc(var(--spacing) * 10)',
   ]);
 });

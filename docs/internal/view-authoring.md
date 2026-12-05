@@ -50,13 +50,13 @@ Empty strings, booleans and nullish children render nothing, so
 `{text && <x/>}` is safe. Composed buttons and checkboxes may contain
 noninteractive content; inline text among element children becomes text
 nodes. A button or checkbox holding only another control fails with
-`UI_BUTTON`: it would be a second target for one action.
+`VIEW_BUTTON`: it would be a second target for one action.
 
 Input props carry schema rules enforced by the runtime and the compiler alike:
 `multiPointer` needs `onPointer` and never sits with `onPinch`; `pointerAxis` needs `onPointer`
 or `onWheel`; `onPinch` needs `aria-label`; `onPinch` and `onWheel` only on `view`, `vector` and
-`canvas` (elsewhere `UI_PROP` says to wrap it in a `<view>`), and inside a composed button
-`UI_BUTTON`.
+`canvas` (elsewhere `VIEW_PROP` says to wrap it in a `<view>`), and inside a composed button
+`VIEW_BUTTON`.
 
 ### No `<audio>`
 
@@ -136,25 +136,25 @@ cannot state.
   under its own site. Keyless hooks (`useContext`, `useView`, `useEnv`,
   `useNow`) are not stamped. Call order is never read for compiled code;
   uncompiled code (the runtime's own tests) falls back to call order in the
-  scope. A site claimed twice in one scope and render throws `UI_HOOK`; a keyed
+  scope. A site claimed twice in one scope and render throws `VIEW_HOOK`; a keyed
   hook in a loop body or an iteration callback (`map`, `forEach`, …) is a build
-  error `UI_HOOK`. A site skipped by a render drops its state at commit. No hook
+  error `VIEW_HOOK`. A site skipped by a render drops its state at commit. No hook
   takes a name.
 - A component's scope carries its `key`, also when another component returns it
   as its root (no sibling slot holds the key there), so a new key starts fresh state.
 - `useLocal(initial)` holds JSON state. `set` on a prepared candidate's cell
   applies when that candidate commits; `set` on an unmounted cell throws
-  `UI_LOCAL` naming its scope.
+  `VIEW_LOCAL` naming its scope.
 - `useRef(initial)` is a sealed `{ current }` on a site cell: writes never
   render, and a recalled subtree keeps it; hot swap carries `current` only when it
   round-trips as JSON, as a copy.
 - `ref` attaches a handle (`useElement`, `useCanvas`) to one element of its kind
-  (`UI_REF`, `UI_CANVAS` on a `<canvas>`; a second element is refused too). The
+  (`VIEW_REF`, `VIEW_CANVAS` on a `<canvas>`; a second element is refused too). The
   attachment is recorded in the candidate and in every open component frame, so
   a recalled subtree keeps it; commit records the attached set, and a member
   call on an unattached handle does nothing (dev builds warn once). The
   element's id is the author's `id`, else one derived from the handle's site.
-  Members throw `UI_RENDER` in render.
+  Members throw `VIEW_RENDER` in render.
 - A `<canvas>` cell is its `ref` handle's or a local one. `paint` runs when its
   component renders (a recalled subtree keeps its canvases through the memo frame)
   and from the element's layout event; `pad.draw`/`append` throw in render and, once the element
@@ -162,7 +162,7 @@ cannot state.
   The context parses colours and fonts with the shared CSS parsers: a value it cannot
   take is ignored and reported once per distinct value through `__lingxiaCanvasFailed`
   (an error log, so a test fails); errors the standard throws carry its name and
-  `code: 'UI_CANVAS'`. `isPointInPath`/`isPointInStroke` answer in JS by flattening
+  `code: 'VIEW_CANVAS'`. `isPointInPath`/`isPointInStroke` answer in JS by flattening
   the recorded path ops (`canvas-path.js`), with no native round trip. `filter` parses
   in `canvas-filter.js`. A recording past a limit never throws into `paint`, `onFrame`,
   `draw` or `append`: it keeps the picture and reports once per canvas and message.
@@ -196,7 +196,7 @@ cannot state.
   accepted. Reading an action before the catalog arrives yields `undefined`
   and the hook waits; once the catalog is present, an unknown name fails.
 - Hooks called directly in a keyed list row factory require `itemKeys`;
-  otherwise move them into a keyed component (`UI_LIST`), because row state
+  otherwise move them into a keyed component (`VIEW_LIST`), because row state
   is matched to rows by those keys.
 
 ## Compiler diagnostics
@@ -206,10 +206,10 @@ The compiler reports every problem in a page at once, as
 
 | Code | Meaning |
 | --- | --- |
-| `UI_TAG`, `UI_PROP`, `UI_STYLE` | element, prop or inline style property not admitted on that element |
-| `UI_CLASS_UNKNOWN` | not a Tailwind utility; names the nearest supported utility when one is a few edits away |
-| `UI_CLASS_UNSUPPORTED` | Tailwind CSS the native renderer cannot draw (for example skew or 3D transforms, unsupported selectors) |
-| `UI_CLASS_ELEMENT` | a supported utility on an element that ignores it, or a state variant on an element that never enters that state |
+| `VIEW_TAG`, `VIEW_PROP`, `VIEW_STYLE` | element, prop or inline style property not admitted on that element |
+| `VIEW_CLASS_UNKNOWN` | not a Tailwind utility; names the nearest supported utility when one is a few edits away |
+| `VIEW_CLASS_UNSUPPORTED` | Tailwind CSS the native renderer cannot draw (for example skew or 3D transforms, unsupported selectors) |
+| `VIEW_CLASS_ELEMENT` | a supported utility on an element that ignores it, or a state variant on an element that never enters that state |
 
 Class analysis follows literals, conditional branches, const aliases and
 imported maps to their defining module, without executing author code.
@@ -223,7 +223,7 @@ Every compiled file (page, shared chunk `_view/<id>.js`, catalogue
 JavaScriptCore's C API and JSVM cannot load modules:
 
 ```js
-// LingXia UI module; {"uiAbi":2,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
+// LingXia View module; {"viewAbi":2,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
 (function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {/* compatibility check */}
 /* esbuild format:'cjs' output; lx:view/* imports are require("lx:view/…") */
 })
@@ -231,7 +231,7 @@ JavaScriptCore's C API and JSVM cannot load modules:
 
 The host evaluates it, calls the function with `(require, module,
 module.exports, abort, Atomics.load)` and caches each `lx:view/*` chunk's `module.exports`
-per page context. The manifest line declares `uiAbi`, `minField`, the required
+per page context. The manifest line declares `viewAbi`, `minField`, the required
 engine features and the compiler version; the check inside the wrapper refuses
 an older host before author code runs, so an old host refuses a newer page up
 front instead of failing mid-render.
@@ -253,11 +253,11 @@ front instead of failing mid-render.
   props, literal style keys and class rules name on an element that takes it,
   never words in strings or comments.
 - The encoder is the exact check: a non-ignorable field past the host's
-  `maxField` fails that render with `UI_COMPAT`, which the host shows as
+  `maxField` fails that render with `VIEW_COMPAT`, which the host shows as
   "update the app".
 - Mark a new field `"ignorable": true` in `schema.json` only when it is
   accessibility-only: on a host below it, the encoder leaves it out with one
-  `UI_COMPAT` warning. A field that changes layout, paint or behaviour (roles
+  `VIEW_COMPAT` warning. A field that changes layout, paint or behaviour (roles
   included) is never ignorable, because dropping it would draw a different
   page than the author wrote.
 

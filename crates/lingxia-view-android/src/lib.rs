@@ -76,7 +76,7 @@ pub fn frame(id: i64) -> Option<(u32, u32, Vec<u8>)> {
     {
         let id = u64::try_from(id).ok().filter(|id| *id != 0)?;
         render::run_now(move || gpu_surface::readback(id))?
-            .inspect_err(|error| adapter::log(&format!("UI_SURFACE: screenshot: {error}")))
+            .inspect_err(|error| adapter::log(&format!("VIEW_SURFACE: screenshot: {error}")))
             .ok()
             .flatten()
     }
@@ -90,7 +90,7 @@ pub fn frame(id: i64) -> Option<(u32, u32, Vec<u8>)> {
 
 fn host<'a>(handle: jlong) -> Result<&'a Host, Error> {
     // SAFETY: Java owns the box from create until release and calls nothing afterwards.
-    unsafe { (handle as *const Host).as_ref() }.ok_or_else(|| "UI_HOST: released".into())
+    unsafe { (handle as *const Host).as_ref() }.ok_or_else(|| "VIEW_HOST: released".into())
 }
 
 fn text(env: &mut Env, value: &JString) -> Result<String, Error> {
@@ -524,7 +524,7 @@ extern "system" fn set_see_through<'a>(mut env: EnvUnowned<'a>, _: JClass<'a>, h
 fn connection_ticket(value: jlong) -> Result<ConnectionTicket, Error> {
     u64::try_from(value)
         .map(ConnectionTicket::new)
-        .map_err(|_| "UI_BRIDGE: invalid connection".into())
+        .map_err(|_| "VIEW_BRIDGE: invalid connection".into())
 }
 
 extern "system" fn connect<'a>(
@@ -593,7 +593,7 @@ extern "system" fn text_menu_action<'a>(
             3 => MenuAction::SelectAll,
             4 => MenuAction::Undo,
             5 => MenuAction::Redo,
-            _ => return Err("UI_MENU: unknown action".into()),
+            _ => return Err("VIEW_MENU: unknown action".into()),
         };
         Ok(host(handle)?.text_menu_action(action))
     })
@@ -980,7 +980,7 @@ extern "system" fn accessibility<'a>(
             15 => AccessibilityAction::Dismiss,
             16 => AccessibilityAction::ZoomIn,
             17 => AccessibilityAction::ZoomOut,
-            _ => return Err("UI_ACCESSIBILITY: unknown action".into()),
+            _ => return Err("VIEW_ACCESSIBILITY: unknown action".into()),
         };
         Ok(host(handle)?.accessibility(id as u32, action))
     })
@@ -1176,11 +1176,11 @@ fn utf16(env: &mut Env, value: &JString, limit: usize) -> Result<String, Error> 
     let chars = env.cast_local::<JCharArray>(chars)?;
     let length = chars.len(env)?;
     if length > limit {
-        return Err("UI_INPUT: request budget exceeded".into());
+        return Err("VIEW_INPUT: request budget exceeded".into());
     }
     let mut units = vec![0; length];
     chars.get_region(env, 0, &mut units)?;
-    String::from_utf16(&units).map_err(|_| "UI_INPUT: invalid Unicode".into())
+    String::from_utf16(&units).map_err(|_| "VIEW_INPUT: invalid Unicode".into())
 }
 
 extern "system" fn input<'a>(
@@ -1399,7 +1399,7 @@ extern "system" fn attach<'a>(
             let attached = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 gpu_surface::attach(window, width, height, existing)
             }))
-            .unwrap_or_else(|_| Err("UI_GPU_LOST: binding the surface panicked".into()));
+            .unwrap_or_else(|_| Err("VIEW_GPU_LOST: binding the surface panicked".into()));
             let main = host.clone();
             lingxia_view::platform::MainThread::post(
                 host.adapter(),

@@ -52,9 +52,9 @@ test('keys compose through custom hooks, so two calls of one hook keep their own
   assert.equal(byId(nodes, 'out').text, 'ac');
 });
 
-test('one hook site running twice in a render is refused with UI_HOOK', () => {
+test('one hook site running twice in a render is refused with VIEW_HOOK', () => {
   const { Page } = compile(`function Page() { const field = () => useLocal(''); field(); field(); return h('page', {}); }`, 'Page');
-  assert.throws(() => render(Page), /UI_HOOK: useLocal at "#0" ran twice/);
+  assert.throws(() => render(Page), /VIEW_HOOK: useLocal at "#0" ran twice/);
 });
 
 test('a hook in a loop or an iteration callback is a build error; a row factory is not', () => {
@@ -64,17 +64,17 @@ export function render() {
   [1, 2].map(n => { const open = useLocal(n); return open; });
   return <List count={2} row={i => { const open = useLocal(i); return <text>{String(open.value)}</text>; }} />;
 }`, 'page.tsx');
-  const hooks = problems.filter(problem => problem.includes('UI_HOOK'));
+  const hooks = problems.filter(problem => problem.includes('VIEW_HOOK'));
   assert.equal(hooks.length, 2, problems.join('\n'));
-  assert.match(hooks[0], /page\.tsx:3:\d+: UI_HOOK: useLocal runs in a loop/);
-  assert.match(hooks[1], /page\.tsx:4:\d+: UI_HOOK/);
+  assert.match(hooks[0], /page\.tsx:3:\d+: VIEW_HOOK: useLocal runs in a loop/);
+  assert.match(hooks[1], /page\.tsx:4:\d+: VIEW_HOOK/);
 });
 
 test('uncompiled code is keyed by call order, so the runtime tests keep working without the compiler', () => {
   let a, b;
   render(() => { a = useLocal(1); b = useLocal(2); return h('page', {}); });
   assert.deepEqual([a.value, b.value], [1, 2]);
-  assert.throws(() => render(() => { useLocal('name', 0); return h('page', {}); }), /UI_LOCAL: useLocal takes \(initial\)/);
+  assert.throws(() => render(() => { useLocal('name', 0); return h('page', {}); }), /VIEW_LOCAL: useLocal takes \(initial\)/);
 });
 
 test('a keyed component that another component returns starts fresh state when its key changes', () => {

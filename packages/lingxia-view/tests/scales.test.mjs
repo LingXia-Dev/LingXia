@@ -48,11 +48,11 @@ test('em follows the text on padding, margin, gap and inset too, keeping a margi
   configureClasses([]);
 });
 
-test('UI_SCALE: arithmetic a step cannot follow at run time fails the build, naming it', async () => {
+test('VIEW_SCALE: arithmetic a step cannot follow at run time fails the build, naming it', async () => {
   const rules = await compiled(['m-[calc(var(--spacing)*2+var(--radius-lg))]', 'p-[max(var(--spacing),4px)]', 'w-[calc(var(--spacing)*var(--spacing))]']);
-  assert.match(rules['m-[calc(var(--spacing)*2+var(--radius-lg))]'].error.message, /UI_SCALE: .*two scale steps \(space, radius\.lg\)/);
-  assert.match(rules['p-[max(var(--spacing),4px)]'].error.message, /UI_SCALE: .*min\(\) or max\(\)/);
-  assert.match(rules['w-[calc(var(--spacing)*var(--spacing))]'].error.message, /UI_SCALE: .*a product of two steps/);
+  assert.match(rules['m-[calc(var(--spacing)*2+var(--radius-lg))]'].error.message, /VIEW_SCALE: .*two scale steps \(space, radius\.lg\)/);
+  assert.match(rules['p-[max(var(--spacing),4px)]'].error.message, /VIEW_SCALE: .*min\(\) or max\(\)/);
+  assert.match(rules['w-[calc(var(--spacing)*var(--spacing))]'].error.message, /VIEW_SCALE: .*a product of two steps/);
 });
 
 test('a step reaches the wire as a reference and goes only where its family applies', async () => {
@@ -64,7 +64,7 @@ test('a step reaches the wire as a reference and goes only where its family appl
   assert.deepEqual(view.lineHeight, step('text.sm', 1.25), 'a multiplier scales the step');
   assert.deepEqual(view.letterSpacing, step('text.sm', 0.025), 'so does an em letter spacing');
   assert.deepEqual(view.width, step('em'));
-  assert.throws(() => props('p-[var(--radius-lg)]'), /UI_SCALE: paddingTop does not take the theme step radius\.lg; it takes space/);
+  assert.throws(() => props('p-[var(--radius-lg)]'), /VIEW_SCALE: paddingTop does not take the theme step radius\.lg; it takes space/);
   configureClasses([]);
 });
 
@@ -80,7 +80,7 @@ test('motion steps resolve when the transition starts', async () => {
 test('a negative multiple of a step is refused where only lengths of 0 or more fit', async () => {
   reset();
   configureClasses([{ name: 'neg', when: {}, style: { paddingTop: step('space', -2) } }]);
-  assert.throws(() => props('neg'), /UI_STYLE_VALUE: paddingTop takes a step that resolves to 0 or more/);
+  assert.throws(() => props('neg'), /VIEW_STYLE_VALUE: paddingTop takes a step that resolves to 0 or more/);
   configureClasses([]);
 });
 

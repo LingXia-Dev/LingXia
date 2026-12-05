@@ -15,7 +15,7 @@ export declare function Fragment(props: { key?: string; children?: Child }): JSX
 export declare function childrenToArray(children: Child): readonly Exclude<Child, readonly Child[] | boolean | null | undefined>[];
 /** What `child` is: an intrinsic tag name, the component it renders, `Fragment`, or undefined for text, null, booleans and arrays. Compare a component by identity: `elementType(c) === Button`. */
 export declare function elementType(child: Child): string | Component<any> | undefined;
-/** A copy of `element` with `props` merged over its own, in the original's place: its key, children and local state stay. `className` is joined, not replaced. A handler (`on*`) the element already has is replaced only when named in `override`; otherwise it throws `UI_PROP`. Anything but one element (text, null, an array) throws `UI_PROP`. */
+/** A copy of `element` with `props` merged over its own, in the original's place: its key, children and local state stay. `className` is joined, not replaced. A handler (`on*`) the element already has is replaced only when named in `override`; otherwise it throws `VIEW_PROP`. Anything but one element (text, null, an array) throws `VIEW_PROP`. */
 export declare function cloneElement<P = Record<string, unknown>>(
   element: Child,
   props: Partial<P> & { key?: never; children?: never },
@@ -26,7 +26,7 @@ export declare function cloneElement<P = Record<string, unknown>>(
 /** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
 export interface Props {
   style?: Style; className?: string; key?: string; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
-  /** Unique on the page (`UI_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. */
+  /** Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. */
   id?: string;
   /** Semantic role; controls keep their own. Headings take `headingLevel` 1..6; `alertdialog` goes on a `<dialog>` that interrupts.
    * Composites move focus among their items with the arrow keys and take one Tab stop: `tablist` › `tab`, `radiogroup` › `radio`,
@@ -562,7 +562,7 @@ export declare function useNow(granularity: "second" | "minute"): number;
 export interface Timer {
   /**
    * From a handler: run `fn` once, `ms` from now (0 to ten minutes), replacing what this timer had
-   * pending. From a timer callback the wait is at least 100 ms. Throws `UI_RENDER` in render.
+   * pending. From a timer callback the wait is at least 100 ms. Throws `VIEW_RENDER` in render.
    */
   after(ms: number, fn?: () => void): void;
   /** From a handler: drop what is pending; nothing happens if nothing is. */
@@ -768,7 +768,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
  * roles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
- * A call throws where the standard throws, with its error name and `code: 'UI_CANVAS'`; a colour
+ * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
  * are points from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
@@ -906,7 +906,7 @@ export interface Canvas extends ElementMembers {
   /**
    * The picture as a temporary image file, at the canvas size × `scale`, theme roles as they
    * show now; from handlers only. Resolves to its path once every image it draws has loaded, and
-   * rejects with `code: 'UI_CANVAS'` if one fails, after 10 s, or while the page is hidden. It
+   * rejects with `code: 'VIEW_CANVAS'` if one fails, after 10 s, or while the page is hidden. It
    * waits for this canvas's queued drawings. A JPEG composes onto black.
    */
   toImage(options?: CanvasImageOptions): Promise<string>;

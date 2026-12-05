@@ -121,7 +121,7 @@ pub fn resolve_page_path(
 }
 
 /// First line of every compiled GPU View; the native loader reads it before running the module.
-pub(crate) const UI_MODULE_HEADER: &str = "// LingXia UI module; ";
+pub(crate) const VIEW_MODULE_HEADER: &str = "// LingXia View module; ";
 
 /// Every page of an lxapp renders natively exactly when its pages export `render`.
 pub(crate) fn is_gpu_page(project_root: &Path, _page: &str) -> bool {

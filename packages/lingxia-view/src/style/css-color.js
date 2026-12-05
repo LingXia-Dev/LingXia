@@ -394,7 +394,7 @@ export function parseColor(text) {
     result = finish(value);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    result = { kind: error.kind, message: `UI_COLOR: ${error.message}` };
+    result = { kind: error.kind, message: `VIEW_COLOR: ${error.message}` };
   }
   deepFreeze(result);
   if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value);

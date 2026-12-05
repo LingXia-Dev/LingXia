@@ -48,5 +48,5 @@ test('a single-line editor takes pasted line breaks as spaces', () => withPage(p
 }));
 
 test('onPaste takes a function', () => withPage(`export function render() { return <input aria-label="x" value="" onPaste={'no' as never} />; }`, async file => {
-  await assert.rejects(render(file), /UI_INPUT: onPaste takes a function/);
+  await assert.rejects(render(file), /VIEW_INPUT: onPaste takes a function/);
 }));
