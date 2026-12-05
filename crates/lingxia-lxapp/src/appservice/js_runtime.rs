@@ -362,7 +362,11 @@ pub(crate) fn thrown_error(ctx: &JSContext, error: RongJSError) -> lingxia_error
                         .and_then(|value| js_value_to_json_string(value).ok())
                         .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
                         .filter(|value| !value.is_null());
-                    return crate::error::host_error(code, message, data);
+                    let error = crate::error::host_error(code, message, data);
+                    return match object.get::<_, String>("reason") {
+                        Ok(reason) if !reason.is_empty() => error.with_reason(reason),
+                        _ => error,
+                    };
                 }
                 return lingxia_error::Error::internal(format!("{name}: {message}"));
             }

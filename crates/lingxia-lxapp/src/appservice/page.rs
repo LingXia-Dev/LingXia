@@ -287,18 +287,25 @@ fn rpc_error_from_rong(err: RongJSError) -> RpcError {
     RpcError::from(&crate::rong_error(err))
 }
 
+/// What a page handler threw or rejected with: a coded throw keeps its code, message, reason and data.
+fn rpc_error_thrown(ctx: &JSContext, err: RongJSError) -> RpcError {
+    RpcError::from(&super::thrown_error(ctx, err))
+}
+
 async fn await_js_call_or_cancel<T>(
+    ctx: &JSContext,
     cancel_rx: &mut oneshot::Receiver<()>,
     call: impl std::future::Future<Output = JSResult<T>>,
 ) -> Result<T, RpcError> {
     tokio::select! {
         biased;
         _ = cancel_rx => Err(RpcError::new(code::ABORT, None)),
-        result = call => result.map_err(rpc_error_from_rong),
+        result = call => result.map_err(|err| rpc_error_thrown(ctx, err)),
     }
 }
 
 async fn await_channel_call_or_cancel<T>(
+    ctx: &JSContext,
     cancel_rx: &mut watch::Receiver<bool>,
     call: impl std::future::Future<Output = JSResult<T>>,
 ) -> Result<T, RpcError> {
@@ -311,7 +318,7 @@ async fn await_channel_call_or_cancel<T>(
             let _ = changed;
             Err(RpcError::new(code::ABORT, None))
         }
-        result = call => result.map_err(rpc_error_from_rong),
+        result = call => result.map_err(|err| rpc_error_thrown(ctx, err)),
     }
 }
 
@@ -545,7 +552,7 @@ impl PageSvc {
             res = fut => {
                 match res {
                     Ok(v) => v,
-                    Err(e) => return Err(rpc_error_from_rong(e)),
+                    Err(e) => return Err(rpc_error_thrown(&ctx, e)),
                 }
             }
         };
@@ -628,7 +635,7 @@ impl PageSvc {
                 None => Ok(JSValue::undefined(&ctx)),
             }
         };
-        await_js_call_or_cancel(cancel_rx, call).await?;
+        await_js_call_or_cancel(&ctx, cancel_rx, call).await?;
         Ok(Payload::Tree(serde_json::Value::Null))
     }
 
@@ -655,7 +662,7 @@ impl PageSvc {
                 .call_async::<_, JSValue>(None, (target, here))
                 .await
         };
-        await_js_call_or_cancel(cancel_rx, call).await?;
+        await_js_call_or_cancel(&ctx, cancel_rx, call).await?;
         Ok(Payload::Tree(serde_json::Value::Null))
     }
 
@@ -824,7 +831,7 @@ impl PageSvc {
                                 }
                             }
                         };
-                        await_channel_call_or_cancel(&mut turn.cancel_rx, call).await
+                        await_channel_call_or_cancel(&ctx, &mut turn.cancel_rx, call).await
                     }
                 })
                 .await;
@@ -864,7 +871,7 @@ impl PageSvc {
         let path = self.page.path().to_string();
         let callback_work_id = turn.work_id;
         let callback_outbound = turn.outbound.clone();
-        super::context_lifecycle::spawn(&ctx, move |_ctx| async move {
+        super::context_lifecycle::spawn(&ctx, move |ctx| async move {
             with_document_callback_work(Some(callback_work_id), callback_outbound, async move {
                 if !turn.wait().await {
                     return;
@@ -876,6 +883,7 @@ impl PageSvc {
                     return;
                 };
                 if let Err(err) = await_channel_call_or_cancel(
+                    &ctx,
                     &mut turn.cancel_rx,
                     on_data.call_async::<_, ()>(None, (payload,)),
                 )
@@ -927,6 +935,7 @@ impl PageSvc {
                 {
                     let info = close_info(&ctx, error.as_ref());
                     let _ = await_channel_call_or_cancel(
+                        &ctx,
                         &mut turn.cancel_rx,
                         on_close.call_async::<_, ()>(None, (info,)),
                     )
@@ -1495,7 +1504,7 @@ impl PageSvc {
                     return Err(RpcError::new(code::ABORT, None));
                 }
                 step = next_fn.call_async::<_, JSObject>(Some(iterator.clone()), ()) => {
-                    step.map_err(rpc_error_from_rong)?
+                    step.map_err(|e| rpc_error_thrown(&ctx, e))?
                 }
             };
 
@@ -2666,13 +2675,81 @@ mod tests {
 
     #[tokio::test]
     async fn pending_js_call_is_interrupted_by_request_cancellation() {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
         let (cancel_tx, mut cancel_rx) = oneshot::channel();
         cancel_tx.send(()).unwrap();
 
         let result =
-            await_js_call_or_cancel(&mut cancel_rx, std::future::pending::<JSResult<()>>()).await;
+            await_js_call_or_cancel(&ctx, &mut cancel_rx, std::future::pending::<JSResult<()>>())
+                .await;
 
         assert_eq!(result.unwrap_err().code, code::ABORT);
+    }
+
+    /// An action's coded throw reaches the View with its code, message, reason and data, whether
+    /// the handler throws, rejects, or fails inside a stream; any other throw is `E_INTERNAL`.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_coded_throw_keeps_its_fields_on_the_way_to_the_view() -> JSResult<()> {
+        tokio::task::LocalSet::new()
+            .run_until(coded_throw_contract())
+            .await
+    }
+
+    async fn coded_throw_contract() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        ctx.eval::<()>(Source::from_bytes(
+            r#"
+            const missing = () => Object.assign(new Error("no order 404"),
+              { code: "E_NOT_FOUND", reason: "orderGone", data: { id: 404 } });
+            globalThis.throws = () => { throw missing(); };
+            globalThis.rejects = async () => { throw missing(); };
+            globalThis.streams = async function* () { yield 1; throw missing(); };
+            globalThis.crashes = async () => { throw new TypeError("boom"); };
+            "#,
+        ))?;
+        let call = |name: &str| ctx.global().get::<_, JSFunc>(name).unwrap();
+        let expect_missing = |error: RpcError| {
+            assert_eq!(error.code, "E_NOT_FOUND");
+            assert_eq!(error.message.as_deref(), Some("no order 404"));
+            assert_eq!(error.reason.as_deref(), Some("orderGone"));
+            assert_eq!(
+                error.data.as_deref(),
+                Some(&serde_json::json!({ "id": 404 }))
+            );
+        };
+        for name in ["throws", "rejects"] {
+            let (_tx, mut cancel_rx) = oneshot::channel();
+            let result = await_js_call_or_cancel(
+                &ctx,
+                &mut cancel_rx,
+                call(name).call_async::<_, JSValue>(None, ()),
+            )
+            .await;
+            expect_missing(result.unwrap_err());
+        }
+        let iterator: JSObject = call("streams").call(None, ())?;
+        let next = iterator.get::<_, JSFunc>("next")?;
+        let first: JSObject = next.call_async(Some(iterator.clone()), ()).await?;
+        assert!(!first.get::<_, bool>("done")?);
+        let failed = next
+            .call_async::<_, JSObject>(Some(iterator.clone()), ())
+            .await
+            .unwrap_err();
+        expect_missing(rpc_error_thrown(&ctx, failed));
+        let (_tx, mut cancel_rx) = oneshot::channel();
+        let crashed = await_js_call_or_cancel(
+            &ctx,
+            &mut cancel_rx,
+            call("crashes").call_async::<_, JSValue>(None, ()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(crashed.code, code::INTERNAL);
+        Ok(())
     }
 
     #[tokio::test]
