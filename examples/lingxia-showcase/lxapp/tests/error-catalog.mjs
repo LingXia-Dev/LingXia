@@ -21,8 +21,9 @@ export const families = [
       'wifiPermissionDenied', 'wifiPromptUnanswered', 'wifiConnectionDeclined', 'wifiDisabled',
       'wifiNetworkNotFound', 'placementUnsupported', 'appOpenInOtherRole', 'appUnderMaintenance',
       'appSuspended', 'tabAlreadyOpen', 'stackFull', 'revisionOutdated', 'appClosed', 'pageUnloaded',
-      'tabBarNotDeclared'],
-    remaining: 'The table maps business codes to reasons; placement, takedown and most business failures are not induced on a device here.',
+      'tabBarNotDeclared', 'directoryNotEmpty', 'appIncompatible', 'audioFormatUnsupported',
+      'audioOutputUnsupported', 'audioDisposed', 'audioInterrupted', 'audioNotLoaded'],
+    remaining: 'The table maps business codes to reasons; placement, takedown, package-compatibility, audio and most business failures are not induced on a device here.',
   },
   {
     family: 'BRIDGE_*', layer: 'error-envelope',
