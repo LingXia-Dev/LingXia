@@ -706,7 +706,15 @@ impl ViewInteraction {
             self.gesture.context = refind(self.gesture.context);
             self.gesture.selectable = refind(self.gesture.selectable);
             if rebound.is_none() {
-                effects.extend(self.cancel_press());
+                self.gesture.pressed = None;
+                effects.push(Effect::ClearPress);
+                // The timer still serves a menu, a selection or a hold that followed the relayout.
+                if self.gesture.context.is_none()
+                    && self.gesture.selectable.is_none()
+                    && !self.hold_armed()
+                {
+                    effects.push(Effect::CancelLongPress);
+                }
             }
             if rebound.is_some()
                 || self.gesture.context.is_some()

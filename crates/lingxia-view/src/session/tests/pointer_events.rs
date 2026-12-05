@@ -560,3 +560,33 @@ fn a_long_press_for_a_menu_ends_the_report_with_cancel() {
         "nothing after the cancel"
     );
 }
+
+#[test]
+fn a_hold_on_a_page_of_a_snapping_pager_survives_the_render_its_down_causes_and_keeps_the_slide() {
+    let worker = ViewWorker::spawn("test-pointer-hold-pager").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let render = "function render(){const at=useLocal(0),log=useLocal('');const on=e=>log.set(log.value+e.phase+' ');return h('page',{},h('scroll',{snapBind:at,style:{width:100,height:50,overflowX:'auto',scrollSnapType:'x',scrollSnapStop:'always'}},h('view',{style:{flexDirection:'row'}},['a','b'].map(k=>h('view',{key:k,onPointer:on,pointerAxis:'none',pointerHold:true,style:{width:100,height:50,flexShrink:0,scrollSnapAlign:'start'}})))),h('text',{'data-testid':'log'},log.value||'-'),h('text',{'data-testid':'page'},String(at.value)))}";
+    let host = page(&platform, &worker, render, false);
+    effects(&host);
+    step(&platform, &host, PointerPhase::Down, 50.0, 25.0);
+    let fired = effects(&host);
+    let armed = fired
+        .iter()
+        .rposition(|effect| *effect == Effect::ArmLongPress)
+        .expect("the hold arms the timer");
+    assert!(
+        !fired[armed..].contains(&Effect::CancelLongPress),
+        "the render the down caused keeps the timer: {fired:?}"
+    );
+    host.long_press();
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 2);
+    step(&platform, &host, PointerPhase::Move, 10.0, 25.0);
+    step(&platform, &host, PointerPhase::Up, 10.0, 25.0);
+    assert_eq!(text(&host, "log"), "down hold move up ");
+    assert_eq!(
+        text(&host, "page"),
+        "0",
+        "the slide after the hold does not page"
+    );
+}
