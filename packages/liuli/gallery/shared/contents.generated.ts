@@ -17,6 +17,7 @@ import { Content as Typography } from '../content/typography';
 import { Content as ShapeAndSpacing } from '../content/shape-and-spacing';
 import { Content as Elevation } from '../content/elevation';
 import { Content as Motion } from '../content/motion';
+import { Content as Gestures } from '../content/gestures';
 import { Content as Playground } from '../content/playground';
 import { Content as Button } from '../content/button';
 import { Content as ToggleButton } from '../content/toggle-button';
@@ -143,6 +144,7 @@ export const contents: Record<string, GalleryContent> = {
   "shape-and-spacing": ShapeAndSpacing,
   "elevation": Elevation,
   "motion": Motion,
+  "gestures": Gestures,
   "playground": Playground,
   "button": Button,
   "toggle-button": ToggleButton,

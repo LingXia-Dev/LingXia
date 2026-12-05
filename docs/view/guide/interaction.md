@@ -180,10 +180,13 @@ The host recognizes the gestures; the View receives their outcome:
 | tap on a `<plot>` | `onSelect(index)`, or `-1` when it clears the selection |
 
 There are no swipe handlers and no drag-and-drop: `onPointer` reports a release with its speed, and
-`pointerHold` a hold.
+`pointerHold` a hold. Liuli's `useGesture` turns them into tap, double tap, hold, pan and swipe
+callbacks on one element, and `usePanZoom` into a pinch, pan and wheel zoom with limits.
 Build carousels from a horizontal `<scroll>`. A pager is one with `snap-x snap-always` and `snap-start`
 pages: a flick stops on the next page however fast, and `snapBind={page}` (a `useLocal` number) is the
-page it rests on, two-way: setting it springs there. Assistive scrolling steps one page. Give the
+page it rests on, two-way: setting it springs there. Assistive scrolling steps one page. A vertical feed of
+full-screen pages is the same with `snap-y`, not a swipe: the page follows the finger. Its pages
+take taps and holds with `pointerAxis="none"`. Give the
 row of pages `role="list"` with an `aria-label` and each page `role="listitem"`, and a screen reader
 reads "2 of 3".
 

@@ -1,12 +1,12 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { ColourSpecimen, TypographySpecimen, ShapeAndSpacingSpecimen, ElevationSpecimen, MotionSpecimen, PlaygroundSpecimen } from '../shared/Specimens';
+import { ColourSpecimen, TypographySpecimen, ShapeAndSpacingSpecimen, ElevationSpecimen, MotionSpecimen, GesturesSpecimen, PlaygroundSpecimen } from '../shared/Specimens';
 import { Category, Tile } from '../shared/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"The colour roles, type, shape, elevation and motion every component draws from."}</text>
-      <Category title={"6 guides"}>
+      <Category title={"7 guides"}>
         <Tile
           name={"Colour"}
           tagline={"Theme colour roles"}
@@ -53,8 +53,18 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
           <MotionSpecimen />
         </Tile>
         <Tile
+          name={"Gestures"}
+          tagline={"Tap, hold, swipe"}
+          page={"gestures"}
+          onSelect={onSelect}
+          testId={"open-gestures"}
+        >
+          <GesturesSpecimen />
+        </Tile>
+        <Tile
           name={"Playground"}
           tagline={"Change the props"}
+          isWide
           page={"playground"}
           onSelect={onSelect}
           testId={"open-playground"}

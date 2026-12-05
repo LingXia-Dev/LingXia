@@ -42,6 +42,13 @@ export const entries: GalleryEntry[] = [
     "keywords": []
   },
   {
+    "name": "Gestures",
+    "page": "gestures",
+    "category": "foundations",
+    "summary": "Taps, holds, swipes and pinch zoom on a surface, each with a control that does the same",
+    "keywords": []
+  },
+  {
     "name": "Playground",
     "page": "playground",
     "category": "foundations",
@@ -1441,6 +1448,8 @@ export const entries: GalleryEntry[] = [
       "controls",
       "scrubber",
       "seek",
+      "skip",
+      "double tap",
       "media",
       "playback",
       "fullscreen"
@@ -1487,6 +1496,7 @@ export const entries: GalleryEntry[] = [
       "photo",
       "fullscreen",
       "zoom",
+      "pinch",
       "preview"
     ]
   },
@@ -1624,7 +1634,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "palette",
     "description": "Colour, type, shape and motion",
     "page": "category-foundations",
-    "count": 6
+    "count": 7
   },
   {
     "id": "actions",

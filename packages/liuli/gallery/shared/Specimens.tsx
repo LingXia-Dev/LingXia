@@ -67,6 +67,22 @@ export function MotionSpecimen() {
   );
 }
 
+/** A touch with its ring, and the way a swipe carries it. */
+export function GesturesSpecimen() {
+  return (
+    <view className="w-24 h-16 flex-row items-center justify-center gap-2 rounded-container bg-accent-soft">
+      <view className="size-9 items-center justify-center rounded-full bg-accent/20">
+        <view className="size-4 rounded-full bg-accent" />
+      </view>
+      <view className="flex-row items-center gap-1">
+        <view className="size-1.5 rounded-full bg-accent/60" />
+        <view className="size-1.5 rounded-full bg-accent/40" />
+        <view className="size-1.5 rounded-full bg-accent/20" />
+      </view>
+    </view>
+  );
+}
+
 export function PlaygroundSpecimen() {
   return (
     <view className="w-full gap-2">

@@ -95,6 +95,15 @@ actions (or as your `role`), never as an adjustable. It is a keyboard stop: `+`,
 it from anywhere inside it; with `onWheel` the arrows and Page Up/Down pan it, and a reader's
 scroll actions pan it a page. Keep visible zoom buttons too, for switch, voice and one-handed use.
 
+## Gestures
+
+- A swipe is never the only way: each has a visible control that does the same.
+- A hold needs a press-once alternative: the same `<button>` toggles on click, with `aria-pressed`.
+- A double tap is a shortcut for a control (zoom, skip).
+- A surface a swipe steps through takes `aria-valuenow`, `aria-valuemin`, `aria-valuemax` and an
+  `aria-valuetext` ("Card 3 of 8"): it becomes a keyboard stop, and the arrows and a screen
+  reader's adjust reach its `onPointer` as `increment` and `decrement`.
+
 ## Live regions
 
 `role="alert"`, `role="status"` or `aria-live="polite" | "assertive"` make a region
