@@ -14,7 +14,7 @@ test('Basic on a phone: a named dialog on the bottom edge that drags off; a row 
   assert.equal(sheet(screen, 'photo'), undefined);
   screen.press(screen.getByTestId('photo-open'));
   const panel = sheet(screen, 'photo');
-  assert.equal(panel.props.accessibilityLabel, 'This photo');
+  assert.equal(panel.props.ariaLabel, 'This photo');
   assert.deepEqual(wire(panel.props.drag), { axis: 'y', points: [0, '100%'], index: 0 });
   screen.press(screen.getByTestId('photo-duplicate'));
   assert.equal(sheet(screen, 'photo'), undefined);
@@ -57,6 +57,6 @@ test('WithMessage: the message is the dialog\'s description; Untitled keeps its 
   assert.equal(textOf(described[0]), 'Unsaved changes are lost if you discard it.');
   const untitled = await renderExample('ActionSheet/ActionSheet', 'Untitled', phone);
   untitled.press(untitled.getByTestId('order-open'));
-  assert.equal(sheet(untitled, 'order').props.accessibilityLabel, 'Order');
+  assert.equal(sheet(untitled, 'order').props.ariaLabel, 'Order');
   assert.equal(untitled.queryAll(node => node.props.role === 'heading').length, 0);
 });

@@ -4,9 +4,9 @@ import { renderExample } from '../testing/harness.mjs';
 
 test('Goal: a progressbar with the app\'s words, drawn once in the middle and not read twice', async () => {
   const ring = (await renderExample('CircularProgress/CircularProgress', 'Goal')).getByTestId('steps');
-  assert.deepEqual([ring.props.role, ring.props.accessibilityLabel, ring.props.ariaValueNow, ring.props.ariaValueMax, ring.props.ariaValueText], ['progressbar', 'Steps today', 7200, 10000, '72%']);
+  assert.deepEqual([ring.props.role, ring.props.ariaLabel, ring.props.ariaValueNow, ring.props.ariaValueMax, ring.props.ariaValueText], ['progressbar', 'Steps today', 7200, 10000, '72%']);
   const words = ring.children[0].children.at(-1);
-  assert.deepEqual([words.text, words.props.accessibilityHidden, words.props.opacity, ring.children[0].props.width], ['72%', 1, undefined, 80]);
+  assert.deepEqual([words.text, words.props.ariaHidden, words.props.opacity, ring.children[0].props.width], ['72%', 1, undefined, 80]);
 });
 
 test('At large text: the ring keeps its size and the words move beside it once they outgrow its middle', async () => {

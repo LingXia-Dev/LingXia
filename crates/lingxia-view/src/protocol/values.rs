@@ -262,13 +262,13 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 .is_some_and(|v| v.is_finite() && (1.0..=10.0).contains(&v)),
             "VIEW_STYLE: invalid textScaleMax",
         ),
-        field::STATE_PRESSED
-        | field::STATE_SELECTED
-        | field::STATE_EXPANDED
-        | field::STATE_BUSY
-        | field::STATE_INVALID
-        | field::STATE_REQUIRED
-        | field::STATE_CHECKED => ensure(flag(value), "VIEW_PROP: invalid aria state"),
+        field::ARIA_PRESSED
+        | field::ARIA_SELECTED
+        | field::ARIA_EXPANDED
+        | field::ARIA_BUSY
+        | field::ARIA_INVALID
+        | field::ARIA_REQUIRED
+        | field::ARIA_CHECKED => ensure(flag(value), "VIEW_PROP: invalid aria state"),
         field::ARIA_VALUE_NOW | field::ARIA_VALUE_MIN | field::ARIA_VALUE_MAX => ensure(
             value.as_f64().is_some_and(f64::is_finite),
             "VIEW_PROP: invalid aria value",
@@ -278,9 +278,9 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "VIEW_PROP: invalid aria-valuetext",
         ),
         field::PAGE_TITLE => ensure(bounded_str(value, 4096), "VIEW_PROP: invalid page title"),
-        field::ACCESSIBILITY_HIDDEN => ensure(
+        field::ARIA_HIDDEN => ensure(
             value.as_u64() == Some(1),
-            "VIEW_PROP: invalid accessibilityHidden",
+            "VIEW_PROP: invalid aria-hidden",
         ),
         field::TRANSITION => transition(value),
         field::ASPECT_RATIO => ensure(
@@ -430,7 +430,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             }),
             "VIEW_FIELD: invalid child slot",
         ),
-        field::ACCESSIBILITY_LABEL => {
+        field::ARIA_LABEL => {
             if tag == tag::WEBVIEW && value.as_str().is_none_or(|s| s.trim().is_empty()) {
                 return Err("VIEW_WEBVIEW: aria-label is required".into());
             }

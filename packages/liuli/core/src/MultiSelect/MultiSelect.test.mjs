@@ -8,10 +8,10 @@ const tokens = screen => screen.queryAll(node => node.testId?.startsWith('labels
 test('Labels: the chosen options are tokens in a group named by the label; a token\'s button removes it', async () => {
   const screen = await renderExample('MultiSelect/MultiSelect', 'Labels');
   const box = screen.getByTestId('labels');
-  assert.deepEqual([box.props.role, box.props.accessibilityLabel], ['group', 'Labels']);
+  assert.deepEqual([box.props.role, box.props.ariaLabel], ['group', 'Labels']);
   assert.deepEqual(tokens(screen), ['Travel', 'Recipes']);
   const remove = screen.getByTestId('labels-token-travel-remove');
-  assert.equal(remove.props.accessibilityLabel, 'Remove Travel');
+  assert.equal(remove.props.ariaLabel, 'Remove Travel');
   screen.press(remove);
   assert.deepEqual(tokens(screen), ['Recipes']);
 });
@@ -19,10 +19,10 @@ test('Labels: the chosen options are tokens in a group named by the label; a tok
 test('Labels: the list checks options, stays open, and keeps the options\' order', async () => {
   const screen = await renderExample('MultiSelect/MultiSelect', 'Labels');
   const add = screen.getByTestId('labels-add');
-  assert.equal(add.props.accessibilityLabel, 'Add a label');
+  assert.equal(add.props.ariaLabel, 'Add a label');
   screen.press(add);
   const item = id => screen.getByTestId(`labels-${id}`);
-  assert.deepEqual([item('travel').props.role, item('travel').props.stateChecked, item('archive').props.enabled], ['menuitemcheckbox', 1, 0]);
+  assert.deepEqual([item('travel').props.role, item('travel').props.ariaChecked, item('archive').props.enabled], ['menuitemcheckbox', 1, 0]);
   screen.press(item('work'));
   assert.equal(screen.queryAll(node => node.props.role === 'menu').length, 1, 'still open');
   assert.deepEqual(tokens(screen), ['Travel', 'Work', 'Recipes']);

@@ -10,8 +10,8 @@ const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 test('Variants: each button is named by its label and is not busy at rest', async () => {
   const screen = await renderExample('Button/Button', 'Variants');
   const buttons = screen.queryAll(node => node.tag === 'button');
-  assert.deepEqual(buttons.map(node => node.props.accessibilityLabel), ['Save changes', 'Preview', 'Pause sync', 'Skip', 'Delete draft']);
-  assert.ok(buttons.every(node => !node.props.stateBusy));
+  assert.deepEqual(buttons.map(node => node.props.ariaLabel), ['Save changes', 'Preview', 'Pause sync', 'Skip', 'Delete draft']);
+  assert.ok(buttons.every(node => !node.props.ariaBusy));
   const primary = screen.getByTestId('primary');
   assert.equal(primary.props.background, 'accent-solid');
   assert.equal(primary.props.color, 'on-accent-solid');
@@ -26,14 +26,14 @@ test('Sizes: heights come from the control tokens', async () => {
 test('DisabledWithReason: the name stays the label; the reason is its description only while disabled', async () => {
   const screen = await renderExample('Button/Button', 'DisabledWithReason');
   const button = () => screen.getByTestId('continue');
-  assert.equal(button().props.accessibilityLabel, 'Continue');
+  assert.equal(button().props.ariaLabel, 'Continue');
   assert.equal(button().props.onClick, undefined, 'a disabled button takes no press');
   const reason = screen.queryAll(node => node.props.elementId === button().props.ariaDescribedBy);
   assert.equal(reason.length, 1);
   assert.equal(textOf(reason[0]), 'Accept the terms first');
-  assert.equal(reason[0].props.accessibilityHidden, 1, 'read once, as the description');
+  assert.equal(reason[0].props.ariaHidden, 1, 'read once, as the description');
   screen.press(screen.getByTestId('toggle-terms'));
-  assert.equal(button().props.accessibilityLabel, 'Continue');
+  assert.equal(button().props.ariaLabel, 'Continue');
   assert.equal(button().props.ariaDescribedBy, undefined);
   assert.equal(screen.queryAll(node => textOf(node) === 'Accept the terms first').length, 0);
 });
@@ -53,14 +53,14 @@ test('clickAction: busy with a spinner until the action settles, and presses mea
     }
   `);
   screen.press(screen.getByTestId('publish'));
-  assert.equal(screen.getByTestId('publish').props.stateBusy, 1);
+  assert.equal(screen.getByTestId('publish').props.ariaBusy, 1);
   assert.ok(screen.getByTestId('publish').children.some(isSpinner), 'spinner');
-  assert.equal(screen.getByTestId('publish').props.accessibilityLabel, 'Publish', 'the name holds while busy');
+  assert.equal(screen.getByTestId('publish').props.ariaLabel, 'Publish', 'the name holds while busy');
   screen.press(screen.getByTestId('publish'));
   screen.press(screen.getByTestId('settle'));
   await new Promise(resolve => setImmediate(resolve));
   screen.rerender({});
-  assert.equal(screen.getByTestId('publish').props.stateBusy, undefined);
+  assert.equal(screen.getByTestId('publish').props.ariaBusy, undefined);
   assert.equal(screen.getByText('1').tag, 'text', 'the action ran once');
 });
 
@@ -103,8 +103,8 @@ test('WithIcons: a start icon comes before the label and an end icon after it, b
   assert.deepEqual(parts('new-note'), ['vector', 'text']);
   assert.deepEqual(parts('continue-on'), ['text', 'vector']);
   const icon = screen.getByTestId('new-note').children[0];
-  assert.deepEqual([icon.props.accessibilityHidden, icon.props.width], [1, 18]);
-  assert.equal(screen.getByTestId('new-note').props.accessibilityLabel, 'New note');
+  assert.deepEqual([icon.props.ariaHidden, icon.props.width], [1, 18]);
+  assert.equal(screen.getByTestId('new-note').props.ariaLabel, 'New note');
   assert.match(text(screen.getByTestId('continue-on').children[1].props.vectorSource), /M5 12h14/, 'the set\'s arrow');
 });
 
@@ -177,7 +177,7 @@ test('tonal: a soft ink fill with no edge or shadow, firmer pressed; disabled ke
 test('ToPage: with to the button is one block link, named by its label, that a press opens', async () => {
   const link = (await renderExample('Button/Button', 'ToPage')).getByTestId('to-settings');
   assert.equal(link.tag, 'link-box');
-  assert.equal(link.props.accessibilityLabel, 'Open settings');
+  assert.equal(link.props.ariaLabel, 'Open settings');
   assert.equal(typeof link.props.onClick, 'number');
 });
 
@@ -208,7 +208,7 @@ test('clickAction: a rejection is logged with the component and label, and the b
     ['Liuli Button "Publish": the action failed', 'offline'],
     ['Liuli IconButton "Refresh": the action failed', 'offline'],
   ]);
-  assert.deepEqual(['publish', 'refresh'].map(id => screen.getByTestId(id).props.stateBusy), [undefined, undefined]);
+  assert.deepEqual(['publish', 'refresh'].map(id => screen.getByTestId(id).props.ariaBusy), [undefined, undefined]);
 });
 
 test('isFocusKept: a format bar button, an icon button or a toggle, leaves the editor editing', async () => {

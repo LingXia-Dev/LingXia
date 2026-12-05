@@ -10,7 +10,7 @@ test('Notes: a search editor named by its label; typing narrows the list and the
   const screen = await renderExample('SearchField/SearchField', 'Notes');
   const field = () => screen.getByTestId('notes');
   assert.equal(field().tag, 'input');
-  assert.equal(field().props.accessibilityLabel, 'Search notes');
+  assert.equal(field().props.ariaLabel, 'Search notes');
   assert.equal(field().props.enterKeyHint, 'search');
   assert.equal(screen.queryAll(node => node.tag === 'text' && node.text === 'Search notes').length, 0, 'the label is not drawn by default');
   assert.equal(results(screen, 'notes').props.role, 'status');
@@ -23,21 +23,21 @@ test('Notes: a search editor named by its label; typing narrows the list and the
   assert.equal(results(screen, 'notes').props.opacity, undefined, 'the line is drawn');
   screen.type(field(), 'zebra');
   assert.equal(textOf(results(screen, 'notes')), 'No notes match');
-  const clear = screen.queryAll(node => node.tag === 'button' && node.props.accessibilityLabel === 'Clear search');
+  const clear = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'Clear search');
   assert.equal(clear.length, 1);
   screen.press(clear[0]);
   assert.equal(rows(screen), 6);
-  assert.equal(screen.queryAll(node => node.tag === 'button' && node.props.accessibilityLabel === 'Clear search').length, 0, 'no clear button without text');
+  assert.equal(screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'Clear search').length, 0, 'no clear button without text');
 });
 
 test('Loading: busy, with a spinner where the magnifier was', async () => {
   const screen = await renderExample('SearchField/SearchField', 'Loading');
   const field = screen.getByTestId('catalogue');
-  const root = screen.queryAll(node => node.props.stateBusy === 1)[0];
+  const root = screen.queryAll(node => node.props.ariaBusy === 1)[0];
   assert.ok(root, 'the field is reported busy');
   assert.equal(screen.queryAll(isSpinner).length, 1);
   assert.equal(textOf(results(screen, 'catalogue')), 'Searching');
-  assert.equal(field.props.accessibilityLabel, 'Search the catalogue');
+  assert.equal(field.props.ariaLabel, 'Search the catalogue');
 });
 
 test('Labelled and Sizes: the label can be drawn; three heights', async () => {
@@ -67,8 +67,8 @@ test('natural width: in a row the field is as wide as twenty characters of its t
   const editors = screen.queryAll(node => node.tag === 'input');
   assert.equal(struts.length, editors.length);
   struts.forEach((strut, index) => {
-    const { height, opacity, overflow, whiteSpace, paddingInlineStart, paddingInlineEnd, accessibilityHidden, fontSize } = strut.props;
-    assert.deepEqual([height, opacity, overflow, whiteSpace, accessibilityHidden], [0, 0, 'hidden', 'nowrap', 1], 'unseen, unread, no taller than nothing');
+    const { height, opacity, overflow, whiteSpace, paddingInlineStart, paddingInlineEnd, ariaHidden, fontSize } = strut.props;
+    assert.deepEqual([height, opacity, overflow, whiteSpace, ariaHidden], [0, 0, 'hidden', 'nowrap', 1], 'unseen, unread, no taller than nothing');
     assert.deepEqual([paddingInlineStart, paddingInlineEnd], [37, 13], 'border, inset and magnifier before; inset and border after');
     assert.equal(fontSize, editors[index].props.fontSize, 'the characters are the editor\'s, so the width grows with the text');
     assert.deepEqual([strut.parent.props.alignSelf, strut.parent.props.minWidth], ['stretch', 0], 'fills a column; a row may shrink it');

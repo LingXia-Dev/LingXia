@@ -9,9 +9,9 @@ test('Actions: a toolbar named by its label; the buttons keep a gap, their own v
   const screen = await renderExample('ButtonGroup/ButtonGroup', 'Actions');
   const group = screen.getByTestId('actions');
   assert.equal(group.props.role, 'toolbar');
-  assert.equal(group.props.accessibilityLabel, 'Draft actions');
+  assert.equal(group.props.ariaLabel, 'Draft actions');
   assert.equal(group.props.gap, 8);
-  assert.deepEqual(group.children.map(button => button.props.accessibilityLabel), ['Discard', 'Save', 'Publish']);
+  assert.deepEqual(group.children.map(button => button.props.ariaLabel), ['Discard', 'Save', 'Publish']);
   assert.equal(screen.getByTestId('publish').props.background, 'accent-solid');
   assert.equal(screen.getByTestId('save').props.radius, 10, 'apart, each button keeps its own corners');
   screen.press(screen.getByTestId('publish'));
@@ -39,7 +39,7 @@ test('Attached: no gap, shared edges, and only the group\'s two ends are round',
 test('the group gives its buttons a variant, a size and a disabled state; a button that sets its own keeps it', async () => {
   const icons = await renderExample('ButtonGroup/ButtonGroup', 'IconsAttached');
   const out = icons.getByTestId('zoom-out');
-  assert.deepEqual([out.props.background, out.props.width, out.props.accessibilityLabel], ['surface', 40, 'Zoom out']);
+  assert.deepEqual([out.props.background, out.props.width, out.props.ariaLabel], ['surface', 40, 'Zoom out']);
   const sizes = await renderExample('ButtonGroup/ButtonGroup', 'Sizes');
   assert.deepEqual([sizes.getByTestId('small-day').props.minHeight, sizes.getByTestId('large-day').props.minHeight], [32, 48]);
   const disabled = await renderExample('ButtonGroup/ButtonGroup', 'StateDisabled');
@@ -51,7 +51,7 @@ test('the group gives its buttons a variant, a size and a disabled state; a butt
 test('Toolbar: icon buttons in a quiet group, each named', async () => {
   const screen = await renderExample('ButtonGroup/ButtonGroup', 'Toolbar');
   const group = screen.getByTestId('message');
-  assert.deepEqual(group.children.map(button => [button.props.accessibilityLabel, button.props.width, button.props.background]), [
+  assert.deepEqual(group.children.map(button => [button.props.ariaLabel, button.props.width, button.props.background]), [
     ['Reply', 32, '#00000000'], ['Forward', 32, '#00000000'], ['Delete', 32, '#00000000'],
   ]);
 });

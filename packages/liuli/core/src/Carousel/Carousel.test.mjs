@@ -8,9 +8,9 @@ test('Photos: a named list of full-width pages that the scroll stops on, with on
   const [scroll] = frame.children;
   const track = scroll.children[0];
   assert.equal(frame.children.length, 1, 'no buttons unless asked');
-  assert.deepEqual([scroll.tag, track.props.role, track.props.accessibilityLabel, track.children.length], ['scroll', 'list', 'Photos of the house', 4]);
+  assert.deepEqual([scroll.tag, track.props.role, track.props.ariaLabel, track.children.length], ['scroll', 'list', 'Photos of the house', 4]);
   assert.ok(track.children.every(page => page.props.role === 'listitem' && page.props.widthPercent === 100 && page.props.shrink === 0));
-  assert.deepEqual([dots.props.position, dots.children[0].props.accessibilityLabel, dots.children[0].children[0].props.background], ['absolute', 'Photo 1 of 4', 'on-media']);
+  assert.deepEqual([dots.props.position, dots.children[0].props.ariaLabel, dots.children[0].children[0].props.background], ['absolute', 'Photo 1 of 4', 'on-media']);
 });
 
 test('Welcome: a dot and the app\'s button move the same page', async () => {
@@ -26,7 +26,7 @@ test('Welcome: a dot and the app\'s button move the same page', async () => {
 test('Looping: buttons over both edges; past the last photo comes the first, and before the first the last', async () => {
   const screen = await renderExample('Carousel/Carousel', 'Looping');
   const current = () => screen.getByTestId('looping-dots').children.findIndex(dot => dot.children[0].props.width === 18);
-  assert.equal(screen.getByTestId('looping-previous').props.accessibilityLabel, 'Previous photo');
+  assert.equal(screen.getByTestId('looping-previous').props.ariaLabel, 'Previous photo');
   screen.press(screen.getByTestId('looping-previous'));
   assert.equal(current(), 3);
   screen.press(screen.getByTestId('looping-next'));
@@ -40,7 +40,7 @@ test('Rail: cards of the given width with a gap, stopped on one by one; no previ
   assert.deepEqual([track.children.length, track.children[0].props.width, track.props.gap], [5, 160, 12]);
   assert.equal(screen.queryAll(node => node.testId === 'rail-previous').length, 0);
   screen.press(screen.getByTestId('rail-next'));
-  assert.equal(screen.getByTestId('rail-previous').props.accessibilityLabel, 'Previous albums');
+  assert.equal(screen.getByTestId('rail-previous').props.ariaLabel, 'Previous albums');
   assert.equal(screen.queryAll(node => node.testId === 'rail-dots').length, 0);
 });
 
@@ -60,6 +60,6 @@ test('without previousLabel and nextLabel the buttons are named in the page\'s l
   const screen = await renderPage(`
     import { Carousel } from '@liulidesign/core/Carousel';
     export function render() { return <page><Carousel label="Photos" hasButtons hasLoop data-testid="photos"><view /><view /><view /></Carousel></page>; }`);
-  const names = screen.queryAll(node => node.tag === 'button').map(node => node.props.accessibilityLabel);
+  const names = screen.queryAll(node => node.tag === 'button').map(node => node.props.ariaLabel);
   assert.ok(names.includes('Previous') && names.includes('Next'), String(names));
 });

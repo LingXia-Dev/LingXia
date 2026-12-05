@@ -8,11 +8,11 @@ test('Price: the group is named once; the select rounds the start, the field the
   const screen = await renderExample('InputGroup/InputGroup', 'Price');
   const group = screen.getByTestId('price');
   assert.equal(group.props.role, 'group');
-  assert.equal(group.props.accessibilityLabel, 'Price');
+  assert.equal(group.props.ariaLabel, 'Price');
   const select = screen.getByTestId('currency');
   const amount = screen.getByTestId('amount');
-  assert.equal(select.props.accessibilityLabel, 'Currency', 'each control keeps its own name');
-  assert.equal(amount.props.accessibilityLabel, 'Amount');
+  assert.equal(select.props.ariaLabel, 'Currency', 'each control keeps its own name');
+  assert.equal(amount.props.ariaLabel, 'Amount');
   assert.equal(find(group, node => node.tag === 'text' && node.text === 'Amount').length, 0, 'no visible label inside the row');
   const box = amount.parent;
   // Square everywhere, then round on the group's own ends only, by logical corner.

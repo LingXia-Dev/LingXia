@@ -80,7 +80,7 @@ test('<webview> fans out load, message, blocked and error events and updates use
   assert.equal(web.tag, 'webview');
   assert.equal(web.props.webSrc, 'docs/terms.html#s2');
   assert.match(web.props.webSession, /^name:lx-/);
-  assert.equal(web.props.accessibilityLabel, 'Terms of service');
+  assert.equal(web.props.ariaLabel, 'Terms of service');
 
   assert.equal(dispatch(web.props.onWebEvent, JSON.stringify({
     events: [

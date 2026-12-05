@@ -29,7 +29,7 @@ test('Archive: the dismiss button is named and closes the toast', async () => {
   const screen = await renderExample('Toast/Toast', 'Archive');
   screen.press(screen.getByTestId('archive-reading-list'));
   const dismiss = screen.getByTestId('toast-dismiss');
-  assert.equal(dismiss.props.accessibilityLabel, 'Dismiss');
+  assert.equal(dismiss.props.ariaLabel, 'Dismiss');
   screen.press(dismiss);
   assert.equal(shown(screen).length, 0);
   assert.equal(screen.queryAll(node => node.testId === 'archive-reading-list').length, 0);
@@ -39,7 +39,7 @@ test('Archive: a swipe to either side closes it; a drag back to rest keeps it', 
   const screen = await renderExample('Toast/Toast', 'Archive');
   screen.press(screen.getByTestId('archive-q3-plan'));
   const card = () => screen.queryAll(node => node.props.drag !== undefined)[0];
-  assert.equal(card().props.accessibilityLabel, '"Q3 plan" archived');
+  assert.equal(card().props.ariaLabel, '"Q3 plan" archived');
   screen.drag(card(), { phase: 'start' });
   screen.drag(card(), { phase: 'end', index: 1, velocity: 0 });
   assert.equal(shown(screen).length, 1);
@@ -94,14 +94,14 @@ test('Progress: busy until done: a spinner, no glyph, reported busy, never closi
   const card = () => shown(screen)[0];
   const inside = node => [node, ...(node.children ?? []).flatMap(inside)];
   const marks = () => inside(card()).filter(isSpinner);
-  assert.equal(card().props.stateBusy, 1);
+  assert.equal(card().props.ariaBusy, 1);
   assert.equal(marks().length, 1);
-  assert.ok(marks()[0].props.accessibilityHidden);
+  assert.ok(marks()[0].props.ariaHidden);
   assert.equal(layer(screen).props.closeAfter, undefined);
   assert.deepEqual(live(screen, 'status'), ['Uploading photos: 1 of 3 done']);
   screen.press(screen.getByTestId('upload'));
   screen.press(screen.getByTestId('upload'));
-  assert.equal(card().props.stateBusy, undefined);
+  assert.equal(card().props.ariaBusy, undefined);
   assert.equal(layer(screen).props.closeAfter, 5000);
   assert.deepEqual(live(screen, 'status'), ['All 3 photos uploaded']);
 });

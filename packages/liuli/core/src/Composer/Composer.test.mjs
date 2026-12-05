@@ -8,7 +8,7 @@ test('Reply: nothing to send, nothing to press; a draft wakes the button, and se
   const screen = await renderExample('Composer/Composer', 'Reply');
   const field = () => screen.getByTestId('reply');
   const send = () => screen.getByTestId('reply-send');
-  assert.deepEqual([field().props.accessibilityLabel, field().props.rows, field().props.maxRows, send().props.accessibilityLabel, send().props.enabled], ['Message', 1, 5, 'Send', 0]);
+  assert.deepEqual([field().props.ariaLabel, field().props.rows, field().props.maxRows, send().props.ariaLabel, send().props.enabled], ['Message', 1, 5, 'Send', 0]);
   screen.type(field(), '   ');
   assert.equal(send().props.enabled, 0, 'spaces are not a message');
   screen.type(field(), '  Bring the tent  ');
@@ -27,16 +27,16 @@ test('Reply: the keyboard\'s send key sends as the button does', async () => {
 
 test('StateSending: the button is busy and takes no second send', async () => {
   const send = (await renderExample('Composer/Composer', 'StateSending')).getByTestId('sending-send');
-  assert.equal(send.props.stateBusy, 1);
+  assert.equal(send.props.ariaBusy, 1);
 });
 
 test('Stoppable: while sending the button is Stop and stops; then it sends again', async () => {
   const screen = await renderExample('Composer/Composer', 'Stoppable');
   const button = () => screen.getByTestId('stoppable-send');
-  assert.deepEqual([button().props.accessibilityLabel, button().props.stateBusy, button().props.enabled], ['Stop', undefined, undefined]);
+  assert.deepEqual([button().props.ariaLabel, button().props.ariaBusy, button().props.enabled], ['Stop', undefined, undefined]);
   screen.press(button());
   screen.getByText('Stopped');
-  assert.equal(button().props.accessibilityLabel, 'Send');
+  assert.equal(button().props.ariaLabel, 'Send');
   screen.type(screen.getByTestId('stoppable'), 'And the rest?');
   screen.press(button());
   screen.getByText('Writing a reply…');
@@ -93,7 +93,7 @@ test('Attached: what is attached sits inside the surface over the text, and can 
   const { surface } = partsOf(screen, 'attached');
   assert.equal(isStacked(screen, 'attached'), true);
   assert.ok(JSON.stringify(surface.children[0]).includes('Route.gpx'), 'the first row of the surface');
-  screen.press(screen.queryAll(node => node.props.accessibilityLabel === 'Remove Route.gpx')[0]);
+  screen.press(screen.queryAll(node => node.props.ariaLabel === 'Remove Route.gpx')[0]);
   assert.equal(screen.queryAll(node => node.text === 'Route.gpx').length, 0);
   screen.getByText('Packing list.pdf');
 });

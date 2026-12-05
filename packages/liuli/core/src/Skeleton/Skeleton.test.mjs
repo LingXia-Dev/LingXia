@@ -8,11 +8,11 @@ test('ListLoading: one busy status region named by what is loading; every shape 
   const screen = await renderExample('Skeleton/Skeleton', 'ListLoading');
   const group = screen.getByTestId('loading-notes');
   assert.equal(group.props.role, 'status');
-  assert.equal(group.props.accessibilityLabel, 'Loading notes');
-  assert.equal(group.props.stateBusy, 1);
+  assert.equal(group.props.ariaLabel, 'Loading notes');
+  assert.equal(group.props.ariaBusy, 1);
   const statuses = screen.queryAll(node => node.props.role === 'status');
   assert.equal(statuses.length, 1, 'said once, not per shape');
-  const hidden = screen.queryAll(node => node.props.accessibilityHidden === 1);
+  const hidden = screen.queryAll(node => node.props.ariaHidden === 1);
   assert.equal(hidden.length, 9, 'three rows of a circle and two lines');
 });
 

@@ -22,7 +22,7 @@ test('MoveTo: a named dialog on the bottom edge, as tall as its content, that dr
   assert.equal(sheet(screen, 'move'), undefined);
   screen.press(screen.getByTestId('move-open'));
   const panel = sheet(screen, 'move');
-  assert.equal(panel.props.accessibilityLabel, 'Move to');
+  assert.equal(panel.props.ariaLabel, 'Move to');
   assert.deepEqual(drag(panel), { axis: 'y', points: [0, '100%'], index: 0 });
   screen.press(screen.getByTestId('folder-Travel'));
   assert.equal(sheet(screen, 'move'), undefined);
@@ -45,7 +45,7 @@ test('Comments: an expandable sheet opens halfway, drags up, and reopens halfway
   screen.drag(sheet(screen, 'comments'), { phase: 'settle', index: 0 });
   assert.equal(drag(sheet(screen, 'comments')).index, 0);
   const close = screen.getByTestId('comments-close');
-  assert.equal(close.props.accessibilityLabel, 'Close');
+  assert.equal(close.props.ariaLabel, 'Close');
   screen.press(close);
   assert.equal(sheet(screen, 'comments'), undefined);
   screen.press(screen.getByTestId('comments-open'));
@@ -117,7 +117,7 @@ test('MoveTo: the header action sits between the title and the close button', as
   const screen = await renderExample('BottomSheet/BottomSheet', 'MoveTo');
   screen.press(screen.getByTestId('move-open'));
   const action = screen.getByTestId('move-new-folder');
-  assert.equal(action.props.accessibilityLabel, 'New folder');
+  assert.equal(action.props.ariaLabel, 'New folder');
   const header = screen.getByText('Move to').parent;
   let at = action;
   while (at.parent !== header) at = at.parent;

@@ -40,7 +40,7 @@ pub(crate) fn control_groups(records: &[Record]) -> Result<ControlGroups, String
     let mut hidden: Vec<bool> = Vec::with_capacity(records.len());
     for record in records {
         hidden.push(
-            record.number(crate::protocol::field::ACCESSIBILITY_HIDDEN) == Some(1.0)
+            record.number(crate::protocol::field::ARIA_HIDDEN) == Some(1.0)
                 || record.parent.is_some_and(|parent| hidden[parent]),
         );
         // A control nested in a composed one is its own target and semantic node; the

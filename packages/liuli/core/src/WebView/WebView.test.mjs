@@ -6,12 +6,12 @@ test('ExpandableSheet: renders inline <webview> with corner expand button and sh
   const screen = await renderExample('WebView/WebView', 'ExpandableSheet');
   const inline = screen.getByTestId('sheet-web');
   assert.equal(inline.tag, 'webview');
-  assert.equal(inline.props.accessibilityLabel, 'Delivery area map');
+  assert.equal(inline.props.ariaLabel, 'Delivery area map');
   const session = inline.props.webSession;
   assert.match(session, /^name:/);
 
   const expand = screen.getByTestId('sheet-web-expand');
-  assert.equal(expand.props.accessibilityLabel, 'Expand map');
+  assert.equal(expand.props.ariaLabel, 'Expand map');
   screen.press(expand);
 
   const sheet = screen.getByTestId('sheet-web-sheet');

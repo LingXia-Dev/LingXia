@@ -110,7 +110,7 @@ export function plot(props) {
   if (['smooth', 'area'].some(name => props[name] !== undefined && typeof props[name] !== 'boolean') ||
       (props.kind !== 'line' && (props.smooth || props.area)))
     throw Error('VIEW_PLOT: smooth and area must be booleans on line plots');
-  label(props.accessibilityLabel, 'VIEW_PLOT', true);
+  label(props.ariaLabel, 'VIEW_PLOT', true);
   if (!['bar', 'line', 'pie'].includes(props.kind) || !Array.isArray(props.values) ||
       props.values.length < 1 || props.values.length > 128 ||
       props.values.some(v => typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 1e9 || (props.kind === 'pie' && v < 0)))
@@ -160,7 +160,7 @@ export function slider(props) {
   if (![min, max, step, ...(value === undefined ? [] : [value])].every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9) || max <= min || step <= 0 ||
       step > max - min || (max - min) / step > 1e6 || min + step === min || max - step === max)
     throw Error(`VIEW_SLIDER: range takes finite min < max within ±1e9 and step > 0 (<= max - min, at most 1e6 steps); got min=${show(min)}, max=${show(max)}, step=${show(step)}${value === undefined ? '' : `, value=${show(value)}`}`);
-  label(props.accessibilityLabel, 'VIEW_SLIDER', true);
+  label(props.ariaLabel, 'VIEW_SLIDER', true);
   if (value !== undefined) props.value = sliderValue(props, value);
 }
 
@@ -210,7 +210,7 @@ export function video(props) {
 
 export function webview(props) {
   if (props.src !== undefined && !source(props.src)) throw Error('VIEW_WEBVIEW: invalid source');
-  label(props.accessibilityLabel, 'VIEW_WEBVIEW', true);
+  label(props.ariaLabel, 'VIEW_WEBVIEW', true);
   if (props.handlesDrags !== undefined && typeof props.handlesDrags !== 'boolean') throw Error('VIEW_WEBVIEW: handlesDrags takes a boolean');
   for (const name of ['onFullscreenChange', 'onLoad', 'onMessage', 'onBlocked', 'onError'])
     if (props[name] !== undefined && typeof props[name] !== 'function') throw Error(`VIEW_WEBVIEW: ${name} takes a function`);

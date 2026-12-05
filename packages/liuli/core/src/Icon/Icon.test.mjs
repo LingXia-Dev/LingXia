@@ -13,7 +13,7 @@ test('Common: an icon is a 20 pt drawing on a 24 grid, stroked in the current co
   const screen = await renderExample('Icon/Icon', 'Common');
   const icon = screen.getByTestId('search');
   assert.equal(icon.tag, 'vector');
-  assert.deepEqual([icon.props.width, icon.props.height, icon.props.shrink, icon.props.accessibilityHidden], [20, 20, 0, 1]);
+  assert.deepEqual([icon.props.width, icon.props.height, icon.props.shrink, icon.props.ariaHidden], [20, 20, 0, 1]);
   const { viewBox, paths } = drawing(icon);
   assert.deepEqual(viewBox, [0, 0, 24, 24]);
   // One path for the handle and the glass, so an ink with alpha is laid once where they meet.
@@ -39,11 +39,11 @@ test('Inline: an inline icon is a square in em of the text around it, 20 pt besi
 test('Labelled: with a label the icon is an image named by it; without one it is not read', async () => {
   const screen = await renderExample('Icon/Icon', 'Labelled');
   const named = screen.getByTestId('private');
-  assert.deepEqual([named.tag === 'vector', named.props.role, named.props.accessibilityLabel, named.props.width], [false, 'img', 'Private', 20]);
-  assert.equal(named.children[0].props.accessibilityHidden, 1);
+  assert.deepEqual([named.tag === 'vector', named.props.role, named.props.ariaLabel, named.props.width], [false, 'img', 'Private', 20]);
+  assert.equal(named.children[0].props.ariaHidden, 1);
   assert.equal(named.props.color, 'text-muted', 'a colour class lands on the box and the drawing inherits it');
   const silent = screen.getByTestId('silent');
-  assert.deepEqual([silent.tag, silent.props.accessibilityHidden, silent.props.role], ['vector', 1, undefined]);
+  assert.deepEqual([silent.tag, silent.props.ariaHidden, silent.props.role], ['vector', 1, undefined]);
 });
 
 test('Mirrored: a directional icon carries the right-to-left flip; a search glass does not', async () => {

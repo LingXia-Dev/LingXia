@@ -29,7 +29,7 @@ test('Diff: inline words a text edit; block shows every change before and after'
 test('Editor: a block menu hands the block to the app\'s agent', async () => {
   const screen = await renderExample('JinshuEditor/JinshuEditor', 'AskAgent', { env: desk });
   screen.fire(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-r-n2'))[0], 'onPointerEnter');
-  screen.press(screen.queryAll(n => n.props.accessibilityLabel === 'Block actions')[0]);
+  screen.press(screen.queryAll(n => n.props.ariaLabel === 'Block actions')[0]);
   let node = screen.getByText('Ask agent');
   while (node.tag !== 'button') node = node.parent;
   screen.press(node);

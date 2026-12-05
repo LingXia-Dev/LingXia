@@ -5,7 +5,7 @@ import { renderExample, zh } from '../testing/harness.mjs';
 test('Revision: the summary counts each kind and the steppers move between changes', async () => {
   const screen = await renderExample('JinshuDiff/JinshuDiff', 'Revision');
   assert.ok(screen.getByText('3 changes'));
-  for (const badge of ['+1 added', '~1 changed', '-1 removed']) assert.ok(screen.queryAll(node => node.props.accessibilityLabel === badge || node.text === badge).length > 0, badge);
+  for (const badge of ['+1 added', '~1 changed', '-1 removed']) assert.ok(screen.queryAll(node => node.props.ariaLabel === badge || node.text === badge).length > 0, badge);
   assert.ok(screen.getByText('1 / 3'));
 });
 
@@ -35,7 +35,7 @@ export function render() {
 }
 `,
   );
-  const badge = label => screen.queryAll(n => n.props.accessibilityLabel === label || n.text === label).length > 0;
+  const badge = label => screen.queryAll(n => n.props.ariaLabel === label || n.text === label).length > 0;
   assert.ok(badge('Changed'), 'c is a changed card');
   assert.ok(badge('Moved (#3 → #1)'), 'c also says where it moved');
 });

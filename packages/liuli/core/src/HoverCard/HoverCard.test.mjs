@@ -12,7 +12,7 @@ test('Person: words as the trigger are wrapped in one button that shows a hint c
   assert.ok(trigger.props.onClick, 'and by a press');
   screen.press(trigger);
   const card = screen.getByTestId('ana-card');
-  assert.equal(card.props.accessibilityLabel, 'About Ana Lima');
+  assert.equal(card.props.ariaLabel, 'About Ana Lima');
   assert.equal(card.props.role, 'dialog', 'named, so a dialog');
   assert.equal(card.props.modal, undefined);
 });
@@ -34,7 +34,7 @@ test('a Link mid-sentence shows the card on interest and on a press', async () =
   assert.equal(link.tag, 'link');
   assert.ok(link.props.interestFor);
   screen.press(link);
-  assert.equal(screen.getByTestId('when').props.stateExpanded, 1);
+  assert.equal(screen.getByTestId('when').props.ariaExpanded, 1);
 });
 
 test('InSentence: the link stays in its sentence and wires the overlay', async () => {
@@ -42,7 +42,7 @@ test('InSentence: the link stays in its sentence and wires the overlay', async (
   const link = screen.queryAll(node => node.tag === 'link')[0];
   assert.ok(link, 'a link');
   assert.equal(screen.queryAll(node => node.tag === 'text' && node.children?.includes(link)).length, 1, 'inside the sentence');
-  assert.ok(link.props.interestFor || link.props.stateExpanded === 0, 'wired to its overlay');
+  assert.ok(link.props.interestFor || link.props.ariaExpanded === 0, 'wired to its overlay');
 });
 
 test('Term: the words that show the card are underlined, dotted, by the trigger itself', async () => {

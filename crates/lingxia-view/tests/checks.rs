@@ -55,7 +55,7 @@ fn radio_wire(selected: usize, disabled: bool) -> Vec<serde_json::Value> {
         json!("pace"),
         json!(""),
         json!(2),
-        json!(field::ACCESSIBILITY_LABEL),
+        json!(field::ARIA_LABEL),
         json!("Pace"),
         json!(field::ENABLED),
         json!(!disabled as u8),
@@ -79,7 +79,7 @@ fn radio_wire(selected: usize, disabled: bool) -> Vec<serde_json::Value> {
 
 #[test]
 fn radio_wire_requires_bounded_unique_options_and_a_single_selection() {
-    use field::{ACCESSIBILITY_LABEL, CHECKED};
+    use field::{ARIA_LABEL, CHECKED};
     use tag::{COLUMN, RADIO, RADIO_OPTION, TEXT};
     assert!(decode(&radio_wire(0, false)).is_ok());
     let mut oversized = radio_wire(0, false);
@@ -144,7 +144,7 @@ fn radio_wire_requires_bounded_unique_options_and_a_single_selection() {
             "",
             "",
             1,
-            ACCESSIBILITY_LABEL,
+            ARIA_LABEL,
             "Wrong role"
         ]),
     ] {

@@ -13,12 +13,12 @@ const layer = screen => screen.queryAll(node => node.props.topLayer === 2)[0];
 test('Command: a named group with its title, a copy button, and the code unwrapped in a sideways scroll', async () => {
   const screen = await renderExample('Code/Code', 'Command');
   const block = screen.getByTestId('install');
-  assert.deepEqual([block.props.role, block.props.accessibilityLabel], ['group', 'Install commands']);
+  assert.deepEqual([block.props.role, block.props.ariaLabel], ['group', 'Install commands']);
   const [header, scroll] = block.children;
   assert.equal(header.children[0].text, 'Terminal');
   const code = scroll.children[0];
   assert.deepEqual([scroll.tag, code.props.whiteSpace, code.text.split('\n').length], ['scroll', 'pre', 2]);
-  assert.equal(screen.getByTestId('install-copy').props.accessibilityLabel, 'Copy');
+  assert.equal(screen.getByTestId('install-copy').props.ariaLabel, 'Copy');
 });
 
 test('onCopy: gets the whole code; then the button says Copied, a status bubble shows, and both go when the host closes it', async () => {
@@ -39,14 +39,14 @@ test('onCopy: gets the whole code; then the button says Copied, a status bubble 
   await tick();
   screen.rerender();
   assert.equal(screen.getByTestId('got').text, 'a\nb');
-  assert.equal(screen.getByTestId('sample-copy').props.accessibilityLabel, 'Copied');
+  assert.equal(screen.getByTestId('sample-copy').props.ariaLabel, 'Copied');
   const bubble = screen.getByTestId('sample-copied');
   assert.equal(bubble.props.role, 'status');
   assert.deepEqual([bubble.props.anchorArea, bubble.props.marginBottom], ['top', 4], 'above the button, off the code');
   assert.equal(layer(screen).props.closeAfter, 1500);
   screen.host.__lingxiaCloseAfter(bubble.props.elementId);
   screen.rerender();
-  assert.equal(screen.getByTestId('sample-copy').props.accessibilityLabel, 'Copy');
+  assert.equal(screen.getByTestId('sample-copy').props.ariaLabel, 'Copy');
 });
 
 test('onCopy: a rejected copy says nothing was copied', async () => {
@@ -63,7 +63,7 @@ test('onCopy: a rejected copy says nothing was copied', async () => {
   } finally {
     console.error = errors;
   }
-  assert.equal(screen.getByTestId('sample-copy').props.accessibilityLabel, 'Copy');
+  assert.equal(screen.getByTestId('sample-copy').props.ariaLabel, 'Copy');
   assert.equal(layer(screen), undefined);
 });
 
@@ -97,7 +97,7 @@ test('Numbered: numbers from the start line beside one selectable text, marked l
   const block = (await renderExample('Code/Code', 'Numbered')).getByTestId('numbered');
   const lines = block.children[1].children[0];
   const [tints, gutter, code] = lines.children;
-  assert.equal(gutter.props.accessibilityHidden, 1, 'numbers are not read');
+  assert.equal(gutter.props.ariaHidden, 1, 'numbers are not read');
   assert.equal(textOf(gutter), '41\n42\n43\n44\n45', 'one run while the lines are alike');
   assert.equal(textOf(code), 'export function total(items: readonly Item[]) {\n  let sum = 0;\n  for (const item of items) sum += item.price * item.count;\n  return Math.round(sum * 100) / 100;\n}');
   assert.equal(tints.children.length, 5);

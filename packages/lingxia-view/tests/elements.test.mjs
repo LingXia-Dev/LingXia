@@ -37,7 +37,7 @@ test('an empty aria-label is no label, on every element that takes one', () => {
   for (const label of ['', '  ']) {
     for (const [tag, children] of [['view', []], ['text', ['Hi']], ['button', ['Go']], ['input', []], ['video', []]]) {
       const props = tag === 'video' ? { src: 'clip.mp4', 'aria-label': label } : { 'aria-label': label };
-      assert.equal(rendered(() => h(tag, props, ...children)).props.accessibilityLabel, undefined, `${tag} "${label}"`);
+      assert.equal(rendered(() => h(tag, props, ...children)).props.ariaLabel, undefined, `${tag} "${label}"`);
     }
     // A name the element needs is still missing.
     throwsOn(() => h('dialog', { open: true, 'aria-label': label }, h('text', {}, 'x')), /VIEW_A11Y/);
@@ -63,7 +63,7 @@ test('image sources and fits are validated; objectFit is image and vector style'
 
 test('video takes one source and the image placement styles', () => {
   const video = rendered(() => h('video', { src: 'public/clip.mp4', 'aria-label': 'Trailer', style: { objectFit: 'contain', objectPosition: 'top' } }));
-  assert.deepEqual([video.tag, video.props.videoSrc, video.props.imageFit, video.props.accessibilityLabel], ['video', 'public/clip.mp4', 'contain', 'Trailer']);
+  assert.deepEqual([video.tag, video.props.videoSrc, video.props.imageFit, video.props.ariaLabel], ['video', 'public/clip.mp4', 'contain', 'Trailer']);
   assert.ok(video.props.imagePosition);
   for (const props of [{ src: 42 }, { src: '' }, { src: 'a\0b' }]) throwsOn(() => h('video', props), /VIEW_VIDEO/);
   throwsOn(() => h('video', { src: 'a' }, h('text', {}, 'x')), /VIEW_CHILD/);
@@ -351,7 +351,7 @@ test('an unbound select leaves its choice to the core and reports each choice th
 test('boolean control bindings persist and reject invalid values or children', () => {
   const render = () => h('switch', { bind: useLocal(false), 'aria-label': 'Sync' }, 'Preference');
   const first = rendered(render);
-  assert.equal(first.props.checked, 0); assert.equal(first.props.accessibilityLabel, 'Sync');
+  assert.equal(first.props.checked, 0); assert.equal(first.props.ariaLabel, 'Sync');
   assert.equal(dispatch(first.props.onCheckedChange), true);
   assert.equal(rendered(render).props.checked, 1);
   for (const tag of ['checkbox', 'switch']) {
@@ -368,7 +368,7 @@ test('radio shares a string binding, retains selection across reorder, and ignor
   let options = [{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'never', label: 'Never', disabled: true }];
   const render = () => h('radio', { bind: useLocal('daily'), options, 'aria-label': 'Pace' });
   let radio = rendered(render);
-  assert.equal(radio.tag, 'radio'); assert.equal(radio.props.accessibilityLabel, 'Pace');
+  assert.equal(radio.tag, 'radio'); assert.equal(radio.props.ariaLabel, 'Pace');
   assert.deepEqual(radio.children.map(r => r.props.checked), [1, 0, 0]);
   const stale = radio.children[1].props.onCheckedChange; assert.equal(dispatch(stale), true);
   options = [options[1], options[0], options[2]];
@@ -403,12 +403,12 @@ test('composed buttons take their accessible name from descendant text unless la
   const render = label => () => h('button', { 'aria-label': label, onClick: () => clicks++ },
     h('view', { style: { flexDirection: 'row' } }, h('text', {}, 'Inbox'), '3 unread'));
   const button = rendered(render(undefined));
-  assert.equal(button.text, ''); assert.equal(button.props.accessibilityLabel, undefined);
+  assert.equal(button.text, ''); assert.equal(button.props.ariaLabel, undefined);
   assert.deepEqual(button.children[0].children.map(child => child.text), ['Inbox', '3 unread']);
   assert.equal(dispatch(button.props.onClick), true); assert.equal(clicks, 1);
-  assert.equal(rendered(render('Open inbox')).props.accessibilityLabel, 'Open inbox');
+  assert.equal(rendered(render('Open inbox')).props.ariaLabel, 'Open inbox');
   for (const label of [1, 'x\0y']) throwsOn(render(label), /VIEW_BUTTON/);
-  for (const label of ['', ' ']) assert.equal(rendered(render(label)).props.accessibilityLabel, undefined);
+  for (const label of ['', ' ']) assert.equal(rendered(render(label)).props.ariaLabel, undefined);
   const mixed = rendered(() => h('button', {}, 'plain', h('text', {}, 'child')));
   assert.deepEqual(mixed.children.map(child => [child.tag, child.text]), [['text', 'plain'], ['text', 'child']]);
 });
@@ -458,14 +458,14 @@ test('text flattens nested spans and links into styled runs under one paragraph'
   assert.deepEqual(tree.children.map(child => [child.tag, child.text]),
     [['span', 'Hello '], ['span', 'bold '], ['span', 'both'], ['span', ' tail'], ['span', ' and '], ['link', 'terms']]);
   assert.deepEqual(tree.children[2].props, { fontWeight: 700, color: 'danger', fontStyle: 'italic' });
-  assert.equal(tree.children[5].props.accessibilityLabel, 'Terms');
+  assert.equal(tree.children[5].props.ariaLabel, 'Terms');
   assert.equal(typeof tree.children[5].props.onClick, 'number');
   assert.equal(rendered(() => h('text', {}, 'plain ', 'text')).text, 'plain text');
   throwsOn(() => h('view', {}, h('span', {}, 'loose')), /VIEW_TEXT: <span> belongs inside <text>/);
   assert.equal(rendered(() => h('button', {}, h('text', {}, 'Read ', h('link', { onClick() {} }, 'terms')))).tag, 'button');
   throwsOn(() => h('text', {}, h('link', { onClick() {} }, h('link', { onClick() {} }, 'x'))), /VIEW_TEXT: links do not nest/);
   const pieces = rendered(() => h('text', {}, h('link', { onClick() {}, 'aria-label': 'Terms' }, 'the ', h('span', { style: { fontWeight: 700 } }, 'terms')))).children;
-  assert.deepEqual(pieces.map(piece => [piece.tag, piece.text, piece.props.fontWeight, piece.props.accessibilityLabel]), [['link', 'the ', undefined, 'Terms'], ['link', 'terms', 700, undefined]]);
+  assert.deepEqual(pieces.map(piece => [piece.tag, piece.text, piece.props.fontWeight, piece.props.ariaLabel]), [['link', 'the ', undefined, 'Terms'], ['link', 'terms', 700, undefined]]);
   assert.equal(pieces[0].props.onClick, pieces[1].props.onClick);
   throwsOn(() => h('text', {}, h('span', { style: { padding: 4 } }, 'x')), /VIEW_STYLE: padding is not supported on <span>/);
   assert.equal(rendered(() => h('text', {}, Array.from({ length: 1024 }, (_, i) => h('span', { key: String(i) }, 'x')))).children.length, 1024);
@@ -478,7 +478,7 @@ test('a link outside text is a block link: a pressable box of any content', () =
   assert.equal(card.tag, 'link-box');
   assert.deepEqual(card.children.map(child => child.tag), ['text', 'button']);
   assert.equal(typeof card.props.onClick, 'number');
-  assert.equal(card.props.accessibilityLabel, 'Open');
+  assert.equal(card.props.ariaLabel, 'Open');
   throwsOn(() => h('view', {}, h('link', { onClick() {} }, h('view', {}, h('link', { onClick() {} }, h('text', {}, 'x'))))),
     /VIEW_LINK: a block link cannot sit inside another block link/);
   // A run link inside a block link's text is its own action.
@@ -493,10 +493,10 @@ test('accessibility roles, heading levels, hidden subtrees and live regions are 
   const tree = rendered(() => h('view', { role: 'list', 'aria-label': 'Bills' },
     h('text', { role: 'heading', headingLevel: 2 }, 'Title'), h('view', { style: { flexDirection: 'row' }, role: 'listitem', 'aria-hidden': true }),
     h('text', { role: 'status', 'aria-live': 'assertive' }, 'Saved')));
-  assert.deepEqual([tree.props.role, tree.props.accessibilityLabel], ['list', 'Bills']);
+  assert.deepEqual([tree.props.role, tree.props.ariaLabel], ['list', 'Bills']);
   assert.deepEqual([tree.children[0].props.role, tree.children[0].props.headingLevel], ['heading', 2]);
-  assert.equal(tree.children[1].props.accessibilityHidden, 1);
-  assert.equal(tree.children[2].props.accessibilityLiveRegion, 'assertive');
+  assert.equal(tree.children[1].props.ariaHidden, 1);
+  assert.equal(tree.children[2].props.ariaLive, 'assertive');
   for (const props of [{ role: 'banner' }, { headingLevel: 2 }, { role: 'heading', headingLevel: 7 }, { 'aria-hidden': 'yes' },
     { 'aria-live': 'rude' }])
     throwsOn(() => h('view', props), /VIEW_PROP/);
@@ -539,12 +539,12 @@ test('on the native engine a refused style value is left off its node, ringed in
 });
 
 
-test('aria states wire each declared state; the old names and non-booleans are refused', () => {
+test('aria states wire each declared state; wire names and non-booleans are refused', () => {
   const { props } = rendered(() => h('button', { onClick() {}, 'aria-pressed': true, 'aria-expanded': false }, 'Bold'));
-  assert.deepEqual([props.statePressed, props.stateExpanded, props.stateSelected], [1, 0, undefined]);
+  assert.deepEqual([props.ariaPressed, props.ariaExpanded, props.ariaSelected], [1, 0, undefined]);
   assert.throws(() => describe(() => h('view', { 'aria-busy': 'yes' }), {}), /VIEW_PROP: aria-busy must be boolean/);
-  for (const old of ['accessibilityState', 'accessibilityLabel', 'accessibilityHidden'])
-    assert.throws(() => describe(() => h('view', { [old]: true }), {}), /VIEW_PROP: accessibility\w+ is not a property/);
+  for (const name of ['accessibilityState', 'accessibilityLabel', 'ariaLabel', 'ariaHidden'])
+    assert.throws(() => describe(() => h('view', { [name]: true }), {}), new RegExp(`VIEW_PROP: ${name} is not a property`));
 });
 
 test('a host older than an accessibility-only field gets the page without it, with one warning', () => {
@@ -557,21 +557,21 @@ test('a host older than an accessibility-only field gets the page without it, wi
     const zip = () => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-required': true, 'aria-describedby': 'hint' });
     for (let i = 0; i < 2; i++) {
       const { props } = rendered(zip);
-      assert.deepEqual([props.stateInvalid, props.stateRequired, props.ariaDescribedBy], [undefined, undefined, undefined]);
-      assert.equal(props.accessibilityLabel, 'ZIP');
+      assert.deepEqual([props.ariaInvalid, props.ariaRequired, props.ariaDescribedBy], [undefined, undefined, undefined]);
+      assert.equal(props.ariaLabel, 'ZIP');
     }
-    assert.deepEqual(warnings.map(w => w.split(';')[0]), ['VIEW_COMPAT: the native host predates stateInvalid',
-      'VIEW_COMPAT: the native host predates stateRequired', 'VIEW_COMPAT: the native host predates ariaDescribedBy']);
+    assert.deepEqual(warnings.map(w => w.split(';')[0]), ['VIEW_COMPAT: the native host predates ariaInvalid',
+      'VIEW_COMPAT: the native host predates ariaRequired', 'VIEW_COMPAT: the native host predates ariaDescribedBy']);
   } finally { globalThis.__lingxiaViewHost = current; delete globalThis.__lingxiaWarn; }
   const { props } = rendered(() => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-describedby': 'hint' }));
-  assert.deepEqual([props.stateInvalid, props.ariaDescribedBy], [1, 'hint']);
+  assert.deepEqual([props.ariaInvalid, props.ariaDescribedBy], [1, 'hint']);
 });
 
 test('composite roles: items on buttons, containers on views, aria-checked and aria-level where they belong', () => {
   const tab = rendered(() => h('button', { role: 'tab', 'aria-selected': true, onClick() {} }, 'A'));
-  assert.deepEqual([tab.props.role, tab.props.stateSelected], ['tab', 1]);
+  assert.deepEqual([tab.props.role, tab.props.ariaSelected], ['tab', 1]);
   const radio = rendered(() => h('button', { role: 'radio', 'aria-checked': false, onClick() {} }, 'S'));
-  assert.deepEqual([radio.props.role, radio.props.stateChecked], ['radio', 0]);
+  assert.deepEqual([radio.props.role, radio.props.ariaChecked], ['radio', 0]);
   const leaf = rendered(() => h('button', { role: 'treeitem', 'aria-level': 3, onClick() {} }, 'a.rs'));
   assert.deepEqual([leaf.props.ariaLevel, leaf.props.headingLevel], [3, undefined]);
   assert.equal(rendered(() => h('view', { role: 'toolbar', 'aria-label': 'Format' })).props.role, 'toolbar');
@@ -672,7 +672,7 @@ test('page code reaches the list element only through <List>', () => {
 test('a list takes an accessible name', () => {
   const nodes = decode(prepare(() => h('page', {}, h(listTag, { count: 2, height: () => 40, 'aria-label': 'Messages', 'data-testid': 'thread', row: i => h('text', {}, `row ${i}`) })), { env: {} }));
   commit();
-  assert.equal(nodes.find(node => node.testId === 'thread').props.accessibilityLabel, 'Messages');
+  assert.equal(nodes.find(node => node.testId === 'thread').props.ariaLabel, 'Messages');
   throwsOn(() => h('page', {}, h(listTag, { count: 0, row: () => null, 'aria-label': 3 })), /VIEW_PROP/);
 });
 

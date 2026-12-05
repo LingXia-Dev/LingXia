@@ -54,9 +54,9 @@ test('Note: headings at their levels, a link the app opens, tasks read by their 
   const lists = screen.queryAll(node => node.props.role === 'list');
   assert.deepEqual(lists.map(list => list.children.length), [4, 3]);
   const marks = screen.queryAll(node => node.props.role === 'img');
-  assert.deepEqual(marks.map(mark => mark.props.accessibilityLabel), ['Done', 'Done', 'Not done', 'Not done']);
+  assert.deepEqual(marks.map(mark => mark.props.ariaLabel), ['Done', 'Done', 'Not done', 'Not done']);
   assert.deepEqual(lists[1].children.map(item => item.children[0].text), ['1.', '2.', '3.']);
-  assert.ok(lists[1].children.every(item => item.children[0].props.accessibilityHidden === 1), 'the list counts its items itself');
+  assert.ok(lists[1].children.every(item => item.children[0].props.ariaHidden === 1), 'the list counts its items itself');
 });
 
 test('Reference: code keeps its lines in a sideways scroll, coloured by its fence\'s language; the table is a Table read with its headings; without onLinkClick nothing is a link', async () => {
@@ -68,8 +68,8 @@ test('Reference: code keeps its lines in a sideways scroll, coloured by its fenc
   assert.deepEqual(parts.slice(0, 1), [['const', 'accent']], 'a keyword takes CodeBlock\'s keyword colour');
   assert.ok(parts.some(([text, colour]) => text === "'/api/notes'" && colour === 'chart-5'), 'a string takes the string colour');
   const grid = screen.queryAll(node => node.props.role === 'grid')[0];
-  assert.equal(grid.props.accessibilityLabel, 'Status, Meaning, Retry');
-  const cell = screen.queryAll(node => node.props.role === 'gridcell' && node.props.accessibilityLabel === 'Retry: after 30 s');
+  assert.equal(grid.props.ariaLabel, 'Status, Meaning, Retry');
+  const cell = screen.queryAll(node => node.props.role === 'gridcell' && node.props.ariaLabel === 'Retry: after 30 s');
   assert.equal(cell.length, 1);
   const plain = await renderPage(`
     import { Markdown } from '@liulidesign/core/Markdown';

@@ -24,14 +24,14 @@ test('Sizes: heights 20 and 24 at the least, grown by the label at large text; t
   const { props } = screen.getByTestId('small');
   assert.deepEqual([props.height, props.minHeight, props.paddingTop, props.paddingBottom], [undefined, 20, 2, 2]);
   // The icon is drawn from the set by its name, and not read.
-  const icon = screen.queryAll(node => node.tag === 'vector' && node.props.accessibilityHidden);
+  const icon = screen.queryAll(node => node.tag === 'vector' && node.props.ariaHidden);
   assert.equal(icon.length, 1);
 });
 
 test('InARow: the row is read as its label, then its second line and the badge', async () => {
   const screen = await renderExample('Badge/Badge', 'InARow');
   const row = screen.getByTestId('invoice');
-  assert.equal(row.props.accessibilityLabel, 'Invoice 2041');
+  assert.equal(row.props.ariaLabel, 'Invoice 2041');
   assert.deepEqual(described(screen, row), ['Due 3 May', 'Overdue']);
 });
 
@@ -46,6 +46,6 @@ test('Hues: the hue\'s soft fill with text in the text role, and a hidden dot in
   assert.deepEqual([badge.props.background, badge.props.color], ['hue-1-soft', 'text']);
   const [dot] = badge.children;
   assert.equal(dot.props.background, 'hue-1');
-  assert.ok(dot.props.accessibilityHidden);
+  assert.ok(dot.props.ariaHidden);
   assert.equal(textOf(badge), 'Design');
 });

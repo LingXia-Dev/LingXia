@@ -6,7 +6,7 @@ import { described, renderExample, renderPage } from '../testing/harness.mjs';
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 // What the region reads out: its message, without the hidden icon line.
-const announced = node => node.children.filter(child => child.props.accessibilityHidden !== 1).map(textOf).join('');
+const announced = node => node.children.filter(child => child.props.ariaHidden !== 1).map(textOf).join('');
 
 const mark = node => node.children.length > 0 && JSON.stringify(node).includes('M20 6 9 17l-5-5');
 
@@ -14,7 +14,7 @@ test('Basic: named by the label, described by the help text; toggling draws and 
   const screen = await renderExample('CheckboxInput/CheckboxInput', 'Basic');
   const box = () => screen.getByTestId('digest');
   assert.equal(box().props.checked, 1);
-  assert.equal(box().props.accessibilityLabel, 'Weekly digest');
+  assert.equal(box().props.ariaLabel, 'Weekly digest');
   assert.deepEqual(described(screen, box()), ['A summary of your notes every Monday.']);
   assert.ok(mark(box()));
   screen.toggle(box(), false);
@@ -27,12 +27,12 @@ test('Controlled: required and invalid until checked; the error is the descripti
   const region = () => screen.queryAll(node => node.props.role === 'status')[0];
   const terms = () => screen.getByTestId('terms');
   assert.equal(announced(region()), 'Accept the terms to create the account.');
-  assert.equal(terms().props.stateRequired, 1);
-  assert.equal(terms().props.stateInvalid, 1);
+  assert.equal(terms().props.ariaRequired, 1);
+  assert.equal(terms().props.ariaInvalid, 1);
   assert.deepEqual(described(screen, terms()), ['Accept the terms to create the account.']);
   screen.toggle(terms(), true);
   assert.equal(terms().props.checked, 1);
-  assert.equal(terms().props.stateInvalid, undefined);
+  assert.equal(terms().props.ariaInvalid, undefined);
   assert.equal(terms().props.ariaDescribedBy, undefined);
   assert.equal(announced(region()), '');
 });
@@ -65,7 +65,7 @@ test('StateMixed: a dash on the filled box, read as mixed', async () => {
 
 test('At large text: the box keeps its size and shape, never squeezed by its label', async () => {
   const screen = await renderExample('CheckboxInput/CheckboxInput', 'Sizes');
-  const lines = screen.queryAll(node => node.props.accessibilityHidden === 1 && node.children?.[1]?.props.borderTopWidth === 2);
+  const lines = screen.queryAll(node => node.props.ariaHidden === 1 && node.children?.[1]?.props.borderTopWidth === 2);
   assert.equal(lines.length, 3);
   for (const line of lines) {
     const { shrink, width, height } = line.children[1].props;
@@ -77,7 +77,7 @@ test('At large text: the box keeps its size and shape, never squeezed by its lab
 
 test('At large text: the box is centred on the label\'s first line, in a line box of the label\'s type', async () => {
   const screen = await renderExample('CheckboxInput/CheckboxInput', 'Sizes');
-  const lines = screen.queryAll(node => node.props.accessibilityHidden === 1 && node.children?.[1]?.props.borderTopWidth === 2);
+  const lines = screen.queryAll(node => node.props.ariaHidden === 1 && node.children?.[1]?.props.borderTopWidth === 2);
   for (const line of lines) {
     const [ghost, box] = line.children;
     assert.deepEqual([line.props.flexDirection, line.props.align, line.props.shrink], ['row', 'center', 0]);
@@ -118,14 +118,14 @@ test('changeAction: flips at once, busy but not disabled, holds further presses,
   const screen = await renderPage(savedPage('CheckboxInput'));
   screen.toggle(screen.getByTestId('saved'), true);
   const busy = screen.getByTestId('saved');
-  assert.deepEqual([busy.props.checked, busy.props.stateBusy, busy.props.enabled], [1, 1, undefined]);
+  assert.deepEqual([busy.props.checked, busy.props.ariaBusy, busy.props.enabled], [1, 1, undefined]);
   assert.throws(() => screen.toggle(screen.getByTestId('saved'), false), /did not update value/, 'a press while saving is held off');
   assert.equal(screen.getByTestId('saved').props.checked, 1);
   screen.press(screen.getByTestId('ok'));
   await new Promise(resolve => setImmediate(resolve));
   screen.rerender({});
   const done = screen.getByTestId('saved');
-  assert.deepEqual([done.props.checked, done.props.stateBusy], [1, undefined]);
+  assert.deepEqual([done.props.checked, done.props.ariaBusy], [1, undefined]);
   assert.equal(screen.getByText('1').tag, 'text', 'the action ran once');
 });
 
@@ -143,7 +143,7 @@ test('changeAction: a failure flips back and is said in the status line, as a de
     console.error = original;
   }
   const control = screen.getByTestId('saved');
-  assert.deepEqual([control.props.checked, control.props.stateBusy], [0, undefined]);
+  assert.deepEqual([control.props.checked, control.props.ariaBusy], [0, undefined]);
   assert.deepEqual(described(screen, control), ['Saved to your account.', "That didn't work. Try again."]);
   screen.toggle(screen.getByTestId('saved'), true);
   assert.deepEqual(described(screen, screen.getByTestId('saved')), ['Saved to your account.']);

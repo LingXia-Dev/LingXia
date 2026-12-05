@@ -18,12 +18,12 @@ const panes = (screen, id) => [screen.queryAll(n => n.testId === `${id}-list`)[0
 test('Orders, wide: the list and the placeholder side by side, each a named group; a row opens its record', async () => {
   const screen = await renderExample('ListDetail/ListDetail', 'Orders', wide);
   const [list, detail] = panes(screen, 'orders');
-  assert.deepEqual([list.props.width, list.props.role, list.props.accessibilityLabel], [360, 'group', 'Orders']);
+  assert.deepEqual([list.props.width, list.props.role, list.props.ariaLabel], [360, 'group', 'Orders']);
   assert.ok(textOf(detail).includes('Choose an order'));
   assert.equal(screen.queryAll(n => n.testId === 'orders-actions').length, 0, 'no actions while nothing is chosen');
   screen.press(screen.getByTestId('order-ord-102'));
   assert.ok(textOf(screen.getByTestId('order-detail')).includes('Warehouse pickup'));
-  assert.equal(panes(screen, 'orders')[1].props.accessibilityLabel, 'Order #102');
+  assert.equal(panes(screen, 'orders')[1].props.ariaLabel, 'Order #102');
   assert.ok(screen.getByTestId('orders-actions'), 'the record\'s actions, outside its scroll');
 });
 
@@ -54,7 +54,7 @@ test('Orders, phone: a row opens its record over the list, which stays mounted; 
   const heading = screen.queryAll(n => n.tag === 'text' && n.props.role === 'heading')[0];
   assert.equal(textOf(heading), 'Order #101');
   const back = screen.getByTestId('orders-back');
-  assert.equal(back.props.accessibilityLabel, 'Orders', 'named for where it leads');
+  assert.equal(back.props.ariaLabel, 'Orders', 'named for where it leads');
   screen.press(back);
   assert.equal(panes(screen, 'orders')[1], undefined);
   assert.notEqual(panes(screen, 'orders')[0].props.display, 'none');

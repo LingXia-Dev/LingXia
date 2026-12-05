@@ -7,24 +7,24 @@ test('Filters: each toggle is a named button reporting pressed; a press flips it
   const screen = await renderExample('ToggleButton/ToggleButton', 'Filters');
   const unread = () => screen.getByTestId('unread');
   assert.equal(unread().tag, 'button');
-  assert.equal(unread().props.accessibilityLabel, 'Unread');
-  assert.equal(unread().props.statePressed, 0);
+  assert.equal(unread().props.ariaLabel, 'Unread');
+  assert.equal(unread().props.ariaPressed, 0);
   assert.equal(textOf(screen.getByTestId('count')), '4 notes');
   screen.press(unread());
-  assert.equal(unread().props.statePressed, 1);
+  assert.equal(unread().props.ariaPressed, 1);
   assert.equal(unread().props.background, 'accent-soft');
   assert.equal(textOf(screen.getByTestId('count')), '2 notes');
   screen.press(screen.getByTestId('starred'));
   assert.equal(textOf(screen.getByTestId('count')), '1 note');
   screen.press(unread());
-  assert.equal(unread().props.statePressed, 0);
-  assert.equal(unread().props.accessibilityLabel, 'Unread', 'the name does not change with the state');
+  assert.equal(unread().props.ariaPressed, 0);
+  assert.equal(unread().props.ariaLabel, 'Unread', 'the name does not change with the state');
 });
 
 test('StateDisabledOn: disabled keeps the pressed state but takes no press', async () => {
   const screen = await renderExample('ToggleButton/ToggleButton', 'StateDisabledOn');
   const button = screen.queryAll(node => node.tag === 'button')[0];
-  assert.equal(button.props.statePressed, 1);
+  assert.equal(button.props.ariaPressed, 1);
   assert.equal(button.props.onClick, undefined);
 });
 
@@ -49,13 +49,13 @@ test('off: the page\'s surface on a page, the overlay\'s in a sheet\'s footer; o
 test('Icons: icon-only toggles are named by their labels; pressedIcon swaps the picture, not the name', async () => {
   const screen = await renderExample('ToggleButton/ToggleButton', 'Icons');
   const mute = () => screen.getByTestId('icons-mute');
-  assert.equal(mute().props.accessibilityLabel, 'Mute');
+  assert.equal(mute().props.ariaLabel, 'Mute');
   assert.equal(JSON.stringify(mute().children).includes('Mute'), false, 'the label is not drawn');
   const before = JSON.stringify(mute().children);
   screen.press(mute());
-  assert.equal(mute().props.statePressed, 1);
+  assert.equal(mute().props.ariaPressed, 1);
   assert.notEqual(JSON.stringify(mute().children), before, 'the icon changes');
-  assert.equal(mute().props.accessibilityLabel, 'Mute');
+  assert.equal(mute().props.ariaLabel, 'Mute');
   assert.equal(mute().props.width, mute().props.height, 'a square');
   assert.ok(textOf(screen.getByTestId('icons-starred')).includes('Starred'));
 });
@@ -69,6 +69,6 @@ test('Toolbar: a ghost toggle has no edge or fill while off, like the icon butto
   assert.equal(italic.props.shadow, undefined);
   assert.equal(screen.getByTestId('toolbar-bold').props.background, 'accent-soft');
   screen.press(italic);
-  assert.equal(screen.getByTestId('toolbar-italic').props.statePressed, 1);
+  assert.equal(screen.getByTestId('toolbar-italic').props.ariaPressed, 1);
   assert.equal(screen.getByTestId('toolbar-italic').props.background, 'accent-soft');
 });

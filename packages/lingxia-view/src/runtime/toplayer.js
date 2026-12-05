@@ -414,7 +414,7 @@ function wireInvokers(top, tree) {
     if (entry && (node.element === 'button' || node.element === 'link')) {
       const target = top.popovers.get(entry.target);
       if (!target) throw Error(`VIEW_ID: popoverTarget "${entry.target}" names no popover on this page`);
-      if (node.props.accessibilityState?.expanded === undefined) node.wire.push(['stateExpanded', +target.open]);
+      if (node.props.accessibilityState?.expanded === undefined) node.wire.push(['ariaExpanded', +target.open]);
       // The invoker that opened the popover carries the CSS anchor name it sits against.
       if (target.open && !target.anchorId && anchors.get(entry.target) === node.identity) names.push(anchorName(entry.target));
     }

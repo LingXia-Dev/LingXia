@@ -8,10 +8,10 @@ const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 test('Invoice: a named list; each pair is read as one phrase, its label and value drawn only', async () => {
   const screen = await renderExample('MetadataList/MetadataList', 'Invoice');
   const list = screen.getByTestId('invoice');
-  assert.deepEqual([list.props.role, list.props.accessibilityLabel, list.children.length], ['list', 'Invoice details', 5]);
+  assert.deepEqual([list.props.role, list.props.ariaLabel, list.children.length], ['list', 'Invoice details', 5]);
   const due = screen.getByTestId('invoice-due');
-  assert.deepEqual([due.props.role, due.props.accessibilityLabel], ['listitem', 'Due: 9 November 2026']);
-  assert.ok(due.children.every(node => node.props.accessibilityHidden === 1));
+  assert.deepEqual([due.props.role, due.props.ariaLabel], ['listitem', 'Due: 9 November 2026']);
+  assert.ok(due.children.every(node => node.props.ariaHidden === 1));
   const [label, value] = due.children;
   assert.deepEqual([label.props.color, label.props.fontSize, label.props.flexBasis, label.props.shrink], ['text-muted', 13, '33.333333%', 0], 'the labels share a third of the row');
   assert.equal(label.props.widthPercent, undefined, 'a basis, not a width: at large text a word wider than a third widens the label instead of running into the value');
@@ -21,7 +21,7 @@ test('Invoice: a named list; each pair is read as one phrase, its label and valu
 test('Invoice: a value drawn as a badge is still read as its text', async () => {
   const screen = await renderExample('MetadataList/MetadataList', 'Invoice');
   const status = screen.getByTestId('invoice-status');
-  assert.equal(status.props.accessibilityLabel, 'Status: Overdue');
+  assert.equal(status.props.ariaLabel, 'Status: Overdue');
   assert.equal(textOf(status.children[1]), 'Overdue');
   assert.equal(status.children[1].tag === 'text', false, 'drawn by its content');
 });

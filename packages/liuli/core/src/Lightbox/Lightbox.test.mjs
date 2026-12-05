@@ -11,7 +11,7 @@ test('FromGrid: closed renders nothing; a thumbnail opens it at its picture, nam
   assert.equal(dialogs(screen).length, 0);
   screen.press(screen.getByTestId('open-2'));
   const viewer = screen.getByTestId('viewer');
-  assert.deepEqual([viewer.props.accessibilityLabel, viewer.props.widthPercent, viewer.props.heightPercent, viewer.props.background], ['Photos of the house', 100, 100, 'media-canvas']);
+  assert.deepEqual([viewer.props.ariaLabel, viewer.props.widthPercent, viewer.props.heightPercent, viewer.props.background], ['Photos of the house', 100, 100, 'media-canvas']);
   screen.getByText('3 of 4');
   screen.getByText('Dusk over the ridge');
   const pictures = screen.queryAll(node => node.tag === 'image' && node.props.imageFit === 'contain');
@@ -25,7 +25,7 @@ test('FromGrid: a dot moves to its picture and its caption; the close button clo
   screen.getByText('2 of 4');
   screen.getByText('Fields behind the house');
   const close = screen.getByTestId('viewer-close');
-  assert.deepEqual([close.props.accessibilityLabel, close.props.width], ['Close', 44]);
+  assert.deepEqual([close.props.ariaLabel, close.props.width], ['Close', 44]);
   screen.press(close);
   assert.equal(dialogs(screen).length, 0);
 });
@@ -48,7 +48,7 @@ test('FromGrid: zoom enlarges the picture in view and sets paging aside until it
   const screen = await renderExample('Lightbox/Lightbox', 'FromGrid');
   screen.press(screen.getByTestId('open-1'));
   const zoom = screen.getByTestId('viewer-zoom');
-  assert.equal(zoom.props.accessibilityLabel, 'Zoom in');
+  assert.equal(zoom.props.ariaLabel, 'Zoom in');
   screen.press(zoom);
   const picture = screen.getByTestId('viewer-stage').children[0];
   assert.deepEqual([picture.props.imageAlt, wire(picture.props.transform).scale], ['Fields behind the house', [2, 2]]);
@@ -56,7 +56,7 @@ test('FromGrid: zoom enlarges the picture in view and sets paging aside until it
   assert.equal(screen.queryAll(node => node.testId === 'viewer-dots').length, 0, 'no dots');
   screen.getByText('2 of 4');
   screen.press(screen.getByTestId('viewer-zoom'));
-  assert.equal(screen.getByTestId('viewer-zoom').props.accessibilityLabel, 'Zoom in');
+  assert.equal(screen.getByTestId('viewer-zoom').props.ariaLabel, 'Zoom in');
   assert.equal(screen.queryAll(node => node.tag === 'scroll')[0].props.snapIndex, 1, 'back on the same picture');
 });
 
@@ -74,5 +74,5 @@ test('FromGrid: a drag moves the enlarged picture, never past the edge of its bo
   screen.pointer(stage(), { phase: 'up', x: -400, y: 900, ...box });
   screen.press(screen.getByTestId('viewer-close'));
   screen.press(screen.getByTestId('open-0'));
-  assert.equal(screen.getByTestId('viewer-zoom').props.accessibilityLabel, 'Zoom in', 'it opens whole again');
+  assert.equal(screen.getByTestId('viewer-zoom').props.ariaLabel, 'Zoom in', 'it opens whole again');
 });

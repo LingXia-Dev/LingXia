@@ -12,14 +12,14 @@ test('Activity: how long ago today, yesterday with its time, then the date, with
 
 test('Activity: a short form is read in full; digits keep their width', async () => {
   const when = (await renderExample('Timestamp/Timestamp', 'Activity')).getByTestId('when-1');
-  assert.deepEqual([when.props.accessibilityLabel, when.props.fontVariantNumeric], ['14 November, 9:42 AM', 'tabular-nums']);
+  assert.deepEqual([when.props.ariaLabel, when.props.fontVariantNumeric], ['14 November, 9:42 AM', 'tabular-nums']);
 });
 
 test('Formats: one moment in each form; the full form needs no second reading', async () => {
   const screen = await renderExample('Timestamp/Timestamp', 'Formats');
   const at = format => screen.getByTestId(`format-${format}`);
   assert.deepEqual(['relative', 'date', 'time', 'date-time'].map(format => at(format).text), ['Yesterday, 6:30 PM', '13 November', '6:30 PM', '13 November, 6:30 PM']);
-  assert.equal(at('date-time').props.accessibilityLabel, undefined);
+  assert.equal(at('date-time').props.ariaLabel, undefined);
 });
 
 test('Chinese: a Chinese page writes the same moments in Chinese', async () => {

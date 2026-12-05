@@ -10,7 +10,7 @@ test('Standard: the way back, then the title as a heading, then the actions at t
   assert.equal(start.children[0], screen.getByTestId('orders-back'));
   const heading = start.children[1];
   assert.deepEqual([heading.props.role, textOf(heading)], ['heading', 'Orders']);
-  assert.deepEqual(end.children.map(node => node.props.accessibilityLabel), ['Filter', 'New order']);
+  assert.deepEqual(end.children.map(node => node.props.ariaLabel), ['Filter', 'New order']);
 });
 
 test('The start and the end share the room left over, so the centre sits at the middle', async () => {

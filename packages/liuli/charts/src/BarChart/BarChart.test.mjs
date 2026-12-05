@@ -17,7 +17,7 @@ const bars = d => [...d.matchAll(/M([\d.]+) [\d.]+V([\d.]+)h([\d.]+)V[\d.]+/g)].
 const feet = d => [...d.matchAll(/M[\d.]+ ([\d.]+)V/g)].map(match => Number(match[1]));
 /** The box that carries the zero line down the marks. */
 const zeroBox = chart => find(chart, node => node.props.position === 'absolute' && node.children.length === 1 && node.children[0].props.background === 'line-strong')[0];
-const slots = chart => find(chart, node => (node.tag === 'button' || node.props.role === 'listitem') && /: /.test(text(node.props.accessibilityLabel ?? '')));
+const slots = chart => find(chart, node => (node.tag === 'button' || node.props.role === 'listitem') && /: /.test(text(node.props.ariaLabel ?? '')));
 /** How far down a box is moved, as a percentage of its own height, to two places. */
 const down = node => Math.round(Number.parseFloat(wire(node.props.transform).translate[1]) * 100) / 100;
 /** A slot's figure: how far down its mover stands, and the figure. */
@@ -55,20 +55,20 @@ test('Orders: each weekday is a button named by its day and value, carrying its 
   const screen = laidOut(await renderExample('BarChart/BarChart', 'Orders'));
   const bar = day => screen.getByTestId(`orders-${day}`);
   assert.equal(bar('Thu').tag, 'button');
-  assert.equal(bar('Thu').props.accessibilityLabel, 'Thu: 163');
-  assert.equal(bar('Thu').props.statePressed, 0);
+  assert.equal(bar('Thu').props.ariaLabel, 'Thu: 163');
+  assert.equal(bar('Thu').props.ariaPressed, 0);
   assert.deepEqual(figure(bar('Thu')), [12.83, '163'], 'twenty-four of 187 above the figure, 163 under it');
   const [mover, lane] = bar('Thu').children;
   assert.deepEqual([mover.props.grow, lane.props.height], [1, 20], 'the plot\'s height less the figure\'s line, which is kept clear at the foot');
   const line = mover.children[0];
-  assert.deepEqual([line.props.height, line.props.accessibilityHidden, line.props.alignSafe], [20, 1, 1], 'the button already reads the value');
+  assert.deepEqual([line.props.height, line.props.ariaHidden, line.props.alignSafe], [20, 1, 1], 'the button already reads the value');
   assert.deepEqual([line.children[0].props.fontVariantNumeric, line.children[0].props.fontSize, line.children[0].props.color, line.children[0].props.whiteSpace], ['tabular-nums', 13, 'text-muted', 'nowrap']);
   const marks = find(screen.getByTestId('orders'), node => node.props.position === 'absolute' && node.props.insetTop === 23)[0];
   assert.ok(marks, 'the drawing starts under the figures\' line, so a figure sits on its bar');
   assert.equal(screen.queryAll(node => node.props.role === 'status').length, 0, 'every bar carries its value, so there is no readout line');
   screen.getByText('7 values from Mon to Sun. Lowest 74 at Sun, highest 187 at Fri.');
   const labels = screen.queryAll(node => node.tag === 'text' && ['Mon', 'Sun'].includes(node.text));
-  const unread = node => Boolean(node) && (Boolean(node.props.accessibilityHidden) || unread(node.parent));
+  const unread = node => Boolean(node) && (Boolean(node.props.ariaHidden) || unread(node.parent));
   assert.ok(labels.length >= 2 && labels.every(unread), 'labels under the bars are not read again');
 });
 
@@ -76,20 +76,20 @@ test('Orders: pressing a bar chooses it; the others move to a second, fainter dr
   const screen = await renderExample('BarChart/BarChart', 'Orders');
   const bar = day => screen.getByTestId(`orders-${day}`);
   screen.press(bar('Thu'));
-  assert.equal(bar('Thu').props.statePressed, 1);
+  assert.equal(bar('Thu').props.ariaPressed, 1);
   const [chosen, others] = drawings(screen.getByTestId('orders'));
   assert.deepEqual([bars(chosen.paths[0].d).length, chosen.opacity], [1, 0.85]);
   assert.deepEqual([bars(others.paths[0].d).length, others.opacity], [6, 0.3]);
   assert.equal(bars(chosen.paths[0].d)[0][0], 46.43, 'Thursday keeps its place');
   screen.press(bar('Thu'));
-  assert.equal(bar('Thu').props.statePressed, 0);
+  assert.equal(bar('Thu').props.ariaPressed, 0);
   assert.equal(drawings(screen.getByTestId('orders')).length, 1);
 });
 
 test('Grouped: one outline per series, a pair closer than two groups; the scale\'s top is a round number; the legend hides a series', async () => {
   const screen = laidOut(await renderExample('BarChart/BarChart', 'Grouped'));
   const chart = () => screen.getByTestId('channels');
-  assert.deepEqual(slots(chart()).map(node => node.props.accessibilityLabel), [
+  assert.deepEqual(slots(chart()).map(node => node.props.ariaLabel), [
     'Q1: Online $42k, In store $31k', 'Q2: Online $48k, In store $29k', 'Q3: Online $55k, In store $33k', 'Q4: Online $67k, In store $38k',
   ]);
   const [up] = drawings(chart());
@@ -100,19 +100,19 @@ test('Grouped: one outline per series, a pair closer than two groups; the scale\
   const groupGap = online[1][0] - (store[0][0] + store[0][2]);
   assert.ok(Math.abs(pairGap - 2.5) < 0.01 && Math.abs(groupGap - 9.5) < 0.01, `pair ${pairGap}, groups ${groupGap}`);
   const scale = screen.getByText('$80k');
-  assert.ok(scale.props.accessibilityHidden);
+  assert.ok(scale.props.ariaHidden);
   assert.equal(scale.props.fontVariantNumeric, 'tabular-nums');
   assert.equal(scale.parent.children.find(node => node.props.position === 'relative').props.borderTopWidth, 1);
   assert.equal(screen.queryAll(node => node.text === '$42k').length, 0, 'no figures over grouped bars');
   assert.ok(slots(chart()).every(slot => slot.children.length === 0));
 
   const legend = screen.getByTestId('channels-legend-online');
-  assert.equal(legend.props.statePressed, 1);
+  assert.equal(legend.props.ariaPressed, 1);
   screen.press(legend);
-  assert.equal(slots(chart())[0].props.accessibilityLabel, 'Q1: In store $31k');
+  assert.equal(slots(chart())[0].props.ariaLabel, 'Q1: In store $31k');
   assert.deepEqual(drawings(chart())[0].paths.map(path => path.fill), ['chart-2'], 'a series keeps its colour when another is hidden');
   assert.deepEqual(figure(slots(chart())[0]), [18.42, '$31k'], 'one series of four bars: each bar carries its value, and the range refits');
-  assert.equal(screen.getByTestId('channels-legend-online').props.statePressed, 0);
+  assert.equal(screen.getByTestId('channels-legend-online').props.ariaPressed, 0);
 });
 
 test('Signed: bars below zero hang from the same line in the same drawing, with their value under them', async () => {
@@ -124,7 +124,7 @@ test('Signed: bars below zero hang from the same line in the same drawing, with 
   assert.deepEqual(bars(all.paths[0].d).map(bar => bar[1]), [11.54, 76.92, 26.92, 100, 46.15, 0], '12, -5, 8, -11, 3 and 15 on one scale');
   assert.deepEqual([all.marks.insetTop, all.marks.insetBottom], [23, 23], 'the corner\'s room at both free ends, inside the figures\' lines');
   assert.equal(down(zeroBox(chart)), 57.69, 'the zero line stands where the bars stand');
-  const slot = name => slots(chart).find(node => node.props.accessibilityLabel === name);
+  const slot = name => slots(chart).find(node => node.props.ariaLabel === name);
   assert.deepEqual([figure(slot('Jan: $12k')), slot('Jan: $12k').props.paddingBottom], [[11.54, '$12k'], 20]);
   assert.deepEqual([figure(slot('Apr: -$11k')), slot('Apr: -$11k').props.paddingTop], [[100, '-$11k'], 20]);
 });
@@ -156,7 +156,7 @@ test('Month: thirty bars are still buttons, with a smaller corner, the top of th
   const buttons = slots(chart);
   assert.equal(buttons.length, 30);
   assert.ok(buttons.every(button => button.tag === 'button' && button.children.length === 0));
-  assert.equal(screen.getByTestId('steps-14 Jun').props.statePressed, 1);
+  assert.equal(screen.getByTestId('steps-14 Jun').props.ariaPressed, 1);
   const [chosen, others] = drawings(chart);
   assert.deepEqual([bars(chosen.paths[0].d).length, bars(others.paths[0].d).length], [1, 29]);
   assert.deepEqual([chosen.paths[0].strokeWidth, chosen.marks.insetTop], [2, 1]);
@@ -236,7 +236,7 @@ test('the readout stays where values are not on the marks: grouped bars, many ba
 test('Orders: a drag across the bars chooses each it passes; a press that stays on its bar is left to the button', async () => {
   const screen = await renderExample('BarChart/BarChart', 'Orders');
   const plot = () => screen.getByTestId('orders-plot');
-  const pressed = () => slots(screen.getByTestId('orders')).filter(slot => slot.props.statePressed === 1).map(slot => slot.props.accessibilityLabel);
+  const pressed = () => slots(screen.getByTestId('orders')).filter(slot => slot.props.ariaPressed === 1).map(slot => slot.props.ariaLabel);
   const touch = (phase, x) => screen.pointer(plot(), { phase, x, y: 60, width: 280, height: 176 });
   assert.equal(plot().props.pointerAxis, 'x', 'vertical movement stays with the page');
   assert.equal(plot().props.ariaValueNow, undefined, 'the buttons are the keyboard path; the plot is no extra stop');
@@ -309,7 +309,7 @@ test('past 36 categories the bars are a list, not buttons; a row without a numbe
   assert.equal(screen.queryAll(node => node.tag === 'button').length, 0);
   const items = screen.queryAll(node => node.props.role === 'listitem');
   assert.equal(items.length, 40);
-  assert.equal(items[3].props.accessibilityLabel, '3: ');
+  assert.equal(items[3].props.ariaLabel, '3: ');
   assert.equal(bars(drawings(screen.getByTestId('chart'))[0].paths[0].d).length, 39);
 });
 
@@ -317,7 +317,7 @@ test('states: a chosen bar set from outside; loading, empty and error replace th
   const selected = await renderExample('BarChart/BarChart', 'StateSelected');
   const [chosen, others] = drawings(selected.getByTestId('selected'));
   assert.deepEqual([bars(chosen.paths[0].d).length, bars(others.paths[0].d).length], [1, 6]);
-  assert.equal((await renderExample('BarChart/BarChart', 'StateLoading')).getByTestId('loading').props.stateBusy, 1);
+  assert.equal((await renderExample('BarChart/BarChart', 'StateLoading')).getByTestId('loading').props.ariaBusy, 1);
   (await renderExample('BarChart/BarChart', 'StateEmpty')).getByText('No orders this week');
   const error = await renderExample('BarChart/BarChart', 'StateError');
   assert.equal(error.getByText('Orders could not be loaded.').props.role, 'alert');
@@ -536,7 +536,7 @@ test('right to left, the plot keeps time left to right: bars, figures, press slo
     const [slot] = slots(chart);
     const ticks = screen.queryAll(node => node.tag === 'text' && textOf(node) === 'Mon');
     assert.deepEqual([direction(slot), ...ticks.map(direction)], ['ltr', 'ltr', 'ltr'], `${env.direction ?? 'ltr'}: slots and labels in a left-to-right row`);
-    assert.deepEqual(slots(chart).map(each => each.props.accessibilityLabel.split(':')[0]), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 'in time order');
+    assert.deepEqual(slots(chart).map(each => each.props.ariaLabel.split(':')[0]), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 'in time order');
     // Slot i spans [i, i + 1] sevenths of the plot; bar i and its figure's gap are centred in it.
     const [drawing] = drawings(chart);
     const middles = bars(drawing.paths[0].d).map(([x, , width]) => x + width / 2);
@@ -588,20 +588,20 @@ test('a domain that is not a number is ignored; a missing value is never formatt
 test('rows that share a key, have none, or have an empty one each keep their own button; a choice finds the first', async () => {
   const screen = await renderPage(page('keyField="id" onChange={() => {}} value="a"', '[{ k: "x", id: "a", v: 1 }, { k: "y", id: "a", v: 2 }, { k: "z", id: "", v: 3 }, { k: "w", v: 4 }]'));
   const buttons = slots(screen.getByTestId('chart'));
-  assert.deepEqual(buttons.map(node => node.props.accessibilityLabel), ['x: 1', 'y: 2', 'z: 3', 'w: 4']);
-  assert.deepEqual(buttons.map(node => node.props.statePressed), [1, 0, 0, 0]);
+  assert.deepEqual(buttons.map(node => node.props.ariaLabel), ['x: 1', 'y: 2', 'z: 3', 'w: 4']);
+  assert.deepEqual(buttons.map(node => node.props.ariaPressed), [1, 0, 0, 0]);
 });
 
 test('with defaultValue and defaultHiddenSeries the chart keeps its own choice and hidden series', async () => {
   const screen = await renderPage(page('y={[{ field: "v", label: "V" }, { field: "w", label: "W" }]} defaultValue="1" defaultHiddenSeries={["w"]}', many(3)));
-  const pressed = () => slots(screen.getByTestId('chart')).filter(slot => slot.props.statePressed === 1).map(slot => slot.props.accessibilityLabel);
+  const pressed = () => slots(screen.getByTestId('chart')).filter(slot => slot.props.ariaPressed === 1).map(slot => slot.props.ariaLabel);
   assert.deepEqual(pressed(), ['1: V 2']);
   screen.press(slots(screen.getByTestId('chart'))[2]);
   assert.deepEqual(pressed(), ['2: V 3']);
   const legend = () => screen.getByTestId('chart-legend-w');
-  assert.equal(legend().props.statePressed, 0, 'starts hidden');
+  assert.equal(legend().props.ariaPressed, 0, 'starts hidden');
   screen.press(legend());
-  assert.equal(legend().props.statePressed, 1);
+  assert.equal(legend().props.ariaPressed, 1);
   assert.deepEqual(pressed(), ['2: V 3, W 1']);
 });
 
@@ -620,7 +620,7 @@ test('Stacked: one bar per quarter, the second channel on the first with a clear
   assert.ok(store[0][1] < online[0][2], 'a seam is left between the two pieces');
   // Q4 totals $105k; the scale's top is the round number above it.
   assert.ok(screen.queryAll(node => /\$1\d0k|\$200k/.test(textOf(node))).length > 0, 'the scale reaches past the largest total');
-  assert.equal(slots(chart)[3].props.accessibilityLabel, 'Q4: Online $67k, In store $38k');
+  assert.equal(slots(chart)[3].props.ariaLabel, 'Q4: Online $67k, In store $38k');
 });
 
 // The box that holds a horizontal chart's lines, which the bars are drawn across.
@@ -629,7 +629,7 @@ const lines = screen => screen.queryAll(node => node.props.onLayout !== undefine
 test('Horizontal: a line per category, its name and value over a bar from the start; pressing a line chooses it and the rest step back', async () => {
   const screen = await renderExample('BarChart/BarChart', 'Horizontal');
   const line = name => screen.getByTestId(`apps-${name}`);
-  assert.equal(line('Photos').props.accessibilityLabel, 'Photos: 38 min');
+  assert.equal(line('Photos').props.ariaLabel, 'Photos: 38 min');
   assert.deepEqual(screen.queryAll(node => node.tag === 'vector').length, 0, 'no bar until the line has a width');
   screen.layout(lines(screen), { width: 300, height: 400 });
   const lying = () => screen.queryAll(node => node.tag === 'vector').map(node => wire(node.props.vectorSource));
@@ -638,7 +638,7 @@ test('Horizontal: a line per category, its name and value over a bar from the st
   assert.match(first.d, /^M0 0H297A3 3 0 0 1 300 3V9A3 3 0 0 1 297 12H0Z$/, 'the longest runs the width, square at the start and round at its end');
   assert.equal(first.fill, 'chart-1/85');
   screen.press(line('Photos'));
-  assert.equal(line('Photos').props.statePressed, 1);
+  assert.equal(line('Photos').props.ariaPressed, 1);
   assert.deepEqual(lying().map(vector => vector.paths[0].fill.split('/')[1]), ['30', '30', '85', '30', '30']);
 });
 

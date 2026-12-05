@@ -4,19 +4,19 @@ import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
 
 const items = screen => screen.queryAll(node => node.props.role === 'listitem');
-const names = screen => items(screen).map(item => item.props.accessibilityLabel ?? item.children[0].props.accessibilityLabel);
+const names = screen => items(screen).map(item => item.props.ariaLabel ?? item.children[0].props.ariaLabel);
 
 test('Checkout: a named list; each step is read with its state, a finished one is a button that goes back', async () => {
   const screen = await renderExample('Stepper/Stepper', 'Checkout');
   const list = screen.getByTestId('checkout');
-  assert.deepEqual([list.props.role, list.props.accessibilityLabel], ['list', 'Checkout steps']);
+  assert.deepEqual([list.props.role, list.props.ariaLabel], ['list', 'Checkout steps']);
   assert.deepEqual(names(screen), ['Cart, Done', 'Address, Current step', 'Payment, Not started', 'Review, Not started']);
   assert.equal(screen.getByTestId('checkout-cart').tag, 'button');
   assert.notEqual(screen.getByTestId('checkout-address').tag, 'button', 'only finished steps go back');
   const marker = id => screen.getByTestId(`checkout-${id}`).children[0].children[0];
   assert.deepEqual([marker('cart').props.background, marker('cart').children[0].tag], ['accent-solid', 'vector'], 'a tick on the finished step');
   assert.deepEqual([textOf(marker('address')), marker('address').children[0].props.color], ['2', 'accent']);
-  assert.ok(marker('cart').props.accessibilityHidden && marker('payment').props.accessibilityHidden, 'the markers are not read');
+  assert.ok(marker('cart').props.ariaHidden && marker('payment').props.ariaHidden, 'the markers are not read');
   const line = id => screen.getByTestId(`checkout-${id}`).children[0].children[1];
   assert.deepEqual([line('cart').props.background, line('address').props.background, line('review')], ['accent-solid', 'line', undefined], 'the line is filled behind, quiet ahead, absent after the last');
 });

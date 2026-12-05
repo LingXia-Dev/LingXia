@@ -8,7 +8,7 @@ test('Payment: a status region with the action and a named dismiss button; dismi
   screen.press(screen.getByTestId('payment-action'));
   screen.getByText('Card updated');
   const dismiss = screen.getByTestId('payment-dismiss');
-  assert.equal(dismiss.props.accessibilityLabel, 'Dismiss');
+  assert.equal(dismiss.props.ariaLabel, 'Dismiss');
   screen.press(dismiss);
   assert.equal(screen.queryAll(node => node.testId === 'payment').length, 0);
 });
@@ -24,10 +24,10 @@ test('Collapsible: folded to its title, the toggle says whether it is open and b
   const screen = await renderExample('Banner/Banner', 'Collapsible');
   const texts = () => screen.getByTestId('maintenance').children[1].children.length;
   const toggle = () => screen.getByTestId('maintenance-toggle');
-  assert.deepEqual([texts(), toggle().props.accessibilityLabel, toggle().props.stateExpanded], [1, 'Details', 0]);
+  assert.deepEqual([texts(), toggle().props.ariaLabel, toggle().props.ariaExpanded], [1, 'Details', 0]);
   screen.press(toggle());
   assert.equal(texts(), 3, 'the message and the action');
-  assert.equal(toggle().props.stateExpanded, 1);
+  assert.equal(toggle().props.ariaExpanded, 1);
 });
 
 test('the tone icon centres on the title\'s first line at any text size, with no offset of its own', async () => {

@@ -8,7 +8,7 @@ const tokens = (screen, id) => screen.queryAll(node => node.testId?.startsWith(`
 test('Tags: a comma or Enter turns the text into a token; a pasted list splits; a repeat is not added', async () => {
   const screen = await renderExample('Tokenizer/Tokenizer', 'Tags');
   const editor = () => screen.getByTestId('tags');
-  assert.deepEqual([screen.getByTestId('tags-box').props.role, editor().props.accessibilityLabel], ['group', 'Tags']);
+  assert.deepEqual([screen.getByTestId('tags-box').props.role, editor().props.ariaLabel], ['group', 'Tags']);
   screen.type(editor(), 'harbour, isl');
   assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbour']);
   assert.equal(editor().props.inputValue, 'isl', 'the unfinished entry stays');
@@ -19,7 +19,7 @@ test('Tags: a comma or Enter turns the text into a token; a pasted list splits; 
   screen.type(editor(), 'boats; summer\npier,');
   assert.deepEqual(tokens(screen, 'tags'), ['ferries', 'summer', 'harbour', 'island', 'boats', 'pier']);
   const remove = screen.getByTestId('tags-token-0-remove');
-  assert.equal(remove.props.accessibilityLabel, 'Remove ferries');
+  assert.equal(remove.props.ariaLabel, 'Remove ferries');
   screen.press(remove);
   assert.equal(tokens(screen, 'tags')[0], 'summer');
 });

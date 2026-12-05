@@ -9,16 +9,16 @@ const open = async () => {
   return screen;
 };
 const rows = screen => screen.queryAll(node => node.props.role === 'option');
-const highlighted = screen => rows(screen).filter(row => row.props.stateSelected === 1).map(row => row.testId);
+const highlighted = screen => rows(screen).filter(row => row.props.ariaSelected === 1).map(row => row.testId);
 
 test('Commands: a dialog with a search line over groups of results; the first row is highlighted', async () => {
   const screen = await open();
   const palette = screen.getByTestId('palette');
-  assert.deepEqual([palette.props.role, palette.props.accessibilityLabel], ['dialog', 'Search commands']);
-  assert.deepEqual(screen.queryAll(node => node.props.role === 'group').map(group => group.props.accessibilityLabel), ['Go to', 'Actions']);
+  assert.deepEqual([palette.props.role, palette.props.ariaLabel], ['dialog', 'Search commands']);
+  assert.deepEqual(screen.queryAll(node => node.props.role === 'group').map(group => group.props.ariaLabel), ['Go to', 'Actions']);
   assert.equal(rows(screen).length, 7);
   assert.deepEqual(highlighted(screen), ['palette-all']);
-  assert.equal(screen.getByTestId('palette-all').props.accessibilityLabel, 'All notes, G then A');
+  assert.equal(screen.getByTestId('palette-all').props.ariaLabel, 'All notes, G then A');
 });
 
 test('Commands: typing narrows the list, best match first; the arrows move the highlight; Return runs and closes', async () => {
@@ -49,11 +49,11 @@ test('Commands: a keyword finds a row its label does not, ranked after every lab
 test('Commands: a shortcut is drawn as key caps and read after the label; on a phone it is left out', async () => {
   const wide = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
   wide.press(wide.getByTestId('palette-open'));
-  assert.equal(wide.getByTestId('palette-new').props.accessibilityLabel, 'New note, Control N');
+  assert.equal(wide.getByTestId('palette-new').props.ariaLabel, 'New note, Control N');
   assert.ok(wide.queryAll(node => textOf(node) === 'Ctrl').length > 0);
   const phone = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { sizeClass: 'compact', viewport: { width: 393, height: 852 } } });
   phone.press(phone.getByTestId('palette-open'));
-  assert.equal(phone.getByTestId('palette-new').props.accessibilityLabel, undefined);
+  assert.equal(phone.getByTestId('palette-new').props.ariaLabel, undefined);
   assert.equal(phone.queryAll(node => textOf(node) === 'Ctrl').length, 0);
 });
 

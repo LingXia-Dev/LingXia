@@ -164,7 +164,7 @@ fn heading_and_tree_levels_need_their_roles_on_the_wire() {
             .contains("role treeitem")
     );
     assert!(wire(json!([field::ROLE, "banner"])).is_err());
-    assert!(wire(json!([field::ACCESSIBILITY_HIDDEN, 0])).is_err());
+    assert!(wire(json!([field::ARIA_HIDDEN, 0])).is_err());
 }
 
 #[test]

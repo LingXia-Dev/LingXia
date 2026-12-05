@@ -40,7 +40,7 @@ test('settings: deleting the account asks first, and can be cancelled after', as
 test('settings: each group is a list named by its heading, every row a list item', async () => {
   const screen = await open('settings');
   const lists = screen.queryAll(node => node.props.role === 'list');
-  assert.deepEqual(lists.map(list => list.props.accessibilityLabel), ['Account', 'General', 'Signed-in devices', 'Danger zone']);
+  assert.deepEqual(lists.map(list => list.props.ariaLabel), ['Account', 'General', 'Signed-in devices', 'Danger zone']);
   const rows = list => screen.queryAll(node => node.props.role === 'listitem' && list.children.includes(node)).length;
   assert.deepEqual(lists.map(rows), [1, 5, 3, 1]);
 });
@@ -48,7 +48,7 @@ test('settings: each group is a list named by its heading, every row a list item
 test('uploads: each section is a list named by its heading, every card a list item', async () => {
   const screen = await open('uploads');
   const lists = screen.queryAll(node => node.props.role === 'list');
-  assert.deepEqual(lists.map(list => list.props.accessibilityLabel), ['In progress', 'Done today']);
+  assert.deepEqual(lists.map(list => list.props.ariaLabel), ['In progress', 'Done today']);
   const rows = list => screen.queryAll(node => node.props.role === 'listitem' && list.children.includes(node)).length;
   assert.deepEqual(lists.map(rows), [3, 1]);
 });
@@ -71,7 +71,7 @@ test('dashboard: every period draws its figures and both charts', async () => {
     screen.press(screen.getByTestId(`period-${period}`));
     await settle();
     assert.ok(has(screen, 'revenue-chart'), `the revenue chart is drawn for the ${period}`);
-    assert.ok(screen.queryAll(node => node.props.accessibilityLabel === 'Orders by channel').length >= 1, `the channels chart is drawn for the ${period}`);
+    assert.ok(screen.queryAll(node => node.props.ariaLabel === 'Orders by channel').length >= 1, `the channels chart is drawn for the ${period}`);
     const sizes = screen.queryAll(node => node.tag !== 'vector' && node.props.grow !== undefined).map(node => node.props.grow);
     assert.ok(sizes.every(size => Number.isFinite(size) && size >= 0 && size <= 1000), `${period}: no layout number is a data value: ${sizes.filter(size => !(size >= 0 && size <= 1000))}`);
   }

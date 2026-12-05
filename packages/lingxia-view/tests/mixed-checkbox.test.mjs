@@ -27,7 +27,7 @@ test('indeterminate belongs to a checkbox and aria-checked="mixed" to a menuitem
   reset();
   const item = byId(render(() => h('page', {}, h('button', { role: 'menuitemcheckbox', 'aria-checked': 'mixed', onClick() {}, 'data-testid': 'item' }, 'Columns'))), 'item');
   assert.equal(item.props.mixed, 1);
-  assert.equal(item.props.stateChecked, 0);
+  assert.equal(item.props.ariaChecked, 0);
   reset();
   assert.throws(() => render(() => h('page', {}, h('button', { role: 'radio', 'aria-checked': 'mixed', onClick() {} }, 'A'))), /aria-checked="mixed"/);
 });

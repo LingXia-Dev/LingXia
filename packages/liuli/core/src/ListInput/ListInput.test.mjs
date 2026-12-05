@@ -9,9 +9,9 @@ const button = (screen, id) => screen.getByTestId(id);
 test('Phones: the rows are a list named by the field; each remove button names its row', async () => {
   const screen = await renderExample('ListInput/ListInput', 'Phones');
   const list = screen.getByTestId('phones');
-  assert.deepEqual([list.props.role, list.props.accessibilityLabel, list.children.length], ['list', 'Phone numbers', 2]);
-  assert.equal(button(screen, 'phones-remove-p2').props.accessibilityLabel, 'Remove phone 2');
-  assert.equal(screen.getByTestId('phone-1').props.accessibilityLabel, 'Phone 1');
+  assert.deepEqual([list.props.role, list.props.ariaLabel, list.children.length], ['list', 'Phone numbers', 2]);
+  assert.equal(button(screen, 'phones-remove-p2').props.ariaLabel, 'Remove phone 2');
+  assert.equal(screen.getByTestId('phone-1').props.ariaLabel, 'Phone 1');
 });
 
 test('Phones: add stops at max, remove stops at min, and the row that stays keeps its text', async () => {

@@ -46,17 +46,17 @@ test('Split compact="sheet" opens its sheet full, so a reply field at the aside\
 test('The aside is a group named by asideLabel; on a phone its sheet takes the same name', async () => {
   const wide = await renderExample('Split/Split', 'LiveStreamSplit', regularWide);
   const aside = wide.getByTestId('live-split-aside');
-  assert.deepEqual([aside.props.role, aside.props.accessibilityLabel], ['group', 'Live chat']);
+  assert.deepEqual([aside.props.role, aside.props.ariaLabel], ['group', 'Live chat']);
   const screen = await renderExample('Split/Split', 'DocumentSheetSplit', compact);
   screen.press(screen.getByTestId('doc-open-comments'));
-  assert.equal(screen.getByTestId('doc-split-sheet').props.accessibilityLabel, 'Comments');
+  assert.equal(screen.getByTestId('doc-split-sheet').props.ariaLabel, 'Comments');
 });
 
 test('the sheet is named by asideLabel and draws no title of its own: the companion\'s heading is the one shown', async () => {
   const screen = await renderExample('Split/Split', 'DocumentSheetSplit', compact);
   screen.press(screen.getByTestId('doc-open-comments'));
   const sheet = screen.getByTestId('doc-split-sheet');
-  assert.equal(sheet.props.accessibilityLabel, 'Comments');
+  assert.equal(sheet.props.ariaLabel, 'Comments');
   const headings = [];
   const walk = node => { if (node?.props?.role === 'heading') headings.push(textOf(node)); (node?.children ?? []).forEach(walk); };
   walk(sheet);
@@ -70,7 +70,7 @@ test("Resizable: the aside's edge drags its width between its bounds, steps with
   const handle = () => screen.getByTestId('resizable-handle');
   const aside = () => screen.getByTestId('resizable-aside');
   assert.equal(aside().props.width, 300);
-  assert.equal(handle().props.accessibilityLabel, 'Resize Comments');
+  assert.equal(handle().props.ariaLabel, 'Resize Comments');
   const at = { width: 12, height: 400, y: 100 };
   screen.pointer(handle(), { ...at, phase: 'down', x: 6, pointer: 'mouse' });
   screen.pointer(handle(), { ...at, phase: 'move', x: -54, pointer: 'mouse' });

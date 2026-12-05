@@ -8,8 +8,8 @@ import { configureClasses } from '../src/style/classes.js';
 test('editor labels are distinct from values and placeholder hints', () => {
   for (const [tag, kind] of [['input', {}], ['textarea', {}], ['input', { type: 'search' }]]) {
     const { props } = rendered(() => h(tag, { ...kind, value: 'Ada', placeholder: 'Your name', 'aria-label': 'Name' }));
-    assert.deepEqual([props.accessibilityLabel, props.inputValue, props.placeholder], ['Name', 'Ada', 'Your name']);
-    assert.equal(rendered(() => h(tag, { ...kind, 'aria-label': '  ' })).props.accessibilityLabel, undefined);
+    assert.deepEqual([props.ariaLabel, props.inputValue, props.placeholder], ['Name', 'Ada', 'Your name']);
+    assert.equal(rendered(() => h(tag, { ...kind, 'aria-label': '  ' })).props.ariaLabel, undefined);
     assert.throws(() => describe(() => h(tag, { ...kind, 'aria-label': 7 }), {}), /VIEW_INPUT/);
   }
 });

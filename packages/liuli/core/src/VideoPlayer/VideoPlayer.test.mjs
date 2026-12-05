@@ -6,16 +6,16 @@ test('Standard: the video is named, its controls follow it, and a large play wai
   const screen = await renderExample('VideoPlayer/VideoPlayer', 'Standard');
   const video = screen.getByTestId('standard');
   assert.equal(video.tag, 'video');
-  assert.equal(video.props.accessibilityLabel, 'Big Buck Bunny');
+  assert.equal(video.props.ariaLabel, 'Big Buck Bunny');
   assert.ok(screen.getByTestId('standard-controls-start'));
-  assert.equal(screen.getByTestId('standard-controls-scrub').props.accessibilityLabel, 'Seek');
+  assert.equal(screen.getByTestId('standard-controls-scrub').props.ariaLabel, 'Seek');
 });
 
 test('UnderThePicture: the controls sit in a row under the picture', async () => {
   const screen = await renderExample('VideoPlayer/VideoPlayer', 'UnderThePicture');
   assert.equal(screen.getByTestId('under').tag, 'video');
   assert.equal(screen.queryAll(node => node.props.testId === 'under-controls-start').length, 0);
-  assert.equal(screen.getByTestId('under-controls-play').props.accessibilityLabel, 'Play');
+  assert.equal(screen.getByTestId('under-controls-play').props.ariaLabel, 'Play');
 });
 
 test('UnderThePicture: the poster reaches the picture and the full-screen picture', async () => {

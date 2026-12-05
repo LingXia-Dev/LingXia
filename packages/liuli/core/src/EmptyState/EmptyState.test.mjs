@@ -12,7 +12,7 @@ test('FirstRun: a heading, a description, a hidden picture and the action that s
   assert.equal(title.props.headingLevel, 2);
   const root = screen.getByTestId('first-run');
   const media = root.children[0];
-  assert.equal(media.props.accessibilityHidden, 1);
+  assert.equal(media.props.ariaHidden, 1);
   assert.equal(root.props.background, undefined, 'no fill of its own');
   assert.equal(root.props.borderWidth, undefined, 'no border of its own');
   screen.press(screen.getByTestId('create'));
@@ -22,7 +22,7 @@ test('FirstRun: a heading, a description, a hidden picture and the action that s
 test('NoResults: two actions, the first clears the search', async () => {
   const screen = await renderExample('EmptyState/EmptyState', 'NoResults');
   const buttons = screen.queryAll(node => node.tag === 'button');
-  assert.deepEqual(buttons.map(node => node.props.accessibilityLabel), ['Clear search', 'Search all folders']);
+  assert.deepEqual(buttons.map(node => node.props.ariaLabel), ['Clear search', 'Search all folders']);
   screen.getByText('Nothing matches "invoice 2019". Check the spelling, or search all folders.');
   screen.press(buttons[0]);
   screen.getByText('Nothing matches "". Check the spelling, or search all folders.');

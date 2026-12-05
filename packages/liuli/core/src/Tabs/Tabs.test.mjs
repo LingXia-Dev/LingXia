@@ -9,16 +9,16 @@ const indicator = screen => screen.queryAll(node => node.props.widthPercent !== 
 
 test('Sections: one named tab list; the chosen tab is selected and names the panel', async () => {
   const screen = await renderExample('Tabs/Tabs', 'Sections');
-  assert.equal(screen.getByTestId('project').props.accessibilityLabel, 'Project');
+  assert.equal(screen.getByTestId('project').props.ariaLabel, 'Project');
   const overview = screen.getByTestId('project-overview');
   assert.equal(overview.tag, 'button');
   assert.equal(overview.props.role, 'tab');
-  assert.equal(overview.props.stateSelected, 1);
-  assert.equal(screen.getByTestId('project-panel').props.accessibilityLabel, 'Overview');
+  assert.equal(overview.props.ariaSelected, 1);
+  assert.equal(screen.getByTestId('project-panel').props.ariaLabel, 'Overview');
   screen.press(screen.getByTestId('project-activity'));
-  assert.equal(screen.getByTestId('project-activity').props.stateSelected, 1);
-  assert.equal(screen.getByTestId('project-overview').props.stateSelected, 0);
-  assert.equal(screen.getByTestId('project-panel').props.accessibilityLabel, 'Activity');
+  assert.equal(screen.getByTestId('project-activity').props.ariaSelected, 1);
+  assert.equal(screen.getByTestId('project-overview').props.ariaSelected, 0);
+  assert.equal(screen.getByTestId('project-panel').props.ariaLabel, 'Activity');
   screen.getByText('Ana edited "Q3 plan" and two others today.');
 });
 
@@ -50,7 +50,7 @@ test('Fitted: tabs keep their labels whole in a row that scrolls; the indicator 
   for (const [value, width] of Object.entries(tabs)) screen.layout(tab(value), { width, height: 40 });
   assert.deepEqual([bar().props.width, wire(bar().props.transform).translate], [74, [0, 0]]);
   screen.press(tab('privacy'));
-  assert.equal(tab('privacy').props.stateSelected, 1);
+  assert.equal(tab('privacy').props.ariaSelected, 1);
   assert.deepEqual([bar().props.width, wire(bar().props.transform).translate], [150, [182, 0]], 'after General (74) and Notifications (108)');
 });
 
@@ -89,7 +89,7 @@ export function render() {
 }
 `);
   const tab = value => screen.getByTestId(`pages-${value}`);
-  assert.equal(tab(long).props.stateSelected, 1);
+  assert.equal(tab(long).props.ariaSelected, 1);
   screen.layout(tab(long), { width: 90, height: 40 });
   screen.layout(tab('notes'), { width: 60, height: 40 });
   const bar = screen.queryAll(node => node.props.background === 'accent' && node.props.height === 2)[0];
@@ -98,10 +98,10 @@ export function render() {
 
 test('Icons: a count is read with the name ("Inbox, 3"); an icon-only tab is still named by its label', async () => {
   const screen = await renderExample('Tabs/Tabs', 'Icons');
-  assert.equal(screen.getByTestId('mail-inbox').props.accessibilityLabel, 'Inbox, 3');
-  assert.equal(screen.getByTestId('mail-starred').props.accessibilityLabel, 'Starred');
+  assert.equal(screen.getByTestId('mail-inbox').props.ariaLabel, 'Inbox, 3');
+  assert.equal(screen.getByTestId('mail-starred').props.ariaLabel, 'Starred');
   const grid = screen.getByTestId('layout-grid');
-  assert.equal(grid.props.accessibilityLabel, 'Grid');
+  assert.equal(grid.props.ariaLabel, 'Grid');
   assert.equal(textOf(grid).trim(), '', 'icon only: no visible label');
   assert.equal(screen.getByTestId('mail-inbox').props.ariaLive, undefined, 'the count is not announced');
 });

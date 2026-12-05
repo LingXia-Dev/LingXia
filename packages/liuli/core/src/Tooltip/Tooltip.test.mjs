@@ -8,7 +8,7 @@ test('Toolbar: an IconButton takes the hint itself, shown on interest, never by 
   const screen = await renderExample('Tooltip/Tooltip', 'Toolbar');
   const undo = screen.getByTestId('undo');
   assert.equal(undo.tag, 'button');
-  assert.equal(undo.props.accessibilityLabel, 'Undo');
+  assert.equal(undo.props.ariaLabel, 'Undo');
   assert.ok(undo.props.interestFor, 'shown while a pointer or focus rests on it');
   assert.equal(screen.queryAll(node => node.tag === 'button').length, 3, 'no wrapper around a Liuli button');
   assert.equal(screen.queryAll(node => node.testId === 'undo-content').length, 0);
@@ -32,7 +32,7 @@ test('a Link mid-sentence carries the hint and keeps its own press', async () =>
   const link = screen.getByTestId('when');
   assert.equal(link.tag, 'link');
   assert.ok(link.props.interestFor);
-  assert.equal(link.props.stateExpanded, undefined, 'a hint is not a panel the link opens');
+  assert.equal(link.props.ariaExpanded, undefined, 'a hint is not a panel the link opens');
 });
 
 test('InSentence: the link stays in its sentence and wires the overlay', async () => {
@@ -40,7 +40,7 @@ test('InSentence: the link stays in its sentence and wires the overlay', async (
   const link = screen.queryAll(node => node.tag === 'link')[0];
   assert.ok(link, 'a link');
   assert.equal(screen.queryAll(node => node.tag === 'text' && node.children?.includes(link)).length, 1, 'inside the sentence');
-  assert.ok(link.props.interestFor || link.props.stateExpanded === 0, 'wired to its overlay');
+  assert.ok(link.props.interestFor || link.props.ariaExpanded === 0, 'wired to its overlay');
 });
 
 test('OnWords: words that carry a hint are underlined, dotted; a Button or a Link trigger keeps its own look', async () => {
@@ -63,8 +63,8 @@ test('a Button trigger without a test id of its own takes the tooltip\'s, with i
     }
   `);
   const save = screen.getByTestId('help');
-  assert.deepEqual([save.tag, save.props.accessibilityLabel, wire(save.props.dataAttributes).kind], ['button', 'Save', 'hint']);
-  assert.equal(screen.getByTestId('print').props.accessibilityLabel, 'Print');
+  assert.deepEqual([save.tag, save.props.ariaLabel, wire(save.props.dataAttributes).kind], ['button', 'Save', 'hint']);
+  assert.equal(screen.getByTestId('print').props.ariaLabel, 'Print');
   assert.equal(screen.queryAll(node => node.testId === 'print-help').length, 0);
 });
 
@@ -89,7 +89,7 @@ test('a Tooltip as the trigger of a Popover or DropdownMenu: the one button open
     assert.ok(screen.getByTestId(id).props.interestFor, `${id} shows its hint`);
     assert.equal(screen.queryAll(node => (node.props.text ?? node.text) === shown).length, 0);
     screen.press(screen.getByTestId(id));
-    assert.ok(screen.queryAll(node => (node.props.text ?? node.text) === shown || node.props.accessibilityLabel === shown).length > 0, `${id} opens its panel`);
+    assert.ok(screen.queryAll(node => (node.props.text ?? node.text) === shown || node.props.ariaLabel === shown).length > 0, `${id} opens its panel`);
     screen.escape?.();
   }
   assert.equal(screen.queryAll(node => node.tag === 'button').length, 2, 'no wrapper button around either');

@@ -12,12 +12,12 @@ test('Notifications: a group named by its question; each option is its own check
   const screen = await renderExample('CheckboxList/CheckboxList', 'Notifications');
   const group = box(screen, 'topics');
   assert.equal(group.props.role, 'group');
-  assert.equal(group.props.accessibilityLabel, 'Notify me about');
+  assert.equal(group.props.ariaLabel, 'Notify me about');
   const question = group.children[0];
-  assert.deepEqual([textOf(question), question.props.accessibilityHidden], ['Notify me about', 1], 'the question is read once, as the group\'s name');
+  assert.deepEqual([textOf(question), question.props.ariaHidden], ['Notify me about', 1], 'the question is read once, as the group\'s name');
   const mentions = box(screen, 'topics-mentions');
   assert.equal(mentions.tag, 'checkbox');
-  assert.equal(mentions.props.accessibilityLabel, 'Mentions');
+  assert.equal(mentions.props.ariaLabel, 'Mentions');
   assert.deepEqual(described(screen, mentions), ['When someone names you in a note.']);
   assert.equal(textOf(box(screen, 'chosen')), 'mentions');
   screen.toggle(box(screen, 'topics-digest'), true);
@@ -67,7 +67,7 @@ test('SelectAll: a dash while some are chosen; a press chooses all, the next cle
 test('WithEndContent: an option\'s end content shares its label\'s line, never gives way, and is read after the label', async () => {
   const screen = await renderExample('CheckboxList/CheckboxList', 'WithEndContent');
   const notes = box(screen, 'backup-notes');
-  assert.equal(notes.props.accessibilityLabel, 'Notes');
+  assert.equal(notes.props.ariaLabel, 'Notes');
   assert.deepEqual(described(screen, notes), ['18 MB']);
   const size = screen.queryAll(node => node.tag === 'text' && node.text === '18 MB')[0];
   const end = size.parent;

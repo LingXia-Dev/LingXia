@@ -10,12 +10,12 @@ test('Guests: a number editor named by its label; the steppers are named buttons
   const screen = await renderExample('NumberInput/NumberInput', 'Guests');
   const field = screen.getByTestId('guests');
   assert.equal(field.tag, 'input');
-  assert.equal(field.props.accessibilityLabel, 'Guests');
+  assert.equal(field.props.ariaLabel, 'Guests');
   assert.equal(field.props.fontVariantNumeric, 'tabular-nums');
   assert.deepEqual(described(screen, field), ['Up to 12 at one table.']);
   assert.equal(value(screen, 'guests'), '2');
   const [less, more] = ['guests-decrement', 'guests-increment'].map(id => () => screen.getByTestId(id));
-  assert.deepEqual([less().props.accessibilityLabel, more().props.accessibilityLabel], ['Fewer guests', 'More guests']);
+  assert.deepEqual([less().props.ariaLabel, more().props.ariaLabel], ['Fewer guests', 'More guests']);
   assert.deepEqual([less().props.width, more().props.width], [40, 40]);
   screen.press(more());
   assert.equal(value(screen, 'guests'), '3');

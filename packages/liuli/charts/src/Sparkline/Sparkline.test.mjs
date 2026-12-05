@@ -19,8 +19,8 @@ test('Trend: one image named by its label, the drawing hidden; a line across the
   const screen = await renderExample('Sparkline/Sparkline', 'Trend');
   const spark = screen.getByTestId('trend');
   assert.equal(spark.props.role, 'img');
-  assert.equal(spark.props.accessibilityLabel, 'Revenue, last 7 days: up from 12k to 24k');
-  assert.equal(spark.children[0].props.accessibilityHidden, 1);
+  assert.equal(spark.props.ariaLabel, 'Revenue, last 7 days: up from 12k to 24k');
+  assert.equal(spark.children[0].props.ariaHidden, 1);
   const { viewBox, fit, paths } = drawing(spark);
   assert.deepEqual(viewBox, [-3.333, -11.538, 106.667, 123.077], 'until measured, 96 by 32 pt: the viewBox reaches 3 pt past the data, so the end dot is whole');
   screen.layout(spark, { width: 126, height: 46 });
@@ -92,7 +92,7 @@ test('Gaps: a missing reading breaks the line, and a reading between two gaps is
 
 test('states: no values keeps the named box and draws nothing; one value is a dot; equal values are a level line', async () => {
   const empty = (await renderExample('Sparkline/Sparkline', 'StateEmpty')).getByTestId('empty');
-  assert.equal(empty.props.accessibilityLabel, 'No readings yet');
+  assert.equal(empty.props.ariaLabel, 'No readings yet');
   assert.equal(empty.props.height, 32);
   assert.equal(empty.children.length, 0);
   const single = drawing((await renderExample('Sparkline/Sparkline', 'StateSingle')).getByTestId('single')).paths;
@@ -104,7 +104,7 @@ test('states: no values keeps the named box and draws nothing; one value is a do
 test('InRows: each row reads its sparkline by its own label', async () => {
   const screen = await renderExample('Sparkline/Sparkline', 'InRows');
   const images = screen.queryAll(node => node.props.role === 'img');
-  assert.deepEqual(images.map(image => image.props.accessibilityLabel.split(',')[0]), ['Lisbon', 'Oslo', 'Nairobi']);
+  assert.deepEqual(images.map(image => image.props.ariaLabel.split(',')[0]), ['Lisbon', 'Oslo', 'Nairobi']);
   assert.ok(images.every(image => image.props.width === 80 && image.props.height === 24));
 });
 

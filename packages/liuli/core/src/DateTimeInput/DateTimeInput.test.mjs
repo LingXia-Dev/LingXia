@@ -5,9 +5,9 @@ import { renderExample, renderPage } from '../testing/harness.mjs';
 test('Reminder: one group named by the label, with a named date and time holding the parts of one value', async () => {
   const screen = await renderExample('DateTimeInput/DateTimeInput', 'Reminder');
   const group = screen.getByTestId('remind');
-  assert.deepEqual([group.props.role, group.props.accessibilityLabel], ['group', 'Remind me']);
+  assert.deepEqual([group.props.role, group.props.ariaLabel], ['group', 'Remind me']);
   const [date, time] = [screen.getByTestId('remind-date'), screen.getByTestId('remind-time')];
-  assert.deepEqual([date.props.accessibilityLabel, date.props.inputValue, time.props.accessibilityLabel, time.props.inputValue], ['Reminder date', '2026-11-20', 'Reminder time', '09:00']);
+  assert.deepEqual([date.props.ariaLabel, date.props.inputValue, time.props.ariaLabel, time.props.inputValue], ['Reminder date', '2026-11-20', 'Reminder time', '09:00']);
   screen.type(time, '14:30');
   screen.getByText('Set for 2026-11-20 at 14:30');
 });
@@ -70,7 +70,7 @@ test('At large text: the parts\' marks grow too, so values that fit beside each 
 test('Clearable: a clear button named "Clear Remind me" empties the field, and is gone once it is empty', async () => {
   const screen = await renderExample('DateTimeInput/DateTimeInput', 'Clearable');
   const clear = screen.getByTestId('clearable-clear');
-  assert.equal(clear.props.accessibilityLabel, 'Clear Remind me');
+  assert.equal(clear.props.ariaLabel, 'Clear Remind me');
   screen.press(clear);
   assert.equal(screen.queryAll(node => node.testId === 'clearable-clear').length, 0, 'gone once empty');
 });

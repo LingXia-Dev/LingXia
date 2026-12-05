@@ -4,23 +4,23 @@ import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 
 const days = screen => screen.queryAll(node => node.props.role === 'gridcell');
-const selected = screen => days(screen).filter(day => day.props.stateSelected === 1).map(textOf);
+const selected = screen => days(screen).filter(day => day.props.ariaSelected === 1).map(textOf);
 
 test('Day: November 2026 from Monday, each day named in full, the chosen one selected and filled, today ringed', async () => {
   const screen = await renderExample('Calendar/Calendar', 'Day', { env: { firstWeekday: 1 } });
   const calendar = screen.getByTestId('due');
-  assert.deepEqual([calendar.props.role, calendar.props.accessibilityLabel], ['group', 'Due date']);
+  assert.deepEqual([calendar.props.role, calendar.props.ariaLabel], ['group', 'Due date']);
   const grid = screen.queryAll(node => node.props.role === 'grid')[0];
-  assert.equal(grid.props.accessibilityLabel, 'November 2026');
+  assert.equal(grid.props.ariaLabel, 'November 2026');
   const [names, ...weeks] = grid.children;
-  assert.equal(names.props.accessibilityHidden, 1);
+  assert.equal(names.props.ariaHidden, 1);
   assert.equal(textOf(names), 'MTWTFSS');
   assert.equal(weeks.length, 6, 'thirty days from a Sunday, in weeks from Monday');
   assert.deepEqual(weeks[0].children.map(slot => textOf(slot)), ['', '', '', '', '', '', '1'], '1 November 2026 is a Sunday');
   assert.equal(days(screen).length, 30);
   const day = date => screen.getByTestId(`due-${date}`);
-  assert.equal(day('2026-11-19').props.accessibilityLabel, 'Thursday 19 November 2026');
-  assert.equal(day('2026-11-15').props.accessibilityLabel, 'Today, Sunday 15 November 2026');
+  assert.equal(day('2026-11-19').props.ariaLabel, 'Thursday 19 November 2026');
+  assert.equal(day('2026-11-15').props.ariaLabel, 'Today, Sunday 15 November 2026');
   assert.deepEqual(selected(screen), ['19']);
   assert.deepEqual([day('2026-11-19').props.background, day('2026-11-19').children[0].props.color], ['accent-solid', 'on-accent-solid']);
   assert.ok(day('2026-11-15').props.ring, 'a ring on today');
@@ -36,7 +36,7 @@ test('Day: the month buttons move a month at a time and the title, a status, fol
   const screen = await renderExample('Calendar/Calendar', 'Day');
   const title = () => screen.queryAll(node => node.props.role === 'status')[0];
   assert.equal(textOf(title()), 'November 2026');
-  assert.deepEqual(['due-previous', 'due-next'].map(id => screen.getByTestId(id).props.accessibilityLabel), ['Previous month', 'Next month']);
+  assert.deepEqual(['due-previous', 'due-next'].map(id => screen.getByTestId(id).props.ariaLabel), ['Previous month', 'Next month']);
   screen.press(screen.getByTestId('due-next'));
   screen.press(screen.getByTestId('due-next'));
   assert.equal(textOf(title()), 'January 2027');
@@ -76,7 +76,7 @@ test('Weekdays and Chinese: ruled-out days are disabled in place; the locale giv
   // The words follow the page's language; the week starts on the user's first weekday (1 = Monday).
   const zh = await renderExample('Calendar/Calendar', 'Day', { env: { language: 'zh-CN', firstWeekday: 1 } });
   assert.equal(textOf(zh.queryAll(node => node.props.role === 'status')[0]), '2026年11月');
-  assert.equal(zh.getByTestId('due-2026-11-19').props.accessibilityLabel, '2026年11月19日星期四');
+  assert.equal(zh.getByTestId('due-2026-11-19').props.ariaLabel, '2026年11月19日星期四');
   assert.equal(textOf(zh.queryAll(node => node.props.role === 'grid')[0].children[0]), '一二三四五六日');
 });
 
@@ -112,10 +112,10 @@ test('a swipe or key on the grid does not page past min or max, as the buttons d
   `);
   const grid = () => screen.queryAll(node => node.props.role === 'grid')[0];
   screen.fire(grid(), 'onPage', 'previous');
-  assert.equal(grid().props.accessibilityLabel, 'November 2026', 'nothing before min to page to');
+  assert.equal(grid().props.ariaLabel, 'November 2026', 'nothing before min to page to');
   screen.fire(grid(), 'onPage', 'next');
   screen.fire(grid(), 'onPage', 'next');
-  assert.equal(grid().props.accessibilityLabel, 'December 2026', 'nothing after max');
+  assert.equal(grid().props.ariaLabel, 'December 2026', 'nothing after max');
 });
 
 test('the title opens a year of months: next year, a month, and its days; months past the range cannot be chosen', async () => {
@@ -125,16 +125,16 @@ test('the title opens a year of months: next year, a month, and its days; months
   assert.equal(textOf(title), 'November 2026');
   screen.press(title);
   const grid = screen.queryAll(node => node.props.role === 'grid')[0];
-  assert.equal(grid.props.accessibilityLabel, '2026');
+  assert.equal(grid.props.ariaLabel, '2026');
   const month = key => screen.getByTestId(`stay-${key}`);
   assert.equal(textOf(month('2026-03')), 'March');
-  assert.equal(month('2026-03').props.accessibilityLabel, 'March 2026');
+  assert.equal(month('2026-03').props.ariaLabel, 'March 2026');
   assert.equal(month('2026-10').props.enabled, 0, 'October 2026 ends before the earliest day');
-  assert.equal(month('2026-11').props.stateSelected, 1);
+  assert.equal(month('2026-11').props.ariaSelected, 1);
   assert.equal(screen.getByTestId('stay-previous').props.enabled, 0, 'no year wholly before the range');
   screen.press(screen.getByTestId('stay-next'));
-  assert.equal(screen.queryAll(node => node.props.role === 'grid')[0].props.accessibilityLabel, '2027');
+  assert.equal(screen.queryAll(node => node.props.role === 'grid')[0].props.ariaLabel, '2027');
   screen.press(month('2027-03'));
-  assert.equal(screen.queryAll(node => node.props.role === 'grid')[0].props.accessibilityLabel, 'March 2027');
+  assert.equal(screen.queryAll(node => node.props.role === 'grid')[0].props.ariaLabel, 'March 2027');
   assert.equal(textOf(screen.getByTestId('stay-title')), 'March 2027');
 });

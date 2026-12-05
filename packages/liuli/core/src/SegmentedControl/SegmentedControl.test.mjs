@@ -11,26 +11,26 @@ test('Units: a named radio group; a tap checks a segment, moves the thumb and wr
   const screen = await renderExample('SegmentedControl/SegmentedControl', 'Units');
   const group = screen.getByTestId('units');
   assert.equal(group.props.role, 'radiogroup');
-  assert.equal(group.props.accessibilityLabel, 'Units');
+  assert.equal(group.props.ariaLabel, 'Units');
   const km = screen.getByTestId('units-km');
   assert.equal(km.tag, 'button');
   assert.equal(km.props.role, 'radio');
-  assert.equal(km.props.accessibilityLabel, 'Kilometres');
-  assert.equal(km.props.stateChecked, 1);
+  assert.equal(km.props.ariaLabel, 'Kilometres');
+  assert.equal(km.props.ariaChecked, 1);
   assert.equal(Math.round(thumb(screen).props.widthPercent), 50);
   assert.deepEqual(wire(thumb(screen).props.transform).translate, ['0%', 0]);
   screen.press(screen.getByTestId('units-mi'));
-  assert.equal(screen.getByTestId('units-mi').props.stateChecked, 1);
-  assert.equal(screen.getByTestId('units-km').props.stateChecked, 0);
+  assert.equal(screen.getByTestId('units-mi').props.ariaChecked, 1);
+  assert.equal(screen.getByTestId('units-km').props.ariaChecked, 0);
   assert.deepEqual(wire(thumb(screen).props.transform).translate, ['100%', 0]);
   assert.equal(textOf(screen.getByTestId('distance')), '7.7 mi');
 });
 
 test('Appearance: value and onChange drive it; the thumb is a third wide', async () => {
   const screen = await renderExample('SegmentedControl/SegmentedControl', 'Appearance');
-  assert.equal(screen.getByTestId('appearance-system').props.stateChecked, 1);
+  assert.equal(screen.getByTestId('appearance-system').props.ariaChecked, 1);
   screen.press(screen.getByTestId('appearance-dark'));
-  assert.equal(screen.getByTestId('appearance-dark').props.stateChecked, 1);
+  assert.equal(screen.getByTestId('appearance-dark').props.ariaChecked, 1);
   assert.equal(Math.round(thumb(screen).props.widthPercent), 33);
   assert.deepEqual(wire(thumb(screen).props.transform).translate, ['200%', 0]);
 });
@@ -75,9 +75,9 @@ test('Sizes: a segment pads its label 8 pt each side when small and 12 pt at the
 test('Icons: an icon-only segment keeps its label as its name and is chosen as any other', async () => {
   const screen = await renderExample('SegmentedControl/SegmentedControl', 'Icons');
   const list = screen.getByTestId('view-list');
-  assert.equal(list.props.accessibilityLabel, 'List');
+  assert.equal(list.props.ariaLabel, 'List');
   screen.press(list);
-  assert.equal(screen.getByTestId('view-list').props.stateChecked, 1);
+  assert.equal(screen.getByTestId('view-list').props.ariaChecked, 1);
 });
 
 test('a value longer than the 64 characters a box name holds still draws its segment', async () => {
@@ -90,9 +90,9 @@ test('a value longer than the 64 characters a box name holds still draws its seg
       return <page><SegmentedControl label="Mode" bind={value} items={[{ value: '${long}', label: 'Long' }, { value: 'short', label: 'Short' }]} data-testid="mode" /></page>;
     }
   `);
-  assert.equal(screen.getByTestId(`mode-${long}`).props.stateChecked, 1);
+  assert.equal(screen.getByTestId(`mode-${long}`).props.ariaChecked, 1);
   screen.press(screen.getByTestId('mode-short'));
-  assert.equal(screen.getByTestId('mode-short').props.stateChecked, 1);
+  assert.equal(screen.getByTestId('mode-short').props.ariaChecked, 1);
 });
 
 test('with no items there is no thumb to draw', async () => {

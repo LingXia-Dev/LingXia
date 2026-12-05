@@ -19,7 +19,7 @@ const over = { position: 'absolute', top: 0, left: 0, right: 0 };
 
 export function rangeSlider(props) {
   let { values, bind, thumbLabels, onChange, onChangeEnd, onPressChange, className, style, min, max, step, disabled, key, id, role,
-    'data-testid': testId, 'aria-label': ariaLabel, accessibilityLabel = ariaLabel, ...rest } = props;
+    'data-testid': testId, 'aria-label': label, ariaLabel = label, ...rest } = props;
   for (const name of ['value', 'defaultValue', 'secondaryValue', 'aria-valuetext']) if (rest[name] !== undefined) throw Error(`VIEW_SLIDER: ${name} belongs to a slider with one value`);
   if (bind !== undefined) {
     if (values !== undefined) throw Error('VIEW_SLIDER: bind cannot be used with values');
@@ -35,11 +35,11 @@ export function rangeSlider(props) {
     throw Error('VIEW_SLIDER: values is [lower, upper], two numbers in order');
   if (!Array.isArray(thumbLabels) || thumbLabels.length !== 2 || !thumbLabels.every(label => typeof label === 'string' && label.trim()))
     throw Error('VIEW_A11Y: a slider with two values needs a name for each thumb; add thumbLabels={["From", "To"]}');
-  if (typeof accessibilityLabel !== 'string' || !accessibilityLabel.trim()) throw Error('VIEW_A11Y: <slider> needs an accessible name; add aria-label="…"');
+  if (typeof ariaLabel !== 'string' || !ariaLabel.trim()) throw Error('VIEW_A11Y: <slider> needs an accessible name; add aria-label="…"');
   for (const [name, handler] of [['onChange', onChange], ['onChangeEnd', onChangeEnd]])
     if (handler !== undefined && typeof handler !== 'function') throw Error(`VIEW_SLIDER: ${name} takes a function`);
   // Each end snaps as a slider's value does, so the two meet on the same grid.
-  const snap = value => { const one = { min, max, step, value, accessibilityLabel }; checkSlider(one); return one.value; };
+  const snap = value => { const one = { min, max, step, value, ariaLabel }; checkSlider(one); return one.value; };
   const [lower, upper] = [snap(values[0]), snap(values[1])];
   const [own, placed] = partitionClasses(className, rule => rule.when?.part || rule.when?.state || keys(rule).some(drawn));
   const [height] = partitionClasses(placed, rule => keys(rule).some(tall));
@@ -57,7 +57,7 @@ export function rangeSlider(props) {
   const lowerThumb = thumb('lower', thumbLabels[0], lower, upper, height, sized);
   const upperThumb = thumb('upper', thumbLabels[1], upper, lower, height, { ...sized, ...over });
   return {
-    node: h('view', { key, id, role: 'group', 'aria-label': accessibilityLabel, 'data-testid': testId, className: placed || undefined, style: pick(style, key => !drawn(key)) },
+    node: h('view', { key, id, role: 'group', 'aria-label': ariaLabel, 'data-testid': testId, className: placed || undefined, style: pick(style, key => !drawn(key)) },
       lowerThumb, upperThumb),
     finish() {},
   };

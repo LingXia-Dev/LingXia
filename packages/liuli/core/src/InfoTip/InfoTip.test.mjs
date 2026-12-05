@@ -6,13 +6,13 @@ test('Storage: a named info button; a press opens a tooltip note that then descr
   const screen = await renderExample('InfoTip/InfoTip', 'Storage');
   const trigger = screen.getByTestId('storage');
   assert.equal(trigger.tag, 'button');
-  assert.equal(trigger.props.accessibilityLabel, 'About storage');
+  assert.equal(trigger.props.ariaLabel, 'About storage');
   // Expanded comes from the popover's own state, not a prop.
-  assert.equal(trigger.props.stateExpanded, 0);
+  assert.equal(trigger.props.ariaExpanded, 0);
   assert.equal(screen.queryAll(node => node.testId === 'storage-content').length, 0);
   screen.press(trigger);
   const note = screen.getByTestId('storage-content');
   assert.equal(note.props.role, 'tooltip');
-  assert.equal(screen.getByTestId('storage').props.stateExpanded, 1);
+  assert.equal(screen.getByTestId('storage').props.ariaExpanded, 1);
   assert.deepEqual(described(screen, screen.getByTestId('storage')), ['Attachments count toward storage. Notes themselves do not.']);
 });

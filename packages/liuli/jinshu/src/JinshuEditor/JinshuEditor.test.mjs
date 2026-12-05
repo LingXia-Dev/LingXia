@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderExample, zh } from '../testing/harness.mjs';
 
 const desk = { sizeClass: 'regular', pointer: 'fine', viewport: { width: 1280, height: 900 } };
-const labelled = (screen, label) => screen.queryAll(node => node.props.accessibilityLabel === label);
+const labelled = (screen, label) => screen.queryAll(node => node.props.ariaLabel === label);
 
 test('Draft: the toolbar and its controls are named in the page language', async () => {
   const en = await renderExample('JinshuEditor/JinshuEditor', 'Draft', { env: desk });
@@ -34,7 +34,7 @@ import { createJinshuSource } from '../source/index.ts';
 import { agentCall, toolsOver } from '../testing/agent.mjs';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
-const labelOf = n => n.props.accessibilityLabel ?? n.props['aria-label'];
+const labelOf = n => n.props.ariaLabel ?? n.props['aria-label'];
 const hasLabel = (screen, label) => screen.queryAll(n => labelOf(n) === label).length > 0;
 const byLabel = (screen, label) => {
   const hit = screen.queryAll(n => labelOf(n) === label)[0];
@@ -618,7 +618,7 @@ export function render() { return <page><Doc /></page>; }
     const waiting = await mount(() => {});
     await waiting.settle();
     assert.ok(!hasText(waiting, "This document isn't available"), `${name}: loading is not "unavailable"`);
-    assert.equal(waiting.queryAll(n => n.props.accessibilityLabel === 'Loading document…').length, 1, `${name}: the skeleton says it is loading`);
+    assert.equal(waiting.queryAll(n => n.props.ariaLabel === 'Loading document…').length, 1, `${name}: the skeleton says it is loading`);
     const failed = await mount(channel => void setTimeout(() => channel.close({ code: 'E_NOT_FOUND', message: 'no such document' }), 0));
     await failed.settle();
     assert.ok(hasText(failed, "This document isn't available"), `${name}: a failed channel says so`);
@@ -745,13 +745,13 @@ test('format buttons in the bottom pill act on the selected words, keep them sel
   await settle();
   assert.equal(field().props.inputValue, 'Jinshu stores **documents** as JSON');
   assert.deepEqual(Array.from(field().props.selectionRequest).slice(1), [16, 25], 'the same words stay selected');
-  assert.equal(byLabel(screen, 'Bold').props.statePressed, 1);
-  assert.equal(byLabel(screen, 'Italic').props.statePressed, 0);
+  assert.equal(byLabel(screen, 'Bold').props.ariaPressed, 1);
+  assert.equal(byLabel(screen, 'Italic').props.ariaPressed, 0);
   assert.deepEqual(source.getState().doc.blocks[0].runs.map(r => r.text), ['Jinshu stores ', 'documents', ' as JSON']);
   screen.press(byLabel(screen, 'Bold'));
   await settle();
   assert.equal(field().props.inputValue, 'Jinshu stores documents as JSON');
-  assert.equal(byLabel(screen, 'Bold').props.statePressed, 0);
+  assert.equal(byLabel(screen, 'Bold').props.ariaPressed, 0);
 });
 
 test('a format with only a caret marks the word it is in; Enter breaks the line at the caret', async () => {
@@ -1077,7 +1077,7 @@ test('bottom bar: pill and status share one row on a transparent dock; the find 
   const footer = screen.getByTestId('w3').children.at(-1);
   assert.equal(footer.props.backgroundColor, undefined, 'the document scrolls under the dock');
   const row = footer.children[0];
-  const holds = (node, label) => (node.props.accessibilityLabel ?? node.props['aria-label']) === label || (node.children ?? []).some(c => typeof c === 'object' && holds(c, label));
+  const holds = (node, label) => (node.props.ariaLabel ?? node.props['aria-label']) === label || (node.children ?? []).some(c => typeof c === 'object' && holds(c, label));
   assert.ok(holds(row.children[0], 'Document toolbar') && holds(row.children[1], 'Find and replace'), 'the pill, then the status, in one row');
   screen.press(byLabel(screen, 'Edit block p'));
   await settle();

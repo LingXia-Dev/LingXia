@@ -21,5 +21,5 @@ test('the package root gives each component, the nav hook, the provider and extr
         </page>
       );
     }`);
-  assert.ok(screen.queryAll(node => node.props.accessibilityLabel === 'Contents').length > 0);
+  assert.ok(screen.queryAll(node => node.props.ariaLabel === 'Contents').length > 0);
 });

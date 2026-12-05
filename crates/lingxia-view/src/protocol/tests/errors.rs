@@ -313,7 +313,7 @@ fn radius_steps_in_a_slider_part_resolve_and_follow_new_scales() {
         "",
         "",
         2,
-        field::ACCESSIBILITY_LABEL,
+        field::ARIA_LABEL,
         "Volume",
         field::THUMB_STYLE,
         thumb
@@ -359,7 +359,7 @@ fn radius_steps_in_a_state_styled_slider_part_resolve_and_follow_new_scales() {
         "",
         "",
         2,
-        field::ACCESSIBILITY_LABEL,
+        field::ARIA_LABEL,
         "Volume",
         field::STATE_STYLES,
         [state::PRESSED, [field::THUMB_STYLE, pressed]]
@@ -465,7 +465,7 @@ fn a_canvas_names_its_drawing_by_id_and_a_bad_id_is_placed_and_left_off() {
             "pad",
             "",
             2,
-            field::ACCESSIBILITY_LABEL,
+            field::ARIA_LABEL,
             "Pad",
             field::CANVAS_DRAWING,
             id

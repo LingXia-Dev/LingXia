@@ -15,7 +15,7 @@ test('Recent: a level-2 heading with its line, the action centred on the title\'
   // makes the box one title line tall, and the controls, with no height of their own, centre on it.
   const [strut, controls] = action.children;
   const title = heading.children[0];
-  assert.deepEqual([strut.props.fontSize, strut.props.lineHeight, strut.props.width, strut.props.accessibilityHidden], [title.props.fontSize, title.props.lineHeight, 0, 1]);
+  assert.deepEqual([strut.props.fontSize, strut.props.lineHeight, strut.props.width, strut.props.ariaHidden], [title.props.fontSize, title.props.lineHeight, 0, 1]);
   assert.deepEqual([header.props.align, action.props.align, controls.props.height, controls.props.align], ['start', 'center', 0, 'center']);
   assert.equal(content.props.role, 'list');
 });

@@ -48,7 +48,7 @@ test('Rows: the scrim closes the docked menu and runs nothing; from a mouse the 
 test('Data: rows given as data open on the ask, with a submenu, and run their action', async () => {
   const screen = await renderExample('ContextMenu/ContextMenu', 'Data');
   await ask(screen, 'photo-dunes', 'mouse');
-  const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.accessibilityLabel);
+  const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.ariaLabel);
   assert.deepEqual(labels.slice(0, 3), ['Add to album', 'Share', 'Delete']);
   screen.press(screen.getByTestId('photo-delete'));
   await new Promise(resolve => setImmediate(resolve));
@@ -72,8 +72,8 @@ test('Data: from a finger the docked sheet has no room beside a row, so a submen
   screen.press(screen.getByTestId('add-album'));
   assert.equal(menus(screen).length, 1, 'one menu in the tree: no second popover');
   const back = screen.getByTestId('add-album-back');
-  assert.deepEqual([back.props.accessibilityLabel, back.props.role], ['Back to Dunes at noon', 'menuitem']);
-  assert.equal(screen.getByTestId('add-album-menu').props.accessibilityLabel, 'Add to album');
+  assert.deepEqual([back.props.ariaLabel, back.props.role], ['Back to Dunes at noon', 'menuitem']);
+  assert.equal(screen.getByTestId('add-album-menu').props.ariaLabel, 'Add to album');
   assert.equal(screen.queryAll(node => node.tag === 'text' && node.text === 'Share').length, 0, 'the sheet\'s rows give way');
   screen.escape();
   assert.equal(menus(screen).length, 1, 'back inside the submenu goes up a level');

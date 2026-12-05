@@ -10,7 +10,7 @@ test('Basic: named by its label, described by its help text, and a toggle reache
   const screen = await renderExample('Switch/Switch', 'Basic');
   const control = screen.getByTestId('sync');
   assert.equal(control.tag, 'switch');
-  assert.equal(control.props.accessibilityLabel, 'Sync over mobile data');
+  assert.equal(control.props.ariaLabel, 'Sync over mobile data');
   assert.deepEqual(described(screen, control), ['Photos wait for Wi-Fi either way.']);
   assert.ok(JSON.stringify(control.children).includes('Photos wait for Wi-Fi either way.'), 'the help text is inside the press target');
   assert.equal(control.props.checked, 1);
@@ -46,14 +46,14 @@ test('a row rings keyboard focus inside its edges, not round the thumb', async (
 test('Applying: busy, takes no press, and shows a spinner beside the words', async () => {
   const screen = await renderExample('Switch/Switch', 'Applying');
   const control = screen.getByTestId('applying');
-  assert.deepEqual([control.props.stateBusy, control.props.enabled, control.props.checked], [1, 0, 1]);
+  assert.deepEqual([control.props.ariaBusy, control.props.enabled, control.props.checked], [1, 0, 1]);
   assert.equal(screen.queryAll(isSpinner).length, 1);
 });
 
 test('LabelHidden: named by its label, which is not drawn', async () => {
   const screen = await renderExample('Switch/Switch', 'LabelHidden');
   const control = screen.getByTestId('pin');
-  assert.equal(control.props.accessibilityLabel, 'Pin chat');
+  assert.equal(control.props.ariaLabel, 'Pin chat');
   assert.equal(JSON.stringify(control.children ?? []).includes('Pin chat'), false);
   screen.toggle(control, true);
   assert.equal(screen.getByTestId('pin').props.checked, 1);
@@ -80,7 +80,7 @@ test('changeAction: flips at once, busy but not disabled, holds further presses,
   const screen = await renderPage(savedPage('Switch'));
   screen.toggle(screen.getByTestId('saved'), true);
   const busy = screen.getByTestId('saved');
-  assert.deepEqual([busy.props.checked, busy.props.stateBusy, busy.props.enabled], [1, 1, undefined]);
+  assert.deepEqual([busy.props.checked, busy.props.ariaBusy, busy.props.enabled], [1, 1, undefined]);
   assert.equal(screen.queryAll(isSpinner).length, 0, 'no spinner: the row does not reflow');
   assert.throws(() => screen.toggle(screen.getByTestId('saved'), false), /did not update value/, 'a press while saving is held off');
   assert.equal(screen.getByTestId('saved').props.checked, 1);
@@ -88,7 +88,7 @@ test('changeAction: flips at once, busy but not disabled, holds further presses,
   await new Promise(resolve => setImmediate(resolve));
   screen.rerender({});
   const done = screen.getByTestId('saved');
-  assert.deepEqual([done.props.checked, done.props.stateBusy], [1, undefined]);
+  assert.deepEqual([done.props.checked, done.props.ariaBusy], [1, undefined]);
   assert.equal(screen.getByText('1').tag, 'text', 'the action ran once');
 });
 
@@ -106,7 +106,7 @@ test('changeAction: a failure flips back and is said under the label, as a descr
     console.error = original;
   }
   const control = screen.getByTestId('saved');
-  assert.deepEqual([control.props.checked, control.props.stateBusy], [0, undefined]);
+  assert.deepEqual([control.props.checked, control.props.ariaBusy], [0, undefined]);
   assert.deepEqual(described(screen, control), ['Saved to your account.', "That didn't work. Try again."]);
   screen.toggle(screen.getByTestId('saved'), true);
   assert.deepEqual(described(screen, screen.getByTestId('saved')), ['Saved to your account.']);
@@ -129,7 +129,7 @@ test('SavedLabelHidden alone: the failure is an alert, describes the switch, and
   assert.equal(control.props.checked, 0);
   assert.deepEqual(described(screen, control), ["That didn't work. Try again."]);
   const mark = screen.getByTestId('pin-saved-failed');
-  assert.deepEqual([mark.props.role, mark.props.accessibilityLabel], ['img', "That didn't work. Try again."]);
+  assert.deepEqual([mark.props.role, mark.props.ariaLabel], ['img', "That didn't work. Try again."]);
   assert.equal(screen.queryAll(node => node.props.role === 'alert').length, 2, 'each label-hidden switch with an action keeps its alert mounted');
   assert.equal(screen.queryAll(node => node.props.role === 'alert' && node.children.some(child => child.text === "That didn't work. Try again.")).length, 1, 'only the failed one says it');
 });

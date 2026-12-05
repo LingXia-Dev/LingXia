@@ -44,7 +44,7 @@ test('on touch a tap picks a day and Done commits it; Cancel and Escape keep the
   dispatch(nodes.find(n => n.testId === 'lx-picker-day-2026-10-21').props.onClick);
   assert.equal(takePickerResults(), '[]', 'a tap alone commits nothing');
   nodes = render(view, env);
-  assert.equal(nodes.find(n => n.testId === 'lx-picker-day-2026-10-21').props.stateSelected, 1, 'the picked day shows as chosen');
+  assert.equal(nodes.find(n => n.testId === 'lx-picker-day-2026-10-21').props.ariaSelected, 1, 'the picked day shows as chosen');
   dispatch(nodes.find(n => n.testId === 'lx-picker-cancel').props.onClick);
   assert.deepEqual(JSON.parse(takePickerResults())[0].value, null);
   open({ kind: 'date', value: '2026-10-29' });
@@ -91,14 +91,14 @@ test('a time picker keeps to min and max: out-of-range rows are inert, a choice 
   open({ kind: 'time', value: '08:00', min: '09:30', max: '17:15', step: 900 });
   let nodes = renderAll(view, env);
   const row = id => nodes.find(n => n.testId === id);
-  assert.equal(row('lx-picker-hour-9').props.stateSelected, 1, 'a value before min opens on the first time in range');
-  assert.equal(row('lx-picker-minute-30').props.stateSelected, 1);
+  assert.equal(row('lx-picker-hour-9').props.ariaSelected, 1, 'a value before min opens on the first time in range');
+  assert.equal(row('lx-picker-minute-30').props.ariaSelected, 1);
   assert.equal(row('lx-picker-hour-8').props.enabled === 0, true, 'an hour with no time in range is inert');
   assert.equal(row('lx-picker-hour-18').props.enabled === 0, true);
   assert.equal(row('lx-picker-minute-15').props.enabled === 0, true, 'in 9 o\'clock, minutes before :30 are inert');
   dispatch(row('lx-picker-hour-17').props.onClick);
   nodes = renderAll(view, env);
-  assert.equal(row('lx-picker-minute-0').props.stateSelected, 1, '17:30 is past max, so the minute moves to 17:00');
+  assert.equal(row('lx-picker-minute-0').props.ariaSelected, 1, '17:30 is past max, so the minute moves to 17:00');
   assert.equal(row('lx-picker-minute-30').props.enabled === 0, true);
   pickerKey('ArrowDown'); pickerKey('ArrowDown');
   pickerKey('Enter');
@@ -137,7 +137,7 @@ test('a step under a minute adds a seconds column and commits HH:MM:SS', () => {
   let nodes = renderAll(view, env);
   const row = id => nodes.find(n => n.testId === id);
   assert.ok(nodes.some(n => n.testId === 'lx-picker-second'), 'a seconds column');
-  assert.equal(row('lx-picker-second-45').props.stateSelected, 1);
+  assert.equal(row('lx-picker-second-45').props.ariaSelected, 1);
   assert.equal(row('lx-picker-title').text, '10:20:45');
   dispatch(row('lx-picker-second-15').props.onClick);
   nodes = renderAll(view, env);
@@ -168,7 +168,7 @@ test('a select sheet without a value ticks nothing until a tap picks, and Done t
   const options = [{ value: 'de', label: 'Germany' }, { value: 'fr', label: 'France' }];
   open({ kind: 'select', options, selected: null, label: 'Country' });
   const ticked = () => render(() => h('view', {}), { pointer: 'coarse' })
-    .filter(n => /^lx-picker-option-/.test(n.testId) && n.props.stateSelected === 1).map(n => n.testId);
+    .filter(n => /^lx-picker-option-/.test(n.testId) && n.props.ariaSelected === 1).map(n => n.testId);
   assert.deepEqual(ticked(), [], 'focus is not selection');
   let nodes = render(() => h('view', {}), { pointer: 'coarse' });
   dispatch(nodes.find(n => n.testId === 'lx-picker-done').props.onClick);
@@ -207,15 +207,15 @@ test('on touch an empty date field opens with nothing chosen; today is a ring, a
   const day = id => nodes.find(n => n.testId === `lx-picker-day-${id}`);
   open({ kind: 'date', value: '', today: '2026-11-13' });
   let nodes = render(view, env);
-  assert.equal(nodes.filter(n => n.testId.startsWith('lx-picker-day-') && n.props.stateSelected === 1).length, 0, 'nothing chosen');
-  assert.notEqual(day('2026-11-13').props.stateSelected, 1, 'today is not the choice');
+  assert.equal(nodes.filter(n => n.testId.startsWith('lx-picker-day-') && n.props.ariaSelected === 1).length, 0, 'nothing chosen');
+  assert.notEqual(day('2026-11-13').props.ariaSelected, 1, 'today is not the choice');
   assert.equal(nodes.find(n => n.testId === 'lx-picker-done').props.enabled, 0, 'Done is inert until a day is picked');
   dispatch(nodes.find(n => n.testId === 'lx-picker-done').props.onClick);
   assert.equal(takePickerResults(), '[]', 'Done without a choice commits nothing');
   assert.equal(hasPicker(), true);
   dispatch(day('2026-11-20').props.onClick);
   nodes = render(view, env);
-  assert.equal(day('2026-11-20').props.stateSelected, 1, 'the tapped day is chosen');
+  assert.equal(day('2026-11-20').props.ariaSelected, 1, 'the tapped day is chosen');
   assert.notEqual(nodes.find(n => n.testId === 'lx-picker-done').props.enabled, 0);
   dispatch(nodes.find(n => n.testId === 'lx-picker-done').props.onClick);
   assert.deepEqual(JSON.parse(takePickerResults()), [{ identity: '/i:0:0/i:0:0', value: '2026-11-20' }]);
@@ -225,7 +225,7 @@ test('on touch a date field with a value opens with that day chosen', () => {
   reset();
   open({ kind: 'date', value: '2026-10-29', today: '2026-11-13' });
   const nodes = render(() => h('view', {}), { pointer: 'coarse', language: 'en' });
-  const chosen = nodes.filter(n => n.testId.startsWith('lx-picker-day-') && n.props.stateSelected === 1).map(n => n.testId);
+  const chosen = nodes.filter(n => n.testId.startsWith('lx-picker-day-') && n.props.ariaSelected === 1).map(n => n.testId);
   assert.deepEqual(chosen, ['lx-picker-day-2026-10-29']);
   dispatch(nodes.find(n => n.testId === 'lx-picker-done').props.onClick);
   assert.equal(JSON.parse(takePickerResults())[0].value, '2026-10-29');

@@ -203,7 +203,7 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
             "minmax(0,1fr) 2fr"
         ])),
         "input-text" | "image-alt" => json!(*b.pick(&WORDS[26..30])),
-        _ if id == field::ACCESSIBILITY_LABEL => json!("Label"),
+        _ if id == field::ARIA_LABEL => json!("Label"),
         _ => return None,
     })
 }
@@ -306,7 +306,7 @@ pub fn buffer(data: &[u8]) -> Vec<Value> {
                     | tag::SELECT
             )
         {
-            fields.push((field::ACCESSIBILITY_LABEL, json!("Name")));
+            fields.push((field::ARIA_LABEL, json!("Name")));
         }
         let parent_tag = parent.map(|p| nodes[p].0);
         for _ in 0..b.below(if hostile { 10 } else { 6 }) {

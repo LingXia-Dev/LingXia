@@ -75,7 +75,7 @@ test('gallery home: search lists matches by name, summary or category, and says 
 test('gallery home: a table of contents in three groups, each row with its icon, line and count; nothing is dated', async () => {
   const screen = await render(resolve(gallery, 'pages/home/index.tsx'), {}, { root: gallery, points: true });
   const lists = screen.queryAll(node => node.props.role === 'list');
-  assert.deepEqual(lists.map(list => list.props.accessibilityLabel), ['Foundations', 'Components', 'Patterns']);
+  assert.deepEqual(lists.map(list => list.props.ariaLabel), ['Foundations', 'Components', 'Patterns']);
   assert.deepEqual(lists.map(list => list.children.length), [1, categoryPages.length - 2, 1]);
   const row = screen.getByTestId('open-category-inputs');
   assert.equal(row.tag, 'link-box', 'a phone row links to its page');
@@ -95,7 +95,7 @@ test('gallery motion: each control plays what its caption says', async () => {
   const said = text => screen.queryAll(node => node.text === text).length > 0;
   // A transition reaches the screen as JSON text; its duration is a theme step.
   const motion = node => points(wire(node.props.transition));
-  const named = label => screen.queryAll(node => node.props.accessibilityLabel === label && node.tag !== 'text')[0];
+  const named = label => screen.queryAll(node => node.props.ariaLabel === label && node.tag !== 'text')[0];
   // Press: the fill eases out in 150 ms.
   assert.equal(motion(screen.getByTestId('press-primary')).durationMs, 150);
   screen.press(screen.getByTestId('press-primary'));

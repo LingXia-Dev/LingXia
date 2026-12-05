@@ -17,5 +17,5 @@ test('the package root gives every chart', async () => {
         </page>
       );
     }`);
-  for (const label of ['Bars', 'Line', 'Pie', 'Spark']) assert.ok(screen.queryAll(node => node.props.accessibilityLabel === label).length > 0, label);
+  for (const label of ['Bars', 'Line', 'Pie', 'Spark']) assert.ok(screen.queryAll(node => node.props.ariaLabel === label).length > 0, label);
 });

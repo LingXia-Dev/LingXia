@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, zh } from '../testing/harness.mjs';
 
-const labelOf = node => node.props.accessibilityLabel;
+const labelOf = node => node.props.ariaLabel;
 
 test('Lesson: the title is a level-one heading and each block keeps its id', async () => {
   const screen = await renderExample('JinshuView/JinshuView', 'Lesson');
@@ -150,9 +150,9 @@ export function render() {
 `,
   );
   const fold = () => screen.queryAll(n => n.tag === 'button' && textOf(n) === 'More')[0];
-  assert.equal(fold().props.stateExpanded, 0, 'folded at first');
+  assert.equal(fold().props.ariaExpanded, 0, 'folded at first');
   screen.press(screen.queryAll(n => n.tag === 'link')[0]);
-  assert.equal(fold().props.stateExpanded, 1);
+  assert.equal(fold().props.ariaExpanded, 1);
   assert.equal(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-b-i1')).length, 1, 'the item carries the id the link reveals');
 });
 

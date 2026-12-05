@@ -6,9 +6,9 @@ import { renderExample } from '../testing/harness.mjs';
 test('Recipients: a named group of tokens; a remove button says what it removes and takes it away', async () => {
   const screen = await renderExample('Token/Token', 'Recipients');
   const group = screen.getByTestId('shared');
-  assert.deepEqual([group.props.role, group.props.accessibilityLabel, group.children.length], ['group', 'Shared with', 3]);
+  assert.deepEqual([group.props.role, group.props.ariaLabel, group.children.length], ['group', 'Shared with', 3]);
   const remove = screen.getByTestId('person-kai-remove');
-  assert.deepEqual([remove.tag, remove.props.accessibilityLabel, remove.props.width], ['button', 'Remove Kai Chen', 32]);
+  assert.deepEqual([remove.tag, remove.props.ariaLabel, remove.props.width], ['button', 'Remove Kai Chen', 32]);
   screen.press(remove);
   assert.deepEqual(screen.getByTestId('shared').children.map(textOf), ['Ana Lima', 'Mira Patel']);
   screen.getByText('2 people');
@@ -27,8 +27,8 @@ test('Labels: a hue\'s soft fill with a hidden dot in the hue; the label is stil
   const token = screen.getByTestId('label-bug');
   assert.equal(token.props.background, 'hue-5-soft');
   assert.equal(token.children[0].props.background, 'hue-5');
-  assert.ok(token.children[0].props.accessibilityHidden);
-  assert.equal(screen.getByTestId('label-bug-remove').props.accessibilityLabel, 'Remove bug');
+  assert.ok(token.children[0].props.ariaHidden);
+  assert.equal(screen.getByTestId('label-bug-remove').props.ariaLabel, 'Remove bug');
 });
 
 test('StateDisabled: faded by an opaque colour, remove button too', async () => {
@@ -37,7 +37,7 @@ test('StateDisabled: faded by an opaque colour, remove button too', async () => 
   assert.ok(root, 'the pill fades its fill');
   assert.equal(root.props.opacity, undefined);
   assert.equal(root.props.color, 'text-faint');
-  const remove = screen.queryAll(node => node.tag === 'button' && node.props.accessibilityLabel === 'Remove Locked')[0];
+  const remove = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'Remove Locked')[0];
   assert.equal(remove.props.color, 'text-faint');
 });
 

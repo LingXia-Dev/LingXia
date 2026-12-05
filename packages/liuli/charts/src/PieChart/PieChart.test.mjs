@@ -13,7 +13,7 @@ const rim = path => Number(/A([\d.]+) /.exec(path.d)[1]);
 
 test('Spending: a ring of gapped slices in series colours, the total in the hole, and the legend as the reading', async () => {
   const screen = await renderExample('PieChart/PieChart', 'Spending');
-  assert.equal(screen.getByTestId('spending').props.accessibilityLabel, 'Spending by category');
+  assert.equal(screen.getByTestId('spending').props.ariaLabel, 'Spending by category');
   const paths = slices(screen);
   assert.deepEqual(paths.map(path => path.fill), ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']);
   assert.ok(paths.every(path => rim(path) === 46 && /A29 29 /.test(path.d)), 'every slice runs from the hole to the rim');
@@ -34,16 +34,16 @@ test('Spending: a legend row chooses its part: the slice grows, the others step 
   const row = key => screen.getByTestId(`spending-legend-${key}`);
   assert.equal(row('Food').tag, 'button');
   assert.equal(row('Food').props.minHeight, 36);
-  assert.equal(row('Food').props.statePressed, 0);
+  assert.equal(row('Food').props.ariaPressed, 0);
   screen.press(row('Food'));
-  assert.equal(row('Food').props.statePressed, 1);
+  assert.equal(row('Food').props.ariaPressed, 1);
   assert.equal(row('Food').props.background, 'text/6');
   const paths = slices(screen);
   assert.deepEqual(paths.map(path => path.fill), ['chart-1/35', 'chart-2', 'chart-3/35', 'chart-4/35', 'chart-5/35']);
   assert.deepEqual(paths.map(rim), [46, 50, 46, 46, 46]);
   assert.equal(centre(screen), 'Food$620');
   screen.press(row('Food'));
-  assert.equal(row('Food').props.statePressed, 0);
+  assert.equal(row('Food').props.ariaPressed, 0);
   assert.equal(centre(screen), 'Total$2,860');
   // The smallest slice, 6% of the ring, is chosen through a row as tall and wide as any other.
   assert.deepEqual([row('Leisure').props.minHeight, row('Leisure').parent.parent.props.alignSelf], [36, 'stretch']);
@@ -102,7 +102,7 @@ test('states: a part chosen from outside; one part is a whole ring; loading, emp
   assert.deepEqual(slices(selected).map(rim), [46, 50, 46, 46]);
   const whole = slices(await renderExample('PieChart/PieChart', 'StateWhole'));
   assert.deepEqual([whole.length, whole[0].fill, whole[0].stroke, whole[0].strokeWidth], [1, 'none', 'chart-1', 17]);
-  assert.equal((await renderExample('PieChart/PieChart', 'StateLoading')).getByTestId('loading').props.stateBusy, 1);
+  assert.equal((await renderExample('PieChart/PieChart', 'StateLoading')).getByTestId('loading').props.ariaBusy, 1);
   (await renderExample('PieChart/PieChart', 'StateEmpty')).getByText('Nothing stored yet');
   const error = await renderExample('PieChart/PieChart', 'StateError');
   assert.equal(error.getByText('Storage could not be read.').props.role, 'alert');
@@ -148,7 +148,7 @@ test('without a legend each part is still read with its amount and share', async
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
     export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" label="Spending" legendPosition="none" formatShare={share => Math.round(share * 100) + '%'} /></page>; }
   `);
-  const list = screen.queryAll(node => node.props.role === 'list' && node.props.accessibilityLabel === 'Spending')[0];
+  const list = screen.queryAll(node => node.props.role === 'list' && node.props.ariaLabel === 'Spending')[0];
   assert.deepEqual(list.children.map(textOf), ['Rent: 3, 75%', 'Food: 1, 25%']);
 });
 
@@ -167,7 +167,7 @@ test('without a legend a chart that can choose a part offers each part to choose
   assert.equal(textOf(part('Food')), 'Food: 1');
   screen.press(part('Food'));
   assert.equal(textOf(screen.getByTestId('chosen')), 'Food');
-  assert.equal(part('Food').props.statePressed, 1);
+  assert.equal(part('Food').props.ariaPressed, 1);
   screen.press(part('Food'));
   assert.equal(textOf(screen.getByTestId('chosen')), 'none');
 });
@@ -188,9 +188,9 @@ test('with defaultValue the chart keeps its own choice, and the legend rows choo
     export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" label="Spending" defaultValue="Rent" data-testid="pie" /></page>; }
   `);
   const row = key => screen.getByTestId(`pie-legend-${key}`);
-  assert.deepEqual([row('Rent').props.statePressed, row('Food').props.statePressed], [1, 0]);
+  assert.deepEqual([row('Rent').props.ariaPressed, row('Food').props.ariaPressed], [1, 0]);
   screen.press(row('Food'));
-  assert.deepEqual([row('Rent').props.statePressed, row('Food').props.statePressed], [0, 1]);
+  assert.deepEqual([row('Rent').props.ariaPressed, row('Food').props.ariaPressed], [0, 1]);
 });
 
 test('totalLabel: a donut names its total "Total" by default; null leaves the hole empty until a part is chosen', async () => {

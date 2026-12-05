@@ -7,9 +7,9 @@ const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.string
 
 /** What a screen reader reads inside `node`, in order: text and image labels that are not hidden. */
 function spoken(node) {
-  if (node.props.accessibilityHidden) return [];
+  if (node.props.ariaHidden) return [];
   if (node.tag === 'text') return [textOf(node)];
-  if (node.props.role === 'img') return [node.props.accessibilityLabel];
+  if (node.props.role === 'img') return [node.props.ariaLabel];
   return node.children.flatMap(spoken);
 }
 const glyph = node => wire(node.props.vectorSource).paths[0].d;
@@ -20,7 +20,7 @@ test('Revenue: a group named by its label; the figure, the change in words, the 
   const screen = await renderExample('Stat/Stat', 'Revenue');
   const stat = screen.getByTestId('revenue');
   assert.equal(stat.props.role, 'group');
-  assert.equal(stat.props.accessibilityLabel, 'Revenue');
+  assert.equal(stat.props.ariaLabel, 'Revenue');
   assert.deepEqual(spoken(stat), ['$48,250', 'Up 12.4% from last month', 'vs last month', 'Revenue by week: up from 31k to 48k']);
   const value = screen.getByText('$48,250');
   assert.equal(value.props.fontVariantNumeric, 'tabular-nums');
@@ -66,8 +66,8 @@ test('states: by default up is positive, down negative and flat neutral, each wi
 test('StateLoading: busy under the same name, hidden skeletons for the figure and, as a footnote line, the change', async () => {
   const screen = await renderExample('Stat/Stat', 'StateLoading');
   const stat = screen.getByTestId('loading');
-  assert.equal(stat.props.stateBusy, 1);
-  assert.equal(stat.props.accessibilityLabel, 'Sign-ups');
+  assert.equal(stat.props.ariaBusy, 1);
+  assert.equal(stat.props.ariaLabel, 'Sign-ups');
   assert.deepEqual(spoken(stat), []);
   assert.equal(stat.children.length, 3, 'the label, the figure, and the change line kept');
   assert.match(JSON.stringify(stat.children[1]), /skeleton-glint/);
@@ -79,7 +79,7 @@ test('StateLoading: busy under the same name, hidden skeletons for the figure an
 test('Dashboard: four groups, each read by its label, figure and change', async () => {
   const screen = await renderExample('Stat/Stat', 'Dashboard');
   const groups = screen.queryAll(node => node.props.role === 'group');
-  assert.deepEqual(groups.map(group => [group.props.accessibilityLabel, ...spoken(group)]), [
+  assert.deepEqual(groups.map(group => [group.props.ariaLabel, ...spoken(group)]), [
     ['Revenue', '$48,250', 'Up 12.4%'],
     ['Orders', '1,204', 'Up 3.1%'],
     ['Refunds', '37', 'Up 8, worse'],

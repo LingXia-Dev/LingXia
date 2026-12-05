@@ -9,9 +9,9 @@ const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.string
 test('Join: an image named by what it is for; the modules are drawn, not read', async () => {
   const screen = await renderExample('QRCode/QRCode', 'Join');
   const code = screen.getByTestId('join');
-  assert.deepEqual([code.props.role, code.props.accessibilityLabel, code.props.width], ['img', 'Code to join Harbour Café Guest', 160]);
+  assert.deepEqual([code.props.role, code.props.ariaLabel, code.props.width], ['img', 'Code to join Harbour Café Guest', 160]);
   const [vector] = code.children;
-  assert.equal(vector.props.accessibilityHidden, 1);
+  assert.equal(vector.props.ariaHidden, 1);
   const source = wire(vector.props.vectorSource);
   assert.deepEqual([source.paths[0].fill, source.paths[1].fill], ['#ffffff', '#000000'], 'dark on light, in either theme');
 });
@@ -84,7 +84,7 @@ test('a value too long for a code draws an empty tile, still named, and warns on
       export function render() { return <page><QRCode value={'x'.repeat(600)} label="Code for the report" data-testid="long" /><QRCode value={'x'.repeat(600)} label="Code for the report" /></page>; }
     `);
     const tile = screen.getByTestId('long');
-    assert.deepEqual([tile.props.role, tile.props.accessibilityLabel, tile.props.width, tile.children.length], ['img', 'Code for the report', 160, 0]);
+    assert.deepEqual([tile.props.role, tile.props.ariaLabel, tile.props.width, tile.children.length], ['img', 'Code for the report', 160, 0]);
     const { limit } = qrRoom('', 'M', 15);
     assert.deepEqual(warned.filter(m => m.includes('QRCode')), [`Liuli: QRCode "Code for the report": the value is 600 bytes; at level M a code holds at most ${limit}. It is drawn empty; check with fitsQRCode().`]);
   } finally {

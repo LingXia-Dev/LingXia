@@ -452,7 +452,7 @@ mod tests {
             tag::SLIDER,
             Some(0),
             vec![
-                (field::ACCESSIBILITY_LABEL, json!("Volume")),
+                (field::ARIA_LABEL, json!("Volume")),
                 (field::SLIDER_MIN, json!(0)),
                 (field::SLIDER_MAX, json!(10)),
                 (field::SLIDER_STEP, json!(step)),

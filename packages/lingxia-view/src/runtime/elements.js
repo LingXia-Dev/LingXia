@@ -35,7 +35,7 @@ const videoEvents = [['loadedmetadata', 'onLoadedMetadata'], ['play', 'onPlay'],
   ['ratechange', 'onRateChange'], ['volumechange', 'onVolumeChange'], ['qualitychange', 'onQualityChange']];
 
 const common = new Set(commonProps);
-const semanticStates = { pressed: 'statePressed', selected: 'stateSelected', expanded: 'stateExpanded', busy: 'stateBusy', invalid: 'stateInvalid', required: 'stateRequired', checked: 'stateChecked' };
+const semanticStates = { pressed: 'ariaPressed', selected: 'ariaSelected', expanded: 'ariaExpanded', busy: 'ariaBusy', invalid: 'ariaInvalid', required: 'ariaRequired', checked: 'ariaChecked' };
 const accepts = (field, tag) => admission.fields[field].includes(kindOf(tag).wire);
 const acceptsState = (name, tag) => admission.states[name].includes(kindOf(tag).wire);
 // An older host would refuse a field it lacks; an accessibility-only (ignorable) one is left out instead.
@@ -492,7 +492,7 @@ function strongDirection(children, depth = 0) {
 }
 
 // DOM-named accessibility props as the runtime carries them.
-const ariaNames = [['aria-label', 'accessibilityLabel'], ['aria-hidden', 'accessibilityHidden'], ['aria-live', 'accessibilityLiveRegion'],
+const ariaNames = [['aria-label', 'ariaLabel'], ['aria-hidden', 'ariaHidden'], ['aria-live', 'ariaLive'],
   ['aria-valuenow', 'ariaValueNow'], ['aria-valuemin', 'ariaValueMin'], ['aria-valuemax', 'ariaValueMax'], ['aria-valuetext', 'ariaValueText'],
   ['aria-level', 'ariaLevel'], ['aria-modal', 'ariaModal']];
 const ariaStates = [['aria-pressed', 'pressed'], ['aria-selected', 'selected'], ['aria-expanded', 'expanded'], ['aria-busy', 'busy'],
@@ -697,7 +697,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     wire('elementId', props.id);
   }
   if (tag === 'dialog') {
-    if (!props.accessibilityLabel) throw Error('VIEW_A11Y: <dialog> needs an accessible name; add aria-label="…"');
+    if (!props.ariaLabel) throw Error('VIEW_A11Y: <dialog> needs an accessible name; add aria-label="…"');
     wire('role', props.role ?? 'dialog');
     wire('modal', 1);
   }
@@ -711,9 +711,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   };
   switch (tag) {
     case 'link': {
-      check.label(props.accessibilityLabel, 'VIEW_TEXT');
+      check.label(props.ariaLabel, 'VIEW_TEXT');
       if (props.onClick !== undefined && typeof props.onClick !== 'function') throw Error('VIEW_PROP: onClick');
-      if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
+      if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
       const to = props.to === undefined ? undefined : linkTarget(props.to, props);
       if (!to && props.onClick === undefined && props.popoverTarget === undefined && props.interestFor === undefined) throw Error('VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
       // A menu's navigation row closes its menu as it follows `to`.
@@ -725,9 +725,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'button': {
-      check.label(props.accessibilityLabel, 'VIEW_BUTTON');
+      check.label(props.ariaLabel, 'VIEW_BUTTON');
       if (props.onClick !== undefined && typeof props.onClick !== 'function') throw Error('VIEW_PROP: onClick');
-      if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
+      if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
       const click = invokerHandler(props, identity, parent.popovers ?? []);
       interestTrigger(props, identity, parent.popovers ?? []);
       if (props.interestFor !== undefined) wire('interestFor', props.interestFor);
@@ -738,9 +738,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'checkbox': case 'switch':
-      check.label(props.accessibilityLabel, 'VIEW_CHECK');
+      check.label(props.ariaLabel, 'VIEW_CHECK');
       if (props.value !== undefined && typeof props.value !== 'boolean') throw Error('VIEW_CHECK: value must be boolean');
-      if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
+      if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
       // Unbound (no value or bind): the core keeps the checked state and paints it.
       if (props.value !== undefined) wire('checked', +props.value);
       if (props.defaultValue !== undefined) {
@@ -773,7 +773,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         // The core takes it once per element; a later change does nothing.
         wire('defaultValue', check.sliderDefault(props));
       }
-      for (const [key, name] of [['sliderMin', 'min'], ['sliderMax', 'max'], ['sliderStep', 'step'], ['accessibilityLabel', 'accessibilityLabel']])
+      for (const [key, name] of [['sliderMin', 'min'], ['sliderMax', 'max'], ['sliderStep', 'step'], ['ariaLabel', 'ariaLabel']])
         wire(key, props[name]);
       if (thumb) { wire('sliderOther', thumb.other); wire('sliderThumb', thumb.upper ? 'upper' : 'lower'); }
       if (props.secondaryValue !== undefined) wire('sliderSecondary', check.sliderSecondary(props));
@@ -800,13 +800,13 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'input': case 'textarea':
-      check.label(props.accessibilityLabel, 'VIEW_INPUT');
+      check.label(props.ariaLabel, 'VIEW_INPUT');
       if (!validInputText(props.value === undefined ? '' : props.value) || !validInputText(props.placeholder === undefined ? '' : props.placeholder)) throw Error('VIEW_INPUT: invalid text');
       if (props.autoFocus !== undefined && typeof props.autoFocus !== 'boolean') throw Error('VIEW_INPUT: autoFocus');
       const { keyboard, secure, inputFilter } = check.editorKind(tag, props);
       const attributes = check.editor(tag, props, keyboard);
       if (props.onSubmit !== undefined && typeof props.onSubmit !== 'function') throw Error('VIEW_INPUT: onSubmit');
-      if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
+      if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
       // Unbound, the editor keeps the user's text: an empty value would make it controlled.
       if (props.value !== undefined) wire('inputValue', props.value);
       if (props.placeholder !== undefined) wire('placeholder', props.placeholder);
@@ -872,7 +872,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       focusEvents();
       break;
     case 'select': {
-      check.label(props.accessibilityLabel, 'VIEW_SELECT');
+      check.label(props.ariaLabel, 'VIEW_SELECT');
       const options = selectOptions(props);
       if (props.value !== undefined && typeof props.value !== 'string') throw Error('VIEW_SELECT: value must be a string');
       if (props.placeholder !== undefined && !validInputText(props.placeholder)) {
@@ -890,7 +890,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       const chosen = options.find(option => option.value === (props.value ?? props.defaultValue));
       // The box shows the chosen label, else the placeholder in placeholder colour.
       result.text = chosen?.label ?? props.placeholder ?? '';
-      if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
+      if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
       // Unbound (no value or bind): the core keeps the choice and shows its label.
       const unbound = props.value === undefined;
       if (!unbound) wire('inputValue', chosen ? chosen.value : '');
@@ -936,7 +936,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       for (const [key, prop] of videoFlags) if (props[prop] !== undefined) wire(key, +props[prop]);
       if (props.playbackRate !== undefined) wire('videoRate', props.playbackRate);
       if (props.volume !== undefined) wire('videoVolume', props.volume);
-      if (props.accessibilityLabel !== undefined) { check.label(props.accessibilityLabel, 'VIEW_VIDEO'); wire('accessibilityLabel', props.accessibilityLabel); }
+      if (props.ariaLabel !== undefined) { check.label(props.ariaLabel, 'VIEW_VIDEO'); wire('ariaLabel', props.ariaLabel); }
       if (name !== undefined && props.onFullscreenChange !== undefined) {
         if (typeof props.onFullscreenChange !== 'function') throw Error('VIEW_VIDEO: onFullscreenChange takes a function');
         fullscreenHandler(name, props.onFullscreenChange);
@@ -954,12 +954,12 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     }
     case 'webview':
       check.webview(props);
-      wire('accessibilityLabel', props.accessibilityLabel);
+      wire('ariaLabel', props.ariaLabel);
       resolveWebView(props, identity, parent, wire, on);
       break;
     case 'canvas': {
-      check.label(props.accessibilityLabel, 'VIEW_CANVAS', true);
-      wire('accessibilityLabel', props.accessibilityLabel);
+      check.label(props.ariaLabel, 'VIEW_CANVAS', true);
+      wire('ariaLabel', props.ariaLabel);
       wire('canvasDrawing', resolveCanvas(props, identity));
       break;
     }
@@ -971,7 +971,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     case 'plot': {
       check.plot(props);
       wire('plotValues', props.values); wire('plotKind', props.kind);
-      wire('plotColors', check.plotColors(props.colors, defaultSeries)); wire('accessibilityLabel', props.accessibilityLabel);
+      wire('plotColors', check.plotColors(props.colors, defaultSeries)); wire('ariaLabel', props.ariaLabel);
       for (const name of ['smooth', 'area']) if (props[name] !== undefined) wire(`plot${name[0].toUpperCase()}${name.slice(1)}`, +props[name]);
       for (const [key, name] of [['plotDomainMin', 'domainMin'], ['plotDomainMax', 'domainMax'], ['plotMarkerEmphasisScale', 'markerEmphasisScale'], ['plotSelectedIndex', 'selectedIndex']])
         if (props[name] !== undefined) wire(key, props[name]);
@@ -985,9 +985,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     }
     case 'radio':
-      check.label(props.accessibilityLabel, 'VIEW_RADIO');
+      check.label(props.ariaLabel, 'VIEW_RADIO');
       if (props.value !== undefined && (typeof props.value !== 'string' || props.value.length > 256)) throw Error('VIEW_RADIO: invalid value');
-      if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
+      if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
       result.children = radioOptions(props, identity, result.fields, disabled);
       break;
   }
@@ -1043,7 +1043,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       ...piece, tag: 'link', element: 'link', states: result.states, handlers: result.handlers.map(entry => [...entry]),
       // The first piece stands for the whole link, so it answers to the link's test id.
       props: i === 0 && props.testId !== undefined ? { ...piece.props, testId: props.testId } : piece.props,
-      wire: [...piece.wire, ...result.wire.filter(([key]) => i === 0 || key !== 'accessibilityLabel')],
+      wire: [...piece.wire, ...result.wire.filter(([key]) => i === 0 || key !== 'ariaLabel')],
     }));
   } else if (!leaf && tag !== 'radio') {
     // Placed children and, for unkeyed ones, the slot they were authored at.
@@ -1173,7 +1173,7 @@ function authoredRules(tag, props, parent) {
 }
 
 function semantics(tag, props, wire) {
-  const { role, headingLevel, ariaLevel, accessibilityHidden, accessibilityLiveRegion } = props;
+  const { role, headingLevel, ariaLevel, ariaHidden, ariaLive } = props;
   if (role !== undefined) {
     if (!fieldOptions.role.includes(role)) throw Error(`VIEW_PROP: role must be one of ${fieldOptions.role.join(', ')}`);
     // A <dialog> wires its own role.
@@ -1220,13 +1220,13 @@ function semantics(tag, props, wire) {
     if (props.tabIndex !== -1) throw Error('VIEW_PROP: tabIndex must be -1');
     wire('tabIndex', -1);
   }
-  if (accessibilityHidden !== undefined) {
-    if (typeof accessibilityHidden !== 'boolean') throw Error('VIEW_PROP: aria-hidden must be boolean');
-    if (accessibilityHidden) wire('accessibilityHidden', 1);
+  if (ariaHidden !== undefined) {
+    if (typeof ariaHidden !== 'boolean') throw Error('VIEW_PROP: aria-hidden must be boolean');
+    if (ariaHidden) wire('ariaHidden', 1);
   }
-  if (accessibilityLiveRegion !== undefined) {
-    if (!fieldOptions.accessibilityLiveRegion.includes(accessibilityLiveRegion)) throw Error('VIEW_PROP: aria-live must be off, polite or assertive');
-    wire('accessibilityLiveRegion', accessibilityLiveRegion);
+  if (ariaLive !== undefined) {
+    if (!fieldOptions.ariaLive.includes(ariaLive)) throw Error('VIEW_PROP: aria-live must be off, polite or assertive');
+    wire('ariaLive', ariaLive);
   }
   const { accessibilityState: state } = props;
   if (state !== undefined) {
@@ -1244,9 +1244,9 @@ function semantics(tag, props, wire) {
     }
   }
   // Containers and text take a label here; controls wire their own.
-  if (['view', 'page', 'text', 'dialog', 'popover', 'list'].includes(tag) && props.accessibilityLabel !== undefined) {
-    check.label(props.accessibilityLabel, 'VIEW_PROP');
-    wire('accessibilityLabel', props.accessibilityLabel);
+  if (['view', 'page', 'text', 'dialog', 'popover', 'list'].includes(tag) && props.ariaLabel !== undefined) {
+    check.label(props.ariaLabel, 'VIEW_PROP');
+    wire('ariaLabel', props.ariaLabel);
   }
 }
 
@@ -1260,7 +1260,7 @@ function dragElement(tag, props, wire, on, release, key) {
       points.some(point => typeof point === 'number' ? !Number.isFinite(point) || Math.abs(point) > limits.styleNumber
         : typeof point !== 'string' || !dragPoint.test(point) || Math.abs(parseFloat(point)) > 1000))
     throw Error(`VIEW_PROP: dragSnapPoints are 1..${limits.dragSnapPoints} offsets in px or %`);
-  if (tag !== 'dialog' && tag !== 'button' && !props.accessibilityLabel)
+  if (tag !== 'dialog' && tag !== 'button' && !props.ariaLabel)
     throw Error('VIEW_A11Y: an element with drag needs aria-label, so assistive tech can move it');
   for (const [name, value] of [['onDragStart', onDragStart], ['onDragEnd', onDragEnd], ['onSnapChange', onSnapChange]])
     if (value !== undefined && typeof value !== 'function') throw Error(`VIEW_PROP: ${name}`);

@@ -9,7 +9,7 @@ test('Volume: named by its label, the words are its value, and they follow the s
   const screen = await renderExample('Slider/Slider', 'Volume');
   const slider = screen.getByTestId('volume');
   assert.equal(slider.tag, 'slider');
-  assert.equal(slider.props.accessibilityLabel, 'Volume');
+  assert.equal(slider.props.ariaLabel, 'Volume');
   assert.equal(slider.props.ariaValueText, '40%');
   assert.deepEqual(described(screen, slider), []);
   screen.slide(slider, 72);
@@ -29,7 +29,7 @@ test('Stepped: snaps to whole steps, reads the step name as the value and the he
 test('Position: a hidden label stays the name, the visible time is the value, and the loaded part is drawn', async () => {
   const screen = await renderExample('Slider/Slider', 'Position');
   const slider = screen.getByTestId('position');
-  assert.equal(slider.props.accessibilityLabel, 'Position');
+  assert.equal(slider.props.ariaLabel, 'Position');
   assert.equal(slider.props.ariaValueText, '1:24 of 3:10');
   assert.ok(slider.props.secondaryStyle);
 });
@@ -37,7 +37,7 @@ test('Position: a hidden label stays the name, the visible time is the value, an
 test('InList: the row variant keeps the words as the value', async () => {
   const screen = await renderExample('Slider/Slider', 'InList');
   const slider = screen.getByTestId('speed');
-  assert.equal(slider.props.accessibilityLabel, 'Speed');
+  assert.equal(slider.props.ariaLabel, 'Speed');
   assert.equal(slider.props.ariaValueText, 'Normal');
 });
 
@@ -50,7 +50,7 @@ test('the thumb grows while pressed and rings on keyboard focus', async () => {
 
 test('Marks: a tick at each value\'s share of the track, labels at the ends, none of it read', async () => {
   const screen = await renderExample('Slider/Slider', 'Marks');
-  const marks = screen.getByTestId('marked').parent.children.find(node => node.props.accessibilityHidden === 1 && node.props.flexDirection === 'row' && node.children.length === 10);
+  const marks = screen.getByTestId('marked').parent.children.find(node => node.props.ariaHidden === 1 && node.props.flexDirection === 'row' && node.children.length === 10);
   assert.deepEqual(marks.children.filter((_, index) => index % 2 === 0).map(gap => gap.props.widthPercent), [0, 25, 25, 25, 25]);
   const seats = marks.children.filter((_, index) => index % 2 === 1);
   assert.deepEqual(seats.map(seat => [seat.props.width, seat.props.align]), [[0, 'start'], [0, 'center'], [0, 'center'], [0, 'center'], [0, 'end']]);
@@ -64,9 +64,9 @@ test('SaveOnRelease: the slider listens for the finger leaving', async () => {
 test('Range: a group named by the label, two sliders named by thumbLabels; the cell holds both ends and the words follow', async () => {
   const screen = await renderExample('Slider/Slider', 'Range');
   const group = () => screen.getByTestId('price');
-  assert.deepEqual([group().props.role, group().props.accessibilityLabel], ['group', 'Price']);
+  assert.deepEqual([group().props.role, group().props.ariaLabel], ['group', 'Price']);
   const thumbs = () => group().children.filter(node => node.tag === 'slider');
-  assert.deepEqual(thumbs().map(node => [node.props.accessibilityLabel, node.props.sliderValue]), [['Minimum price', 20], ['Maximum price', 60]]);
+  assert.deepEqual(thumbs().map(node => [node.props.ariaLabel, node.props.sliderValue]), [['Minimum price', 20], ['Maximum price', 60]]);
   assert.ok(thumbs().every(node => node.props.ariaValueText === undefined), 'each thumb reads its own number');
   screen.slide(thumbs()[1], 85);
   assert.deepEqual(thumbs().map(node => node.props.sliderValue), [20, 85]);

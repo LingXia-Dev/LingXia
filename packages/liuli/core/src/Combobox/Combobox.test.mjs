@@ -14,8 +14,8 @@ test('Country: the field is a button named by its label, with the placeholder un
   const screen = await renderExample('Combobox/Combobox', 'Country');
   const field = screen.getByTestId('country');
   assert.equal(field.tag, 'button');
-  assert.equal(field.props.accessibilityLabel, 'Country');
-  assert.equal(field.props.stateExpanded, 0);
+  assert.equal(field.props.ariaLabel, 'Country');
+  assert.equal(field.props.ariaExpanded, 0);
   assert.equal(textOf(field), 'Choose a country');
   assert.equal(field.children[0].props.color, 'text-muted', 'the placeholder is muted');
   assert.deepEqual(described(screen, field), ['Choose a country']);
@@ -35,15 +35,15 @@ test('Country, on touch: the scrim arrives and leaves with the sheet, on its tim
 test('Country, on touch: a sheet titled by the label; typing narrows the list; an option chooses and closes', async () => {
   const screen = await renderExample('Combobox/Combobox', 'Country');
   screen.press(screen.getByTestId('country'));
-  assert.equal(screen.getByTestId('country').props.stateExpanded, 1);
+  assert.equal(screen.getByTestId('country').props.ariaExpanded, 1);
   const [sheet] = panel(screen, 'country');
-  assert.equal(sheet.props.accessibilityLabel, 'Country');
+  assert.equal(sheet.props.ariaLabel, 'Country');
   assert.equal(screen.queryAll(node => node.props.role === 'heading').map(textOf).includes('Country'), true);
   assert.equal(options(screen).length, 29);
   const list = screen.queryAll(node => node.props.role === 'listbox')[0];
-  assert.equal(list.props.accessibilityLabel, 'Country');
+  assert.equal(list.props.ariaLabel, 'Country');
   const search = screen.getByTestId('country-search');
-  assert.equal(search.props.accessibilityLabel, 'Search countries');
+  assert.equal(search.props.ariaLabel, 'Search countries');
   assert.equal(search.props.autoFocus, 0, 'on touch the keyboard waits for a tap on the search field');
 
   screen.type(search, 'ni');
@@ -65,9 +65,9 @@ test('Country, on touch: a sheet titled by the label; typing narrows the list; a
   screen.press(screen.getByTestId('country'));
   assert.equal(options(screen).length, 29, 'what was typed is forgotten when it closes');
   const chosen = screen.getByTestId('country-kenya');
-  assert.equal(chosen.props.stateSelected, 1);
+  assert.equal(chosen.props.ariaSelected, 1);
   assert.equal(chosen.children.filter(child => child.tag === 'vector').length, 1, 'a tick on the chosen option');
-  assert.equal(screen.getByTestId('country-norway').props.stateSelected, 0);
+  assert.equal(screen.getByTestId('country-norway').props.ariaSelected, 0);
   screen.press(screen.getByTestId('country-close'));
   assert.equal(panel(screen, 'country').length, 0);
   assert.equal(textOf(screen.getByTestId('country')), 'Kenya', 'closing keeps the choice');
@@ -83,12 +83,12 @@ test('Country, with a mouse: the field is the editor; focus opens every option u
   const screen = await renderExample('Combobox/Combobox', 'Country', fine);
   const field = () => screen.getByTestId('country');
   assert.equal(field().tag, 'input');
-  assert.deepEqual([field().props.role, field().props.accessibilityLabel, field().props.stateExpanded, field().props.placeholder], ['combobox', 'Country', 0, 'Choose a country']);
+  assert.deepEqual([field().props.role, field().props.ariaLabel, field().props.ariaExpanded, field().props.placeholder], ['combobox', 'Country', 0, 'Choose a country']);
   assert.equal(panel(screen, 'country').length, 0, 'closed, nothing of the list is rendered');
   screen.focus(field());
   const [popover] = panel(screen, 'country');
   assert.equal(popover.props.anchorTo, field().parent.props.anchorName, 'it hangs from the box, not from a button');
-  assert.equal(field().props.stateExpanded, 1);
+  assert.equal(field().props.ariaExpanded, 1);
   assert.equal(options(screen).length, 29);
   assert.equal(screen.queryAll(node => node.props.role === 'heading').length, 0, 'no sheet, no search field of its own');
   screen.layout(field().parent, { width: 318, height: 38 });
@@ -216,7 +216,7 @@ test('Clearable: a clear button named "Clear Country" empties the field, and is 
   for (const env of [{}, { env: { pointer: 'fine' } }]) {
     const screen = await renderExample('Combobox/Combobox', 'Clearable', env);
     const clear = screen.getByTestId('clearable-clear');
-    assert.equal(clear.props.accessibilityLabel, 'Clear Country');
+    assert.equal(clear.props.ariaLabel, 'Clear Country');
     screen.press(clear);
     assert.equal(screen.queryAll(node => node.testId === 'clearable-clear').length, 0, 'gone once empty');
   }

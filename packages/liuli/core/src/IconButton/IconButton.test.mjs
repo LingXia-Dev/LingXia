@@ -9,10 +9,10 @@ test('Toolbar: a button named by its label, with nothing drawn but the icon; a p
   const screen = await renderExample('IconButton/IconButton', 'Toolbar');
   const like = () => screen.getByTestId('like');
   assert.equal(like().tag, 'button');
-  assert.equal(like().props.accessibilityLabel, 'Like');
+  assert.equal(like().props.ariaLabel, 'Like');
   assert.equal(textOf(like()), '', 'no visible text');
   assert.deepEqual(like().children.map(child => child.tag), ['vector']);
-  assert.equal(icon(like()).props.accessibilityHidden, 1);
+  assert.equal(icon(like()).props.ariaHidden, 1);
   assert.deepEqual([like().props.width, like().props.height], [40, 40]);
   assert.equal(like().props.background, '#00000000', 'quiet by default');
   screen.press(like());
@@ -36,8 +36,8 @@ test('Sizes: 32, 40 and 48 points square, the icon 16, 18 and 20', async () => {
 
 test('states: busy shows the spinner under the same name; disabled reads its reason', async () => {
   const busy = (await renderExample('IconButton/IconButton', 'StateBusy')).getByTestId('busy');
-  assert.equal(busy.props.accessibilityLabel, 'Refresh');
-  assert.equal(busy.props.stateBusy, 1);
+  assert.equal(busy.props.ariaLabel, 'Refresh');
+  assert.equal(busy.props.ariaBusy, 1);
   assert.equal(busy.children.filter(isSpinner).length, 1);
   const screen = await renderExample('IconButton/IconButton', 'StateDisabled');
   const disabled = screen.getByTestId('disabled');
@@ -48,7 +48,7 @@ test('states: busy shows the spinner under the same name; disabled reads its rea
 test('InRows: each row\'s button is named with its row, and removes it', async () => {
   const screen = await renderExample('IconButton/IconButton', 'InRows');
   const remove = screen.getByTestId('remove-Notes.txt');
-  assert.equal(remove.props.accessibilityLabel, 'Remove Notes.txt');
+  assert.equal(remove.props.ariaLabel, 'Remove Notes.txt');
   assert.equal(remove.props.width, 32);
   screen.press(remove);
   assert.equal(screen.queryAll(node => node.props.role === 'listitem').length, 2);

@@ -7,17 +7,17 @@ const play = (screen, prefix) => screen.getByTestId(`${prefix}-play`);
 test('Overlay: a large play before the first play, every control named, the bar in the tree', async () => {
   const screen = await renderExample('VideoControls/VideoControls', 'Overlay');
   assert.ok(screen.getByTestId('overlay-controls-start'));
-  assert.equal(play(screen, 'overlay-controls').props.accessibilityLabel, 'Play');
-  assert.equal(screen.getByTestId('overlay-controls-mute').props.accessibilityLabel, 'Mute');
-  assert.equal(screen.getByTestId('overlay-controls-fullscreen').props.accessibilityLabel, 'Full screen');
-  assert.equal(screen.getByTestId('overlay-controls-settings').props.accessibilityLabel, 'Playback settings');
+  assert.equal(play(screen, 'overlay-controls').props.ariaLabel, 'Play');
+  assert.equal(screen.getByTestId('overlay-controls-mute').props.ariaLabel, 'Mute');
+  assert.equal(screen.getByTestId('overlay-controls-fullscreen').props.ariaLabel, 'Full screen');
+  assert.equal(screen.getByTestId('overlay-controls-settings').props.ariaLabel, 'Playback settings');
 });
 
 test('Overlay: the scrubber reads its time, runs left to right, and its touch box ends where the buttons start', async () => {
   const screen = await renderExample('VideoControls/VideoControls', 'Overlay');
   const scrub = screen.getByTestId('overlay-controls-scrub');
   assert.equal(scrub.tag, 'slider');
-  assert.equal(scrub.props.accessibilityLabel, 'Seek');
+  assert.equal(scrub.props.ariaLabel, 'Seek');
   assert.equal(scrub.props.ariaValueText, '0:00 / --:--');
   assert.equal(scrub.props.direction, 'ltr');
   const bar = screen.getByTestId('overlay-controls-bar');
@@ -31,9 +31,9 @@ test('Overlay: the scrubber reads its time, runs left to right, and its touch bo
 test('Bar: a row with the time beside the slider', async () => {
   const screen = await renderExample('VideoControls/VideoControls', 'Bar');
   assert.equal(screen.getByTestId('bar-controls-time').props.text ?? null, null);
-  assert.equal(screen.getByTestId('bar-controls-scrub').props.accessibilityLabel, 'Seek');
-  assert.equal(play(screen, 'bar-controls').props.accessibilityLabel, 'Play');
-  assert.equal(screen.getByTestId('bar-controls-settings').props.accessibilityLabel, 'Playback settings');
+  assert.equal(screen.getByTestId('bar-controls-scrub').props.ariaLabel, 'Seek');
+  assert.equal(play(screen, 'bar-controls').props.ariaLabel, 'Play');
+  assert.equal(screen.getByTestId('bar-controls-settings').props.ariaLabel, 'Playback settings');
 });
 
 test('Bar: the slider under the picture keeps Slider\'s md look, the buffered part aside', async () => {
@@ -90,10 +90,10 @@ test('Overlay ring: a tap on play shows the ring and Pause at once, and the firs
   report(screen, {});
   tapPlay(screen);
   assert.equal(ring(screen), 1, 'the ring from the tap, before any status');
-  assert.equal(play(screen, 'overlay-controls').props.accessibilityLabel, 'Pause');
+  assert.equal(play(screen, 'overlay-controls').props.ariaLabel, 'Pause');
   report(screen, { paused: false });
   assert.equal(ring(screen), 0);
-  assert.equal(play(screen, 'overlay-controls').props.accessibilityLabel, 'Pause');
+  assert.equal(play(screen, 'overlay-controls').props.ariaLabel, 'Pause');
 });
 
 test('Overlay ring: a host pause, an error or a second tap leaves no ring behind; a paused seek keeps it', async () => {
@@ -104,7 +104,7 @@ test('Overlay ring: a host pause, an error or a second tap leaves no ring behind
   report(screen, { paused: false, currentTime: 1.2 });
   report(screen, { paused: true, currentTime: 1.2 });
   assert.equal(ring(screen), 0, 'paused by the host after playing');
-  assert.equal(play(screen, 'overlay-controls').props.accessibilityLabel, 'Play');
+  assert.equal(play(screen, 'overlay-controls').props.ariaLabel, 'Play');
   // A resume seek lands before the first frame: the clock jumps while paused, and the play still waits.
   tapPlay(screen);
   report(screen, { paused: true, currentTime: 1.5, seeking: true });
@@ -122,7 +122,7 @@ test('Overlay ring: a host pause, an error or a second tap leaves no ring behind
   assert.equal(ring(screen), 1, 'a startAt jump before the first frame keeps the ring');
   tapPlay(screen);
   assert.equal(ring(screen), 0);
-  assert.equal(play(screen, 'overlay-controls').props.accessibilityLabel, 'Play');
+  assert.equal(play(screen, 'overlay-controls').props.ariaLabel, 'Play');
   assert.deepEqual(screen.ops.slice(-2), ['play', 'pause']);
 });
 

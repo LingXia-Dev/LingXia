@@ -7,7 +7,7 @@ test('Bound: a textarea named by its label, described by its help, growing from 
   const screen = await renderExample('TextArea/TextArea', 'Bound');
   const note = () => screen.getByTestId('note');
   assert.equal(note().tag, 'textarea');
-  assert.equal(note().props.accessibilityLabel, 'Delivery note');
+  assert.equal(note().props.ariaLabel, 'Delivery note');
   assert.equal(note().props.placeholder, 'Gate code, where to leave it');
   assert.equal(note().props.rows, 3);
   assert.equal(note().props.maxRows, 6);
@@ -31,11 +31,11 @@ test('Reply: the send key runs onSubmit with the text, and the app clears it', a
 test('Invalid: required and invalid until the text is long enough', async () => {
   const screen = await renderExample('TextArea/TextArea', 'Invalid');
   const reason = () => screen.getByTestId('reason');
-  assert.equal(reason().props.stateRequired, 1);
-  assert.equal(reason().props.stateInvalid, 1);
+  assert.equal(reason().props.ariaRequired, 1);
+  assert.equal(reason().props.ariaInvalid, 1);
   assert.deepEqual(described(screen, reason()), ['Write at least 10 characters.']);
   screen.type(reason(), 'Moving abroad');
-  assert.equal(reason().props.stateInvalid, undefined);
+  assert.equal(reason().props.ariaInvalid, undefined);
 });
 
 test('the editor keeps its own inset and matches TextInput text at each size', async () => {
@@ -58,5 +58,5 @@ test('Counted: the count against the limit sits in the box and is not read', asy
   const screen = await renderExample('TextArea/TextArea', 'Counted');
   const editor = screen.getByTestId('bio');
   const count = editor.parent.children[1];
-  assert.deepEqual([count.text, count.props.accessibilityHidden, editor.props.maxLength], ['61 / 160', 1, 160]);
+  assert.deepEqual([count.text, count.props.ariaHidden, editor.props.maxLength], ['61 / 160', 1, 160]);
 });

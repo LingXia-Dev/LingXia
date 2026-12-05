@@ -26,9 +26,9 @@ test('an open dialog is a top-layer box with a backdrop, a modal role and auto m
   assert.equal(layer.props.position, 'absolute');
   assert.equal(layer.props.insetBottom, 300, 'it rises with the keyboard');
   assert.equal(panel.props.role, 'dialog');
-  assert.equal(panel.props.accessibilityLabel, 'Delete?');
+  assert.equal(panel.props.ariaLabel, 'Delete?');
   assert.equal(panel.props.marginBottom, 'auto');
-  assert.equal(backdrop.props.accessibilityHidden, 1);
+  assert.equal(backdrop.props.ariaHidden, 1);
   dispatch(backdrop.props.onClick);
   assert.equal(close, 1, 'closedBy="any" closes on a backdrop tap');
   assert.equal(escapeOverlay(), true);
@@ -79,7 +79,7 @@ test('popoverTarget toggles an uncontrolled popover anchored to its invoker; lig
       h('button', { role: 'menuitem', 'data-testid': 'rename', onClick: () => toggled.push('rename') }, 'Rename')));
   let nodes = render(view);
   assert.equal(byId(nodes, 'menu'), undefined);
-  assert.equal(byId(nodes, 'more').props.stateExpanded, 0);
+  assert.equal(byId(nodes, 'more').props.ariaExpanded, 0);
   dispatch(byId(nodes, 'more').props.onClick);
   assert.equal(hasLocalUpdates(), true, 'an uncontrolled toggle re-renders');
   nodes = render(view);
@@ -88,7 +88,7 @@ test('popoverTarget toggles an uncontrolled popover anchored to its invoker; lig
   assert.equal(menu.props.anchorTo, '--lx-popover-menu');
   assert.equal(byId(nodes, 'more').props.anchorName, '--lx-popover-menu');
   assert.equal(menu.props.position, 'absolute');
-  assert.equal(byId(nodes, 'more').props.stateExpanded, 1);
+  assert.equal(byId(nodes, 'more').props.ariaExpanded, 1);
   dispatch(byId(nodes, 'rename').props.onClick);
   assert.deepEqual(toggled, [true, 'rename', false], 'a menuitem closes its menu after its click');
   nodes = render(view);
@@ -105,12 +105,12 @@ test('a link inside text is a popover invoker too', () => {
     h('text', {}, 'Due ', h('link', { popoverTarget: 'when', 'data-testid': 'more' }, 'Sunday')),
     h('popover', { id: 'when', mode: 'auto', 'data-testid': 'when' }, h('text', {}, 'Sunday 18:00')));
   let nodes = render(view);
-  assert.equal(byId(nodes, 'more').props.stateExpanded, 0);
+  assert.equal(byId(nodes, 'more').props.ariaExpanded, 0);
   dispatch(byId(nodes, 'more').props.onClick);
   nodes = render(view);
   assert.equal(byId(nodes, 'when').props.anchorTo, '--lx-popover-when');
   assert.equal(byId(nodes, 'more').props.anchorName, '--lx-popover-when');
-  assert.equal(byId(nodes, 'more').props.stateExpanded, 1);
+  assert.equal(byId(nodes, 'more').props.ariaExpanded, 1);
 });
 
 test('a link inside text is a hint trigger too', () => {
@@ -227,12 +227,12 @@ test('an invoker in a list row anchors the popover it opens and announces it ope
     h('popover', { id: 'menu', mode: 'auto', 'data-testid': 'menu' }, h('text', {}, 'menu')),
     h(listTag, { count: 3, height: () => 40, row: i => h('button', { popoverTarget: 'menu', 'data-testid': `more-${i}`, 'aria-label': 'More' }) }));
   let nodes = render(view);
-  assert.equal(byId(nodes, 'more-0').props.stateExpanded, 0);
+  assert.equal(byId(nodes, 'more-0').props.ariaExpanded, 0);
   dispatch(byId(nodes, 'more-0').props.onClick);
   nodes = render(view);
   assert.equal(byId(nodes, 'menu').props.anchorTo, '--lx-popover-menu');
   assert.equal(byId(nodes, 'more-0').props.anchorName, '--lx-popover-menu', 'the invoker in the row carries the anchor it opened');
-  assert.equal(byId(nodes, 'more-0').props.stateExpanded, 1);
+  assert.equal(byId(nodes, 'more-0').props.ariaExpanded, 1);
 });
 
 test('a popover placed by its classes lays out clear of the bars; its backdrop still covers them', () => {
@@ -342,7 +342,7 @@ test('a menu item that opens a submenu keeps its menu; a choice in the submenu c
   nodes = press('move-to');
   assert.ok(byId(nodes, 'menu'), 'the menu stays under its submenu');
   assert.ok(byId(nodes, 'move'));
-  assert.equal(byId(nodes, 'move-to').props.stateExpanded, 1);
+  assert.equal(byId(nodes, 'move-to').props.ariaExpanded, 1);
   assert.equal(byId(nodes, 'move').props.anchorTo, '--lx-popover-move');
   assert.equal(byId(nodes, 'move-to').props.anchorName, '--lx-popover-move');
   assert.ok(byId(nodes, 'menu-backdrop'));
@@ -377,7 +377,7 @@ test('a menu item that opens a submenu keeps its menu; a choice in the submenu c
   press('move-to');
   nodes = press('move-to');
   assert.ok(byId(nodes, 'menu') && !byId(nodes, 'move'));
-  assert.equal(byId(nodes, 'move-to').props.stateExpanded, 0);
+  assert.equal(byId(nodes, 'move-to').props.ariaExpanded, 0);
 });
 
 test('a menu item with keepOpen runs its click and leaves its menu open', () => {
@@ -438,7 +438,7 @@ test('interestFor shows a hint on the core\'s word; a hint closes other hints, a
   let nodes = render(view);
   const info = byId(nodes, 'info');
   assert.equal(info.props.interestFor, 'tip');
-  assert.equal(info.props.stateExpanded, undefined, 'a hint trigger is not a disclosure');
+  assert.equal(info.props.ariaExpanded, undefined, 'a hint trigger is not a disclosure');
   assert.equal(interest('tip', 0, true), true);
   nodes = render(view);
   assert.ok(byId(nodes, 'tip'));

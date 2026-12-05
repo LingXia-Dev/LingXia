@@ -5,7 +5,7 @@ import { renderExample } from '../testing/harness.mjs';
 test('Countdown: minutes and two-digit seconds in steady digits, read in words, muted at zero', async () => {
   const screen = await renderExample('Timer/Timer', 'Countdown');
   const timer = () => screen.getByTestId('countdown');
-  assert.deepEqual([timer().text, timer().props.accessibilityLabel, timer().props.fontVariantNumeric, timer().props.color], ['2:05', '2 minutes 5 seconds left', 'tabular-nums', 'text']);
+  assert.deepEqual([timer().text, timer().props.ariaLabel, timer().props.fontVariantNumeric, timer().props.color], ['2:05', '2 minutes 5 seconds left', 'tabular-nums', 'text']);
   for (let i = 0; i < 9; i++) screen.press(screen.getByTestId('skip'));
   assert.deepEqual([timer().text, timer().props.color], ['0:00', 'text-muted']);
 });

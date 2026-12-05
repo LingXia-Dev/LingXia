@@ -77,7 +77,7 @@ pub mod field {
     pub const FONT_FAMILY: usize = 38;
     pub const CHECKED: usize = 39;
     pub const ON_CHECKED_CHANGE: usize = 40;
-    pub const ACCESSIBILITY_LABEL: usize = 41;
+    pub const ARIA_LABEL: usize = 41;
     pub const SLIDER_VALUE: usize = 42;
     pub const SLIDER_MIN: usize = 43;
     pub const SLIDER_MAX: usize = 44;
@@ -194,8 +194,8 @@ pub mod field {
     pub const RADIUS_END_END: usize = 155;
     pub const ROLE: usize = 156;
     pub const HEADING_LEVEL: usize = 157;
-    pub const ACCESSIBILITY_HIDDEN: usize = 158;
-    pub const ACCESSIBILITY_LIVE_REGION: usize = 159;
+    pub const ARIA_HIDDEN: usize = 158;
+    pub const ARIA_LIVE: usize = 159;
     pub const MAX_LENGTH: usize = 160;
     pub const AUTO_COMPLETE: usize = 161;
     pub const ENTER_KEY_HINT: usize = 162;
@@ -207,10 +207,10 @@ pub mod field {
     pub const TRANSITION: usize = 168;
     pub const USER_SELECT: usize = 169;
     pub const FOCUS_REQUEST: usize = 170;
-    pub const STATE_PRESSED: usize = 171;
-    pub const STATE_SELECTED: usize = 172;
-    pub const STATE_EXPANDED: usize = 173;
-    pub const STATE_BUSY: usize = 174;
+    pub const ARIA_PRESSED: usize = 171;
+    pub const ARIA_SELECTED: usize = 172;
+    pub const ARIA_EXPANDED: usize = 173;
+    pub const ARIA_BUSY: usize = 174;
     pub const SELECT_OPTIONS: usize = 175;
     pub const ON_SELECT: usize = 176;
     pub const ROWS: usize = 177;
@@ -250,10 +250,10 @@ pub mod field {
     pub const ARIA_VALUE_MIN: usize = 211;
     pub const ARIA_VALUE_MAX: usize = 212;
     pub const ARIA_VALUE_TEXT: usize = 213;
-    pub const STATE_INVALID: usize = 214;
-    pub const STATE_REQUIRED: usize = 215;
+    pub const ARIA_INVALID: usize = 214;
+    pub const ARIA_REQUIRED: usize = 215;
     pub const ARIA_DESCRIBED_BY: usize = 216;
-    pub const STATE_CHECKED: usize = 217;
+    pub const ARIA_CHECKED: usize = 217;
     pub const TRACK_STYLE: usize = 218;
     pub const RANGE_STYLE: usize = 219;
     pub const SECONDARY_STYLE: usize = 220;
@@ -412,7 +412,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("fontFamily", "string"),
     ("checked", "check-flag"),
     ("onChange", "check-handle"),
-    ("accessibilityLabel", "radio-label"),
+    ("ariaLabel", "radio-label"),
     ("value", "slider-number"),
     ("min", "slider-number"),
     ("max", "slider-number"),
@@ -529,8 +529,8 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("radiusEndEnd", "number"),
     ("role", "role"),
     ("headingLevel", "heading-level"),
-    ("accessibilityHidden", "hidden-flag"),
-    ("accessibilityLiveRegion", "live-region"),
+    ("ariaHidden", "hidden-flag"),
+    ("ariaLive", "live-region"),
     ("maxLength", "input-max-length"),
     ("autoComplete", "auto-complete"),
     ("enterKeyHint", "enter-key-hint"),
@@ -542,10 +542,10 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("transition", "transition"),
     ("userSelect", "user-select"),
     ("focusRequest", "focus-request"),
-    ("statePressed", "semantic-state"),
-    ("stateSelected", "semantic-state"),
-    ("stateExpanded", "semantic-state"),
-    ("stateBusy", "semantic-state"),
+    ("ariaPressed", "semantic-state"),
+    ("ariaSelected", "semantic-state"),
+    ("ariaExpanded", "semantic-state"),
+    ("ariaBusy", "semantic-state"),
     ("selectOptions", "select-options"),
     ("onSelect", "select-handle"),
     ("rows", "textarea-rows"),
@@ -585,10 +585,10 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("ariaValueMin", "number"),
     ("ariaValueMax", "number"),
     ("ariaValueText", "string"),
-    ("stateInvalid", "semantic-state"),
-    ("stateRequired", "semantic-state"),
+    ("ariaInvalid", "semantic-state"),
+    ("ariaRequired", "semantic-state"),
     ("ariaDescribedBy", "element-ids"),
-    ("stateChecked", "semantic-state"),
+    ("ariaChecked", "semantic-state"),
     ("trackStyle", "part-style"),
     ("rangeStyle", "part-style"),
     ("secondaryStyle", "part-style"),
@@ -1205,8 +1205,8 @@ pub const TAG_ADMISSION: &[TagAdmission] = &[
     TagAdmission { children: Children::Text, content: false, parent: Some(tag::TEXT), root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Text, content: false, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::WEB_SRC, field::WEB_SESSION, field::ACCESSIBILITY_LABEL] },
-    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::ACCESSIBILITY_LABEL] },
+    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::WEB_SRC, field::WEB_SESSION, field::ARIA_LABEL] },
+    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::ARIA_LABEL] },
 ];
 
 /// The tags a field applies to (`None`: every tag) and the parent tag it requires.

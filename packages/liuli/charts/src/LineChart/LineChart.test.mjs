@@ -12,14 +12,14 @@ const drawings = screen => screen.queryAll(node => node.tag === 'vector' && node
 const lineVector = screen => drawings(screen).find(node => node.parent.props.position !== 'absolute');
 const drawing = screen => ({ ...wire((lineVector(screen) ?? drawings(screen)[0]).props.vectorSource), paths: drawings(screen).flatMap(node => wire(node.props.vectorSource).paths) });
 const points = d => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(match => [Number(match[1]), Number(match[2])]);
-const unread = node => (node ? Boolean(node.props.accessibilityHidden) || unread(node.parent) : false);
-const reading = (screen, label) => screen.queryAll(node => node.props.role === 'list' && node.props.accessibilityLabel === label)[0];
+const unread = node => (node ? Boolean(node.props.ariaHidden) || unread(node.parent) : false);
+const reading = (screen, label) => screen.queryAll(node => node.props.role === 'list' && node.props.ariaLabel === label)[0];
 
 test('Weight: the line fits its data edge to edge, the latest value is dotted, and the drawing is hidden', async () => {
   const screen = laidOut(await renderExample('LineChart/LineChart', 'Weight'));
-  assert.equal(screen.getByTestId('weight').props.accessibilityLabel, 'Weight by week');
+  assert.equal(screen.getByTestId('weight').props.ariaLabel, 'Weight by week');
   const vector = lineVector(screen);
-  assert.equal(vector.props.accessibilityHidden, 1);
+  assert.equal(vector.props.ariaHidden, 1);
   assert.equal(vector.props.widthPercent, 100, 'a vector keeps its own 24 pt until sized');
   const { paths, fit } = drawing(screen);
   assert.equal(fit, 'fill');
@@ -149,7 +149,7 @@ test('Series: lines differ by dash as well as colour, and the legend repeats bot
   assert.deepEqual(lines().map(path => path.stroke), ['chart-2', 'chart-3']);
   assert.deepEqual(lines().map(path => path.strokeDasharray), [[6, 4], [2, 3]], 'a series keeps its dash when another is hidden');
   assert.equal(textOf(reading(screen, 'Accounts by plan and month').children[3]), 'Apr: Team 171, Pro 88');
-  assert.equal(screen.getByTestId('plans-legend-free').props.statePressed, 0);
+  assert.equal(screen.getByTestId('plans-legend-free').props.ariaPressed, 0);
 });
 
 const marker = screen => wire(screen.queryAll(node => node.tag === 'vector' && node.props.position === 'absolute')[0].props.vectorSource).paths;
@@ -166,7 +166,7 @@ test('Selected: the chosen row gets a rule and a dot on each line in a drawing o
   assert.ok(dots.every(dot => dot.d.startsWith('M60 ')));
   assert.equal(readout(screen), 'AprFree492Team171Pro88');
   assert.equal(drawing(screen).paths.some(path => path.strokeWidth === 8 || path.stroke === 'text/20'), false, 'the lines hold no marker');
-  assert.equal(screen.queryAll(node => node.props.role === 'list' && node.props.accessibilityLabel === 'Accounts by plan and month').length, 1, 'no legend: only the reading');
+  assert.equal(screen.queryAll(node => node.props.role === 'list' && node.props.ariaLabel === 'Accounts by plan and month').length, 1, 'no legend: only the reading');
 });
 
 test('Selected: a drag across the plot chooses the nearest row; a touch that only lands chooses nothing, so a scroll can still take it', async () => {
@@ -197,7 +197,7 @@ test('Selected: a drag across the plot chooses the nearest row; a touch that onl
 test('Selected: a mouse chooses as it moves and clears as it leaves; arrows and a screen reader step from the chosen row', async () => {
   const screen = await renderExample('LineChart/LineChart', 'Selected');
   const scrubber = () => screen.getByTestId('picked-plot');
-  assert.equal(scrubber().props.accessibilityLabel, 'Accounts by plan and month');
+  assert.equal(scrubber().props.ariaLabel, 'Accounts by plan and month');
   assert.deepEqual([scrubber().props.ariaValueNow, scrubber().props.ariaValueMin, scrubber().props.ariaValueMax, scrubber().props.ariaValueText], [3, 0, 5, 'Apr: Free 492, Team 171, Pro 88']);
   screen.pointer(scrubber(), { phase: 'hover', x: 4, y: 10, ...plot, pointer: 'mouse' });
   assert.equal(readout(screen), 'JanFree410Team120Pro64');
@@ -295,7 +295,7 @@ test('curve="smooth": between two readings the curve never leaves their heights,
 test('states: one value is a dot; loading, empty and error replace the plot', async () => {
   const single = drawing(await renderExample('LineChart/LineChart', 'StateSingle')).paths;
   assert.ok(single.length > 0 && single.every(path => /^M50 20\.8h0\.01$/.test(path.d)), 'one value of 72.4 on a 62.5 to 75 scale');
-  assert.equal((await renderExample('LineChart/LineChart', 'StateLoading')).getByTestId('loading').props.stateBusy, 1);
+  assert.equal((await renderExample('LineChart/LineChart', 'StateLoading')).getByTestId('loading').props.ariaBusy, 1);
   (await renderExample('LineChart/LineChart', 'StateEmpty')).getByText('No weigh-ins yet');
   const error = await renderExample('LineChart/LineChart', 'StateError');
   assert.equal(error.getByText('Weigh-ins could not be loaded.').props.role, 'alert');
@@ -508,9 +508,9 @@ test('with defaultHiddenSeries the legend toggles series the chart keeps itself'
     const rows = [{ t: 'a', v: 3, w: 40 }, { t: 'b', v: 7, w: 20 }];
     export function render() { return <page><LineChart rows={rows} x="t" y={[{ field: 'v', label: 'V' }, { field: 'w', label: 'W' }]} label="Chart" defaultHiddenSeries={['w']} data-testid="lines" /></page>; }`);
   const entry = () => screen.getByTestId('lines-legend-w');
-  assert.equal(entry().props.statePressed, 0);
+  assert.equal(entry().props.ariaPressed, 0);
   screen.press(entry());
-  assert.equal(entry().props.statePressed, 1);
+  assert.equal(entry().props.ariaPressed, 1);
 });
 
 test('Steps: each value holds level across its month and changes halfway to the next, the last as plain as the rest; the area follows the steps', async () => {

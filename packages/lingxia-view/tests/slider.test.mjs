@@ -101,10 +101,10 @@ test('two values make a named group of two sliders over one track that cannot cr
   };
   const parts = () => { const root = rendered(render); return [byTestId(root, 'price'), byTestId(root, 'price-upper'), byTestId(root, 'price-lower')]; };
   let [group, upper, lower] = parts();
-  assert.deepEqual([group.props.role, group.props.accessibilityLabel], ['group', 'Price']);
+  assert.deepEqual([group.props.role, group.props.ariaLabel], ['group', 'Price']);
   assert.deepEqual(group.children.map(child => child.testId), ['price-lower', 'price-upper'], 'in reading order; the upper thumb paints above');
-  assert.deepEqual([upper.props.accessibilityLabel, upper.props.sliderValue, upper.props.sliderOther, upper.props.sliderThumb], ['To', 60, 20, 'upper']);
-  assert.deepEqual([lower.props.accessibilityLabel, lower.props.sliderValue, lower.props.sliderOther, lower.props.sliderThumb], ['From', 20, 60, 'lower']);
+  assert.deepEqual([upper.props.ariaLabel, upper.props.sliderValue, upper.props.sliderOther, upper.props.sliderThumb], ['To', 60, 20, 'upper']);
+  assert.deepEqual([lower.props.ariaLabel, lower.props.sliderValue, lower.props.sliderOther, lower.props.sliderThumb], ['From', 20, 60, 'lower']);
   // Placement and the box go to the group; what the control draws with stays on each slider.
   assert.deepEqual(points([group.props.width, group.props.height, lower.props.width, lower.props.height, upper.props.width]), [256, 40, undefined, 40, undefined]);
   assert.ok(group.props.background !== undefined && upper.props.background === undefined && lower.props.background === undefined);

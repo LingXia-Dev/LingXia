@@ -21,9 +21,9 @@ test('Confirm: closed renders nothing; open, an alert dialog named by its title 
   assert.equal(dialogs(screen).length, 0);
   screen.press(screen.getByTestId('confirm-open'));
   const dialog = screen.getByTestId('confirm-dialog');
-  assert.equal(dialog.props.accessibilityLabel, 'Delete this note?');
+  assert.equal(dialog.props.ariaLabel, 'Delete this note?');
   assert.equal(dialog.props.role, 'alertdialog');
-  assert.equal(screen.queryAll(node => node.tag === 'button' && node.props.accessibilityLabel === 'Close').length, 0);
+  assert.equal(screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'Close').length, 0);
   assert.deepEqual(described(screen, dialog), ['It leaves every device you are signed in on.']);
   const heading = screen.getByText('Delete this note?');
   assert.equal(heading.props.role, 'heading');
@@ -43,7 +43,7 @@ test('Form: the close button is named "Close" by default and closes; Save waits 
   screen.press(screen.getByTestId('save'));
   assert.equal(dialogs(screen).length, 0);
   screen.press(screen.getByTestId('rename-open'));
-  const close = screen.queryAll(node => node.tag === 'button' && node.props.accessibilityLabel === 'Close');
+  const close = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'Close');
   assert.equal(close.length, 1);
   screen.press(close[0]);
   assert.equal(dialogs(screen).length, 0);
@@ -61,11 +61,11 @@ test('Hero: the picture is drawn only, and the close button over it still closes
   const screen = await renderExample('Dialog/Dialog', 'Hero');
   screen.press(screen.getByTestId('hero-open'));
   const dialog = screen.getByTestId('hero-dialog');
-  assert.equal(dialog.props.accessibilityLabel, 'Shared notebooks');
+  assert.equal(dialog.props.ariaLabel, 'Shared notebooks');
   const [media] = dialog.children;
-  assert.ok(media.children[0].props.accessibilityHidden, 'the picture is not read');
+  assert.ok(media.children[0].props.ariaHidden, 'the picture is not read');
   const close = media.children[1];
-  assert.equal(close.props.accessibilityLabel, 'Close');
+  assert.equal(close.props.ariaLabel, 'Close');
   assert.equal(close.props.background, 'media');
   screen.press(close);
   assert.equal(screen.queryAll(node => node.props.testId === 'hero-dialog').length, 0);

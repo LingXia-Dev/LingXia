@@ -10,7 +10,7 @@ test('Stay: the field is a button named by its label, with the span as the app f
   const screen = await renderExample('DateRangeInput/DateRangeInput', 'Stay');
   const field = screen.getByTestId('stay');
   assert.equal(field.tag, 'button');
-  assert.equal(field.props.accessibilityLabel, 'Stay');
+  assert.equal(field.props.ariaLabel, 'Stay');
   assert.equal(textOf(field), '18 Nov – 24 Nov');
   assert.equal(field.children[0].props.fontVariantNumeric, 'tabular-nums');
   assert.deepEqual(described(screen, field), ['18 Nov – 24 Nov', 'Check-in from 3 pm, check-out by 11 am.']);
@@ -22,10 +22,10 @@ test('Stay, on touch: a sheet titled by the label; the first day starts a span a
   const field = () => screen.getByTestId('stay');
   screen.press(field());
   const [sheet] = panel(screen, 'stay');
-  assert.equal(sheet.props.accessibilityLabel, 'Stay');
+  assert.equal(sheet.props.ariaLabel, 'Stay');
   assert.equal(screen.queryAll(node => node.props.role === 'heading').map(textOf).includes('Stay'), true);
   const day = date => screen.getByTestId(`stay-calendar-${date}`);
-  assert.equal(day('2026-11-21').props.stateSelected, 1, 'the span is in the calendar');
+  assert.equal(day('2026-11-21').props.ariaSelected, 1, 'the span is in the calendar');
   assert.equal(day('2026-11-10').props.onClick, undefined, 'before the minimum');
   screen.press(day('2026-11-20'));
   assert.equal(panel(screen, 'stay').length, 1, 'still open after the first day');
@@ -94,7 +94,7 @@ test('firstWeekday: the calendar it opens starts its week where a standalone Cal
 test('Clearable: a clear button named "Clear Stay" empties the field, and is gone once it is empty', async () => {
   const screen = await renderExample('DateRangeInput/DateRangeInput', 'Clearable');
   const clear = screen.getByTestId('clearable-clear');
-  assert.equal(clear.props.accessibilityLabel, 'Clear Stay');
+  assert.equal(clear.props.ariaLabel, 'Clear Stay');
   screen.press(clear);
   assert.equal(screen.queryAll(node => node.testId === 'clearable-clear').length, 0, 'gone once empty');
 });
@@ -104,14 +104,14 @@ test('Presets: named spans over the calendar; the one held reports pressed, and 
   screen.press(screen.getByTestId('period'));
   const group = screen.getByTestId('period-presets');
   assert.equal(group.props.role, 'group');
-  assert.equal(group.props.accessibilityLabel, 'Quick ranges');
+  assert.equal(group.props.ariaLabel, 'Quick ranges');
   const preset = name => screen.getByTestId(`period-preset-${name}`);
-  assert.equal(preset('Last 7 days').props.statePressed, 1, 'the field holds this span');
-  assert.equal(preset('Last month').props.statePressed, 0);
+  assert.equal(preset('Last 7 days').props.ariaPressed, 1, 'the field holds this span');
+  assert.equal(preset('Last month').props.ariaPressed, 0);
   screen.press(preset('Last month'));
   assert.equal(panel(screen, 'period').length, 0, 'a finished span closes the sheet');
   assert.equal(textOf(screen.getByTestId('period')), '1 Oct – 31 Oct');
   screen.press(screen.getByTestId('period'));
-  assert.deepEqual(['Last 7 days', 'Last month'].map(name => preset(name).props.statePressed), [0, 1], 'the held span reports pressed');
+  assert.deepEqual(['Last 7 days', 'Last month'].map(name => preset(name).props.ariaPressed), [0, 1], 'the held span reports pressed');
 });
 

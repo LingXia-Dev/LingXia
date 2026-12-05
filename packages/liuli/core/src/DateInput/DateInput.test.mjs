@@ -7,7 +7,7 @@ test('DueDate: a date editor named by its label; a picked day reaches the cell',
   const screen = await renderExample('DateInput/DateInput', 'DueDate');
   const input = screen.getByTestId('due');
   assert.equal(input.tag, 'input');
-  assert.equal(input.props.accessibilityLabel, 'Due date');
+  assert.equal(input.props.ariaLabel, 'Due date');
   assert.equal(input.props.keyboard, 'date');
   screen.type(input, '2026-12-01');
   assert.equal(textOf(screen.getByTestId('due-value')), 'Due 2026-12-01');
@@ -17,7 +17,7 @@ test('Trip: the return takes the departure as its earliest day and is marked bef
   const screen = await renderExample('DateInput/DateInput', 'Trip');
   assert.equal(screen.getByTestId('back').props.inputMin, '2026-12-18');
   screen.type(screen.getByTestId('back'), '2026-12-10');
-  assert.equal(screen.getByTestId('back').props.stateInvalid, 1);
+  assert.equal(screen.getByTestId('back').props.ariaInvalid, 1);
   screen.getByText('Return after you leave.');
 });
 
@@ -38,7 +38,7 @@ test('Meeting: a day and a time share a row, each growing from zero beside the o
 test('Clearable: a clear button named "Clear Due date" empties the field, and is gone once it is empty', async () => {
   const screen = await renderExample('DateInput/DateInput', 'Clearable');
   const clear = screen.getByTestId('clearable-clear');
-  assert.equal(clear.props.accessibilityLabel, 'Clear Due date');
+  assert.equal(clear.props.ariaLabel, 'Clear Due date');
   screen.press(clear);
   assert.equal(screen.queryAll(node => node.testId === 'clearable-clear').length, 0, 'gone once empty');
 });

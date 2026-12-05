@@ -11,9 +11,9 @@ test('Invoices: a grid named by its label; every row is a grid of the same track
   const screen = await renderExample('Table/Table', 'Invoices');
   const table = screen.getByTestId('invoices');
   assert.equal(table.props.role, 'grid');
-  assert.equal(table.props.accessibilityLabel, 'Invoices');
+  assert.equal(table.props.ariaLabel, 'Invoices');
   const [header, body] = table.children;
-  assert.equal(header.props.accessibilityHidden, 1, 'each cell is read with its heading');
+  assert.equal(header.props.ariaHidden, 1, 'each cell is read with its heading');
   assert.deepEqual(header.children.map(textOf), ['Customer', 'Due', 'Amount']);
   assert.equal(rows(screen).length, 4);
   assert.deepEqual(rows(screen).map(row => row.parent), Array(4).fill(body));
@@ -26,8 +26,8 @@ test('Invoices: a grid named by its label; every row is a grid of the same track
 test('Invoices: a cell is read with its heading and its formatted value; numbers sit at the end edge in tabular figures', async () => {
   const screen = await renderExample('Table/Table', 'Invoices');
   const cells = screen.getByTestId('invoices-INV-1043').children;
-  assert.deepEqual(cells.map(cell => [cell.props.role, cell.props.accessibilityLabel]), [['gridcell', 'Customer: Blue Harbor'], ['gridcell', 'Due: 9 Nov'], ['gridcell', 'Amount: $420.50']]);
-  assert.ok(cells.every(cell => cell.children[0].props.accessibilityHidden === 1), 'the text is not read a second time');
+  assert.deepEqual(cells.map(cell => [cell.props.role, cell.props.ariaLabel]), [['gridcell', 'Customer: Blue Harbor'], ['gridcell', 'Due: 9 Nov'], ['gridcell', 'Amount: $420.50']]);
+  assert.ok(cells.every(cell => cell.children[0].props.ariaHidden === 1), 'the text is not read a second time');
   const amount = cells[2].children[0];
   assert.deepEqual([amount.text, amount.props.textAlign, amount.props.fontVariantNumeric, amount.props.whiteSpace], ['$420.50', 'end', 'tabular-nums', 'nowrap']);
   const heading = screen.getByTestId('invoices').children[0].children[2];
@@ -39,11 +39,11 @@ test('Pressable: each row is one button read as its cells in order; pressing one
   const row = id => screen.getByTestId(`pressable-${id}`);
   assert.equal(row('INV-1044').tag, 'button');
   assert.equal(row('INV-1044').parent.props.role, 'row');
-  assert.equal(row('INV-1044').props.accessibilityLabel, 'Customer: Kestrel & Co, Status: Overdue, Amount: $96.00');
+  assert.equal(row('INV-1044').props.ariaLabel, 'Customer: Kestrel & Co, Status: Overdue, Amount: $96.00');
   assert.ok(row('INV-1044').children.every(cell => cell.props.role === undefined), 'the cells are drawn only');
-  assert.deepEqual([row('INV-1043').props.stateSelected, row('INV-1044').props.stateSelected], [1, 0]);
+  assert.deepEqual([row('INV-1043').props.ariaSelected, row('INV-1044').props.ariaSelected], [1, 0]);
   screen.press(row('INV-1044'));
-  assert.deepEqual([row('INV-1043').props.stateSelected, row('INV-1044').props.stateSelected], [0, 1]);
+  assert.deepEqual([row('INV-1043').props.ariaSelected, row('INV-1044').props.ariaSelected], [0, 1]);
   assert.equal(row('INV-1044').props.background, 'accent-soft');
 });
 
@@ -75,11 +75,11 @@ test('Members: where a text column is too narrow the records stack; measured wid
   assert.equal(block.props.role, 'row');
   assert.equal(block.props.gridTemplateColumns, undefined);
   const [first, pairs] = block.children;
-  assert.deepEqual(first.children.map(cell => [cell.props.role, cell.props.accessibilityLabel]), [['gridcell', 'Name: Ben Okafor'], ['gridcell', 'Hours: 918.0']]);
+  assert.deepEqual(first.children.map(cell => [cell.props.role, cell.props.ariaLabel]), [['gridcell', 'Name: Ben Okafor'], ['gridcell', 'Hours: 918.0']]);
   const [name, hours] = first.children.map(cell => cell.children[0]);
   assert.deepEqual([name.props.fontWeight, hours.props.textAlign, hours.props.fontVariantNumeric], [500, 'end', 'tabular-nums'], 'the name leads; the number keeps the end edge and its figures');
   assert.equal(first.children[1].props.shrink, 0, 'the number is never squeezed');
-  assert.deepEqual(pairs.children.map(pair => [pair.props.accessibilityLabel, pair.children.map(part => part.text).join(' ')]), [['Role: Designer', 'Role Designer'], ['Joined: 3 Mar 2023', 'Joined 3 Mar 2023']]);
+  assert.deepEqual(pairs.children.map(pair => [pair.props.ariaLabel, pair.children.map(part => part.text).join(' ')]), [['Role: Designer', 'Role Designer'], ['Joined: 3 Mar 2023', 'Joined 3 Mar 2023']]);
   assert.deepEqual(pairs.children[0].children.map(part => [part.props.color, part.props.fontSize]), [['text-muted', 13], ['text', 13]]);
   assert.equal(pairs.props.flexWrap, 'wrap', 'a pair moves to the next line whole');
 
@@ -128,25 +128,25 @@ test('Sortable: a heading is a button named by its order; a press sorts ascendin
   const screen = await renderExample('Table/Table', 'Sortable');
   const heading = field => screen.getByTestId(`sortable-sort-${field}`);
   const header = screen.getByTestId('sortable').children[0];
-  assert.notEqual(header.props.accessibilityHidden, 1, 'the headings that sort are reached');
+  assert.notEqual(header.props.ariaHidden, 1, 'the headings that sort are reached');
   assert.equal(heading('amount').tag, 'button');
-  assert.equal(heading('amount').props.accessibilityLabel, 'Sort by Amount');
+  assert.equal(heading('amount').props.ariaLabel, 'Sort by Amount');
   assert.deepEqual(order(screen, 'sortable'), ['INV-1042', 'INV-1043', 'INV-1044', 'INV-1045', 'INV-1046'], 'as given until a heading is pressed');
   screen.press(heading('amount'));
-  assert.equal(heading('amount').props.accessibilityLabel, 'Amount, sorted ascending');
+  assert.equal(heading('amount').props.ariaLabel, 'Amount, sorted ascending');
   assert.deepEqual(order(screen, 'sortable'), ['INV-1044', 'INV-1043', 'INV-1042', 'INV-1045', 'INV-1046']);
   screen.press(heading('amount'));
-  assert.equal(heading('amount').props.accessibilityLabel, 'Amount, sorted descending');
+  assert.equal(heading('amount').props.ariaLabel, 'Amount, sorted descending');
   assert.deepEqual(order(screen, 'sortable'), ['INV-1045', 'INV-1042', 'INV-1043', 'INV-1044', 'INV-1046'], 'empty last both ways');
   screen.press(heading('customer'));
-  assert.equal(heading('amount').props.accessibilityLabel, 'Sort by Amount', 'one column orders the rows');
+  assert.equal(heading('amount').props.ariaLabel, 'Sort by Amount', 'one column orders the rows');
   assert.deepEqual(order(screen, 'sortable'), ['INV-1046', 'INV-1043', 'INV-1044', 'INV-1045', 'INV-1042']);
 });
 
 test('SortControlled: the page holds the order; the table sorts by it and asks for the next', async () => {
   const screen = await renderExample('Table/Table', 'SortControlled');
   assert.deepEqual(order(screen, 'sort-controlled'), ['INV-1045', 'INV-1046', 'INV-1043', 'INV-1042', 'INV-1044'], 'latest due first');
-  assert.equal(screen.getByTestId('sort-controlled-sort-dueOn').props.accessibilityLabel, 'Due, sorted descending');
+  assert.equal(screen.getByTestId('sort-controlled-sort-dueOn').props.ariaLabel, 'Due, sorted descending');
   screen.press(screen.getByTestId('sort-controlled-sort-dueOn'));
   assert.deepEqual(order(screen, 'sort-controlled'), ['INV-1044', 'INV-1042', 'INV-1043', 'INV-1046', 'INV-1045']);
 });
@@ -171,15 +171,15 @@ test('text sorts as the language does: case aside and numbers inside it by value
 test('SortStacked: a menu above the records picks the column; the button beside it turns the order round', async () => {
   const screen = await renderExample('Table/Table', 'SortStacked');
   const trigger = () => screen.getByTestId('sort-stacked-sort');
-  assert.equal(trigger().parent.props.accessibilityLabel, 'Sort', 'a group named Sort');
-  assert.equal(trigger().props.accessibilityLabel, 'Sort');
+  assert.equal(trigger().parent.props.ariaLabel, 'Sort', 'a group named Sort');
+  assert.equal(trigger().props.ariaLabel, 'Sort');
   assert.equal(screen.queryAll(node => node.testId === 'sort-stacked-direction').length, 0, 'no order before a column');
   screen.press(trigger());
-  screen.press(screen.queryAll(node => node.props.role === 'menuitemradio' && node.props.accessibilityLabel === 'Amount')[0]);
-  assert.equal(trigger().props.accessibilityLabel, 'Amount');
-  assert.equal(screen.getByTestId('sort-stacked-direction').props.accessibilityLabel, 'Sort descending');
+  screen.press(screen.queryAll(node => node.props.role === 'menuitemradio' && node.props.ariaLabel === 'Amount')[0]);
+  assert.equal(trigger().props.ariaLabel, 'Amount');
+  assert.equal(screen.getByTestId('sort-stacked-direction').props.ariaLabel, 'Sort descending');
   screen.press(screen.getByTestId('sort-stacked-direction'));
-  assert.equal(screen.getByTestId('sort-stacked-direction').props.accessibilityLabel, 'Sort ascending');
+  assert.equal(screen.getByTestId('sort-stacked-direction').props.ariaLabel, 'Sort ascending');
   assert.deepEqual(order(screen, 'sort-stacked'), ['INV-1045', 'INV-1042', 'INV-1043', 'INV-1044', 'INV-1046']);
 });
 
@@ -187,8 +187,8 @@ test('Selectable: a checkbox on each row, named by its first field, and one for 
   const screen = await renderExample('Table/Table', 'Selectable');
   const box = id => screen.getByTestId(id);
   const status = () => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
-  assert.equal(box('selectable-INV-1044-select').props.accessibilityLabel, 'Select Kestrel & Co');
-  assert.equal(box('selectable-select-all').props.accessibilityLabel, 'Select all rows');
+  assert.equal(box('selectable-INV-1044-select').props.ariaLabel, 'Select Kestrel & Co');
+  assert.equal(box('selectable-select-all').props.ariaLabel, 'Select all rows');
   assert.equal(box('selectable-select-all').props.mixed, 1);
   assert.equal(status(), '1 selected');
   screen.toggle(box('selectable-INV-1042-select'), true);
@@ -223,8 +223,8 @@ test('Stacked at accessibility text sizes: the figure goes under the name, start
 test('Loading: the grid is busy, placeholder rows say what loads, and the empty label waits', async () => {
   const screen = await renderExample('Table/Table', 'Loading');
   const grid = screen.getByTestId('loading');
-  assert.equal(grid.props.stateBusy, 1);
-  const status = screen.queryAll(node => node.props.role === 'status' && node.props.accessibilityLabel === 'Loading Invoices')[0];
+  assert.equal(grid.props.ariaBusy, 1);
+  const status = screen.queryAll(node => node.props.role === 'status' && node.props.ariaLabel === 'Loading Invoices')[0];
   assert.ok(status);
   assert.equal(status.children.length, 4);
   assert.ok(!JSON.stringify(grid).includes('No invoices yet'));
@@ -236,7 +236,7 @@ test('LoadingStacked: the checkbox for all is off while the rows load', async ()
 });
 
 test('LoadingStacked at accessibility text sizes: the figure bar goes under the name bar, as the loaded figure does', async () => {
-  const lead = screen => screen.queryAll(node => node.props.accessibilityLabel === 'Loading Invoices')[0].children[0].children[1].children[0];
+  const lead = screen => screen.queryAll(node => node.props.ariaLabel === 'Loading Invoices')[0].children[0].children[1].children[0];
   const large = lead(await renderExample('Table/Table', 'LoadingStacked', { env: { textScale: 2 } }));
   assert.notEqual(large.props.flexDirection, 'row');
   assert.equal(large.children.length, 2);

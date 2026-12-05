@@ -19,7 +19,7 @@ test('Tags: measured on the first frame with the count unseen, then the tags tha
   assert.equal(line.props.role, 'group');
   assert.equal(line.children.length, 9, 'every tag and the stand-in count');
   assert.equal(line.children[8].props.opacity, 0, 'the stand-in is unseen');
-  assert.ok(line.children[8].props.accessibilityHidden, 'and unread');
+  assert.ok(line.children[8].props.ariaHidden, 'and unread');
   // Each tag 80 pt and the count 40: in 300 pt, three tags (3 × 80 + 3 × 8 gaps + 40 = 304 > 300, so two).
   layOut(screen, 'tags', 300, node => (/^\+/.test(textIn(node)) ? 40 : 80));
   assert.deepEqual(shown(screen, 'tags'), ['Design', 'Research', 'Mobile', '+5'].slice(0, 2).concat(['+6']));

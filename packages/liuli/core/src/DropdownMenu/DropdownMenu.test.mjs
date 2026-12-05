@@ -9,11 +9,11 @@ const menus = screen => screen.queryAll(node => node.props.role === 'menu');
 
 test('Basic: the trigger opens a menu named by the label; an item runs and closes it', async () => {
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'Basic');
-  assert.equal(screen.getByTestId('sort').props.accessibilityLabel, 'Sort by');
+  assert.equal(screen.getByTestId('sort').props.ariaLabel, 'Sort by');
   assert.equal(menus(screen).length, 0);
   screen.press(screen.getByTestId('sort'));
   assert.equal(menus(screen).length, 1);
-  assert.equal(menus(screen)[0].props.accessibilityLabel, 'Sort by');
+  assert.equal(menus(screen)[0].props.ariaLabel, 'Sort by');
   const items = screen.queryAll(node => node.props.role === 'menuitem');
   assert.deepEqual(items.map(textOf), ['Name', 'Last updatedNewest first', 'Size']);
   screen.press(screen.getByTestId('sort-updated'));
@@ -24,7 +24,7 @@ test('Basic: the trigger opens a menu named by the label; an item runs and close
 test('More: an icon-only square trigger; a disabled item takes no press; the divider is hidden', async () => {
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'More');
   const trigger = screen.getByTestId('more');
-  assert.equal(trigger.props.accessibilityLabel, 'More actions');
+  assert.equal(trigger.props.ariaLabel, 'More actions');
   assert.equal(trigger.props.minHeight, undefined);
   assert.equal(trigger.props.width, 40);
   screen.press(trigger);
@@ -32,7 +32,7 @@ test('More: an icon-only square trigger; a disabled item takes no press; the div
   let item = share;
   while (item.tag !== 'button') item = item.parent;
   assert.equal(item.props.onClick, undefined);
-  assert.ok(menus(screen)[0].children[0].children.some(node => node.props.accessibilityHidden === 1 && node.children.length === 0), 'divider');
+  assert.ok(menus(screen)[0].children[0].children.some(node => node.props.ariaHidden === 1 && node.children.length === 0), 'divider');
   screen.press(screen.getByTestId('delete'));
   assert.equal(screen.getByText('Removed').tag, 'text');
 });
@@ -41,7 +41,7 @@ test('InList: each row has its own menu, without caller ids', async () => {
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'InList');
   screen.press(screen.getByTestId('menu-Archive'));
   assert.equal(menus(screen).length, 1);
-  assert.equal(menus(screen)[0].props.accessibilityLabel, 'Archive actions');
+  assert.equal(menus(screen)[0].props.ariaLabel, 'Archive actions');
 });
 
 test('an item outside a DropdownMenu fails, naming the fix', async () => {
@@ -58,7 +58,7 @@ test('an item is named by its label alone; its second line is its description', 
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'Basic');
   screen.press(screen.getByTestId('sort'));
   const item = screen.getByTestId('sort-updated');
-  assert.equal(item.props.accessibilityLabel, 'Last updated');
+  assert.equal(item.props.ariaLabel, 'Last updated');
   assert.deepEqual(described(screen, item), ['Newest first']);
   assert.equal(screen.getByTestId('sort-name').props.ariaDescribedBy, undefined);
 });
@@ -76,11 +76,11 @@ test('the menu panel is the raised surface with a hairline border and the raised
 test('Value: the trigger is the author\'s Button showing the choice; the menu keeps the setting\'s name', async () => {
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'Value');
   const trigger = screen.getByTestId('appearance');
-  assert.equal(trigger.props.accessibilityLabel, 'System');
+  assert.equal(trigger.props.ariaLabel, 'System');
   screen.press(trigger);
-  assert.equal(screen.queryAll(node => node.props.role === 'menu' && node.props.accessibilityLabel === 'Appearance').length, 1);
+  assert.equal(screen.queryAll(node => node.props.role === 'menu' && node.props.ariaLabel === 'Appearance').length, 1);
   screen.press(screen.getByTestId('appearance-Dark'));
-  assert.equal(screen.getByTestId('appearance').props.accessibilityLabel, 'Dark');
+  assert.equal(screen.getByTestId('appearance').props.ariaLabel, 'Dark');
 });
 
 test('Value: the chosen option is a checked radio item, and choosing another moves the check', async () => {
@@ -88,11 +88,11 @@ test('Value: the chosen option is a checked radio item, and choosing another mov
   screen.press(screen.getByTestId('appearance'));
   const option = name => screen.getByTestId(`appearance-${name}`);
   assert.equal(option('System').props.role, 'menuitemradio');
-  assert.equal(option('System').props.stateChecked, 1);
-  assert.equal(option('Dark').props.stateChecked, 0);
+  assert.equal(option('System').props.ariaChecked, 1);
+  assert.equal(option('Dark').props.ariaChecked, 0);
   screen.press(option('Dark'));
-  assert.equal(option('Dark').props.stateChecked, 1);
-  assert.equal(option('System').props.stateChecked, 0);
+  assert.equal(option('Dark').props.ariaChecked, 1);
+  assert.equal(option('System').props.ariaChecked, 0);
 });
 
 test('Checkable: a checkbox item flips; a radio item checks one; the check is drawn only', async () => {
@@ -100,30 +100,30 @@ test('Checkable: a checkbox item flips; a radio item checks one; the check is dr
   screen.press(screen.getByTestId('view-menu'));
   const completed = screen.getByTestId('show-completed');
   assert.equal(completed.props.role, 'menuitemcheckbox');
-  assert.equal(completed.props.accessibilityLabel, 'Show completed');
-  assert.equal(completed.props.stateChecked, 1);
-  assert.ok(completed.children.some(node => node.tag === 'vector' && node.props.accessibilityHidden), 'a hidden check');
+  assert.equal(completed.props.ariaLabel, 'Show completed');
+  assert.equal(completed.props.ariaChecked, 1);
+  assert.ok(completed.children.some(node => node.tag === 'vector' && node.props.ariaHidden), 'a hidden check');
   assert.ok(!screen.getByTestId('show-archived').children.some(node => node.tag === 'vector'), 'no check while off');
   screen.press(completed);
-  assert.equal(screen.getByTestId('show-completed').props.stateChecked, 0);
+  assert.equal(screen.getByTestId('show-completed').props.ariaChecked, 0);
   screen.press(screen.getByTestId('group-Week'));
-  assert.equal(screen.getByTestId('group-Week').props.stateChecked, 1);
-  assert.equal(screen.getByTestId('group-Day').props.stateChecked, 0);
+  assert.equal(screen.getByTestId('group-Week').props.ariaChecked, 1);
+  assert.equal(screen.getByTestId('group-Day').props.ariaChecked, 0);
 });
 
 test('StateMixed: a set partly on reads as mixed with a dash; a press turns all on, then all off', async () => {
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'StateMixed');
   screen.press(screen.getByTestId('labels-menu'));
   const all = () => screen.getByTestId('labels-all');
-  assert.deepEqual([all().props.stateChecked, all().props.mixed], [0, 1]);
-  assert.ok(all().children.some(node => node.tag !== 'vector' && node.props.accessibilityHidden && !node.children.length), 'a hidden dash');
+  assert.deepEqual([all().props.ariaChecked, all().props.mixed], [0, 1]);
+  assert.ok(all().children.some(node => node.tag !== 'vector' && node.props.ariaHidden && !node.children.length), 'a hidden dash');
   assert.ok(!all().children.some(node => node.tag === 'vector'), 'no check while mixed');
   screen.press(all());
-  assert.deepEqual([all().props.stateChecked, all().props.mixed], [1, undefined]);
-  assert.equal(screen.getByTestId('label-Travel').props.stateChecked, 1);
+  assert.deepEqual([all().props.ariaChecked, all().props.mixed], [1, undefined]);
+  assert.equal(screen.getByTestId('label-Travel').props.ariaChecked, 1);
   screen.press(all());
-  assert.deepEqual([all().props.stateChecked, all().props.mixed], [0, undefined]);
-  assert.equal(screen.getByTestId('label-Work').props.stateChecked, 0);
+  assert.deepEqual([all().props.ariaChecked, all().props.mixed], [0, undefined]);
+  assert.equal(screen.getByTestId('label-Work').props.ariaChecked, 0);
 });
 
 test('a radio item outside a DropdownMenuRadioGroup fails, naming the fix', async () => {
@@ -143,7 +143,7 @@ test('Grouped: each group is named by its heading, which is not read twice', asy
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'Grouped');
   screen.press(screen.getByTestId('options'));
   const groups = screen.queryAll(node => node.props.role === 'group' && node.children[0]?.tag === 'text');
-  assert.deepEqual(groups.map(group => [group.props.accessibilityLabel, group.children[0].props.accessibilityHidden]), [['Sort by', 1], ['Show', 1]]);
+  assert.deepEqual(groups.map(group => [group.props.ariaLabel, group.children[0].props.ariaHidden]), [['Sort by', 1], ['Show', 1]]);
   assert.equal(screen.queryAll(node => node.props.role === 'menuitemradio').length, 3);
 });
 
@@ -152,7 +152,7 @@ test('Submenu, wide: an item opens a second menu named by it, anchored at its si
   screen.press(screen.getByTestId('note-menu'));
   screen.press(screen.getByTestId('move'));
   const sub = screen.getByTestId('move-menu');
-  assert.deepEqual([sub.props.role, sub.props.accessibilityLabel], ['menu', 'Move to']);
+  assert.deepEqual([sub.props.role, sub.props.ariaLabel], ['menu', 'Move to']);
   assert.ok(JSON.stringify(sub.props).includes('inline-end span-block-end'));
   screen.press(screen.getByTestId('move-travel'));
   screen.getByText('In Travel');
@@ -161,18 +161,18 @@ test('Submenu, wide: an item opens a second menu named by it, anchored at its si
 test('Submenu, narrow: the submenu takes the panel under a row that goes back; choosing there closes the menu', async () => {
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'Submenu');
   screen.press(screen.getByTestId('note-menu'));
-  const labels = () => menus(screen)[0].children[0].children.filter(node => node.tag === 'button' || node.props.role === 'group').map(node => node.props.accessibilityLabel);
+  const labels = () => menus(screen)[0].children[0].children.filter(node => node.tag === 'button' || node.props.role === 'group').map(node => node.props.ariaLabel);
   assert.deepEqual(labels(), ['Rename', 'Move to', 'Delete']);
   screen.press(screen.getByTestId('move'));
   assert.equal(menus(screen).length, 1, 'the same panel');
   assert.deepEqual(labels(), ['Back to Note', 'Move to'], 'the back row names the menu it goes back to, then the submenu as a group');
   assert.equal(textOf(screen.getByTestId('move-back')), 'Back to Note', 'it reads as it is named');
-  assert.equal(menus(screen)[0].props.accessibilityLabel, 'Move to', 'the menu is named by the submenu it shows');
-  assert.equal(screen.getByTestId('move-back').props.stateExpanded, 1);
+  assert.equal(menus(screen)[0].props.ariaLabel, 'Move to', 'the menu is named by the submenu it shows');
+  assert.equal(screen.getByTestId('move-back').props.ariaExpanded, 1);
   assert.equal(screen.getByTestId('move-back').props.role, 'menuitem', 'reached by the arrow keys like any row');
   screen.press(screen.getByTestId('move-back'));
   assert.deepEqual(labels(), ['Rename', 'Move to', 'Delete']);
-  assert.equal(menus(screen)[0].props.accessibilityLabel, 'Note', 'back at the top, the menu\'s own name');
+  assert.equal(menus(screen)[0].props.ariaLabel, 'Note', 'back at the top, the menu\'s own name');
   screen.press(screen.getByTestId('move'));
   screen.press(screen.getByTestId('move-recipes'));
   assert.equal(menus(screen).length, 0);
@@ -214,9 +214,9 @@ test('a Link mid-sentence is the trigger and opens the menu', async () => {
   const link = screen.getByTestId('when');
   assert.equal(link.tag, 'link');
   assert.equal(screen.queryAll(node => node.tag === 'text' && node.children?.includes(link)).length, 1, 'the link stays in its sentence');
-  assert.equal(link.props.stateExpanded, 0);
+  assert.equal(link.props.ariaExpanded, 0);
   screen.press(link);
-  assert.equal(screen.getByTestId('when').props.stateExpanded, 1);
+  assert.equal(screen.getByTestId('when').props.ariaExpanded, 1);
   assert.equal(screen.queryAll(node => node.props.role === 'menu').length, 1);
 });
 
@@ -225,20 +225,20 @@ test('InSentence: the link stays in its sentence and wires the overlay', async (
   const link = screen.queryAll(node => node.tag === 'link')[0];
   assert.ok(link, 'a link');
   assert.equal(screen.queryAll(node => node.tag === 'text' && node.children?.includes(link)).length, 1, 'inside the sentence');
-  assert.ok(link.props.interestFor || link.props.stateExpanded === 0, 'wired to its overlay');
+  assert.ok(link.props.interestFor || link.props.ariaExpanded === 0, 'wired to its overlay');
 });
 
 test('Data: rows given as data draw as the composed ones: a submenu, a named group, dividers and a destructive action', async () => {
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'Data');
   screen.press(screen.getByTestId('data'));
   const top = menus(screen)[0];
-  assert.equal(top.props.accessibilityLabel, 'Note actions');
-  const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.accessibilityLabel);
+  assert.equal(top.props.ariaLabel, 'Note actions');
+  const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.ariaLabel);
   assert.deepEqual(labels.slice(0, 7), ['Rename', 'Duplicate', 'Note settings', 'Move to', 'Copy link', 'Invite someone', 'Delete']);
   assert.equal(screen.getByTestId('data-settings').tag, 'link-box', 'a row with to is a link');
-  const group = screen.queryAll(node => node.props.role === 'group' && node.props.accessibilityLabel === 'Share');
+  const group = screen.queryAll(node => node.props.role === 'group' && node.props.ariaLabel === 'Share');
   assert.equal(group.length, 1, 'the group is named by its label');
-  const invite = screen.queryAll(node => node.props.role === 'menuitem' && node.props.accessibilityLabel === 'Invite someone')[0];
+  const invite = screen.queryAll(node => node.props.role === 'menuitem' && node.props.ariaLabel === 'Invite someone')[0];
   assert.equal(invite.props.onClick, undefined, 'a disabled row takes no press');
   screen.press(screen.getByTestId('data-delete'));
   assert.equal(menus(screen).length, 0, 'choosing closes the menu');
@@ -271,7 +271,7 @@ test('items: rows key by their place, so two rows may share a label; two rows wi
       }
     `);
     screen.press(screen.getByTestId('m'));
-    const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.accessibilityLabel);
+    const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.ariaLabel);
     assert.deepEqual(labels, ['Remove', 'Remove', 'Rename', 'Move']);
     assert.ok(warned.some(message => message.includes('two rows have the id "same"')), warned.join('\n'));
   } finally {
@@ -292,9 +292,9 @@ test('Shortcuts: a row keeps its label as its name; the shortcut sits after the 
   const screen = await renderExample('DropdownMenu/DropdownMenu', 'Shortcuts');
   screen.press(screen.getByTestId('edit'));
   const undo = screen.getByTestId('edit-undo');
-  assert.equal(undo.props.accessibilityLabel, 'Undo');
+  assert.equal(undo.props.ariaLabel, 'Undo');
   const end = undo.children.at(-1);
-  assert.ok(end.props.accessibilityHidden);
+  assert.ok(end.props.ariaHidden);
   assert.match(textOf(end), /⌘\s*Z/);
 });
 
@@ -314,7 +314,7 @@ test('to: a row with to is a menu item that is a block link, named by its label,
     const item = screen.getByTestId(row);
     assert.equal(item.tag, 'link-box');
     assert.equal(item.props.role, 'menuitem');
-    assert.equal(item.props.accessibilityLabel, name);
+    assert.equal(item.props.ariaLabel, name);
   }
 });
 
@@ -362,7 +362,7 @@ test('icon column: a row without an icon keeps the icon\'s space when another ro
   const lead = id => screen.getByTestId(id).children[0];
   const reset = lead('zoom-reset');
   const box = node => [node.props.width, node.props.height, node.props.shrink];
-  assert.deepEqual([reset.tag, reset.props.accessibilityHidden], ['column', 1], 'a hidden space first');
+  assert.deepEqual([reset.tag, reset.props.ariaHidden], ['column', 1], 'a hidden space first');
   assert.deepEqual(box(reset), box(lead('zoom-in')), 'as wide as the icon');
 });
 
@@ -380,7 +380,7 @@ test('icon column: composed rows tell their panel, which keeps the space once la
       </page>;
     }
   `);
-  const isSpaced = id => screen.getByTestId(id).children[0].props.accessibilityHidden === 1;
+  const isSpaced = id => screen.getByTestId(id).children[0].props.ariaHidden === 1;
   screen.press(screen.getByTestId('plain'));
   screen.layout(screen.getByTestId('plain-menu').children[0], { width: 200, height: 48 });
   assert.equal(isSpaced('copy'), false, 'the label first');
@@ -402,7 +402,7 @@ test('drilled, a menu named in the other direction is isolated once in the back 
   `);
   screen.press(screen.getByTestId('menu'));
   screen.press(screen.getByTestId('move'));
-  assert.equal(screen.getByTestId('move-back').props.accessibilityLabel, 'Back to \u2068\u05ea\u05e4\u05e8\u05d9\u05d8\u2069');
+  assert.equal(screen.getByTestId('move-back').props.ariaLabel, 'Back to \u2068\u05ea\u05e4\u05e8\u05d9\u05d8\u2069');
 });
 
 test('checkbox and radio items keep their data-* props', async () => {

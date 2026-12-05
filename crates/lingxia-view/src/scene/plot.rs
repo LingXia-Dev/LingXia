@@ -164,10 +164,10 @@ impl Plot {
     /// Series colours are roles (`chart-1`…) or hex, resolved against `palette`.
     pub fn from_record(record: &Record, palette: &crate::theme::Palette) -> Result<Self, String> {
         if record
-            .string(field::ACCESSIBILITY_LABEL)
+            .string(field::ARIA_LABEL)
             .is_none_or(|s| s.trim().is_empty())
         {
-            return Err("VIEW_PLOT: accessibilityLabel is required".into());
+            return Err("VIEW_PLOT: aria-label is required".into());
         }
         let kind = record
             .string(field::PLOT_KIND)

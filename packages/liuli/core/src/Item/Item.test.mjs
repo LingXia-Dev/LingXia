@@ -9,9 +9,9 @@ test('Navigation: each row is one button named by its title, described by its se
   const screen = await renderExample('Item/Item', 'Navigation');
   const row = screen.getByTestId('note-n2');
   assert.equal(row.tag, 'button');
-  assert.equal(row.props.accessibilityLabel, 'Trip to the coast');
+  assert.equal(row.props.ariaLabel, 'Trip to the coast');
   assert.deepEqual(described(screen, row), ['Edited yesterday']);
-  assert.ok(row.children.some(node => node.tag === 'vector' && node.props.accessibilityHidden), 'a hidden chevron');
+  assert.ok(row.children.some(node => node.tag === 'vector' && node.props.ariaHidden), 'a hidden chevron');
   assert.equal(row.props.minHeight, 48);
 });
 
@@ -19,7 +19,7 @@ test('ItemList: a named list whose rows sit in listitems, plain or pressable', a
   for (const [example, testId, rows] of [['Navigation', 'note-n2', 3], ['Values', 'version', 2]]) {
     const screen = await renderExample('Item/Item', example);
     const [list] = screen.queryAll(node => node.props.role === 'list');
-    assert.ok(list.props.accessibilityLabel, `${example}: the list is named`);
+    assert.ok(list.props.ariaLabel, `${example}: the list is named`);
     const items = screen.queryAll(node => node.props.role === 'listitem');
     assert.equal(items.length, rows);
     assert.ok(items.some(item => item.children.includes(screen.getByTestId(testId))), `${example}: the row is a listitem's child`);
@@ -51,18 +51,18 @@ test('Values: a plain row is not a button, and its end content stays readable', 
   const screen = await renderExample('Item/Item', 'Values');
   const row = screen.getByTestId('version');
   assert.notEqual(row.tag, 'button');
-  assert.equal(row.props.accessibilityLabel, undefined);
+  assert.equal(row.props.ariaLabel, undefined);
   const end = row.children.at(-1);
-  assert.equal(end.props.accessibilityHidden, undefined);
+  assert.equal(end.props.ariaHidden, undefined);
   assert.equal(textOf(end), '2.4.1');
 });
 
 test('WithControl: the control at the end is its own button', async () => {
   const screen = await renderExample('Item/Item', 'WithControl');
   const action = screen.getByTestId('account-action');
-  assert.equal(action.props.accessibilityLabel, 'Sign out');
+  assert.equal(action.props.ariaLabel, 'Sign out');
   screen.press(action);
-  assert.equal(screen.getByTestId('account-action').props.accessibilityLabel, 'Sign in');
+  assert.equal(screen.getByTestId('account-action').props.ariaLabel, 'Sign in');
   assert.ok(textOf(screen.getByTestId('account')).includes('Signed out'));
 });
 
@@ -77,14 +77,14 @@ test('Disabled: takes no press and is described by the reason instead of its sec
 test('Destructive: the variant colours the label only', async () => {
   const screen = await renderExample('Item/Item', 'Destructive');
   const row = screen.getByTestId('delete-row');
-  assert.equal(row.props.accessibilityLabel, 'Delete account');
+  assert.equal(row.props.ariaLabel, 'Delete account');
   assert.equal(screen.getByText('Delete account').props.color, 'danger');
   assert.equal(screen.getByText('Removes your notes from every device').props.color, 'text-muted');
 });
 
 test('Selection: the chosen row reads as selected, the others as not, and a press moves the choice', async () => {
   const screen = await renderExample('Item/Item', 'Selection');
-  const selected = () => ['inbox', 'drafts', 'sent'].map(id => screen.getByTestId(`mailbox-${id}`).props.stateSelected);
+  const selected = () => ['inbox', 'drafts', 'sent'].map(id => screen.getByTestId(`mailbox-${id}`).props.ariaSelected);
   assert.deepEqual(selected(), [1, 0, 0]);
   screen.press(screen.getByTestId('mailbox-sent'));
   screen.rerender({});
@@ -93,14 +93,14 @@ test('Selection: the chosen row reads as selected, the others as not, and a pres
 
 test('a row without isSelected has no selected state', async () => {
   const screen = await renderExample('Item/Item', 'Navigation');
-  assert.equal(screen.getByTestId('note-n1').props.stateSelected, undefined);
+  assert.equal(screen.getByTestId('note-n1').props.ariaSelected, undefined);
 });
 
 test('Swipe: a row with actions slides over them; a reader is offered them by name, and running one closes the row first', async () => {
   const screen = await renderExample('Item/Item', 'Swipe');
   const slide = () => screen.getByTestId('mail-m2-swipe');
   assert.deepEqual(wire(slide().props.drag), { axis: 'x', points: [0, -144], index: 0 }, 'closed, or open by two actions of 72 px');
-  assert.equal(slide().props.accessibilityLabel, 'Ben Okafor');
+  assert.equal(slide().props.ariaLabel, 'Ben Okafor');
   assert.equal(slide().props.background, 'surface', 'the row covers its actions while it rests');
   const ids = String(slide().props.ariaActions).split(' ');
   assert.deepEqual(ids.map(id => textOf(screen.queryAll(node => node.props.elementId === id)[0])), ['Flag', 'Delete'], 'offered by their labels');
@@ -121,9 +121,9 @@ test('ItemList: a title names the list and is drawn once; the line under it foll
   const screen = await renderExample('Item/Item', 'Swipe');
   const list = screen.getByTestId('inbox');
   assert.equal(list.props.role, 'list');
-  assert.equal(list.props.accessibilityLabel, 'Inbox');
+  assert.equal(list.props.ariaLabel, 'Inbox');
   const [title, , note] = list.parent.children;
-  assert.deepEqual([title.text, title.props.accessibilityHidden, title.props.color, title.props.fontSize], ['Inbox', 1, 'text-muted', 13]);
+  assert.deepEqual([title.text, title.props.ariaHidden, title.props.color, title.props.fontSize], ['Inbox', 1, 'text-muted', 13]);
   assert.equal(note.text, 'Drag a message to the side to flag or delete it.');
   const plain = await renderExample('Item/Item', 'Selection');
   assert.equal(plain.getByTestId('mailboxes').parent.children.length, 1, 'without a title or a description the list stands alone');
@@ -148,7 +148,7 @@ test('startIcon: an icon by name in a 32 px tinted square before the text, not r
   `);
   const slot = screen.getByTestId('row').children[0];
   const tile = slot.children[1];
-  assert.deepEqual([tile.props.width, tile.props.height, tile.props.background, slot.props.accessibilityHidden], [32, 32, 'accent-soft', 1]);
+  assert.deepEqual([tile.props.width, tile.props.height, tile.props.background, slot.props.ariaHidden], [32, 32, 'accent-soft', 1]);
   assert.equal(tile.children[0].tag, 'vector');
 });
 
@@ -192,7 +192,7 @@ test('Links: a row with to is one block link, named by its label and read with i
   const screen = await renderExample('Item/Item', 'Links');
   const row = screen.getByTestId('link-text-input');
   assert.equal(row.tag, 'link-box');
-  assert.equal(row.props.accessibilityLabel, 'TextInput');
+  assert.equal(row.props.ariaLabel, 'TextInput');
   assert.equal(typeof row.props.onClick, 'number');
   assert.equal(screen.getByTestId('link-date-input').tag, 'link-box');
 });
@@ -207,7 +207,7 @@ test('endAction with to: the action is a link of its own; the row keeps its own 
   `);
   const action = screen.getByTestId('details');
   assert.equal(action.tag, 'link-box');
-  assert.equal(action.props.accessibilityLabel, "Lena's tablet details");
+  assert.equal(action.props.ariaLabel, "Lena's tablet details");
   assert.equal(screen.getByTestId('row').tag, 'button');
 });
 
@@ -218,7 +218,7 @@ test('Selection: a pressable row is named by its label and described by its end 
   const [value] = described(screen, row);
   assert.match(value, /^\d+$/);
   const end = screen.queryAll(node => node.props.elementId === row.props.ariaDescribedBy.split(' ').at(-1))[0];
-  assert.equal(end.props.accessibilityHidden, 1, 'the value is read as the description, not as a node of its own');
+  assert.equal(end.props.ariaHidden, 1, 'the value is read as the description, not as a node of its own');
 });
 
 test('the second line comes first, then the end value; a value alone is the whole description', async () => {
@@ -235,14 +235,14 @@ test('the second line comes first, then the end value; a value alone is the whol
 test('WithStatus: the badge sits on the name\'s line, never shrinks, and is read after the name, before the second line', async () => {
   const screen = await renderExample('Item/Item', 'WithStatus');
   const row = screen.getByTestId('member-alexandra');
-  assert.equal(row.props.accessibilityLabel, 'Alexandra-Charlotte Montgomery', 'the name alone');
+  assert.equal(row.props.ariaLabel, 'Alexandra-Charlotte Montgomery', 'the name alone');
   assert.deepEqual(described(screen, row), ['Away', 'Back on Monday · 3 open tasks']);
   const name = screen.getByText('Alexandra-Charlotte Montgomery');
   assert.equal(name.parent.props.flexDirection, 'row');
   assert.deepEqual([name.props.whiteSpace, name.props.textOverflow, name.props.shrink], ['nowrap', 'ellipsis', 1], 'the name truncates');
   const beside = name.parent.children[1];
   assert.equal(beside.props.shrink, 0, 'the badge is never squeezed');
-  assert.equal(beside.props.accessibilityHidden, 1, 'read once, as the description');
+  assert.equal(beside.props.ariaHidden, 1, 'read once, as the description');
 });
 
 test('on a row that is not pressable the badge is read where it stands, after the name', async () => {
@@ -255,7 +255,7 @@ test('on a row that is not pressable the badge is read where it stands, after th
   `);
   const row = screen.getByTestId('plan');
   assert.equal(row.props.ariaDescribedBy, undefined);
-  assert.equal(screen.getByText('Current').props.accessibilityHidden, undefined);
+  assert.equal(screen.getByText('Current').props.ariaHidden, undefined);
 });
 
 test('WithRemove: the end action is its own button, never the row: its own name, not hidden, not read as the row\'s description', async () => {
@@ -263,9 +263,9 @@ test('WithRemove: the end action is its own button, never the row: its own name,
   const row = screen.getByTestId('device-tablet');
   const remove = screen.getByTestId('device-tablet-remove');
   assert.equal(remove.tag, 'button');
-  assert.equal(remove.props.accessibilityLabel, "Remove Lena's tablet");
-  assert.equal(remove.props.accessibilityHidden, undefined);
-  assert.equal(row.props.accessibilityLabel, "Lena's tablet");
+  assert.equal(remove.props.ariaLabel, "Remove Lena's tablet");
+  assert.equal(remove.props.ariaHidden, undefined);
+  assert.equal(row.props.ariaLabel, "Lena's tablet");
   assert.deepEqual(described(screen, row), ['Online · 2 h today'], 'the action is not part of the row\'s description');
   assert.notEqual(remove.props.onClick, row.props.onClick, 'two handlers: pressing the action is not pressing the row');
   screen.press(remove);
@@ -298,7 +298,7 @@ test('TitledLists: a list title and its note sit on the card\'s edge, with no in
 test('RightToLeft: the rows take the page direction; the action keeps its own name', async () => {
   const screen = await renderExample('Item/Item', 'RightToLeft');
   assert.equal(screen.getByTestId('rtl-family').props.direction, 'rtl');
-  const action = screen.queryAll(node => node.tag === 'button' && node.props.accessibilityLabel === 'הסרת הטאבלט של לנה')[0];
+  const action = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'הסרת הטאבלט של לנה')[0];
   assert.ok(action, 'the end action is its own button');
 });
 
@@ -333,7 +333,7 @@ test('WithFacts: the avatar centres on a row of two lines and moves to the first
   };
   for (const [id, height, along] of [['person-oskar', 40, 'center'], ['person-ines', 98, 'start']]) {
     const { strut } = parts(id);
-    assert.deepEqual([strut.text, strut.props.accessibilityHidden], ['\u200B', 1], 'an unseen one-line strut in the label style');
+    assert.deepEqual([strut.text, strut.props.ariaHidden], ['\u200B', 1], 'an unseen one-line strut in the label style');
     screen.layout(strut, { width: 0, height: 22 });
     screen.layout(parts(id).text, { width: 280, height });
     const { row, slot } = parts(id);

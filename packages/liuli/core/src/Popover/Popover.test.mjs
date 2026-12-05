@@ -9,13 +9,13 @@ test('ViewOptions: a named trigger opens a panel named by its title, with live c
   const screen = await renderExample('Popover/Popover', 'ViewOptions');
   const trigger = screen.getByTestId('options');
   assert.equal(trigger.tag, 'button');
-  assert.equal(trigger.props.accessibilityLabel, 'View options');
-  assert.equal(trigger.props.stateExpanded, 0);
+  assert.equal(trigger.props.ariaLabel, 'View options');
+  assert.equal(trigger.props.ariaExpanded, 0);
   assert.equal(screen.queryAll(node => node.testId === 'options-panel').length, 0);
   screen.press(trigger);
-  assert.equal(screen.getByTestId('options').props.stateExpanded, 1);
+  assert.equal(screen.getByTestId('options').props.ariaExpanded, 1);
   const panel = screen.getByTestId('options-panel');
-  assert.equal(panel.props.accessibilityLabel, 'Show in the list');
+  assert.equal(panel.props.ariaLabel, 'Show in the list');
   assert.equal(panel.props.role, 'dialog');
   assert.equal(panel.props.modal, undefined, 'a non-modal dialog: Tab can leave it');
   assert.equal(screen.queryAll(node => node.props.role === 'heading').map(textOf).includes('Show in the list'), true);
@@ -50,9 +50,9 @@ test('a Link mid-sentence opens the panel, anchored to the link', async () => {
   `);
   const link = screen.getByTestId('when');
   assert.equal(link.tag, 'link');
-  assert.equal(link.props.stateExpanded, 0);
+  assert.equal(link.props.ariaExpanded, 0);
   screen.press(link);
-  assert.equal(screen.getByTestId('when').props.stateExpanded, 1);
+  assert.equal(screen.getByTestId('when').props.ariaExpanded, 1);
   assert.equal(screen.getByTestId('due-panel').props.anchorTo, screen.getByTestId('when').props.anchorName);
 });
 
@@ -61,7 +61,7 @@ test('InSentence: the link stays in its sentence and wires the overlay', async (
   const link = screen.queryAll(node => node.tag === 'link')[0];
   assert.ok(link, 'a link');
   assert.equal(screen.queryAll(node => node.tag === 'text' && node.children?.includes(link)).length, 1, 'inside the sentence');
-  assert.ok(link.props.interestFor || link.props.stateExpanded === 0, 'wired to its overlay');
+  assert.ok(link.props.interestFor || link.props.ariaExpanded === 0, 'wired to its overlay');
 });
 
 test('Anchored: with `anchor` there is no trigger; the caller opens the panel against that element, and its own closing reaches the caller', async () => {
@@ -70,7 +70,7 @@ test('Anchored: with `anchor` there is no trigger; the caller opens the panel ag
   assert.equal(screen.queryAll(node => node.props.role === 'dialog').length, 0);
   screen.press(screen.getByTestId('explain'));
   const panel = screen.getByTestId('conflicts-panel');
-  assert.deepEqual([typeof panel.props.anchorTo, panel.props.role, panel.props.accessibilityLabel], ['string', 'dialog', '3 photos changed in two places'], 'placed against the badge, named by its title');
+  assert.deepEqual([typeof panel.props.anchorTo, panel.props.role, panel.props.ariaLabel], ['string', 'dialog', '3 photos changed in two places'], 'placed against the badge, named by its title');
   screen.escape();
   assert.equal(screen.queryAll(node => node.props.role === 'dialog').length, 0, 'Escape closes it and the caller hears');
   screen.press(screen.getByTestId('explain'));

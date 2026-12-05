@@ -20,7 +20,7 @@ test('Filters: closed renders nothing; open, a dialog named by its title on the 
   assert.equal(dialogs(screen).length, 0);
   screen.press(screen.getByTestId('filters-open'));
   const drawer = screen.getByTestId('filters');
-  assert.deepEqual([drawer.props.accessibilityLabel, drawer.props.heightPercent, drawer.props.maxWidth, drawer.props.marginInlineEnd], ['Filters', 100, 420, 0]);
+  assert.deepEqual([drawer.props.ariaLabel, drawer.props.heightPercent, drawer.props.maxWidth, drawer.props.marginInlineEnd], ['Filters', 100, 420, 0]);
   assert.equal(drawer.children.find(node => node.tag === 'scroll').props.grow, 1, 'the body takes the height left');
   screen.press(screen.getByTestId('filters-apply'));
   assert.equal(dialogs(screen).length, 0);
@@ -43,7 +43,7 @@ test('isLabelHidden keeps the label as the name without a title, the close butto
     import { Drawer } from '@liulidesign/core/Drawer';
     export function render() { return <page><Drawer isOpen onOpenChange={() => {}} label="Filters" isLabelHidden data-testid="filters"><text>Body</text></Drawer></page>; }`);
   const panel = screen.getByTestId('filters');
-  assert.equal(panel.props.accessibilityLabel, 'Filters');
+  assert.equal(panel.props.ariaLabel, 'Filters');
   assert.equal(screen.queryAll(node => node.props.role === 'heading').length, 0);
   assert.ok(!textOf(panel).includes('Filters'));
   const close = screen.getByTestId('filters-close');

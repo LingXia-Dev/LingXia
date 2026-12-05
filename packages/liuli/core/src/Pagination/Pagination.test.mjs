@@ -9,10 +9,10 @@ const shown = (screen, id) => screen.getByTestId(id).children[1].children.map(no
 test('Results, on touch: the arrows around the position, which is announced; the arrows stop at the ends', async () => {
   const screen = await renderExample('Pagination/Pagination', 'Results');
   const control = screen.getByTestId('results');
-  assert.deepEqual([control.props.role, control.props.accessibilityLabel], ['group', 'Results pages']);
+  assert.deepEqual([control.props.role, control.props.ariaLabel], ['group', 'Results pages']);
   const position = () => screen.getByTestId('results').children[1];
   assert.deepEqual([position().text, position().props.role, position().props.fontVariantNumeric], ['Page 3 of 12', 'status', 'tabular-nums']);
-  assert.deepEqual(['results-previous', 'results-next'].map(id => screen.getByTestId(id).props.accessibilityLabel), ['Previous page', 'Next page']);
+  assert.deepEqual(['results-previous', 'results-next'].map(id => screen.getByTestId(id).props.ariaLabel), ['Previous page', 'Next page']);
   screen.press(screen.getByTestId('results-next'));
   assert.equal(position().text, 'Page 4 of 12');
   screen.getByText('Showing 61–80 of 240');
@@ -24,8 +24,8 @@ test('Results, on touch: the arrows around the position, which is announced; the
 test('Results, with a mouse: page numbers, the current one pressed', async () => {
   const screen = await renderExample('Pagination/Pagination', 'Results', fine);
   assert.deepEqual(shown(screen, 'results'), ['1', '2', '3', '4', '…', '12']);
-  assert.equal(screen.getByTestId('results-3').props.statePressed, 1);
-  assert.equal(screen.getByTestId('results-4').props.accessibilityLabel, 'Page 4');
+  assert.equal(screen.getByTestId('results-3').props.ariaPressed, 1);
+  assert.equal(screen.getByTestId('results-4').props.ariaLabel, 'Page 4');
 });
 
 test('Pages: first, last, the current page and its neighbours; a gap of one page is that page', async () => {
@@ -69,7 +69,7 @@ test('Cursor: no count, so the position alone between the arrows; Next stops whe
 test('PageSize: a size choice before the pages; a new size keeps the first row of the page in view', async () => {
   const screen = await renderExample('Pagination/Pagination', 'PageSize', fine);
   const size = screen.getByTestId('sized-size');
-  assert.deepEqual([size.tag, size.props.accessibilityLabel, size.props.inputValue], ['select', 'Rows per page', '20']);
+  assert.deepEqual([size.tag, size.props.ariaLabel, size.props.inputValue], ['select', 'Rows per page', '20']);
   assert.equal(textOf(screen.getByTestId('sized-12')), '12', 'twelve pages of twenty');
   assert.equal(textOf(screen.getByTestId('sized-range')), 'Showing 41–60 of 240');
   screen.select(size, '50');
@@ -97,5 +97,5 @@ test('without pageSizeLabel the page-size choice is named in the page\'s languag
   const screen = await renderPage(`
     import { Pagination } from '@liulidesign/core/Pagination';
     export function render() { return <page><Pagination label="Pages" value={1} onChange={() => {}} totalItems={100} pageSizes={[10, 20]} pageSize={20} data-testid="pages" /></page>; }`);
-  assert.equal(screen.getByTestId('pages-size').props.accessibilityLabel, 'Items per page');
+  assert.equal(screen.getByTestId('pages-size').props.ariaLabel, 'Items per page');
 });

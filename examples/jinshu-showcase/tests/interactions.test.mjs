@@ -50,8 +50,8 @@ async function mountEditor(doc, env = desk) {
 }
 
 const flush = () => new Promise(r => setTimeout(r, 0));
-// The wire carries `aria-label` as `accessibilityLabel` and `aria-hidden` as `accessibilityHidden`.
-const labelOf = n => n.props.accessibilityLabel ?? n.props['aria-label'];
+// The wire carries `aria-label` as `ariaLabel` and `aria-hidden` as `ariaHidden`.
+const labelOf = n => n.props.ariaLabel ?? n.props['aria-label'];
 const byLabel = (screen, label) => {
   const hits = screen.queryAll(n => labelOf(n) === label);
   assert.ok(hits.length > 0, `no element labelled "${label}"`);
@@ -223,7 +223,7 @@ test('reader: resume offers to continue at the last position', async () => {
 test('reader: a closed details block holds its body until opened', async () => {
   const doc = createDocument({ blocks: [details('查看解析', [paragraph('因为分母趋于 0', 'd1')], { id: 'd' })] });
   const { screen } = await mountReader({ doc });
-  const hiddenBody = () => screen.queryAll(n => n.props.accessibilityHidden === 1 && n.props.height === 0 && textOf(n).includes('因为分母趋于 0'));
+  const hiddenBody = () => screen.queryAll(n => n.props.ariaHidden === 1 && n.props.height === 0 && textOf(n).includes('因为分母趋于 0'));
   assert.equal(hiddenBody().length, 1, 'closed body is collapsed and hidden');
   screen.press(screen.getByText('查看解析').parent.parent);
   assert.equal(hiddenBody().length, 0, 'opens on press');

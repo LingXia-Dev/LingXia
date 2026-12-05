@@ -56,10 +56,10 @@ impl SliderSnapshot {
             return Err("VIEW_SLIDER: invalid range or precision".into());
         }
         if record
-            .string(field::ACCESSIBILITY_LABEL)
+            .string(field::ARIA_LABEL)
             .is_none_or(|label| label.trim().is_empty())
         {
-            return Err("VIEW_SLIDER: accessibilityLabel is required".into());
+            return Err("VIEW_SLIDER: aria-label is required".into());
         }
         let enabled = record.number(field::ENABLED) != Some(0.0);
         let other = record

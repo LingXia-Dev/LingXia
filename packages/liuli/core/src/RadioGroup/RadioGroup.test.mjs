@@ -6,30 +6,30 @@ test('Delivery: a named radio group; each option is a radio named by its label a
   const screen = await renderExample('RadioGroup/RadioGroup', 'Delivery');
   const group = screen.getByTestId('delivery');
   assert.equal(group.props.role, 'radiogroup');
-  assert.equal(group.props.accessibilityLabel, 'Delivery');
+  assert.equal(group.props.ariaLabel, 'Delivery');
   const express = screen.getByTestId('delivery-express');
   assert.equal(express.tag, 'button');
   assert.equal(express.props.role, 'radio');
-  assert.equal(express.props.accessibilityLabel, 'Express');
+  assert.equal(express.props.ariaLabel, 'Express');
   assert.deepEqual(described(screen, express), ['Next working day, €6']);
   screen.press(express);
-  assert.equal(screen.getByTestId('delivery-express').props.stateChecked, 1);
-  assert.equal(screen.getByTestId('delivery-standard').props.stateChecked, 0);
+  assert.equal(screen.getByTestId('delivery-express').props.ariaChecked, 1);
+  assert.equal(screen.getByTestId('delivery-standard').props.ariaChecked, 0);
 });
 
 test('Plans: a tap anywhere on a card chooses it', async () => {
   const screen = await renderExample('RadioGroup/RadioGroup', 'Plans');
   screen.press(screen.getByTestId('plan-team'));
-  assert.equal(screen.getByTestId('plan-team').props.stateChecked, 1);
+  assert.equal(screen.getByTestId('plan-team').props.ariaChecked, 1);
 });
 
 test('Required: invalid and required until chosen; the error is the group description', async () => {
   const screen = await renderExample('RadioGroup/RadioGroup', 'Required');
   const group = screen.getByTestId('reason');
-  assert.equal(group.props.stateInvalid, 1);
+  assert.equal(group.props.ariaInvalid, 1);
   assert.deepEqual(described(screen, group), ['Choose a reason.']);
   screen.press(screen.getByTestId('reason-other'));
-  assert.notEqual(screen.getByTestId('reason').props.stateInvalid, 1);
+  assert.notEqual(screen.getByTestId('reason').props.ariaInvalid, 1);
 });
 
 test('Inline: the options sit in a row that wraps', async () => {
@@ -64,7 +64,7 @@ test('At large text: each radio mark is centred on its label\'s first line, in a
 
 test('StateDisabled: the chosen circle is a neutral fill with a muted dot, not a faded accent', async () => {
   const screen = await renderExample('RadioGroup/RadioGroup', 'StateDisabled');
-  const chosen = screen.queryAll(node => node.props.role === 'radio' && node.props.stateChecked)[0] ?? screen.queryAll(node => node.props.role === 'radio')[0];
+  const chosen = screen.queryAll(node => node.props.role === 'radio' && node.props.ariaChecked)[0] ?? screen.queryAll(node => node.props.role === 'radio')[0];
   const circle = chosen.children[0].children[1];
   assert.deepEqual([circle.props.background, circle.children[0].props.background], ['text/20', 'text-muted']);
   assert.equal(chosen.props.opacity, undefined, 'the row is not faded');
@@ -73,7 +73,7 @@ test('StateDisabled: the chosen circle is a neutral fill with a muted dot, not a
 test('Plans: a price at the end of the name\'s line, read after the name, before the second line', async () => {
   const screen = await renderExample('RadioGroup/RadioGroup', 'Plans');
   const plus = screen.getByTestId('plan-plus');
-  assert.equal(plus.props.accessibilityLabel, 'Plus');
+  assert.equal(plus.props.ariaLabel, 'Plus');
   assert.deepEqual(described(screen, plus), ['€4 a month', 'Unlimited notebooks, sync across devices']);
   const price = screen.queryAll(node => node.tag === 'text' && node.text === '€4 a month')[0];
   const end = price.parent;

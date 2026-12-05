@@ -9,14 +9,14 @@ test('Determinate: a named progressbar reporting value, range and the app\'s wor
   const screen = await renderExample('ProgressBar/ProgressBar', 'Determinate');
   const bar = () => screen.getByTestId('upload');
   assert.equal(bar().props.role, 'progressbar');
-  assert.equal(bar().props.accessibilityLabel, 'Uploading photos');
+  assert.equal(bar().props.ariaLabel, 'Uploading photos');
   assert.deepEqual([bar().props.ariaValueNow, bar().props.ariaValueMin, bar().props.ariaValueMax], [3, 0, 8]);
   assert.equal(bar().props.ariaValueText, '3 of 8');
   assert.equal(bar().children[0].props.widthPercent, 37.5);
   screen.press(screen.getByTestId('more'));
   assert.equal(bar().props.ariaValueNow, 4);
   assert.equal(bar().children[0].props.widthPercent, 50);
-  const header = screen.queryAll(node => node.props.accessibilityHidden && textOf(node).includes('Uploading photos'));
+  const header = screen.queryAll(node => node.props.ariaHidden && textOf(node).includes('Uploading photos'));
   assert.equal(header.length, 1, 'the visible label row is hidden, so the name is read once');
 });
 
@@ -31,7 +31,7 @@ test('Indeterminate: no value reported; the dashes march', async () => {
 test('Compact: hidden label stays the name; out-of-range values are clamped', async () => {
   const screen = await renderExample('ProgressBar/ProgressBar', 'Compact');
   const bar = screen.getByTestId('storage');
-  assert.equal(bar.props.accessibilityLabel, 'Storage used');
+  assert.equal(bar.props.ariaLabel, 'Storage used');
   assert.equal(bar.props.height, 4);
   assert.equal(screen.queryAll(node => textOf(node) === '7.2 of 10 GB').length, 0, 'no label row');
   const clamped = await renderPage(`
@@ -46,9 +46,9 @@ test('Spinners: each is a progressbar named by its label, the arc hidden and spi
   const screen = await renderExample('ProgressBar/ProgressBar', 'Spinners');
   const spinner = screen.getByTestId('spinner');
   assert.equal(spinner.props.role, 'progressbar');
-  assert.equal(spinner.props.accessibilityLabel, 'Loading messages');
+  assert.equal(spinner.props.ariaLabel, 'Loading messages');
   const arc = spinner.children[0];
-  assert.equal(arc.props.accessibilityHidden, 1);
+  assert.equal(arc.props.ariaHidden, 1);
   assert.equal(arc.props.width, 24);
   assert.match(text(arc.props.animation), /"name":"spin"/);
 });
@@ -71,10 +71,10 @@ test('LoadingMessage: the label is drawn under the ring and read once, as the na
   const screen = await renderExample('ProgressBar/ProgressBar', 'LoadingMessage');
   const spinner = screen.getByTestId('loading-notes');
   assert.equal(spinner.props.role, 'progressbar');
-  assert.equal(spinner.props.accessibilityLabel, 'Loading your notes');
+  assert.equal(spinner.props.ariaLabel, 'Loading your notes');
   const words = spinner.children.find(node => node.tag === 'text');
   assert.equal(textOf(words), 'Loading your notes');
-  assert.ok(words.props.accessibilityHidden);
+  assert.ok(words.props.ariaHidden);
 });
 
 test('Transfer: progress drives the bar: bytes of the total once known, unknown at null and without a fraction', async () => {

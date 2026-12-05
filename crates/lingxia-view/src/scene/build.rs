@@ -87,12 +87,12 @@ impl Renderer {
         let parents = crate::layout::style::layout_parents(records);
         let hidden = crate::layout::style::hidden(records);
         let directions = crate::layout::style::directions(records, self.rtl);
-        // `accessibilityHidden` removes a whole subtree from semantics; a `role="img"` speaks for
+        // `ariaHidden` removes a whole subtree from semantics; a `role="img"` speaks for
         // its content, so what it draws is not spoken again.
         let mut unspoken: Vec<bool> = Vec::with_capacity(records.len());
         for record in records {
             unspoken.push(
-                record.number(field::ACCESSIBILITY_HIDDEN) == Some(1.0)
+                record.number(field::ARIA_HIDDEN) == Some(1.0)
                     || record.parent.is_some_and(|parent| {
                         unspoken[parent] || records[parent].string(field::ROLE) == Some("img")
                     }),
@@ -1960,7 +1960,7 @@ impl Renderer {
                 radio_group: (record.tag == tag::RADIO_OPTION)
                     .then(|| identities[record.parent.unwrap()].to_string()),
                 accessibility_label: record
-                    .string(field::ACCESSIBILITY_LABEL)
+                    .string(field::ARIA_LABEL)
                     .or_else(|| record.string(field::IMAGE_ALT))
                     .filter(|label| !label.is_empty())
                     .map(str::to_owned),
@@ -2004,13 +2004,13 @@ impl Renderer {
                     }
                 }),
                 states: [
-                    field::STATE_PRESSED,
-                    field::STATE_SELECTED,
-                    field::STATE_EXPANDED,
-                    field::STATE_BUSY,
-                    field::STATE_INVALID,
-                    field::STATE_REQUIRED,
-                    field::STATE_CHECKED,
+                    field::ARIA_PRESSED,
+                    field::ARIA_SELECTED,
+                    field::ARIA_EXPANDED,
+                    field::ARIA_BUSY,
+                    field::ARIA_INVALID,
+                    field::ARIA_REQUIRED,
+                    field::ARIA_CHECKED,
                 ]
                 .map(|id| record.number(id).map(|v| v == 1.0)),
                 // A progressbar's amount, or the value an `onPointer` element steps.
@@ -2033,7 +2033,7 @@ impl Renderer {
                         text: record.string(field::ARIA_VALUE_TEXT).map(str::to_owned),
                     }
                 }),
-                live_region: match record.string(field::ACCESSIBILITY_LIVE_REGION) {
+                live_region: match record.string(field::ARIA_LIVE) {
                     Some("off") => None,
                     Some(kind) => Some(kind.to_owned()),
                     None => match record.string(field::ROLE) {
@@ -2138,7 +2138,7 @@ impl Renderer {
                 )
                 .then(|| {
                     record
-                        .string(field::ACCESSIBILITY_LABEL)
+                        .string(field::ARIA_LABEL)
                         .or_else(|| groups.names.get(&index).map(String::as_str))
                 })
                 .flatten()
@@ -2148,7 +2148,7 @@ impl Renderer {
                     tag::BUTTON | tag::LINK_BOX | tag::CHECKBOX | tag::SWITCH
                 ) {
                     record
-                        .string(field::ACCESSIBILITY_LABEL)
+                        .string(field::ARIA_LABEL)
                         .or_else(|| groups.names.get(&index).map(String::as_str))
                         .unwrap_or(&record.text)
                         .to_owned()

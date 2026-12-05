@@ -3,41 +3,41 @@ import assert from 'node:assert/strict';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 import { appearances, format, palette, ratio } from '../../scripts/contrast.mjs';
 
-const texts = (screen, root) => screen.queryAll(node => node.tag === 'text' && node.props.accessibilityLabel !== undefined);
+const texts = (screen, root) => screen.queryAll(node => node.tag === 'text' && node.props.ariaLabel !== undefined);
 
 test('People: a photo is named by alt; without one, the initials are a picture named by the full name; a failed photo falls back', async () => {
   const screen = await renderExample('Avatar/Avatar', 'People');
   assert.equal(screen.queryAll(node => node.tag === 'image' && node.props.imageAlt === 'Ana Lima').length, 1);
   screen.getByText('KC');
-  const kai = texts(screen).find(node => node.props.accessibilityLabel === 'Kai Chen');
+  const kai = texts(screen).find(node => node.props.ariaLabel === 'Kai Chen');
   assert.ok(kai);
   assert.equal(kai.props.role, 'img');
   const mira = screen.queryAll(node => node.tag === 'image' && node.props.imageAlt === 'Mira Patel')[0];
   screen.image(mira, 'error');
   assert.equal(screen.queryAll(node => node.tag === 'image' && node.props.imageAlt === 'Mira Patel').length, 0);
-  assert.ok(texts(screen).some(node => node.props.accessibilityLabel === 'Mira Patel'));
+  assert.ok(texts(screen).some(node => node.props.ariaLabel === 'Mira Patel'));
 });
 
 test('Group: a named group showing four, the rest as a count with the app\'s words', async () => {
   const screen = await renderExample('Avatar/Avatar', 'Group');
-  assert.equal(screen.getByTestId('editors').props.accessibilityLabel, 'Editors');
+  assert.equal(screen.getByTestId('editors').props.ariaLabel, 'Editors');
   const more = screen.getByTestId('editors-overflow');
-  assert.deepEqual([more.tag, more.props.accessibilityLabel], ['button', '2 more editors'], 'with onOverflowClick the count is a button');
-  assert.equal(screen.getByText('+2').props.accessibilityHidden, 1);
+  assert.deepEqual([more.tag, more.props.ariaLabel], ['button', '2 more editors'], 'with onOverflowClick the count is a button');
+  assert.equal(screen.getByText('+2').props.ariaHidden, 1);
 });
 
 test('WithName: a decorative avatar is hidden from assistive tech', async () => {
   const screen = await renderExample('Avatar/Avatar', 'WithName');
-  assert.equal(screen.queryAll(node => node.props.accessibilityHidden === 1 && node.tag === 'column').length >= 1, true);
+  assert.equal(screen.queryAll(node => node.props.ariaHidden === 1 && node.tag === 'column').length >= 1, true);
 });
 
 test('Presence: the status is a dot that is not read; its words follow the name; offline is hollow', async () => {
   const screen = await renderExample('Avatar/Avatar', 'Presence');
-  const dot = id => screen.getByTestId(id).children.find(node => node.props.position === 'absolute' && node.tag !== 'image' && node.props.accessibilityHidden === 1);
+  const dot = id => screen.getByTestId(id).children.find(node => node.props.position === 'absolute' && node.tag !== 'image' && node.props.ariaHidden === 1);
   assert.deepEqual(['online', 'away', 'busy'].map(id => dot(id).props.background), ['success-mark', 'warning-mark', 'danger-mark']);
   assert.deepEqual([dot('offline').props.background, Boolean(dot('offline').props.ring)], ['surface', true]);
   assert.deepEqual([dot('online').props.width, dot('online').props.borderColor], [12, 'surface'], 'cut out of the avatar by the surface colour');
-  const named = id => screen.getByTestId(id).children.map(node => node.props.accessibilityLabel ?? node.props.alt).filter(Boolean);
+  const named = id => screen.getByTestId(id).children.map(node => node.props.ariaLabel ?? node.props.alt).filter(Boolean);
   assert.deepEqual(named('away'), ['Kai Chen, Away']);
   assert.ok(screen.getByTestId('online').children.some(node => Object.values(node.props).includes('Ana Lima, Online')), 'a photo is named the same way');
 });
@@ -46,7 +46,7 @@ test('Unread: a badge sits on the top end edge and is read by its own label', as
   const screen = await renderExample('Avatar/Avatar', 'Unread');
   const slot = screen.getByTestId('unread').children.at(-1);
   assert.equal(slot.props.position, 'absolute');
-  assert.equal(slot.props.accessibilityHidden, undefined);
+  assert.equal(slot.props.ariaHidden, undefined);
   screen.getByText('3');
 });
 

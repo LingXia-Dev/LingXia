@@ -7,7 +7,7 @@ test('Reminder: a time editor named by its label; a picked time reaches the cell
   const screen = await renderExample('TimeInput/TimeInput', 'Reminder');
   const input = screen.getByTestId('remind');
   assert.equal(input.tag, 'input');
-  assert.equal(input.props.accessibilityLabel, 'Remind me at');
+  assert.equal(input.props.ariaLabel, 'Remind me at');
   assert.equal(input.props.keyboard, 'time');
   screen.type(input, '07:30');
   assert.equal(textOf(screen.getByTestId('remind-value')), 'Set for 07:30');
@@ -32,7 +32,7 @@ test('the editor leaves its width to the View, with or without seconds, and cuts
 test('Clearable: a clear button named "Clear Remind me at" empties the field, and is gone once it is empty', async () => {
   const screen = await renderExample('TimeInput/TimeInput', 'Clearable');
   const clear = screen.getByTestId('clearable-clear');
-  assert.equal(clear.props.accessibilityLabel, 'Clear Remind me at');
+  assert.equal(clear.props.ariaLabel, 'Clear Remind me at');
   screen.press(clear);
   assert.equal(screen.queryAll(node => node.testId === 'clearable-clear').length, 0, 'gone once empty');
 });

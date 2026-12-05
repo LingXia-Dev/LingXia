@@ -8,25 +8,25 @@ const status = screen => screen.queryAll(node => node.props.role === 'status')[0
 test('Bound: named by its label, typing reaches the bound cell, and validation shows in the status region', async () => {
   const screen = await renderExample('TextInput/TextInput', 'Bound');
   const email = () => screen.getByTestId('email');
-  assert.equal(email().props.accessibilityLabel, 'Email');
+  assert.equal(email().props.ariaLabel, 'Email');
   assert.equal(email().props.placeholder, 'you@example.com');
-  assert.equal(email().props.stateRequired, 1);
+  assert.equal(email().props.ariaRequired, 1);
   assert.deepEqual(described(screen, email()), ['We send the receipt here.']);
   assert.equal(textOf(status(screen)), '');
   screen.type(email(), 'ada');
   assert.equal(email().props.inputValue, 'ada');
-  assert.equal(email().props.stateInvalid, 1);
+  assert.equal(email().props.ariaInvalid, 1);
   assert.deepEqual(described(screen, email()), ['We send the receipt here.', 'Add the part after @, such as example.com.']);
   screen.type(email(), 'ada@example.com');
-  assert.equal(email().props.stateInvalid, undefined);
+  assert.equal(email().props.ariaInvalid, undefined);
   assert.equal(textOf(status(screen)), '');
 });
 
 test('Search: the clear button appears with text, is named by clearLabel, and empties the field', async () => {
   const screen = await renderExample('TextInput/TextInput', 'Search');
-  const clear = () => screen.queryAll(node => node.tag === 'button' && node.props.accessibilityLabel === 'Clear search');
+  const clear = () => screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'Clear search');
   assert.equal(clear().length, 0);
-  assert.ok(!screen.queryAll(node => node.props.accessibilityHidden === 1 && node.tag === 'text').length, 'no visible label is drawn');
+  assert.ok(!screen.queryAll(node => node.props.ariaHidden === 1 && node.tag === 'text').length, 'no visible label is drawn');
   screen.type(screen.getByTestId('search'), 'groceries');
   assert.equal(clear().length, 1);
   screen.press(clear()[0]);
@@ -61,7 +61,7 @@ test('Search: one muted 16 px magnifier and a plain editor, never the platform s
   assert.equal(editor.tag, 'input', 'the search wire tag draws a second magnifier');
   assert.equal(editor.props.enterKeyHint, 'search');
   const box = editor.parent;
-  const icons = box.children.filter(node => node.props.accessibilityHidden && node !== editor);
+  const icons = box.children.filter(node => node.props.ariaHidden && node !== editor);
   assert.equal(icons.length, 1);
   assert.equal(icons[0].props.color, 'text-muted');
   assert.deepEqual([icons[0].props.width, icons[0].props.height], [16, 16]);
@@ -75,7 +75,7 @@ test('hasRequiredMark={false}: no asterisk is drawn, the editor is still require
     }
   `);
   assert.equal(screen.queryAll(node => node.text?.includes('*')).length, 0);
-  assert.equal(screen.getByTestId('email').props.stateRequired, 1);
+  assert.equal(screen.getByTestId('email').props.ariaRequired, 1);
 });
 
 test('Adornments: fixed text sits inside the box around the editor and is read before the help text; an optional field says so', async () => {
@@ -84,12 +84,12 @@ test('Adornments: fixed text sits inside the box around the editor and is read b
   const box = price.parent;
   assert.deepEqual(box.children.map(child => child.tag === 'input' ? 'input' : textOf(child)), ['$', 'input', 'USD']);
   assert.deepEqual(box.children.filter(child => child.tag === 'text').map(child => [child.props.color, child.props.shrink, child.props.fontVariantNumeric]), Array(2).fill(['text-muted', 0, 'tabular-nums']));
-  assert.equal(price.props.accessibilityLabel, 'Price', 'the name stays the label alone');
+  assert.equal(price.props.ariaLabel, 'Price', 'the name stays the label alone');
   assert.deepEqual(described(screen, price), ['$', 'USD']);
   assert.deepEqual(described(screen, screen.getByTestId('site')), ['https://']);
   const weight = screen.getByTestId('weight');
   assert.deepEqual(described(screen, weight), ['kg', 'optional'], 'the unit, then that it may be left empty');
-  assert.equal(weight.props.stateRequired, undefined);
+  assert.equal(weight.props.ariaRequired, undefined);
   const word = screen.getByText('optional');
   assert.equal(word.props.color, 'text-muted');
   assert.equal(textOf(word.parent.children[0]), 'Weight');
@@ -97,7 +97,7 @@ test('Adornments: fixed text sits inside the box around the editor and is read b
 
 test('Checking: busy with a spinner at the end, and still editable', async () => {
   const input = (await renderExample('TextInput/TextInput', 'Checking')).getByTestId('handle');
-  assert.deepEqual([input.props.stateBusy, input.props.enabled, isSpinner(input.parent.children.at(-1))], [1, undefined, true]);
+  assert.deepEqual([input.props.ariaBusy, input.props.enabled, isSpinner(input.parent.children.at(-1))], [1, undefined, true]);
 });
 
 test('ReadOnly: read-only on a sunken box, with no clear button', async () => {
@@ -109,10 +109,10 @@ test('SignIn: the password hides its text until its button shows it, and the but
   const screen = await renderExample('TextInput/TextInput', 'SignIn');
   const reveal = () => screen.getByTestId('password-reveal');
   assert.equal(screen.getByTestId('password').props.secure, 1);
-  assert.equal(reveal().props.accessibilityLabel, 'Show password');
+  assert.equal(reveal().props.ariaLabel, 'Show password');
   screen.press(reveal());
   assert.notEqual(screen.getByTestId('password').props.secure, 1);
-  assert.equal(reveal().props.accessibilityLabel, 'Hide password');
+  assert.equal(reveal().props.ariaLabel, 'Hide password');
   screen.press(reveal());
   assert.equal(screen.getByTestId('password').props.secure, 1);
   assert.equal(screen.queryAll(node => node.testId === 'sign-in-email-reveal').length, 0, 'only a password field has one');
@@ -142,5 +142,5 @@ test('the clear button carries <id>-clear, as the password button carries <id>-r
   const screen = await renderPage(`
     import { TextInput } from '@liulidesign/core/TextInput';
     export function render() { return <page><TextInput label="Name" value="Ana" onChange={() => {}} hasClear data-testid="name" /></page>; }`);
-  assert.equal(screen.getByTestId('name-clear').props.accessibilityLabel, 'Clear');
+  assert.equal(screen.getByTestId('name-clear').props.ariaLabel, 'Clear');
 });

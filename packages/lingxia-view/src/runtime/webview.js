@@ -162,7 +162,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
   const src = props.src ?? candidateSources.get(session) ?? latestSource.get(session);
   if (src === undefined)
     throw Error('VIEW_WEBVIEW: a <webview> needs src, or a web handle another <webview> gives one');
-  latestLabel.set(session, props.accessibilityLabel);
+  latestLabel.set(session, props.ariaLabel);
   wire('webSrc', src);
   wire('webSession', session);
   if (props.handlesDrags) wire('webHandlesDrags', 1);

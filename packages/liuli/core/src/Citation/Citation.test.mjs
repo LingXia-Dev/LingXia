@@ -11,15 +11,15 @@ test('Answer: each mark reads its number and is described by its source\'s card;
   const card = screen.getByTestId('answer-card-forecast');
   assert.equal(textOf(card.children[0]), 'Coast forecast for Saturday');
   const pill = screen.getByTestId('answer-source-ferry');
-  assert.equal(pill.props.accessibilityLabel, 'Source 1: Ferry timetable, summer, ferries.example.com');
-  assert.equal(screen.getByTestId('answer-source-notes').props.accessibilityLabel, 'Source 3: Trip notes', 'no site, so the title alone');
+  assert.equal(pill.props.ariaLabel, 'Source 1: Ferry timetable, summer, ferries.example.com');
+  assert.equal(screen.getByTestId('answer-source-notes').props.ariaLabel, 'Source 3: Trip notes', 'no site, so the title alone');
   screen.press(pill);
   screen.getByText('Opened Ferry timetable, summer');
 });
 
 test('Answer: in Chinese, the pills are named in the page\'s language', async () => {
   const screen = await renderExample('Citation/Citation', 'Answer', { env: { language: 'zh-CN' } });
-  assert.equal(screen.getByTestId('answer-source-notes').props.accessibilityLabel, '来源 3：Trip notes');
+  assert.equal(screen.getByTestId('answer-source-notes').props.ariaLabel, '来源 3：Trip notes');
 });
 
 test('A Citation outside a group, or naming no source, is refused', async () => {

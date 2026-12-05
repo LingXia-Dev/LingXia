@@ -7,12 +7,12 @@ test('Sidebar: one named tree; rows are treeitems at their level, the current on
   const screen = await renderExample('NavList/NavList', 'Sidebar');
   const tree = screen.getByTestId('workspace');
   assert.equal(tree.props.role, 'tree');
-  assert.equal(tree.props.accessibilityLabel, 'Workspace');
+  assert.equal(tree.props.ariaLabel, 'Workspace');
   const inbox = screen.getByTestId('workspace-inbox');
   assert.equal(inbox.tag, 'button');
   assert.equal(inbox.props.role, 'treeitem');
-  assert.equal(inbox.props.stateSelected, 1);
-  assert.equal(screen.getByTestId('workspace-launch').props.stateSelected, 0);
+  assert.equal(inbox.props.ariaSelected, 1);
+  assert.equal(screen.getByTestId('workspace-launch').props.ariaSelected, 0);
   assert.equal(screen.getByTestId('workspace-sent').props.ariaLevel, 1);
   assert.equal(screen.getByTestId('workspace-launch').props.ariaLevel, 2);
   assert.equal(screen.getByTestId('workspace-section-projects').props.ariaLevel, 1);
@@ -21,16 +21,16 @@ test('Sidebar: one named tree; rows are treeitems at their level, the current on
 test('Sidebar: a row with a count is named by its label, the count read after it as its description', async () => {
   const screen = await renderExample('NavList/NavList', 'Sidebar');
   const inbox = screen.getByTestId('workspace-inbox');
-  assert.equal(inbox.props.accessibilityLabel, 'Inbox');
+  assert.equal(inbox.props.ariaLabel, 'Inbox');
   assert.deepEqual(described(screen, inbox), ['12']);
-  assert.equal(screen.getByTestId('workspace-sent').props.accessibilityLabel, undefined);
+  assert.equal(screen.getByTestId('workspace-sent').props.ariaLabel, undefined);
 });
 
 test('Sidebar: a press makes its row current and runs onChange with its value', async () => {
   const screen = await renderExample('NavList/NavList', 'Sidebar');
   screen.press(screen.getByTestId('workspace-launch'));
-  assert.equal(screen.getByTestId('workspace-launch').props.stateSelected, 1);
-  assert.equal(screen.getByTestId('workspace-inbox').props.stateSelected, 0);
+  assert.equal(screen.getByTestId('workspace-launch').props.ariaSelected, 1);
+  assert.equal(screen.getByTestId('workspace-inbox').props.ariaSelected, 0);
   assert.equal(textOf(screen.getByTestId('workspace-current')), 'Showing launch');
 });
 
@@ -38,9 +38,9 @@ test('Sidebar: a section heading is an expanded treeitem that closes and reopens
   const screen = await renderExample('NavList/NavList', 'Sidebar');
   const heading = () => screen.getByTestId('workspace-section-projects');
   assert.equal(heading().props.role, 'treeitem');
-  assert.equal(heading().props.stateExpanded, 1);
+  assert.equal(heading().props.ariaExpanded, 1);
   screen.press(heading());
-  assert.equal(heading().props.stateExpanded, 0);
+  assert.equal(heading().props.ariaExpanded, 0);
   assert.equal(screen.queryAll(node => node.testId === 'workspace-launch').length, 0);
   screen.press(heading());
   screen.getByTestId('workspace-launch');
@@ -55,7 +55,7 @@ test('Sidebar: a disabled row takes no press', async () => {
 
 test('Closed: a section left out of defaultOpenSections starts closed and opens on a press', async () => {
   const screen = await renderExample('NavList/NavList', 'Closed');
-  assert.equal(screen.getByTestId('library-section-feedback').props.stateExpanded, 0);
+  assert.equal(screen.getByTestId('library-section-feedback').props.ariaExpanded, 0);
   assert.equal(screen.queryAll(node => node.testId === 'library-badge').length, 0);
   screen.press(screen.getByTestId('library-section-feedback'));
   screen.getByTestId('library-badge');
@@ -65,7 +65,7 @@ test('Sidebar: the current row is brought into view by a mark that is new for ea
   const screen = await renderExample('NavList/NavList', 'Sidebar');
   const mark = () => screen.queryAll(node => node.testId === 'workspace-reveal');
   assert.equal(mark().length, 1);
-  assert.deepEqual([mark()[0].props.accessibilityHidden, mark()[0].props.position, mark()[0].props.width], [1, 'absolute', 1], 'unseen and out of the rows');
+  assert.deepEqual([mark()[0].props.ariaHidden, mark()[0].props.position, mark()[0].props.width], [1, 'absolute', 1], 'unseen and out of the rows');
   assert.ok(mark()[0].props.onLayout, 'its layout is the moment to reveal the row');
   const first = mark()[0].key;
   assert.equal(screen.getByTestId('workspace').children.at(-1), mark()[0], 'after the rows, so the first row stays the first child');
@@ -80,6 +80,6 @@ test('Sidebar: the current row is brought into view by a mark that is new for ea
 test('Icons: a row leads with its icon, which is not read; the row keeps its label as its name', async () => {
   const screen = await renderExample('NavList/NavList', 'Icons');
   const inbox = screen.getByTestId('mailboxes-inbox');
-  assert.equal(inbox.props.accessibilityLabel, 'Inbox');
+  assert.equal(inbox.props.ariaLabel, 'Inbox');
   assert.equal(inbox.children[0].tag, 'vector');
 });
