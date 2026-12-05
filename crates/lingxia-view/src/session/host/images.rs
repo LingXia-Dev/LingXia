@@ -78,7 +78,11 @@ impl<A: PlatformAdapter> Inner<A> {
                         .post(Box::new(move || host.decoded(token, request, bitmap)));
                 });
             }
-            Err(_) => self.decoded(token, request, Err(String::new())),
+            Err(error) => self.decoded(
+                token,
+                request,
+                Err(crate::scene::image::ImageError::from_loader(&error)),
+            ),
         }
     }
 
@@ -87,7 +91,7 @@ impl<A: PlatformAdapter> Inner<A> {
         self: &Arc<Self>,
         token: u64,
         request: super::super::image_requests::ImageRequest,
-        bitmap: Result<crate::scene::image::Bitmap, String>,
+        bitmap: Result<crate::scene::image::Bitmap, crate::scene::image::ImageError>,
     ) {
         if self.main().images.request(token).is_none() {
             self.pump_images();
@@ -96,32 +100,26 @@ impl<A: PlatformAdapter> Inner<A> {
         self.work(
             Guard::Page(self.lifecycle.page()),
             move |inner, session| {
-                let bound = match bitmap {
-                    Ok(bitmap) => {
-                        session
-                            .bind_image(&request.source, bitmap)
-                            .unwrap_or_else(|error| {
-                                inner
-                                    .adapter
-                                    .warn(&format!("VIEW_IMAGE: {} failed: {error}", request.source));
-                                false
-                            })
-                    }
-                    Err(error) => {
-                        if !error.is_empty() {
-                            inner
-                                .adapter
-                                .warn(&format!("VIEW_IMAGE: {} failed: {error}", request.source));
-                        }
-                        false
-                    }
-                };
+                use crate::scene::image::ImageErrorCode;
+                let result = bitmap.and_then(|bitmap| session.bind_image(&request.source, bitmap));
+                // The loader logs its own failures; the bytes' and the budget's are the page's.
+                if let Err(error) = &result
+                    && matches!(
+                        error.code,
+                        ImageErrorCode::Format | ImageErrorCode::Decode | ImageErrorCode::TooLarge
+                    )
+                {
+                    inner
+                        .adapter
+                        .warn(&format!("VIEW_IMAGE: {} failed: {error}", request.source));
+                }
+                let bound = matches!(result, Ok(true));
                 session.image_completed(
                     ImageSource {
                         source: request.source,
                         retry_key: request.retry_key,
                     },
-                    bound,
+                    result.map(drop),
                 );
                 Ok(bound)
             },

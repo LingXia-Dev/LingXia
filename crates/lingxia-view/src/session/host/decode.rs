@@ -1,7 +1,7 @@
 //! Image decoding off the View worker, sized to the laid-out box, behind one
 //! process-wide LRU. A large photo decodes for seconds in debug builds; on the
 //! shared worker it would hold up every page's frames.
-use crate::scene::image::{Bitmap, Bucket};
+use crate::scene::image::{Bitmap, Bucket, ImageError, ImageErrorCode};
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 type Job = Box<dyn FnOnce() + Send>;
-type Done = Box<dyn FnOnce(Result<Bitmap, String>) + Send>;
+type Done = Box<dyn FnOnce(Result<Bitmap, ImageError>) + Send>;
 
 /// At most this many decodes run at once, process-wide.
 const THREADS: usize = 2;
@@ -168,7 +168,7 @@ fn cache() -> MutexGuard<'static, Cache> {
 pub(super) fn decode(
     bytes: Vec<u8>,
     bucket: Bucket,
-    done: impl FnOnce(Result<Bitmap, String>) + Send + 'static,
+    done: impl FnOnce(Result<Bitmap, ImageError>) + Send + 'static,
 ) {
     let key = Key::of(&bytes);
     let done: Done = Box::new(done);
@@ -198,7 +198,12 @@ pub(super) fn decode(
             }
             Bitmap::decode_to(&bytes, bucket)
         }))
-        .unwrap_or_else(|_| Err("VIEW_IMAGE: the decoder failed on these bytes".into()));
+        .unwrap_or_else(|_| {
+            Err(ImageError::new(
+                ImageErrorCode::Decode,
+                "the decoder failed on these bytes",
+            ))
+        });
         let ready = {
             let mut cache = cache();
             #[cfg(test)]
@@ -290,7 +295,7 @@ mod tests {
         // Two in a row: the pool has two threads, and each panic must leave its thread alive.
         for _ in 0..2 {
             let error = decoded(PANICKING_BYTES.to_vec()).unwrap_err();
-            assert!(error.starts_with("VIEW_IMAGE:"), "{error}");
+            assert_eq!(error.code, ImageErrorCode::Decode, "{error}");
         }
         assert!(decoded(png(8, 8)).is_ok(), "the pool still decodes");
         assert!(

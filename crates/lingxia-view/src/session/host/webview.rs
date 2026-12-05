@@ -263,13 +263,14 @@ impl<A: PlatformAdapter> Inner<A> {
     fn bind_webview_picture(
         self: &Arc<Self>,
         web_id: String,
-        bitmap: Result<crate::scene::image::Bitmap, String>,
+        bitmap: Result<crate::scene::image::Bitmap, crate::scene::image::ImageError>,
     ) {
         let bitmap = match bitmap {
             Ok(bitmap) => bitmap,
             Err(error) => {
-                self.adapter
-                    .warn(&format!("VIEW_WEBVIEW: picture of {web_id} failed: {error}"));
+                self.adapter.warn(&format!(
+                    "VIEW_WEBVIEW: picture of {web_id} failed: {error}"
+                ));
                 return;
             }
         };

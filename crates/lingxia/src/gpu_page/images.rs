@@ -16,7 +16,7 @@ pub(crate) fn load_image(
     done: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
 ) -> ImageLoad {
     let Some(page) = page_of(token) else {
-        done(Err("VIEW_IMAGE: page closed".into()));
+        done(Err("IMAGE_SOURCE: page closed".into()));
         return ImageLoad { _cancel: None };
     };
     let (cancel, cancelled) = oneshot::channel::<()>();
@@ -29,12 +29,24 @@ pub(crate) fn load_image(
         };
         done(result.map_err(|error| {
             log::warn!("GPU image resource failed: {error}");
-            error.to_string()
+            image_failure(&error)
         }));
     }));
     ImageLoad {
         _cancel: Some(cancel),
     }
+}
+
+/// The `IMAGE_*: message` a page's `onError` hears for a failed load.
+fn image_failure(error: &lingxia_error::Error) -> String {
+    use lingxia_error::code;
+    let image = match error.code() {
+        code::NOT_FOUND => "IMAGE_NOT_FOUND",
+        code::NETWORK | code::TIMEOUT => "IMAGE_NETWORK",
+        code::QUOTA | code::OUT_OF_RANGE => "IMAGE_TOO_LARGE",
+        _ => "IMAGE_SOURCE",
+    };
+    format!("{image}: {}", error.message())
 }
 
 /// The player URL for a page's `<video src>`, resolved under the owning app's authority.

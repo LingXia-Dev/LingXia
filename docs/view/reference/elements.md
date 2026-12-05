@@ -191,7 +191,7 @@ Children: none.
 | `alt` | `string` |  | What the image shows, spoken by a screen reader; empty for a decorative image. |
 | `retryKey` | `string` |  | Change it to load the same `src` again after an error. |
 | `onLoad` | `() => void` |  | Called once per `src` and `retryKey`, when the picture has loaded. |
-| `onError` | `() => void` |  | Called once per `src` and `retryKey`, when the picture fails to load. |
+| `onError` | `(error: ImageError) => void` |  | Called once per `src` and `retryKey`, when the picture fails to load, with why. |
 
 ## `<input>`
 

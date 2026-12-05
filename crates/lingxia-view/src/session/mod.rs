@@ -136,7 +136,7 @@ pub struct ViewSession {
     lists: crate::layout::list_layout::Lists,
     images: HashMap<String, crate::scene::image::Bitmap>,
     image_sources: std::collections::HashSet<String>,
-    image_status: HashMap<crate::ImageSource, bool>,
+    image_status: HashMap<crate::ImageSource, Result<(), crate::scene::image::ImageError>>,
     image_notified: std::collections::HashSet<(String, crate::ImageSource)>,
     /// Each player's state as its views last heard it.
     video_reported: HashMap<String, crate::scene::video::Status>,

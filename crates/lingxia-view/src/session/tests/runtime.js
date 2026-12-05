@@ -9643,7 +9643,13 @@
         if (props.retryKey !== void 0) wire("imageRetryKey", props.retryKey);
         if (props.placeholder !== void 0) wire("imagePlaceholder", props.placeholder);
         if (props.onLoad) on("onImageLoad", props.onLoad, "void", true);
-        if (props.onError) on("onImageError", props.onError, "void", true);
+        if (props.onError) {
+          const { onError } = props;
+          on("onImageError", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            const { code, message } = JSON.parse(payload2);
+            onError(Object.freeze({ code, message }));
+          }, "text", true);
+        }
         break;
       case "video": {
         video(props);

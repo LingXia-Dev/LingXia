@@ -71,8 +71,8 @@ export interface Screen {
   scrollEdge(node: WireNode, edge: "start" | "end", at?: boolean): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
   visible(node: WireNode, items: ReadonlyArray<{ id?: string; index?: number; ratio: number; top: number }>): void;
-  /** `<image>` `onLoad`/`onError`. */
-  image(node: WireNode, outcome: "load" | "error"): void;
+  /** `<image>` `onLoad`, or `onError` with an `ImageError` of `code` (`IMAGE_NETWORK` unless given). */
+  image(node: WireNode, outcome: "load" | "error", code?: "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE"): void;
   /** A snapping `<scroll>` coming to rest on snap point `index`. */
   snap(node: WireNode, index: number): void;
   /** A key the editor's `onKeyDown` map lists, as the host delivers it. */

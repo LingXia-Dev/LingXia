@@ -24,7 +24,7 @@ export function render() {
           alt="Harbor at dusk"
           className="w-full h-full object-cover"
           onLoad={() => failed.set(false)}
-          onError={() => failed.set(true)}
+          onError={error => failed.set(error.code === 'IMAGE_NETWORK')}
         />
         {failed.value && (
           <button onClick={() => attempt.set(attempt.value + 1)} className="self-center justify-self-center rounded-full bg-surface p-3 text-text">
@@ -51,7 +51,8 @@ export function render() {
 - an `lx://` URI the platform APIs hand you for managed files;
 - an `http://` or `https://` URL whose host the lxapp is allowed to reach.
 
-PNG and JPEG decode. `data:` URLs and SVG files are not supported; draw vector art with `<vector>`.
+PNG, JPEG, WebP, GIF (its first frame) and SVG decode; another format gets `onError` with `IMAGE_FORMAT`.
+Draw icons and other vector art with `<vector>`.
 A resource may be up to 8 MiB encoded and its `src` up to 8 KiB.
 
 Remote images go through the host's HTTP cache: they revalidate like any HTTP resource, and a cached
@@ -68,10 +69,14 @@ thumbnail's memory.
 ### Loading and errors
 
 Loads are asynchronous. `onLoad` and `onError` fire once per `(src, retryKey)` pair, after the result
-is on screen. A failed image stays failed until that pair changes: bump `retryKey` to try again.
+is on screen. `onError` receives an `ImageError`: `IMAGE_NOT_FOUND`, `IMAGE_NETWORK`, `IMAGE_SOURCE`
+(refused or unresolvable), `IMAGE_TOO_LARGE`, `IMAGE_FORMAT` or `IMAGE_DECODE`, with a `message`;
+`errorText(error)` words it for the person. A failed image stays failed until that pair changes: bump
+`retryKey` to try again.
 A thrown error inside these callbacks is reported without failing the frame.
 
-A page paints at most 64 MiB of decoded images at once; an image past that budget gets `onError` and a
+A page paints at most 64 MiB of decoded images at once; an image past that budget gets `onError`
+(`IMAGE_TOO_LARGE`) and a
 placeholder. Long image lists should be virtual (`<List>`), which keeps only visible rows alive.
 
 ### Accessibility

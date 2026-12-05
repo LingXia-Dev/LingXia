@@ -682,7 +682,10 @@ impl ViewSession {
                     source: source.clone(),
                     retry_key: String::new(),
                 };
-                (source, self.image_status.get(&request) == Some(&false))
+                (
+                    source,
+                    self.image_status.get(&request).is_some_and(Result::is_err),
+                )
             })
     }
 

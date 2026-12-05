@@ -6,6 +6,86 @@ use vello_cpu::Pixmap;
 pub const MAX_DIMENSION: u32 = 4096;
 pub const MAX_PIXELS: u64 = 4 * 1024 * 1024;
 const MAX_SOURCE_PIXELS: u64 = 12 * 1024 * 1024;
+const FORMATS: &str = "use PNG, JPEG, WebP, GIF or SVG";
+
+/// Why a picture did not load: what `<image onError>` hears.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImageError {
+    pub code: ImageErrorCode,
+    pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageErrorCode {
+    /// Refused or unresolvable: a source the page may not load.
+    Source,
+    NotFound,
+    Network,
+    /// Past the encoded, decoded or visible size limit.
+    TooLarge,
+    Format,
+    Decode,
+}
+
+impl ImageErrorCode {
+    const ALL: [Self; 6] = [
+        Self::Source,
+        Self::NotFound,
+        Self::Network,
+        Self::TooLarge,
+        Self::Format,
+        Self::Decode,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Source => "IMAGE_SOURCE",
+            Self::NotFound => "IMAGE_NOT_FOUND",
+            Self::Network => "IMAGE_NETWORK",
+            Self::TooLarge => "IMAGE_TOO_LARGE",
+            Self::Format => "IMAGE_FORMAT",
+            Self::Decode => "IMAGE_DECODE",
+        }
+    }
+}
+
+impl ImageError {
+    pub fn new(code: ImageErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// A loader's failure, `IMAGE_*: message`; one without such a code is a source the page
+    /// cannot load.
+    pub fn from_loader(text: &str) -> Self {
+        let coded = text.split_once(": ").and_then(|(code, message)| {
+            ImageErrorCode::ALL
+                .into_iter()
+                .find(|known| known.as_str() == code)
+                .map(|code| Self::new(code, message))
+        });
+        coded.unwrap_or_else(|| Self::new(ImageErrorCode::Source, text))
+    }
+
+    /// The `onError` payload: `{ code, message }`.
+    pub fn payload(&self) -> String {
+        serde_json::json!({ "code": self.code.as_str(), "message": self.message }).to_string()
+    }
+}
+
+impl std::fmt::Display for ImageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code.as_str(), self.message)
+    }
+}
+
+impl From<ImageError> for String {
+    fn from(error: ImageError) -> Self {
+        error.to_string()
+    }
+}
 
 /// A decode size: the painted box in device pixels, each side rounded up to a
 /// half-octave step from 64 to [`MAX_DIMENSION`], so small layout changes reuse a decode.
@@ -90,25 +170,46 @@ impl Bitmap {
     }
 
     /// The host supplies authorized bytes; call off the UI thread.
-    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
+    pub fn decode(bytes: &[u8]) -> Result<Self, ImageError> {
         Self::decode_to(bytes, Bucket::FULL)
     }
     /// Decode no larger than a `bucket` box needs to draw without upsampling.
-    pub fn decode_to(bytes: &[u8], bucket: Bucket) -> Result<Self, String> {
-        if bytes.is_empty() || bytes.len() > crate::protocol::limits::IMAGE_BYTES {
-            return Err("VIEW_IMAGE: encoded size exceeds limit or is empty".into());
+    pub fn decode_to(bytes: &[u8], bucket: Bucket) -> Result<Self, ImageError> {
+        if bytes.is_empty() {
+            return Err(ImageError::new(
+                ImageErrorCode::Decode,
+                "the image is empty",
+            ));
+        }
+        if bytes.len() > crate::protocol::limits::IMAGE_BYTES {
+            return Err(ImageError::new(
+                ImageErrorCode::TooLarge,
+                format!(
+                    "the image is {} bytes; the limit is {}",
+                    bytes.len(),
+                    crate::protocol::limits::IMAGE_BYTES
+                ),
+            ));
         }
         if is_svg(bytes) {
             return Self::rasterize_svg(bytes, bucket);
         }
-        let format = ::image::guess_format(bytes).map_err(image_error)?;
+        let format = ::image::guess_format(bytes).map_err(|_| {
+            ImageError::new(
+                ImageErrorCode::Format,
+                format!("this image format is not supported; {FORMATS}"),
+            )
+        })?;
         // Feature unification must not silently broaden the accepted formats.
         // GIF decodes its first frame; animation is not supported.
         if !matches!(
             format,
             ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif
         ) {
-            return Err("VIEW_IMAGE: only PNG, JPEG, WebP and GIF are supported".into());
+            return Err(ImageError::new(
+                ImageErrorCode::Format,
+                format!("{format:?} is not supported; {FORMATS}"),
+            ));
         }
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
         let mut limits = Limits::default();
@@ -118,8 +219,17 @@ impl Bitmap {
         reader.limits(limits);
         let mut decoder = reader.into_decoder().map_err(image_error)?;
         let (width, height) = decoder.dimensions();
-        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_SOURCE_PIXELS {
-            return Err("VIEW_IMAGE: decoded dimensions exceed limit or are empty".into());
+        if width == 0 || height == 0 {
+            return Err(ImageError::new(
+                ImageErrorCode::Decode,
+                "the image has no pixels",
+            ));
+        }
+        if u64::from(width) * u64::from(height) > MAX_SOURCE_PIXELS {
+            return Err(ImageError::new(
+                ImageErrorCode::TooLarge,
+                format!("the image is {width}×{height}; the limit is {MAX_SOURCE_PIXELS} pixels"),
+            ));
         }
         let orientation = decoder.orientation().map_err(image_error)?;
         let mut decoded = DynamicImage::from_decoder(decoder).map_err(image_error)?;
@@ -172,7 +282,7 @@ impl Bitmap {
 
     /// Vectors draw any box sharply, so the decode follows the box up as well as down,
     /// within [`MAX_PIXELS`]; `FULL` is the document's own size.
-    fn rasterize_svg(bytes: &[u8], bucket: Bucket) -> Result<Self, String> {
+    fn rasterize_svg(bytes: &[u8], bucket: Bucket) -> Result<Self, ImageError> {
         use resvg::{tiny_skia, usvg};
         let options = usvg::Options {
             image_href_resolver: usvg::ImageHrefResolver {
@@ -185,7 +295,10 @@ impl Bitmap {
         let size = tree.size();
         let (width, height) = (f64::from(size.width()), f64::from(size.height()));
         if !(width >= 1.0 && height >= 1.0) {
-            return Err("VIEW_IMAGE: SVG has no size".into());
+            return Err(ImageError::new(
+                ImageErrorCode::Decode,
+                "the SVG has no size",
+            ));
         }
         let fit = need(bucket, [width, height]);
         let fit = if fit.is_finite() { fit } else { 1.0 };
@@ -197,8 +310,9 @@ impl Bitmap {
             ((width * scale).round() as u32).clamp(1, MAX_DIMENSION),
             ((height * scale).round() as u32).clamp(1, MAX_DIMENSION),
         ];
-        let mut canvas = tiny_skia::Pixmap::new(target[0], target[1])
-            .ok_or("VIEW_IMAGE: SVG raster size is invalid")?;
+        let mut canvas = tiny_skia::Pixmap::new(target[0], target[1]).ok_or_else(|| {
+            ImageError::new(ImageErrorCode::Decode, "the SVG raster size is invalid")
+        })?;
         resvg::render(
             &tree,
             tiny_skia::Transform::from_scale(
@@ -263,8 +377,8 @@ fn is_svg(bytes: &[u8]) -> bool {
             && head.windows(4).any(|w| w == b"<svg"))
 }
 
-fn image_error(error: impl std::fmt::Display) -> String {
-    format!("VIEW_IMAGE: {error}")
+fn image_error(error: impl std::fmt::Display) -> ImageError {
+    ImageError::new(ImageErrorCode::Decode, error.to_string())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -478,11 +592,19 @@ mod tests {
     }
 
     #[test]
-    fn malformed_unsupported_and_oversized_images_fail() {
-        for bytes in [&[][..], b"not an image", b"GIF89a"] {
-            assert!(Bitmap::decode(bytes).is_err());
+    fn malformed_unsupported_and_oversized_images_fail_with_their_code() {
+        let code = |bytes: &[u8]| Bitmap::decode(bytes).unwrap_err().code;
+        assert_eq!(code(&[]), ImageErrorCode::Decode);
+        assert_eq!(code(b"GIF89a"), ImageErrorCode::Decode);
+        for unsupported in [&b"not an image"[..], b"BM\0\0\0\0\0\0\0\0\0\0\0\0"] {
+            let error = Bitmap::decode(unsupported).unwrap_err();
+            assert_eq!(error.code, ImageErrorCode::Format);
+            assert!(error.message.ends_with(FORMATS), "{error}");
         }
-        assert!(Bitmap::decode(&vec![0; crate::protocol::limits::IMAGE_BYTES + 1]).is_err());
+        assert_eq!(
+            code(&vec![0; crate::protocol::limits::IMAGE_BYTES + 1]),
+            ImageErrorCode::TooLarge
+        );
         assert!(
             Bitmap::decode(&png(
                 MAX_DIMENSION + 1,
@@ -494,11 +616,7 @@ mod tests {
         let bytes = png(2, 1, &[0; 8]);
         assert!(Bitmap::decode(&bytes[..bytes.len() / 2]).is_err());
         let too_many_pixels = png(4096, 3073, &vec![0; 4096 * 3073 * 4]);
-        assert!(
-            Bitmap::decode(&too_many_pixels)
-                .unwrap_err()
-                .contains("dimensions")
-        );
+        assert_eq!(code(&too_many_pixels), ImageErrorCode::TooLarge);
     }
 
     #[test]

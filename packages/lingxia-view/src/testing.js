@@ -237,7 +237,8 @@ function screen(host, view, resolved) {
     selectPoint: (node, index) => fire(node, 'onPlotSelect', index),
     visible: (node, items) => json(node, 'onVisibleChange', { items, timeStamp: clock }),
     scrollEdge: (node, edge, at = true) => json(node, 'onScrollEdge', { edge, at }),
-    image: (node, outcome) => fire(node, outcome === 'error' ? 'onImageError' : 'onImageLoad'),
+    image: (node, outcome, code = 'IMAGE_NETWORK') =>
+      outcome === 'error' ? json(node, 'onImageError', { code, message: `${code} in a test` }) : fire(node, 'onImageLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
     key: (node, key) => fire(node, 'onKeyDown', key),
     selectText: (node, start, end = start) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [] }),

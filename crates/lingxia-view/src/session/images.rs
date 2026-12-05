@@ -79,9 +79,13 @@ impl ViewSession {
     }
 
     /// Record only the result of a still-wanted source/retry pair.
-    pub fn image_completed(&mut self, resource: ImageSource, success: bool) {
+    pub fn image_completed(
+        &mut self,
+        resource: ImageSource,
+        result: Result<(), crate::scene::image::ImageError>,
+    ) {
         if self.image_requests().contains(&resource) {
-            self.image_status.insert(resource, success);
+            self.image_status.insert(resource, result);
         }
     }
 
@@ -98,7 +102,7 @@ impl ViewSession {
         let generation = self.generation;
         let records = self.input_records.as_deref().unwrap_or_default();
         let identities = crate::protocol::identities(records);
-        let mut handles = Vec::new();
+        let mut calls = Vec::new();
         for (record, identity) in records
             .iter()
             .zip(identities)
@@ -108,7 +112,7 @@ impl ViewSession {
                 source: record.string(field::IMAGE_SRC).unwrap_or_default().into(),
                 retry_key: record.string(field::IMAGE_RETRY_KEY).unwrap_or("").into(),
             };
-            let Some(success) = self.image_status.get(&resource) else {
+            let Some(result) = self.image_status.get(&resource) else {
                 continue;
             };
             if self
@@ -121,7 +125,7 @@ impl ViewSession {
                 .fields
                 .iter()
                 .find(|(id, _)| {
-                    *id == if *success {
+                    *id == if result.is_ok() {
                         field::ON_IMAGE_LOAD
                     } else {
                         field::ON_IMAGE_ERROR
@@ -129,13 +133,17 @@ impl ViewSession {
                 })
                 .and_then(|(_, value)| value.as_u64())
             {
-                handles.push((identity.to_string(), resource, handle));
+                let payload = result.as_ref().err().map(|error| error.payload());
+                calls.push((identity.to_string(), resource, handle, payload));
             }
         }
         let mut changed = false;
-        for (identity, resource, handle) in handles {
+        for (identity, resource, handle, payload) in calls {
             self.image_notified.insert((identity, resource));
-            changed |= self.event(generation, handle)?;
+            changed |= match payload {
+                Some(payload) => self.text_event(generation, handle, &payload)?,
+                None => self.event(generation, handle)?,
+            };
         }
         Ok(changed)
     }
@@ -148,13 +156,13 @@ impl ViewSession {
             return Ok(false);
         }
         let bitmap = crate::scene::image::Bitmap::decode(bytes)?;
-        self.bind_image(src, bitmap)
+        Ok(self.bind_image(src, bitmap)?)
     }
     pub(crate) fn bind_image(
         &mut self,
         src: &str,
         bitmap: crate::scene::image::Bitmap,
-    ) -> Result<bool, String> {
+    ) -> Result<bool, crate::scene::image::ImageError> {
         if !self.image_sources.contains(src) {
             return Ok(false);
         }
@@ -167,7 +175,13 @@ impl ViewSession {
             .map(|(_, image)| image.byte_len())
             .sum();
         if retained + bitmap.byte_len() > crate::protocol::limits::VISIBLE_IMAGE_BYTES {
-            return Err("VIEW_IMAGE: visible image budget exceeded".into());
+            return Err(crate::scene::image::ImageError::new(
+                crate::scene::image::ImageErrorCode::TooLarge,
+                format!(
+                    "the page's visible images would pass {} bytes",
+                    crate::protocol::limits::VISIBLE_IMAGE_BYTES
+                ),
+            ));
         }
         self.images.insert(src.to_owned(), bitmap);
         Ok(true)

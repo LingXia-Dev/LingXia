@@ -909,7 +909,13 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.retryKey !== undefined) wire('imageRetryKey', props.retryKey);
       if (props.placeholder !== undefined) wire('imagePlaceholder', props.placeholder);
       if (props.onLoad) on('onImageLoad', props.onLoad, 'void', true);
-      if (props.onError) on('onImageError', props.onError, 'void', true);
+      if (props.onError) {
+        const { onError } = props;
+        on('onImageError', payload => {
+          const { code, message } = JSON.parse(payload);
+          onError(Object.freeze({ code, message }));
+        }, 'text', true);
+      }
       break;
     case 'video': {
       check.video(props);

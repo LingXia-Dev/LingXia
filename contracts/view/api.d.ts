@@ -201,7 +201,7 @@ export interface PackageWords {
 export declare function packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string;
 /**
  * A failure as text for the person, in the page's language, chosen by its `code` (`E_*`, and a
- * `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or
+ * `ImageError`, `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or
  * limit failure says what to do; any other reads `fallback`, else "That didn't work. Try again.".
  * `null` for `E_ABORT`, a cancel, so `{errorText(error)}` shows nothing. `message` stays English for
  * logs. Override a word by naming its `@view.error.*` key in the lxapp's catalogue. In render or an
@@ -320,6 +320,9 @@ export type PressEvent = TimeStamped;
 export interface FocusEvent extends TimeStamped { readonly focusVisible: boolean }
 /** Says what to do in `message`; `recoverable` errors resume with `retry()`. */
 export interface VideoError { readonly code: VideoErrorCode; readonly message: string; readonly recoverable: boolean }
+export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
+/** Why an `<image>` did not load; `IMAGE_FORMAT` names the formats it takes. A changed `retryKey` loads it again. */
+export interface ImageError { readonly code: ImageErrorCode; readonly message: string }
 export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
 export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
 /** A top-level document finished loading; an in-page navigation reports too. */

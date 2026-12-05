@@ -2394,10 +2394,20 @@ impl PageInstance {
         // A page scrolled back offline still shows what it showed.
         request.stale_on_error = true;
         request.guard = Some(crate::network_access::guard(app.clone()));
-        let bytes = store
-            .fetch_bytes(request)
-            .await
-            .map_err(|error| lingxia_error::Error::not_found(error.to_string()))?;
+        let bytes = store.fetch_bytes(request).await.map_err(|error| {
+            use lingxia_transfer::store::FetchErrorKind;
+            match error.kind {
+                FetchErrorKind::Status(404 | 410) => lingxia_error::Error::not_found(error.message),
+                FetchErrorKind::TooLarge => {
+                    lingxia_error::Error::new(lingxia_error::code::OUT_OF_RANGE, error.message)
+                }
+                FetchErrorKind::Timeout => lingxia_error::Error::timeout(error.message),
+                FetchErrorKind::InvalidUrl | FetchErrorKind::InsecureScheme => {
+                    lingxia_error::Error::invalid_arg(error.message)
+                }
+                _ => lingxia_error::Error::network(error.to_string()),
+            }
+        })?;
         if app.session.is_cancelled() {
             return Err(lingxia_error::Error::internal("image owner has closed"));
         }
@@ -2415,7 +2425,9 @@ impl PageInstance {
     ) -> Result<String, lingxia_error::Error> {
         let app = self.owning_lxapp();
         if app.temp_dir.as_os_str().is_empty() {
-            return Err(lingxia_error::Error::internal("VIEW_CANVAS: no temp storage"));
+            return Err(lingxia_error::Error::internal(
+                "VIEW_CANVAS: no temp storage",
+            ));
         }
         let dir = app.temp_dir.join("canvas");
         std::fs::create_dir_all(&dir).map_err(|e| lingxia_error::Error::internal(e.to_string()))?;

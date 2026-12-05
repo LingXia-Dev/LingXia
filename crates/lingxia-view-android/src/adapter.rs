@@ -556,7 +556,10 @@ impl ImageProvider for AndroidAdapter {
         };
         let Some(loader) = IMAGE_LOADER.get().filter(|_| self.owner != 0) else {
             if let Some(host) = host.upgrade() {
-                host.image_loaded(id, Err("VIEW_IMAGE: no image source for this page".into()));
+                host.image_loaded(
+                    id,
+                    Err("IMAGE_SOURCE: no image loader for this page".into()),
+                );
             }
             return;
         };

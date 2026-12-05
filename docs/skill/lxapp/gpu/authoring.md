@@ -171,7 +171,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `ctx.points(xy, r)` and `ctx.rects(xywh)` draw thousands of marks as one set; `ctx.lines(xy)` strokes one polyline in one command. A recording past a `canvas*` limit keeps the previous picture and logs `VIEW_CANVAS` once; it never throws into the callback. A frame's drawings past `canvasWork` wait for the next frame.
 - `<vector paths gradients>`: paths take SVG `transform`, caps, joins, dash offset and
   `fill`/`stroke: 'url(#id)'` naming a `gradients` entry (linear, radial or conic, ≤8).
-- `<image>` `onLoad`/`onError` fire once per `src`; changing `retryKey` loads it again after an error.
+- `<image>` `onLoad`/`onError(error)` fire once per `src` (`error.code`: `IMAGE_NOT_FOUND`, `IMAGE_NETWORK`, `IMAGE_FORMAT`, …); changing `retryKey` loads it again after an error.
 - While an image loads its background colour shows; `placeholder="tiny.jpg"` paints a small stand-in scaled smooth.
 - `object-top`, `object-left-bottom` or `object-[25%_75%]` (`objectPosition`) align a covered or contained image; pixel offsets fail.
 - Remote `<image>` sources follow HTTP caching: revalidated, and shown stale while offline.

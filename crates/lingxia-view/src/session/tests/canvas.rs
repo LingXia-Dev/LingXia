@@ -870,7 +870,10 @@ fn to_image_writes_the_picture_once_its_images_load_and_rejects_when_one_fails()
             source: "public/gone.png".into(),
             retry_key: String::new(),
         },
-        false,
+        Err(crate::scene::image::ImageError::new(
+            crate::scene::image::ImageErrorCode::NotFound,
+            "gone",
+        )),
     );
     page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
