@@ -28,9 +28,12 @@ CLI_FINGERPRINT_PATHS=(
   crates/lingxia-control-protocol
   crates/lingxia-device-io
   crates/lingxia-error
+  crates/lingxia-i18n
   crates/lingxia-log
+  crates/lingxia-native-codegen
   crates/lingxia-provider
   crates/lingxia-settings
+  crates/lingxia-theme
   crates/lingxia-update
   packages/lingxia-webview/package.json
   packages/lingxia-webview/tsconfig.json
