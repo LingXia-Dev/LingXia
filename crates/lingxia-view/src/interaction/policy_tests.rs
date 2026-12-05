@@ -138,7 +138,11 @@ fn scrolls(inner_offset: f32, inner_max: f32) -> PresentedFrame {
 fn contained_overscroll_never_reaches_ancestors() {
     let mut scroll = ScrollModel::default();
     let mut frame = scrolls(0.0, 50.0);
-    frame.nodes[1].scroll.as_mut().unwrap().contain = true;
+    std::sync::Arc::make_mut(&mut frame.nodes)[1]
+        .scroll
+        .as_mut()
+        .unwrap()
+        .contain = true;
     scroll.accept(&frame, 0, &HashMap::new());
     assert!(scroll.scroll_by("inner", 75.0));
     assert_eq!(
@@ -147,7 +151,11 @@ fn contained_overscroll_never_reaches_ancestors() {
     );
     assert!(!scroll.can_scroll(Some("inner"), 1, ScrollAxis::Vertical));
     let mut flat = scrolls(0.0, 0.0);
-    flat.nodes[1].scroll.as_mut().unwrap().contain = true;
+    std::sync::Arc::make_mut(&mut flat.nodes)[1]
+        .scroll
+        .as_mut()
+        .unwrap()
+        .contain = true;
     scroll.accept(&flat, scroll.revision(), &scroll.snapshot());
     assert_eq!(
         scroll.target_for_axis(Some("inner"), ScrollAxis::Vertical),
@@ -169,7 +177,11 @@ fn nested_scrolling_transfers_only_remaining_distance_on_one_axis() {
     assert!(!scroll.scroll_by("inner", -1.0));
     assert!(!scroll.scroll_by("inner", f32::NAN));
     let mut horizontal = scrolls(0.0, 50.0);
-    horizontal.nodes[1].scroll.as_mut().unwrap().axis = ScrollAxis::Horizontal;
+    std::sync::Arc::make_mut(&mut horizontal.nodes)[1]
+        .scroll
+        .as_mut()
+        .unwrap()
+        .axis = ScrollAxis::Horizontal;
     scroll.accept(&horizontal, scroll.revision(), &scroll.snapshot());
     assert_eq!(
         scroll
@@ -951,7 +963,7 @@ fn long_press_on_selectable_text_selects_and_a_tap_clears() {
 fn rtl_horizontal_drags_advance_the_offset_the_other_way() {
     let mut scroll = ScrollModel::default();
     let mut frame = scrolls(0.0, 50.0);
-    for node in &mut frame.nodes {
+    for node in std::sync::Arc::make_mut(&mut frame.nodes) {
         let region = node.scroll.as_mut().unwrap();
         region.axis = ScrollAxis::Horizontal;
         region.rtl = node.identity == "i";

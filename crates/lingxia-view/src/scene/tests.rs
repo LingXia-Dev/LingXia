@@ -396,8 +396,10 @@ fn independent_corner_snapshot_controls_editor_hits_and_scroll_clips() {
     let hits = InputHitMap::capture(&display);
     assert!(hits.hit(&identity, [97.0, 2.0], false).is_none());
     assert!(hits.hit(&identity, [97.0, 57.0], false).is_some());
-    display.nodes[2].clips.clear();
-    display.nodes[2].radii = corners;
+    std::sync::Arc::make_mut(&mut display.nodes)[2]
+        .clips
+        .clear();
+    std::sync::Arc::make_mut(&mut display.nodes)[2].radii = corners;
     let hits = InputHitMap::capture(&display);
     assert!(hits.hit(&identity, [97.0, 2.0], false).is_none());
     assert!(hits.hit(&identity, [97.0, 57.0], false).is_some());

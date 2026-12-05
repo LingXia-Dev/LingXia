@@ -20,7 +20,8 @@ pub struct DisplayList {
     /// Image, web-picture and video paints of fully transparent nodes: not drawn, kept live.
     pub(crate) unseen_media: Vec<Paint>,
     pub(crate) caret_paint: Option<usize>,
-    pub nodes: Vec<NodeSnapshot>,
+    /// Shared with the presented frame; copied only if changed while shared.
+    pub nodes: Arc<Vec<NodeSnapshot>>,
     pub width: u16,
     pub height: u16,
     pub scale: f32,
@@ -481,7 +482,7 @@ impl DisplayList {
         };
         // Reverse insertion preserves the command offsets of earlier input nodes.
         for (index, range) in self.input_paints.iter().rev() {
-            let node = &mut self.nodes[*index];
+            let node = &mut Arc::make_mut(&mut self.nodes)[*index];
             let Some(input) = &mut node.input else {
                 continue;
             };
@@ -700,7 +701,7 @@ impl DisplayList {
         }
         // Composition moved the node (scrolls, sticky, transforms keep its size).
         let base = &self.retained.nodes[index].bounds;
-        let node = &mut self.nodes[index];
+        let node = &mut Arc::make_mut(&mut self.nodes)[index];
         let origin = [
             text.origin[0] + node.bounds[0] - base[0],
             text.origin[1] + node.bounds[1] - base[1],

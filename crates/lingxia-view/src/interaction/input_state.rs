@@ -322,7 +322,7 @@ impl Inputs {
             entry.visible = false;
             entry.sized = false;
         }
-        for node in &display.nodes {
+        for node in display.nodes.iter() {
             if let Some(entry) = self.entries.get_mut(&*node.identity) {
                 entry.visible = node.visible_bounds[2] > 0.0 && node.visible_bounds[3] > 0.0;
                 entry.sized = node.bounds[2] > 0.0 && node.bounds[3] > 0.0;
@@ -338,7 +338,7 @@ impl Inputs {
         }) {
             self.blur(renderer)?;
         }
-        for node in &display.nodes {
+        for node in display.nodes.iter() {
             if let Some(entry) = self.entries.get_mut(&*node.identity)
                 && entry.autofocus
                 && entry.visible
@@ -361,7 +361,7 @@ impl Inputs {
         for entry in self.entries.values_mut() {
             entry.refocus &= !entry.visible;
         }
-        for node in &mut display.nodes {
+        for node in std::sync::Arc::make_mut(&mut display.nodes) {
             // A shown, enabled date or time editor asks the host to open its picker, as a tap does.
             if let (Some(input), Some(entry)) =
                 (&mut node.input, self.entries.get_mut(&*node.identity))
@@ -394,7 +394,7 @@ impl Inputs {
         {
             self.text_selection = None;
         }
-        for node in &display.nodes {
+        for node in display.nodes.iter() {
             if let (Some(input), Some(entry)) = (&node.input, self.entries.get_mut(&*node.identity))
             {
                 entry.scroll_offset = if input.geometry.is_some() {

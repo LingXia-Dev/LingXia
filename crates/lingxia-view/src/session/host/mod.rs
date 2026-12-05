@@ -106,8 +106,8 @@ pub struct FrameSnapshot {
     /// How many platform focus, blur and edit requests the frame was built after.
     pub input_serial: u64,
     pub feedback: crate::interaction::chrome::FeedbackStyle,
-    /// The metrics as reported, with the presenter's own counters.
-    pub reported: serde_json::Value,
+    /// The presenter's own counters, reported with the metrics.
+    counters: serde_json::Map<String, serde_json::Value>,
     /// The warning for a render in this frame that finished past its budget.
     overrun: Option<String>,
     /// `onFrame` runs of this frame that overran their budget.
@@ -125,13 +125,22 @@ pub struct FrameSnapshot {
 impl FrameSnapshot {
     /// `{nodes, generation, images, metrics, feedback}`, serialized on first use: most frames
     /// are never read as text.
+    /// The metrics as reported, with the presenter's own counters.
+    pub fn reported(&self) -> serde_json::Value {
+        let mut reported = serde_json::to_value(&self.metrics).unwrap_or_default();
+        if let Some(reported) = reported.as_object_mut() {
+            reported.extend(self.counters.clone());
+        }
+        reported
+    }
+
     pub fn json(&self) -> &str {
         self.json.get_or_init(|| {
             let nodes = serde_json::to_string(&self.frame.nodes).unwrap_or_else(|_| "[]".into());
             let rest = serde_json::json!({
                 "generation": self.generation,
                 "images": self.images,
-                "metrics": self.reported,
+                "metrics": self.reported(),
                 "feedback": self.feedback,
             })
             .to_string();

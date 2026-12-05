@@ -321,7 +321,7 @@ pub(super) fn install(
 pub(super) fn shown(records: &[Record], display: &crate::DisplayList) -> Vec<u64> {
     records
         .iter()
-        .zip(&display.nodes)
+        .zip(display.nodes.iter())
         .filter_map(|(record, node)| {
             let id = crate::scene::canvas::id_of(record)?;
             (node.visible_bounds[2] > 0.0 && node.visible_bounds[3] > 0.0).then_some(id)

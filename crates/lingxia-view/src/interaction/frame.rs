@@ -7,7 +7,8 @@ pub struct PresentedFrame {
     pub commit: CommitTicket,
     /// Device pixels per logical pixel.
     pub scale: f32,
-    pub nodes: Vec<NodeSnapshot>,
+    /// Shared with the display list the frame drew from.
+    pub nodes: std::sync::Arc<Vec<NodeSnapshot>>,
     /// Frames with an equal key share one laid-out View: the same nodes at the same
     /// indices, differing only in presented (animated, scrolled, decorated) geometry.
     pub layout: Option<(u64, u64)>,
@@ -30,11 +31,15 @@ struct Index {
 }
 
 impl PresentedFrame {
-    pub fn new(commit: CommitTicket, scale: f32, nodes: Vec<NodeSnapshot>) -> Self {
+    pub fn new(
+        commit: CommitTicket,
+        scale: f32,
+        nodes: impl Into<std::sync::Arc<Vec<NodeSnapshot>>>,
+    ) -> Self {
         Self {
             commit,
             scale,
-            nodes,
+            nodes: nodes.into(),
             layout: None,
             content: std::sync::OnceLock::new(),
             hit_order: std::sync::OnceLock::new(),

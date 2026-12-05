@@ -244,7 +244,7 @@ impl ViewInteraction {
                 effects.extend(self.navigate(index, false, page));
             }
         }
-        for node in &frame.nodes {
+        for node in frame.nodes.iter() {
             let popover = node.panel
                 && !node.modal
                 && node.role.as_deref() != Some("menu")

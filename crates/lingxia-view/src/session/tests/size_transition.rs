@@ -31,7 +31,7 @@ fn present(page: &mut ViewSession, at: Duration, rebuild: bool) -> (Shot, Wakeup
     let shot = page
         .prepare_view_animated(200, 100, 1.0, rebuild, None, at, |display: DisplayList| {
             Ok(Shot {
-                nodes: display.nodes.clone(),
+                nodes: display.nodes.to_vec(),
                 pixels: display
                     .rasterize()
                     .unwrap()

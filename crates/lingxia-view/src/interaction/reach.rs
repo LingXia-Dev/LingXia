@@ -36,7 +36,7 @@ impl ReachTracker {
         let mut edges = Vec::new();
         let mut more = false;
         let mut alive_told = Vec::new();
-        for node in &frame.nodes {
+        for node in frame.nodes.iter() {
             let Some(scroll) = &node.scroll else { continue };
             // Content that shrank under a scrolled region is at its start before the frame
             // that clamps the offset: no further frame may come to say so.

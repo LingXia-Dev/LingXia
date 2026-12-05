@@ -44,7 +44,7 @@ impl DragModel {
     pub fn accept(&mut self, frame: &PresentedFrame) -> bool {
         let previous = std::mem::take(&mut self.regions);
         let mut stale = false;
-        for node in &frame.nodes {
+        for node in frame.nodes.iter() {
             // A ghost is the element gone: one that enters again starts from rest.
             let Some(drag) = node.drag.as_ref().filter(|drag| !drag.ghost) else {
                 continue;

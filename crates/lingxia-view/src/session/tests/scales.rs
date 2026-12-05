@@ -209,7 +209,7 @@ fn a_running_transition_keeps_its_length_across_a_scales_push() {
                 rebuild,
                 None,
                 at(index),
-                |d: crate::DisplayList| Ok(d.nodes.clone()),
+                |d: crate::DisplayList| Ok(d.nodes.to_vec()),
             )
             .unwrap();
         assert!(

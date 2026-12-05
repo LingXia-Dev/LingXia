@@ -756,7 +756,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 if let Some(hud) = hud {
                     display.push_overlay("lingxia:hud", hud);
                 }
-                let nodes = display.nodes.clone();
+                let nodes = Arc::clone(&display.nodes);
                 loaded_images = display.loaded_image_count();
                 image_buckets = display.image_buckets();
                 match self.adapter.prepare(display, surface, generation)? {
@@ -801,24 +801,19 @@ impl<A: PlatformAdapter> Inner<A> {
         for refused in session.take_refusals() {
             log::error!(target: "lingxia_view", "{refused}; the field was left off its node");
         }
-        let mut metrics =
-            serde_json::to_value(session.frame_metrics()).map_err(|e| e.to_string())?;
-        if let Some(metrics) = metrics.as_object_mut() {
-            metrics.insert(
-                "imageCacheBytes".into(),
-                super::decode::retained_bytes().into(),
-            );
-            if single_target {
-                metrics.insert("presenterSingleTarget".into(), true.into());
-            }
-            metrics.insert("droppedActivations".into(), dropped_activations.into());
-            metrics.insert("activations".into(), activations.into());
+        // Serialised only when read: most frames never are.
+        let mut counters = serde_json::Map::new();
+        counters.insert(
+            "imageCacheBytes".into(),
+            super::decode::retained_bytes().into(),
+        );
+        if single_target {
+            counters.insert("presenterSingleTarget".into(), true.into());
         }
-        if let (Some(extra), Some(metrics)) =
-            (self.adapter.metrics(&frame), metrics.as_object_mut())
-            && let Some(extra) = extra.as_object()
-        {
-            metrics.extend(extra.clone());
+        counters.insert("droppedActivations".into(), dropped_activations.into());
+        counters.insert("activations".into(), activations.into());
+        if let Some(serde_json::Value::Object(extra)) = self.adapter.metrics(&frame) {
+            counters.extend(extra);
         }
         let generation = session.generation();
         let feedback = crate::interaction::chrome::FeedbackStyle::for_palette(
@@ -841,7 +836,7 @@ impl<A: PlatformAdapter> Inner<A> {
             images,
             image_buckets,
             feedback,
-            reported: metrics,
+            counters,
             overrun: session.take_overrun(),
             canvas_overruns: session.take_canvas_overruns(),
             canvas_stepped: session.take_canvas_stepped(),

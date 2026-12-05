@@ -857,7 +857,7 @@ impl HostEvents for HarmonyAdapter {
             }
         }
         if log::log_enabled!(target: "lingxia_view", log::Level::Debug) {
-            let metrics = &frame.reported;
+            let metrics = frame.reported();
             log::debug!(
                 target: "lingxia_view",
                 "present token={} generation={} size={}x{} workerMs={} nodes={} metrics={metrics}",

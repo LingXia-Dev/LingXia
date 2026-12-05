@@ -40,7 +40,7 @@ struct Shot {
 fn present(page: &mut ViewSession, at: Duration, rebuild: bool) -> (Shot, Wakeup) {
     let shot = page
         .prepare_view_animated(200, 100, 1.0, rebuild, None, at, |display: DisplayList| {
-            let nodes = display.nodes.clone();
+            let nodes = display.nodes.to_vec();
             let pixels = display
                 .rasterize()
                 .unwrap()
@@ -202,7 +202,7 @@ fn a_hidden_page_drops_its_ghosts() {
     let shot = page
         .prepare_view_animated(200, 100, 1.0, true, None, at, |display: DisplayList| {
             Ok(Shot {
-                nodes: display.nodes.clone(),
+                nodes: display.nodes.to_vec(),
                 pixels: display
                     .rasterize()
                     .unwrap()
@@ -316,7 +316,7 @@ fn a_sheet_dragged_off_reopens_on_its_resting_point() {
                 rebuild,
                 Some(offsets),
                 at,
-                |display: DisplayList| Ok(display.nodes.clone()),
+                |display: DisplayList| Ok(display.nodes.to_vec()),
             )
             .unwrap();
         assert!(

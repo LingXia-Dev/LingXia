@@ -349,7 +349,10 @@ pub(crate) fn reconcile(
     }
     lists.retain(|id, _| alive.contains(id));
     for (index, glide) in glides {
-        if let Some(scroll) = display.nodes[index].scroll.as_mut() {
+        if let Some(scroll) = std::sync::Arc::make_mut(&mut display.nodes)[index]
+            .scroll
+            .as_mut()
+        {
             scroll.glide = Some(glide);
         }
     }

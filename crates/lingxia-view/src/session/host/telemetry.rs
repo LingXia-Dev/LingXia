@@ -279,11 +279,10 @@ impl<A: PlatformAdapter> Inner<A> {
         let (bytes, entries) = super::decode::retained();
         // The presenter's own counters ride in the presented frame's metrics, or arrive with
         // the draw when the frame was drawn off the worker.
-        let presented = main.drawn.clone().or_else(|| {
-            main.snapshot
-                .as_ref()
-                .map(|snapshot| snapshot.reported.clone())
-        });
+        let presented = main
+            .drawn
+            .clone()
+            .or_else(|| main.snapshot.as_ref().map(|snapshot| snapshot.reported()));
         let presenter = |key: &str| {
             presented
                 .as_ref()

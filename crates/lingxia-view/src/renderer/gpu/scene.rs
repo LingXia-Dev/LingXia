@@ -744,7 +744,10 @@ mod tests {
             )
             .unwrap();
         frame.bind_images(&display.images).unwrap();
-        for (node, laid) in frame.nodes.iter_mut().zip(&display.nodes) {
+        for (node, laid) in std::sync::Arc::make_mut(&mut frame.nodes)
+            .iter_mut()
+            .zip(display.nodes.iter())
+        {
             if let (Some(input), Some(laid)) = (&mut node.input, &laid.input) {
                 input.edit = laid.edit.clone();
             }

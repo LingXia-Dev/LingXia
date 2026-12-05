@@ -124,7 +124,7 @@ fn equal_grid_tracks_wrap_in_source_order_and_keep_identity_after_reflow() {
         .layout(&decode_strict(&cards(2)).unwrap(), 230, 200, 1.0)
         .unwrap();
     assert_eq!(next.nodes[4].bounds, [10.0, 60.0, 100.0, 30.0]);
-    for (before, after) in nodes.iter().zip(&next.nodes) {
+    for (before, after) in nodes.iter().zip(next.nodes.iter()) {
         assert_eq!(before.identity, after.identity);
     }
 }

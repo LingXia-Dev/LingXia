@@ -689,7 +689,7 @@ pub(crate) struct Glide {
 
 pub struct Frame {
     pub pixels: Pixmap,
-    pub nodes: Vec<NodeSnapshot>,
+    pub nodes: std::sync::Arc<Vec<NodeSnapshot>>,
 }
 
 pub(crate) fn intersect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {

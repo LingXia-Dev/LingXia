@@ -43,7 +43,7 @@ fn shoot(display: DisplayList, composited: bool) -> Shot {
         crate::scene::paint::Paint::Text { color, .. } => Some(*color),
         _ => None,
     });
-    let nodes = display.nodes.clone();
+    let nodes = display.nodes.to_vec();
     let frame = if composited {
         display.rasterize_composited()
     } else {

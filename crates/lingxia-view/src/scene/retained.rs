@@ -1938,7 +1938,7 @@ impl RetainedLayout {
             selectable_paints,
             unseen_media,
             caret_paint: None,
-            nodes,
+            nodes: Arc::new(nodes),
             width: self.width,
             height: self.height,
             scale: self.scale,

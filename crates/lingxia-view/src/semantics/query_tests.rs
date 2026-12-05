@@ -34,7 +34,7 @@ fn typing_with_no_selector_reaches_the_editor_that_holds_focus() {
     let source = crate::session::tests::source(&format!("function render(){{return {PAGE}}}"));
     let mut session = crate::ViewSession::new(&source).unwrap();
     let mut display = session.layout(300, 400, 1.0).unwrap();
-    for node in &mut display.nodes {
+    for node in std::sync::Arc::make_mut(&mut display.nodes) {
         if let Some(input) = &mut node.input {
             input.edit_token = Some(1);
         }
@@ -1185,7 +1185,7 @@ fn typing_inserts_at_a_focused_editors_selection_and_moves_the_caret_past_it() {
         );
         let mut session = crate::ViewSession::new(&source).unwrap();
         let mut display = session.layout(300, 400, 1.0).unwrap();
-        for node in &mut display.nodes {
+        for node in std::sync::Arc::make_mut(&mut display.nodes) {
             if let Some(input) = &mut node.input {
                 input.edit_token = Some(1);
                 input.edit = Some(crate::text::input::Snapshot {

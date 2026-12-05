@@ -61,7 +61,7 @@ fn present(page: &mut ViewSession, at: Duration, rebuild: bool) -> (Shot, Wakeup
             at,
             |display: DisplayList| {
                 Ok(Shot {
-                    nodes: display.nodes.clone(),
+                    nodes: display.nodes.to_vec(),
                     open: display.top_layer_open(),
                 })
             },
@@ -246,7 +246,7 @@ fn present_chrome(page: &mut ViewSession, at: Duration, width: u16) -> (Chrome, 
                     .iter()
                     .position(|p| color(p).is_some_and(|c| c[..3] == [0, 0, 0] && c[3] > 0)),
                 shot: Shot {
-                    nodes: display.nodes.clone(),
+                    nodes: display.nodes.to_vec(),
                     open: display.top_layer_open(),
                 },
             })
