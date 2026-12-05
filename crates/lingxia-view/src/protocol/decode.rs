@@ -104,6 +104,7 @@ fn walk(
     let mut keys = HashSet::new();
     let mut cursor = 0;
     let mut depths = Vec::new();
+    let mut rosters = None;
     if buffer.len() > limits::WIRE_VALUES {
         return Err(format!(
             "VIEW_LIMIT: the frame holds {} wire values; the limit is {}",
@@ -205,7 +206,7 @@ fn walk(
         let pairs = buffer
             .get_mut(cursor..cursor + count * 2)
             .ok_or("VIEW_BUFFER: truncated fields")?;
-        let mut fields = Vec::with_capacity(count);
+        let mut fields: Vec<(usize, Value)> = Vec::with_capacity(count);
         let mut steps = Vec::new();
         let mut states = Vec::new();
         let mut seen_state_styles = false;
@@ -221,6 +222,16 @@ fn walk(
                 as usize;
             let mut decode_field = || -> Result<bool, String> {
                 admission::field(tag, parent_tag, id)?;
+                if id == field::LIST_ITEM_KEYS {
+                    // `listId` goes first, so a delta finds the roster it changes.
+                    let list = fields
+                        .iter()
+                        .find(|(id, _)| *id == field::LIST_ID)
+                        .and_then(|(_, value)| value.as_str());
+                    let earlier =
+                        list.and_then(|list| earlier_roster(previous, &mut rosters, list));
+                    resolve_item_keys(&mut pair[1], earlier)?;
+                }
                 let value = &pair[1];
                 if id == field::STATE_STYLES {
                     if seen_state_styles {
@@ -508,6 +519,63 @@ fn reuse(
         records.push(copy);
     }
     offsets.insert(start as i64, base);
+    Ok(())
+}
+
+/// The `itemKeys` that list `list` had in `previous`, the buffer the host still holds.
+fn earlier_roster<'w>(
+    previous: Option<&'w Wire>,
+    rosters: &mut Option<HashMap<&'w str, &'w Value>>,
+    list: &str,
+) -> Option<&'w Value> {
+    let previous = previous?;
+    rosters
+        .get_or_insert_with(|| {
+            previous
+                .records
+                .iter()
+                .filter_map(|record| {
+                    Some((
+                        record.string(field::LIST_ID)?,
+                        record.get(field::LIST_ITEM_KEYS)?,
+                    ))
+                })
+                .collect()
+        })
+        .get(list)
+        .copied()
+}
+
+/// `[head, tail, ...keys]` is the earlier roster's first `head` and last `tail` keys around
+/// `keys`, so an unchanged or edited long list sends only what changed; an array of keys is the
+/// whole roster.
+fn resolve_item_keys(value: &mut Value, earlier: Option<&Value>) -> Result<(), String> {
+    let Some(delta) = value.as_array_mut() else {
+        return Ok(());
+    };
+    if !delta.first().is_some_and(Value::is_number) {
+        return Ok(());
+    }
+    let earlier = earlier
+        .and_then(Value::as_array)
+        .ok_or("VIEW_LIST: itemKeys change without the roster it changes")?;
+    let count = |value: Option<&Value>| value?.as_u64().and_then(|n| usize::try_from(n).ok());
+    let (Some(head), Some(tail)) = (count(delta.first()), count(delta.get(1))) else {
+        return Err("VIEW_LIST: invalid itemKeys change".into());
+    };
+    let rows = (delta.len() - 2)
+        .checked_add(head)
+        .and_then(|n| n.checked_add(tail));
+    if head.saturating_add(tail) > earlier.len()
+        || rows.is_none_or(|rows| rows > crate::layout::list::MAX_ROWS)
+    {
+        return Err("VIEW_LIST: invalid itemKeys change".into());
+    }
+    let mut roster = Vec::with_capacity(rows.unwrap_or_default());
+    roster.extend_from_slice(&earlier[..head]);
+    roster.extend(delta.drain(2..));
+    roster.extend_from_slice(&earlier[earlier.len() - tail..]);
+    *value = Value::Array(roster);
     Ok(())
 }
 

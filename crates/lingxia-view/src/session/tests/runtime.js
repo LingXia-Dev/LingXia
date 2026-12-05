@@ -3130,6 +3130,19 @@
   function wireReset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     wireHeld = 0;
   }
+  function keyChange(list2, keys2, serial) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const sent2 = list2.sentKeys;
+    list2.sentKeys = { keys: settled(keys2) ? keys2 : keys2.slice(), serial };
+    if (!sent2 || !wireHeld || sent2.serial !== wireHeld) return keys2;
+    const before = sent2.keys, most = Math.min(before.length, keys2.length);
+    let head = 0, tail = 0;
+    if (before === keys2) head = keys2.length;
+    else {
+      while (head < most && before[head] === keys2[head]) {if(__lx_load(__lx_abort,0))throw __lx_abort;head++;}
+      while (tail < most - head && before[before.length - 1 - tail] === keys2[keys2.length - 1 - tail]) {if(__lx_load(__lx_abort,0))throw __lx_abort;tail++;}
+    }
+    return [head, tail, ...keys2.slice(head, keys2.length - tail)];
+  }
   function encodeTree(tree, windows) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { candidate } = render;
     const host = globalThis.__lingxiaViewHost;
@@ -3272,7 +3285,7 @@
           const { bytes } = keyPayload(props.itemKeys);
           itemKeyBytes += bytes;
           if (itemKeyBytes > limits.itemKeyBytes) throw Error("VIEW_LIST: itemKeys page budget exceeded");
-          put("listItemKeys", props.itemKeys);
+          put("listItemKeys", keyChange(node.list, props.itemKeys, serial));
         }
         if (props.anchor !== void 0) put("listAnchor", props.anchor);
         candidate.lists.set(identity2, node.list);

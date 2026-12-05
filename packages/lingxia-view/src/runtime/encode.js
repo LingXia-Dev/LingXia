@@ -4,7 +4,7 @@ import { utf8Bytes } from './data.js';
 import { now, spent } from './profile.js';
 import { render } from './state.js';
 import { readNode, isNode } from './nodes.js';
-import { keyPayload } from './keys.js';
+import { keyPayload, settled } from './keys.js';
 
 import { resolveNode, handlesIssued, liftedFrom } from './elements.js';
 import { finishTopLayerRow } from './toplayer.js';
@@ -67,6 +67,25 @@ let wireSerial = 0, wireHeld = 0;
 export function wireAck(serial) { wireHeld = serial; }
 /** The host keeps no earlier buffer (a reset page): write every subtree in full. */
 export function wireReset() { wireHeld = 0; }
+
+/**
+ * A list's keys as the wire sends them: whole, or as `[head, tail, ...keys]` when the host still
+ * holds the buffer that sent them last, keeping that roster's first `head` and last `tail` keys.
+ */
+function keyChange(list, keys, serial) {
+  const sent = list.sentKeys;
+  // A mutable array may change in place: keep a copy to compare with.
+  list.sentKeys = { keys: settled(keys) ? keys : keys.slice(), serial };
+  if (!sent || !wireHeld || sent.serial !== wireHeld) return keys;
+  const before = sent.keys, most = Math.min(before.length, keys.length);
+  let head = 0, tail = 0;
+  if (before === keys) head = keys.length;
+  else {
+    while (head < most && before[head] === keys[head]) head++;
+    while (tail < most - head && before[before.length - 1 - tail] === keys[keys.length - 1 - tail]) tail++;
+  }
+  return [head, tail, ...keys.slice(head, keys.length - tail)];
+}
 
 /** The flat wire buffer of a resolved tree; list rows render for the requested windows. */
 export function encodeTree(tree, windows) {
@@ -197,7 +216,7 @@ export function encodeTree(tree, windows) {
         const { bytes } = keyPayload(props.itemKeys);
         itemKeyBytes += bytes;
         if (itemKeyBytes > limits.itemKeyBytes) throw Error('VIEW_LIST: itemKeys page budget exceeded');
-        put('listItemKeys', props.itemKeys);
+        put('listItemKeys', keyChange(node.list, props.itemKeys, serial));
       }
       if (props.anchor !== undefined) put('listAnchor', props.anchor);
       candidate.lists.set(identity, node.list);

@@ -144,7 +144,9 @@ engine boundary.
 - Virtual lists measure windows natively and request rows by index. Row
   wrappers carry the semantic key; `itemKeys` is the ordered key inventory
   (unique, ≤256 bytes each, ≤256 KiB per page) that lets state follow
-  reorders without calling offscreen factories. Anchors move the window
+  reorders without calling offscreen factories. On the wire it goes as
+  `[head, tail, ...keys]` against the roster of the buffer the host still
+  holds, so an unchanged long list costs two numbers. Anchors move the window
   without rendering skipped rows.
 - System text scaling is a sampled `[authorSize, logicalSize]` curve applied once
   to font size, line height and letter spacing; fixed author heights stay fixed.
