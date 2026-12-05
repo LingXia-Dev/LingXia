@@ -1279,6 +1279,14 @@
     "defaultMessage": "👋 Hello {name}! (#{count})\n\n🌍 Greetings from appservice powered by Rust and JS engine\n🕒 {at, time, medium}",
     "description": "Reply after a greeting; name = who was greeted, count = greetings so far, at = when."
   },
+  "home.ipLoading": {
+    "defaultMessage": "Looking up…",
+    "description": "Shown in place of the public IP address while it is being looked up."
+  },
+  "home.ipUnavailable": {
+    "defaultMessage": "Network information unavailable",
+    "description": "Shown in place of the public IP address when the lookup failed."
+  },
   "home.language": {
     "defaultMessage": "Language",
     "description": "Text on the home page."
@@ -4895,6 +4903,10 @@
     "defaultMessage": "Clear completed",
     "description": "Text on the todo page."
   },
+  "todo.delete": {
+    "defaultMessage": "Delete {text}",
+    "description": "Accessible name of a task's delete button; text = the task."
+  },
   "todo.filter.active": {
     "defaultMessage": "Active",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
@@ -4906,6 +4918,10 @@
   "todo.filter.completed": {
     "defaultMessage": "Completed",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
+  },
+  "todo.itemsLeft": {
+    "defaultMessage": "{count, plural, one {# item left} other {# items left}}",
+    "description": "Footer of the todo list; count = tasks not yet completed."
   },
   "todo.loadFailed": {
     "defaultMessage": "Could not load saved tasks. Retry before making changes.",
@@ -4930,6 +4946,10 @@
   "todo.noTasksYet": {
     "defaultMessage": "No tasks yet",
     "description": "Text on the todo page."
+  },
+  "todo.saveFailed": {
+    "defaultMessage": "Could not save this change. Please try again.",
+    "description": "Shown when saving the task list failed."
   },
   "todo.todos": {
     "defaultMessage": "todos",

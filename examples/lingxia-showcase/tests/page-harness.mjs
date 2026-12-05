@@ -15,12 +15,14 @@ export function bundlePage(entry) {
 
 /**
  * Instantiate a bundled page as the Logic runtime does: `setup(page)` with
- * `data` / `update` / `signal`, returning its hooks and actions flattened onto
- * one object. `onWrite` sees every `update`.
+ * `data` / `update` / `set` / `signal` and its `follow` keys, returning its hooks
+ * and actions flattened onto one object. `onWrite` sees every `update`.
  */
 export function mountPage(source, globals, { onWrite } = {}) {
   const sandbox = { AbortController, ...globals };
   vm.runInNewContext(source, sandbox);
+  // A store holds plain objects of its own realm; values from the test's realm are copied in.
+  const parse = vm.runInContext('JSON.parse', sandbox);
   const definition = sandbox.__page.default;
   const lifetime = new AbortController();
   let data = structuredClone(definition.data ?? {});
@@ -34,6 +36,7 @@ export function mountPage(source, globals, { onWrite } = {}) {
       recipe(draft);
       data = draft;
     },
+    set(patch) { api.update(d => { Object.assign(d, patch); }); },
     async flush() {},
     get params() { return params; },
     name: 'page',
@@ -43,11 +46,17 @@ export function mountPage(source, globals, { onWrite } = {}) {
     opener: undefined,
     surface: undefined,
   };
-  const { actions = {}, onLoad, onUnload, ...hooks } = definition.setup ? definition.setup(api) : {};
+  for (const [key, source] of Object.entries(definition.follow ?? {})) {
+    source.watch(value => { data = { ...data, [key]: structuredClone(value) }; }, { signal: lifetime.signal });
+  }
+  const { actions = {}, onLoad, onUnload, ...hooks } = definition.setup
+    ? definition.setup(api)
+    : { actions: typeof definition.actions === 'function' ? definition.actions(api) : definition.actions };
   return {
     ...hooks,
     ...actions,
     get data() { return data; },
+    inRealm(value) { return value === undefined ? undefined : parse(JSON.stringify(value)); },
     onLoad(options = {}) { params = options; return onLoad?.(options); },
     onUnload() {
       try { return onUnload?.(); } finally { lifetime.abort(); }

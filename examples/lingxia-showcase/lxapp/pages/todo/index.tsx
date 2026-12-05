@@ -1,4 +1,4 @@
-import { t, List, useAction, useLocal } from '@lingxia/view';
+import { cx, t, List, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, EmptyState, ErrorState, Icon, Segmented } from '../../shared/ui';
 import type { View } from './$types';
@@ -18,25 +18,21 @@ function TodoRow({ todo, blocked, onToggle, onDelete }: { todo: Todo; blocked: b
         data-testid={`todo-toggle-${todo.id}`}
         value={todo.completed}
         disabled={blocked}
-        onChange={() => {
-          void onToggle();
-        }}
+        onChange={onToggle}
         className="grow basis-0 min-w-0 py-3.5 bg-transparent"
       >
         <view className="flex-row items-center gap-3.5">
-          <Icon name={todo.completed ? 'success' : 'note'} className={todo.completed ? 'w-6 h-6 text-accent' : 'w-6 h-6 text-faint'} />
-          <text data-testid={`todo-label-${todo.id}`} className={todo.completed ? 'grow basis-0 min-w-0 text-base line-through text-muted' : 'grow basis-0 min-w-0 text-base'}>
+          <Icon name={todo.completed ? 'success' : 'note'} className={cx('w-6 h-6', todo.completed ? 'text-accent' : 'text-faint')} />
+          <text data-testid={`todo-label-${todo.id}`} className={cx('grow basis-0 min-w-0 text-base', { 'line-through text-muted': todo.completed })}>
             {todo.text}
           </text>
         </view>
       </checkbox>
       <button
         data-testid={`todo-delete-${todo.id}`}
-        aria-label={`Delete ${todo.text}`}
+        aria-label={t('todo.delete', { text: todo.text })}
         disabled={blocked}
-        onClick={() => {
-          void onDelete();
-        }}
+        onClick={onDelete}
         className="w-11 h-11 p-3 rounded-full bg-transparent active:bg-danger-soft disabled:opacity-40"
       >
         <Icon name="close" className="w-5 h-5 text-danger" />
@@ -47,24 +43,17 @@ function TodoRow({ todo, blocked, onToggle, onDelete }: { todo: Todo; blocked: b
 
 export function render({ data, actions, env }: View) {
   const draft = useLocal('');
-  const add = useAction(actions.addTodo);
-  const toggle = useAction(actions.toggleTodo);
-  const remove = useAction(actions.deleteTodo);
-  const toggleAll = useAction(actions.toggleAll);
-  const clearCompleted = useAction(actions.clearCompleted);
-  const setFilter = useAction(actions.setFilter);
-  const writes = [add, toggle, remove, toggleAll, clearCompleted, setFilter];
-  const blocked = writes.some(write => write.pending) || data.loading || !!data.loadError;
-  const failure = writes.some(write => write.error) ? 'Could not save this change. Please try again.' : '';
+  const blocked = data.loading || data.loadFailed;
   const { todos, currentFilter: filter } = data;
   const completed = todos.filter(todo => todo.completed).length;
   const active = todos.length - completed;
   const visible = todos.filter(todo => filter === 'all' || (filter === 'completed' ? todo.completed : !todo.completed));
   const wide = env.viewport.width > 768;
-  const submit = async () => {
+  const submit = () => {
     const text = draft.value.trim();
     if (!text || blocked) return;
-    if ((await add.run({ text })).ok) draft.set('');
+    actions.addTodo({ text });
+    draft.set('');
   };
   return (
     <page data-testid="todo-page" className="bg-canvas text-text items-center px-3 py-6 gap-4">
@@ -79,17 +68,16 @@ export function render({ data, actions, env }: View) {
               data-testid="todo-toggle-all"
               aria-label={active ? t('todo.markAllComplete') : t('todo.markAllActive')}
               disabled={blocked}
-              onClick={() => toggleAll.run()}
+              onClick={actions.toggleAll}
               className="w-12 h-12 p-3 bg-transparent"
             >
-              <Icon name="expand" className={active ? 'w-6 h-6 text-faint' : 'w-6 h-6 text-accent'} />
+              <Icon name="expand" className={cx('w-6 h-6', active ? 'text-faint' : 'text-accent')} />
             </button>
           ) : (
             <view className="w-12" />
           )}
           <input
             data-testid="todo-input"
-            data-controlled-value={draft.value}
             aria-label={t('todo.newTask')}
             bind={draft}
             disabled={blocked}
@@ -103,13 +91,13 @@ export function render({ data, actions, env }: View) {
             {t('todo.loadingSavedTasks')}
           </text>
         )}
-        {(data.loadError || failure) && (
+        {(data.loadFailed || data.saveFailed) && (
           <view className="px-4 pb-3 gap-2">
-            <ErrorState testId="todo-load-error" error={data.loadError || null} onRetry={() => actions.reload()} />
-            <ErrorState testId="todo-error" error={failure || null} />
+            <ErrorState testId="todo-load-error" error={data.loadFailed ? t('todo.loadFailed') : null} onRetry={actions.reload} />
+            <ErrorState testId="todo-error" error={data.saveFailed ? t('todo.saveFailed') : null} />
           </view>
         )}
-        {!todos.length && !data.loading && !data.loadError ? (
+        {!todos.length && !blocked ? (
           <EmptyState testId="todo-empty" title={t('todo.noTasksYet')} message={t('todo.addATaskAbove')} />
         ) : (
           <List
@@ -121,30 +109,24 @@ export function render({ data, actions, env }: View) {
               <TodoRow
                 todo={todo}
                 blocked={blocked}
-                onToggle={() => toggle.run({ id: todo.id })}
-                onDelete={() => remove.run({ id: todo.id })}
+                onToggle={() => actions.toggleTodo({ id: todo.id })}
+                onDelete={() => actions.deleteTodo({ id: todo.id })}
               />
             )}
           />
         )}
         {todos.length > 0 && (
-          <view
-            className={
-              wide
-                ? 'flex-row items-center justify-between gap-3 px-5 py-4 border-t border-line'
-                : 'items-stretch gap-2.5 px-4 py-3.5 border-t border-line'
-            }
-          >
-            <text data-testid="todo-count" className="text-sm text-muted">{`${active} ${active === 1 ? 'item' : 'items'} left`}</text>
+          <view className={cx('border-t border-line', wide ? 'flex-row items-center justify-between gap-3 px-5 py-4' : 'items-stretch gap-2.5 px-4 py-3.5')}>
+            <text data-testid="todo-count" className="text-sm text-muted">{t('todo.itemsLeft', { count: active })}</text>
             <Segmented
               testId="todo-filter"
               value={filter}
               options={filters.map(filter => ({ ...filter, label: t(filter.label) }))}
               disabled={blocked}
-              onChange={value => setFilter.run({ filter: value })}
+              onChange={value => actions.setFilter({ filter: value })}
             />
             {completed > 0 && (
-              <Button variant="ghost" testId="todo-clear-completed" disabled={blocked} onClick={() => clearCompleted.run()}>
+              <Button variant="ghost" testId="todo-clear-completed" disabled={blocked} onClick={actions.clearCompleted}>
                 {t('todo.clearCompleted')}
               </Button>
             )}

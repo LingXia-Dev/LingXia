@@ -52,12 +52,7 @@ test('greets through real page input and the Logic bridge', async (t) => {
   const home = await app.page({ name: 'home' });
   const name = `Gate ${Date.now()}`;
   await home.view.testId('home-name').fill(name);
-  await waitForElementAttribute(
-    home.view,
-    '[data-testid="home-name"]',
-    'data-controlled-value',
-    name,
-  );
+  await expect(home.view.testId('home-name')).toHaveValue(name);
   await waitForElementEnabled(home.view, '[data-testid="home-greet"]');
   await home.view.testId('home-greet').click();
 
@@ -81,6 +76,7 @@ test('switches display language from the home control', {
   covers: [
     'lx.app.language.watch',
     'lx.app.t',
+    'lx.host.languagePreference',
     'lx.host.languagePreference.get',
     'lx.host.languagePreference.set',
     'lx.host.languagePreference.watch',

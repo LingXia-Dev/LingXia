@@ -129,7 +129,7 @@ test("apply navigationBar title, home button, and reset", {
 
 test("round-trip appearance preference through the ui controls", {
   id: "UI-APPEARANCE-001",
-  covers: ['lx.app.appearance.get', 'lx.app.appearance.watch', 'lx.host.appearancePreference.get', 'lx.host.appearancePreference.set'],
+  covers: ['lx.app.appearance.get', 'lx.app.appearance.watch', 'lx.host.appearancePreference', 'lx.host.appearancePreference.get', 'lx.host.appearancePreference.set'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {

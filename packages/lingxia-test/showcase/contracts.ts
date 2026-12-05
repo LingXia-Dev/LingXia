@@ -10,13 +10,13 @@ export interface Todo {
 export type TodoFilter = 'all' | 'active' | 'completed';
 
 export type TodoPage = PageDefinition<
-  { todos: Todo[]; currentFilter: TodoFilter; lastUpdated: string },
+  { todos: Todo[]; currentFilter: TodoFilter; loading: boolean; loadFailed: boolean; saveFailed: boolean },
   {
-    addTodo(params: { text: string }): Promise<void>;
-    toggleTodo(params: { id: string }): Promise<void>;
-    deleteTodo(params: { id: string }): Promise<void>;
-    clearCompleted(): Promise<void>;
-    setFilter(params: { filter: TodoFilter }): Promise<void>;
+    addTodo(params: { text: string }): void;
+    toggleTodo(params: { id: string }): void;
+    deleteTodo(params: { id: string }): void;
+    clearCompleted(): void;
+    setFilter(params: { filter: TodoFilter }): void;
   }
 >;
 

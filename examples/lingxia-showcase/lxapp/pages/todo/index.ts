@@ -1,118 +1,68 @@
-import { definePage, lx } from '@lingxia/logic';
-import { generateTodoId, validateTodoText, getCurrentTimestamp, type Todo } from '../../shared/lib/todo-utils';
+import { definePage, defineStore, derive, lx } from '@lingxia/logic';
 
+interface Todo { id: string; text: string; completed: boolean }
 type Filter = 'all' | 'active' | 'completed';
-interface Snapshot { todos: Todo[]; currentFilter: Filter; lastUpdated: string }
+interface Tasks { todos: Todo[]; currentFilter: Filter }
+
 const isTodo = (value: unknown): value is Todo => {
   const todo = value as Partial<Todo> | null;
   return !!todo && typeof todo.id === 'string' && typeof todo.text === 'string' && typeof todo.completed === 'boolean';
 };
-const decodeTodos = (value: unknown): Todo[] => {
-  if (!Array.isArray(value) || !value.every(isTodo)) throw new Error('Invalid saved tasks');
-  return value;
-};
-const decodeSnapshot = (value: unknown): Snapshot => {
-  const state = (value ?? {}) as Partial<Record<keyof Snapshot, unknown>>;
-  return {
-    todos: decodeTodos(state.todos),
-    currentFilter: filterValue(state.currentFilter),
-    lastUpdated: typeof state.lastUpdated === 'string' ? state.lastUpdated : getCurrentTimestamp(),
-  };
-};
-const filterValue = (value: unknown): Filter => (value === 'active' || value === 'completed' ? value : 'all');
-const initial = (): Snapshot => ({ todos: [], currentFilter: 'all', lastUpdated: getCurrentTimestamp() });
-const initialData = { ...initial(), loading: true, loadError: '' };
+
+function decode(value: unknown): Tasks {
+  const { todos, currentFilter } = (value ?? {}) as { todos?: unknown; currentFilter?: unknown };
+  if (!Array.isArray(todos) || !todos.every(isTodo)) throw new Error('Invalid saved tasks');
+  return { todos, currentFilter: currentFilter === 'active' || currentFilter === 'completed' ? currentFilter : 'all' };
+}
+
+const tasks = defineStore<Tasks>({ todos: [], currentFilter: 'all' }, {
+  persist: {
+    load: () => lx.storage.get('todo:state', { decode }),
+    save: value => lx.storage.set('todo:state', value),
+  },
+});
+
+// The Rong Logic profile has no `crypto`, so there is no `randomUUID`.
+const newId = () => `todo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+const editTodos = (change: (todos: Todo[]) => Todo[]) => tasks.update(d => { d.todos = change(d.todos); });
 
 export default definePage({
-  data: initialData,
-  setup(page) {
-    let disposed = false;
-    let saving = false;
-    let _loading = false;
-    const helpers = {
-      async commit(change: Partial<Snapshot>) {
-        if (disposed || saving || page.data.loading || page.data.loadError) throw new Error('Tasks are not ready');
-        saving = true;
-        try {
-          const state: Snapshot = {
-            todos: page.data.todos.map(todo => ({ ...todo })),
-            currentFilter: page.data.currentFilter,
-            lastUpdated: getCurrentTimestamp(),
-            ...change,
-          };
-          // One write keeps tasks and filter together; failed saves retain the draft and visible state.
-          await lx.storage.set('todo:state', state);
-          if (!disposed) {
-            page.update(d => { Object.assign(d, state); });
-            await page.flush();
-          }
-        } finally {
-          saving = false;
-        }
-      },
-    };
-    const actions = {
-      async reload() {
-        if (saving || _loading || disposed) return;
-        _loading = true;
-        page.update(d => {
-          d.loading = true;
-          d.loadError = '';
-        });
-        try {
-          let state = await lx.storage.get('todo:state', { decode: decodeSnapshot });
-          if (!state) {
-            const [todos, filter, lastUpdated] = await Promise.all([
-              lx.storage.get('todo:todos', { decode: decodeTodos }),
-              lx.storage.get('todo:filter'),
-              lx.storage.get('todo:lastUpdated'),
-            ]);
-            state = decodeSnapshot({ todos: todos ?? [], currentFilter: filter, lastUpdated });
-          }
-          const loaded = state;
-          if (!disposed) page.update(d => {
-            Object.assign(d, loaded);
-            d.loading = false;
-          });
-        } catch {
-          if (!disposed) page.update(d => {
-            d.loading = false;
-            d.loadError = lx.app.t('todo.loadFailed');
-          });
-        } finally {
-          _loading = false;
-        }
-      },
-      async addTodo({ text }: { text?: string } = {}) {
-        if (!validateTodoText(text)) return;
-        await helpers.commit({ todos: [...page.data.todos, { id: generateTodoId(), text: text.trim(), completed: false }] });
-      },
-      async toggleTodo({ id }: { id?: string } = {}) {
-        if (!id) return;
-        await helpers.commit({ todos: page.data.todos.map(todo => (todo.id === id ? { ...todo, completed: !todo.completed } : todo)) });
-      },
-      async toggleAll() {
-        const completed = !page.data.todos.every(todo => todo.completed);
-        await helpers.commit({ todos: page.data.todos.map(todo => ({ ...todo, completed })) });
-      },
-      async deleteTodo({ id }: { id?: string } = {}) {
-        if (id) await helpers.commit({ todos: page.data.todos.filter(todo => todo.id !== id) });
-      },
-      async clearCompleted() {
-        await helpers.commit({ todos: page.data.todos.filter(todo => !todo.completed) });
-      },
-      async setFilter({ filter }: { filter?: Filter } = {}) {
-        if (filter && ['all', 'active', 'completed'].includes(filter)) await helpers.commit({ currentFilter: filterValue(filter) });
-      },
-    };
-    return {
-      async onLoad() {
-        await actions.reload();
-      },
-      onUnload() {
-        disposed = true;
-      },
-      actions,
-    };
+  data: { loading: true, loadFailed: false },
+  follow: {
+    todos: tasks.pick(s => s.todos),
+    currentFilter: tasks.pick(s => s.currentFilter),
+    saveFailed: derive([tasks.saved], saved => !saved.ok),
   },
+  setup: page => ({
+    async onLoad() {
+      const { ok } = await tasks.ready;
+      page.set({ loading: false, loadFailed: !ok });
+    },
+    actions: {
+      async reload() {
+        page.set({ loading: true });
+        const { ok } = await tasks.reload();
+        page.set({ loading: false, loadFailed: !ok });
+      },
+      addTodo({ text }: { text: string }) {
+        editTodos(todos => [...todos, { id: newId(), text: text.trim(), completed: false }]);
+      },
+      toggleTodo({ id }: { id: string }) {
+        editTodos(todos => todos.map(todo => (todo.id === id ? { ...todo, completed: !todo.completed } : todo)));
+      },
+      toggleAll() {
+        const completed = !page.data.todos.every(todo => todo.completed);
+        editTodos(todos => todos.map(todo => ({ ...todo, completed })));
+      },
+      deleteTodo({ id }: { id: string }) {
+        editTodos(todos => todos.filter(todo => todo.id !== id));
+      },
+      clearCompleted() {
+        editTodos(todos => todos.filter(todo => !todo.completed));
+      },
+      setFilter({ filter }: { filter: Filter }) {
+        tasks.update(d => { d.currentFilter = filter; });
+      },
+    },
+  }),
 });

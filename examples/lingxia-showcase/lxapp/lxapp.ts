@@ -6,7 +6,7 @@ import {
   type NavTarget,
   type OpenLink,
 } from '@lingxia/logic';
-import { appState, setIpAddr } from './shared/lib/app';
+import { appState, publicIp } from './shared/lib/app';
 import { openFeedback } from './shared/lib/feedback';
 
 const PRODUCT_LINK_PREFIX = '/showcase/';
@@ -100,10 +100,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
   lx.app.moreActions.replace([{
     icon: 'public/showcase-icon.png',
     label: t('app.moreFeedback'),
-    onSelect: async () => {
-      try { await openFeedback(); }
-      catch (error) { console.warn('failed to open feedback surface', error); }
-    },
+    onSelect: openFeedback,
   }]);
 }
 
@@ -133,7 +130,7 @@ export default defineApp({
       console.warn('Update failed', info);
     });
     // Not awaited: the first page's onLoad waits for onLaunch.
-    void loadIpAddr();
+    void lookUpPublicIp();
   },
   onShow(options?: AppLifecycleEventArgs) {
     appState.lifecycle.shows++;
@@ -149,16 +146,16 @@ export default defineApp({
   },
 });
 
-async function loadIpAddr(): Promise<void> {
+async function lookUpPublicIp(): Promise<void> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
     const response = await fetch('https://api64.ipify.org?format=json', { signal: controller.signal });
-    if (!response.ok) throw new Error('Network information unavailable');
-    const data = await response.json() as { ip: string };
-    setIpAddr(data.ip);
-  } catch {
-    setIpAddr('Network information unavailable');
+    if (!response.ok) throw new Error(`public IP lookup: HTTP ${response.status}`);
+    publicIp.set(((await response.json()) as { ip: string }).ip);
+  } catch (error) {
+    console.warn('public IP lookup failed', error);
+    publicIp.set(null);
   } finally {
     clearTimeout(timeout);
   }

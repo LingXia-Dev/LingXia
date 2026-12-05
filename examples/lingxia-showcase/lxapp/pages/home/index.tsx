@@ -1,4 +1,4 @@
-import { t, useAction, useLocal } from '@lingxia/view';
+import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Card, Notice, Segmented } from '../../shared/ui';
 import type { View } from './$types';
@@ -6,6 +6,8 @@ import type { View } from './$types';
 export function render({ data, actions, env }: View) {
   const name = useLocal('');
   const send = useAction(actions.greet);
+  const setAppearance = useAction(actions.setAppearance);
+  const setLanguage = useAction(actions.setDisplayLanguage);
   const photo = useLocal(false);
   const trimmed = name.value.trim();
   const greet = () => {
@@ -36,7 +38,6 @@ export function render({ data, actions, env }: View) {
             </view>
             <input
               data-testid="home-name"
-              data-controlled-value={name.value}
               aria-label={t('home.nameLabel')}
               bind={name}
               disabled={send.pending}
@@ -61,14 +62,15 @@ export function render({ data, actions, env }: View) {
               </view>
               <Segmented
                 testId="home-appearance"
-                value={data.appearance.preference}
-                onChange={preference => actions.setAppearance({ preference })}
+                value={data.appearancePreference}
+                onChange={setAppearance.run}
                 options={[
                   { value: 'auto', label: t('home.appearanceAuto') },
                   { value: 'light', label: t('home.appearanceLight') },
                   { value: 'dark', label: t('home.appearanceDark') },
                 ]}
               />
+              {setAppearance.error && <text className="text-[11px] text-danger">{errorText(setAppearance.error, t('home.appearanceUnavailable'))}</text>}
             </view>
             <view data-testid="home-language" className="gap-1.5 pt-1">
               <view className="flex-row justify-between">
@@ -80,13 +82,14 @@ export function render({ data, actions, env }: View) {
               <Segmented
                 testId="home-language"
                 value={data.languagePreference}
-                onChange={preference => actions.setDisplayLanguage({ preference })}
+                onChange={setLanguage.run}
                 options={[
                   { value: 'auto', label: t('home.languageAuto') },
                   { value: 'en-US', label: t('home.languageEn') },
                   { value: 'zh-CN', label: t('home.languageZh') },
                 ]}
               />
+              {setLanguage.error && <text className="text-[11px] text-danger">{errorText(setLanguage.error, t('home.languageUnavailable'))}</text>}
             </view>
             {Boolean(data.appVersion) && (
               <text data-testid="home-version" className="text-[10px] font-medium text-muted">
@@ -94,15 +97,13 @@ export function render({ data, actions, env }: View) {
               </text>
             )}
           </Card>
-          {Boolean(data.ipAddr) && (
-            <view className="flex-row max-w-full px-4 py-2 gap-2 items-center rounded-full bg-surface/70 backdrop-blur-md">
-              <view className="shrink-0 w-1.5 h-1.5 rounded-full bg-success" />
-              <text className="shrink-0 text-xs font-medium tracking-wide text-text">{t('home.myIp')}</text>
-              <text data-testid="home-ip" className="min-w-0 grow truncate text-xs font-mono text-muted">
-                {data.ipAddr}
-              </text>
-            </view>
-          )}
+          <view className="flex-row max-w-full px-4 py-2 gap-2 items-center rounded-full bg-surface/70 backdrop-blur-md">
+            <view className={cx('shrink-0 w-1.5 h-1.5 rounded-full', data.publicIp === null ? 'bg-danger' : 'bg-success')} />
+            <text className="shrink-0 text-xs font-medium tracking-wide text-text">{t('home.myIp')}</text>
+            <text data-testid="home-ip" className="min-w-0 grow truncate text-xs font-mono text-muted">
+              {data.publicIp === null ? t('home.ipUnavailable') : data.publicIp || t('home.ipLoading')}
+            </text>
+          </view>
         </view>
       </scroll>
     </page>

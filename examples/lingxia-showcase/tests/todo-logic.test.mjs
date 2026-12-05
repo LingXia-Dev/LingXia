@@ -1,54 +1,88 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundlePage, mountPage } from './page-harness.mjs';
+
 const source = bundlePage('../lxapp/pages/todo/index.ts');
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
 function fixture(seed = {}) {
   const saved = new Map(Object.entries(seed));
-  let page, readFailure = false, writeFailure = false, writes = 0, reads = 0, hold, readHold;
+  const f = { saved, writes: 0, readFailure: false, writeFailure: false };
   const storage = {
-    async get(key) { reads++; if (readHold) await readHold; if (readFailure) throw Error('read unavailable'); return structuredClone(saved.get(key)); },
-    async set(key, value) { if (hold) await hold; if (writeFailure) throw Error('disk full'); writes++; saved.set(key, structuredClone(value)); },
+    async get(key, options) {
+      if (f.readFailure) throw Error('read unavailable');
+      const value = f.page.inRealm(saved.get(key));
+      return value !== undefined && options?.decode ? options.decode(value) : value;
+    },
+    async set(key, value) {
+      if (f.writeFailure) throw Error('disk full');
+      f.writes++;
+      saved.set(key, structuredClone(value));
+    },
   };
-  page = mountPage(source, { lx: { storage: () => storage } });
-  return { page, saved, writes: () => writes, reads: () => reads, readHold(value) { readHold = value; }, readFailure(value) { readFailure = value; }, writeFailure(value) { writeFailure = value; }, hold(value) { hold = value; } };
+  f.page = mountPage(source, { lx: { storage }, console: { warn() {}, error() {} } });
+  return f;
 }
-test('empty legacy task lists restore their saved filter and migrate in one write', async () => {
-  const f = fixture({ 'todo:todos': [], 'todo:filter': 'completed' });
-  await f.page.onLoad(); assert.equal(f.page.data.currentFilter, 'completed');
-  await f.page.setFilter({ filter: 'active' });
-  assert.equal(f.writes(), 1); assert.equal(f.saved.get('todo:state').currentFilter, 'active');
-  const next = fixture(Object.fromEntries(f.saved)); await next.page.onLoad();
-  assert.equal(next.page.data.todos.length, 0); assert.equal(next.page.data.currentFilter, 'active');
-});
-test('failed writes retain visible state and retries create exactly one task', async () => {
-  const f = fixture(); await f.page.onLoad(); f.writeFailure(true);
-  await assert.rejects(f.page.addTodo({ text: 'Keep my draft' }), /disk full/);
-  assert.equal(f.page.data.todos.length, 0); assert.equal(f.writes(), 0);
-  f.writeFailure(false); await f.page.addTodo({ text: 'Keep my draft' });
-  assert.equal(f.page.data.todos.length, 1); assert.equal(f.saved.get('todo:state').todos.length, 1);
-  f.writeFailure(true); await assert.rejects(f.page.toggleAll(), /disk full/);
-  assert.equal(f.page.data.todos[0].completed, false);
-});
-test('read failure prevents overwriting saved tasks until retry succeeds', async () => {
-  const f = fixture({ 'todo:todos': [{ id: 'old', text: 'Saved', completed: false }] });
-  f.readFailure(true); await f.page.onLoad(); assert.match(f.page.data.loadError, /Retry/);
-  await assert.rejects(f.page.addTodo({ text: 'New' }), /not ready/); assert.equal(f.writes(), 0);
-  f.readFailure(false); await f.page.reload(); assert.equal(f.page.data.loadError, ''); assert.equal(f.page.data.todos[0].id, 'old');
-});
-test('pending save excludes concurrent edits and does not publish after unload', async () => {
-  const f = fixture(); await f.page.onLoad(); let finish;
-  f.hold(new Promise(resolve => { finish = resolve; }));
-  const pending = f.page.addTodo({ text: 'Pending' });
-  await assert.rejects(f.page.setFilter({ filter: 'active' }), /not ready/);
-  f.page.onUnload(); finish(); await pending;
-  assert.equal(f.page.data.todos.length, 0); assert.equal(f.saved.get('todo:state').todos.length, 1);
+
+test('saved tasks load, and the first change saves them as one value', async () => {
+  const f = fixture({ 'todo:state': { todos: [{ id: 'old', text: 'Saved', completed: false }], currentFilter: 'completed' } });
+  await f.page.onLoad();
+  assert.equal(f.page.data.loading, false);
+  assert.equal(f.page.data.currentFilter, 'completed');
+  assert.deepEqual(f.page.data.todos.map(todo => todo.id), ['old']);
+  f.page.setFilter({ filter: 'active' });
+  await settle();
+  assert.equal(f.writes, 1);
+  assert.deepEqual(f.saved.get('todo:state'), { todos: [{ id: 'old', text: 'Saved', completed: false }], currentFilter: 'active' });
 });
 
-test('repeated retry shares the in-flight load and cannot issue a stale second read', async () => {
-  const f = fixture(); let finish;
-  f.readHold(new Promise(resolve => { finish = resolve; }));
-  const first = f.page.onLoad();
-  await f.page.reload(); assert.equal(f.reads(), 1);
-  finish(); await first; assert.equal(f.page.data.loading, false);
-  assert.equal(f.reads(), 4);
+test('a change shows at once; a failed save is reported and the next save clears it', async () => {
+  const f = fixture();
+  await f.page.onLoad();
+  f.writeFailure = true;
+  f.page.addTodo({ text: '  Keep me  ' });
+  assert.deepEqual(f.page.data.todos.map(todo => todo.text), ['Keep me']);
+  await settle();
+  assert.equal(f.page.data.saveFailed, true);
+  f.writeFailure = false;
+  f.page.toggleAll();
+  await settle();
+  assert.equal(f.page.data.saveFailed, false);
+  assert.equal(f.saved.get('todo:state').todos[0].completed, true);
+});
+
+test('a failed load is reported and a reload restores the saved tasks', async () => {
+  const f = fixture({ 'todo:state': { todos: [{ id: 'kept', text: 'Saved', completed: true }], currentFilter: 'all' } });
+  f.readFailure = true;
+  await f.page.onLoad();
+  assert.equal(f.page.data.loadFailed, true);
+  assert.equal(f.page.data.todos.length, 0);
+  f.readFailure = false;
+  await f.page.reload();
+  assert.equal(f.page.data.loadFailed, false);
+  assert.deepEqual(f.page.data.todos.map(todo => todo.id), ['kept']);
+  assert.equal(f.writes, 0);
+});
+
+test('a saved value of the wrong shape counts as a failed load', async () => {
+  const f = fixture({ 'todo:state': { todos: [{ id: 1 }] } });
+  await f.page.onLoad();
+  assert.equal(f.page.data.loadFailed, true);
+});
+
+test('edits made while a save is in flight land as one later save of the newest value', async () => {
+  const f = fixture();
+  await f.page.onLoad();
+  f.page.addTodo({ text: 'One' });
+  f.page.addTodo({ text: 'Two' });
+  const id = f.page.data.todos[0].id;
+  f.page.toggleTodo({ id });
+  f.page.deleteTodo({ id: f.page.data.todos[1].id });
+  await settle();
+  await settle();
+  assert.ok(f.writes <= 2);
+  assert.deepEqual(f.saved.get('todo:state').todos.map(todo => [todo.text, todo.completed]), [['One', true]]);
+  f.page.clearCompleted();
+  await settle();
+  assert.deepEqual(f.saved.get('todo:state').todos, []);
 });

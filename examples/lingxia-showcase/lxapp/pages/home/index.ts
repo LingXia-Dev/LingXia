@@ -1,165 +1,50 @@
-import { appState, watchIpAddr } from "../../shared/lib/app";
-import { definePage, lx } from '@lingxia/logic';
-
-type AppearancePreference = 'auto' | 'light' | 'dark';
-interface HomePageData {
-  /** Who was greeted last, and when (ms); the View words it. */
-  greetName: string;
-  greetedAt: number;
-  imageUrl: string;
-  ipAddr: string;
-  greetCount: number;
-  appVersion: string;
-  appearance: { preference: AppearancePreference; resolved: 'light' | 'dark' };
-  /** The product's language preference: `'auto'` or a tag. The language shown is `env.language`. */
-  languagePreference: string;
-}
-
-const initialData: HomePageData = {
-  greetName: '',
-  greetedAt: 0,
-  imageUrl: 'https://cn.bing.com/th?id=OHR.BulgariaRocks_EN-US3184562282_UHD.jpg',
-  ipAddr: appState.ipAddr,
-  greetCount: 0,
-  appVersion: '',
-  appearance: { preference: 'auto', resolved: 'light' },
-  languagePreference: 'auto',
-};
+import { definePage, derive, lx, type AppearancePreference } from '@lingxia/logic';
+import { appState, publicIp } from '../../shared/lib/app';
 
 export default definePage({
-  data: initialData,
-  setup(page) {
-    let stopWatchingIp = null as (() => void) | null;
-    let stopWatchingAppearance = null as (() => void) | null;
-    let stopWatchingLanguage = null as (() => void) | null;
-    let stopWatchingLanguagePreference = null as (() => void) | null;
-    const helpers = {
-      // The product's light/dark scheme. Showcase is its host's Control app, so it
-      // owns the setting; the scheme it renders in is read separately, because an
-      // lxapp that pinned one in its manifest does not follow the product.
-      syncAppearance() {
-        try {
-          page.update(d => {
-            d.appearance = {
-              preference: lx.host.appearancePreference.get() ?? "auto",
-              resolved: lx.app.appearance.get(),
-            };
-          });
-        } catch (error) {
-          console.warn("[Home] Appearance unavailable:", error);
-        }
+  data: {
+    /** Who was greeted last, and when (ms); the View words it. */
+    greetName: '',
+    greetedAt: 0,
+    greetCount: 0,
+    imageUrl: 'https://cn.bing.com/th?id=OHR.BulgariaRocks_EN-US3184562282_UHD.jpg',
+    appVersion: '',
+  },
+  // Showcase is its host's Control app, so it reads and sets the product-wide preferences;
+  // the scheme and language it renders in arrive as `env.appearance` and `env.language`.
+  follow: {
+    publicIp,
+    appearancePreference: lx.host.appearancePreference,
+    // As `string`: the View's read-only data type turns `'auto' | (string & {})` into an object.
+    languagePreference: derive([lx.host.languagePreference], (preference): string => preference),
+  },
+  setup: page => ({
+    onLoad() {
+      const { version, channel } = lx.app.info;
+      page.set({ appVersion: channel && channel !== 'release' ? `v${version} (${channel})` : `v${version}` });
+    },
+    onShow() {
+      appState.lifecycle.pageShows++;
+    },
+    onHide() {
+      appState.lifecycle.pageHides++;
+    },
+    actions: {
+      setAppearance(preference: AppearancePreference) {
+        return lx.host.appearancePreference.set(preference);
       },
-      syncLanguage() {
-        try {
-          const preference = lx.host.languagePreference.get() ?? "auto";
-          page.update(d => { d.languagePreference = preference; });
-        } catch (error) {
-          console.warn("[Home] Display language unavailable:", error);
-        }
+      setDisplayLanguage(preference: string) {
+        return lx.host.languagePreference.set(preference);
       },
-    };
-    const actions = {
-      async openApi() { await lx.nav.go({ page: 'api' }); },
-      async openTodo() { await lx.nav.go({ page: 'todo' }); },
-      async openClipboard() { await lx.nav.go({ page: 'clipboard' }); },
-      async openShare() { await lx.nav.go({ page: 'share' }); },
-      async setAppearance(options: { preference?: AppearancePreference } = {}) {
-        const preference = options.preference || "auto";
-        try {
-          await lx.host.appearancePreference.set(preference);
-        } catch (error) {
-          console.warn("[Home] Failed to set appearance:", error);
-          lx.ui.toast(lx.app.t("home.appearanceUnavailable"));
-        }
-        helpers.syncAppearance();
-      },
-      // Showcase is the Control app, so it owns the product-wide language
-      // preference. Ordinary lxapps must not add their own selector.
-      async setDisplayLanguage(
-        options: { preference?: string } = {},
-      ) {
-        const preference = options.preference || "auto";
-        try {
-          await lx.host.languagePreference.set(preference);
-        } catch (error) {
-          console.warn("[Home] Failed to set display language:", error);
-          lx.ui.toast(lx.app.t("home.languageUnavailable"));
-        }
-        helpers.syncLanguage();
-      },
-      async greet(option: { name?: string } = {}) {
-        const name = typeof option.name === "string" && option.name ? option.name : "LingXia";
-        const count = page.data.greetCount + 1;
+      async greet({ name }: { name: string }) {
         page.update(d => {
           d.greetName = name;
           d.greetedAt = Date.now();
-          d.greetCount = count;
+          d.greetCount += 1;
         });
+        // Settles once the View has the greeting, so the button's pending state covers the render.
         await page.flush();
-        console.log("[Home] greeting acknowledged by the View");
       },
-    };
-    return {
-      onReady() {
-        console.log("[Home] Page ready");
-        stopWatchingIp?.();
-        stopWatchingIp = watchIpAddr((ip) => {
-          page.update(d => { d.ipAddr = ip; });
-        });
-        page.update(d => { d.ipAddr = appState.ipAddr; });
-      },
-      onUnload() {
-        console.log("[Home] Page unloaded");
-        stopWatchingAppearance?.();
-        stopWatchingAppearance = null;
-        stopWatchingLanguage?.();
-        stopWatchingLanguage = null;
-        stopWatchingLanguagePreference?.();
-        stopWatchingLanguagePreference = null;
-        stopWatchingIp?.();
-        stopWatchingIp = null;
-      },
-      async onLoad() {
-        console.log("[Home] Page loaded");
-        helpers.syncAppearance();
-        helpers.syncLanguage();
-        stopWatchingAppearance = lx.app.appearance.watch(() => helpers.syncAppearance());
-        stopWatchingLanguage = lx.app.language.watch(() => helpers.syncLanguage());
-        stopWatchingLanguagePreference =
-          lx.host.languagePreference.watch(() => helpers.syncLanguage());
-        try {
-          const info = lx.app.info;
-          const suffix =
-            info.channel && info.channel !== "release"
-              ? ` (${info.channel})`
-              : "";
-          page.update(d => { d.appVersion = `v${info.version}${suffix}`; });
-        } catch (error) {
-          console.error("[Home] Failed to get app version:", error);
-        }
-
-        try {
-          const testFile = "debug/testFile.txt";
-          await lx.fs.mkdir("debug", { recursive: true });
-          await lx.fs.write(testFile, { data: "Hello, World!", overwrite: true });
-          const data = await lx.fs.file(testFile).text();
-          console.log("[Home] managed file test content:", data);
-        } catch (error) {
-          console.warn("[Home] managed file test failed:", error);
-        }
-      },
-      onHide() {
-        appState.lifecycle.pageHides++;
-        console.log("[Home] Page hidden");
-      },
-      onShow() {
-        appState.lifecycle.pageShows++;
-        console.log("[Home] Page shown");
-        console.log("[Home] App data:", appState);
-        helpers.syncAppearance();
-        helpers.syncLanguage();
-      },
-      actions,
-    };
-  },
+    },
+  }),
 });

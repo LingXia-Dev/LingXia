@@ -4,39 +4,28 @@ import type { Todo, TodoPage } from '../contracts.js';
 import { attachShot, bindFixture } from '../helpers/poll.js';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 
-/**
- * The persisted todo with `text`, or `null`. The React page keeps tasks under
- * `todo:todos`; the GPU mirror writes tasks and filter at once as `todo:state`.
- */
+/** The persisted todo with `text`, or `null`; tasks and filter are saved together as `todo:state`. */
 function storedTodo(app: TestApp, text: string): Promise<{ completed: boolean } | null> {
   return app.logic.eval(async ({ lx }, wanted) => {
     const storage = lx.storage;
-    const state = (await storage.get('todo:state')) as { todos?: Todo[] } | undefined;
-    const todos = state?.todos ?? ((await storage.get('todo:todos')) as Todo[] | undefined);
+    const todos = ((await storage.get('todo:state')) as { todos?: Todo[] } | undefined)?.todos;
     const todo = Array.isArray(todos) ? todos.find((item) => item.text === wanted) : undefined;
     return todo ? { completed: todo.completed } : null;
   }, text);
 }
 
+/** Deletes the todo with `text` through the page, so the page's store and storage agree. */
 async function cleanupStoredTodo(app: TestApp, text: string): Promise<void> {
-  await app.logic.eval(async ({ lx }, wanted) => {
-    const storage = lx.storage;
-    const state = (await storage.get('todo:state')) as { todos?: Todo[] } | undefined;
-    if (state && Array.isArray(state.todos)) {
-      await storage.set('todo:state', { ...state, todos: state.todos.filter((todo) => todo.text !== wanted) });
-    }
-    const todos = (await storage.get('todo:todos')) as Todo[] | undefined;
-    if (Array.isArray(todos)) {
-      await storage.set('todo:todos', todos.filter((todo) => todo.text !== wanted));
-    }
-  }, text);
+  const todo = await app.page<TodoPage>({ name: 'todo' });
+  const found = (await todo.data()).todos.find((item) => item.text === text);
+  if (found) await todo.actions.deleteTodo({ id: found.id });
 }
 
 let pendingTodo: string | undefined;
 
 test.reset(async t => {
-  if (pendingTodo) await cleanupStoredTodo(t.app, pendingTodo);
   await t.app.nav.reset({ page: 'todo' });
+  if (pendingTodo) await cleanupStoredTodo(t.app, pendingTodo);
 });
 
 test("persist todo edits made through the rendered page", { id: "TODO-001", covers: ['lx.storage', 'lx.storage.get', 'lx.storage.set', 'view:checkbox'], app: SHOWCASE_APP_ID }, async (t) => {
@@ -55,9 +44,7 @@ test("persist todo edits made through the rendered page", { id: "TODO-001", cove
   try {
     const input = view.testId('todo-input');
     await input.fill(text);
-    // `fill` writes through the input's value setter and dispatches
-    // input/change, so the framework-controlled value follows it.
-    await expect(input).toHaveAttribute('data-controlled-value', text);
+    await expect(input).toHaveValue(text);
     await input.press('Enter');
 
     const added = await t.waitFor(async () => (await todo.data()).todos.find((item) => item.text === text));
@@ -115,7 +102,7 @@ test("add and delete a todo through the page's Logic methods", { id: "TODO-002",
   });
 
   await todo.actions.addTodo({ text });
-  // The action resolved after Logic settled it, so `data()` already holds the todo.
+  // The action resolved after Logic changed the store, so `data()` already holds the todo.
   const { todos } = await todo.data();
   const id = todos.find((item) => item.text === text)!.id;
   const label = keyedElement(todo.view, 'todo-label', id, todo.view.testId('todo-label').filter({ hasText: text }));
