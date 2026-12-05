@@ -336,7 +336,7 @@ fn hvgl_records(data: &[u8]) -> Vec<usize> {
 }
 
 /// A face's PostScript name, which names one face across platforms and name tables.
-fn postscript_name(data: &[u8], index: u32) -> Option<String> {
+pub(crate) fn postscript_name(data: &[u8], index: u32) -> Option<String> {
     let font = FontRef::from_index(data, index).ok()?;
     font.localized_strings(StringId::POSTSCRIPT_NAME)
         .english_or_first()

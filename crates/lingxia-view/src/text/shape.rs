@@ -253,6 +253,19 @@ pub(crate) fn shape_canvas(
                 continue;
             };
             let run = glyph_run.run();
+            // Names the face each run resolved to, to compare a symbol's advance on device.
+            if log::log_enabled!(target: "lingxia_view", log::Level::Debug) {
+                let font = run.font();
+                let face = crate::text::fonts::postscript_name(font.data.as_ref(), font.index);
+                let range = run.text_range();
+                log::debug!(
+                    target: "lingxia_view",
+                    "VIEW_CANVAS_FONT: {:?} in {} advances {:?}",
+                    &text[range],
+                    face.as_deref().unwrap_or("?"),
+                    glyph_run.glyphs().map(|g| g.advance).collect::<Vec<_>>()
+                );
+            }
             let mut advance = glyph_run.offset();
             let glyphs: Vec<Glyph> = glyph_run
                 .glyphs()

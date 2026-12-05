@@ -511,3 +511,61 @@ fn a_collection_claiming_more_faces_than_it_holds_is_read_within_the_file() {
     data.extend(u32::MAX.to_be_bytes());
     assert!(super::hvgl_records(&data).is_empty());
 }
+
+/// `×` between digits keeps the monospace face and its advance under a Chinese locale, with
+/// the Apple stack: SF Mono for `monospace`, Hiragino Sans GB and PingFang keyed for zh-Hans.
+#[test]
+fn a_latin_symbol_between_digits_keeps_the_monospace_face_under_zh() {
+    let mono = Path::new("/System/Library/Fonts/SFNSMono.ttf");
+    let han = Path::new("/System/Library/Fonts/Hiragino Sans GB.ttc");
+    let (Ok(mono_data), true) = (std::fs::read(mono), han.exists()) else {
+        eprintln!("skipped: host fonts unavailable");
+        return;
+    };
+    let mono_name = postscript_name(&mono_data, 0).unwrap();
+    let mut fonts = FontContext {
+        collection: Collection::new(CollectionOptions {
+            shared: false,
+            system_fonts: false,
+        }),
+        source_cache: Default::default(),
+    };
+    SystemFonts::from_files(vec![(
+        "zh-Hans".into(),
+        han.to_path_buf(),
+        "HiraginoSansGB-W3".into(),
+    )])
+    .with_generic(
+        GenericFamily::Monospace,
+        mono.to_path_buf(),
+        mono_name.clone(),
+    )
+    .apply(&mut fonts.collection);
+    let mut layouts = LayoutContext::<()>::new();
+    let text = "12×34";
+    let mut builder = layouts.ranged_builder(&mut fonts, text, 1.0, true);
+    builder.push_default(Generic::Monospace);
+    builder.push_default(StyleProperty::FontSize(16.0));
+    builder.push_default(StyleProperty::Locale(locale("zh-Hans-CN")));
+    let mut layout = builder.build(text);
+    layout.break_all_lines(None);
+    let mut glyphs = Vec::new();
+    for line in layout.lines() {
+        for item in line.items() {
+            if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                let font = run.run().font();
+                let face = postscript_name(font.data.as_ref(), font.index).unwrap_or_default();
+                glyphs.extend(run.glyphs().map(|g| (face.clone(), g.advance)));
+            }
+        }
+    }
+    assert_eq!(glyphs.len(), 5, "{glyphs:?}");
+    assert!(
+        glyphs.iter().all(|(face, _)| *face == mono_name),
+        "{glyphs:?}"
+    );
+    assert!(
+        glyphs.iter().all(|(_, advance)| *advance == glyphs[0].1),
+        "{glyphs:?}"
+    );
+}
