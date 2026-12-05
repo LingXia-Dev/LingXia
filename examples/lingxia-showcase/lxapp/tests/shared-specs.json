@@ -8,7 +8,6 @@
   },
   "keyed": {
     "channel-symbol": "one button per symbol: channel-symbol-<symbol>",
-    "cloud-function": "one button per function: cloud-function-<name>",
     "stream-message": "one bubble per message: stream-message-<message id>",
     "todo-delete": "one button per todo: todo-delete-<todo id>",
     "todo-label": "one label per todo: todo-label-<todo id>"

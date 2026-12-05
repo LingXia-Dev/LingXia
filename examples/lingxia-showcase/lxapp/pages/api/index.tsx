@@ -14,16 +14,6 @@ const media = (id: string, type: string, label: MessageKey) => entry(`api-media-
 
 export const groups: Group[] = [
   {
-    id: 'cloud',
-    label: 'api.group.cloud',
-    entries: [
-      entry('api-other-app', 'api.otherApp', a => a.openOtherApp()),
-      entry('api-cloud-auth', 'api.cloudAuth', { page: 'cloud', params: { type: 'auth' } }),
-      entry('api-cloud-mqtt', 'api.cloudMqtt', { page: 'cloud', params: { type: 'mqtt' } }),
-      entry('api-cloud-functions', 'api.cloudFunctions', { page: 'cloud', params: { type: 'functions' } }),
-    ],
-  },
-  {
     id: 'bridge',
     label: 'api.group.bridge',
     entries: [
@@ -39,6 +29,7 @@ export const groups: Group[] = [
       entry('api-deepseek', 'api.deepseek', a => a.openDeepSeek()),
       entry('api-liuli-gallery', 'api.liuliGallery', a => a.openBundledApp('liuli-gallery')),
       entry('api-showcase-web', 'api.showcaseWeb', a => a.openBundledApp('lingxia-showcase-web')),
+      entry('api-other-app', 'api.otherApp', a => a.openOtherApp()),
     ],
   },
   {
@@ -138,7 +129,6 @@ export function render({ data, actions }: View) {
         <text className="text-center text-base font-medium line-clamp-3">{t('api.intro')}</text>
       </Card>
       {groups
-        .filter(group => group.id !== 'cloud' || Boolean(data.cloudAvailable))
         .map(group => (
           <Card key={group.id} className="">
             <button

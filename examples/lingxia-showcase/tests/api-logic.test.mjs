@@ -22,11 +22,6 @@ function fixture({ ui = {}, openApp, ...overrides } = {}) {
   page = mountPage(source, { lx });
   return { page, calls };
 }
-test('cloud availability requires both provider APIs', () => {
-  for (const [apis, expected] of [[{}, false], [{ cloud: {} }, false], [{ auth: {} }, false], [{ cloud: {}, auth: {} }, true]]) {
-    const { page } = fixture(apis); page.onLoad(); assert.equal(page.data.cloudAvailable, expected);
-  }
-});
 test('file entries select the requested demo', async () => {
   const { page, calls } = fixture();
   await page.openFile(); await page.openFile({ section: 'chooseFile' });

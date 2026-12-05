@@ -24,7 +24,6 @@ executed and CPU-rendered after the CSS-named authoring rewrite · — not verif
 | Pull to refresh | gesture and API start/stop | D | C | system gesture cancellation |
 | Leave guard | Back/Home interception, keep/discard | D | C | rotation while asking |
 | Feedback | form, category, submit | D | C | failures |
-| Cloud | auth, tenants, MQTT, functions | D (provider build) | C | reconnect, permission failures |
 | Media | pictures, videos, scan, image/video tools, save to album | D | C | camera QR, album writes |
 | Stream | tokens, charts, cancel, clear | D | C | chart animation |
 | Channel | ticker subscribe, disconnect, reconnect | D | C | error presentation |

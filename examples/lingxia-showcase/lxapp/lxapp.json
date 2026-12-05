@@ -1,7 +1,7 @@
 {
   "appId": "lingxia-showcase",
   "appName": "LingXia Showcase",
-  "version": "1.7.13",
+  "version": "1.7.14",
   "minRuntime": "0.32.0",
   "languages": [
     "en-US",
@@ -15,10 +15,6 @@
     {
       "name": "media",
       "path": "pages/media/index"
-    },
-    {
-      "name": "cloud",
-      "path": "pages/cloud/index"
     },
     {
       "name": "surface",

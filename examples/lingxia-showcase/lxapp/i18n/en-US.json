@@ -19,18 +19,6 @@
     "defaultMessage": "Copy and paste text and images",
     "description": "Under the Clipboard entry."
   },
-  "api.cloudAuth": {
-    "defaultMessage": "Cloud authentication",
-    "description": "API list entry (api-cloud-auth)."
-  },
-  "api.cloudFunctions": {
-    "defaultMessage": "Cloud functions",
-    "description": "API list entry (api-cloud-functions)."
-  },
-  "api.cloudMqtt": {
-    "defaultMessage": "Cloud MQTT",
-    "description": "API list entry (api-cloud-mqtt)."
-  },
   "api.deepseek": {
     "defaultMessage": "Open DeepSeek",
     "description": "API list entry (api-deepseek)."
@@ -89,10 +77,6 @@
   },
   "api.group.bridge": {
     "defaultMessage": "Bridge",
-    "description": "API list section."
-  },
-  "api.group.cloud": {
-    "defaultMessage": "Cloud",
     "description": "API list section."
   },
   "api.group.device": {
@@ -666,170 +650,6 @@
   "clipboard.writetextReadtextAnEmpty": {
     "defaultMessage": "writeText / readText. An empty string is a valid write, not clear().",
     "description": "Text on the clipboard page."
-  },
-  "cloud.activateOrRemoveIdentities": {
-    "defaultMessage": "Activate or remove identities returned by lx.auth.list()",
-    "description": "Text on the cloud page."
-  },
-  "cloud.activeTenant": {
-    "defaultMessage": "Active Tenant",
-    "description": "Text on the cloud page."
-  },
-  "cloud.activeUser": {
-    "defaultMessage": "Active User",
-    "description": "Text on the cloud page."
-  },
-  "cloud.addIdentity": {
-    "defaultMessage": "Add Identity",
-    "description": "Text on the cloud page."
-  },
-  "cloud.connectionState": {
-    "defaultMessage": "Connection state",
-    "description": "Text on the cloud page."
-  },
-  "cloud.currentLxappFunctions": {
-    "defaultMessage": "Current LxApp Functions",
-    "description": "Text on the cloud page."
-  },
-  "cloud.currentState": {
-    "defaultMessage": "Current State",
-    "description": "Text on the cloud page."
-  },
-  "cloud.function": {
-    "defaultMessage": "Function",
-    "description": "Text on the cloud page."
-  },
-  "cloud.incomingMessageDataIs": {
-    "defaultMessage": "Incoming message data is written back through setData.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.interactiveLogin": {
-    "defaultMessage": "Interactive Login",
-    "description": "Text on the cloud page."
-  },
-  "cloud.lastError": {
-    "defaultMessage": "Last error",
-    "description": "Text on the cloud page."
-  },
-  "cloud.latestCloudAuthSnapshot": {
-    "defaultMessage": "Latest cloud auth snapshot from the runtime",
-    "description": "Text on the cloud page."
-  },
-  "cloud.latestMessage": {
-    "defaultMessage": "Latest Message",
-    "description": "Text on the cloud page."
-  },
-  "cloud.loginReturnsTheActive": {
-    "defaultMessage": "Login returns the active identity; the home lxapp manages identity list, activation and logout.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.logoutCurrentTenant": {
-    "defaultMessage": "Logout Current Tenant",
-    "description": "Text on the cloud page."
-  },
-  "cloud.manageTheDemoTopic": {
-    "defaultMessage": "Manage the demo topic subscription and inspect how many messages this page has received.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.messagesReceived": {
-    "defaultMessage": "Messages received",
-    "description": "Text on the cloud page."
-  },
-  "cloud.mqttRuntimeStatusFor": {
-    "defaultMessage": "MQTT runtime status for the shared cloud session.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.noActiveTenant": {
-    "defaultMessage": "No active tenant",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "cloud.noDemoFunctions": {
-    "defaultMessage": "No demo functions",
-    "description": "Text on the cloud page."
-  },
-  "cloud.noMessageYet": {
-    "defaultMessage": "No message yet",
-    "description": "Text on the cloud page."
-  },
-  "cloud.noProvider": {
-    "defaultMessage": "This build does not include the cloud provider",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "cloud.noTenantsYet": {
-    "defaultMessage": "No tenants yet",
-    "description": "Text on the cloud page."
-  },
-  "cloud.noneAreConfiguredFor": {
-    "defaultMessage": "None are configured for this page.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.notSignedIn": {
-    "defaultMessage": "Not signed in",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "cloud.publishOneToThe": {
-    "defaultMessage": "Publish one to the topic above.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.receivedAt": {
-    "defaultMessage": "Received at",
-    "description": "Text on the cloud page."
-  },
-  "cloud.runInteractiveLoginFirst": {
-    "defaultMessage": "Run interactive login first.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.runtimeConnection": {
-    "defaultMessage": "Runtime Connection",
-    "description": "Text on the cloud page."
-  },
-  "cloud.status": {
-    "defaultMessage": "Status",
-    "description": "Text on the cloud page."
-  },
-  "cloud.subscribe": {
-    "defaultMessage": "Subscribe",
-    "description": "Text on the cloud page."
-  },
-  "cloud.subscriptionState": {
-    "defaultMessage": "Subscription state",
-    "description": "Text on the cloud page."
-  },
-  "cloud.tenantActive": {
-    "defaultMessage": "Active",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "cloud.tenantSwitch": {
-    "defaultMessage": "Switch",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "cloud.tenantUnavailable": {
-    "defaultMessage": "Unavailable",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "cloud.tenants": {
-    "defaultMessage": "Tenants",
-    "description": "Text on the cloud page."
-  },
-  "cloud.theseSampleCallsUse": {
-    "defaultMessage": "These sample calls use lx.cloud.invoke(...) for the current lxapp. They are demo actions, not a runtime-discovered manifest list.",
-    "description": "Text on the cloud page."
-  },
-  "cloud.topic": {
-    "defaultMessage": "Topic",
-    "description": "Text on the cloud page."
-  },
-  "cloud.topicSubscription": {
-    "defaultMessage": "Topic Subscription",
-    "description": "Text on the cloud page."
-  },
-  "cloud.unknownTenant": {
-    "defaultMessage": "Unknown tenant",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "cloud.unsubscribe": {
-    "defaultMessage": "Unsubscribe",
-    "description": "Text on the cloud page."
   },
   "common.cancel": {
     "defaultMessage": "Cancel",
@@ -4886,10 +4706,6 @@
   "title.clipboard": {
     "defaultMessage": "Clipboard",
     "description": "Navigation bar title of the clipboard page."
-  },
-  "title.cloud": {
-    "defaultMessage": "Cloud",
-    "description": "Navigation bar title of the cloud page."
   },
   "title.desktop": {
     "defaultMessage": "Desktop",

@@ -2,7 +2,6 @@
 import '@lingxia/test/showcase/pages/channel.test.js';
 import '@lingxia/test/showcase/pages/chrome.test.js';
 import '@lingxia/test/showcase/pages/clipboard.test.js';
-import '@lingxia/test/showcase/pages/cloud.test.js';
 import '@lingxia/test/showcase/pages/components.test.js';
 import '@lingxia/test/showcase/pages/device.test.js';
 import '@lingxia/test/showcase/pages/embedded-document.test.js';

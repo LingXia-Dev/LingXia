@@ -14,15 +14,6 @@
   "api.clipboardDetail": {
     "defaultMessage": "复制和粘贴文本与图片"
   },
-  "api.cloudAuth": {
-    "defaultMessage": "云端认证"
-  },
-  "api.cloudFunctions": {
-    "defaultMessage": "云函数"
-  },
-  "api.cloudMqtt": {
-    "defaultMessage": "云端 MQTT"
-  },
   "api.deepseek": {
     "defaultMessage": "打开 DeepSeek"
   },
@@ -67,9 +58,6 @@
   },
   "api.group.bridge": {
     "defaultMessage": "桥接"
-  },
-  "api.group.cloud": {
-    "defaultMessage": "云服务"
   },
   "api.group.device": {
     "defaultMessage": "设备"
@@ -499,129 +487,6 @@
   },
   "clipboard.writetextReadtextAnEmpty": {
     "defaultMessage": "writeText / readText。写入空字符串是合法写入，不等于 clear()。"
-  },
-  "cloud.activateOrRemoveIdentities": {
-    "defaultMessage": "激活或移除 lx.auth.list() 返回的身份"
-  },
-  "cloud.activeTenant": {
-    "defaultMessage": "当前租户"
-  },
-  "cloud.activeUser": {
-    "defaultMessage": "当前用户"
-  },
-  "cloud.addIdentity": {
-    "defaultMessage": "添加身份"
-  },
-  "cloud.connectionState": {
-    "defaultMessage": "连接状态"
-  },
-  "cloud.currentLxappFunctions": {
-    "defaultMessage": "当前 LxApp 的函数"
-  },
-  "cloud.currentState": {
-    "defaultMessage": "当前状态"
-  },
-  "cloud.function": {
-    "defaultMessage": "函数"
-  },
-  "cloud.incomingMessageDataIs": {
-    "defaultMessage": "收到的消息数据会通过 setData 写回。"
-  },
-  "cloud.interactiveLogin": {
-    "defaultMessage": "交互式登录"
-  },
-  "cloud.lastError": {
-    "defaultMessage": "最近错误"
-  },
-  "cloud.latestCloudAuthSnapshot": {
-    "defaultMessage": "运行时最新的云端认证快照"
-  },
-  "cloud.latestMessage": {
-    "defaultMessage": "最新消息"
-  },
-  "cloud.loginReturnsTheActive": {
-    "defaultMessage": "登录会返回当前身份；身份列表、激活与退出由主 lxapp 管理。"
-  },
-  "cloud.logoutCurrentTenant": {
-    "defaultMessage": "退出当前租户"
-  },
-  "cloud.manageTheDemoTopic": {
-    "defaultMessage": "管理演示主题的订阅，并查看本页收到了多少消息。"
-  },
-  "cloud.messagesReceived": {
-    "defaultMessage": "已收到消息"
-  },
-  "cloud.mqttRuntimeStatusFor": {
-    "defaultMessage": "共享云会话的 MQTT 运行时状态。"
-  },
-  "cloud.noActiveTenant": {
-    "defaultMessage": "没有当前租户"
-  },
-  "cloud.noDemoFunctions": {
-    "defaultMessage": "没有演示函数"
-  },
-  "cloud.noMessageYet": {
-    "defaultMessage": "还没有消息"
-  },
-  "cloud.noProvider": {
-    "defaultMessage": "此构建未包含云服务"
-  },
-  "cloud.noTenantsYet": {
-    "defaultMessage": "还没有租户"
-  },
-  "cloud.noneAreConfiguredFor": {
-    "defaultMessage": "本页没有配置任何函数。"
-  },
-  "cloud.notSignedIn": {
-    "defaultMessage": "未登录"
-  },
-  "cloud.publishOneToThe": {
-    "defaultMessage": "向上方主题发布一条吧。"
-  },
-  "cloud.receivedAt": {
-    "defaultMessage": "接收时间"
-  },
-  "cloud.runInteractiveLoginFirst": {
-    "defaultMessage": "请先进行交互式登录。"
-  },
-  "cloud.runtimeConnection": {
-    "defaultMessage": "运行时连接"
-  },
-  "cloud.status": {
-    "defaultMessage": "状态"
-  },
-  "cloud.subscribe": {
-    "defaultMessage": "订阅"
-  },
-  "cloud.subscriptionState": {
-    "defaultMessage": "订阅状态"
-  },
-  "cloud.tenantActive": {
-    "defaultMessage": "当前"
-  },
-  "cloud.tenantSwitch": {
-    "defaultMessage": "切换"
-  },
-  "cloud.tenantUnavailable": {
-    "defaultMessage": "不可用"
-  },
-  "cloud.tenants": {
-    "defaultMessage": "租户"
-  },
-  "cloud.theseSampleCallsUse": {
-    "defaultMessage": "这些示例调用通过 lx.cloud.invoke(...) 调用当前 lxapp 的函数。它们是演示操作，而不是运行时发现的清单。"
-  },
-  "cloud.topic": {
-    "defaultMessage": "主题"
-  },
-  "cloud.topicSubscription": {
-    "defaultMessage": "主题订阅"
-  },
-  "cloud.unknownTenant": {
-    "defaultMessage": "未知租户"
-  },
-  "cloud.unsubscribe": {
-    "defaultMessage": "取消订阅"
   },
   "common.cancel": {
     "defaultMessage": "取消"
@@ -3664,9 +3529,6 @@
   },
   "title.clipboard": {
     "defaultMessage": "剪贴板"
-  },
-  "title.cloud": {
-    "defaultMessage": "云服务"
   },
   "title.desktop": {
     "defaultMessage": "桌面"
