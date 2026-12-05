@@ -170,7 +170,20 @@ The runtime sets `color-scheme` and `data-theme="light|dark"` on `<html>`. Key
 theme CSS off `[data-theme]`, with a `prefers-color-scheme` fallback for first
 paint. The theme's roles are CSS variables from the first paint and follow appearance and contrast:
 `background: var(--lx-canvas); color: var(--lx-text);` keeps the page one surface with its bars.
-A variable the page declares itself wins over the runtime's.
+App colours are `--lx-app-<name>`. A variable the page declares itself wins over the runtime's.
+Tailwind: `@import '@lingxia/webview/tailwind.css';` after `tailwindcss` gives the GPU View's role
+classes (`bg-surface`, `text-muted`, `border-line`, `bg-accent/12`); roles need no `dark:`.
+
+## Canvas
+
+`<Canvas>` from `@lingxia/webview/react` takes the GPU `<canvas>` props: `paint={(ctx, size) => …}`,
+`onFrame={(ctx, frame) => …}`, `frameRate`, and a ref (`useRef<CanvasHandle>(null)`) with
+`draw`/`append`. `ctx` is the GPU `CanvasContext`, so a draw function shared with a GPU page runs
+unchanged: points, roles (`'accent'`, `'chart-1/60'`, `app.*`), `currentColor` default,
+`drawImage(src)`, `points`/`rects`/`lines`. It fills its box (give it a height), scales for the
+pixel ratio, repaints on resize and appearance change, and pauses `onFrame` off screen.
+HTML pages: `attachCanvas(element, { paint, onFrame })` from `@lingxia/webview`.
+Pointer input is the page's own (`onPointerDown` …); `toImage` does not exist here.
 
 ## Page chrome CSS
 

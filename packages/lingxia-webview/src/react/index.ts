@@ -17,3 +17,14 @@ export {
 } from "./resources.js";
 export type { MessageKey } from "@lingxia/bridge";
 export type { DeepReadonly, Edges, Env, HingeRect, SizeClass, View } from "../runtime/index.js";
+export { Canvas, type CanvasProps } from "./canvas.js";
+export type {
+  CanvasContext,
+  CanvasFrame,
+  CanvasFramePaint,
+  CanvasHandle,
+  CanvasPaint,
+  CanvasSize,
+  Color,
+  ColorRole,
+} from "../canvas/index.js";

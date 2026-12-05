@@ -4,3 +4,4 @@
 export { pageReady, getView, subscribeView } from "./page.js";
 export { holdLeaveGuard } from "@lingxia/bridge";
 export { getEnv, subscribeEnv } from "./runtime/index.js";
+export { attachCanvas } from "./canvas/index.js";

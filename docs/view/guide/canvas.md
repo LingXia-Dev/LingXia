@@ -252,6 +252,26 @@ and resolves once the last is presented, so a test can check frame N exactly.
 
 ## From a WebView page
 
-A draw function typed against `CanvasContext` and given the size runs unchanged on a web canvas,
-apart from the extensions above. Pointer handling is written per renderer; the stroke-drawing
-function underneath is shared.
+`<Canvas>` from `@lingxia/webview/react` takes the same `paint`, `onFrame`, `frameRate` and a ref
+with `draw` and `append`, and hands them the same `CanvasContext`, so a draw function runs
+unchanged in both renderers:
+
+```tsx
+// shared/draw.ts: typed against the context, not a renderer.
+import type { CanvasContext, CanvasSize } from '@lingxia/webview'; // or '@lingxia/view'
+export function drawBars(ctx: CanvasContext, size: CanvasSize, values: readonly number[]) { … }
+
+// A WebView page.
+import { Canvas } from '@lingxia/webview/react';
+<Canvas aria-label="Sales by week" className="h-40" paint={(ctx, size) => drawBars(ctx, size, weeks)} />
+```
+
+The WebView canvas scales for the pixel ratio, repaints on a resize and an appearance change,
+runs `onFrame` with the same `time` and `delta` (at most 100 ms) and pauses it off screen. Its
+context is the browser's 2D context behind a thin layer for the extensions: roles and `app.*` read
+the page's `--lx-*` variables, `currentColor` is the default, `drawImage` and `createPattern` take a
+source string, and `points`, `rects` and `lines` draw one path each. Members the View lacks, such as
+`getImageData`, are not in the type. Pointer input is written per renderer (`onPointer` here,
+pointer events there); the stroke-drawing function underneath is shared. `toImage` is the View's
+only: a web canvas has no file to write. HTML pages without React use
+`attachCanvas(element, { paint, onFrame })` from `@lingxia/webview`.

@@ -1307,6 +1307,41 @@ export declare const defaultPalette: { readonly [look in ${looks.map(look => JSO
 export let stalePalette;
 
 /** Map of repository-relative path to generated content. */
+/** `authoring` from the line holding `from` through the statement ending at or after the line holding `through`. */
+function slice(authoring, from, through) {
+  const start = authoring.lastIndexOf('\n', authoring.indexOf(from)) + 1;
+  const last = authoring.indexOf(through, start);
+  if (authoring.indexOf(from) < 0 || last < 0) throw new Error(`authoring.d.ts lost ${from} … ${through}`);
+  const end = authoring.indexOf(';\n', last);
+  const close = authoring.indexOf('}\n', last);
+  return authoring.slice(start, Math.min(...[end, close].filter(i => i >= 0)) + 2);
+}
+
+/**
+ * What a WebView page needs to share canvas draw functions and role names with the View: the
+ * context types verbatim, the role tables, and the Tailwind preset over `--lx-<role>`.
+ */
+function webview(schema, authoring) {
+  const roles = schema.roles.filter(role => !role.internal).map(role => role.name);
+  const types = `${header}// The View's canvas and colour types, so a draw function typed against either runs in both.
+${slice(authoring, '/** A theme colour role;', 'export type Color =')}${slice(authoring, '/** The current transform as `getTransform`', 'export interface CanvasFrame')}`;
+  const tables = `${header}export const roles: ReadonlySet<string> = new Set(${JSON.stringify(roles)});
+/** CSS system colours, lower-cased, to the role each paints as. */
+export const systemColors: Readonly<Record<string, string>> = ${JSON.stringify(systemColors)};
+`;
+  const css = `/* Generated from contracts/view/schema.json; do not edit. */
+/* The View's colour roles as Tailwind colours over the host's \`--lx-<role>\` variables: \`text-muted\` is \`muted\`, as in the View. */
+@theme inline {
+${roles.map(role => `  --color-${role.replace(/^text-/, '')}: var(--lx-${role});`).join('\n')}
+}
+`;
+  return {
+    'packages/lingxia-webview/src/generated/canvas.ts': types,
+    'packages/lingxia-webview/src/generated/roles.ts': tables,
+    'packages/lingxia-webview/tailwind.css': css,
+  };
+}
+
 export async function generate(schema) {
   validate(schema);
   validateAuthor(schema);
@@ -1325,6 +1360,7 @@ export async function generate(schema) {
     'lingxia-sdk/apple/Sources/Platform/View/GpuFrame.swift': frameSwift(schema),
     'lingxia-sdk/apple/Sources/Platform/View/GpuSemantics.swift': swiftSemantics(schema),
   };
+  Object.assign(generated, webview(schema, generated['packages/lingxia-view/src/generated/authoring.d.ts']));
   Object.assign(generated, (await import('./arkts.mjs')).arkts(schema));
   const resolved = await palette(schema);
   stalePalette = resolved.stale;

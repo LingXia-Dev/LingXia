@@ -17,3 +17,4 @@ export {
   type Snapshot,
   type View,
 } from "./runtime/index.js";
+export * from "./canvas/index.js";
