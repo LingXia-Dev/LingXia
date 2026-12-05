@@ -19,7 +19,7 @@ export interface JudgedStats {
   samples: number;
   dropped: number;
   frameTimeMs: Percentiles | null;
-  inputToPresent: { count: number; statsMs: Percentiles | null };
+  inputToPresent: { count: number; ms: Percentiles | null };
   revealMs: Percentiles | null;
   reveals: number;
 }
@@ -36,7 +36,7 @@ export function judgeFrames(stats: JudgedStats): Verdict {
 }
 
 export function judgeInput(stats: JudgedStats): Verdict {
-  const input = stats.inputToPresent.statsMs;
+  const input = stats.inputToPresent.ms;
   const pass = input !== null && input.p95 <= refreshOf(stats) * INPUT_P95_REFRESHES;
   return { pass, line: `input→present p50 ${ms(input?.p50)} · p95 ${ms(input?.p95)} · p99 ${ms(input?.p99)} ms (${stats.inputToPresent.count})` };
 }

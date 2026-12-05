@@ -132,7 +132,7 @@ fn an_alert_speaks_when_it_appears_and_a_status_only_when_it_changes() {
 
 #[test]
 fn heading_and_tree_levels_need_their_roles_on_the_wire() {
-    use crate::protocol::{decode, field, tag};
+    use crate::protocol::{decode_strict, field, tag};
     use serde_json::json;
     let wire = |fields: serde_json::Value| {
         let mut wire = vec![
@@ -145,7 +145,7 @@ fn heading_and_tree_levels_need_their_roles_on_the_wire() {
         let fields = fields.as_array().unwrap().clone();
         wire.push(json!(fields.len() / 2));
         wire.extend(fields);
-        decode(&wire)
+        decode_strict(&wire)
     };
     assert!(wire(json!([field::ROLE, "heading", field::HEADING_LEVEL, 1])).is_ok());
     assert!(

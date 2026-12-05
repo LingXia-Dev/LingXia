@@ -148,7 +148,7 @@ fn marker_emphasis_raster_expands_white_center_and_blue_ring() {
         (1, serde_json::json!(1.1)),
     ] {
         let wire = serde_json::json!([tag, -1, "", "", "", 1, 94, value]);
-        assert!(crate::protocol::decode(wire.as_array().unwrap()).is_err());
+        assert!(crate::protocol::decode_strict(wire.as_array().unwrap()).is_err());
     }
 }
 #[test]
@@ -243,7 +243,7 @@ fn pie_layout_wire_requires_bounded_json_on_plot() {
         (18, serde_json::json!(" ".repeat(1025))),
     ] {
         let wire = serde_json::json!([tag, -1, "", "", "", 1, 88, value]);
-        assert!(crate::protocol::decode(wire.as_array().unwrap()).is_err());
+        assert!(crate::protocol::decode_strict(wire.as_array().unwrap()).is_err());
     }
 }
 #[test]
@@ -372,7 +372,7 @@ fn selection_wire_rejects_invalid_handles_indices_and_other_tags() {
         -1
     ]);
     let base = wire.as_array().unwrap();
-    assert!(crate::protocol::decode(base).is_ok());
+    assert!(crate::protocol::decode_strict(base).is_ok());
     for bad in [
         serde_json::json!(0),
         serde_json::json!(-1),
@@ -382,7 +382,7 @@ fn selection_wire_rejects_invalid_handles_indices_and_other_tags() {
     ] {
         let mut buffer = base.clone();
         buffer[15] = bad;
-        assert!(crate::protocol::decode(&buffer).is_err());
+        assert!(crate::protocol::decode_strict(&buffer).is_err());
     }
     for bad in [
         serde_json::json!(-2),
@@ -393,11 +393,11 @@ fn selection_wire_rejects_invalid_handles_indices_and_other_tags() {
     ] {
         let mut buffer = base.clone();
         buffer[17] = bad;
-        assert!(crate::protocol::decode(&buffer).is_err());
+        assert!(crate::protocol::decode_strict(&buffer).is_err());
     }
     for field in [56, 57] {
         let wire = serde_json::json!([3, -1, "", "", "", 1, field, 1]);
-        assert!(crate::protocol::decode(wire.as_array().unwrap()).is_err());
+        assert!(crate::protocol::decode_strict(wire.as_array().unwrap()).is_err());
     }
 }
 fn record(kind: &str, values: &str) -> Record {
@@ -486,7 +486,7 @@ fn wire_domain_fields_require_numeric_bounds_on_plots() {
             wire.extend([id.into(), value]);
         }
         assert_eq!(
-            crate::protocol::decode(&wire).is_ok(),
+            crate::protocol::decode_strict(&wire).is_ok(),
             tag == crate::protocol::tag::PLOT && min == 0 && max == 30
         );
     }
@@ -559,14 +559,14 @@ fn area_flags_and_expanded_geometry_are_bounded_on_the_wire() {
         1
     ]);
     let mut buffer = wire.as_array().unwrap().clone();
-    assert!(crate::protocol::decode(&buffer).is_ok());
+    assert!(crate::protocol::decode_strict(&buffer).is_ok());
     for value in [
         serde_json::json!(2),
         serde_json::json!(true),
         serde_json::json!(-1),
     ] {
         buffer[17] = value;
-        assert!(crate::protocol::decode(&buffer).is_err());
+        assert!(crate::protocol::decode_strict(&buffer).is_err());
     }
     for kind in ["bar", "pie"] {
         let mut item = record(kind, "[1,2]");
@@ -592,7 +592,7 @@ fn area_flags_and_expanded_geometry_are_bounded_on_the_wire() {
         many.extend(node);
     }
     assert!(
-        crate::protocol::decode(&many)
+        crate::protocol::decode_strict(&many)
             .unwrap_err()
             .contains("plot geometry budget")
     );
@@ -725,7 +725,7 @@ fn native_decode_and_reference_pixels_cover_each_plot_kind() {
         serde_json::json!(53),
         serde_json::json!(["#ffffff"]),
     ]);
-    assert!(crate::protocol::decode(&invalid).is_err());
+    assert!(crate::protocol::decode_strict(&invalid).is_err());
     let mut many = vec![
         serde_json::json!(0),
         serde_json::json!(-1),
@@ -753,7 +753,7 @@ fn native_decode_and_reference_pixels_cover_each_plot_kind() {
         ]);
     }
     assert!(
-        crate::protocol::decode(&many)
+        crate::protocol::decode_strict(&many)
             .unwrap_err()
             .contains("plot geometry budget")
     );

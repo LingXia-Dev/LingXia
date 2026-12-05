@@ -1202,8 +1202,8 @@ public final class GpuFrame {
         public long count() { return json.optLong("count"); }
         /** `lastMs`: f64? */
         public Double lastMs() { if (json.isNull("lastMs")) return null; return json.optDouble("lastMs"); }
-        /** `statsMs`: Percentiles? */
-        public Percentiles statsMs() { JSONObject o = json.optJSONObject("statsMs"); return o == null ? null : new Percentiles(o); }
+        /** `ms`: Percentiles? */
+        public Percentiles ms() { JSONObject o = json.optJSONObject("ms"); return o == null ? null : new Percentiles(o); }
     }
 
     public static final class AutomationArea {

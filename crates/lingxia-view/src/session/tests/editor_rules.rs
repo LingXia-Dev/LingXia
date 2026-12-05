@@ -111,10 +111,10 @@ fn date_pickers_take_iso_values_within_bounds() {
 
 #[test]
 fn attribute_wire_is_bounded_and_tag_specific() {
-    use crate::protocol::{decode, field, tag};
+    use crate::protocol::{decode_strict, field, tag};
     use serde_json::json;
     let one = |t: usize, id: usize, value: serde_json::Value| {
-        decode(json!([t, -1, "", "", "", 1, id, value]).as_array().unwrap())
+        decode_strict(json!([t, -1, "", "", "", 1, id, value]).as_array().unwrap())
     };
     assert!(one(tag::INPUT, field::MAX_LENGTH, json!(0)).is_err());
     assert!(one(tag::INPUT, field::AUTO_COMPLETE, json!("password")).is_err());

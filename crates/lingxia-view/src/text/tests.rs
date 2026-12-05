@@ -701,7 +701,7 @@ fn white_space_collapses_like_css_before_shaping() {
 #[test]
 fn numeric_variants_inherit_as_opentype_features_and_reset_with_normal() {
     use crate::protocol::field;
-    let records = crate::protocol::decode(
+    let records = crate::protocol::decode_strict(
         serde_json::json!([
             0,
             -1,
@@ -771,7 +771,7 @@ fn editors_take_the_box_direction_unless_dir_is_auto() {
         "auto"
     ]);
     assert!(
-        crate::protocol::decode(wire.as_array().unwrap())
+        crate::protocol::decode_strict(wire.as_array().unwrap())
             .unwrap_err()
             .contains("editors")
     );

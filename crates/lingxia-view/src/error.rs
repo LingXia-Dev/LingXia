@@ -7,17 +7,12 @@ use std::fmt;
 pub enum ProtocolError {
     Wire(String),
     Limit(String),
-    InvalidValue(String),
-    Unsupported(String),
 }
 
 impl fmt::Display for ProtocolError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Wire(msg)
-            | Self::Limit(msg)
-            | Self::InvalidValue(msg)
-            | Self::Unsupported(msg) => f.write_str(msg),
+            Self::Wire(msg) | Self::Limit(msg) => f.write_str(msg),
         }
     }
 }
@@ -39,29 +34,29 @@ pub enum ViewError {
 }
 
 impl ViewError {
-    /// Parse a string message into a typed `ViewError` at the crate's legacy boundary.
+    /// Types a message by its leading `CODE:` alone, so a code quoted inside another failure's
+    /// message never changes how that failure is handled.
     pub fn from_message(message: impl Into<String>) -> Self {
         let msg = message.into();
         if msg == crate::session::FRAME_DECLINED {
-            Self::FrameDeclined
-        } else if msg.starts_with(crate::session::NOT_READY) {
-            Self::NotReady
-        } else if msg == crate::session::AHEAD_REFUSED {
-            Self::AheadRefused
-        } else if msg.contains("VIEW_COMPAT") {
-            Self::Compat(msg)
-        } else if msg.contains("VIEW_TIMEOUT:") {
-            Self::Timeout(msg)
-        } else if msg.starts_with(crate::session::OVERRUN) {
-            Self::Overrun(msg)
-        } else if msg.starts_with("VIEW_LIMIT:") {
-            Self::Protocol(ProtocolError::Limit(msg))
-        } else if msg.starts_with("VIEW_TAG:") || msg.starts_with("VIEW_PARENT:") {
-            Self::Protocol(ProtocolError::Wire(msg))
-        } else if msg.starts_with("VIEW_WORKER:") {
-            Self::Panic(msg)
-        } else {
-            Self::Other(msg)
+            return Self::FrameDeclined;
+        }
+        if msg == crate::session::AHEAD_REFUSED {
+            return Self::AheadRefused;
+        }
+        if msg.starts_with(crate::session::NOT_READY) {
+            return Self::NotReady;
+        }
+        if msg.starts_with(crate::session::OVERRUN) {
+            return Self::Overrun(msg);
+        }
+        match leading_code(&msg) {
+            Some("VIEW_COMPAT") => Self::Compat(msg),
+            Some("VIEW_TIMEOUT") => Self::Timeout(msg),
+            Some("VIEW_LIMIT") => Self::Protocol(ProtocolError::Limit(msg)),
+            Some("VIEW_TAG" | "VIEW_PARENT") => Self::Protocol(ProtocolError::Wire(msg)),
+            Some("VIEW_WORKER") => Self::Panic(msg),
+            _ => Self::Other(msg),
         }
     }
 
@@ -88,6 +83,16 @@ impl ViewError {
     pub fn is_ahead_refused(&self) -> bool {
         matches!(self, Self::AheadRefused)
     }
+}
+
+/// The `CODE` of a `CODE: message`: capitals, digits and underscores before the first colon.
+fn leading_code(message: &str) -> Option<&str> {
+    let (code, _) = message.split_once(':')?;
+    (!code.is_empty()
+        && code
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'))
+    .then_some(code)
 }
 
 impl fmt::Display for ViewError {
@@ -166,5 +171,18 @@ mod tests {
             ViewError::from_message("VIEW_LIMIT: too many nodes"),
             ViewError::Protocol(ProtocolError::Limit("VIEW_LIMIT: too many nodes".into()))
         );
+    }
+
+    #[test]
+    fn a_code_quoted_inside_another_failure_does_not_type_it() {
+        for quoted in [
+            "VIEW_PROP: invalid value \"VIEW_TIMEOUT: no\" (at <text>)",
+            "VIEW_RENDER: a page threw: VIEW_COMPAT is fine",
+            "a page threw VIEW_TIMEOUT: in its own words",
+        ] {
+            let error = ViewError::from_message(quoted);
+            assert_eq!(error.failure_kind(), FailureKind::Candidate, "{quoted}");
+            assert_eq!(error.to_string(), quoted);
+        }
     }
 }

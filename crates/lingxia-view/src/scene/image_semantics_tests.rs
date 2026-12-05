@@ -24,7 +24,7 @@ fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
             protocol::field::IMAGE_ALT,
             alt
         ]);
-        assert!(protocol::decode(values.as_array().unwrap()).is_ok());
+        assert!(protocol::decode_strict(values.as_array().unwrap()).is_ok());
     }
     for (tag, alt) in [
         (7, json!(1)),
@@ -35,7 +35,7 @@ fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
     ] {
         let values = json!([tag, -1, "", "", "", 1, protocol::field::IMAGE_ALT, alt]);
         assert!(
-            protocol::decode(values.as_array().unwrap())
+            protocol::decode_strict(values.as_array().unwrap())
                 .unwrap_err()
                 .contains("VIEW_IMAGE")
         );
@@ -51,7 +51,7 @@ fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
         "Wrong tag"
     ]);
     assert!(
-        protocol::decode(values.as_array().unwrap())
+        protocol::decode_strict(values.as_array().unwrap())
             .unwrap_err()
             .contains("VIEW_FIELD: alt is not accepted on <text>")
     );

@@ -9,7 +9,7 @@ use std::sync::{Arc, LazyLock};
 
 static PAGE: LazyLock<lingxia_view::DisplayList> = LazyLock::new(|| {
     let wire: Vec<Value> = serde_json::from_str(include_str!("../page.json")).unwrap();
-    let records = lingxia_view::protocol::decode(&wire).unwrap();
+    let records = lingxia_view::protocol::decode_strict(&wire).unwrap();
     lingxia_view::Renderer::default()
         .layout(&records, 320, 480, 1.0)
         .unwrap()

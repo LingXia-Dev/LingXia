@@ -1,13 +1,13 @@
 //! What must hold for any buffer the decoder admits.
 #![allow(dead_code)]
 
-use lingxia_view::{Renderer, protocol::decode};
+use lingxia_view::{Renderer, protocol::decode_strict};
 use serde_json::Value;
 
 /// Decodes `wire` and, when admitted, lays it out and checks the frame. Rejections are
 /// fine; a panic or a broken frame is the bug.
 pub fn check_wire(wire: &[Value], width: u16, height: u16, scale: f32) -> Result<bool, String> {
-    let Ok(records) = decode(wire) else {
+    let Ok(records) = decode_strict(wire) else {
         return Ok(false);
     };
     // Font discovery dominates a fresh renderer; one per thread keeps runs fast.

@@ -5,7 +5,7 @@ use lingxia_view::protocol::field::{
 use lingxia_view::protocol::tag::{INPUT, TEXT, VIEW};
 use lingxia_view::{
     Renderer,
-    protocol::{color, decode},
+    protocol::{color, decode_strict},
 };
 use serde_json::{Value, json};
 
@@ -29,7 +29,7 @@ fn colors_accept_only_rgb_rgba_or_roles() {
     assert!(color("surface").is_err());
     for role in ["surface", "text/8", "line-strong/100"] {
         let wire = json!([TEXT, -1, "", "", "label", 1, BACKGROUND, role]);
-        assert!(decode(wire.as_array().unwrap()).is_ok(), "{role}");
+        assert!(decode_strict(wire.as_array().unwrap()).is_ok(), "{role}");
     }
     for invalid in [
         "#abc",
@@ -49,7 +49,10 @@ fn colors_accept_only_rgb_rgba_or_roles() {
         assert!(color(invalid).is_err(), "{invalid}");
         for field in [COLOR, BACKGROUND] {
             let wire = json!([TEXT, -1, "", "", "label", 1, field, invalid]);
-            assert!(decode(wire.as_array().unwrap()).is_err(), "{invalid}");
+            assert!(
+                decode_strict(wire.as_array().unwrap()).is_err(),
+                "{invalid}"
+            );
         }
     }
 }
@@ -125,7 +128,7 @@ fn translucent_stack_layers_composite_in_order_without_premultiplying_twice() {
         ]),
     );
     let frame = Renderer::default()
-        .layout(&decode(&wire).unwrap(), 64, 64, 1.0)
+        .layout(&decode_strict(&wire).unwrap(), 64, 64, 1.0)
         .unwrap()
         .rasterize()
         .unwrap();
@@ -166,7 +169,7 @@ fn transparent_text_and_inputs_keep_geometry_without_visible_ink() {
             json!([WIDTH, 160, HEIGHT, 48, COLOR, tint, BACKGROUND, "#ffffff"]),
         );
         Renderer::default()
-            .layout(&decode(&wire).unwrap(), 220, 100, 1.0)
+            .layout(&decode_strict(&wire).unwrap(), 220, 100, 1.0)
             .unwrap()
     };
     let opaque = render("#000000");

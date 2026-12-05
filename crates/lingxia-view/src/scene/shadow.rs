@@ -559,8 +559,7 @@ mod tests {
             ])
         };
         let mut wire = json!([
-            VIEW, -1, "", "", "", 4, WIDTH, 120, HEIGHT, 80, BACKGROUND, "surface", DISPLAY,
-            "grid"
+            VIEW, -1, "", "", "", 4, WIDTH, 120, HEIGHT, 80, BACKGROUND, "surface", DISPLAY, "grid"
         ])
         .as_array()
         .unwrap()
@@ -568,7 +567,7 @@ mod tests {
         for left in [20.5, 50.5] {
             wire.extend(avatar(left).as_array().unwrap().iter().cloned());
         }
-        let records = crate::protocol::decode(&wire).unwrap();
+        let records = crate::protocol::decode_strict(&wire).unwrap();
         for dark in [false, true] {
             let mut renderer = crate::Renderer {
                 dark,

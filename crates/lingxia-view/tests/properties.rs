@@ -119,7 +119,7 @@ fn a_margin_wider_than_the_parent_never_yields_a_negative_size() {
         0
     ]);
     let wire = wire.as_array().unwrap();
-    let records = lingxia_view::protocol::decode(wire).unwrap();
+    let records = lingxia_view::protocol::decode_strict(wire).unwrap();
     let frame = lingxia_view::Renderer::default()
         .layout(&records, 64, 64, 1.0)
         .unwrap();
@@ -130,7 +130,7 @@ fn a_margin_wider_than_the_parent_never_yields_a_negative_size() {
 fn the_fuzz_automation_page_decodes_and_lays_out() {
     let wire: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("../fuzz/page.json")).unwrap();
-    let records = lingxia_view::protocol::decode(&wire).unwrap();
+    let records = lingxia_view::protocol::decode_strict(&wire).unwrap();
     lingxia_view::Renderer::default()
         .layout(&records, 320, 480, 1.0)
         .unwrap();

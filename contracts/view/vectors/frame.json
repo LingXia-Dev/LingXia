@@ -501,7 +501,7 @@
           "inputToPresent": {
             "count": 0,
             "lastMs": null,
-            "statsMs": null
+            "ms": null
           },
           "jank": 0,
           "late": 0,
@@ -617,7 +617,7 @@
           "inputToPresent": {
             "count": 0,
             "lastMs": null,
-            "statsMs": null
+            "ms": null
           },
           "jank": 0,
           "late": 0,

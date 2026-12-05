@@ -35,10 +35,15 @@ fn item_keys_validate_complete_roster_and_realized_row_identity() {
             .unwrap()
             .clone(),
     );
-    let records = decode(&buffer).unwrap();
+    let records = decode_strict(&buffer).unwrap();
     assert_eq!(records[1].number(field::LIST_ROW_INDEX), Some(1.0));
     buffer[18] = json!("key:\"wrong\"");
-    assert!(decode(&buffer).err().unwrap().contains("does not match"));
+    assert!(
+        decode_strict(&buffer)
+            .err()
+            .unwrap()
+            .contains("does not match")
+    );
     for (source, count) in [
         (json!(null), 0),
         (json!("[]"), 0),
@@ -47,10 +52,10 @@ fn item_keys_validate_complete_roster_and_realized_row_identity() {
         (json!(["a"]), 2),
         (json!(["图".repeat(100)]), 1),
     ] {
-        assert!(decode(&list(source, count)).is_err());
+        assert!(decode_strict(&list(source, count)).is_err());
     }
     assert!(
-        decode(
+        decode_strict(
             json!([0, -1, "", "", "", 1, field::LIST_ITEM_KEYS, []])
                 .as_array()
                 .unwrap()
@@ -63,7 +68,7 @@ fn item_keys_validate_complete_roster_and_realized_row_identity() {
 fn item_key_page_budget_includes_all_lists_not_only_visible_rows() {
     let keys: Vec<String> = (0..1200).map(|i| format!("{i:0200}")).collect();
     let source = json!(keys);
-    assert!(decode(&list(source.clone(), keys.len())).is_ok());
+    assert!(decode_strict(&list(source.clone(), keys.len())).is_ok());
     let mut buffer = json!([0, -1, "", "", "", 0]).as_array().unwrap().clone();
     for id in ["one", "two"] {
         buffer.extend(
@@ -90,5 +95,10 @@ fn item_key_page_budget_includes_all_lists_not_only_visible_rows() {
             .clone(),
         );
     }
-    assert!(decode(&buffer).err().unwrap().contains("page budget"));
+    assert!(
+        decode_strict(&buffer)
+            .err()
+            .unwrap()
+            .contains("page budget")
+    );
 }

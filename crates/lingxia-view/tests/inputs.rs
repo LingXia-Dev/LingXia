@@ -2,8 +2,8 @@ use lingxia_view::protocol::field::{
     AUTO_FOCUS, BACKGROUND, COLOR, HEIGHT, INPUT_VALUE, KEYBOARD, ON_CLICK, ON_INPUT, ON_SUBMIT,
     PADDING, PLACEHOLDER, RADIUS, SECURE, WIDTH,
 };
-use lingxia_view::protocol::tag::{BUTTON, VIEW, INPUT, TEXT, TEXTAREA};
-use lingxia_view::{Renderer, protocol::decode};
+use lingxia_view::protocol::tag::{BUTTON, INPUT, TEXT, TEXTAREA, VIEW};
+use lingxia_view::{Renderer, protocol::decode_strict};
 use serde_json::json;
 
 #[test]
@@ -31,7 +31,10 @@ fn input_wire_validates_leaf_shape_flags_text_and_callback_kinds() {
             ON_SUBMIT,
             11
         ]);
-        assert_eq!(decode(valid.as_array().unwrap()).unwrap()[0].tag, tag);
+        assert_eq!(
+            decode_strict(valid.as_array().unwrap()).unwrap()[0].tag,
+            tag
+        );
     }
     for invalid in [
         json!([INPUT, -1, "", "", "", 1, INPUT_VALUE, 42]),
@@ -44,7 +47,10 @@ fn input_wire_validates_leaf_shape_flags_text_and_callback_kinds() {
         json!([INPUT, -1, "", "", "", 0, TEXT, 0, "", "", "child", 0]),
         json!([INPUT, -1, "", "", "", 1, INPUT_VALUE, "中".repeat(22000)]),
     ] {
-        assert!(decode(invalid.as_array().unwrap()).is_err(), "{invalid}");
+        assert!(
+            decode_strict(invalid.as_array().unwrap()).is_err(),
+            "{invalid}"
+        );
     }
 }
 
@@ -96,7 +102,7 @@ fn input_preview_masks_passwords_preserves_placeholder_and_clips_text() {
         PLACEHOLDER,
         "Placeholder"
     ]);
-    let records = decode(values.as_array().unwrap()).unwrap();
+    let records = decode_strict(values.as_array().unwrap()).unwrap();
     let display = Renderer::default().layout(&records, 160, 160, 1.0).unwrap();
     assert_eq!(display.nodes[1].text, "•".repeat(100));
     assert_eq!(display.nodes[2].text, "Placeholder");
@@ -120,7 +126,12 @@ fn single_line_presentation_does_not_mutate_the_controlled_value() {
     for tag in [INPUT, TEXTAREA] {
         let wire = json!([tag, -1, "", "", "", 1, INPUT_VALUE, value]);
         let display = Renderer::default()
-            .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 200, 1.0)
+            .layout(
+                &decode_strict(wire.as_array().unwrap()).unwrap(),
+                200,
+                200,
+                1.0,
+            )
             .unwrap();
         assert_eq!(
             display.nodes[0].text,
@@ -150,10 +161,10 @@ fn a_search_keyboard_is_an_input_s_alone() {
         ON_SUBMIT,
         1
     ]);
-    let records = decode(wire.as_array().unwrap()).unwrap();
+    let records = decode_strict(wire.as_array().unwrap()).unwrap();
     let display = Renderer::default().layout(&records, 240, 100, 1.0).unwrap();
     assert_eq!(display.nodes[0].input.as_ref().unwrap().keyboard, "search");
     assert_eq!(display.nodes[0].bounds[3], 48.0);
     let wire = json!([TEXTAREA, -1, "", "", "", 1, KEYBOARD, "search"]);
-    assert!(decode(wire.as_array().unwrap()).is_err());
+    assert!(decode_strict(wire.as_array().unwrap()).is_err());
 }

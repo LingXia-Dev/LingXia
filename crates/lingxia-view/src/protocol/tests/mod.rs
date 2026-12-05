@@ -12,7 +12,7 @@ use serde_json::json;
 fn letter_spacing_accepts_signed_lengths_and_rejects_invalid_wire_values() {
     for value in [json!(-1024), json!(0), json!(1.5), json!(1024)] {
         assert!(
-            decode(
+            decode_strict(
                 json!([2, -1, "", "", "Title", 1, 89, value])
                     .as_array()
                     .unwrap()
@@ -22,7 +22,7 @@ fn letter_spacing_accepts_signed_lengths_and_rejects_invalid_wire_values() {
     }
     for value in [json!(-1025), json!(1025), json!("1px"), json!(null)] {
         assert!(
-            decode(
+            decode_strict(
                 json!([2, -1, "", "", "Title", 1, 89, value])
                     .as_array()
                     .unwrap()
@@ -41,7 +41,7 @@ fn flex_basis_wire_is_bounded_and_typed() {
         json!("100%"),
     ] {
         assert!(
-            decode(
+            decode_strict(
                 json!([0, -1, "", "", "", 1, field::FLEX_BASIS, value])
                     .as_array()
                     .unwrap()
@@ -60,7 +60,7 @@ fn flex_basis_wire_is_bounded_and_typed() {
         json!(null),
     ] {
         assert!(
-            decode(
+            decode_strict(
                 json!([0, -1, "", "", "", 1, field::FLEX_BASIS, value])
                     .as_array()
                     .unwrap()
@@ -80,38 +80,42 @@ fn rejects_malformed_candidates() {
         json!([0, -1, "", "", "", 1, FIELDS.len(), 0]),
         json!([0, -1, "", "", "", 1, 0, -1]),
     ] {
-        assert!(decode(input.as_array().unwrap()).is_err());
+        assert!(decode_strict(input.as_array().unwrap()).is_err());
     }
 }
 #[test]
 fn parent_offsets_and_keys_are_validated() {
     let valid = json!([0, -1, "", "", "", 0, 2, 0, "a", "greeting", "Hello", 0]);
-    let records = decode(valid.as_array().unwrap()).unwrap();
+    let records = decode_strict(valid.as_array().unwrap()).unwrap();
     assert_eq!(records[1].parent, Some(0));
     let duplicate = json!([
         0, -1, "", "", "", 0, 2, 0, "a", "", "one", 0, 2, 0, "a", "", "two", 0
     ]);
-    assert!(decode(duplicate.as_array().unwrap()).is_err());
+    assert!(decode_strict(duplicate.as_array().unwrap()).is_err());
 }
 #[test]
 fn overflow_wrap_options_are_validated_on_the_wire() {
     for value in [json!("normal"), json!("break-word"), json!("anywhere")] {
         let buffer = json!([2, -1, "", "", "address", 1, 64, value]);
-        assert!(decode(buffer.as_array().unwrap()).is_ok());
+        assert!(decode_strict(buffer.as_array().unwrap()).is_ok());
     }
     for value in [json!("break-all"), json!(0), json!(null)] {
         let buffer = json!([2, -1, "", "", "address", 1, 64, value]);
-        assert!(decode(buffer.as_array().unwrap()).is_err());
+        assert!(decode_strict(buffer.as_array().unwrap()).is_err());
     }
 }
 
 #[test]
 fn flex_wrap_options_are_validated_on_the_wire() {
     for value in [json!("nowrap"), json!("wrap"), json!("wrap-reverse")] {
-        assert!(decode(json!([0, -1, "", "", "", 1, 87, value]).as_array().unwrap()).is_ok());
+        assert!(
+            decode_strict(json!([0, -1, "", "", "", 1, 87, value]).as_array().unwrap()).is_ok()
+        );
     }
     for value in [json!("normal"), json!(0), json!(null)] {
-        assert!(decode(json!([0, -1, "", "", "", 1, 87, value]).as_array().unwrap()).is_err());
+        assert!(
+            decode_strict(json!([0, -1, "", "", "", 1, 87, value]).as_array().unwrap()).is_err()
+        );
     }
 }
 
@@ -119,7 +123,7 @@ fn flex_wrap_options_are_validated_on_the_wire() {
 fn word_break_options_are_validated_on_the_wire() {
     for value in [json!("normal"), json!("break-all"), json!("keep-all")] {
         let buffer = json!([2, -1, "", "", "address", 1, 63, value]);
-        assert!(decode(buffer.as_array().unwrap()).is_ok());
+        assert!(decode_strict(buffer.as_array().unwrap()).is_ok());
     }
     for value in [
         json!("break-word"),
@@ -128,7 +132,7 @@ fn word_break_options_are_validated_on_the_wire() {
         json!(null),
     ] {
         let buffer = json!([2, -1, "", "", "address", 1, 63, value]);
-        assert!(decode(buffer.as_array().unwrap()).is_err());
+        assert!(decode_strict(buffer.as_array().unwrap()).is_err());
     }
 }
 
@@ -158,28 +162,31 @@ fn composed_buttons_validate_names_and_descendants_on_the_wire() {
         "Inbox",
         0
     ]);
-    assert_eq!(decode(valid.as_array().unwrap()).unwrap().len(), 3);
+    assert_eq!(decode_strict(valid.as_array().unwrap()).unwrap().len(), 3);
     let unlabeled = json!([
         3, -1, "", "button", "", 1, 8, 1, 0, 0, "", "", "", 0, 2, 8, "", "", "Inbox", 0
     ]);
-    assert_eq!(decode(unlabeled.as_array().unwrap()).unwrap().len(), 3);
+    assert_eq!(
+        decode_strict(unlabeled.as_array().unwrap()).unwrap().len(),
+        3
+    );
     // Controls may nest (each keeps its own target); a scroll or list may not.
     for tag in [5, 6] {
         let mut invalid = valid.clone();
         invalid[16] = json!(tag);
         assert!(
-            decode(invalid.as_array().unwrap()).is_err(),
+            decode_strict(invalid.as_array().unwrap()).is_err(),
             "nested tag {tag}"
         );
     }
     for label in [json!(""), json!(" "), json!(null)] {
         let mut invalid = valid.clone();
         invalid[7] = label;
-        assert!(decode(invalid.as_array().unwrap()).is_err());
+        assert!(decode_strict(invalid.as_array().unwrap()).is_err());
     }
     let mut mixed = valid;
     mixed[4] = json!("also text");
-    assert!(decode(mixed.as_array().unwrap()).is_err());
+    assert!(decode_strict(mixed.as_array().unwrap()).is_err());
 }
 
 #[test]
@@ -189,9 +196,9 @@ fn a_block_link_holds_controls_but_never_another_block_link() {
             16, -1, "", "card", "", 1, 8, 1, inner, 0, "", "inner", "Like", 1, 8, 2
         ])
     };
-    assert_eq!(decode(card(3).as_array().unwrap()).unwrap().len(), 2);
+    assert_eq!(decode_strict(card(3).as_array().unwrap()).unwrap().len(), 2);
     let nested = card(16);
-    let error = decode(nested.as_array().unwrap()).unwrap_err();
+    let error = decode_strict(nested.as_array().unwrap()).unwrap_err();
     assert!(error.contains("VIEW_LINK"), "{error}");
 }
 
@@ -221,31 +228,31 @@ fn composed_checkboxes_validate_names_and_descendants_on_the_wire() {
         "Inbox",
         0
     ]);
-    assert_eq!(decode(valid.as_array().unwrap()).unwrap().len(), 3);
+    assert_eq!(decode_strict(valid.as_array().unwrap()).unwrap().len(), 3);
     // Controls may nest (each keeps its own target); a scroll or list may not.
     for tag in [5, 6] {
         let mut invalid = valid.clone();
         invalid[16] = json!(tag);
         assert!(
-            decode(invalid.as_array().unwrap()).is_err(),
+            decode_strict(invalid.as_array().unwrap()).is_err(),
             "nested tag {tag}"
         );
     }
     for label in [json!(""), json!(" "), json!(null)] {
         let mut invalid = valid.clone();
         invalid[7] = label;
-        assert!(decode(invalid.as_array().unwrap()).is_err());
+        assert!(decode_strict(invalid.as_array().unwrap()).is_err());
     }
     let mut mixed = valid;
     mixed[4] = json!("also text");
-    assert!(decode(mixed.as_array().unwrap()).is_err());
+    assert!(decode_strict(mixed.as_array().unwrap()).is_err());
 }
 
 #[test]
 fn scroll_axis_is_single_axis_and_requires_a_nonvirtual_scroll() {
     for axis in ["horizontal", "vertical"] {
         assert!(
-            decode(
+            decode_strict(
                 json!([5, -1, "", "", "", 1, field::SCROLL_AXIS, axis])
                     .as_array()
                     .unwrap()
@@ -255,7 +262,7 @@ fn scroll_axis_is_single_axis_and_requires_a_nonvirtual_scroll() {
     }
     for tag in [0, 1, 6, 8] {
         assert!(
-            decode(
+            decode_strict(
                 json!([tag, -1, "", "", "", 1, field::SCROLL_AXIS, "horizontal"])
                     .as_array()
                     .unwrap()
@@ -265,7 +272,7 @@ fn scroll_axis_is_single_axis_and_requires_a_nonvirtual_scroll() {
     }
     for axis in [json!("both"), json!(0), json!(null)] {
         assert!(
-            decode(
+            decode_strict(
                 json!([5, -1, "", "", "", 1, field::SCROLL_AXIS, axis])
                     .as_array()
                     .unwrap()
@@ -279,39 +286,44 @@ fn scroll_axis_is_single_axis_and_requires_a_nonvirtual_scroll() {
 fn scroll_accepts_children_but_spacer_remains_a_leaf() {
     let mut buffer = json!([5, -1, "", "", "", 0, 3, 0, "button", "", "Hello", 0]);
     assert_eq!(
-        decode(buffer.as_array().unwrap()).unwrap()[1].parent,
+        decode_strict(buffer.as_array().unwrap()).unwrap()[1].parent,
         Some(0)
     );
     buffer[0] = json!(4);
-    assert!(decode(buffer.as_array().unwrap()).is_err());
+    assert!(decode_strict(buffer.as_array().unwrap()).is_err());
 }
 #[test]
 fn layout_style_values_are_validated_on_the_wire() {
     for id in 28..=32 {
         for value in [json!(-1), json!(16385), json!("100"), json!(null)] {
-            assert!(decode(json!([0, -1, "", "", "", 1, id, value]).as_array().unwrap()).is_err());
+            assert!(
+                decode_strict(json!([0, -1, "", "", "", 1, id, value]).as_array().unwrap())
+                    .is_err()
+            );
         }
-        assert!(decode(json!([0, -1, "", "", "", 1, id, 0]).as_array().unwrap()).is_ok());
+        assert!(decode_strict(json!([0, -1, "", "", "", 1, id, 0]).as_array().unwrap()).is_ok());
     }
     for (id, valid, invalid) in [
         (33, "stretch", "between"),
         (34, "between", "stretch"),
         (35, "end", "auto"),
     ] {
-        assert!(decode(json!([0, -1, "", "", "", 1, id, valid]).as_array().unwrap()).is_ok());
         assert!(
-            decode(
+            decode_strict(json!([0, -1, "", "", "", 1, id, valid]).as_array().unwrap()).is_ok()
+        );
+        assert!(
+            decode_strict(
                 json!([0, -1, "", "", "", 1, id, invalid])
                     .as_array()
                     .unwrap()
             )
             .is_err()
         );
-        assert!(decode(json!([0, -1, "", "", "", 1, id, 1]).as_array().unwrap()).is_err());
+        assert!(decode_strict(json!([0, -1, "", "", "", 1, id, 1]).as_array().unwrap()).is_err());
     }
     for (id, value) in [(33, "center"), (34, "between")] {
         assert!(
-            decode(json!([6, -1, "", "", "", 1, id, value]).as_array().unwrap())
+            decode_strict(json!([6, -1, "", "", "", 1, id, value]).as_array().unwrap())
                 .unwrap_err()
                 .contains("VIEW_LIST: rows require")
         );
@@ -330,7 +342,7 @@ fn typography_rejects_unbounded_numbers_and_unrecognized_families() {
         (38, json!(1)),
     ] {
         assert!(
-            decode(
+            decode_strict(
                 json!([2, -1, "", "", "Hello", 1, id, value])
                     .as_array()
                     .unwrap()
@@ -346,7 +358,7 @@ fn typography_rejects_unbounded_numbers_and_unrecognized_families() {
         (38, json!("mono")),
     ] {
         assert!(
-            decode(
+            decode_strict(
                 json!([2, -1, "", "", "Hello", 1, id, value])
                     .as_array()
                     .unwrap()
@@ -360,7 +372,9 @@ fn typography_rejects_unbounded_numbers_and_unrecognized_families() {
 fn backdrop_rejects_out_of_range_and_non_numeric_wire_values() {
     for (id, max) in [(95, 64), (96, 16)] {
         for value in [json!(0), json!(1.5), json!(max)] {
-            assert!(decode(json!([0, -1, "", "", "", 1, id, value]).as_array().unwrap()).is_ok());
+            assert!(
+                decode_strict(json!([0, -1, "", "", "", 1, id, value]).as_array().unwrap()).is_ok()
+            );
         }
         for value in [
             json!(-1),
@@ -369,7 +383,10 @@ fn backdrop_rejects_out_of_range_and_non_numeric_wire_values() {
             json!(true),
             Value::Null,
         ] {
-            assert!(decode(json!([0, -1, "", "", "", 1, id, value]).as_array().unwrap()).is_err());
+            assert!(
+                decode_strict(json!([0, -1, "", "", "", 1, id, value]).as_array().unwrap())
+                    .is_err()
+            );
         }
     }
 }
@@ -401,7 +418,7 @@ fn state_styles_rejects_recursive_geometry_and_invalid_paints() {
         assert!(state_styles(tag::INPUT, &value).is_err(), "{value}");
     }
     assert!(
-        decode(
+        decode_strict(
             json!([
                 tag::BUTTON,
                 -1,
@@ -423,7 +440,7 @@ fn state_styles_rejects_recursive_geometry_and_invalid_paints() {
 fn placeholder_color_validates_wire_colors() {
     for value in [json!("#12345680"), json!("text-muted/60")] {
         assert!(
-            decode(
+            decode_strict(
                 json!([8, -1, "", "", "", 2, 97, value, 21, ""])
                     .as_array()
                     .unwrap()
@@ -433,7 +450,7 @@ fn placeholder_color_validates_wire_colors() {
     }
     for value in [json!(4), json!("invalid-color"), json!(true), Value::Null] {
         assert!(
-            decode(
+            decode_strict(
                 json!([8, -1, "", "", "", 2, 97, value, 21, ""])
                     .as_array()
                     .unwrap()
@@ -446,7 +463,9 @@ fn placeholder_color_validates_wire_colors() {
 #[test]
 fn opacity_rejects_out_of_range_and_non_numeric_wire_values() {
     for value in [json!(0), json!(0.5), json!(1)] {
-        assert!(decode(json!([0, -1, "", "", "", 1, 58, value]).as_array().unwrap()).is_ok());
+        assert!(
+            decode_strict(json!([0, -1, "", "", "", 1, 58, value]).as_array().unwrap()).is_ok()
+        );
     }
     for value in [
         json!(-0.01),
@@ -455,7 +474,9 @@ fn opacity_rejects_out_of_range_and_non_numeric_wire_values() {
         json!(true),
         Value::Null,
     ] {
-        assert!(decode(json!([0, -1, "", "", "", 1, 58, value]).as_array().unwrap()).is_err());
+        assert!(
+            decode_strict(json!([0, -1, "", "", "", 1, 58, value]).as_array().unwrap()).is_err()
+        );
     }
 }
 
@@ -464,7 +485,7 @@ fn padding_and_border_edges_are_bounded_nonnegative_lengths() {
     for field in [59, 60, 61, 62, 65, 67, 68, 69, 70] {
         for value in [json!(0), json!(0.5), json!(16384)] {
             assert!(
-                decode(
+                decode_strict(
                     json!([0, -1, "", "", "", 1, field, value])
                         .as_array()
                         .unwrap()
@@ -480,7 +501,7 @@ fn padding_and_border_edges_are_bounded_nonnegative_lengths() {
             Value::Null,
         ] {
             assert!(
-                decode(
+                decode_strict(
                     json!([0, -1, "", "", "", 1, field, value])
                         .as_array()
                         .unwrap()
@@ -502,20 +523,20 @@ fn every_colour_field_takes_the_css_colour_grammar() {
         "red",
     ] {
         assert!(
-            decode(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_ok(),
+            decode_strict(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_ok(),
             "{value}"
         );
     }
     for value in ["#12345", "redd", "rgb(from red r g b)"] {
         assert!(
-            decode(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_err(),
+            decode_strict(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_err(),
             "{value}"
         );
     }
     for field in [5, 6, 66] {
         for value in ["currentColor", "#123456", "#12345680"] {
             assert!(
-                decode(
+                decode_strict(
                     json!([0, -1, "", "", "", 1, field, value])
                         .as_array()
                         .unwrap()
@@ -525,28 +546,36 @@ fn every_colour_field_takes_the_css_colour_grammar() {
         }
     }
     for value in [json!("invalid"), json!(12), Value::Null] {
-        assert!(decode(json!([0, -1, "", "", "", 1, 66, value]).as_array().unwrap()).is_err());
+        assert!(
+            decode_strict(json!([0, -1, "", "", "", 1, 66, value]).as_array().unwrap()).is_err()
+        );
     }
 }
 
 #[test]
 fn submit_on_enter_requires_a_textarea_boolean() {
     for value in [0, 1] {
-        assert!(decode(json!([9, -1, "", "", "", 1, 83, value]).as_array().unwrap()).is_ok());
+        assert!(
+            decode_strict(json!([9, -1, "", "", "", 1, 83, value]).as_array().unwrap()).is_ok()
+        );
     }
     for tag in [0, 8, 14] {
-        assert!(decode(json!([tag, -1, "", "", "", 1, 83, 1]).as_array().unwrap()).is_err());
+        assert!(decode_strict(json!([tag, -1, "", "", "", 1, 83, 1]).as_array().unwrap()).is_err());
     }
     for value in [json!(2), json!(true), json!("true"), Value::Null] {
-        assert!(decode(json!([9, -1, "", "", "", 1, 83, value]).as_array().unwrap()).is_err());
+        assert!(
+            decode_strict(json!([9, -1, "", "", "", 1, 83, value]).as_array().unwrap()).is_err()
+        );
     }
 }
 
 #[test]
 fn automatic_height_rejects_conflicting_dimensions() {
-    assert!(decode(json!([9, -1, "", "", "", 1, 82, 1]).as_array().unwrap()).is_ok());
+    assert!(decode_strict(json!([9, -1, "", "", "", 1, 82, 1]).as_array().unwrap()).is_ok());
     for value in [json!(0), json!(2), json!(true), json!("auto"), Value::Null] {
-        assert!(decode(json!([9, -1, "", "", "", 1, 82, value]).as_array().unwrap()).is_err());
+        assert!(
+            decode_strict(json!([9, -1, "", "", "", 1, 82, value]).as_array().unwrap()).is_err()
+        );
     }
     for field in [1, 75] {
         for fields in [
@@ -555,7 +584,7 @@ fn automatic_height_rejects_conflicting_dimensions() {
         ] {
             let mut record = json!([9, -1, "", "", "", 2]).as_array().unwrap().clone();
             record.extend(fields);
-            assert!(decode(&record).unwrap_err().contains("conflicting"));
+            assert!(decode_strict(&record).unwrap_err().contains("conflicting"));
         }
     }
 }
@@ -564,10 +593,12 @@ fn automatic_height_rejects_conflicting_dimensions() {
 fn percentage_dimensions_reject_conflicts_and_invalid_wire_values() {
     for (index, absolute) in [0, 1, 28, 29, 30, 31].into_iter().enumerate() {
         let field = 74 + index;
-        assert!(decode(json!([0, -1, "", "", "", 1, field, 72]).as_array().unwrap()).is_ok());
+        assert!(
+            decode_strict(json!([0, -1, "", "", "", 1, field, 72]).as_array().unwrap()).is_ok()
+        );
         for value in [json!(-1), json!(16385), json!("72%"), Value::Null] {
             assert!(
-                decode(
+                decode_strict(
                     json!([0, -1, "", "", "", 1, field, value])
                         .as_array()
                         .unwrap()
@@ -581,7 +612,7 @@ fn percentage_dimensions_reject_conflicts_and_invalid_wire_values() {
         ] {
             let mut record = json!([0, -1, "", "", "", 2]).as_array().unwrap().clone();
             record.extend(fields);
-            assert!(decode(&record).unwrap_err().contains("conflicting"));
+            assert!(decode_strict(&record).unwrap_err().contains("conflicting"));
         }
     }
 }
@@ -590,7 +621,7 @@ fn percentage_dimensions_reject_conflicts_and_invalid_wire_values() {
 fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
     let source = serde_json::json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 0h24v24H0z"}]});
     assert!(
-        decode(
+        decode_strict(
             json!([19, -1, "", "", "", 1, 80, source])
                 .as_array()
                 .unwrap()
@@ -598,16 +629,16 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
         .is_ok()
     );
     assert!(
-        decode(
+        decode_strict(
             json!([0, -1, "", "", "", 1, 80, source])
                 .as_array()
                 .unwrap()
         )
         .is_err()
     );
-    assert!(decode(json!([19, -1, "", "", "", 0]).as_array().unwrap()).is_err());
+    assert!(decode_strict(json!([19, -1, "", "", "", 0]).as_array().unwrap()).is_err());
     assert!(
-        decode(
+        decode_strict(
             json!([19, -1, "", "", "", 1, 80, source, 2, 0, "", "", "child", 0])
                 .as_array()
                 .unwrap()
@@ -626,14 +657,18 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
                 .cloned(),
         );
     }
-    assert!(decode(&records).unwrap_err().contains("geometry budget"));
+    assert!(
+        decode_strict(&records)
+            .unwrap_err()
+            .contains("geometry budget")
+    );
 }
 
 #[test]
 fn text_alignment_wire_values_are_validated() {
     for value in ["start", "end", "left", "center", "right", "justify"] {
         assert!(
-            decode(
+            decode_strict(
                 json!([2, -1, "", "", "Text", 1, 71, value])
                     .as_array()
                     .unwrap()
@@ -643,7 +678,7 @@ fn text_alignment_wire_values_are_validated() {
     }
     for value in [json!("stretch"), json!(0), Value::Null] {
         assert!(
-            decode(
+            decode_strict(
                 json!([2, -1, "", "", "Text", 1, 71, value])
                     .as_array()
                     .unwrap()
@@ -907,7 +942,7 @@ fn every_truncation_and_unknown_token_is_safe() {
     let valid = json!([0, -1, "", "", "", 1, 2, 12, 2, 0, "", "", "hello", 1, 4, 24]);
     let tokens = valid.as_array().unwrap();
     for n in 0..tokens.len() {
-        let _ = decode(&tokens[..n]);
+        let _ = decode_strict(&tokens[..n]);
     }
     for index in 0..tokens.len() {
         for replacement in [
@@ -919,7 +954,7 @@ fn every_truncation_and_unknown_token_is_safe() {
         ] {
             let mut changed = tokens.clone();
             changed[index] = replacement;
-            let _ = decode(&changed);
+            let _ = decode_strict(&changed);
         }
     }
 }
@@ -931,7 +966,7 @@ fn an_em_step_is_held_to_the_style_number_bound() {
         .position(|(name, ..)| *name == "em")
         .unwrap();
     let text = |step: serde_json::Value| {
-        decode(
+        decode_strict(
             json!([tag::TEXT, -1, "", "", "Title", 1, field::WIDTH, step])
                 .as_array()
                 .unwrap(),
@@ -963,7 +998,7 @@ fn ids_past_32_bits_are_refused_rather_than_wrapped() {
     );
     let slot = (1u64 << 32) + 23;
     assert!(
-        decode(
+        decode_strict(
             json!([tag::VIEW, -1, "", "", "", 1, field::GAP, [slot, 1, 0]])
                 .as_array()
                 .unwrap()
@@ -998,20 +1033,20 @@ fn data_attributes_are_held_to_the_page_budget_across_nodes() {
         ]);
         wire.extend([json!(field::DATA_ATTRIBUTES), data.clone()]);
     }
-    let error = decode(&wire).unwrap_err();
+    let error = decode_strict(&wire).unwrap_err();
     assert!(
         error.contains("VIEW_PROP") && error.contains("65536"),
         "{error}"
     );
     wire.truncate(wire.len() - 8);
-    assert!(decode(&wire).is_ok());
+    assert!(decode_strict(&wire).is_ok());
 }
 
 #[test]
 fn a_vector_source_past_its_bytes_is_refused() {
     let path = "M0 0L1 1".repeat(limits::VECTOR_SOURCE_BYTES / 8 + 1);
     let source = json!({ "viewBox": [0, 0, 24, 24], "paths": [{ "d": path, "fill": "#000000" }] });
-    let error = decode(
+    let error = decode_strict(
         json!([tag::VECTOR, -1, "", "", "", 1, field::VECTOR_SOURCE, source])
             .as_array()
             .unwrap(),

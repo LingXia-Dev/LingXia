@@ -612,7 +612,7 @@ export interface PageFramePacing {
   /** `null` where the backend reports no GPU time. */
   gpuMs: PagePercentiles | null;
   /** Pointer, wheel and key input until the frame showing it. */
-  inputToPresent: { count: number; lastMs: number | null; statsMs: PagePercentiles | null };
+  inputToPresent: { count: number; lastMs: number | null; ms: PagePercentiles | null };
   /** The latest reveal's wait for a frame; 0 when its frame was already on the surface. */
   firstPresentMs: number | null;
   firstPresentReason: 'frame' | 'current' | null;

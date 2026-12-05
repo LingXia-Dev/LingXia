@@ -62,7 +62,7 @@ fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
             protocol::field::FLEX_DIRECTION,
             "row"
         ]);
-        assert!(protocol::decode(wire.as_array().unwrap()).is_err());
+        assert!(protocol::decode_strict(wire.as_array().unwrap()).is_err());
     }
     // A composed button, and a block link, may lay their content out in a row.
     for tag in [3, 16] {
@@ -76,12 +76,12 @@ fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
             protocol::field::FLEX_DIRECTION,
             "row"
         ]);
-        assert!(protocol::decode(wire.as_array().unwrap()).is_ok());
+        assert!(protocol::decode_strict(wire.as_array().unwrap()).is_ok());
     }
     // Any box may leave layout.
     for tag in [2, 3, 5] {
         let wire = json!([tag, -1, "", "", "", 1, protocol::field::DISPLAY, "none"]);
-        assert!(protocol::decode(wire.as_array().unwrap()).is_ok());
+        assert!(protocol::decode_strict(wire.as_array().unwrap()).is_ok());
     }
     for (field, value) in [
         (protocol::field::FLEX_DIRECTION, "sideways"),
@@ -89,7 +89,7 @@ fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
         (protocol::field::DISPLAY, "table"),
     ] {
         assert!(
-            protocol::decode(
+            protocol::decode_strict(
                 json!([0, -1, "", "", "", 1, field, value])
                     .as_array()
                     .unwrap()

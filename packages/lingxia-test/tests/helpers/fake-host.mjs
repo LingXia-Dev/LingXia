@@ -354,7 +354,7 @@ export function createWorld(options = {}) {
         pacing: {
           windowMs, frames: 60, samples: 59, refreshMs: 16.67, frameTimeMs: stats, fps: 59.9, dropped: 1, jank: 1,
           late: 0, cpuMs: stats, queueMs: stats, gpuMs: null,
-          inputToPresent: { count: 0, lastMs: null, statsMs: null },
+          inputToPresent: { count: 0, lastMs: null, ms: null },
           firstPresentMs: 40, firstPresentReason: "frame", reveals: 1, revealMs: null,
         },
       };

@@ -125,7 +125,7 @@ fn wrapped_links_hit_only_their_line_pieces_and_project_as_links() {
 
 #[test]
 fn run_admission_and_budgets_are_native() {
-    use crate::protocol::{decode, limits, tag};
+    use crate::protocol::{decode_strict, limits, tag};
     use serde_json::json;
     let text = |children: Vec<serde_json::Value>, own: &str| {
         let mut wire = vec![
@@ -139,7 +139,7 @@ fn run_admission_and_budgets_are_native() {
         for child in children {
             wire.extend(child.as_array().unwrap().iter().cloned());
         }
-        decode(&wire)
+        decode_strict(&wire)
     };
     let run = |kind: usize| json!([kind, 0, "", "", "x", 0]);
     assert!(text(vec![run(tag::SPAN), run(tag::LINK)], "").is_ok());
@@ -182,7 +182,7 @@ fn run_admission_and_budgets_are_native() {
         "go",
         0
     ]);
-    assert_eq!(decode(wire.as_array().unwrap()).unwrap().len(), 3);
+    assert_eq!(decode_strict(wire.as_array().unwrap()).unwrap().len(), 3);
 }
 
 #[test]

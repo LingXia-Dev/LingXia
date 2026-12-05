@@ -639,7 +639,7 @@ export interface FrameStats {
   readonly refreshMs: number | null; readonly frameTimeMs: Percentiles | null; readonly fps: number | null;
   readonly dropped: number; readonly jank: number; readonly late: number;
   readonly cpuMs: Percentiles | null; readonly queueMs: Percentiles | null; readonly gpuMs: Percentiles | null;
-  readonly inputToPresent: { readonly count: number; readonly lastMs: number | null; readonly statsMs: Percentiles | null };
+  readonly inputToPresent: { readonly count: number; readonly lastMs: number | null; readonly ms: Percentiles | null };
   readonly firstPresentMs: number | null; readonly firstPresentReason: string | null; readonly reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   readonly revealMs: Percentiles | null;

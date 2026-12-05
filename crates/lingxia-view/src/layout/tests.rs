@@ -750,12 +750,7 @@ mod box_model {
     #[test]
     fn z_index_reorders_paint_and_hits_among_siblings_only() {
         let records = vec![
-            node(
-                tag::VIEW,
-                None,
-                "root",
-                &[(field::DISPLAY, json!("grid"))],
-            ),
+            node(tag::VIEW, None, "root", &[(field::DISPLAY, json!("grid"))]),
             node(
                 tag::BUTTON,
                 Some(0),
@@ -896,7 +891,7 @@ mod box_model {
             "the scroll fills what the page leaves"
         );
         assert!(
-            crate::protocol::decode(
+            crate::protocol::decode_strict(
                 json!([0, -1, "", "", "", 0, 20, 0, "", "", "", 0])
                     .as_array()
                     .unwrap()
@@ -974,12 +969,7 @@ mod box_model {
                     "fab",
                     &[(field::POSITION, json!("absolute"))],
                 ),
-                node(
-                    tag::VIEW,
-                    Some(0),
-                    "sheet",
-                    &[(field::TOP_LAYER, json!(1))],
-                ),
+                node(tag::VIEW, Some(0), "sheet", &[(field::TOP_LAYER, json!(1))]),
             ];
             if toolbar {
                 records.push(node(
@@ -1223,24 +1213,14 @@ mod bleed {
     fn bleed_reaches_only_the_page_edges_its_child_touches() {
         let records = vec![
             node(tag::PAGE, None, "page", &[]),
-            node(
-                tag::VIEW,
-                Some(0),
-                "header",
-                &[(field::HEIGHT, json!(40))],
-            ),
+            node(tag::VIEW, Some(0), "header", &[(field::HEIGHT, json!(40))]),
             node(
                 tag::VIEW,
                 Some(0),
                 "band",
                 &[(field::BLEED, json!("all")), (field::HEIGHT, json!(100))],
             ),
-            node(
-                tag::VIEW,
-                Some(0),
-                "footer",
-                &[(field::HEIGHT, json!(40))],
-            ),
+            node(tag::VIEW, Some(0), "footer", &[(field::HEIGHT, json!(40))]),
         ];
         let mut renderer = Renderer {
             safe_area: SafeArea {

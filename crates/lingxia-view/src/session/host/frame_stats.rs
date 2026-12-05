@@ -255,7 +255,7 @@ impl FrameStats {
             "inputToPresent": {
                 "count": records.iter().filter(|r| r.input.is_some()).count(),
                 "lastMs": self.records.iter().rev().find_map(|r| r.input).map(|d| round2(ms(d))),
-                "statsMs": percentiles(&records.iter().filter_map(|r| r.input).map(ms).collect::<Vec<_>>()),
+                "ms": percentiles(&records.iter().filter_map(|r| r.input).map(ms).collect::<Vec<_>>()),
             },
             "firstPresentMs": self.first_present.map(|(ms, _)| round2(ms)),
             "firstPresentReason": self.first_present.map(|(_, reason)| reason),

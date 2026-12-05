@@ -1,6 +1,6 @@
 use lingxia_view::protocol::field::{HEIGHT, IMAGE_FIT, IMAGE_SRC, WIDTH};
-use lingxia_view::protocol::tag::{VIEW, IMAGE, TEXT};
-use lingxia_view::{Renderer, protocol::decode, scene::image::Bitmap};
+use lingxia_view::protocol::tag::{IMAGE, TEXT, VIEW};
+use lingxia_view::{Renderer, protocol::decode_strict, scene::image::Bitmap};
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -18,7 +18,10 @@ fn image_wire_requires_source_and_rejects_invalid_fields_and_children() {
         IMAGE_FIT,
         "contain"
     ]);
-    assert_eq!(decode(valid.as_array().unwrap()).unwrap()[0].tag, IMAGE);
+    assert_eq!(
+        decode_strict(valid.as_array().unwrap()).unwrap()[0].tag,
+        IMAGE
+    );
     for invalid in [
         json!([IMAGE, -1, "", "", "", 0]),
         json!([IMAGE, -1, "", "", "", 1, IMAGE_SRC, 42]),
@@ -31,7 +34,10 @@ fn image_wire_requires_source_and_rejects_invalid_fields_and_children() {
             IMAGE, -1, "", "", "", 1, IMAGE_SRC, "a", TEXT, 0, "", "", "child", 0
         ]),
     ] {
-        assert!(decode(invalid.as_array().unwrap()).is_err(), "{invalid}");
+        assert!(
+            decode_strict(invalid.as_array().unwrap()).is_err(),
+            "{invalid}"
+        );
     }
 }
 
@@ -44,10 +50,7 @@ fn visible_image_budget_includes_pending_sources() {
         .unwrap();
     let image = Bitmap::decode(&png).unwrap();
     for count in [128, 129] {
-        let mut buffer = json!([VIEW, -1, "", "", "", 0])
-            .as_array()
-            .unwrap()
-            .clone();
+        let mut buffer = json!([VIEW, -1, "", "", "", 0]).as_array().unwrap().clone();
         let mut images = HashMap::new();
         for index in 0..count {
             let source = format!("image-{index}");
@@ -63,7 +66,7 @@ fn visible_image_budget_includes_pending_sources() {
             images.insert(source, image.clone());
         }
         let mut display = Renderer::default()
-            .layout(&decode(&buffer).unwrap(), 256, 256, 1.0)
+            .layout(&decode_strict(&buffer).unwrap(), 256, 256, 1.0)
             .unwrap();
         assert_eq!(display.image_sources().count(), count);
         if count == 128 {

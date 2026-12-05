@@ -1,9 +1,8 @@
 use lingxia_view::protocol::field::{
-    BACKGROUND, DISPLAY, FONT_SIZE, GAP, GRID_TEMPLATE_COLUMNS, HEIGHT, ON_CLICK,
-    PADDING,
+    BACKGROUND, DISPLAY, FONT_SIZE, GAP, GRID_TEMPLATE_COLUMNS, HEIGHT, ON_CLICK, PADDING,
 };
-use lingxia_view::protocol::tag::{BUTTON, VIEW, TEXT};
-use lingxia_view::{Renderer, protocol::decode};
+use lingxia_view::protocol::tag::{BUTTON, TEXT, VIEW};
+use lingxia_view::{Renderer, protocol::decode_strict};
 use serde_json::{Value, json};
 
 fn tracks(columns: impl std::fmt::Display) -> String {
@@ -13,7 +12,7 @@ fn tracks(columns: impl std::fmt::Display) -> String {
 #[test]
 fn grid_tracks_are_bounded_and_the_columns_field_is_reserved() {
     let admits = |columns: u32| {
-        decode(
+        decode_strict(
             json!([
                 VIEW,
                 -1,
@@ -35,7 +34,7 @@ fn grid_tracks_are_bounded_and_the_columns_field_is_reserved() {
     assert!(!admits(65));
     // A grid without tracks is one implicit column, as in CSS.
     assert!(
-        decode(
+        decode_strict(
             json!([VIEW, -1, "", "", "", 1, DISPLAY, "grid"])
                 .as_array()
                 .unwrap()
@@ -100,7 +99,7 @@ fn cards(columns: u32) -> Vec<Value> {
 fn equal_grid_tracks_wrap_in_source_order_and_keep_identity_after_reflow() {
     let mut renderer = Renderer::default();
     let frame = renderer
-        .layout(&decode(&cards(3)).unwrap(), 340, 200, 1.0)
+        .layout(&decode_strict(&cards(3)).unwrap(), 340, 200, 1.0)
         .unwrap();
     assert_eq!(frame.nodes[1].bounds, [0.0, 0.0, 340.0, 95.0]);
     for (index, expected) in [
@@ -122,7 +121,7 @@ fn equal_grid_tracks_wrap_in_source_order_and_keep_identity_after_reflow() {
         &[255, 0, 0, 255]
     );
     let next = renderer
-        .layout(&decode(&cards(2)).unwrap(), 230, 200, 1.0)
+        .layout(&decode_strict(&cards(2)).unwrap(), 230, 200, 1.0)
         .unwrap();
     assert_eq!(next.nodes[4].bounds, [10.0, 60.0, 100.0, 30.0]);
     for (before, after) in nodes.iter().zip(&next.nodes) {
@@ -169,7 +168,12 @@ fn grid_text_wraps_without_widening_equal_columns() {
         20
     ]);
     let frame = Renderer::default()
-        .layout(&decode(wire.as_array().unwrap()).unwrap(), 208, 400, 1.0)
+        .layout(
+            &decode_strict(wire.as_array().unwrap()).unwrap(),
+            208,
+            400,
+            1.0,
+        )
         .unwrap();
     assert_eq!(frame.nodes[2].bounds[2], 100.0);
     assert_eq!(frame.nodes[3].bounds[2], 100.0);

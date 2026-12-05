@@ -8,7 +8,7 @@ fn code(result: Result<impl Sized, String>) -> String {
 }
 
 fn wire(values: Value) -> Result<Vec<crate::protocol::Record>, String> {
-    crate::protocol::decode(values.as_array().unwrap())
+    crate::protocol::decode_strict(values.as_array().unwrap())
 }
 
 #[test]
@@ -17,7 +17,32 @@ fn malformed_wire_names_the_broken_part() {
     assert_eq!(code(wire(json!([0, -1, "", "", "", 2, 0]))), "VIEW_BUFFER");
     assert_eq!(code(wire(json!([0, "x", "", "", "", 0]))), "VIEW_PARENT");
     assert_eq!(code(wire(json!([0, -1, "", 7, "", 0]))), "VIEW_TEST_ID");
-    assert_eq!(code(wire(json!([0, -1, "", "", "", 100000]))), "VIEW_FIELDS");
+    assert_eq!(
+        code(wire(json!([0, -1, "", "", "", 100000]))),
+        "VIEW_FIELDS"
+    );
+}
+
+#[test]
+fn an_over_long_string_names_its_element_part_and_limit() {
+    use crate::protocol::{limits, tag};
+    let long = "x".repeat(limits::TEXT_BYTES + 1);
+    let error = wire(json!([tag::TEXT, -1, "", "title", long, 0])).unwrap_err();
+    assert_eq!(
+        error,
+        format!(
+            "VIEW_LIMIT: text is {} bytes; the limit is {} (at <text> data-testid=\"title\")",
+            limits::TEXT_BYTES + 1,
+            limits::TEXT_BYTES
+        )
+    );
+    let key = "k".repeat(limits::IDENTIFIER_BYTES + 1);
+    let error = wire(json!([tag::VIEW, -1, key, "", "", 0])).unwrap_err();
+    assert!(error.starts_with("VIEW_LIMIT: key is "), "{error}");
+    assert!(
+        error.contains("key=\"kkkk") && error.contains("…\")"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -47,7 +72,10 @@ fn host_inputs_outside_their_contract_fail_by_code() {
         "function render(){return h('text',{},'x')}",
     ))
     .unwrap();
-    assert_eq!(code(page.set_environment(json!("dark"))), "VIEW_ENVIRONMENT");
+    assert_eq!(
+        code(page.set_environment(json!("dark"))),
+        "VIEW_ENVIRONMENT"
+    );
     assert_eq!(
         code(page.set_environment(json!({"palette": {"revision": 1, "colors": ["red"]}}))),
         "VIEW_ENVIRONMENT"

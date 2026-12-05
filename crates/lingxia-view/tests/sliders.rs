@@ -1,12 +1,12 @@
 use lingxia_view::protocol::field::{
-    ARIA_LABEL, ARIA_VALUE_TEXT, BACKGROUND, CHECKED, COLOR, ENABLED, HEIGHT,
-    ON_CHECKED_CHANGE, ON_CLICK, ON_SLIDER_CHANGE, PADDING_LEFT, PADDING_RIGHT, SECONDARY_STYLE,
-    SLIDER_MAX, SLIDER_MIN, SLIDER_SECONDARY, SLIDER_STEP, SLIDER_VALUE, STATE_STYLES, THUMB_STYLE,
+    ARIA_LABEL, ARIA_VALUE_TEXT, BACKGROUND, CHECKED, COLOR, ENABLED, HEIGHT, ON_CHECKED_CHANGE,
+    ON_CLICK, ON_SLIDER_CHANGE, PADDING_LEFT, PADDING_RIGHT, SECONDARY_STYLE, SLIDER_MAX,
+    SLIDER_MIN, SLIDER_SECONDARY, SLIDER_STEP, SLIDER_VALUE, STATE_STYLES, THUMB_STYLE,
     TRACK_STYLE, WIDTH,
 };
 use lingxia_view::protocol::state;
-use lingxia_view::protocol::tag::{VIEW, SLIDER, SWITCH, TEXT};
-use lingxia_view::{Renderer, protocol::decode};
+use lingxia_view::protocol::tag::{SLIDER, SWITCH, TEXT, VIEW};
+use lingxia_view::{Renderer, protocol::decode_strict};
 use serde_json::json;
 
 #[test]
@@ -32,30 +32,17 @@ fn slider_wire_validates_numeric_bounds_labels_and_leaf_shape() {
             json!("Volume"),
         ];
         wire.extend(fields);
-        assert!(decode(&wire).is_err(), "{wire:?}");
+        assert!(decode_strict(&wire).is_err(), "{wire:?}");
     }
     for wire in [
         json!([SLIDER, -1, "", "", "", 0]),
         json!([SLIDER, -1, "", "", "", 1, ARIA_LABEL, " "]),
         json!([
-            SLIDER,
-            -1,
-            "",
-            "",
-            "",
-            1,
-            ARIA_LABEL,
-            "Range",
-            TEXT,
-            0,
-            "",
-            "",
-            "child",
-            0
+            SLIDER, -1, "", "", "", 1, ARIA_LABEL, "Range", TEXT, 0, "", "", "child", 0
         ]),
         json!([TEXT, -1, "", "", "", 1, SLIDER_VALUE, 1]),
     ] {
-        assert!(decode(wire.as_array().unwrap()).is_err());
+        assert!(decode_strict(wire.as_array().unwrap()).is_err());
     }
 }
 
@@ -85,7 +72,12 @@ fn slider_snapshot_and_pixels_share_normalized_position_and_disable_handles() {
             "#ff0000"
         ]);
         let frame = Renderer::default()
-            .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
+            .layout(
+                &decode_strict(wire.as_array().unwrap()).unwrap(),
+                200,
+                100,
+                1.0,
+            )
             .unwrap();
         let range = frame.nodes[0].range.as_ref().unwrap();
         assert_eq!(range.value, expected);
@@ -115,7 +107,12 @@ fn slider_snapshot_and_pixels_share_normalized_position_and_disable_handles() {
         7
     ]);
     let frame = Renderer::default()
-        .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
+        .layout(
+            &decode_strict(wire.as_array().unwrap()).unwrap(),
+            200,
+            100,
+            1.0,
+        )
         .unwrap();
     assert!(!frame.nodes[0].range.as_ref().unwrap().enabled);
     assert_eq!(frame.nodes[0].range.as_ref().unwrap().on_change, None);
@@ -142,7 +139,12 @@ fn slider_track_follows_each_side_padding_and_the_thumb_radius() {
         "#ff0000"
     ]);
     let frame = Renderer::default()
-        .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
+        .layout(
+            &decode_strict(wire.as_array().unwrap()).unwrap(),
+            200,
+            100,
+            1.0,
+        )
         .unwrap();
     let range = frame.nodes[0].range.as_ref().unwrap();
     assert_eq!(range.inset, [12.0, 52.0]);
@@ -190,7 +192,12 @@ fn slider_parts_restyle_track_secondary_and_thumb_and_the_widest_thumb_sets_the_
         ])
     ]);
     let frame = Renderer::default()
-        .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
+        .layout(
+            &decode_strict(wire.as_array().unwrap()).unwrap(),
+            200,
+            100,
+            1.0,
+        )
         .unwrap();
     let range = frame.nodes[0].range.as_ref().unwrap();
     // Padding 12 plus half the pressed thumb, so pressing does not move the ends.
@@ -225,7 +232,7 @@ fn slider_parts_refuse_fields_a_part_cannot_draw() {
             THUMB_STYLE,
             pairs
         ]);
-        assert!(decode(wire.as_array().unwrap()).is_err(), "{pairs}");
+        assert!(decode_strict(wire.as_array().unwrap()).is_err(), "{pairs}");
     }
 }
 
@@ -251,7 +258,12 @@ fn switch_parts_size_the_track_and_seat_the_thumb_evenly_at_either_end() {
             json!([WIDTH, 20, HEIGHT, 20, BACKGROUND, "#ff0000"])
         ]);
         let frame = Renderer::default()
-            .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
+            .layout(
+                &decode_strict(wire.as_array().unwrap()).unwrap(),
+                200,
+                100,
+                1.0,
+            )
             .unwrap();
         let [x, y, w, h] = frame.nodes[0].bounds;
         let pixel = pixels(frame);
@@ -271,21 +283,15 @@ fn switch_parts_size_the_track_and_seat_the_thumb_evenly_at_either_end() {
 #[test]
 fn a_disabled_switch_that_is_on_keeps_its_accent_faintly() {
     let wire = json!([
-        SWITCH,
-        -1,
-        "",
-        "",
-        "",
-        3,
-        ARIA_LABEL,
-        "Wi-Fi",
-        CHECKED,
-        1,
-        ENABLED,
-        0
+        SWITCH, -1, "", "", "", 3, ARIA_LABEL, "Wi-Fi", CHECKED, 1, ENABLED, 0
     ]);
     let frame = Renderer::default()
-        .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
+        .layout(
+            &decode_strict(wire.as_array().unwrap()).unwrap(),
+            200,
+            100,
+            1.0,
+        )
         .unwrap();
     let [x, y, w, h] = frame.nodes[0].bounds;
     let at = ((x + w) as usize - 12 - 40, (y + h / 2.0) as usize);
@@ -330,7 +336,12 @@ fn a_switch_with_element_children_lays_them_beside_its_track_and_takes_their_tex
         0
     ]);
     let frame = Renderer::default()
-        .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
+        .layout(
+            &decode_strict(wire.as_array().unwrap()).unwrap(),
+            200,
+            100,
+            1.0,
+        )
         .unwrap();
     let control = frame
         .nodes
@@ -344,11 +355,7 @@ fn a_switch_with_element_children_lays_them_beside_its_track_and_takes_their_tex
     let [x, y, w, h] = control.bounds;
     // The 52-wide track ends at the padding; the long label wraps short of it.
     let track_left = x + w - 12.0 - 52.0;
-    let column = frame
-        .nodes
-        .iter()
-        .find(|node| node.tag == "view")
-        .unwrap();
+    let column = frame.nodes.iter().find(|node| node.tag == "view").unwrap();
     assert!(
         column.bounds[0] + column.bounds[2] <= track_left,
         "{:?} reaches the track at {track_left}",

@@ -1,12 +1,12 @@
 //! The compiled half of motion: transition records, pressed transforms, reduced motion.
 use crate::ViewSession;
-use crate::protocol::{decode, field, tag};
+use crate::protocol::{decode_strict, field, tag};
 use serde_json::json;
 
 #[test]
 fn transition_records_are_bounded_on_decode() {
     let wire = |value: serde_json::Value| {
-        decode(
+        decode_strict(
             json!([tag::VIEW, -1, "", "", "", 1, field::TRANSITION, value])
                 .as_array()
                 .unwrap(),
@@ -24,7 +24,9 @@ fn transition_records_are_bounded_on_decode() {
         json!({"properties":["opacity"],"durationMs":200,"delayMs":0}),
     ] {
         assert!(
-            wire(broken.clone()).unwrap_err().contains("VIEW_TRANSITION"),
+            wire(broken.clone())
+                .unwrap_err()
+                .contains("VIEW_TRANSITION"),
             "{broken}"
         );
     }

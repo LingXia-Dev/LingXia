@@ -61,7 +61,7 @@ const WIRE_SERIAL: i64 = -3;
 const WIRE_REUSE: i64 = -2;
 
 /// Strict: a refused field fails the whole buffer, with its placed message.
-pub fn decode(buffer: &[Value]) -> Result<Vec<Record>, String> {
+pub fn decode_strict(buffer: &[Value]) -> Result<Vec<Record>, String> {
     walk(&mut buffer.to_vec(), None, &Scales::builtin(), true).map(|(records, _)| records)
 }
 
@@ -105,11 +105,18 @@ fn walk(
     let mut cursor = 0;
     let mut depths = Vec::new();
     if buffer.len() > limits::WIRE_VALUES {
-        return Err("VIEW_LIMIT: buffer too large".into());
+        return Err(format!(
+            "VIEW_LIMIT: the frame holds {} wire values; the limit is {}",
+            buffer.len(),
+            limits::WIRE_VALUES
+        ));
     }
     while cursor < buffer.len() {
         if records.len() >= limits::NODES {
-            return Err("VIEW_LIMIT: too many nodes".into());
+            return Err(format!(
+                "VIEW_LIMIT: the frame holds more than {} nodes",
+                limits::NODES
+            ));
         }
         let start = cursor;
         let header = buffer
@@ -157,7 +164,10 @@ fn walk(
         let key = take_string(&mut header[2]).ok_or("VIEW_KEY: expected a string key")?;
         let depth = parent.map(|p| depths[p] + 1).unwrap_or(0);
         if depth > limits::DEPTH {
-            return Err("VIEW_LIMIT: tree too deep".into());
+            return Err(format!(
+                "VIEW_LIMIT: the tree is deeper than {}",
+                limits::DEPTH
+            ));
         }
         depths.push(depth);
         if !key.is_empty() && !keys.insert((parent, key.clone())) {
@@ -166,13 +176,25 @@ fn walk(
                 TAGS[tag]
             ));
         }
-        let test_id = take_string(&mut header[3]).ok_or("VIEW_TEST_ID: expected a string test id")?;
+        let test_id =
+            take_string(&mut header[3]).ok_or("VIEW_TEST_ID: expected a string test id")?;
         let text = take_string(&mut header[4]).ok_or("VIEW_TEXT: expected string text")?;
-        if text.len() > limits::TEXT_BYTES
-            || test_id.len() > limits::IDENTIFIER_BYTES
-            || key.len() > limits::IDENTIFIER_BYTES
-        {
-            return Err("VIEW_LIMIT: string too large".into());
+        for (name, length, limit) in [
+            ("text", text.len(), limits::TEXT_BYTES),
+            ("data-testid", test_id.len(), limits::IDENTIFIER_BYTES),
+            ("key", key.len(), limits::IDENTIFIER_BYTES),
+        ] {
+            if length > limit {
+                // An over-long id or key would flood the placement; name the element alone.
+                let (test_id, key) = (shortened(&test_id), shortened(&key));
+                return Err(placed_at(
+                    format!("VIEW_LIMIT: {name} is {length} bytes; the limit is {limit}"),
+                    tag,
+                    &test_id,
+                    &key,
+                    None,
+                ));
+            }
         }
         admission::text(tag, &text).map_err(|error| placed_at(error, tag, &test_id, &key, None))?;
         let count = header[5]
@@ -310,7 +332,7 @@ fn refused_ring() -> Value {
 }
 
 /// A refusal named after its own code by the element, the field and the value it refused:
-/// `VIEW_STYLE: invalid length (at <column> data-testid="card", field width = "12qu")`.
+/// `VIEW_STYLE: invalid length (at <view> data-testid="card", field width = "12qu")`.
 fn placed_at(
     error: String,
     tag: usize,
@@ -332,6 +354,20 @@ fn placed_at(
     }
     placed.push(')');
     placed
+}
+
+/// An id or key cut to what a message can show.
+fn shortened(text: &str) -> String {
+    let mut cut: String = text.chars().take(48).collect();
+    if cut.len() < text.len() {
+        cut.push('…');
+    }
+    cut
+}
+
+/// `error` placed at `record`, as a field's refusal is.
+fn placed(error: String, record: &Record) -> String {
+    placed_at(error, record.tag, &record.test_id, &record.key, None)
 }
 
 /// Element ids are one page-wide namespace, list rows included.
@@ -378,7 +414,10 @@ fn reuse(
         .and_then(|end| previous.records.get(from..end))
         .ok_or_else(stale)?;
     if records.len().saturating_add(count) > limits::NODES {
-        return Err("VIEW_LIMIT: too many nodes".into());
+        return Err(format!(
+            "VIEW_LIMIT: the frame holds more than {} nodes",
+            limits::NODES
+        ));
     }
     let parent_offset = header[1]
         .as_i64()
@@ -394,42 +433,68 @@ fn reuse(
     {
         return Err(stale());
     }
-    admission::child(records, parent, root.tag)?;
+    let at_root = |error: String| placed(error, root);
+    admission::child(records, parent, root.tag).map_err(at_root)?;
     let parent_tag = Some(records[parent].tag);
     for (id, value) in &root.fields {
-        admission::field(root.tag, parent_tag, *id)?;
+        admission::field(root.tag, parent_tag, *id).map_err(|error| {
+            placed_at(
+                error,
+                root.tag,
+                &root.test_id,
+                &root.key,
+                Some((*id, value)),
+            )
+        })?;
         if *id == field::LIST_ROW_INDEX {
             let rows = records[parent].number(field::LIST_COUNT).unwrap_or(0.0) as u64;
             value
                 .as_u64()
                 .filter(|n| *n < rows)
-                .ok_or("VIEW_LIST: invalid row index")?;
+                .ok_or_else(|| at_root("VIEW_LIST: invalid row index".into()))?;
         }
     }
-    admission::record(root.tag, parent_tag, &root.key, &root.fields)?;
+    admission::record(root.tag, parent_tag, &root.key, &root.fields).map_err(at_root)?;
     let base = records.len();
-    page.rows(base, Some(parent), &root.key, &root.fields)?;
+    page.rows(base, Some(parent), &root.key, &root.fields)
+        .map_err(at_root)?;
     if !root.key.is_empty() && !keys.insert((Some(parent), root.key.clone())) {
-        return Err("VIEW_KEY: duplicate sibling".into());
+        return Err(at_root(format!(
+            "VIEW_KEY: duplicate sibling key {:?} under <{}>",
+            root.key, TAGS[records[parent].tag]
+        )));
     }
     let shift = depths[parent] + 1;
     let first = previous.depths[from];
     for (i, record) in nodes.iter().enumerate() {
         let depth = previous.depths[from + i] - first + shift;
         if depth > limits::DEPTH {
-            return Err("VIEW_LIMIT: tree too deep".into());
+            return Err(placed(
+                format!("VIEW_LIMIT: the tree is deeper than {}", limits::DEPTH),
+                record,
+            ));
         }
         depths.push(depth);
         if let Some(bytes) = record.fields.animation_bytes() {
-            page.animation(bytes?)?;
+            page.animation(bytes?)
+                .map_err(|error| placed(error, record))?;
         }
         for (id, value) in &record.fields {
             match *id {
-                field::LIST_ID => page.list(value)?,
-                field::LIST_ITEM_KEYS => page.item_keys(base + i, value)?,
-                field::DATA_ATTRIBUTES => page.data(value)?,
-                _ => {}
+                field::LIST_ID => page.list(value),
+                field::LIST_ITEM_KEYS => page.item_keys(base + i, value),
+                field::DATA_ATTRIBUTES => page.data(value),
+                _ => Ok(()),
             }
+            .map_err(|error| {
+                placed_at(
+                    error,
+                    record.tag,
+                    &record.test_id,
+                    &record.key,
+                    Some((*id, value)),
+                )
+            })?;
         }
         let mut copy = record.clone();
         copy.parent = Some(if i == 0 {
@@ -533,22 +598,38 @@ impl Page {
 /// Checks that need the whole tree: control geometry and frame budgets.
 fn budgets(records: &[Record]) -> Result<(), String> {
     for record in records.iter().filter(|r| r.tag == tag::SLIDER) {
-        crate::SliderSnapshot::from_record(record)?;
+        crate::SliderSnapshot::from_record(record).map_err(|error| placed(error, record))?;
     }
     let mut vector_work = 0;
     for record in records.iter().filter(|r| r.tag == tag::VECTOR) {
-        vector_work += record.fields.vector_work()?;
+        vector_work += record
+            .fields
+            .vector_work()
+            .map_err(|error| placed(error, record))?;
         if vector_work > limits::VECTOR_WORK {
-            return Err("VIEW_LIMIT: vector geometry budget exceeded".into());
+            return Err(placed(
+                format!(
+                    "VIEW_LIMIT: the page's vector geometry budget ({} units) runs out here; draw fewer or simpler paths",
+                    limits::VECTOR_WORK
+                ),
+                record,
+            ));
         }
     }
     let mut plot_work = 0;
     for record in records.iter().filter(|r| r.tag == tag::PLOT) {
         let plot =
-            crate::scene::plot::Plot::from_record(record, &crate::theme::Palette::builtin(false))?;
+            crate::scene::plot::Plot::from_record(record, &crate::theme::Palette::builtin(false))
+                .map_err(|error| placed(error, record))?;
         plot_work += plot.work();
         if plot_work > limits::PLOT_WORK {
-            return Err("VIEW_LIMIT: plot geometry budget exceeded".into());
+            return Err(placed(
+                format!(
+                    "VIEW_LIMIT: the page's plot geometry budget ({} units) runs out here; plot fewer points",
+                    limits::PLOT_WORK
+                ),
+                record,
+            ));
         }
     }
     for record in records
@@ -561,7 +642,12 @@ fn budgets(records: &[Record]) -> Result<(), String> {
                 // A list row's sticky box pins inside its row while the row is in view.
                 Some(tag::SCROLL | tag::LIST) => break,
                 Some(_) => ancestor = records[ancestor.unwrap()].parent,
-                None => return Err("VIEW_STYLE: sticky needs an ancestor scroll".into()),
+                None => {
+                    return Err(placed(
+                        "VIEW_STYLE: sticky needs an ancestor scroll".into(),
+                        record,
+                    ));
+                }
             }
         }
         let percent = [
@@ -575,7 +661,10 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         .iter()
         .any(|id| record.string(*id).is_some_and(|v| v.ends_with('%')));
         if percent || record.fields.iter().any(|(id, _)| *id == field::TRANSFORM) {
-            return Err("VIEW_STYLE: sticky takes pixel insets and no transform".into());
+            return Err(placed(
+                "VIEW_STYLE: sticky takes pixel insets and no transform".into(),
+                record,
+            ));
         }
     }
     // Runs shape as one paragraph, so their text counts against one node's bound together.
@@ -587,9 +676,12 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         let bytes = paragraphs.entry(record.parent.unwrap()).or_default();
         *bytes += record.text.len();
         if *bytes > limits::TEXT_BYTES {
-            return Err(format!(
-                "VIEW_TEXT: the runs of one text hold more than {} bytes",
-                limits::TEXT_BYTES
+            return Err(placed(
+                format!(
+                    "VIEW_TEXT: the runs of one text hold more than {} bytes",
+                    limits::TEXT_BYTES
+                ),
+                &records[record.parent.unwrap()],
             ));
         }
     }

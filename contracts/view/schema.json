@@ -560,7 +560,7 @@
       "EvalTimes": {"last": "f64", "max": "f64"},
       "FramePacing": {"windowMs": "u64", "frames": "usize", "samples": "usize", "refreshMs": "f64?", "frameTimeMs": "Percentiles?", "fps": "f64?", "dropped": "u64", "jank": "usize", "late": "usize", "cpuMs": "Percentiles?", "queueMs": "Percentiles?", "gpuMs": "Percentiles?", "inputToPresent": "InputLatency", "firstPresentMs": "f64?", "firstPresentReason": "string?", "reveals": "u64", "revealMs": "Percentiles?", "overruns": "usize"},
       "Percentiles": {"p50": "f64", "p95": "f64", "p99": "f64", "max": "f64"},
-      "InputLatency": {"count": "usize", "lastMs": "f64?", "statsMs": "Percentiles?"},
+      "InputLatency": {"count": "usize", "lastMs": "f64?", "ms": "Percentiles?"},
       "AutomationArea": {"left": "f32", "top": "f32", "width": "f32", "height": "f32"},
       "AutomationResolvedStyle": {"radius": "f32", "radii": "f32[2][4]?", "backgroundColor": "string?", "color": "string?", "borderColor": "string?", "opacity": "f32?", "fontSize": "f32?", "fontWeight": "f32?", "fontFamily": "string?"},
       "AutomationRect": {"left": "f32", "top": "f32", "width": "f32", "height": "f32", "right": "f32", "bottom": "f32", "centerX": "f32", "centerY": "f32", "viewportWidth": "f32", "viewportHeight": "f32"},

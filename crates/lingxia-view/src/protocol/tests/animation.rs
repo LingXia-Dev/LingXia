@@ -13,7 +13,7 @@ fn payload() -> Value {
 fn animation_field_is_append_only_validated_and_not_silently_rendered() {
     assert_eq!(FIELDS[field::ANIMATION], ("animation", "animation"));
     let source = payload();
-    let records = decode(
+    let records = decode_strict(
         json!([0, -1, "", "", "", 1, field::ANIMATION, source])
             .as_array()
             .unwrap(),
@@ -40,7 +40,7 @@ fn animation_field_is_append_only_validated_and_not_silently_rendered() {
         },
     ] {
         assert!(
-            decode(
+            decode_strict(
                 json!([0, -1, "", "", "", 1, field::ANIMATION, value])
                     .as_array()
                     .unwrap()
@@ -64,7 +64,7 @@ fn aggregate_animation_payload_is_bounded_before_layout() {
                 .clone(),
         );
     }
-    let error = decode(&buffer).err().unwrap();
+    let error = decode_strict(&buffer).err().unwrap();
     assert!(error.contains("page payload budget"), "{error}");
 }
 
@@ -73,7 +73,7 @@ fn a_transition_takes_a_spring_easing_by_bounce() {
     let transition = |easing: Value| {
         let source =
             json!({"properties": ["transform"], "durationMs": 300, "delayMs": 0, "easing": easing});
-        decode(
+        decode_strict(
             json!([0, -1, "", "", "", 1, field::TRANSITION, source])
                 .as_array()
                 .unwrap(),

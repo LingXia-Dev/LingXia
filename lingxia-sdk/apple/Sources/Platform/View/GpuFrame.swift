@@ -1247,12 +1247,12 @@ public struct GpuFramePercentiles: Decodable, Sendable {
 public struct GpuFrameInputLatency: Decodable, Sendable {
     public let count: UInt64
     public let lastMs: Double?
-    public let statsMs: GpuFramePercentiles?
+    public let ms: GpuFramePercentiles?
 
     enum CodingKeys: String, CodingKey {
         case count = "count"
         case lastMs = "lastMs"
-        case statsMs = "statsMs"
+        case ms = "ms"
     }
 }
 

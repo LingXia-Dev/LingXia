@@ -740,7 +740,7 @@ export interface GpuFramePercentiles {
 export interface GpuFrameInputLatency {
   count: number;
   lastMs?: number | null;
-  statsMs?: GpuFramePercentiles | null;
+  ms?: GpuFramePercentiles | null;
 }
 
 /** `AutomationArea` in the frame contract. */
