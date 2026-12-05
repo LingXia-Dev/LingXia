@@ -1,9 +1,3 @@
 {
-  "navigationStyle": "custom",
-  "pageOrientation": "auto",
-  "navigationBar": {
-    "title": {
-      "message": "title.todo"
-    }
-  }
+  "navigationStyle": "custom"
 }

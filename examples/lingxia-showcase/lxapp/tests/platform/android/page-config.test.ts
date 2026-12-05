@@ -1,6 +1,5 @@
 import { expect, test } from '@lingxia/test';
 import homeConfig from '../../../pages/home/index.json';
-import uiConfig from '../../../pages/ui/index.json';
 import pullConfig from '../../../pages/pulltorefresh/index.json';
 import enUS from '../../../i18n/en-US.json';
 import zhCN from '../../../i18n/zh-CN.json';
@@ -21,15 +20,15 @@ test('page JSON controls native navigation chrome and refresh eligibility', {
   defer(async () => { await app.nav.reset({ page: 'home' }); });
   const language = await app.logic.eval(({ lx }) => lx.app.language.get());
   const catalogue = (language.toLowerCase().startsWith('zh') ? zhCN : enUS) as Record<string, { defaultMessage: string }>;
-  const title = (config: typeof uiConfig) => catalogue[config.navigationBar.title.message].defaultMessage;
+  const title = (key: 'title.ui' | 'title.pullToRefresh') => catalogue[key].defaultMessage;
   expect(homeConfig.navigationStyle).toBe('custom');
   expect(pullConfig.enablePullDownRefresh).toBe(true);
 
   await app.nav.reset({ page: 'ui' });
   // A GPU page's title is its View's `<page title>`; the demo keeps it in page data.
   await app.logic.eval(({ currentPage }) => currentPage()!.update((d) => { (d as { navTitle: string | null }).navTitle = null; }));
-  await expect.poll(async () => (await app.info()).navigationBar?.title).toBe(title(uiConfig));
-  await expect.poll(async () => (await device.nodes()).some((node) => node.text === title(uiConfig))).toBe(true);
+  await expect.poll(async () => (await app.info()).navigationBar?.title).toBe(title('title.ui'));
+  await expect.poll(async () => (await device.nodes()).some((node) => node.text === title('title.ui'))).toBe(true);
   // Unique runtime titles distinguish native chrome from matching page text.
   const marker = `Navbar ${namespace}`;
   await app.logic.eval(({ currentPage }, title) => currentPage()!.update((d) => { (d as { navTitle: string | null }).navTitle = title; }), marker);
@@ -51,8 +50,8 @@ test('page JSON controls native navigation chrome and refresh eligibility', {
   expect(disabled).toEqual({ code: 'E_INVALID_STATE', reason: 'refreshNotEnabled' });
 
   await app.nav.reset({ page: 'pullToRefresh' });
-  await expect.poll(async () => (await app.info()).navigationBar?.title).toBe(title(pullConfig));
-  await expect.poll(async () => (await device.nodes()).some((node) => node.text === title(pullConfig))).toBe(true);
+  await expect.poll(async () => (await app.info()).navigationBar?.title).toBe(title('title.pullToRefresh'));
+  await expect.poll(async () => (await device.nodes()).some((node) => node.text === title('title.pullToRefresh'))).toBe(true);
   const page = await app.page({ name: 'pullToRefresh' });
   await app.logic.eval(({ currentPage }) => currentPage()!.refresh());
   try {

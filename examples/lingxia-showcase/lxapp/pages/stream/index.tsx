@@ -71,6 +71,7 @@ export function render({ data, actions }: View) {
   const empty = !messages.length && !pending;
   return (
     <page
+      title={t('title.stream')}
       data-testid="stream-page"
       data-first-call={conversation.value ? `answered:${conversation.value.messages}` : conversation.error ? 'failed' : 'waiting'}
       data-streamed={digest(tokens.value)}

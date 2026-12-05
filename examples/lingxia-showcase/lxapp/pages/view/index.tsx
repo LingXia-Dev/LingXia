@@ -1,3 +1,4 @@
+import { t } from '@lingxia/view';
 import '../../theme/index.css';
 import { Page } from '../../shared/ui';
 import { Index } from '../../shared/view-lab/demo';
@@ -10,7 +11,7 @@ import type { View } from './$types';
 // bar; `spec=video` is the one fixture a spec needs under the tab bar.
 export function render(view: View) {
   const { data } = view;
-  if (data.spec === 'video') return <Page testId="view-spec-video"><SpecVideo packaged={data.packagedMedia} /></Page>;
+  if (data.spec === 'video') return <Page title={t('title.view')} testId="view-spec-video"><SpecVideo packaged={data.packagedMedia} /></Page>;
   const chosen = groups.find(group => group.id === data.group)?.id as GroupId | undefined;
   return chosen ? <Group id={chosen} view={view} /> : <Index />;
 }

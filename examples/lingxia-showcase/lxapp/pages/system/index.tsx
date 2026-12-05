@@ -52,7 +52,7 @@ export function render({ data, actions }: View) {
     failed: t('system.cacheWebviewFailed'),
   }[cleared.webview];
   return (
-    <Page testId="system-page" data={{ 'data-mode': type }}>
+    <Page title={t('title.system')} testId="system-page" data={{ 'data-mode': type }}>
       <text data-testid="system-mode-title" className="text-2xl font-light text-center">
         {titles[type]}
       </text>

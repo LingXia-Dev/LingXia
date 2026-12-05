@@ -28,7 +28,7 @@ export function render({ data, actions }: View) {
     <text className="px-3 py-2 rounded-lg bg-surface-sunken text-xs text-muted break-all">{String(value || t('share.noSelection'))}</text>
   );
   return (
-    <Page intro={t('share.lxShareOpensThe')}>
+    <Page title={t('title.share')} intro={t('share.lxShareOpensThe')}>
       <text data-testid="share-status" className={cx('text-sm text-center', { 'text-danger': failure })}>
         {status}
       </text>

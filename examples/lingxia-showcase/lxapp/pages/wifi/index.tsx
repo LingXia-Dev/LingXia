@@ -27,7 +27,7 @@ export function render({ data, actions }: View) {
   const connected = data.connectedWifi as Wifi | null;
   const events = (data.wifiConnectedEvents ?? []) as WifiEvent[];
   return (
-    <Page>
+    <Page title={t('title.wifi')}>
       {last.value !== null && (
         <text data-testid="wifi-status" className="text-xs text-muted">
           {status}

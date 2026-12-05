@@ -8,7 +8,7 @@ export function render() {
   const dirty = draft.value !== saved.value;
   const guard = useConfirmLeave({ enabled: dirty });
   return (
-    <Page intro={t('leave.intro')}>
+    <Page title={t('title.leaveGuard')} intro={t('leave.intro')}>
       <Section title={t('leave.draft')}>
         <Field testId="leave-draft" label={t('leave.draft')} bind={draft} placeholder={t('leave.placeholder')} />
         <view className="flex-row items-center justify-between gap-2">

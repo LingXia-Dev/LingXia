@@ -136,7 +136,7 @@ export function render({ actions }: View) {
   const { insets, safeArea } = useView().env;
   return (
     // What the page is given at the top, which full screen takes back from bars: specs measure it.
-    <page data-testid="video-page" data-inset-top={String(insets.top)} data-safe-top={String(safeArea.top)}>
+    <page title={t('title.video')} data-testid="video-page" data-inset-top={String(insets.top)} data-safe-top={String(safeArea.top)}>
       <List
         items={items}
         getKey={row => row.id}

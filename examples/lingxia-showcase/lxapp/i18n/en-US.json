@@ -4823,65 +4823,9 @@
     "defaultMessage": "View lab",
     "description": "Navigation bar title of the view page."
   },
-  "title.viewAccessibility": {
-    "defaultMessage": "Accessibility",
-    "description": "Navigation bar title of the view-accessibility page."
-  },
-  "title.viewAppearance": {
-    "defaultMessage": "Appearance & environment",
-    "description": "Navigation bar title of the view-appearance page."
-  },
-  "title.viewControls": {
-    "defaultMessage": "Controls & composition",
-    "description": "Navigation bar title of the view-controls page."
-  },
-  "title.viewDrawing": {
-    "defaultMessage": "Drawing",
-    "description": "Navigation bar title of the view-drawing page."
-  },
-  "title.viewGestures": {
-    "defaultMessage": "Gestures",
-    "description": "Navigation bar title of the view-gestures page."
-  },
-  "title.viewInput": {
-    "defaultMessage": "Input",
-    "description": "Navigation bar title of the view-input page."
-  },
-  "title.viewLayout": {
-    "defaultMessage": "Layout",
-    "description": "Navigation bar title of the view-layout page."
-  },
-  "title.viewMedia": {
-    "defaultMessage": "Media",
-    "description": "Navigation bar title of the view-media page."
-  },
-  "title.viewMotion": {
-    "defaultMessage": "Motion",
-    "description": "Navigation bar title of the view-motion page."
-  },
-  "title.viewOverlays": {
-    "defaultMessage": "Overlays",
-    "description": "Navigation bar title of the view-overlays page."
-  },
-  "title.viewPointer": {
-    "defaultMessage": "Pointer & touch",
-    "description": "Navigation bar title of the view-pointer page."
-  },
   "title.viewScreen": {
     "defaultMessage": "Without a navigation bar",
     "description": "Navigation bar title of the view-screen page."
-  },
-  "title.viewScrolling": {
-    "defaultMessage": "Scrolling",
-    "description": "Navigation bar title of the view-scrolling page."
-  },
-  "title.viewText": {
-    "defaultMessage": "Text",
-    "description": "Navigation bar title of the view-text page."
-  },
-  "title.viewWeb": {
-    "defaultMessage": "Web pages",
-    "description": "Navigation bar title of the view-web page."
   },
   "title.wifi": {
     "defaultMessage": "WiFi",

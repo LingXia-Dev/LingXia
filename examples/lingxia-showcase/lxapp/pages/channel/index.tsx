@@ -35,7 +35,7 @@ export function render({ actions }: View) {
   };
   const status = channel.status === 'connected' ? t('channel.connected') : channel.status === 'connecting' ? t('channel.connecting') : t('channel.disconnected');
   return (
-    <Page testId="channel-page">
+    <Page title={t('title.channel')} testId="channel-page">
       <view className="flex-row items-center gap-2">
         <view
           className={cx('w-2 h-2 rounded-full', {

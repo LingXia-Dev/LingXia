@@ -28,7 +28,7 @@ export function render({ data, actions }: View) {
       : t(`clipboard.state.${data.status}`));
   const types = data.types === null ? t('clipboard.state.notPeeked') : data.types.join(', ') || t('clipboard.state.empty');
   return (
-    <Page intro={t('clipboard.lxClipboardReadsAnd')}>
+    <Page title={t('title.clipboard')} intro={t('clipboard.lxClipboardReadsAnd')}>
       <Section title={t('clipboard.status')}>
         <text data-testid="clipboard-status" className={cx('text-sm', { 'text-danger': failure })}>
           {status}

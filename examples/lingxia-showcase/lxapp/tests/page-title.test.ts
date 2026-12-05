@@ -1,5 +1,4 @@
 import { expect, test } from '@lingxia/test';
-import uiConfig from '../pages/ui/index.json';
 import enUS from '../i18n/en-US.json';
 import zhCN from '../i18n/zh-CN.json';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
@@ -14,7 +13,7 @@ test('a GPU page\'s <page title> is its navigation bar title; Logic cannot set i
   defer(async () => { await app.nav.reset({ page: 'home' }); });
   const language = await app.logic.eval(({ lx }) => lx.app.language.get());
   const catalogue = (language.toLowerCase().startsWith('zh') ? zhCN : enUS) as Record<string, { defaultMessage: string }>;
-  const configured = catalogue[uiConfig.navigationBar.title.message].defaultMessage;
+  const configured = catalogue['title.ui'].defaultMessage;
   const setTitle = (title: string | null) => app.logic.eval(({ currentPage }, title) =>
     currentPage()!.update((d) => { (d as { navTitle: string | null }).navTitle = title; }), title);
 

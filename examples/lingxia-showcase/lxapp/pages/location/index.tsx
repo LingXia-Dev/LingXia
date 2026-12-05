@@ -34,7 +34,7 @@ export function render({ actions }: View) {
       ]
     : [];
   return (
-    <Page>
+    <Page title={t('title.location')}>
       <Card testId="location-card" className="p-6 gap-4 items-center">
         <text className="text-base text-muted">{t('location.currentLocation')}</text>
         {get.pending ? (

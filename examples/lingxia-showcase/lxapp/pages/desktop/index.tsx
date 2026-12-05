@@ -32,7 +32,7 @@ function Demo({ id, title, line, button, onClick, said }: {
 
 export function render({ data, actions, env }: View) {
   return (
-    <Page testId="desktop-page" scrollId="desktop-scroll" intro={t('desktop.intro')}>
+    <Page title={t('title.desktop')} testId="desktop-page" scrollId="desktop-scroll" intro={t('desktop.intro')}>
       {data.canWindow ? (
         <Demo id="window" title={t('desktop.window')} line={t('desktop.windowLine')} button={t('desktop.open')}
           onClick={actions.openWindow} said={data.windowMessage} />

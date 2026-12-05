@@ -28,7 +28,7 @@ export function render({ data, actions }: View) {
     if ((await add.run({ title: title.value })).ok) title.set('');
   };
   return (
-    <Page intro={t('native.intro')}>
+    <Page title={t('title.native')} intro={t('native.intro')}>
       <Section title={t('native.status')}>
         <text data-testid="native-status" className="text-sm">
           {statusText(data.status)}

@@ -58,7 +58,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
   const drawn = bodies as Record<string, Component<{ view: V }>>;
   const keys = only && only in words ? [only] : Object.keys(words);
   return (
-    <Page testId={`view-group-${id}`} data={useInsets()}>
+    <Page title={t(groups.find(group => group.id === id)!.title)} testId={`view-group-${id}`} data={useInsets()}>
       {keys.map(key => {
         const Body = drawn[key];
         return <Demo key={key} title={t(words[key].title)} sentence={t(words[key].try)} testId={words[key].testId}><Body view={view} /></Demo>;
@@ -79,7 +79,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
 export function Index() {
   const t = useSay();
   return (
-    <Page testId="view-index" data={useInsets()}>
+    <Page title={t('title.view')} testId="view-index" data={useInsets()}>
       <text className="px-4 text-sm text-muted">{t(chrome.index)}</text>
       <view role="list" className="rounded-2xl border border-line bg-surface divide-y divide-line">
         {groups.map(group => (

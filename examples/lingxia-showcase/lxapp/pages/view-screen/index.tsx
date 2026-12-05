@@ -13,7 +13,7 @@ export function render({ env }: View) {
   // `<page>` already pads by the insets; the header adds what the capsule needs beyond them.
   const clear = capsule ? Math.max(0, capsule.y + capsule.height + 8 - env.insets.top) : 0;
   return (
-    <page data-testid="view-screen" className="bg-canvas">
+    <page title={t('title.viewScreen')} data-testid="view-screen" className="bg-canvas">
       {capsule ? (
         <view data-testid="view-screen-capsule-outline" aria-hidden
           className="absolute rounded-full border-2 border-dashed border-danger"

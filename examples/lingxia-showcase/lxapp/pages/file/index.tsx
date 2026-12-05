@@ -96,7 +96,7 @@ export function render({ data, actions }: View) {
     if (type) officeType.set(type);
   };
   return (
-    <Page>
+    <Page title={t('title.file')}>
       {data.activeDemo === 'chooseFile' ? (
         <Section title={t('file.chooseFile')} description={t('file.openTheHostChooser')}>
           <InfoRow label={t('file.defaultFolder')} value={data.defaultFolder} testId="file-default-path" />

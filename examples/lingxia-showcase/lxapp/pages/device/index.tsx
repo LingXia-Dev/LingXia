@@ -23,7 +23,7 @@ export function render({ data, actions }: View) {
   const changed = (data.networkChange ?? {}) as Record<string, unknown>;
   const events = (data.orientationEvents ?? []) as string[];
   return (
-    <Page testId="device-page" data={{ 'data-mode': type }}>
+    <Page title={t('title.device')} testId="device-page" data={{ 'data-mode': type }}>
       <text data-testid="device-mode-title" className="text-2xl font-light text-center">
         {t(`device.title.${type}`)}
       </text>

@@ -1,9 +1,3 @@
 {
-  "navigationBar": {
-    "title": {
-      "message": "title.pullToRefresh"
-    }
-  },
-  "enablePullDownRefresh": true,
-  "pageOrientation": "auto"
+  "enablePullDownRefresh": true
 }

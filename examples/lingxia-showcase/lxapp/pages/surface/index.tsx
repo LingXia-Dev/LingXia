@@ -17,7 +17,7 @@ export function render({ data, actions }: View) {
       ? t('surface.introFloat')
       : t('surface.introPage');
   return (
-    <Page testId="surface-page" scrollId="surface-scroll" intro={intro}>
+    <Page title={t('title.surface')} testId="surface-page" scrollId="surface-scroll" intro={intro}>
       <Section title={t('surface.queryString')} description={t('surface.queryStringLine')}>
         <text data-testid="surface-query" className="font-mono text-sm">
           {data.queryString || t('surface.none')}

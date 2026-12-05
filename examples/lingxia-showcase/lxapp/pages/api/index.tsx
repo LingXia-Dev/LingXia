@@ -129,7 +129,7 @@ export function render({ data, actions }: View) {
   const runs: Runs = { open: open.run, website: website.run, exit: exit.run };
   const failure = open.error ? errorText(open.error, t('api.openAppFailed')) : website.error ? errorText(website.error, t('api.openPageFailed')) : exit.error;
   return (
-    <Page testId="api-page">
+    <Page title={t('title.api')} testId="api-page">
       <Card className="px-4 py-6 items-center gap-3">
         <Icon name="bolt" className="w-12 h-12 text-accent" />
         <text className="text-center text-base font-medium line-clamp-3">{t('api.intro')}</text>

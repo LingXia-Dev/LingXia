@@ -9,7 +9,7 @@ const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);
 export function render({ data, actions }: View) {
   const refreshing = Boolean(data.isRefreshing);
   return (
-    <Page
+    <Page title={t('title.pullToRefresh')}
       testId="pull-refresh-page"
       intro={t('pulltorefresh.pullDownOnThis')}
     >

@@ -85,7 +85,7 @@ function Scan({ actions }: { actions: Actions }) {
   const scan = useAction(actions.scan);
   const result = scan.value;
   return (
-    <Page intro={t('media.scanIntro')}>
+    <Page title={t('title.media')} intro={t('media.scanIntro')}>
       <Card className="divide-y divide-line">
         <Setting
           testId="media-openScanSourcePicker"
@@ -128,7 +128,7 @@ function Scan({ actions }: { actions: Actions }) {
 function SaveToAlbum({ actions }: { actions: Actions }) {
   const save = useAction(actions.saveCapture);
   return (
-    <Page intro={t('media.captureIntro')}>
+    <Page title={t('title.media')} intro={t('media.captureIntro')}>
       <Section title={t('media.capture')} description={t('media.capturePhotoOrVideo')}>
         <view className="grid gap-3 grid-cols-2">
           <Button testId="media-captureImageForAlbum" disabled={save.pending} onClick={() => save.run('image')}>
@@ -154,7 +154,7 @@ function ImageTools({ actions }: { actions: Actions }) {
   const source = info.value;
   const result = compress.value;
   return (
-    <Page intro={t('media.lxMediaImageinfoAnd')}>
+    <Page title={t('title.media')} intro={t('media.lxMediaImageinfoAnd')}>
       <Button testId="media-pickImageForInfo" disabled={info.pending} onClick={info.run}>
         {info.pending ? t('media.gettingInfo') : t('media.pickImage')}
       </Button>
@@ -240,7 +240,7 @@ function VideoTools({ actions }: { actions: Actions }) {
     return { bitrate: kbps && kbps * 1000, fps: positive(fps.value), resolution: scale > 0 && scale <= 1 ? scale : undefined };
   };
   return (
-    <Page intro={t('media.lxMediaVideoinfoLx')}>
+    <Page title={t('title.media')} intro={t('media.lxMediaVideoinfoLx')}>
       <Button testId="media-pickVideoForTools" disabled={info.pending || thumbnail.pending} onClick={info.run}>
         {video ? t('media.pickAnother') : t('media.pickVideo')}
       </Button>
@@ -433,7 +433,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
   };
 
   return (
-    <Page intro="lx.pick.media / lx.media.preview">
+    <Page title={t('title.media')} intro="lx.pick.media / lx.media.preview">
       <Card className="divide-y divide-line">
         <Setting
           testId="media-openSourcePicker"

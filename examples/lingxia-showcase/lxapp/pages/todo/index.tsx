@@ -56,7 +56,7 @@ export function render({ data, actions, env }: View) {
     draft.set('');
   };
   return (
-    <page data-testid="todo-page" className="bg-canvas text-text items-center px-3 py-6 gap-4">
+    <page title={t('title.todo')} data-testid="todo-page" className="bg-canvas text-text items-center px-3 py-6 gap-4">
       <text className="text-7xl font-thin tracking-tighter text-accent">{t('todo.todos')}</text>
       <view
         data-testid="todo-panel"

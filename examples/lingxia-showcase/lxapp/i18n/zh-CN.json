@@ -3617,50 +3617,8 @@
   "title.view": {
     "defaultMessage": "视图实验"
   },
-  "title.viewAccessibility": {
-    "defaultMessage": "无障碍"
-  },
-  "title.viewAppearance": {
-    "defaultMessage": "外观与环境"
-  },
-  "title.viewControls": {
-    "defaultMessage": "控件与组合"
-  },
-  "title.viewDrawing": {
-    "defaultMessage": "绘制"
-  },
-  "title.viewGestures": {
-    "defaultMessage": "手势"
-  },
-  "title.viewInput": {
-    "defaultMessage": "输入"
-  },
-  "title.viewLayout": {
-    "defaultMessage": "布局"
-  },
-  "title.viewMedia": {
-    "defaultMessage": "媒体"
-  },
-  "title.viewMotion": {
-    "defaultMessage": "动效"
-  },
-  "title.viewOverlays": {
-    "defaultMessage": "浮层"
-  },
-  "title.viewPointer": {
-    "defaultMessage": "指针与触控"
-  },
   "title.viewScreen": {
     "defaultMessage": "没有导航栏"
-  },
-  "title.viewScrolling": {
-    "defaultMessage": "滚动"
-  },
-  "title.viewText": {
-    "defaultMessage": "文字"
-  },
-  "title.viewWeb": {
-    "defaultMessage": "网页"
   },
   "title.wifi": {
     "defaultMessage": "WiFi"

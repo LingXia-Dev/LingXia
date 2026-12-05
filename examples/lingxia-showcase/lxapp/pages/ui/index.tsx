@@ -18,7 +18,7 @@ export function render({ data, actions }: View) {
 /** The demo page frame, carrying the instance tag the lifecycle specs read. */
 function UiPage({ data, error, children }: { data: View['data']; error?: Failure; children: Child }) {
   return (
-    <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag) }}>
+    <Page testId="ui-page" title={data.navTitle ?? t('title.ui')} data={{ 'data-instance-tag': String(data.instanceTag) }}>
       <ErrorState testId="ui-chrome-error" error={error ?? null} />
       {children}
     </Page>
@@ -310,7 +310,7 @@ function Navigation({ data, actions }: Pane) {
   const push = useAction(actions.demoNavigateTo);
   const events = data.events;
   return (
-    <page data-testid="ui-page" title={data.navTitle ?? undefined} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
+    <page data-testid="ui-page" title={data.navTitle ?? t('title.ui')} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <ErrorState testId="ui-chrome-error" error={push.error && errorText(push.error, t('ui.stackFull'))} />

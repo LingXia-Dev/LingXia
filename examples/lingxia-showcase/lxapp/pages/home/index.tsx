@@ -19,7 +19,7 @@ export function render({ data, actions, env }: View) {
       ? t('home.greeting', { name: data.greetName, count: data.greetCount, at: data.greetedAt })
       : t('home.defaultGreeting');
   return (
-    <page data-testid="home-page" className="bg-canvas">
+    <page title={t('title.home')} data-testid="home-page" className="bg-canvas">
       {Boolean(data.imageUrl) && <image data-testid="home-background" src={data.imageUrl} alt="" className="absolute inset-0 object-cover" onLoad={() => photo.set(true)} onError={() => photo.set(false)} />}
       {/* In dark the photo's bright sky would sit under light status-bar glyphs: dim it toward the canvas. */}
       {photo.value && env.appearance === 'dark' && <view data-testid="home-background-dim" className="absolute inset-0 bg-canvas/55" />}

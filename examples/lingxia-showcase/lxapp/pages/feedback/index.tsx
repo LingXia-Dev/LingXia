@@ -19,7 +19,7 @@ export function render({ actions }: View) {
     });
   };
   return (
-    <Page>
+    <Page title={t('title.feedback')}>
       <Header title={t('feedback.title')} subtitle={t('feedback.subtitle')} />
       <view className="gap-2">
         <text className="text-sm font-medium">{t('feedback.about')}</text>

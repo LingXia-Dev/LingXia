@@ -1,9 +1,0 @@
-{
-  "navigationStyle": "default",
-  "pageOrientation": "auto",
-  "navigationBar": {
-    "title": {
-      "message": "title.file"
-    }
-  }
-}
