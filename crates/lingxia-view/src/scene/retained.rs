@@ -613,6 +613,23 @@ impl RetainedLayout {
             crate::animation::Visual,
         >,
     ) -> Result<DisplayList, String> {
+        self.compose_keyframed(offsets, visuals, &Default::default())
+    }
+
+    /// `keyframed` nodes run their keyframes only while their rest box, widened by how far the
+    /// keyframes can carry it, meets the screen; otherwise they paint without them.
+    pub(crate) fn compose_keyframed(
+        self: &Arc<Self>,
+        offsets: &HashMap<String, f32>,
+        visuals: &std::collections::BTreeMap<
+            crate::scene::node::Identity,
+            crate::animation::Visual,
+        >,
+        keyframed: &std::collections::BTreeMap<
+            crate::scene::node::Identity,
+            crate::animation::Reach,
+        >,
+    ) -> Result<DisplayList, String> {
         #[cfg(test)]
         COMPOSES.with(|count| count.set(count.get() + 1));
         if offsets.values().any(|offset| !offset.is_finite()) {
@@ -628,6 +645,19 @@ impl RetainedLayout {
         let count = self.nodes.len();
         // A subtree holding an editor, scroll or slider moves by composition, so its live parts follow.
         let blocked = (!visuals.is_empty()).then(|| self.transform_blocked());
+        // Animations only paint: popover sides, list windows and what is on screen are taken
+        // from where layout puts each node at rest, in the same pass.
+        let tracked = !visuals.is_empty() || !keyframed.is_empty();
+        let rest_len = if tracked { count } else { 0 };
+        let mut extras: Vec<[f32; 2]> = vec![[0.0; 2]; rest_len];
+        let mut rest_matrices: Vec<Affine> = vec![Affine::IDENTITY; rest_len];
+        let mut rest_world: Vec<[f32; 4]> = vec![[0.0; 4]; rest_len];
+        let mut rest: Vec<[[f32; 4]; 3]> = vec![[[0.0; 4]; 3]; rest_len];
+        let at_rest = |mut rect: [f32; 4], by: [f32; 2]| {
+            rect[0] += by[0];
+            rect[1] += by[1];
+            rect
+        };
         let mut transforms: Vec<Affine> = vec![Affine::IDENTITY; count];
         let viewport = [
             0.0,
@@ -751,6 +781,10 @@ impl RetainedLayout {
                 open = Some((index, commands.len(), subtree_end[index]));
             }
             let mut translation = parent.map(|p| translations[p]).unwrap_or([0.0; 2]);
+            // How far animation moved this node from rest, as `translation` counts it.
+            let mut extra = parent
+                .and_then(|p| extras.get(p).copied())
+                .unwrap_or_default();
             if let Some(sticky) = &self.stickies[index] {
                 // Each axis's scroll is composed already; its content box is that axis's viewport.
                 let viewports = sticky.scroll.map(|scroll| {
@@ -800,6 +834,7 @@ impl RetainedLayout {
                 natural[0] -= translation[0] + tx;
                 natural[1] -= translation[1] + ty;
                 // An editor's caret or selection, where it shows; else the editor itself.
+                let target_extra = extras.get(target).copied().unwrap_or_default();
                 let target_box = part
                     .and_then(|part| {
                         let local = self.editor_parts.get(anchor)?[part as usize];
@@ -822,9 +857,9 @@ impl RetainedLayout {
                     side,
                     cap,
                 } = crate::scene::anchor::place_with_fallbacks(
-                    natural,
+                    at_rest(natural, extra),
                     wanted,
-                    target_box,
+                    at_rest(target_box, target_extra),
                     self.unobscured,
                     *area,
                     fallbacks,
@@ -836,7 +871,10 @@ impl RetainedLayout {
                         popover_short.push((
                             identity.clone(),
                             nodes[target].scroll_parent.clone(),
-                            crate::scene::anchor::room_rect(target_box, side),
+                            crate::scene::anchor::room_rect(
+                                at_rest(target_box, target_extra),
+                                side,
+                            ),
                         ));
                     }
                     popover_caps.insert(identity, cap);
@@ -844,7 +882,12 @@ impl RetainedLayout {
                 if side != area.side {
                     flipped.insert(self.nodes[index].identity.to_string(), area.logical(side));
                 }
-                translation = [translation[0] - dx, translation[1] - dy];
+                // Placed at rest, it then follows its anchor's animation.
+                translation = [
+                    translation[0] - dx - extra[0] + target_extra[0],
+                    translation[1] - dy - extra[1] + target_extra[1],
+                ];
+                extra = target_extra;
             }
             if let Some(inset) = &self.anchor_insets[index]
                 && let Some(centre) = anchor_centres[inset.popover]
@@ -899,8 +942,12 @@ impl RetainedLayout {
                     .transform
                     .map(|t| t.translation([w, h]))
                     .unwrap_or_default();
-                translation[0] -= (moved.translate[0] - f64::from(laid_out[0])) as f32;
-                translation[1] -= (moved.translate[1] - f64::from(laid_out[1])) as f32;
+                let moved = [
+                    (moved.translate[0] - f64::from(laid_out[0])) as f32,
+                    (moved.translate[1] - f64::from(laid_out[1])) as f32,
+                ];
+                translation = [translation[0] - moved[0], translation[1] - moved[1]];
+                extra = [extra[0] - moved[0], extra[1] - moved[1]];
             }
             let node = &mut nodes[index];
             node.order = position as u32;
@@ -925,8 +972,52 @@ impl RetainedLayout {
                 rect[0] -= translation[0];
                 rect[1] -= translation[1];
             }
+            let reached = if tracked {
+                let bounds = at_rest(node.bounds, extra);
+                let inherited = parent.map_or(Affine::IDENTITY, |p| rest_matrices[p]);
+                let matrix = match self.transforms[index] {
+                    Some(transform) => {
+                        checked_paint_transform(inherited * transform.matrix(bounds))
+                            .unwrap_or(inherited)
+                    }
+                    None => inherited,
+                };
+                let clip = transformed_bounds(
+                    parent.map_or(viewport, |p| rest_world[p]),
+                    matrix.inverse(),
+                )?;
+                let visible = intersect(bounds, clip);
+                rest_world[index] = transformed_bounds(
+                    if node.scroll.is_some() || node.clips_children {
+                        node.content_clip.as_ref().map_or(visible, |content| {
+                            intersect(visible, at_rest(content.bounds, extra))
+                        })
+                    } else {
+                        clip
+                    },
+                    matrix,
+                )?;
+                // Where its keyframes can carry it counts, so a slide in from off screen runs.
+                let reached = keyframed
+                    .get(&*node.identity)
+                    .map_or(visible, |reach| intersect(reach.extent(bounds), clip));
+                rest_matrices[index] = matrix;
+                extras[index] = extra;
+                rest[index] = [
+                    transformed_bounds(bounds, matrix)?,
+                    transformed_bounds(visible, matrix)?,
+                    transformed_bounds(reached, matrix)?,
+                ];
+                Some(reached)
+            } else {
+                None
+            };
             let inherited = parent.map(|p| transforms[p]).unwrap_or(Affine::IDENTITY);
             let visual = visuals.get(&*node.identity);
+            let keyframes = visual.filter(|_| {
+                !(reached.is_some_and(|[_, _, w, h]| w <= 0.0 || h <= 0.0)
+                    && keyframed.contains_key(&*node.identity))
+            });
             let paint_style = &self.paint_styles[index];
             let overrides = visual.map(|v| &v.transition);
             // A box whose size is in transition paints at the size it has reached and clips its
@@ -980,7 +1071,7 @@ impl RetainedLayout {
                 }
                 (None, None) => inherited,
             };
-            let matrix = if let Some(visual) = visual {
+            let matrix = if let Some(visual) = keyframes {
                 let [x, y, w, h] = node.bounds.map(f64::from);
                 checked_paint_transform(inherited * visual.matrix_in([x, y, w, h])?)?
             } else {
@@ -993,8 +1084,9 @@ impl RetainedLayout {
                     "VIEW_TRANSFORM: editors, scrolls and sliders cannot rotate or scale".into(),
                 );
             }
-            let mut alpha = visual
-                .and_then(|v| v.opacity.or(v.transition.opacity))
+            let mut alpha = keyframes
+                .and_then(|v| v.opacity)
+                .or_else(|| visual.and_then(|v| v.transition.opacity))
                 .unwrap_or(self.opacities[index] as f64);
             if self.nodes[index].drag_scrim {
                 alpha *= self.scrim_share(index, translation, offsets, viewport);
@@ -1477,7 +1569,7 @@ impl RetainedLayout {
                             && node.clips.iter().all(|shape| shape.intersects(visible))
                         {
                             // A `background-position` keyframe moves the image inside the box.
-                            let gradient = match visual.and_then(|v| v.background_position) {
+                            let gradient = match keyframes.and_then(|v| v.background_position) {
                                 Some(position) => Arc::new(gradient.at_position(position)),
                                 None => gradient.clone(),
                             };
@@ -1628,7 +1720,7 @@ impl RetainedLayout {
                             .ok()
                             .and_then(|at| foregrounds[paint_style.texts[at].1]);
                         let [sx, sy] = match (
-                            visual.and_then(|v| v.background_position),
+                            keyframes.and_then(|v| v.background_position),
                             &paint_style.text_gradient,
                         ) {
                             (Some(position), Some((source, bounds))) => {
@@ -1857,6 +1949,7 @@ impl RetainedLayout {
             flipped,
             popover_caps,
             popover_short,
+            rest: tracked.then(|| rest.into_boxed_slice()),
         })
     }
 }

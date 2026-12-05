@@ -5,7 +5,7 @@ use crate::{
 };
 use std::{
     borrow::Cow,
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
     time::Duration,
 };
@@ -44,26 +44,27 @@ impl FrameAnimations<'_> {
         }
     }
 
-    /// `display` with this frame's animation applied; borrowed back when nothing moves.
+    /// The frame composed at `offsets` with this frame's animation, once. Composed from
+    /// `base`'s layout; a composed `base` comes back when nothing moves.
     pub(super) fn compose<'d>(
         &mut self,
         records: &[crate::protocol::Record],
-        display: Cow<'d, DisplayList>,
+        base: Base<'d>,
         offsets: &HashMap<String, f32>,
         palette: &crate::theme::Palette,
     ) -> Result<(Cow<'d, DisplayList>, bool), String> {
         match self {
-            Self::Disabled => Ok((display, false)),
+            Self::Disabled => Ok((base.at_rest(offsets)?, false)),
             #[cfg(feature = "hot-swap")]
-            Self::Trial => Ok((display, false)),
-            Self::Explicit(frame) => compose(display, offsets, frame)
+            Self::Trial => Ok((base.at_rest(offsets)?, false)),
+            Self::Explicit(frame) => compose(base, offsets, frame, &BTreeMap::new())
                 .map(|display| (display, !frame.visuals().is_empty())),
             Self::Collected {
                 inventory,
                 timeline,
                 now,
                 sample,
-                base,
+                base: ahead,
                 frame,
                 visible,
             } => {
@@ -71,11 +72,12 @@ impl FrameAnimations<'_> {
                 if let Some(earlier) = frame.take() {
                     timeline.discard(&earlier);
                 }
+                let retained = Arc::clone(base.retained());
                 let candidate = inventory.reconcile(records)?;
-                let transitions = transition_inputs(records, &display, palette)?;
+                let transitions = transition_inputs(records, &retained, palette)?;
                 let realized: BTreeSet<_> = records
                     .iter()
-                    .zip(&display.nodes)
+                    .zip(&retained.nodes)
                     .filter(|(record, _)| {
                         record.has(field::ANIMATION)
                             || record.has(field::TRANSITION)
@@ -83,46 +85,30 @@ impl FrameAnimations<'_> {
                     })
                     .map(|(_, node)| node.identity.clone())
                     .collect();
-                let preview = timeline.prepare_frame(
+                let mut prepared = timeline.prepare_frame(
                     *now,
                     *sample,
                     candidate.definitions(),
-                    transitions.clone(),
+                    transitions,
                     realized.iter().map(|id| &**id),
-                    base.as_deref(),
+                    ahead.as_deref(),
                 )?;
-                let mut recomposed = !preview.visuals().is_empty();
-                let base_visible = visible_nodes(&display, &realized);
-                let rendered = compose(display, offsets, &preview)?;
-                *visible = base_visible
-                    .union(&visible_nodes(&rendered, &realized))
-                    .cloned()
+                let recomposed = !prepared.visuals().is_empty();
+                let keyframed: BTreeMap<_, _> = candidate
+                    .effects()
+                    .filter_map(|(identity, effect)| {
+                        Some((realized.get(identity)?.clone(), effect.reach()))
+                    })
                     .collect();
-                // Visibility gates keyframe animations only; transitions sample regardless.
-                let (prepared, rendered) = if realized
-                    .difference(visible)
-                    .all(|identity| !candidate.contains(identity))
-                {
-                    (preview, rendered)
-                } else {
-                    recomposed = true;
-                    timeline.discard(&preview);
-                    let prepared = timeline.prepare_frame(
-                        *now,
-                        *sample,
-                        candidate.definitions(),
-                        transitions,
-                        visible.iter().map(|id| &**id),
-                        base.as_deref(),
-                    )?;
-                    // Dropping off-screen leaves changes no pixel and moves no other node.
-                    if dropped_leaves(&rendered, &realized, visible) {
-                        (prepared, rendered)
-                    } else {
-                        let rendered = compose(rendered, offsets, &prepared)?;
-                        (prepared, rendered)
-                    }
-                };
+                // Keyframes that cannot reach the screen from the rest box are left out of the
+                // composition; the frame follows.
+                let rendered = compose(base, offsets, &prepared, &keyframed)?;
+                *visible = visible_at_rest(&rendered, &realized);
+                prepared.hide(
+                    keyframed
+                        .keys()
+                        .filter(|identity| !visible.contains(*identity)),
+                );
                 *inventory = candidate;
                 *frame = Some(Box::new(prepared));
                 Ok((rendered, recomposed))
@@ -131,11 +117,34 @@ impl FrameAnimations<'_> {
     }
 }
 
+/// What a frame's animation composes from: the layout at rest already composed at the
+/// frame's offsets, or only its retained layout.
+pub(super) enum Base<'d> {
+    Composed(Cow<'d, DisplayList>),
+    Retained(&'d Arc<crate::scene::retained::RetainedLayout>),
+}
+
+impl<'d> Base<'d> {
+    fn retained(&self) -> &Arc<crate::scene::retained::RetainedLayout> {
+        match self {
+            Self::Composed(display) => &display.retained,
+            Self::Retained(retained) => retained,
+        }
+    }
+
+    fn at_rest(self, offsets: &HashMap<String, f32>) -> Result<Cow<'d, DisplayList>, String> {
+        match self {
+            Self::Composed(display) => Ok(display),
+            Self::Retained(retained) => retained.compose(offsets).map(Cow::Owned),
+        }
+    }
+}
+
 /// Each realized node with a transition: its natively resolved paint, the presence values it
 /// enters from and leaves toward, and where it was laid out (for an exit ghost).
 fn transition_inputs(
     records: &[crate::protocol::Record],
-    display: &DisplayList,
+    retained: &Arc<crate::scene::retained::RetainedLayout>,
     palette: &crate::theme::Palette,
 ) -> Result<Vec<crate::animation::transition::Input>, String> {
     use crate::animation::{presence, transition};
@@ -149,7 +158,6 @@ fn transition_inputs(
             None if parts => transition::TransitionDef::parts(),
             None => continue,
         };
-        let retained = &display.retained;
         let blocked = blocked.get_or_insert_with(|| retained.transform_blocked());
         let target = retained.resolved(index, blocked[index]);
         let [_, _, w, h] = retained.nodes[index].bounds;
@@ -187,59 +195,42 @@ fn eases_parts(record: &crate::protocol::Record) -> bool {
     )
 }
 
-/// Every animated node left out of `visible` is a leaf of `display`.
-fn dropped_leaves(
-    display: &DisplayList,
-    realized: &BTreeSet<crate::scene::node::Identity>,
-    visible: &BTreeSet<crate::scene::node::Identity>,
-) -> bool {
-    let retained = &display.retained;
-    let mut parents = vec![false; retained.nodes.len()];
-    for parent in retained.parents.iter().flatten() {
-        if let Some(seen) = parents.get_mut(*parent) {
-            *seen = true;
-        }
-    }
-    retained.nodes.iter().zip(parents).all(|(node, parent)| {
-        !parent || !realized.contains(&*node.identity) || visible.contains(&*node.identity)
-    })
-}
-
-fn visible_nodes(
+/// The realized nodes on screen from their rest box, widened by where their keyframes reach.
+fn visible_at_rest(
     display: &DisplayList,
     realized: &BTreeSet<crate::scene::node::Identity>,
 ) -> BTreeSet<crate::scene::node::Identity> {
     display
         .nodes
         .iter()
-        .filter(|node| {
-            realized.contains(&*node.identity)
-                && node.visible_bounds[2] > 0.0
-                && node.visible_bounds[3] > 0.0
+        .enumerate()
+        .filter(|(index, node)| {
+            let [_, _, w, h] = display.reachable(*index);
+            realized.contains(&*node.identity) && w > 0.0 && h > 0.0
         })
-        .map(|node| node.identity.clone())
+        .map(|(_, node)| node.identity.clone())
         .collect()
 }
 
-/// `display` composed with `frame`'s overrides; at rest, `display` itself.
+/// `base` composed with `frame`'s overrides, `keyframed` nodes' keyframes only while they can
+/// reach the screen.
 fn compose<'d>(
-    display: Cow<'d, DisplayList>,
+    base: Base<'d>,
     offsets: &HashMap<String, f32>,
     frame: &Prepared,
+    keyframed: &BTreeMap<crate::scene::node::Identity, crate::animation::Reach>,
 ) -> Result<Cow<'d, DisplayList>, String> {
     let ghosts = frame.ghosts();
     if frame.visuals().is_empty() && ghosts.is_empty() {
-        Ok(display)
+        base.at_rest(offsets)
     } else if ghosts.is_empty() {
-        display
-            .retained
-            .compose_animated(offsets, frame.visuals())
+        base.retained()
+            .compose_keyframed(offsets, frame.visuals(), keyframed)
             .map(Cow::Owned)
     } else {
-        display
-            .retained
+        base.retained()
             .with_ghosts(&ghosts)
-            .compose_animated(offsets, frame.visuals())
+            .compose_keyframed(offsets, frame.visuals(), keyframed)
             .map(Cow::Owned)
     }
 }

@@ -132,7 +132,10 @@ pub(crate) fn anchor_windows(
         let Ok(target) = anchor_target(state, node, &value) else {
             continue;
         };
-        windows.insert(id.clone(), request(state, node, target)?);
+        windows.insert(
+            id.clone(),
+            request(state, [node.bounds, node.visible_bounds], target)?,
+        );
         offsets.insert(id.clone(), target);
     }
     Ok(())
@@ -147,11 +150,10 @@ pub(crate) fn current(lists: &Lists) -> Windows {
 
 fn request(
     state: &ListState,
-    node: &crate::scene::node::NodeSnapshot,
+    [bounds, visible]: [[f32; 4]; 2],
     offset: f32,
 ) -> Result<Request, String> {
-    let visible = node.visible_bounds;
-    let clipped_top = (visible[1] - node.bounds[1]).max(0.0);
+    let clipped_top = (visible[1] - bounds[1]).max(0.0);
     // Overscan is the visible height, not the box's: a list grown to its rows inside another
     // scroll is as tall as all of them.
     let window = state.metrics.window(
@@ -173,14 +175,15 @@ pub(crate) fn scroll_windows(
 ) -> Result<Option<Windows>, String> {
     let mut windows = current(lists);
     let mut changed = false;
-    for node in &display.nodes {
+    for (index, node) in display.nodes.iter().enumerate() {
         let Some(scroll) = &node.scroll else {
             continue;
         };
         let Some(state) = lists.get(&scroll.id) else {
             continue;
         };
-        let desired = request(state, node, scroll.offset)?;
+        // At rest: a moving animation never shifts a window.
+        let desired = request(state, display.at_rest(index), scroll.offset)?;
         changed |= !desired.matches(&state.window);
         windows.insert(scroll.id.clone(), desired);
     }
@@ -319,7 +322,7 @@ pub(crate) fn reconcile(
             offsets.insert(id.clone(), target);
             changed = true;
         }
-        let mut desired = request(state, node, target)?;
+        let mut desired = request(state, [node.bounds, node.visible_bounds], target)?;
         let start = rows.first().map(|r| r.0).unwrap_or(desired.start);
         let end = rows.last().map(|r| r.0 + 1).unwrap_or(start);
         let actual = Request {

@@ -40,6 +40,9 @@ pub struct DisplayList {
     /// Capped popovers left less than `MIN_ROOM`: identity, the anchor's scroll, and the rect
     /// (anchor plus room) the page reveals to give them that room.
     pub(crate) popover_short: Vec<(String, Option<String>, [f32; 4])>,
+    /// Each node's bounds and visible bounds at rest, then what of it its keyframes can bring
+    /// into view; see [`DisplayList::at_rest`].
+    pub(crate) rest: Option<Box<[[[f32; 4]; 3]]>>,
 }
 
 /// An outermost animated subtree's commands, holding this frame's sampled values. A span
@@ -149,6 +152,25 @@ impl ChromeEdge {
 }
 
 impl DisplayList {
+    /// Node `index`'s bounds and visible bounds where layout puts it, animations aside: what
+    /// list windows and the on-screen test go by.
+    pub(crate) fn at_rest(&self, index: usize) -> [[f32; 4]; 2] {
+        let node = &self.nodes[index];
+        self.rest.as_ref().and_then(|rest| rest.get(index)).map_or(
+            [node.bounds, node.visible_bounds],
+            |[bounds, visible, _]| [*bounds, *visible],
+        )
+    }
+
+    /// What of node `index` its keyframes can bring into view, from its rest box: the test for
+    /// whether they run.
+    pub(crate) fn reachable(&self, index: usize) -> [f32; 4] {
+        self.rest
+            .as_ref()
+            .and_then(|rest| rest.get(index))
+            .map_or(self.nodes[index].visible_bounds, |[_, _, reached]| *reached)
+    }
+
     /// Rasterizes at `scale` pixels per point instead of the device's: a host that shows a
     /// simulated device at another size draws it sharp for the screen it is on. The paints stay
     /// as laid out on the device's pixel grid; only the target and its scale change.

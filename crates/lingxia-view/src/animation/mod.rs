@@ -8,6 +8,7 @@ pub(crate) use wire::checked_bytes;
 pub use wire::decode_definition;
 pub mod interpolate;
 pub mod spring;
+pub(crate) use effect::Reach;
 pub use effect::{Effect, TransformTracks, Visual};
 use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
 
@@ -157,6 +158,27 @@ impl Prepared {
     /// Only active effects; absent entries use the node's unanimated base style.
     pub fn visuals(&self) -> &BTreeMap<crate::scene::node::Identity, Visual> {
         &self.visuals
+    }
+    /// The frame as if prepared with `identities` off screen: their keyframes take no sample
+    /// and paint nothing, so one not yet started waits; their transitions still run.
+    pub(crate) fn hide<'a>(
+        &mut self,
+        identities: impl IntoIterator<Item = &'a crate::scene::node::Identity>,
+    ) {
+        for identity in identities {
+            self.samples.remove(identity);
+            if let Some(visual) = self.visuals.remove(identity)
+                && !visual.transition.is_empty()
+            {
+                self.visuals.insert(
+                    identity.clone(),
+                    Visual {
+                        transition: visual.transition,
+                        ..Visual::default()
+                    },
+                );
+            }
+        }
     }
     #[cfg(test)]
     pub fn samples(&self) -> &BTreeMap<crate::scene::node::Identity, Sample> {

@@ -57,6 +57,47 @@ fn authored_transform_can_bring_an_offscreen_node_into_the_animation_visible_set
     assert_eq!(page.view_animation_wakeup(ms(120)).unwrap(), Wakeup::None);
 }
 
+#[test]
+fn a_node_resting_off_screen_slides_in_and_one_its_keyframes_never_reach_waits() {
+    let effect = |to: i32| {
+        serde_json::json!({"name":"enter","durationMs":100,"delayMs":0,"iterations":1,"whenReduced":"base","easing":"linear",
+          "transforms":[{"kind":"translate","x":[{"offset":0,"value":0},{"offset":1,"value":0}],
+            "y":[{"offset":0,"value":0},{"offset":1,"value":to}]}]})
+    };
+    let source = tests::source(&format!(
+        "function render(){{return h('view',{{}},h('view',{{style:{{height:130,flexShrink:0}}}}),h('view',{{'data-testid':'sheet',style:{{height:20,flexShrink:0,backgroundColor:'#ff0000',animation:{}}}}}),h('view',{{'data-testid':'far',style:{{height:20,flexShrink:0,animation:{}}}}}));}}",
+        effect(-40),
+        effect(-5)
+    ));
+    let mut page = ViewSession::new(&source).unwrap();
+    page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+        .unwrap();
+    let find = |display: &DisplayList, id: &str| {
+        display
+            .nodes
+            .iter()
+            .find(|n| n.test_id == id)
+            .unwrap()
+            .clone()
+    };
+    // Both rest below the 120-high surface; only the sheet's keyframes bring it into view.
+    let first = automatic(&mut page, 0, true, 0.0);
+    let (sheet, far) = (find(&first, "sheet"), find(&first, "far"));
+    assert_eq!((sheet.bounds[1], far.bounds[1]), (130.0, 150.0));
+    assert!(page.animation_visible.contains(&*sheet.identity));
+    assert!(!page.animation_visible.contains(&*far.identity));
+    page.animation_presented(SurfaceTicket::new(1), page.generation(), ms(0))
+        .unwrap();
+    let middle = automatic(&mut page, 50, false, 0.0);
+    assert_eq!(find(&middle, "sheet").bounds[1], 110.0);
+    assert_eq!(find(&middle, "far").bounds[1], 150.0, "never started");
+    let pixels = middle.rasterize().unwrap();
+    assert_eq!(
+        &pixels.pixels.data_as_u8_slice()[(115 * 200 + 10) * 4..(115 * 200 + 10) * 4 + 4],
+        &[255, 0, 0, 255]
+    );
+}
+
 fn automatic(page: &mut ViewSession, time: u64, rebuild: bool, offset: f32) -> DisplayList {
     page.prepare_view_animated(
         200,
@@ -739,4 +780,117 @@ fn a_spinner_frame_that_neither_renders_nor_scrolls_composes_the_scene_once() {
         }
     }
     assert_ne!(angles[2], angles[3], "the spinner still turns");
+}
+
+fn spin() -> serde_json::Value {
+    serde_json::json!({"name":"spin","durationMs":800,"delayMs":0,"iterations":null,"whenReduced":"base","easing":"linear",
+      "transforms":[{"kind":"rotate","angle":[{"offset":0,"value":0},{"offset":1,"value":360}]}]})
+}
+
+#[test]
+fn a_list_scrolled_while_a_row_spins_windows_at_rest_and_composes_once_a_frame() {
+    let source = tests::source(&format!(
+        "globalThis.keys=Array.from({{length:100}},(_,i)=>'r'+i);function render(){{return h(listTag,{{style:{{height:120}},count:100,itemKeys:keys,height:()=>40,row:i=>h('view',{{key:'r'+i,'data-testid':'r'+i,style:{{height:40,...(i===6?{{animation:{}}}:{{}})}}}})}});}}",
+        spin()
+    ));
+    let mut page = ViewSession::new(&source).unwrap();
+    page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+        .unwrap();
+    let composes = || crate::scene::retained::COMPOSES.with(std::cell::Cell::get);
+    let row = |display: &DisplayList, id: &str| {
+        display
+            .nodes
+            .iter()
+            .find(|n| n.test_id == id)
+            .map(|n| n.identity.clone())
+    };
+    automatic(&mut page, 0, true, 0.0);
+    page.animation_presented(SurfaceTicket::new(1), page.generation(), ms(0))
+        .unwrap();
+    let (mut once, mut time) = (0, 0);
+    let mut spinner = None;
+    for offset in [200.0, 202.0, 204.0, 206.0, 2000.0, 2002.0, 2004.0] {
+        time += 16;
+        let before = composes();
+        let display = automatic(&mut page, time, false, offset);
+        page.animation_presented(SurfaceTicket::new(1), page.generation(), ms(time))
+            .unwrap();
+        // The rows shown are those the offset puts on screen, the spinner's included.
+        let first = (offset / 40.0) as usize;
+        assert!(row(&display, &format!("r{first}")).is_some(), "at {offset}");
+        if offset < 1000.0 {
+            let id = row(&display, "r6").unwrap();
+            assert!(page.animation_visible.contains(&id), "spinning at {offset}");
+            spinner = Some(id);
+        } else {
+            assert!(row(&display, "r6").is_none(), "evicted at {offset}");
+        }
+        if page.frame_metrics().view_passes == 0 {
+            assert_eq!(composes() - before, 1, "frame at {offset}");
+            once += 1;
+        }
+    }
+    // As for a list without animation, the first two frames at a new offset render; the rest do not.
+    assert!(once >= 3, "{once} frames kept their window");
+    assert!(!page.animation_visible.contains(&spinner.unwrap()));
+}
+
+#[test]
+fn a_popover_flips_from_the_layout_at_rest_during_an_animated_scroll() {
+    let module = tests::source(&format!(
+        "function render(){{return h('page',{{}},h('view',{{'data-testid':'spinner',style:{{width:20,height:20,animation:{}}}}}),h('scroll',{{'data-testid':'s',style:{{height:300}}}},h('view',{{style:{{height:200}}}}),h('view',{{id:'a',style:{{marginLeft:100,width:40,height:20}}}}),h('view',{{style:{{height:600}}}})),h('popover',{{id:'tip',mode:'manual',open:true,anchor:'a','data-testid':'tip',className:'side-top:bg-red side-bottom:bg-blue',style:{{positionArea:'top',width:80,height:60}}}}));}}",
+        spin()
+    ))
+    .replace(
+        "__lingxiaPublish(render);",
+        "configureClasses([{name:'side-top:bg-red',when:{state:'sideTop'},style:{backgroundColor:'#ff0000'}},{name:'side-bottom:bg-blue',when:{state:'sideBottom'},style:{backgroundColor:'#0000ff'}}]);__lingxiaPublish(render);",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+        .unwrap();
+    let frame = |page: &mut ViewSession, time: u64, rebuild: bool, offset: f32| {
+        let scroll = page
+            .retained
+            .as_ref()
+            .and_then(|retained| retained.nodes.iter().find(|n| n.test_id == "s"))
+            .map(|n| n.identity.to_string());
+        let offsets: HashMap<String, f32> = scroll.into_iter().map(|id| (id, offset)).collect();
+        let display = page
+            .prepare_view_animated(300, 400, 1.0, rebuild, Some(&offsets), ms(time), Ok)
+            .unwrap();
+        page.animation_presented(SurfaceTicket::new(1), page.generation(), ms(time))
+            .unwrap();
+        display
+    };
+    let side = |page: &ViewSession| {
+        page.paint_records
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|record| record.test_id == "tip")
+            .and_then(|record| record.string(crate::protocol::field::BACKGROUND))
+            .map(str::to_owned)
+    };
+    let angle = |display: &DisplayList| {
+        display
+            .nodes
+            .iter()
+            .find(|n| n.test_id == "spinner")
+            .unwrap()
+            .bounds
+    };
+    let start = frame(&mut page, 0, true, 0.0);
+    assert_eq!(side(&page).as_deref(), Some("#ff0000"));
+    let composes = || crate::scene::retained::COMPOSES.with(std::cell::Cell::get);
+    let before = composes();
+    let moving = frame(&mut page, 16, false, 40.0);
+    assert_eq!(composes() - before, 1, "an animated scroll composes once");
+    assert_eq!(side(&page).as_deref(), Some("#ff0000"));
+    // The anchor scrolls to 20 pt from the top: no room above, so it flips while the spinner turns.
+    let flipped = frame(&mut page, 32, false, 180.0);
+    assert_eq!(side(&page).as_deref(), Some("#0000ff"));
+    let tip = flipped.nodes.iter().find(|n| n.test_id == "tip").unwrap();
+    assert!(tip.bounds[1] >= 40.0, "below its anchor: {:?}", tip.bounds);
+    assert_ne!(angle(&start), angle(&moving));
+    assert_ne!(angle(&moving), angle(&flipped));
 }

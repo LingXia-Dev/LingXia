@@ -92,6 +92,14 @@ impl Track {
             .iter()
             .all(|key| (low..=high).contains(&key.value))
     }
+    /// The lowest and highest keyframe value.
+    pub(crate) fn range(&self) -> (f64, f64) {
+        self.keys
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), key| {
+                (low.min(key.value), high.max(key.value))
+            })
+    }
     pub(crate) fn is_constant(&self) -> bool {
         self.keys.iter().all(|key| key.value == self.keys[0].value)
     }

@@ -50,7 +50,79 @@ impl Visual {
     }
 }
 
+/// How far an effect's keyframes can carry its node's box, bounded by their values.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Reach {
+    /// Pixels, then fractions of the box: lowest x and y, highest x and y.
+    moved: [f64; 4],
+    relative: [f64; 4],
+    scale: f64,
+    rotates: bool,
+}
+
+impl Reach {
+    /// `bounds` and every place the keyframes can put it, as one rectangle.
+    pub(crate) fn extent(&self, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
+        let (w64, h64) = (f64::from(w), f64::from(h));
+        let low = [
+            self.moved[0] + self.relative[0] * w64,
+            self.moved[1] + self.relative[1] * h64,
+        ];
+        let high = [
+            self.moved[2] + self.relative[2] * w64,
+            self.moved[3] + self.relative[3] * h64,
+        ];
+        // Scaled or turned about its centre, it reaches the circle round its scaled corners.
+        let (half_w, half_h) = if self.rotates {
+            let radius = w64.hypot(h64) / 2.0 * self.scale;
+            (radius, radius)
+        } else {
+            (w64 / 2.0 * self.scale, h64 / 2.0 * self.scale)
+        };
+        let (cx, cy) = (f64::from(x) + w64 / 2.0, f64::from(y) + h64 / 2.0);
+        let left = (cx - half_w + low[0]).min(f64::from(x));
+        let top = (cy - half_h + low[1]).min(f64::from(y));
+        let right = (cx + half_w + high[0]).max(f64::from(x) + w64);
+        let bottom = (cy + half_h + high[1]).max(f64::from(y) + h64);
+        [
+            left as f32,
+            top as f32,
+            (right - left) as f32,
+            (bottom - top) as f32,
+        ]
+    }
+}
+
 impl Effect {
+    /// Where its transform keyframes can take a box: the bound the on-screen test widens by.
+    pub(crate) fn reach(&self) -> Reach {
+        let mut reach = Reach {
+            scale: 1.0,
+            ..Reach::default()
+        };
+        let add = |into: &mut [f64; 4], x: &Track, y: &Track| {
+            let ((x0, x1), (y0, y1)) = (x.range(), y.range());
+            into[0] += x0.min(0.0);
+            into[1] += y0.min(0.0);
+            into[2] += x1.max(0.0);
+            into[3] += y1.max(0.0);
+        };
+        for transform in &self.transforms {
+            match transform {
+                TransformTracks::Translate { x, y } => add(&mut reach.moved, x, y),
+                TransformTracks::Relative { x, y } => add(&mut reach.relative, x, y),
+                TransformTracks::Scale { x, y } => {
+                    let ((x0, x1), (y0, y1)) = (x.range(), y.range());
+                    reach.scale *= [x0, x1, y0, y1, 1.0]
+                        .into_iter()
+                        .fold(0.0_f64, |most, value| most.max(value.abs()));
+                }
+                TransformTracks::Rotate { .. } => reach.rotates = true,
+            }
+        }
+        reach
+    }
+
     pub fn new(opacity: Option<Track>, transforms: Vec<TransformTracks>) -> Result<Self, String> {
         if transforms.len() > 8
             || opacity

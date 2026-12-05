@@ -24,8 +24,10 @@ struct List {
 }
 
 impl Inventory {
-    pub(crate) fn contains(&self, identity: &str) -> bool {
-        self.0.contains_key(identity)
+    pub(crate) fn effects(&self) -> impl Iterator<Item = (&str, &super::Effect)> + '_ {
+        self.0
+            .iter()
+            .map(|(id, entry)| (id.as_str(), &entry.definition.effect))
     }
 
     pub(crate) fn definitions(&self) -> impl Iterator<Item = (String, Definition)> + '_ {
