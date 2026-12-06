@@ -4538,6 +4538,7 @@ dependencies = [
  "log",
  "rong",
  "rong_event",
+ "rong_jscore",
  "rong_modules",
  "rong_rt",
  "rong_storage",

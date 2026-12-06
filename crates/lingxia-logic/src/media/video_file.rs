@@ -495,9 +495,14 @@ fn compress_video_api(
                 total: Some(1.0),
             }))
     });
-    let task = crate::task_object::create_task(&ctx, task, final_promise, &["cancel"], fraction)?;
-    crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
-    Ok(task)
+    crate::task_object::create_task(
+        &ctx,
+        task,
+        final_promise,
+        &["cancel"],
+        fraction,
+        options.signal,
+    )
 }
 
 async fn compress_progress_next_step(

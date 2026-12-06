@@ -237,7 +237,7 @@ fn create_apply_task(
             size,
         )))
     });
-    crate::task_object::create_task(ctx, iterator, final_promise, &[], downloading)
+    crate::task_object::create_task(ctx, iterator, final_promise, &[], downloading, None)
 }
 
 async fn app_update_next_step(

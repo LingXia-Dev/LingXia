@@ -70,5 +70,9 @@ rong_modules = { workspace = true, default-features = false, features = ["tls-aw
 tempfile = "3"
 lxapp = { workspace = true, default-features = false, features = ["standard", "test-utils"] }
 
+# The product tracks unhandled rejections on JavaScriptCore; tests must see the same.
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dev-dependencies]
+rong_jscore = { workspace = true, features = ["rejection-spi"] }
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(lx_surface_stubs)"] }

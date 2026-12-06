@@ -624,13 +624,6 @@ fn upload_file_scoped(
         })?,
     )?;
 
-    let task = crate::task_object::create_task(
-        &ctx,
-        iterator,
-        final_promise,
-        &["cancel"],
-        crate::task_object::byte_events("uploadedBytes"),
-    )?;
     let aborted = match options.signal.as_ref() {
         Some(signal) => signal.get::<_, bool>("aborted")?,
         None => false,
@@ -643,11 +636,19 @@ fn upload_file_scoped(
                 .try_lock()
                 .expect("an upload's state is unshared until its worker starts"),
         );
-        return Ok(task);
     }
-    crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
-
-    spawn_upload_worker(state);
+    // An aborted signal still requests the cancel, a no-op on the settled state.
+    let task = crate::task_object::create_task(
+        &ctx,
+        iterator,
+        final_promise,
+        &["cancel"],
+        crate::task_object::byte_events("uploadedBytes"),
+        options.signal,
+    )?;
+    if !aborted {
+        spawn_upload_worker(state);
+    }
     Ok(task)
 }
 

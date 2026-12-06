@@ -1392,13 +1392,6 @@ fn download_file_scoped(
     })?;
     iterator.set("cancel", cancel_fn)?;
 
-    let task = crate::task_object::create_task(
-        &ctx,
-        iterator,
-        final_promise,
-        &["pause", "resume", "cancel"],
-        crate::task_object::byte_events("downloadedBytes"),
-    )?;
     let aborted = match options.signal.as_ref() {
         Some(signal) => signal.get::<_, bool>("aborted")?,
         None => false,
@@ -1410,12 +1403,19 @@ fn download_file_scoped(
             .try_lock()
             .expect("a download's state is unshared until its worker starts");
         settle_canceled_without_worker(guard);
-        return Ok(task);
     }
-    crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
-
-    spawn_download_worker(state.clone());
-
+    // An aborted signal still requests the cancel, a no-op on the settled state.
+    let task = crate::task_object::create_task(
+        &ctx,
+        iterator,
+        final_promise,
+        &["pause", "resume", "cancel"],
+        crate::task_object::byte_events("downloadedBytes"),
+        options.signal,
+    )?;
+    if !aborted {
+        spawn_download_worker(state.clone());
+    }
     Ok(task)
 }
 

@@ -54,23 +54,49 @@ pub(crate) fn byte_events(loaded: &'static str) -> ProgressMap {
     })
 }
 
+/// Builds the task over a platform iterator and the platform's result. `cancel()`, leaving
+/// the progress loop early and aborting `signal` all cancel; the `E_ABORT` such a cancel
+/// rejects `result` with is not reported as unhandled, any other rejection is.
 pub(crate) fn create_task(
     ctx: &JSContext,
     iterator: JSObject,
-    result: Promise,
+    platform_result: Promise,
     controls: &[&str],
     map: ProgressMap,
+    signal: Option<JSObject>,
 ) -> JSResult<JSObject> {
     let task = JSObject::new(ctx);
-    task.set("result", result.clone())?;
+    let requested = Rc::new(Cell::new(false));
+    let mut cancel = None;
     for name in controls {
-        task.set(*name, iterator.get::<_, JSFunc>(*name)?)?;
+        let control: JSFunc = iterator.get(*name)?;
         iterator.delete(*name)?;
+        if *name == "cancel" {
+            let requested = requested.clone();
+            let control = JSFunc::new(ctx, move || -> JSResult<Promise> {
+                requested.set(true);
+                control.call(None, ())
+            })?
+            .name("cancel")?;
+            cancel = Some(control.clone());
+            task.set("cancel", control)?;
+        } else {
+            task.set(*name, control)?;
+        }
     }
-    let cancel = controls
-        .contains(&"cancel")
-        .then(|| task.get::<_, JSFunc>("cancel"))
-        .transpose()?;
+    let listener = match (signal, &cancel) {
+        (Some(signal), Some(cancel)) => bind_abort_signal(ctx, signal, cancel.clone())?,
+        (Some(_), None) => {
+            return Err(rong::HostError::new(
+                rong::error::E_INTERNAL,
+                "a task without cancel() cannot take a signal",
+            )
+            .into());
+        }
+        (None, _) => None,
+    };
+    let result = relay_result(ctx, platform_result, requested, listener)?;
+    task.set("result", result.clone())?;
     let symbol = ctx
         .global()
         .get::<_, JSObject>("Symbol")?
@@ -253,42 +279,78 @@ pub(crate) fn on_abort(ctx: &JSContext, signal: Option<JSObject>, dismiss: JSFun
     add.call::<_, ()>(Some(signal.clone()), ("abort", dismiss, options))
 }
 
-/// Attach external cancellation and release the listener on either terminal outcome.
-pub(crate) fn bind_abort_signal(
+fn ignore_rejection(promise: &Promise) -> JSResult<()> {
+    let ignore = JSFunc::new(&promise.context(), || {})?;
+    promise
+        .catch()?
+        .call::<_, JSObject>(Some(promise.clone().into_object()), (ignore,))?;
+    Ok(())
+}
+
+/// Cancels through `cancel` when `signal` aborts, at once if it already has; returns the
+/// listener to remove once the task settles.
+fn bind_abort_signal(
     ctx: &JSContext,
-    signal: Option<JSObject>,
-    task: &JSObject,
-) -> JSResult<()> {
-    let Some(signal) = signal else {
-        return Ok(());
-    };
-    let cancel: JSFunc = task.get("cancel")?;
-    let cancel = JSFunc::new(ctx, move || -> JSResult<()> {
-        let pending: Promise = cancel.call(None, ())?;
+    signal: JSObject,
+    cancel: JSFunc,
+) -> JSResult<Option<(JSObject, JSFunc)>> {
+    let on_abort = JSFunc::new(ctx, move || -> JSResult<()> {
         // Abort events cannot await controls; callers observe task.result.
-        let ignore = JSFunc::new(&pending.context(), || {})?;
-        pending
-            .catch()?
-            .call::<_, JSObject>(Some(pending.into_object()), (ignore,))?;
-        Ok(())
+        ignore_rejection(&cancel.call::<_, Promise>(None, ())?)
     })?;
     if signal.get::<_, bool>("aborted")? {
-        cancel.call::<_, ()>(None, ())?;
-        return Ok(());
+        on_abort.call::<_, ()>(None, ())?;
+        return Ok(None);
     }
     let add: JSFunc = signal.get("addEventListener")?;
     let options = JSObject::new(ctx);
     options.set("once", true)?;
-    add.call::<_, ()>(Some(signal.clone()), ("abort", cancel.clone(), options))?;
-    let cleanup = JSFunc::new(ctx, move || -> JSResult<()> {
-        let remove: JSFunc = signal.get("removeEventListener")?;
-        remove.call(Some(signal.clone()), ("abort", cancel.clone()))
+    add.call::<_, ()>(Some(signal.clone()), ("abort", on_abort.clone(), options))?;
+    Ok(Some((signal, on_abort)))
+}
+
+/// The `result` the task exposes: it settles as the platform's does. Settling through a
+/// relay lets the task see the outcome without itself counting as the one who handled it.
+fn relay_result(
+    ctx: &JSContext,
+    platform: Promise,
+    requested: Rc<Cell<bool>>,
+    listener: Option<(JSObject, JSFunc)>,
+) -> JSResult<Promise> {
+    let (result, resolve, reject) = ctx.promise()?;
+    let release = Rc::new(move || -> JSResult<()> {
+        if let Some((signal, on_abort)) = &listener {
+            let remove: JSFunc = signal.get("removeEventListener")?;
+            remove.call::<_, ()>(Some(signal.clone()), ("abort", on_abort.clone()))?;
+        }
+        Ok(())
+    });
+    let fulfilled = {
+        let release = release.clone();
+        JSFunc::new(ctx, move |value: JSValue| -> JSResult<()> {
+            resolve.call::<_, ()>(None, (value,))?;
+            release()
+        })?
+    };
+    let relayed = result.clone();
+    let rejected = JSFunc::new(ctx, move |reason: JSValue| -> JSResult<()> {
+        let caller_abort = requested.get()
+            && reason
+                .clone()
+                .into_object()
+                .and_then(|error| error.get::<_, String>("code").ok())
+                .is_some_and(|code| code == rong::error::E_ABORT);
+        reject.call::<_, ()>(None, (reason,))?;
+        // Marked in the same turn, so the rejection is never seen as unhandled.
+        if caller_abort {
+            ignore_rejection(&relayed)?;
+        }
+        release()
     })?;
-    let result: Promise = task.get("result")?;
-    result
+    platform
         .then()?
-        .call::<_, JSObject>(Some(result.into_object()), (cleanup.clone(), cleanup))?;
-    Ok(())
+        .call::<_, JSObject>(Some(platform.into_object()), (fulfilled, rejected))?;
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -297,14 +359,26 @@ mod tests {
     use rong::{JSEngine, Source};
 
     fn task_from(ctx: &JSContext, source: &str, result: &str, controls: &[&str]) -> JSObject {
+        task_with_signal(ctx, source, result, controls, None)
+    }
+
+    fn task_with_signal(
+        ctx: &JSContext,
+        source: &str,
+        result: &str,
+        controls: &[&str],
+        signal: Option<&str>,
+    ) -> JSObject {
         let iterator: JSObject = ctx.eval(Source::from_bytes(source)).unwrap();
         let result: Promise = ctx.eval(Source::from_bytes(result)).unwrap();
+        let signal = signal.map(|signal| ctx.eval::<JSObject>(Source::from_bytes(signal)).unwrap());
         let task = create_task(
             ctx,
             iterator,
             result,
             controls,
             byte_events("downloadedBytes"),
+            signal,
         )
         .unwrap();
         ctx.global().set("task", task.clone()).unwrap();
@@ -355,19 +429,180 @@ mod tests {
         );
     }
 
+    /// A task whose `cancel()` rejects `result` with `E_ABORT`; `fail(code, message)` rejects it
+    /// on its own. Progress yields one event and then waits.
+    const ABORTABLE: &str = "(() => { \
+        let reject; globalThis.result = new Promise((_, r) => { reject = r; }); \
+        globalThis.fail = (code, message) => { const e = new Error(message); e.code = code; reject(e); }; \
+        globalThis.cancels = 0; let sent = false; \
+        return { \
+          next() { if (sent) return new Promise(() => {}); sent = true; return Promise.resolve({ done: false, value: { kind: 'progress', downloadedBytes: 1 } }); }, \
+          cancel() { cancels += 1; fail('E_ABORT', 'task canceled'); return Promise.resolve(); }, \
+        }; })()";
+
+    /// Runs `script` to completion and returns its answer with the messages of the rejections
+    /// nothing handled; `None` where the engine cannot track rejections.
+    fn unhandled_after(
+        runtime: &rong::JSRuntime,
+        ctx: &JSContext,
+        script: &str,
+    ) -> Option<(String, String)> {
+        if !ctx.supports_rejection_tracking().unhandled {
+            return None;
+        }
+        ctx.eval::<()>(Source::from_bytes(
+            "globalThis.reported = []; globalThis.report = (e) => reported.push(e && e.message);",
+        ))
+        .unwrap();
+        ctx.set_rejection_tracker(rong::RejectionEvents::UNHANDLED, |ctx, event| {
+            let rong::RejectionEvent::Unhandled { reason, .. } = event else {
+                return Ok(());
+            };
+            let report: JSFunc = ctx.global().get("report")?;
+            report.call::<_, ()>(None, (reason,))
+        })
+        .unwrap();
+        let local = tokio::task::LocalSet::new();
+        let answer = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(local.run_until(ctx.eval_async::<String>(Source::from_bytes(script))))
+            .unwrap();
+        for _ in 0..8 {
+            runtime.run_pending_jobs();
+        }
+        let reported: String = ctx
+            .eval(Source::from_bytes("JSON.stringify(reported)"))
+            .unwrap();
+        Some((answer, reported))
+    }
+
+    #[test]
+    fn cancel_without_reading_the_result_reports_nothing() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        task_from(&ctx, ABORTABLE, "result", &["cancel"]);
+        let Some((answer, reported)) = unhandled_after(
+            &runtime,
+            &ctx,
+            "(async () => { await task.cancel(); return String(cancels); })()",
+        ) else {
+            return;
+        };
+        assert_eq!((answer.as_str(), reported.as_str()), ("1", "[]"));
+    }
+
+    #[test]
+    fn leaving_the_progress_loop_early_cancels_and_reports_nothing() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        task_from(&ctx, ABORTABLE, "result", &["cancel"]);
+        let Some((answer, reported)) = unhandled_after(
+            &runtime,
+            &ctx,
+            "(async () => { for await (const p of task) { break; } \
+             return cancels + ':' + await task.result.then(() => 'resolved', (e) => e.code); })()",
+        ) else {
+            return;
+        };
+        assert_eq!((answer.as_str(), reported.as_str()), ("1:E_ABORT", "[]"));
+    }
+
+    #[test]
+    fn a_canceled_result_still_rejects_with_abort() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        task_from(&ctx, ABORTABLE, "result", &["cancel"]);
+        let Some((answer, reported)) = unhandled_after(
+            &runtime,
+            &ctx,
+            "(async () => { task.cancel(); try { await task.result; return 'resolved'; } \
+             catch (e) { return e.code + ' ' + e.message; } })()",
+        ) else {
+            return;
+        };
+        assert_eq!(
+            (answer.as_str(), reported.as_str()),
+            ("E_ABORT task canceled", "[]")
+        );
+    }
+
+    #[test]
+    fn a_failure_the_caller_did_not_cancel_is_still_reported() {
+        for (script, expected) in [
+            ("fail('E_IO', 'disk full'); 'done'", r#"["disk full"]"#),
+            ("fail('E_ABORT', 'lost'); 'done'", r#"["lost"]"#),
+            // A real failure that wins the race against a cancel is not the cancel's abort.
+            (
+                "fail('E_IO', 'disk full'); task.cancel(); 'done'",
+                r#"["disk full"]"#,
+            ),
+        ] {
+            let runtime = <rong::RongJS as JSEngine>::runtime();
+            let ctx = runtime.context();
+            task_from(&ctx, ABORTABLE, "result", &["cancel"]);
+            let Some((_, reported)) = unhandled_after(&runtime, &ctx, script) else {
+                return;
+            };
+            assert_eq!(reported, expected, "{script}");
+        }
+    }
+
+    /// A signal that records its listeners; `abortSignal()` fires them.
+    const SIGNAL: &str = "(() => { const listeners = new Set(); globalThis.abortSignal = () => { signal.aborted = true; for (const l of [...listeners]) l(); }; \
+        globalThis.listeners = listeners; const signal = { aborted: false, \
+        addEventListener(type, l) { listeners.add(l); }, removeEventListener(type, l) { listeners.delete(l); } }; return signal; })()";
+
+    #[test]
+    fn aborting_the_signal_cancels_reports_nothing_and_releases_the_listener() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        task_with_signal(&ctx, ABORTABLE, "result", &["cancel"], Some(SIGNAL));
+        let Some((answer, reported)) = unhandled_after(
+            &runtime,
+            &ctx,
+            "(async () => { abortSignal(); const code = await task.result.then(() => 'resolved', (e) => e.code); \
+             return cancels + ':' + code + ':' + listeners.size; })()",
+        ) else {
+            return;
+        };
+        assert_eq!((answer.as_str(), reported.as_str()), ("1:E_ABORT:0", "[]"));
+    }
+
+    #[test]
+    fn a_failure_with_a_signal_bound_is_still_reported() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        task_with_signal(&ctx, ABORTABLE, "result", &["cancel"], Some(SIGNAL));
+        let Some((_, reported)) =
+            unhandled_after(&runtime, &ctx, "fail('E_IO', 'disk full'); 'done'")
+        else {
+            return;
+        };
+        assert_eq!(reported, r#"["disk full"]"#);
+        let listeners: i32 = ctx.eval(Source::from_bytes("listeners.size")).unwrap();
+        assert_eq!(listeners, 0);
+    }
+
     #[test]
     fn already_aborted_signal_cancels_without_retaining_listener() {
         let runtime = <rong::RongJS as JSEngine>::runtime();
         let ctx = runtime.context();
-        let task: JSObject = ctx.eval(Source::from_bytes(
-            "({ calls: 0, result: Promise.resolve(), cancel() { globalThis.cancelCalls = (globalThis.cancelCalls || 0) + 1; return Promise.resolve(); } })",
-        )).unwrap();
-        let signal: JSObject = ctx
-            .eval(Source::from_bytes(
-                "({ aborted: true, addEventListener() { throw new Error('must not attach'); } })",
-            ))
-            .unwrap();
-        bind_abort_signal(&ctx, Some(signal), &task).unwrap();
-        assert_eq!(ctx.global().get::<_, i32>("cancelCalls").unwrap(), 1);
+        task_with_signal(
+            &ctx,
+            ABORTABLE,
+            "result",
+            &["cancel"],
+            Some("({ aborted: true, addEventListener() { throw new Error('must not attach'); } })"),
+        );
+        let Some((answer, reported)) = unhandled_after(
+            &runtime,
+            &ctx,
+            "(async () => cancels + ':' + await task.result.then(() => 'resolved', (e) => e.code))()",
+        ) else {
+            return;
+        };
+        assert_eq!((answer.as_str(), reported.as_str()), ("1:E_ABORT", "[]"));
     }
 }
