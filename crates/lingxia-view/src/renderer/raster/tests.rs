@@ -304,9 +304,15 @@ fn the_composited_path_draws_what_the_direct_path_does() {
 fn bands_draw_what_one_painter_draws() {
     let body = "h('view',{style:{width:120,height:120,padding:6,gap:4,backgroundColor:'#ffffff'}},\
         h('view',{style:{height:24,borderRadius:10,backgroundColor:'#ff336680',boxShadow:[{blur:6,color:'#00000060'}]}}),\
-        h('view',{style:{height:30,backgroundColor:'#0000ff',filter:'blur(4px)'}}),\
+        h('view',{style:{height:30,backgroundColor:'#0000ff',filter:'blur(4px)'}},\
+            h('canvas',{paint:dots,'aria-label':'Blurred dots',style:{height:30}})),\
         h('text',{style:{fontSize:14}},'Hello raster bands'),\
+        h('canvas',{paint:dots,'aria-label':'Dots',style:{height:24}}),\
         h('view',{style:{height:30,backgroundColor:'#ff8800',maskImage:[{to:'bottom',stops:[{offset:0,alpha:1},{offset:1,alpha:0}]}]}}))";
+    let body = format!(
+        "(()=>{{const dots=ctx=>{{ctx.fillStyle='#22aa44';ctx.points([10,5,40,20,70,12,95,25],6);ctx.strokeStyle='#ff0000';ctx.lineWidth=3;ctx.strokeRect(2,2,60,20)}};return {body}}})()"
+    );
+    let body = body.as_str();
     for scale in SCALES {
         let banded = page(body, scale).rasterize().unwrap().pixels;
         let mut whole = page(body, scale);

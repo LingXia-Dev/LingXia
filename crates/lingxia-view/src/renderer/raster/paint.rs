@@ -363,34 +363,71 @@ impl DisplayList {
                 } => {
                     let [x, y, w, h] = bounds.map(f64::from);
                     let canvas = Rect::new(x, y, x + w, y + h);
+                    if device_rect(transform.transform_rect_bbox(canvas))
+                        .intersect(&painter.visible())
+                        .is_empty()
+                    {
+                        continue;
+                    }
+                    let origin = [f64::from(origin[0]), f64::from(origin[1])];
+                    if let Some(kept) =
+                        self.kept_canvas(painter, transform, drawing, inks, canvas, origin)
+                    {
+                        let (kept, at) = kept;
+                        let draw = |y0: i32, rows: i32| {
+                            let up = Affine::translate((0.0, -f64::from(y0)));
+                            let [w, h] = kept.extent;
+                            crate::renderer::canvas_raster::region(
+                                &drawing.0,
+                                inks,
+                                &self.images,
+                                up * kept.map,
+                                &(up * Rect::new(0.0, 0.0, w, h).to_path(0.1)),
+                                [kept.size[0] as u16, rows as u16],
+                            )
+                        };
+                        let shader = super::kept_canvas::KeptShader {
+                            kept: &kept,
+                            at,
+                            draw: &draw,
+                        };
+                        painter.draw(
+                            &RectCov::from(IRect {
+                                x0: at[0],
+                                y0: at[1],
+                                x1: at[0] + kept.size[0],
+                                y1: at[1] + kept.size[1],
+                            }),
+                            Source::Shade(&shader),
+                        );
+                        continue;
+                    }
                     let shown = device_rect(transform.transform_rect_bbox(canvas))
                         .intersect(&painter.visible());
-                    if !shown.is_empty() {
-                        let (left, top) = (f64::from(shown.x0), f64::from(shown.y0));
-                        let at = Affine::translate((-left, -top)) * transform;
-                        let pixels = crate::renderer::canvas_raster::region(
-                            &drawing.0,
-                            &inks,
-                            &self.images,
-                            at * Affine::translate((f64::from(origin[0]), f64::from(origin[1]))),
-                            &(at * canvas.to_path(0.1)),
-                            [shown.width() as u16, shown.height() as u16],
-                        );
-                        let size = Rect::new(
-                            0.0,
-                            0.0,
-                            f64::from(pixels.width()),
-                            f64::from(pixels.height()),
-                        );
-                        draw_image(
-                            painter,
-                            &pixels,
-                            size,
-                            Affine::IDENTITY,
-                            Affine::translate((left, top)),
-                            None,
-                        );
-                    }
+                    let (left, top) = (f64::from(shown.x0), f64::from(shown.y0));
+                    let at = Affine::translate((-left, -top)) * transform;
+                    let pixels = crate::renderer::canvas_raster::region(
+                        &drawing.0,
+                        inks,
+                        &self.images,
+                        at * Affine::translate((origin[0], origin[1])),
+                        &(at * canvas.to_path(0.1)),
+                        [shown.width() as u16, shown.height() as u16],
+                    );
+                    let size = Rect::new(
+                        0.0,
+                        0.0,
+                        f64::from(pixels.width()),
+                        f64::from(pixels.height()),
+                    );
+                    draw_image(
+                        painter,
+                        &pixels,
+                        size,
+                        Affine::IDENTITY,
+                        Affine::translate((left, top)),
+                        None,
+                    );
                 }
                 // A player on a platform layer under the page shows through its cleared picture;
                 // until its first frame, and for any other player, the box's background shows.
@@ -771,6 +808,52 @@ fn draws(paint: &Paint) -> bool {
             | Paint::Stroke { .. }
             | Paint::Canvas { .. }
     )
+}
+
+impl DisplayList {
+    /// The kept pixels of an upright canvas whose box is `canvas` and content corner `origin`
+    /// under `transform`, with the device pixel its box's corner lands on; `None` to draw it
+    /// for this band alone.
+    fn kept_canvas(
+        &self,
+        painter: &Painter,
+        transform: Affine,
+        drawing: &crate::scene::canvas::Shared,
+        inks: &std::sync::Arc<crate::scene::canvas::Inks>,
+        canvas: Rect,
+        origin: [f64; 2],
+    ) -> Option<(std::sync::Arc<super::kept_canvas::Kept>, [i32; 2])> {
+        if drawing.0.awaits_loads() {
+            return None;
+        }
+        let [sx, sy, tx, ty] = upright(transform)?;
+        // On whole pixels: a scroll moves it without drawing it again. The content's offset
+        // in its box is snapped to 1/256 pixel, so a box that moves keeps the same map.
+        let snap = |v: f64| (v * 256.0).round() / 256.0;
+        let map = Affine::new([
+            sx,
+            0.0,
+            0.0,
+            sy,
+            snap(sx * (origin[0] - canvas.x0)),
+            snap(sy * (origin[1] - canvas.y0)),
+        ]);
+        let extent = [snap(sx * canvas.width()), snap(sy * canvas.height())];
+        let at = [
+            (sx * canvas.x0 + tx).round() as i32,
+            (sy * canvas.y0 + ty).round() as i32,
+        ];
+        let frame = i64::from(self.width) * i64::from(self.height);
+        let kept = super::kept_canvas::Kept::of(
+            &drawing.0,
+            inks,
+            map,
+            extent,
+            frame,
+            painter.makes_copies(),
+        )?;
+        Some((kept, at))
+    }
 }
 
 fn device_rect(r: Rect) -> IRect {

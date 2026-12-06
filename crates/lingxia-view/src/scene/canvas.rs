@@ -1109,6 +1109,12 @@ impl Drawing {
         Ok(drawing)
     }
 
+    /// What it draws can change while it stays the same drawing: an image it names loads, or
+    /// a font its text uses.
+    pub(crate) fn awaits_loads(&self) -> bool {
+        !self.images.is_empty() || self.text
+    }
+
     /// The pixels the items carry: putImageData's and a flattened raster.
     pub(crate) fn bitmaps(&self) -> impl Iterator<Item = &crate::scene::image::Bitmap> {
         self.items().filter_map(|item| match item {

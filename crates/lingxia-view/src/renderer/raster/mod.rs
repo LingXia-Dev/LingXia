@@ -9,6 +9,7 @@ mod color_glyph;
 mod coverage;
 mod fill;
 mod glyph;
+mod kept_canvas;
 mod paint;
 mod painter;
 mod pool;
@@ -85,13 +86,24 @@ fn in_bands(
     let pool = pool::Pool::get(threads - 1);
     if pool.size() == threads - 1 {
         // The pool's threads keep their own buffers; the caller's are `own`.
+        let hidden = own.hidden;
         let own = std::sync::Mutex::new(Some(own));
         let outcome = std::sync::Mutex::new(Ok(false));
         let job = || {
             let taken = own.lock().unwrap_or_else(|p| p.into_inner()).take();
             let result = match taken {
                 Some(buffers) => work(buffers),
-                None => POOL_BUFFERS.with(|buffers| work(&mut buffers.borrow_mut())),
+                None => POOL_BUFFERS.with(|kept| {
+                    let mut kept = kept.borrow_mut();
+                    let (epoch, buffers) = &mut *kept;
+                    let released = RELEASED.load(std::sync::atomic::Ordering::Relaxed);
+                    if *epoch != released {
+                        *epoch = released;
+                        *buffers = Buffers::default();
+                    }
+                    buffers.hidden = hidden;
+                    work(buffers)
+                }),
             };
             let mut outcome = outcome.lock().unwrap_or_else(|p| p.into_inner());
             *outcome = match (std::mem::replace(&mut *outcome, Ok(false)), result) {
@@ -172,9 +184,13 @@ fn rows_per_piece(height: usize) -> usize {
 }
 
 thread_local! {
-    /// A pool thread's band buffers, kept between frames.
-    static POOL_BUFFERS: std::cell::RefCell<Buffers> = Default::default();
+    /// A pool thread's band buffers, kept between frames, with the [`RELEASED`] count they
+    /// were kept under.
+    static POOL_BUFFERS: std::cell::RefCell<(u64, Buffers)> = Default::default();
 }
+
+/// Bumped by [`release`]: each pool thread drops its buffers at its next band.
+static RELEASED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Runs `work` on the caller and on a thread per worker's buffers, spawned for this call.
 fn scoped(
@@ -223,8 +239,10 @@ fn paint_band(
 
 /// Memory pressure: drops the cached glyphs, image copies and shadow levels.
 pub fn release() {
+    RELEASED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     glyph::release();
     resampled::release();
+    kept_canvas::release();
     shadow::release();
 }
 
