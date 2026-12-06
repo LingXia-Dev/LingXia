@@ -3,6 +3,7 @@ import ts from 'typescript';
 import { collectClassAnalysis, elementKind, enclosingTags, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
+import { hardcodedTextWarnings } from './text.mjs';
 import { stabilizeClosures, volatileComponent, ownDeclarations } from './stable-closures.mjs';
 import { spliceInserts, insertionMapComment } from './insertion-map.mjs';
 import { staticStyleWarnings } from './static-style.mjs';
@@ -22,7 +23,7 @@ import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
 import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages } from './packages.mjs';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { readFile, mkdir, writeFile, realpath, rename, rm } from 'node:fs/promises';
@@ -699,6 +700,15 @@ function existsExactly(root, page) {
 
 export { lxappPages } from './pages.mjs';
 
+function declaredLanguages(root) {
+  for (const name of ['lxapp.json', 'lxplugin.json']) {
+    const path = join(root, name);
+    if (!existsSync(path)) continue;
+    try { return JSON.parse(readFileSync(path, 'utf8')).languages ?? []; } catch { return []; }
+  }
+  return [];
+}
+
 export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
@@ -707,6 +717,8 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   const { strictClasses } = appSettings(root);
   // Every page's authoring problems are collected, so one build names all of them.
   const inputs = {}, warnings = [], failures = [];
+  // A component several pages import is reported once.
+  const languages = declaredLanguages(root), textReported = new Set();
   const appColors = await appColorNames(root);
   if (appColors.problems.length) failures.push(appColors.problems.join('\n'));
   // Each place a className cannot be followed to literals, once per build.
@@ -929,6 +941,17 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       const lines = report(statics.map(line => packageRelative(root, line)), rel);
       warnings.push(...lines.text.split('\n'));
       console.warn(`${page}: ${lines.count} style warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+    }
+    // `lingxia check` and builds report it; a dev save would repeat it on every page it rebuilds.
+    if (languages.length > 1 && !dev) {
+      const inApp = own.filter(file => resolve(file.fileName).startsWith(resolve(root) + sep));
+      const text = hardcodedTextWarnings(inApp, languages).filter(line => !textReported.has(line));
+      for (const line of text) textReported.add(line);
+      if (text.length) {
+        const lines = report(text.map(line => packageRelative(root, line)), rel);
+        warnings.push(...lines.text.split('\n'));
+        console.warn(`${page}: ${lines.count} text warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      }
     }
     const dest = join(output, `${base}.js`);
     await mkdir(dirname(dest), { recursive: true });

@@ -991,6 +991,28 @@ export function render() {
   });
 });
 
+test('VIEW_TEXT_LITERAL warns on JSX text and aria-label literals only when lxapp.json declares several languages', async () => {
+  const page = `import { t } from '@lingxia/view';
+export function render() {
+  return <view>
+    <text>Save</text>
+    <text>{t('cart.title')}</text>
+    <text>{'Draft'}</text>
+    <text>→ 42 · 3/5</text>
+    <button aria-label={open ? 'Close' : '×'} onClick={() => {}}><text>{t('ok')}</text></button>
+  </view>;
+}
+const open = true;`;
+  await project({ 'page.tsx': page, 'lxapp.json': '{ "languages": ["en", "zh"] }' }, async (_root, build) => {
+    const text = (await build()).warnings.filter(line => line.includes('VIEW_TEXT_LITERAL'));
+    assert.deepEqual(text.map(line => line.replace(/: VIEW_TEXT_LITERAL: (".*?") .*/, ' $1')), ['page.tsx:4:11 "Save"', 'page.tsx:6:12 "Draft"', 'page.tsx:8:32 "Close"']);
+    assert.match(text[0], /is written in one language, but lxapp\.json declares en, zh; use t\('…'\) with a catalogue key/);
+  });
+  await project({ 'page.tsx': page, 'lxapp.json': '{ "languages": ["en"] }' }, async (_root, build) => {
+    assert.deepEqual((await build()).warnings.filter(line => line.includes('VIEW_TEXT_LITERAL')), []);
+  });
+});
+
 test('VIEW_CLASS_EDGE fails a border, divide or ring tinted from a non-line role at an opacity; disabled looks, on-media edges, a tone edge on its soft fill and a pressed inset-ring fill pass', async () => {
   await project({
     'page.tsx': `export function render() {

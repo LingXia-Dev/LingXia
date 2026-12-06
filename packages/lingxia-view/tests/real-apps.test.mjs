@@ -61,7 +61,7 @@ for (const app of APPS) for (const chunks of [false, true]) {
     const outDir = mkdtempSync(join(tmpdir(), `lx-real-app-${app.name}-`));
     try {
       const result = await build(app.root, pages, outDir, {}, { dev: false, chunks });
-      const uiErrors = result.warnings.filter(w => /VIEW_(?!PERF\b|INERT\b|STYLE_STATIC\b|BUDGET\b|POPOVER\b)/.test(w));
+      const uiErrors = result.warnings.filter(w => /VIEW_(?!PERF\b|INERT\b|STYLE_STATIC\b|BUDGET\b|POPOVER\b|TEXT_LITERAL\b)/.test(w));
       assert.deepEqual(uiErrors, [], `${app.name} emitted unexpected VIEW_* diagnostics`);
       // Every className is followed to literals, so strictClasses would warn nowhere either.
       assert.deepEqual(result.untracedClasses, [], `${app.name}: some className is not followed to literals`);
