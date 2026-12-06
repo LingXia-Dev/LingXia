@@ -615,6 +615,10 @@ class LxAppActivity : AppCompatActivity() {
                             Log.d(TAG, "BackPress: closing top surface")
                             return
                         }
+                        if (sheet?.isShowing() == true && sheet?.handleBackPress() == true) {
+                            Log.d(TAG, "BackPress: dispatched to SheetRegion")
+                            return
+                        }
                         // A GPU page's open dialog or popover takes back before the page leaves.
                         if (com.lingxia.view.GpuView.closeRequest(this@LxAppActivity)) return
                         // A side panel over the main is put away whole; its apps stay open.
@@ -811,6 +815,7 @@ class LxAppActivity : AppCompatActivity() {
         // On a cold start the first screen is still being presented; it attaches itself.
         mainPane.currentWebView?.let(mainPane::attachWebViewToUI)
         if (::aside.isInitialized) aside.onHostPaused(false)
+        sheet?.onHostPaused(false)
         val currentPath = mainPane.currentWebView?.getCurrentPath()
         if (!currentPath.isNullOrEmpty()) {
             applyPageOrientation(currentPath)
@@ -959,6 +964,7 @@ class LxAppActivity : AppCompatActivity() {
         mainPane.currentWebView?.pause()
         mainPane.currentWebView?.let { (it as? WebView)?.let { NativeBridge.notifyPageInactive(it) } }
         if (::aside.isInitialized) aside.onHostPaused(true)
+        sheet?.onHostPaused(true)
     }
 
     override fun onStart() {
@@ -991,6 +997,7 @@ class LxAppActivity : AppCompatActivity() {
      * Returns whether the close matches current runtime session.
      */
     internal lateinit var aside: AsideRegion
+    internal var sheet: SheetRegion? = null
 
     fun contentRoot(): FrameLayout = rootContainer
 
@@ -998,11 +1005,18 @@ class LxAppActivity : AppCompatActivity() {
 
     internal fun asideDocked(): Boolean = ::aside.isInitialized && aside.docked && !isMediaFullscreen
 
-    /** The pane showing [appId]: the main's, or a side panel tab's. */
+    /** The pane showing [appId]: the main's, the mobile sheet's, or a side panel tab's. */
     internal fun paneOf(appId: String): LxAppPane? = when {
         hasAppId && mainPane.appId == appId -> mainPane
+        sheet?.paneOf(appId) != null -> sheet?.paneOf(appId)
         ::aside.isInitialized -> aside.panes[appId]
         else -> null
+    }
+
+    /** Opens [appId] as a mobile bottom sheet over the current activity. */
+    internal fun openSheet(appId: String, sessionId: Long, wirePayload: String) {
+        val region = sheet ?: SheetRegion(this).also { sheet = it }
+        region.open(appId, sessionId, wirePayload)
     }
 
     /** Opens [appId] in the side panel; the core's next plan places it. */
@@ -1084,6 +1098,9 @@ class LxAppActivity : AppCompatActivity() {
 
     /** Closes [appId] wherever it shows; an aside's slot lets it go. */
     internal fun closeLxApp(appId: String, sessionId: Long) {
+        if (sheet?.close(appId, sessionId, notifyRuntime = true) == true) {
+            return
+        }
         if (::aside.isInitialized && aside.panes.containsKey(appId)) {
             if (aside.panes[appId]?.currentSessionId == sessionId) aside.close(appId)
             return
