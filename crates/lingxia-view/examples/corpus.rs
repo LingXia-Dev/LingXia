@@ -180,13 +180,19 @@ fn run(job: &Job) -> Result<Value, String> {
         }
         display = layout(&mut page, width, height, job.scale, at)?;
     }
-    // Sources load from disk, as an adapter's loader would deliver them.
+    // Sources load from disk, decoded for the boxes they are drawn in, as a host's loader
+    // delivers them.
     if let Some(root) = &job.root {
         let mut loaded = false;
+        let buckets = display.image_buckets();
         for src in page.image_sources() {
             let bytes = std::fs::read(std::path::Path::new(root).join(&src))
                 .map_err(|e| format!("{src}: {e}"))?;
-            loaded |= page.load_image(&src, &bytes)?;
+            let bucket = buckets
+                .get(&src)
+                .copied()
+                .unwrap_or(lingxia_view::scene::image::Bucket::FULL);
+            loaded |= page.load_image_to(&src, &bytes, bucket)?;
         }
         if loaded {
             display = layout(&mut page, width, height, job.scale, at)?;

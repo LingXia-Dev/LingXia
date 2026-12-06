@@ -152,10 +152,20 @@ impl ViewSession {
         self.image_sources.iter().cloned().collect()
     }
     pub fn load_image(&mut self, src: &str, bytes: &[u8]) -> Result<bool, String> {
+        self.load_image_to(src, bytes, crate::scene::image::Bucket::FULL)
+    }
+    /// [`Self::load_image`] decoded no larger than `bucket`, as a host decodes for the boxes
+    /// the source is drawn in.
+    pub fn load_image_to(
+        &mut self,
+        src: &str,
+        bytes: &[u8],
+        bucket: crate::scene::image::Bucket,
+    ) -> Result<bool, String> {
         if !self.image_sources.contains(src) {
             return Ok(false);
         }
-        let bitmap = crate::scene::image::Bitmap::decode(bytes)?;
+        let bitmap = crate::scene::image::Bitmap::decode_to(bytes, bucket)?;
         Ok(self.bind_image(src, bitmap)?)
     }
     pub(crate) fn bind_image(
