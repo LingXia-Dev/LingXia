@@ -392,6 +392,7 @@ fn place(
     let Some(shader) = ImageShader::new(filtered, region.placement()) else {
         return Ok(());
     };
+    let shader = shader.over_columns(r.x0.floor() as i32, r.x1.ceil() as i32);
     let area = RectCov::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32);
     let mut rows = r.y0.floor() as i32..r.y1.ceil() as i32;
     if let Some(limit) = limit {

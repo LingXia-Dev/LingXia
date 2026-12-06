@@ -8,6 +8,10 @@ use peniko::{self, Extend, GradientKind, InterpolationAlphaSpace};
 pub(crate) trait Shader {
     /// Premultiplied colours of `x0..x1` on row `y` into `out`.
     fn shade(&self, y: i32, x0: i32, out: &mut [Px]);
+    /// Every colour it gives is opaque: drawn with full coverage it replaces the pixels.
+    fn opaque(&self) -> bool {
+        false
+    }
 }
 
 /// Entries of a gradient's colour table.
@@ -261,6 +265,26 @@ pub(crate) struct ImageShader<'a> {
     /// Device pixels to texels.
     inverse: Affine,
     nearest: bool,
+    /// The device columns it is drawn over, when known: its rows are filtered across them
+    /// once per texel row (see [`Self::over_columns`]).
+    columns: Option<(i32, i32)>,
+    /// Tells this shader's filtered rows from any other's in the thread's cache.
+    id: u64,
+}
+
+static SHADERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A thread's texel rows filtered across a shader's columns, the two last used: scaled up, the
+/// next device row reads the same two texel rows or one further.
+#[derive(Default)]
+struct FilteredRows {
+    slots: [(u64, i64, Vec<[u16; 4]>); 2],
+    last: usize,
+    texels: Vec<Px>,
+}
+
+thread_local! {
+    static FILTERED_ROWS: std::cell::RefCell<FilteredRows> = Default::default();
 }
 
 impl<'a> ImageShader<'a> {
@@ -279,7 +303,17 @@ impl<'a> ImageShader<'a> {
             pixels,
             inverse: transform.inverse(),
             nearest,
+            columns: None,
+            // From 1: an empty cache slot holds id 0.
+            id: SHADERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
         })
+    }
+
+    /// Drawn over device columns `x0..x1` only: an upright map scaled up then filters each
+    /// texel row across them once, and each device row blends two such rows.
+    pub fn over_columns(mut self, x0: i32, x1: i32) -> Self {
+        self.columns = (x0 < x1).then_some((x0, x1));
+        self
     }
 
     #[inline(always)]
@@ -294,7 +328,8 @@ impl<'a> ImageShader<'a> {
 
 impl ImageShader<'_> {
     /// Bilinear along a row of an axis-aligned map: the two source rows are blended once into
-    /// the columns the row reads, then each pixel blends two neighbours, stepping in 16.16.
+    /// the columns the row reads, then each pixel blends two neighbours, stepping in 32.32 so
+    /// a full-width row does not drift.
     fn shade_aligned(&self, u: f64, v: f64, step: f64, out: &mut [Px]) {
         let (w, h) = (
             i64::from(self.pixels.width()),
@@ -307,38 +342,155 @@ impl ImageShader<'_> {
         let ty = fy as i64;
         let row = |y: i64| y.clamp(0, h - 1) as usize * w as usize;
         let (top, bottom) = (row(ty), row(ty + 1));
-        let start = ((u - 0.5) * 65536.0) as i64;
-        let delta = (step * 65536.0) as i64;
-        let end = start + delta * (out.len() as i64 - 1);
-        // Source columns the row reads, one past each end for the right-hand neighbour.
-        let first = (start.min(end) >> 16).clamp(0, w - 1);
-        let last = ((start.max(end) >> 16) + 1).clamp(0, w - 1);
+        const ONE: f64 = (1u64 << 32) as f64;
+        let start = ((u - 0.5) * ONE) as i64;
+        let delta = (step * ONE) as i64;
         let mut blended = [[0u16; 4]; 512];
-        let span = (last - first + 1) as usize;
-        if span > blended.len() {
-            return self.shade_general(u, v, step, 0.0, out);
-        }
-        for (i, b) in blended[..span].iter_mut().enumerate() {
-            let x = first as usize + i;
-            let (t, d) = (texels[top + x], texels[bottom + x]);
-            for c in 0..4 {
-                // The vertical blend keeps its eight bits of weight: at most 255 × 256.
-                b[c] = (u32::from(t[c]) * (256 - wy) + u32::from(d[c]) * wy) as u16;
+        // A row wider than the buffer (a full-width image reads ~1000-2000 columns) goes in
+        // pieces; each starts where the whole row's walk would be, so the pixels match.
+        let chunk = match delta.unsigned_abs() {
+            0 => out.len().max(1),
+            d => (((blended.len() as u64 - 2) << 32) / d).max(1) as usize,
+        };
+        for (k, out) in out.chunks_mut(chunk).enumerate() {
+            let start = start + delta * (k * chunk) as i64;
+            let end = start + delta * (out.len() as i64 - 1);
+            // Source columns the piece reads, one past each end for the right-hand neighbour;
+            // past the image a column repeats its edge, so the walk below never clamps.
+            let first = start.min(end) >> 32;
+            let last = (start.max(end) >> 32) + 1;
+            let span = (last - first + 1) as usize;
+            for (i, b) in blended[..span].iter_mut().enumerate() {
+                let x = (first + i as i64).clamp(0, w - 1) as usize;
+                let (t, d) = (texels[top + x], texels[bottom + x]);
+                for c in 0..4 {
+                    // The vertical blend keeps its eight bits of weight: at most 255 × 256.
+                    b[c] = (u32::from(t[c]) * (256 - wy) + u32::from(d[c]) * wy) as u16;
+                }
             }
+            let blended = &blended[..span];
+            lerp_row(blended, start - (first << 32), delta, out);
         }
-        let mut fixed = start;
-        for o in out.iter_mut() {
-            let tx = fixed >> 16;
-            let wx = ((fixed >> 8) & 0xff) as u32;
-            let x0 = (tx.clamp(first, last) - first) as usize;
-            let x1 = ((tx + 1).clamp(first, last) - first) as usize;
-            let (l, r) = (blended[x0], blended[x1]);
-            for c in 0..4 {
-                let v = u32::from(l[c]) * (256 - wx) + u32::from(r[c]) * wx;
-                o[c] = ((v + (1 << 15)) >> 16) as u8;
+    }
+
+    /// Nearest along a row of an axis-aligned map at about one texel a pixel: the column
+    /// advances by one but for a rare skip or repeat, so the row goes as runs of copied
+    /// texels, stepping in 32.32.
+    fn shade_nearest_row(&self, u: f64, v: f64, step: f64, out: &mut [Px]) {
+        let (w, h) = (
+            i64::from(self.pixels.width()),
+            i64::from(self.pixels.height()),
+        );
+        let y = (v.floor() as i64).clamp(0, h - 1) as usize;
+        let row = &self.pixels.data_as_u8_slice().as_chunks::<4>().0
+            [y * w as usize..(y + 1) * w as usize];
+        const ONE: i64 = 1 << 32;
+        let delta = (step * ONE as f64) as i64;
+        // Fractions in 32.32 from texel coordinates; `floor` of `u` is the texel.
+        let mut fixed = (u * ONE as f64).floor() as i64;
+        let mut at = 0;
+        while at < out.len() {
+            let left = out.len() - at;
+            let fraction = fixed & (ONE - 1);
+            // Steps until the column moves by other than one.
+            let run = match delta - ONE {
+                0 => left,
+                more if more > 0 => (((ONE - 1 - fraction) / more) as usize + 1).min(left),
+                less => ((fraction / -less) as usize + 1).min(left),
+            };
+            let x = fixed >> 32;
+            let dst = &mut out[at..at + run];
+            if x >= 0 && x + run as i64 <= w {
+                dst.copy_from_slice(&row[x as usize..x as usize + run]);
+            } else {
+                for (k, o) in dst.iter_mut().enumerate() {
+                    *o = row[(x + k as i64).clamp(0, w - 1) as usize];
+                }
             }
-            fixed += delta;
+            at += run;
+            fixed += delta * run as i64;
         }
+    }
+
+    /// Bilinear on an upright map scaled up, across `c0..c1`: each texel row filtered across
+    /// the columns once and kept, then each pixel blends its two rows. The sum is
+    /// [`Self::shade_aligned`]'s, taken in the other order.
+    fn shade_separable(&self, y: i32, from: i32, c0: i32, c1: i32, out: &mut [Px]) {
+        let h = i64::from(self.pixels.height());
+        let v = (self.inverse * Point::new(f64::from(c0) + 0.5, f64::from(y) + 0.5)).y;
+        let sv = v - 0.5;
+        let fy = sv.floor();
+        let wy = ((sv - fy) * 256.0) as u32;
+        let ty = fy as i64;
+        let (top, bottom) = (ty.clamp(0, h - 1), (ty + 1).clamp(0, h - 1));
+        FILTERED_ROWS.with_borrow_mut(|rows| {
+            let top = self.filtered_row(rows, top, c0, c1);
+            let bottom = self.filtered_row(rows, bottom, c0, c1);
+            let (t, b) = (
+                &rows.slots[top].2[from as usize..from as usize + out.len()],
+                &rows.slots[bottom].2[from as usize..from as usize + out.len()],
+            );
+            blend_rows(t, b, wy, out);
+        });
+    }
+
+    /// The slot holding texel row `ty` filtered across `c0..c1`, filling the older slot when
+    /// neither does.
+    fn filtered_row(&self, rows: &mut FilteredRows, ty: i64, c0: i32, c1: i32) -> usize {
+        if let Some(slot) = (0..2).find(|&i| rows.slots[i].0 == self.id && rows.slots[i].1 == ty) {
+            rows.last = slot;
+            return slot;
+        }
+        let slot = 1 - rows.last;
+        rows.last = slot;
+        let w = i64::from(self.pixels.width());
+        let texels = self.pixels.data_as_u8_slice().as_chunks::<4>().0;
+        let row = &texels[ty as usize * w as usize..(ty as usize + 1) * w as usize];
+        const ONE: f64 = (1u64 << 32) as f64;
+        let [a, ..] = self.inverse.as_coeffs();
+        let u = (self.inverse * Point::new(f64::from(c0) + 0.5, 0.5)).x;
+        let start = ((u - 0.5) * ONE) as i64;
+        let delta = (a * ONE) as i64;
+        let len = (c1 - c0) as usize;
+        let end = start + delta * (len as i64 - 1);
+        // The texels the columns read, one past the end for the right-hand neighbour, edges
+        // repeated: the walk below never clamps.
+        let first = start >> 32;
+        let last = (end >> 32) + 1;
+        rows.texels.clear();
+        rows.texels
+            .extend((first..=last).map(|x| row[x.clamp(0, w - 1) as usize]));
+        let (id, held, filtered) = &mut rows.slots[slot];
+        (*id, *held) = (self.id, ty);
+        filtered.clear();
+        filtered.resize(len, [0; 4]);
+        let texels = &rows.texels;
+        let mut fixed = start - (first << 32);
+        let mut k = 0;
+        while k < len {
+            let i = (fixed >> 32) as usize;
+            let next = ((i as i64 + 1) << 32) - fixed;
+            let run = (((next + delta - 1) / delta) as usize).clamp(1, len - k);
+            let (l, r) = (texels[i], texels[i + 1]);
+            let span = &mut filtered[k..k + run];
+            #[cfg(target_arch = "aarch64")]
+            let span = {
+                let (pairs, rest) = span.as_chunks_mut::<2>();
+                // SAFETY: NEON is part of the aarch64 baseline.
+                fixed = unsafe { neon::filter_pairs(pairs, l, r, fixed, delta) };
+                rest
+            };
+            for f in span {
+                let wx = ((fixed >> 24) & 0xff) as u16;
+                for c in 0..4 {
+                    // At most 255 × 256: the horizontal blend keeps its eight bits of weight.
+                    f[c] = u16::from(l[c]) * (256 - wx) + u16::from(r[c]) * wx;
+                }
+                fixed += delta;
+            }
+            k += run;
+        }
+        slot
     }
 
     /// Bilinear at any affine map.
@@ -364,17 +516,147 @@ impl ImageShader<'_> {
     }
 }
 
+#[cfg(target_arch = "aarch64")]
+mod neon {
+    use super::Px;
+    use std::arch::aarch64::*;
+
+    /// Pairs of a run between texels `l` and `r` filtered from `fixed`, stepping by `delta`;
+    /// returns `fixed` past them. `l·256 + (r − l)·w` is `l·(256 − w) + r·w`, which fits 16
+    /// bits, so wrapping 16-bit arithmetic gets it exactly.
+    pub(super) unsafe fn filter_pairs(
+        pairs: &mut [[[u16; 4]; 2]],
+        l: Px,
+        r: Px,
+        mut fixed: i64,
+        delta: i64,
+    ) -> i64 {
+        unsafe {
+            let both = |p: Px| {
+                let v = vmovl_u8(vcreate_u8(u64::from(u32::from_le_bytes(p))));
+                vcombine_u16(vget_low_u16(v), vget_low_u16(v))
+            };
+            let (l, r) = (both(l), both(r));
+            let base = vshlq_n_u16::<8>(l);
+            let step = vsubq_u16(r, l);
+            for pair in pairs {
+                let first = ((fixed >> 24) & 0xff) as u16;
+                let second = (((fixed + delta) >> 24) & 0xff) as u16;
+                let w = vcombine_u16(vdup_n_u16(first), vdup_n_u16(second));
+                vst1q_u16(pair.as_mut_ptr().cast(), vmlaq_u16(base, step, w));
+                fixed += 2 * delta;
+            }
+        }
+        fixed
+    }
+}
+
+/// Each pixel of `out` between rows `t` and `b` filtered across, `wy` of 256 toward `b`.
+fn blend_rows(t: &[[u16; 4]], b: &[[u16; 4]], wy: u32, out: &mut [Px]) {
+    #[cfg(target_arch = "aarch64")]
+    let (t, b, out) = {
+        let (quads, rest) = out.as_chunks_mut::<4>();
+        let n = quads.len() * 4;
+        // SAFETY: NEON is part of the aarch64 baseline; `t` and `b` are as long as `out`.
+        unsafe {
+            use std::arch::aarch64::*;
+            let (wt, wb) = ((256 - wy) as u16, wy as u16);
+            // `(v + 2^15) >> 16` of `top·wt + bottom·wb` per channel: at most 255.
+            let pair = |top: uint16x8_t, bottom: uint16x8_t| {
+                let lo = vmlal_n_u16(vmull_n_u16(vget_low_u16(top), wt), vget_low_u16(bottom), wb);
+                let hi = vmlal_high_n_u16(vmull_high_n_u16(top, wt), bottom, wb);
+                vcombine_u16(vrshrn_n_u32::<16>(lo), vrshrn_n_u32::<16>(hi))
+            };
+            // Four pixels a step, as two independent pairs a little core can overlap.
+            for (k, o) in quads.iter_mut().enumerate() {
+                let (t, b) = (
+                    t[4 * k..].as_ptr().cast::<u16>(),
+                    b[4 * k..].as_ptr().cast::<u16>(),
+                );
+                let first = pair(vld1q_u16(t), vld1q_u16(b));
+                let second = pair(vld1q_u16(t.add(8)), vld1q_u16(b.add(8)));
+                vst1q_u8(
+                    o.as_mut_ptr().cast(),
+                    vcombine_u8(vmovn_u16(first), vmovn_u16(second)),
+                );
+            }
+        }
+        (&t[n..], &b[n..], rest)
+    };
+    for ((o, t), b) in out.iter_mut().zip(t).zip(b) {
+        for c in 0..4 {
+            let v = u32::from(t[c]) * (256 - wy) + u32::from(b[c]) * wy;
+            o[c] = ((v + (1 << 15)) >> 16) as u8;
+        }
+    }
+}
+
+/// Each pixel of `out` between its two `blended` columns, the walk starting at `fixed` (32.32
+/// into `blended`) and stepping by `delta`.
+fn lerp_row(blended: &[[u16; 4]], mut fixed: i64, delta: i64, out: &mut [Px]) {
+    if !(delta > 0 && delta < 1 << 32) {
+        return lerp_each(blended, fixed, delta, out);
+    }
+    // Scaled up, a run of pixels reads one pair: `l·256 + (r - l)·w`, the pair's terms held,
+    // is the sum `lerp_each` takes.
+    let mut k = 0;
+    while k < out.len() {
+        let i = (fixed >> 32) as usize;
+        let next = ((i as i64 + 1) << 32) - fixed;
+        let run = (((next + delta - 1) / delta) as usize).clamp(1, out.len() - k);
+        let (l, r) = (blended[i], blended[i + 1]);
+        let base = l.map(|c| (i32::from(c) << 8) + (1 << 15));
+        let step = [0, 1, 2, 3].map(|c| i32::from(r[c]) - i32::from(l[c]));
+        for o in &mut out[k..k + run] {
+            let wx = ((fixed >> 24) & 0xff) as i32;
+            for c in 0..4 {
+                o[c] = ((base[c] + step[c] * wx) >> 16) as u8;
+            }
+            fixed += delta;
+        }
+        k += run;
+    }
+}
+
+fn lerp_each(blended: &[[u16; 4]], mut fixed: i64, delta: i64, out: &mut [Px]) {
+    for o in out.iter_mut() {
+        let i = (fixed >> 32) as usize;
+        let wx = ((fixed >> 24) & 0xff) as u32;
+        let (l, r) = (blended[i], blended[i + 1]);
+        for c in 0..4 {
+            let v = u32::from(l[c]) * (256 - wx) + u32::from(r[c]) * wx;
+            o[c] = ((v + (1 << 15)) >> 16) as u8;
+        }
+        fixed += delta;
+    }
+}
+
 impl Shader for ImageShader<'_> {
+    fn opaque(&self) -> bool {
+        // Extended by its edge pixels, an opaque image is opaque everywhere.
+        !self.pixels.may_have_transparency()
+    }
+
     fn shade(&self, y: i32, x0: i32, out: &mut [Px]) {
         let p = self.inverse * Point::new(f64::from(x0) + 0.5, f64::from(y) + 0.5);
         let [a, b, ..] = self.inverse.as_coeffs();
         let (mut u, mut v) = (p.x, p.y);
-        if self.nearest {
+        if self.nearest && b == 0.0 {
+            self.shade_nearest_row(u, v, a, out);
+        } else if self.nearest {
             for o in out.iter_mut() {
                 *o = self.texel(u.floor() as i32, v.floor() as i32);
                 u += a;
                 v += b;
             }
+        } else if b == 0.0
+            && a > 0.0
+            && a < 1.0
+            && let Some((c0, c1)) = self.columns
+            && x0 >= c0
+            && x0 + out.len() as i32 <= c1
+        {
+            self.shade_separable(y, x0 - c0, c0, c1, out);
         } else if b == 0.0 {
             self.shade_aligned(u, v, a, out);
         } else {
@@ -500,5 +782,108 @@ mod tests {
         assert_eq!(row[0], [255, 0, 0, 255]);
         assert_eq!(row[7], [0, 0, 255, 255]);
         assert!(row[4][0] > 0 && row[4][2] > 0, "{:?}", row[4]);
+    }
+
+    #[test]
+    fn a_row_wider_than_the_blend_buffer_filters_like_any_other() {
+        let (w, h) = (1500u16, 3u16);
+        let mut pixels = Pixmap::new(w, h);
+        for (i, p) in pixels.data_as_u8_slice_mut().iter_mut().enumerate() {
+            *p = (i * 37 % 251) as u8;
+        }
+        for scale in [0.83, 1.37] {
+            let shader = ImageShader::new(&pixels, Affine::scale(scale)).unwrap();
+            assert!(!shader.nearest);
+            let len = (f64::from(w) * scale) as usize;
+            let mut aligned = vec![[0u8; 4]; len];
+            let mut general = vec![[0u8; 4]; len];
+            shader.shade(1, 0, &mut aligned);
+            let p = shader.inverse * Point::new(0.5, 1.5);
+            let [a, ..] = shader.inverse.as_coeffs();
+            shader.shade_general(p.x, p.y, a, 0.0, &mut general);
+            for (x, (s, g)) in aligned.iter().zip(&general).enumerate() {
+                for c in 0..4 {
+                    assert!(
+                        s[c].abs_diff(g[c]) <= 1,
+                        "scale {scale} x {x}: {s:?} against {g:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_scaled_up_lerps_as_each_pixel_on_its_own() {
+        let blended: Vec<[u16; 4]> = (0..400u32)
+            .map(|i| [0, 1, 2, 3].map(|c| ((i * 97 + c * 31) % 255 * 256 + i % 256) as u16))
+            .collect();
+        const ONE: f64 = (1u64 << 32) as f64;
+        for (step, start) in [
+            (0.25, 0.0),
+            (0.25, 0.37),
+            (0.4, 0.9),
+            (0.73, 0.5),
+            (0.999, 0.01),
+        ] {
+            let (delta, fixed) = ((step * ONE) as i64, (start * ONE) as i64);
+            let (mut runs, mut each) = (vec![[0u8; 4]; 390], vec![[0u8; 4]; 390]);
+            lerp_row(&blended, fixed, delta, &mut runs);
+            lerp_each(&blended, fixed, delta, &mut each);
+            assert_eq!(runs, each, "step {step} from {start}");
+        }
+    }
+
+    #[test]
+    fn rows_filtered_once_across_their_columns_match_rows_filtered_alone() {
+        let mut pixels = Pixmap::new(250, 90);
+        for (i, p) in pixels.data_as_u8_slice_mut().iter_mut().enumerate() {
+            *p = (i * 37 % 251) as u8;
+        }
+        for (scale, dx, dy) in [(4.0, 3.0, -5.0), (2.7, -11.3, 0.4), (1.3, 0.25, 7.9)] {
+            let map = Affine::translate((dx, dy)) * Affine::scale(scale);
+            let (c0, c1) = (-6, 700);
+            let alone = ImageShader::new(&pixels, map).unwrap();
+            let across = ImageShader::new(&pixels, map).unwrap().over_columns(c0, c1);
+            for y in [-3, 0, 1, 2, 57, 58, 300] {
+                let (mut a, mut b) = (vec![[0u8; 4]; 706], vec![[0u8; 4]; 706]);
+                alone.shade(y, c0, &mut a);
+                across.shade(y, c0, &mut b);
+                assert_eq!(a, b, "scale {scale} row {y}");
+                // A span inside: the walk starts at the columns' edge, a level apart at most.
+                let (mut a, mut b) = (vec![[0u8; 4]; 90], vec![[0u8; 4]; 90]);
+                alone.shade(y, 123, &mut a);
+                across.shade(y, 123, &mut b);
+                let worst = a
+                    .iter()
+                    .zip(&b)
+                    .flat_map(|(p, q)| p.iter().zip(q).map(|(u, v)| u.abs_diff(*v)))
+                    .max()
+                    .unwrap();
+                assert!(worst <= 1, "scale {scale} row {y}: off by {worst}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_near_one_to_one_row_samples_the_texels_each_pixel_would() {
+        let (w, h) = (900u16, 2u16);
+        let mut pixels = Pixmap::new(w, h);
+        for (i, p) in pixels.data_as_u8_slice_mut().iter_mut().enumerate() {
+            *p = (i * 37 % 251) as u8;
+        }
+        // Down, up and exactly 1:1, placed past either edge.
+        for (scale, dx) in [(0.9994, -3.3), (1.0058, 12.7), (1.0, 0.0), (0.993, -1.13)] {
+            let map = Affine::translate((dx, 0.0)) * Affine::scale(scale);
+            let shader = ImageShader::new(&pixels, map).unwrap();
+            assert!(shader.nearest);
+            let mut got = vec![[0u8; 4]; 920];
+            shader.shade(1, -5, &mut got);
+            let [a, ..] = shader.inverse.as_coeffs();
+            let p = shader.inverse * Point::new(-4.5, 1.5);
+            for (k, g) in got.iter().enumerate() {
+                let want = shader.texel((p.x + a * k as f64).floor() as i32, 1);
+                assert_eq!(*g, want, "scale {scale} pixel {k}");
+            }
+        }
     }
 }

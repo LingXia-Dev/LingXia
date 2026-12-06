@@ -5,6 +5,7 @@ use super::coverage::{Coverage, Mask, Minus, RRectCov, RectCov, Row};
 use super::fill::fill;
 use super::glyph;
 use super::painter::{Group, MaskFade, Painter, Source};
+use super::resampled::{CopyShader, Resampled};
 use super::shader::{GradientShader, ImageShader, SurfaceShader};
 use super::shadow::{BlurredBox, ShadowCov};
 use crate::pixmap::Pixmap;
@@ -293,13 +294,21 @@ impl DisplayList {
                         let (rect, image, _) =
                             image_geometry(bitmap, snapped, *radius, *fit, *position)?;
                         let clip = rounded(snapped, *radius, None);
-                        draw_image(
+                        let frame = IRect {
+                            x0: 0,
+                            y0: 0,
+                            x1: i32::from(self.width),
+                            y1: i32::from(self.height),
+                        };
+                        let copy = Resampled::of(bitmap.pixels(), transform * image, frame);
+                        draw_image_with(
                             painter,
                             bitmap.pixels(),
                             rect,
                             image,
                             transform,
                             Some(&clip),
+                            copy.as_deref(),
                         );
                     }
                 }
@@ -560,6 +569,19 @@ fn draw_image(
     t: Affine,
     clip: Option<&RoundedBox>,
 ) {
+    draw_image_with(painter, pixels, rect, image, t, clip, None);
+}
+
+/// [`draw_image`], read through `copy` where it covers the image at device pixels.
+fn draw_image_with(
+    painter: &mut Painter,
+    pixels: &Pixmap,
+    rect: Rect,
+    image: Affine,
+    t: Affine,
+    clip: Option<&RoundedBox>,
+    copy: Option<&Resampled>,
+) {
     let Some(shader) = ImageShader::new(pixels, t * image) else {
         return;
     };
@@ -571,7 +593,18 @@ fn draw_image(
         painter.clips.push(clip_box(t, clip, painter.visible()));
     }
     if let Some(area) = area(t, &placed, painter.visible()) {
-        painter.draw(&area, Source::Shade(&shader));
+        let columns = area.bounds();
+        let shader = shader.over_columns(columns.x0, columns.x1);
+        match copy {
+            Some(copy) => painter.draw(
+                &area,
+                Source::Shade(&CopyShader {
+                    copy,
+                    image: shader,
+                }),
+            ),
+            None => painter.draw(&area, Source::Shade(&shader)),
+        }
     }
     if clip.is_some() {
         painter.clips.pop();

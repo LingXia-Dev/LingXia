@@ -12,6 +12,7 @@ mod glyph;
 mod paint;
 mod painter;
 mod pool;
+mod resampled;
 mod shader;
 mod shadow;
 
@@ -183,6 +184,7 @@ fn paint_band(
 /// Memory pressure: drops the cached glyphs.
 pub fn release() {
     glyph::release();
+    resampled::release();
 }
 
 impl DisplayList {

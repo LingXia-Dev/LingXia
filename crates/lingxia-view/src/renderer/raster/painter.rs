@@ -159,6 +159,9 @@ impl<'a> Painter<'a> {
                 let dst = canvas::row_mut(px, rect, y, x0, x1);
                 match source {
                     Source::Solid(color) => canvas::blend_solid(dst, color, mask),
+                    Source::Shade(shader) if mask.is_none() && shader.opaque() => {
+                        shader.shade(y, x0, dst)
+                    }
                     Source::Shade(shader) => {
                         let colors = &mut buffers.colors[..len];
                         shader.shade(y, x0, colors);
