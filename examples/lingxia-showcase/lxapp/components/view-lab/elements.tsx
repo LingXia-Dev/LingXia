@@ -52,8 +52,8 @@ export function RingsDemo() {
       </view>
       <view className="flex-row flex-wrap items-center gap-4 p-1">
         <button data-testid="lab-ring-key" onClick={() => {}} className="rounded-lg px-4 py-2 bg-accent-solid text-on-accent-solid text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus">{t(labels.ringKey)}</button>
-        <switch data-testid="lab-ring-switch" aria-label="Thumb ring" bind={on} className="focus-visible:thumb:ring-2 focus-visible:thumb:ring-offset-2 focus-visible:thumb:ring-focus" />
-        <view data-testid="lab-controls-avatars" className="flex-row">
+        <switch data-testid="lab-ring-switch" aria-label={t(labels.thumbRing)} bind={on} className="focus-visible:thumb:ring-2 focus-visible:thumb:ring-offset-2 focus-visible:thumb:ring-focus" />
+        <view translate="no" data-testid="lab-controls-avatars" className="flex-row">
           <view data-testid="lab-avatar-ada" role="img" aria-label="Ada Lovelace" className="size-10 rounded-full bg-accent items-center justify-center ring-2 ring-surface">
             <text className="text-on-accent text-sm">AL</text>
           </view>
@@ -114,7 +114,7 @@ export function VideoDemo() {
   return (
     <>
       <view className="rounded-xl overflow-hidden">
-        <video data-testid="lab-video-player" player={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label="Fractal zoom" loop />
+        <video data-testid="lab-video-player" player={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label={t(labels.fractalZoom)} loop />
       </view>
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-video-toggle" size="sm" onClick={() => (clip.paused ? clip.play() : clip.pause())} label={t(clip.paused ? labels.play : labels.pause)} />
@@ -139,7 +139,7 @@ export function WebViewDemo() {
           web={web}
           data-testid="lab-webview-frame"
           src={`public/embed/demo.html${hash.value}`}
-          aria-label="Embedded demo page"
+          aria-label={t(labels.demoPage)}
           onMessage={ev => {
             const msg = ev.data as { kind?: string; count?: number; hash?: string } | null;
             if (msg?.kind === 'tap' && typeof msg.count === 'number') taps.set(msg.count);
@@ -166,18 +166,18 @@ export function WebViewDemo() {
         open={sheet.value}
         closedBy="any"
         onClose={() => sheet.set(false)}
-        aria-label="Embedded demo sheet"
+        aria-label={t(labels.demoSheet)}
         data-testid="lab-webview-sheet"
         className="mt-auto mb-0 mx-0 w-full h-[70%] rounded-t-2xl bg-surface overflow-hidden"
       >
         <view className="flex-row items-center justify-between px-4 py-2.5 border-b border-line">
-          <text className="text-sm font-semibold">{web.title || 'Embed Demo'}</text>
+          <text translate="no" className="text-sm font-semibold">{web.title || 'Embed Demo'}</text>
           <Button data-testid="lab-webview-sheet-close" size="sm" variant="secondary" onClick={() => sheet.set(false)} label={t(labels.close)} />
         </view>
         <webview
           web={web}
           data-testid="lab-webview-sheet-frame"
-          aria-label="Embedded demo page"
+          aria-label={t(labels.demoPage)}
           className="w-full grow"
         />
       </dialog>
@@ -299,12 +299,12 @@ export function PlotDemo() {
   const t = useSay();
   return (
     <>
-      <plot data-testid="lab-plot-bar" kind="bar" values={plots.hourly} colors={['chart-1']} aria-label="Hourly series"
+      <plot data-testid="lab-plot-bar" kind="bar" values={plots.hourly} colors={['chart-1']} aria-label={t(labels.hourly)}
         selectedIndex={picked.value} onSelect={index => picked.set(index)} className="h-40" />
       <Readout testId="lab-plot-picked" state={`picked=${picked.value}`}>{t(readouts.plot(picked.value, plots.hourly[picked.value]))}</Readout>
       <view className="flex-row gap-4">
-        <plot data-testid="lab-plot-pie" kind="pie" values={plots.share} colors={['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']} aria-label="Share" className="grow basis-0 h-36" />
-        <plot data-testid="lab-plot-line" kind="line" values={plots.latency} colors={['chart-2']} smooth area aria-label="Latency" className="grow basis-0 h-36" />
+        <plot data-testid="lab-plot-pie" kind="pie" values={plots.share} colors={['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']} aria-label={t(labels.sharePie)} className="grow basis-0 h-36" />
+        <plot data-testid="lab-plot-line" kind="line" values={plots.latency} colors={['chart-2']} smooth area aria-label={t(labels.latency)} className="grow basis-0 h-36" />
       </view>
     </>
   );
@@ -332,7 +332,7 @@ export function ScatterDemo() {
   };
   return (
     <>
-      <canvas data-testid="lab-scatter-canvas" paint={paint} aria-label="Ten thousand dots in two clusters"
+      <canvas data-testid="lab-scatter-canvas" paint={paint} aria-label={t(labels.scatter)}
         className="h-56 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-scatter-shuffle" size="sm" onClick={() => seed.set(seed.value + 1)} label={t(labels.shuffle)} />
@@ -384,7 +384,7 @@ export function SketchDemo() {
   const clear = () => { strokes.set([]); pen.current = { line: [] }; canvas.draw(() => {}); };
   return (
     <>
-      <canvas data-testid="lab-sketch-pad" ref={canvas} paint={ctx => ink(ctx, strokes.value)} aria-label="Drawing pad" onPointer={onPointer}
+      <canvas data-testid="lab-sketch-pad" ref={canvas} paint={ctx => ink(ctx, strokes.value)} aria-label={t(labels.drawingPad)} onPointer={onPointer}
         className="h-48 rounded-xl border border-line bg-surface" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-sketch-clear" size="sm" onClick={clear} label={t(labels.clear)} />
@@ -397,6 +397,7 @@ export function SketchDemo() {
 // A card painted from its `paint` prop, so it follows the box's size: a conic and a radial gradient, an image
 // that shows once loaded, and text set by its alignment and baseline.
 export function CardDemo() {
+  const t = useSay();
   const paint = (ctx: CanvasContext, { width, height }: CanvasSize) => {
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, 'chart-1'); sky.addColorStop(1, 'chart-2');
@@ -415,7 +416,7 @@ export function CardDemo() {
     ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.font = '13px monospace';
     ctx.fillText(`${Math.round(width)} × ${Math.round(height)}`, width - 16, height - 14);
   };
-  return <canvas data-testid="lab-card-canvas" paint={paint} aria-label="A forecast card: 21 degrees, from 18 to 26" className="h-44 rounded-xl" />;
+  return <canvas data-testid="lab-card-canvas" paint={paint} aria-label={t(labels.forecast(21, 18, 26))} className="h-44 rounded-xl" />;
 }
 
 // A trace fed by a Logic stream: each sample appends one segment without rendering the page; the
@@ -454,7 +455,7 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
   };
   return (
     <>
-      <canvas data-testid="lab-live-canvas" ref={canvas} aria-label="A live trace" className="h-32 rounded-xl bg-surface-sunken" />
+      <canvas data-testid="lab-live-canvas" ref={canvas} aria-label={t(labels.liveTrace)} className="h-32 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-live-toggle" size="sm" onClick={toggle} label={t(running ? labels.pause : labels.play)} />
         <Readout testId="lab-live-value" state={`value=${running ? 'live' : last.current ?? 'none'}`}>{t(readouts.live(running, last.current))}</Readout>
@@ -500,7 +501,7 @@ export function ControlsDemo() {
   const [small, medium, large, extra] = t(labels.sizes).split('|');
   return (
     <>
-      <view role="radiogroup" data-testid="lab-controls-size" aria-label="Size" className="gap-1 text-sm">
+      <view role="radiogroup" data-testid="lab-controls-size" aria-label={t(labels.size)} className="gap-1 text-sm">
         {[{ value: 's', label: small }, { value: 'm', label: medium }, { value: 'l', label: large }, { value: 'xl', label: extra, disabled: true }].map(option => (
           <button key={option.value} role="radio" aria-checked={size.value === option.value} disabled={option.disabled}
             data-testid={`lab-controls-size-${option.value}`} onClick={() => size.set(option.value)}
@@ -510,13 +511,13 @@ export function ControlsDemo() {
           </button>
         ))}
       </view>
-      <slider data-testid="lab-controls-volume" bind={volume} min={0} max={100} step={10} aria-label="Volume" />
-      <slider data-testid="lab-controls-scrub" bind={scrub} max={180} secondaryValue={Math.min(180, scrub.value + 45)} aria-label="Scrub"
-        aria-valuetext={`${Math.floor(scrub.value / 60)}:${String(scrub.value % 60).padStart(2, '0')} of 3:00`}
+      <slider data-testid="lab-controls-volume" bind={volume} min={0} max={100} step={10} aria-label={t(labels.volume)} />
+      <slider data-testid="lab-controls-scrub" bind={scrub} max={180} secondaryValue={Math.min(180, scrub.value + 45)} aria-label={t(labels.scrub)}
+        aria-valuetext={t(labels.scrubTime(`${Math.floor(scrub.value / 60)}:${String(scrub.value % 60).padStart(2, '0')}`, '3:00'))}
         className="text-accent-solid px-0 track:h-[3px] active:track:h-[6px] thumb:size-0 active:thumb:size-4 focus-visible:thumb:size-4 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus" />
-      <switch data-testid="lab-controls-power" bind={power} aria-label="Power" className="text-sm track:w-11 track:h-6 checked:track:bg-accent-solid thumb:size-5 active:thumb:w-6">{t(labels.power)}</switch>
-      <switch data-testid="lab-controls-locked" value disabled onChange={() => {}} aria-label="Locked on" className="text-sm">{t(labels.lockedOn)}</switch>
-      <textarea data-testid="lab-controls-notes" bind={notes} rows={3} maxRows={6} aria-label="Notes" placeholder={t(labels.severalLines)} className={field} />
+      <switch data-testid="lab-controls-power" bind={power} aria-label={t(labels.power)} className="text-sm track:w-11 track:h-6 checked:track:bg-accent-solid thumb:size-5 active:thumb:w-6">{t(labels.power)}</switch>
+      <switch data-testid="lab-controls-locked" value disabled onChange={() => {}} aria-label={t(labels.lockedOn)} className="text-sm">{t(labels.lockedOn)}</switch>
+      <textarea data-testid="lab-controls-notes" bind={notes} rows={3} maxRows={6} aria-label={t(labels.notes)} placeholder={t(labels.severalLines)} className={field} />
       <Readout testId="lab-controls-values" state={`size=${size.value} volume=${volume.value} notes=${notes.value.length}`}>
         {t(readouts.controls(size.value, volume.value, notes.value.length))}
       </Readout>
@@ -542,12 +543,12 @@ export function SelectDemo() {
   return (
     <>
       <view className="relative">
-        <select data-testid="lab-input-plan" bind={plan} aria-label="Billing plan" placeholder={t(labels.choosePlan)} className={selectField}
+        <select data-testid="lab-input-plan" bind={plan} aria-label={t(labels.billingPlan)} placeholder={t(labels.choosePlan)} className={selectField}
           options={[{ value: 'monthly', label: monthly }, { value: 'quarterly', label: quarterly, disabled: true }, { value: 'yearly', label: yearly }]} />
         <SelectChevron />
       </view>
       <view className="relative w-40">
-        <select data-testid="lab-controls-billing" bind={billing} aria-label="Billing" className={selectField}
+        <select data-testid="lab-controls-billing" bind={billing} aria-label={t(labels.billing)} className={selectField}
           options={[{ value: 'q', label: long }, { value: 'm', label: short }]} />
         <SelectChevron />
       </view>
@@ -571,7 +572,7 @@ export function SharedDemo() {
       <view className="flex-row gap-2">
         <Button data-testid="lab-choices-size" size="sm" variant="secondary" onClick={() => size.set(size.value === 'md' ? 'sm' : 'md')} label={t(labels.changeSize)} />
       </view>
-      <popover id={menu} aria-label="Choice menu" data-testid="lab-choices-menu" className="p-3 rounded-lg bg-surface border border-line">
+      <popover id={menu} aria-label={t(labels.choiceMenu)} data-testid="lab-choices-menu" className="p-3 rounded-lg bg-surface border border-line">
         <text id="lab-choices-menu-text">{`menu for ${picked.value}`}</text>
       </popover>
       <ChoiceGroup.Provider value={{ size: size.value, picked, menu }}>

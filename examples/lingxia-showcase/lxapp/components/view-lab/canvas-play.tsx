@@ -69,7 +69,7 @@ export function ScratchDemo() {
     <>
       <view className="relative h-28 rounded-xl overflow-hidden bg-accent-soft items-center justify-center">
         <text data-testid="lab-scratch-prize" className="text-2xl font-bold text-accent">{t(labels.scratchPrize)}</text>
-        <canvas data-testid="lab-scratch-card" ref={pad} paint={paint} aria-label="A scratch card" onPointer={onPointer} className="absolute inset-0" />
+        <canvas data-testid="lab-scratch-card" ref={pad} paint={paint} aria-label={t(labels.scratchCard)} onPointer={onPointer} className="absolute inset-0" />
       </view>
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-scratch-reset" size="sm" onClick={reset} label={t(labels.reset)} />
@@ -190,9 +190,9 @@ export function KaleidoscopeDemo() {
   return (
     <>
       <view className="relative size-80 self-center rounded-full overflow-hidden bg-surface-sunken">
-        <canvas data-testid="lab-kaleidoscope-pattern" aria-label="The kaleidoscope's moving pattern"
+        <canvas data-testid="lab-kaleidoscope-pattern" aria-label={t(labels.kaleidoPattern)}
           paint={still} onFrame={playing.value ? onFrame : undefined} className="absolute inset-0" />
-        <canvas data-testid="lab-kaleidoscope" ref={ink} paint={drawn} aria-label="A kaleidoscope" onPointer={onPointer}
+        <canvas data-testid="lab-kaleidoscope" ref={ink} paint={drawn} aria-label={t(labels.kaleidoscope)} onPointer={onPointer}
           className="absolute inset-0" />
       </view>
       <view className="flex-row flex-wrap items-center gap-3">

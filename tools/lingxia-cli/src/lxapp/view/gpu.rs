@@ -56,6 +56,7 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
         "messages": options.messages,
         "inputsRecord": inputs_record,
         "looks": looks,
+        "languages": crate::lxapp::declared_languages(&project.root),
     });
     let script = "import { buildPages } from '@lingxia/view/compiler'; await buildPages(process.cwd(), JSON.parse(process.argv[1]), process.argv[2], JSON.parse(process.argv[3]), { dev: process.argv[4] === 'dev', ...JSON.parse(process.argv[5]) });";
     let result = Command::new("node")

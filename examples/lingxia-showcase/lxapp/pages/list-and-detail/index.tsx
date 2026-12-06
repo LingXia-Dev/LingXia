@@ -1,4 +1,4 @@
-import type { View } from '@lingxia/view';
+import { t, type View } from '@lingxia/view';
 import { ListDetail } from '@liulidesign/core/ListDetail';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Item, ItemList } from '@liulidesign/core/Item';
@@ -19,12 +19,12 @@ export function render({ data, actions }: View) {
   const current = items.find(item => item.id === selectedId) ?? null;
 
   return (
-    <page title="List and detail" data-testid="adaptive-page">
+    <page title={t('title.listAndDetail')} data-testid="adaptive-page">
       <AdaptiveStatus />
       <ListDetail
         value={selectedId}
         onChange={id => actions.selectItem({ id })}
-        listLabel="Orders"
+        listLabel={t('adaptive.orders')}
         data-testid="adaptive-list-detail"
       >
         <ListDetail.List>
@@ -43,7 +43,7 @@ export function render({ data, actions }: View) {
         </ListDetail.List>
         <ListDetail.Detail
           title={current?.title}
-          placeholder={<EmptyState title="Choose an order" description="Its delivery shows here." />}
+          placeholder={<EmptyState title={t('adaptive.chooseOrder')} description={t('adaptive.chooseOrderHint')} />}
         >
           {current && (
             <view className="gap-2" data-testid="adaptive-detail-body">

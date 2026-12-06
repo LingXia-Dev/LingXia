@@ -4,7 +4,7 @@ import type { View } from './$types';
 
 export function render({ data }: View) {
   return (
-    <page data-testid="spec-style" className="bg-canvas gap-4 p-6">
+    <page translate="no" data-testid="spec-style" className="bg-canvas gap-4 p-6">
       <vector data-testid="spec-style-vector" className="w-12 h-12" viewBox={[0, 0, 4, 4]}
         paths={[{ d: 'M0 0h4v4H0z', fill: '#f00' }, { d: 'M1 1h2v2H1z', fill: data.tint as Color }]} />
       <view data-testid="spec-style-dropped" className="h-6 rounded-md" style={{ backgroundColor: data.broken as Color, opacity: 0.9 }} />

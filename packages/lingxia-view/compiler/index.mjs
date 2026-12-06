@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { collectClassAnalysis, elementKind, enclosingTags, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
-import { hardcodedTextWarnings } from './text.mjs';
+import { eraseTranslate, hardcodedTextWarnings } from './text.mjs';
 import { stabilizeClosures, volatileComponent, ownDeclarations } from './stable-closures.mjs';
 import { spliceInserts, insertionMapComment } from './insertion-map.mjs';
 import { staticStyleWarnings } from './static-style.mjs';
@@ -23,7 +23,7 @@ import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
 import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages } from './packages.mjs';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { readFile, mkdir, writeFile, realpath, rename, rm } from 'node:fs/promises';
@@ -249,6 +249,9 @@ export function audit(source, filename, { appColors } = {}) {
         const key = prop.name.getText(file);
         if (!acceptsProp(tag, key))
           report(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key)}`);
+        // The build erases it, so only the literal it can see is meaningful.
+        if (key === 'translate' && !(prop.initializer && ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'no'))
+          report(prop, 'VIEW_PROP: translate is written translate="no"; the build reads it and the page never receives it');
         const expression = prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
         if (tag === 'plot' && key === 'colors' && expression && ts.isArrayLiteralExpression(expression)) for (const item of expression.elements)
           for (const literal of stringLiterals(checker, item)) {
@@ -580,7 +583,7 @@ function analyse(path, contents, label, id, loader, dev, appColors) {
   };
   collect(file);
   const stages = dev ? [] : undefined;
-  const stamped = stampHooks(contents, path, stages);
+  const stamped = stampHooks(eraseTranslate(contents, path), path, stages);
   // Source positions serve only error text, so release pages go without them.
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
   const transformed = loader.endsWith('x') ? stabilizeClosures(sited, path, id, stages) : stamped;
@@ -700,16 +703,10 @@ function existsExactly(root, page) {
 
 export { lxappPages } from './pages.mjs';
 
-function declaredLanguages(root) {
-  for (const name of ['lxapp.json', 'lxplugin.json']) {
-    const path = join(root, name);
-    if (!existsSync(path)) continue;
-    try { return JSON.parse(readFileSync(path, 'utf8')).languages ?? []; } catch { return []; }
-  }
-  return [];
-}
+// Lines a dev session already showed; the compiler lives as long as the session.
+const devTextReported = new Set();
 
-export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify } = {}) {
+export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify, languages = [] } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -718,7 +715,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   // Every page's authoring problems are collected, so one build names all of them.
   const inputs = {}, warnings = [], failures = [];
   // A component several pages import is reported once.
-  const languages = declaredLanguages(root), textReported = new Set();
+  if (languages !== undefined && !Array.isArray(languages)) throw TypeError('buildPages: `languages` is the lxapp\'s declared languages');
   const appColors = await appColorNames(root);
   if (appColors.problems.length) failures.push(appColors.problems.join('\n'));
   // Each place a className cannot be followed to literals, once per build.
@@ -918,6 +915,11 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     problems.push(...transformed.errors);
     problems.push(...moduleJsxProblems(sourceFiles.filter(ownFile)));
     problems.push(...vectorPathProblems(sourceFiles.filter(ownFile)));
+    // Only the lxapp's own files: a package's text is the package's to translate.
+    const text = languages.length > 1
+      ? hardcodedTextWarnings(sourceFiles.filter(file => ownFile(file) && resolve(file.fileName).startsWith(root + sep)), languages)
+      : [];
+    if (!dev) problems.push(...text);
     if (problems.length) {
       const lines = report(problems.map(line => packageRelative(root, line)), rel);
       failures.push(`${page}: ${lines.count} authoring problem${lines.count === 1 ? '' : 's'}\n${lines.text}`);
@@ -942,13 +944,12 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       warnings.push(...lines.text.split('\n'));
       console.warn(`${page}: ${lines.count} style warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
     }
-    // `lingxia check` and builds report it; a dev save would repeat it on every page it rebuilds.
-    if (languages.length > 1 && !dev) {
-      const inApp = own.filter(file => resolve(file.fileName).startsWith(resolve(root) + sep));
-      const text = hardcodedTextWarnings(inApp, languages).filter(line => !textReported.has(line));
-      for (const line of text) textReported.add(line);
-      if (text.length) {
-        const lines = report(text.map(line => packageRelative(root, line)), rel);
+    // A dev session only warns, once per line: text is translated after it reads right.
+    if (dev && text.length) {
+      const fresh = text.filter(line => !devTextReported.has(line));
+      for (const line of fresh) devTextReported.add(line);
+      if (fresh.length) {
+        const lines = report(fresh.map(line => packageRelative(root, line)), rel);
         warnings.push(...lines.text.split('\n'));
         console.warn(`${page}: ${lines.count} text warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
       }

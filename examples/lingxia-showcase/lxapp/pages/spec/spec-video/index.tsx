@@ -5,7 +5,7 @@ import type { View } from './$types';
 // For specs only: not reachable from the app.
 export function render({ data }: View) {
   return (
-    <page data-testid="spec-video" className="bg-canvas text-text">
+    <page translate="no" data-testid="spec-video" className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <SpecVideo packaged={data.packagedMedia} />

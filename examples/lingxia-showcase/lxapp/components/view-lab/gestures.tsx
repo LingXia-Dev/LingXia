@@ -19,7 +19,7 @@ export function ScrubDemo() {
   const t = useSay();
   return (
     <>
-      <view box={box} data-testid="lab-scrub-plot" pointerAxis="x" aria-label="Month" aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
+      <view box={box} data-testid="lab-scrub-plot" pointerAxis="x" aria-label={t(labels.month)} aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
         aria-valuetext={`Month ${at.value + 1}`} aria-actions="lab-scrub-start"
         onPointer={event => {
           if (event.phase === 'increment') at.set(Math.min(count - 1, at.value + 1));
@@ -47,10 +47,10 @@ export function DragDemo() {
   return (
     <>
       <view className="h-20 rounded-xl bg-surface-sunken p-2">
-        <view drag="x" dragSnapPoints={[0, 112, 224]} snapBind={at} aria-label="Card" data-testid="lab-drag-card"
+        <view drag="x" dragSnapPoints={[0, 112, 224]} snapBind={at} aria-label={t(labels.card)} data-testid="lab-drag-card"
           onDragStart={() => last.set('dragging')} onDragEnd={({ index }) => last.set(`released at ${index}`)}
           className="w-20 h-16 rounded-lg bg-accent items-center justify-center duration-500 ease-spring-bouncy">
-          <text className="text-sm text-on-accent">Drag</text>
+          <text className="text-sm text-on-accent">{t(labels.drag)}</text>
         </view>
       </view>
       <Readout testId="lab-drag-state" state={`at=${at.value} last=${last.value}`}>{t(readouts.drag(at.value, last.value))}</Readout>
@@ -67,7 +67,7 @@ export function DragChainDemo() {
   return (
     <>
       <view className="h-56 rounded-xl bg-surface-sunken overflow-hidden">
-        <view drag="y" dragSnapPoints={[0, 96]} snapBind={at} aria-label="Panel" data-testid="lab-chain-panel"
+        <view drag="y" dragSnapPoints={[0, 96]} snapBind={at} aria-label={t(labels.panel)} data-testid="lab-chain-panel"
           className="h-56 rounded-t-xl bg-surface-raised">
           <text data-testid="lab-chain-title" className="p-3 text-sm font-semibold">{t(labels.pullUp)}</text>
           <scroll data-testid="lab-chain-list" className="grow basis-0">
@@ -96,12 +96,12 @@ export function DetentsDemo() {
         <Button variant="primary" data-testid="lab-detents-open" onClick={() => open.set(true)} label={t(labels.openSheet)} />
         <Readout testId="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
       </view>
-      <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label="Places"
+      <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label={t(labels.places)}
         drag="y" dragSnapPoints={[0, '45%', '100%']} snapBind={detent} data-testid="lab-detents-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full h-[85dvh] p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-spring starting:translate-y-full exit:translate-y-full">
         <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
-        <text data-testid="lab-detents-title" role="heading" headingLevel={3} className="text-base font-semibold">Places</text>
+        <text data-testid="lab-detents-title" role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.places)}</text>
         <scroll data-testid="lab-detents-list" className="grow basis-0">
           {Array.from({ length: 30 }, (_, i) => <text key={`p${i}`} data-testid={`lab-detents-row-${i + 1}`} className="py-2 text-sm">{`Place ${i + 1}`}</text>)}
         </scroll>
@@ -164,9 +164,9 @@ export function NestedControlsDemo() {
     <>
       <button data-testid="lab-nested-row" onClick={() => opened.set(opened.value + 1)} className="rounded-xl bg-surface-sunken px-4 py-3">
         <view className="flex-row items-center gap-3">
-          <text className="grow text-sm">Wi-Fi</text>
-          <switch data-testid="lab-nested-switch" bind={wifi} aria-label="Wi-Fi" />
-          <button data-testid="lab-nested-remove" onClick={() => removed.set(removed.value + 1)} className="rounded-lg px-2 py-1 text-sm text-danger">Remove</button>
+          <text translate="no" className="grow text-sm">Wi-Fi</text>
+          <switch translate="no" data-testid="lab-nested-switch" bind={wifi} aria-label="Wi-Fi" />
+          <button data-testid="lab-nested-remove" onClick={() => removed.set(removed.value + 1)} className="rounded-lg px-2 py-1 text-sm text-danger">{t(labels.remove)}</button>
         </view>
       </button>
       <Readout testId="lab-nested-state" state={`opened=${opened.value} wifi=${wifi.value} removed=${removed.value}`}>{t(readouts.nested(opened.value, wifi.value, removed.value))}</Readout>
@@ -176,15 +176,16 @@ export function NestedControlsDemo() {
 
 export function SwipeRow({ item, onOpen, onArchive, onDelete }: { item: string; onOpen: () => void; onArchive: () => void; onDelete: () => void }) {
   const open = useLocal(0);
+  const t = useSay();
   const id = item.toLowerCase();
   const strip = 'h-full items-center-safe justify-center text-sm font-medium';
   return (
     <view className="grid *:col-start-1 *:row-start-1 h-12">
       <view className="flex-row absolute top-0 bottom-0 right-0 w-[144px]">
         <button id={`archive-${id}`} data-testid={`lab-swipe-archive-${id}`} onClick={() => { open.set(0); onArchive(); }}
-          className={`${strip} w-[72px] bg-accent-solid text-on-accent-solid`}>Archive</button>
+          className={`${strip} w-[72px] bg-accent-solid text-on-accent-solid`}>{t(labels.archive)}</button>
         <button id={`delete-${id}`} data-testid={`lab-swipe-delete-${id}`} onClick={onDelete}
-          className={`${strip} w-[72px] bg-danger-solid text-on-danger-solid`}>Delete</button>
+          className={`${strip} w-[72px] bg-danger-solid text-on-danger-solid`}>{t(labels.delete)}</button>
       </view>
       <button drag="x" dragSnapPoints={[0, -144, '-100%']} snapBind={open} aria-actions={`archive-${id} delete-${id}`}
         data-testid={`lab-swipe-row-${id}`} onClick={onOpen} onDragEnd={({ index }) => { if (index === 2) onDelete(); }}
@@ -215,7 +216,7 @@ export function HoverDemo() {
   const t = useSay();
   return (
     <view data-testid="lab-crossing" onPointerEnter={cross('O+')} onPointerLeave={cross('O-')} className="flex-row items-center gap-3 p-3 rounded-xl border border-line">
-      <button data-testid="lab-crossing-inner" aria-label="Clear" onPointerEnter={cross('I+')} onPointerLeave={cross('I-')} onClick={() => crossings.set('')}
+      <button data-testid="lab-crossing-inner" aria-label={t(labels.clear)} onPointerEnter={cross('I+')} onPointerLeave={cross('I-')} onClick={() => crossings.set('')}
         className="rounded-lg px-3 py-1.5 bg-surface-sunken hover:bg-accent-soft text-sm">{t(labels.clear)}</button>
       <Readout testId="lab-crossing-log" state={crossings.value || 'none'}>{t(readouts.crossings(crossings.value))}</Readout>
     </view>
@@ -250,7 +251,7 @@ export function PinchDemo() {
   const clamp = (value: number) => Math.min(4, Math.max(1, value));
   return (
     <>
-      <view data-testid="lab-pinch-stage" aria-label="Photo" className="h-48 rounded-xl overflow-hidden bg-surface-sunken items-center justify-center"
+      <view data-testid="lab-pinch-stage" aria-label={t(labels.photo)} className="h-48 rounded-xl overflow-hidden bg-surface-sunken items-center justify-center"
         onPinch={event => {
           if (event.phase === 'move') {
             zoom.set(clamp(zoom.value * event.scale));
@@ -283,7 +284,7 @@ export function PadsDemo() {
   const t = useSay();
   return (
     <>
-      <view data-testid="lab-pads" aria-label="Two pads" multiPointer className="flex-row h-32 gap-2"
+      <view data-testid="lab-pads" aria-label={t(labels.twoPads)} multiPointer className="flex-row h-32 gap-2"
         onPointer={({ phase, pointerId }) => {
           if (phase === 'down') held.set([...held.value, pointerId].sort());
           else if (phase === 'up' || phase === 'cancel') held.set(held.value.filter(id => id !== pointerId));
@@ -336,7 +337,7 @@ export function HoldDemo() {
     <>
       <button data-testid="lab-hold-button" pointerHold onPointer={hear} onClick={() => clicks.set(clicks.value + 1)}
         className={`rounded-xl px-4 py-3 items-center text-sm font-medium ${held.value ? 'bg-accent-solid text-on-accent-solid' : 'bg-accent-soft text-text'}`}>
-        {held.value ? 'Recording' : 'Hold to record'}
+        {t(held.value ? labels.recording : labels.holdToRecord)}
       </button>
       <scroll data-testid="lab-hold-pager" snapBind={page} className="w-72 overflow-x-auto snap-x snap-always rounded-xl bg-surface-sunken">
         <view className="flex-row">

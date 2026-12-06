@@ -104,3 +104,15 @@ key the same way:
 ```json
 { "navigationBar": { "title": { "message": "title.settings" } } }
 ```
+
+When lxapp.json lists more than one language, the build refuses text written in one of them:
+JSX text, and `aria-label`, `aria-valuetext`, `placeholder`, `alt` or a page `title` given as a
+literal with letters (`VIEW_TEXT_LITERAL`; `lingxia dev` warns once instead). Symbols and numbers
+pass. Text that reads the same in every language, such as a product name, a code or a sample of
+one script, is marked `translate="no"`; the mark covers the element's subtree and its own labels,
+works on components too, and never reaches the page:
+
+```tsx
+<text translate="no">LingXia</text>
+<TextInput translate="no" label={t('feedback.email')} placeholder="you@example.com" />
+```

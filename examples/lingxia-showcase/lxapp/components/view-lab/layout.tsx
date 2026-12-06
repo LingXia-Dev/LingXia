@@ -101,7 +101,7 @@ export function SectionDemo() {
       <button data-testid="lab-disclosure-licenses-summary" aria-expanded={open.value} onClick={() => open.set(!open.value)} className="py-2 bg-transparent">
         <text className="text-sm font-semibold">{t(labels.licenses)}</text>
       </button>
-      {open.value && <text data-testid="lab-disclosure-body" className="text-sm text-muted">MIT, Apache-2.0, BSD-3-Clause</text>}
+      {open.value && <text translate="no" data-testid="lab-disclosure-body" className="text-sm text-muted">MIT, Apache-2.0, BSD-3-Clause</text>}
     </view>
   );
 }

@@ -3079,6 +3079,350 @@
     "defaultMessage": "This paragraph wraps at about twenty-four zeros of its own font.",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.motionTarget": {
+    "defaultMessage": "Motion target",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.billsList": {
+    "defaultMessage": "Bills",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.rangeTabs": {
+    "defaultMessage": "Range",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.rangeView": {
+    "defaultMessage": "Range view",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.format": {
+    "defaultMessage": "Format",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.files": {
+    "defaultMessage": "Files",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.aboutFocus": {
+    "defaultMessage": "About focus",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.agreeBox": {
+    "defaultMessage": "Agree",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.keyboardField": {
+    "defaultMessage": "Keyboard",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.canvasSelf": {
+    "defaultMessage": "A canvas redrawn on its own",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.canvasShapes": {
+    "defaultMessage": "Paths, strokes and transforms",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.canvasPaints": {
+    "defaultMessage": "Paint, text and images",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.canvasMore": {
+    "defaultMessage": "Compositing, paths and measured text",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.canvasEffects": {
+    "defaultMessage": "Shadows, filters, patterns and pixels",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.scratchCard": {
+    "defaultMessage": "A scratch card",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.kaleidoPattern": {
+    "defaultMessage": "The kaleidoscope's moving pattern",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.kaleidoscope": {
+    "defaultMessage": "A kaleidoscope",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.noteActions": {
+    "defaultMessage": "Note actions",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.date": {
+    "defaultMessage": "Date",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.time": {
+    "defaultMessage": "Time",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.moreActions": {
+    "defaultMessage": "More",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.panel": {
+    "defaultMessage": "Panel",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.month": {
+    "defaultMessage": "Month",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.card": {
+    "defaultMessage": "Card",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.drag": {
+    "defaultMessage": "Drag",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.places": {
+    "defaultMessage": "Places",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.archive": {
+    "defaultMessage": "Archive",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.photo": {
+    "defaultMessage": "Photo",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.twoPads": {
+    "defaultMessage": "Two pads",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.recording": {
+    "defaultMessage": "Recording",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.holdToRecord": {
+    "defaultMessage": "Hold to record",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.thumbRing": {
+    "defaultMessage": "Thumb ring",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.fractalZoom": {
+    "defaultMessage": "Fractal zoom",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.demoPage": {
+    "defaultMessage": "Embedded demo page",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.demoSheet": {
+    "defaultMessage": "Embedded demo sheet",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.hourly": {
+    "defaultMessage": "Hourly series",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.sharePie": {
+    "defaultMessage": "Share",
+    "description": "The pie chart of each part's share."
+  },
+  "lab.label.latency": {
+    "defaultMessage": "Latency",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.scatter": {
+    "defaultMessage": "Ten thousand dots in two clusters",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.drawingPad": {
+    "defaultMessage": "Drawing pad",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.liveTrace": {
+    "defaultMessage": "A live trace",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.size": {
+    "defaultMessage": "Size",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.volume": {
+    "defaultMessage": "Volume",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.scrub": {
+    "defaultMessage": "Scrub",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.notes": {
+    "defaultMessage": "Notes",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.billingPlan": {
+    "defaultMessage": "Billing plan",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.billing": {
+    "defaultMessage": "Billing",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.choiceMenu": {
+    "defaultMessage": "Choice menu",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.forecast": {
+    "defaultMessage": "A forecast card: {now} degrees, from {low} to {high}",
+    "description": "The forecast canvas, read aloud; temperatures in degrees."
+  },
+  "lab.label.scrubTime": {
+    "defaultMessage": "{at} of {total}",
+    "description": "The scrub slider position, read aloud; at and total as m:ss."
+  },
+  "lab.label.preLine": {
+    "defaultMessage": "First line\n   second line keeps   one space",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.docBody": {
+    "defaultMessage": "This section says what the service does for you and what it asks of you in return. It applies from the day you create an account until the day you close it.",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.docTerms": {
+    "defaultMessage": "Service|Account|Content|Privacy|Termination",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.docClause": {
+    "defaultMessage": "Clause {n}",
+    "description": "A clause heading in the long document."
+  },
+  "lab.label.docSection": {
+    "defaultMessage": "section {n}",
+    "description": "A section reference in the long document."
+  },
+  "lab.label.docDefinedIn": {
+    "defaultMessage": " is defined in ",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.docAndIts": {
+    "defaultMessage": " and its ",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.docAnnexes": {
+    "defaultMessage": "annexes",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.docEnd": {
+    "defaultMessage": ".",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.selectHint": {
+    "defaultMessage": "Long-press a word to select it, then drag the handles. Order reference: {ref}.",
+    "description": "The selectable sentence; ref = an order number."
+  },
+  "lab.label.selectInherited": {
+    "defaultMessage": "Selectable by inheritance.",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.fruits": {
+    "defaultMessage": "Fruits",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.reference": {
+    "defaultMessage": "Reference",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.delivery": {
+    "defaultMessage": "Delivery",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.zipCode": {
+    "defaultMessage": "ZIP code",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.fiveDigits": {
+    "defaultMessage": "Five digits",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.notZip": {
+    "defaultMessage": "Not a ZIP code",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.deliverCity": {
+    "defaultMessage": "We deliver within the city",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.deleteAddress": {
+    "defaultMessage": "Delete address",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.deleteAddressAsk": {
+    "defaultMessage": "Delete this address?",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.cannotRestore": {
+    "defaultMessage": "It cannot be restored.",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.keepIt": {
+    "defaultMessage": "Keep it",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.otp": {
+    "defaultMessage": "One-time code",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.otpHint": {
+    "defaultMessage": "6-digit code",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.amount": {
+    "defaultMessage": "Amount",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.amountHint": {
+    "defaultMessage": "1 to 500, steps of 0.5",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.billingDate": {
+    "defaultMessage": "Billing date",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.reminderTime": {
+    "defaultMessage": "Reminder time",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.name": {
+    "defaultMessage": "Name",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.fullName": {
+    "defaultMessage": "Full name",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.invoiceEmail": {
+    "defaultMessage": "Invoice email",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.invoiceEmailHint": {
+    "defaultMessage": "The address your team uses for invoices and receipts",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.billingEmail": {
+    "defaultMessage": "Billing email",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.numberType": {
+    "defaultMessage": "Number type",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.numericMode": {
+    "defaultMessage": "Numeric mode",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.decimalMode": {
+    "defaultMessage": "Decimal mode",
+    "description": "A label inside a View lab demo."
+  },
   "lab.missing.accessibility.announcementsWhenSomethingChanges": {
     "defaultMessage": "Announcements when something changes",
     "description": "Something a View lab group does not show yet."
@@ -4091,6 +4435,10 @@
     "defaultMessage": "Logic ticks seen: {n}",
     "description": "Count of Logic ticks the View saw."
   },
+  "perfLab.transitionHint": {
+    "defaultMessage": "Pushes Perf target with {count} rows and pops back for 5 s; judged on this page's reveals.",
+    "description": "Push/pop scene hint; count = rows on the pushed page."
+  },
   "pulltorefresh.apiControls": {
     "defaultMessage": "API Controls",
     "description": "Text on the pulltorefresh page."
@@ -4839,6 +5187,14 @@
     "defaultMessage": "WiFi",
     "description": "Navigation bar title of the wifi page."
   },
+  "title.listAndDetail": {
+    "defaultMessage": "List and detail",
+    "description": "Navigation bar title of the list-and-detail page."
+  },
+  "title.mainAndCompanion": {
+    "defaultMessage": "Main and companion",
+    "description": "Navigation bar title of the main-and-companion page."
+  },
   "todo.addATaskAbove": {
     "defaultMessage": "Add a task above to get started",
     "description": "Text on the todo page."
@@ -5543,6 +5899,22 @@
     "defaultMessage": "Test pattern",
     "description": "Text on the video page."
   },
+  "video.heroState": {
+    "defaultMessage": "{state} · {time}s / {duration}s",
+    "description": "Hero player line; state = playing or paused, time and duration in seconds."
+  },
+  "video.qualityState": {
+    "defaultMessage": "{quality} · {height}p · {time}s",
+    "description": "Quality player line: chosen quality, frame height and position in seconds."
+  },
+  "video.renditions": {
+    "defaultMessage": "{quality} · {height}p · {qualities}",
+    "description": "Player line: chosen quality, frame height and the available qualities."
+  },
+  "video.renditionsAt": {
+    "defaultMessage": "{quality} · {height}p · {qualities} · {time}s",
+    "description": "Stream player line: chosen quality, frame height, available qualities and position in seconds."
+  },
   "wifi.clear": {
     "defaultMessage": "Clear",
     "description": "Text on the wifi page."
@@ -5698,5 +6070,57 @@
   "wifi.wifiModule": {
     "defaultMessage": "WiFi Module",
     "description": "Text on the wifi page."
+  },
+  "wifi.availableNetworks": {
+    "defaultMessage": "Available Networks ({count})",
+    "description": "Heading over the scanned networks; count = how many."
+  },
+  "wifi.hiddenNetwork": {
+    "defaultMessage": "Hidden network",
+    "description": "A scanned network that broadcasts no name."
+  },
+  "wifi.securitySecured": {
+    "defaultMessage": "Security: Secured",
+    "description": "A scanned network that needs a password."
+  },
+  "wifi.securityOpen": {
+    "defaultMessage": "Security: Open",
+    "description": "A scanned network with no password."
+  },
+  "wifi.ssid": {
+    "defaultMessage": "SSID",
+    "description": "Label of the network name field."
+  },
+  "wifi.ssidPlaceholder": {
+    "defaultMessage": "Enter SSID or select a network above",
+    "description": "Placeholder of the network name field when networks were found."
+  },
+  "adaptive.orders": {
+    "defaultMessage": "Orders",
+    "description": "Accessible name of the order list on the list-and-detail page."
+  },
+  "adaptive.chooseOrder": {
+    "defaultMessage": "Choose an order",
+    "description": "Detail pane before an order is chosen."
+  },
+  "adaptive.chooseOrderHint": {
+    "defaultMessage": "Its delivery shows here.",
+    "description": "Under Choose an order."
+  },
+  "adaptive.liveNotes": {
+    "defaultMessage": "Live notes",
+    "description": "Heading and name of the companion pane."
+  },
+  "adaptive.liveNotesBody": {
+    "defaultMessage": "Beside the main content on a wide screen, below it at a tabletop fold, in a sheet on a phone.",
+    "description": "What the companion pane is and where it appears."
+  },
+  "adaptive.mainContent": {
+    "defaultMessage": "Main content",
+    "description": "Heading of the main pane."
+  },
+  "adaptive.openLiveNotes": {
+    "defaultMessage": "Open live notes",
+    "description": "Opens the companion pane on a phone."
   }
 }

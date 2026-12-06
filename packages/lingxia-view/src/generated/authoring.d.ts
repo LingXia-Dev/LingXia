@@ -25,6 +25,9 @@ export declare function cloneElement<P = Record<string, unknown>>(
 /** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
 export interface Props {
   style?: Style; className?: string; key?: string; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
+  /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
+   * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
+  translate?: "no";
   /** Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. */
   id?: string;
   /** Semantic role; controls keep their own. Headings take `headingLevel` 1..6; `alertdialog` goes on a `<dialog>` that interrupts.
@@ -2053,7 +2056,11 @@ declare global {
   namespace JSX {
     type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
     interface Element { readonly __ui: unique symbol }
-    interface IntrinsicAttributes { key?: string }
+    interface IntrinsicAttributes {
+      key?: string;
+      /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+      translate?: "no";
+    }
     interface ElementChildrenAttribute { children: {} }
     interface IntrinsicElements {
       "view": ViewProps;

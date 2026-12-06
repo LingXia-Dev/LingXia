@@ -5,7 +5,7 @@ import type { View } from './$types';
 export function render({ data, actions }: View) {
   if (data.broken) throw new Error('spec-break: this update fails on purpose');
   return (
-    <page data-testid="spec-break" className="bg-canvas items-center justify-center gap-4 p-6">
+    <page translate="no" data-testid="spec-break" className="bg-canvas items-center justify-center gap-4 p-6">
       <text data-testid="spec-break-shown" className="text-sm text-muted">Shown before the update</text>
       <Button variant="primary" data-testid="spec-break-go" onClick={() => actions.breakView()} label="Break the next update" />
     </page>

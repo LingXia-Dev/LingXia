@@ -40,6 +40,7 @@ export function render({ actions }: View) {
             rows={6}
           />
           <TextInput
+            translate="no"
             data-testid="feedback-email"
             label={t('feedback.email')}
             bind={email}

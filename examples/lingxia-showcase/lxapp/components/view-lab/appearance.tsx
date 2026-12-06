@@ -33,7 +33,9 @@ export function DirectionDemo() {
       {(['ltr', 'rtl'] as const).map(dir => (
         <view key={dir} dir={dir} data-testid={`lab-direction-${dir}`} className="flex-row items-center gap-2 ps-3 pe-1 py-2 rounded-s-xl border-s-4 border-accent bg-surface-sunken">
           <vector paths={[{ d: 'M9 18l6-6-6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 w-5 h-5 text-text rtl:-scale-x-100" />
-          <text className="grow basis-0 text-sm text-start">{dir === 'rtl' ? 'مرحبا بالعالم' : t(labels.hello)}</text>
+          {dir === 'rtl'
+            ? <text translate="no" className="grow basis-0 text-sm text-start">مرحبا بالعالم</text>
+            : <text className="grow basis-0 text-sm text-start">{t(labels.hello)}</text>}
           <text className="text-xs text-muted ms-auto">{dir}</text>
         </view>
       ))}
@@ -50,7 +52,7 @@ export function StateDemo() {
   return (
     <>
       <view data-testid="lab-variants-agree" className="flex-row items-center gap-3 rounded-xl px-4 py-3 bg-surface-sunken has-checked:bg-accent-solid has-checked:text-on-accent-solid">
-        <checkbox data-testid="lab-variants-checkbox" bind={agreed} aria-label="Agree" />
+        <checkbox data-testid="lab-variants-checkbox" bind={agreed} aria-label={t(labels.agreeBox)} />
         <text className="text-sm">{t(agreed.value ? labels.agreed : labels.agree)}</text>
       </view>
       <button data-testid="lab-variants-toggle" data-state={open.value ? 'open' : 'closed'} onClick={() => open.set(!open.value)}
@@ -59,7 +61,7 @@ export function StateDemo() {
       </button>
       <view data-testid="lab-variants-field" className="rounded-xl p-3 gap-1 border border-line focus-within:border-accent focus-within:bg-surface-sunken">
         <text className="text-xs text-muted">{t(labels.note)}</text>
-        <input data-testid="lab-variants-input" bind={note} placeholder={t(labels.focusMe)} aria-label="Note" className="text-sm" />
+        <input data-testid="lab-variants-input" bind={note} placeholder={t(labels.focusMe)} aria-label={t(labels.note)} className="text-sm" />
       </view>
     </>
   );
@@ -74,7 +76,7 @@ export function InsetsDemo() {
       <Readout testId="lab-insets-state" state={`top=${safeArea.top} bottom=${safeArea.bottom} keyboard=${keyboard.height}`}>
         {t(readouts.insets(Math.round(safeArea.top), Math.round(safeArea.bottom), Math.round(keyboard.height)))}
       </Readout>
-      <input data-testid="lab-insets-field" aria-label="Keyboard" placeholder={t(labels.tapForKeyboard)}
+      <input data-testid="lab-insets-field" aria-label={t(labels.keyboardField)} placeholder={t(labels.tapForKeyboard)}
         className="px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm" />
     </>
   );

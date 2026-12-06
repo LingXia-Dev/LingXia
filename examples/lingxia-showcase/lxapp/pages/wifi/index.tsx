@@ -104,7 +104,7 @@ export function render({ data, actions }: View) {
             }
           >
             {data.wifiList !== null && (
-              <text data-testid="wifi-scan-count" className="text-sm font-semibold">{`Available Networks (${networks.length})`}</text>
+              <text data-testid="wifi-scan-count" className="text-sm font-semibold">{t('wifi.availableNetworks', { count: networks.length })}</text>
             )}
             {data.wifiList !== null && !networks.length && <EmptyState size="sm" media={<Icon name="wifi" />} title={t('wifi.noNetworksFound')} />}
             <scroll className="max-h-96 gap-2">
@@ -117,11 +117,11 @@ export function render({ data, actions }: View) {
                 >
                   <view className="gap-1">
                     <view className="flex-row items-center justify-between gap-2">
-                      <text className="grow basis-0 min-w-0 text-sm font-semibold">{wifi.ssid || 'Hidden network'}</text>
+                      <text className="grow basis-0 min-w-0 text-sm font-semibold">{wifi.ssid || t('wifi.hiddenNetwork')}</text>
                       <text className="px-2 py-1 rounded-full bg-accent-soft text-xs text-accent">{percent(wifi.signalStrength)}</text>
                     </view>
                     {!!wifi.bssid && <text className="text-xs text-muted">{`BSSID: ${wifi.bssid}`}</text>}
-                    <text className="text-xs text-muted">{wifi.secure ? 'Security: Secured' : 'Security: Open'}</text>
+                    <text className="text-xs text-muted">{wifi.secure ? t('wifi.securitySecured') : t('wifi.securityOpen')}</text>
                   </view>
                 </button>
               ))}
@@ -131,7 +131,7 @@ export function render({ data, actions }: View) {
             title={t('wifi.connectToWifi')}
             description={networks.length ? t('wifi.connectPick') : t('wifi.connectManual')}
           >
-            <TextInput data-testid="wifi-ssid" label="SSID" bind={ssid} placeholder={networks.length ? 'Enter SSID or select a network above' : 'SSID'} />
+            <TextInput data-testid="wifi-ssid" label={t('wifi.ssid')} bind={ssid} placeholder={networks.length ? t('wifi.ssidPlaceholder') : t('wifi.ssid')} />
             <TextInput data-testid="wifi-password" label={t('wifi.password')} bind={password} type="password" placeholder={t('wifi.passwordOptional')} />
             <Button variant="primary"
               data-testid="wifi-connect"

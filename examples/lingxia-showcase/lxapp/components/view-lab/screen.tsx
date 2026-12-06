@@ -35,7 +35,7 @@ export function ScreenFacts() {
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envSize)}</text>
-        <Readout testId="lab-env-size-class" state={env.sizeClass ?? 'compact'}>{env.sizeClass ?? 'compact'}</Readout>
+        <Readout translate="no" testId="lab-env-size-class" state={env.sizeClass ?? 'compact'}>{env.sizeClass ?? 'compact'}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envTextScale)}</text>
@@ -43,7 +43,7 @@ export function ScreenFacts() {
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envContrast)}</text>
-        <Readout testId="lab-env-contrast" state={env.highContrast ? 'high' : 'standard'}>{env.highContrast ? 'high' : 'standard'}</Readout>
+        <Readout translate="no" testId="lab-env-contrast" state={env.highContrast ? 'high' : 'standard'}>{env.highContrast ? 'high' : 'standard'}</Readout>
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envTheme)}</text>
@@ -51,7 +51,7 @@ export function ScreenFacts() {
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envMotion)}</text>
-        <Readout testId="lab-env-reduced-motion" state={env.reducedMotion ? 'reduce' : 'full'}>{env.reducedMotion ? 'reduce' : 'full'}</Readout>
+        <Readout translate="no" testId="lab-env-reduced-motion" state={env.reducedMotion ? 'reduce' : 'full'}>{env.reducedMotion ? 'reduce' : 'full'}</Readout>
         <Readout testId="lab-env-duration-scale" state={round(env.animatorDurationScale)}>{`×${round(env.animatorDurationScale)}`}</Readout>
       </view>
       <view className={row}>
@@ -74,7 +74,7 @@ export function ScreenFacts() {
       </view>
       <view className={row}>
         <text className={name}>{t(labels.envRenderer)}</text>
-        <Readout testId="lab-env-renderer" state={env.renderer?.fallback ?? 'gpu'}>{env.renderer?.fallback ? `cpu (${env.renderer.fallback})` : 'gpu'}</Readout>
+        <Readout translate="no" testId="lab-env-renderer" state={env.renderer?.fallback ?? 'gpu'}>{env.renderer?.fallback ? `cpu (${env.renderer.fallback})` : 'gpu'}</Readout>
       </view>
     </view>
   );

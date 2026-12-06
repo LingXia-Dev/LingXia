@@ -2309,6 +2309,264 @@
   "lab.label.wraps": {
     "defaultMessage": "这段文字大约在二十四个“0”的宽度处换行，宽度随字体而定。"
   },
+  "lab.label.motionTarget": {
+    "defaultMessage": "动效目标页"
+  },
+  "lab.label.billsList": {
+    "defaultMessage": "账单"
+  },
+  "lab.label.rangeTabs": {
+    "defaultMessage": "时间范围"
+  },
+  "lab.label.rangeView": {
+    "defaultMessage": "时间范围视图"
+  },
+  "lab.label.format": {
+    "defaultMessage": "格式"
+  },
+  "lab.label.files": {
+    "defaultMessage": "文件"
+  },
+  "lab.label.aboutFocus": {
+    "defaultMessage": "关于焦点"
+  },
+  "lab.label.agreeBox": {
+    "defaultMessage": "同意"
+  },
+  "lab.label.keyboardField": {
+    "defaultMessage": "键盘"
+  },
+  "lab.label.canvasSelf": {
+    "defaultMessage": "一块自行重绘的画布"
+  },
+  "lab.label.canvasShapes": {
+    "defaultMessage": "路径、描边与变换"
+  },
+  "lab.label.canvasPaints": {
+    "defaultMessage": "填充、文字与图像"
+  },
+  "lab.label.canvasMore": {
+    "defaultMessage": "合成、路径与文字测量"
+  },
+  "lab.label.canvasEffects": {
+    "defaultMessage": "阴影、滤镜、图案与像素"
+  },
+  "lab.label.scratchCard": {
+    "defaultMessage": "一张刮刮卡"
+  },
+  "lab.label.kaleidoPattern": {
+    "defaultMessage": "万花筒的流动图案"
+  },
+  "lab.label.kaleidoscope": {
+    "defaultMessage": "一只万花筒"
+  },
+  "lab.label.noteActions": {
+    "defaultMessage": "笔记操作"
+  },
+  "lab.label.date": {
+    "defaultMessage": "日期"
+  },
+  "lab.label.time": {
+    "defaultMessage": "时间"
+  },
+  "lab.label.moreActions": {
+    "defaultMessage": "更多"
+  },
+  "lab.label.panel": {
+    "defaultMessage": "面板"
+  },
+  "lab.label.month": {
+    "defaultMessage": "月份"
+  },
+  "lab.label.card": {
+    "defaultMessage": "卡片"
+  },
+  "lab.label.drag": {
+    "defaultMessage": "拖动"
+  },
+  "lab.label.places": {
+    "defaultMessage": "地点"
+  },
+  "lab.label.archive": {
+    "defaultMessage": "归档"
+  },
+  "lab.label.photo": {
+    "defaultMessage": "照片"
+  },
+  "lab.label.twoPads": {
+    "defaultMessage": "两块触控区"
+  },
+  "lab.label.recording": {
+    "defaultMessage": "录制中"
+  },
+  "lab.label.holdToRecord": {
+    "defaultMessage": "按住录制"
+  },
+  "lab.label.thumbRing": {
+    "defaultMessage": "滑块光环"
+  },
+  "lab.label.fractalZoom": {
+    "defaultMessage": "分形缩放"
+  },
+  "lab.label.demoPage": {
+    "defaultMessage": "内嵌演示页面"
+  },
+  "lab.label.demoSheet": {
+    "defaultMessage": "内嵌演示面板"
+  },
+  "lab.label.hourly": {
+    "defaultMessage": "每小时数据"
+  },
+  "lab.label.sharePie": {
+    "defaultMessage": "占比"
+  },
+  "lab.label.latency": {
+    "defaultMessage": "延迟"
+  },
+  "lab.label.scatter": {
+    "defaultMessage": "分成两簇的一万个点"
+  },
+  "lab.label.drawingPad": {
+    "defaultMessage": "画板"
+  },
+  "lab.label.liveTrace": {
+    "defaultMessage": "实时曲线"
+  },
+  "lab.label.size": {
+    "defaultMessage": "尺寸"
+  },
+  "lab.label.volume": {
+    "defaultMessage": "音量"
+  },
+  "lab.label.scrub": {
+    "defaultMessage": "拖动进度"
+  },
+  "lab.label.notes": {
+    "defaultMessage": "备注"
+  },
+  "lab.label.billingPlan": {
+    "defaultMessage": "付费方案"
+  },
+  "lab.label.billing": {
+    "defaultMessage": "计费周期"
+  },
+  "lab.label.choiceMenu": {
+    "defaultMessage": "选项菜单"
+  },
+  "lab.label.forecast": {
+    "defaultMessage": "天气预报卡片：{now} 度，最低 {low} 度，最高 {high} 度"
+  },
+  "lab.label.scrubTime": {
+    "defaultMessage": "{at}，共 {total}"
+  },
+  "lab.label.preLine": {
+    "defaultMessage": "第一行\n   第二行的   空格只留一个"
+  },
+  "lab.label.docBody": {
+    "defaultMessage": "本节说明本服务为你提供什么，以及作为回报需要你做什么。它自你创建账户之日起生效，直至你注销账户之日。"
+  },
+  "lab.label.docTerms": {
+    "defaultMessage": "服务|账户|内容|隐私|终止"
+  },
+  "lab.label.docClause": {
+    "defaultMessage": "第 {n} 条"
+  },
+  "lab.label.docSection": {
+    "defaultMessage": "第 {n} 节"
+  },
+  "lab.label.docDefinedIn": {
+    "defaultMessage": "的定义见"
+  },
+  "lab.label.docAndIts": {
+    "defaultMessage": "及其"
+  },
+  "lab.label.docAnnexes": {
+    "defaultMessage": "附件"
+  },
+  "lab.label.docEnd": {
+    "defaultMessage": "。"
+  },
+  "lab.label.selectHint": {
+    "defaultMessage": "长按一个词将其选中，再拖动两端的手柄调整范围。订单编号：{ref}。"
+  },
+  "lab.label.selectInherited": {
+    "defaultMessage": "继承而来的可选择文字。"
+  },
+  "lab.label.fruits": {
+    "defaultMessage": "水果"
+  },
+  "lab.label.reference": {
+    "defaultMessage": "参考编号"
+  },
+  "lab.label.delivery": {
+    "defaultMessage": "配送"
+  },
+  "lab.label.zipCode": {
+    "defaultMessage": "邮政编码"
+  },
+  "lab.label.fiveDigits": {
+    "defaultMessage": "5 位数字"
+  },
+  "lab.label.notZip": {
+    "defaultMessage": "不是有效的邮政编码"
+  },
+  "lab.label.deliverCity": {
+    "defaultMessage": "仅限市内配送"
+  },
+  "lab.label.deleteAddress": {
+    "defaultMessage": "删除地址"
+  },
+  "lab.label.deleteAddressAsk": {
+    "defaultMessage": "要删除这个地址吗？"
+  },
+  "lab.label.cannotRestore": {
+    "defaultMessage": "删除后无法恢复。"
+  },
+  "lab.label.keepIt": {
+    "defaultMessage": "保留"
+  },
+  "lab.label.otp": {
+    "defaultMessage": "验证码"
+  },
+  "lab.label.otpHint": {
+    "defaultMessage": "6 位验证码"
+  },
+  "lab.label.amount": {
+    "defaultMessage": "金额"
+  },
+  "lab.label.amountHint": {
+    "defaultMessage": "1 至 500，步长 0.5"
+  },
+  "lab.label.billingDate": {
+    "defaultMessage": "账单日期"
+  },
+  "lab.label.reminderTime": {
+    "defaultMessage": "提醒时间"
+  },
+  "lab.label.name": {
+    "defaultMessage": "姓名"
+  },
+  "lab.label.fullName": {
+    "defaultMessage": "请输入完整姓名"
+  },
+  "lab.label.invoiceEmail": {
+    "defaultMessage": "发票邮箱"
+  },
+  "lab.label.invoiceEmailHint": {
+    "defaultMessage": "你的团队接收发票和收据所用的邮箱地址"
+  },
+  "lab.label.billingEmail": {
+    "defaultMessage": "账单邮箱"
+  },
+  "lab.label.numberType": {
+    "defaultMessage": "数字类型"
+  },
+  "lab.label.numericMode": {
+    "defaultMessage": "纯数字模式"
+  },
+  "lab.label.decimalMode": {
+    "defaultMessage": "小数模式"
+  },
   "lab.missing.accessibility.announcementsWhenSomethingChanges": {
     "defaultMessage": "内容变化时的播报"
   },
@@ -3068,6 +3326,9 @@
   "perfLab.ticks": {
     "defaultMessage": "收到的 Logic 节拍：{n}"
   },
+  "perfLab.transitionHint": {
+    "defaultMessage": "推入含 {count} 行的“性能目标”页，5 秒后返回；按本页的显现情况评判。"
+  },
   "pulltorefresh.apiControls": {
     "defaultMessage": "API 控制"
   },
@@ -3629,6 +3890,12 @@
   "title.wifi": {
     "defaultMessage": "WiFi"
   },
+  "title.listAndDetail": {
+    "defaultMessage": "列表与详情"
+  },
+  "title.mainAndCompanion": {
+    "defaultMessage": "主内容与侧栏"
+  },
   "todo.addATaskAbove": {
     "defaultMessage": "在上方添加一个任务开始吧"
   },
@@ -4157,6 +4424,18 @@
   "video.testPattern": {
     "defaultMessage": "测试图案"
   },
+  "video.heroState": {
+    "defaultMessage": "{state} · {time} 秒 / {duration} 秒"
+  },
+  "video.qualityState": {
+    "defaultMessage": "{quality} · {height}p · {time} 秒"
+  },
+  "video.renditions": {
+    "defaultMessage": "{quality} · {height}p · {qualities}"
+  },
+  "video.renditionsAt": {
+    "defaultMessage": "{quality} · {height}p · {qualities} · {time} 秒"
+  },
   "wifi.clear": {
     "defaultMessage": "清除"
   },
@@ -4273,5 +4552,44 @@
   },
   "wifi.wifiModule": {
     "defaultMessage": "Wi-Fi 模块"
+  },
+  "wifi.availableNetworks": {
+    "defaultMessage": "可用网络（{count}）"
+  },
+  "wifi.hiddenNetwork": {
+    "defaultMessage": "隐藏网络"
+  },
+  "wifi.securitySecured": {
+    "defaultMessage": "安全性：已加密"
+  },
+  "wifi.securityOpen": {
+    "defaultMessage": "安全性：开放"
+  },
+  "wifi.ssid": {
+    "defaultMessage": "SSID"
+  },
+  "wifi.ssidPlaceholder": {
+    "defaultMessage": "输入 SSID，或在上方选择网络"
+  },
+  "adaptive.orders": {
+    "defaultMessage": "订单"
+  },
+  "adaptive.chooseOrder": {
+    "defaultMessage": "请选择一个订单"
+  },
+  "adaptive.chooseOrderHint": {
+    "defaultMessage": "订单的配送信息会显示在这里。"
+  },
+  "adaptive.liveNotes": {
+    "defaultMessage": "实时笔记"
+  },
+  "adaptive.liveNotesBody": {
+    "defaultMessage": "宽屏时位于主内容旁，桌面折叠姿态时位于其下方，手机上则以面板呈现。"
+  },
+  "adaptive.mainContent": {
+    "defaultMessage": "主内容"
+  },
+  "adaptive.openLiveNotes": {
+    "defaultMessage": "打开实时笔记"
   }
 }

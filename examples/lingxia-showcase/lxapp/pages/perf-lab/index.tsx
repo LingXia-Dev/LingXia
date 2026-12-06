@@ -138,7 +138,7 @@ function Workload({ scene, count, data }: { scene: PerfScene; count: number; dat
     case 'fill': return <Layers count={count} spinning={active} />;
     case 'text': return <Relayout count={count} tick={active ? data.tick : 0} />;
     case 'touch': return <Drag size={count} />;
-    case 'transition': return <text className="text-xs text-muted">Pushes Perf target with {count} rows and pops back for 5 s; judged on this page's reveals.</text>;
+    case 'transition': return <text className="text-xs text-muted">{t('perfLab.transitionHint', { count })}</text>;
     case 'images': return <ImageStream size={count} step={active ? data.tick * 2 : -1} />;
   }
 }

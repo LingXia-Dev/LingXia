@@ -34,7 +34,7 @@ function Hero({ actions }: { actions: View['actions'] }) {
       <VideoControls player={hero} variant="bar" data-testid="video-hero-controls" />
       <view className="flex-row items-center justify-between gap-3">
         <text data-testid="video-hero-state" data-state={hero.paused ? 'paused' : 'playing'} className="text-muted">
-          {hero.paused ? t('video.paused') : t('video.playing')} · {hero.currentTime.toFixed(1)}s / {(hero.duration ?? 0).toFixed(1)}s
+          {t('video.heroState', { state: hero.paused ? t('video.paused') : t('video.playing'), time: hero.currentTime.toFixed(1), duration: (hero.duration ?? 0).toFixed(1) })}
         </text>
         <button
           data-testid="video-hero-toggle"
@@ -65,7 +65,7 @@ function Quality({ actions }: { actions: View['actions'] }) {
       <video id="quality" data-testid="video-quality" player={video} sources={sources} autoPlay muted loop aria-label={t('video.qualityTest')} className="rounded-2xl" />
       <view className="flex-row items-center justify-between gap-2">
         <text data-testid="video-quality-state" className="text-muted">
-          {video.quality} · {video.videoHeight}p · {video.currentTime.toFixed(1)}s
+          {t('video.qualityState', { quality: video.quality, height: String(video.videoHeight), time: video.currentTime.toFixed(1) })}
         </text>
         <view className="flex-row gap-2">
           {['auto', ...video.qualities].map(quality => (
@@ -94,7 +94,7 @@ function PublicQuality() {
     <view className="gap-2">
       <video data-testid="video-public" player={video} sources={PUBLIC_VIDEO} autoPlay muted loop aria-label={t('video.bigBuckBunny')} className="rounded-2xl" />
       <text data-testid="video-public-state" className="text-muted">
-        {video.quality} · {video.videoHeight}p · {video.qualities.join('/')}{video.error ? ` · ${video.error.code}` : ''}
+        {t('video.renditions', { quality: video.quality, height: String(video.videoHeight), qualities: video.qualities.join('/') })}{video.error ? ` · ${video.error.code}` : ''}
       </text>
       <view className="flex-row flex-wrap gap-2">
         {['auto', ...video.qualities].map(quality => (
@@ -119,7 +119,7 @@ function Stream() {
     <view className="gap-2">
       <video data-testid="video-stream" player={video} src={PUBLIC_STREAM} autoPlay muted loop aria-label={t('video.hlsTest')} className="rounded-2xl" />
       <text data-testid="video-stream-state" className="text-muted">
-        {video.quality} · {video.videoHeight}p · {video.qualities.join('/')} · {video.currentTime.toFixed(1)}s{video.error ? ` · ${video.error.code}` : ''}
+        {t('video.renditionsAt', { quality: video.quality, height: String(video.videoHeight), qualities: video.qualities.join('/'), time: video.currentTime.toFixed(1) })}{video.error ? ` · ${video.error.code}` : ''}
       </text>
       <view className="flex-row flex-wrap gap-2">
         {['auto', ...video.qualities].map(quality => (

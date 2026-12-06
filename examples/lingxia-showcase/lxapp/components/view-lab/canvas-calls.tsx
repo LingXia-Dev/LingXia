@@ -336,16 +336,16 @@ export function CallsDemo() {
   const append = () => small.append(ctx => { ctx.fillStyle = green; ctx.fillRect(CELL + 18, 18, 40, 40); });
   return (
     <>
-      <canvas data-testid="lab-calls-small" ref={small} paint={toned} aria-label="A canvas redrawn on its own" className="w-40 h-20 bg-surface-sunken" />
+      <canvas data-testid="lab-calls-small" ref={small} paint={toned} aria-label={t(labels.canvasSelf)} className="w-40 h-20 bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-calls-repaint" size="sm" onClick={repaint} label={t(labels.repaint)} />
         <Button variant="primary" data-testid="lab-calls-append" size="sm" onClick={append} label={t(labels.append)} />
         <Readout testId="lab-calls-runs" state={`renders=${live.renders} draws=${live.draws}`}>{t(readouts.callsRuns(live.renders, live.draws))}</Readout>
       </view>
-      <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label="Paths, strokes and transforms" className="w-80 h-80 bg-surface-sunken" />
-      <canvas data-testid="lab-calls-paints" ref={painted} paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label="Paint, text and images" className="w-80 h-120 bg-surface-sunken text-danger" />
-      <canvas data-testid="lab-calls-more" ref={extra} paint={ctx => squares(ctx, more)} aria-label="Compositing, paths and measured text" className="w-80 h-60 bg-surface-sunken text-danger" />
-      <canvas data-testid="lab-calls-effects" ref={effected} paint={ctx => squares(ctx, effects)} aria-label="Shadows, filters, patterns and pixels" className="w-80 h-40 bg-surface-sunken" />
+      <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label={t(labels.canvasShapes)} className="w-80 h-80 bg-surface-sunken" />
+      <canvas data-testid="lab-calls-paints" ref={painted} paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label={t(labels.canvasPaints)} className="w-80 h-120 bg-surface-sunken text-danger" />
+      <canvas data-testid="lab-calls-more" ref={extra} paint={ctx => squares(ctx, more)} aria-label={t(labels.canvasMore)} className="w-80 h-60 bg-surface-sunken text-danger" />
+      <canvas data-testid="lab-calls-effects" ref={effected} paint={ctx => squares(ctx, effects)} aria-label={t(labels.canvasEffects)} className="w-80 h-40 bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-calls-picture" size="sm" onClick={picture} label={t(labels.savePicture)} />
         <Readout testId="lab-calls-effect-reads" state={effectChecked.value.reads} />

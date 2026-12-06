@@ -25,7 +25,7 @@ pub(crate) use framework::VIEW_MODULE_HEADER;
 pub(crate) use logic::{MocksBundle, build_mocks};
 #[cfg(test)]
 pub(crate) use page_types::ROOT_TSCONFIG;
-pub(crate) use project::{Project, read_manifest};
+pub(crate) use project::{Project, declared_languages, read_manifest};
 pub(crate) use view::load_local_plugin_overrides;
 pub(crate) use view::stamp_output_html;
 

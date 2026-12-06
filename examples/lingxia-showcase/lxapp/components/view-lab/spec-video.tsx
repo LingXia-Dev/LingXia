@@ -16,7 +16,7 @@ export function SpecVideo({ packaged: spec }: { packaged: boolean }) {
     ? { src: 'public/video/fractal.mp4', poster: 'public/video/fractal-poster.jpg', 'aria-label': 'Fractal zoom' }
     : { sources: PUBLIC_VIDEO, 'aria-label': 'Big Buck Bunny' };
   return (
-    <view data-testid="lab-video" className="gap-3">
+    <view translate="no" data-testid="lab-video" className="gap-3">
       <view className="relative rounded-xl overflow-hidden">
         <video data-testid="lab-video-player" player={clip} {...source} loop={!packaged}
           onError={error => { if (error.code === 'VIDEO_NETWORK') fellBack.set(true); }} />

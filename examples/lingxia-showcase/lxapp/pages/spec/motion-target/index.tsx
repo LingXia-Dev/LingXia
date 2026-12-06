@@ -8,7 +8,7 @@ export function render() {
   const t = useSay();
   return (
     <LabPage title={t('title.motionTarget')} testId="motion-target">
-      <Section title="Motion target">
+      <Section title={t(labels.motionTarget)}>
         <view className="p-4 rounded-xl bg-accent-soft border border-line gap-2">
           <view className="w-16 h-2 rounded-full bg-accent-solid" />
           <text data-testid="motion-target-body" className="text-sm text-text">{t(labels.targetBody)}</text>

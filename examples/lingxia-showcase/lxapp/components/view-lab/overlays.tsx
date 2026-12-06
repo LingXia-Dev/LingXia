@@ -212,9 +212,9 @@ export function MoreDemo() {
     <>
       <view className="flex-row items-center gap-3">
         <view className="grow"><Readout testId="lab-more-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout></view>
-        <button popoverTarget="lab-more-menu" data-testid="lab-overlay-more" aria-label="More" className="rounded-full px-3 py-1.5 bg-surface-sunken text-text">⋯</button>
+        <button popoverTarget="lab-more-menu" data-testid="lab-overlay-more" aria-label={t(labels.moreActions)} className="rounded-full px-3 py-1.5 bg-surface-sunken text-text">⋯</button>
       </view>
-      <popover id="lab-more-menu" role="menu" aria-label="Note actions" data-testid="lab-more-menu"
+      <popover id="lab-more-menu" role="menu" aria-label={t(labels.noteActions)} data-testid="lab-more-menu"
         style={{ positionArea: 'bottom span-inline-start' }} className="w-44 p-1 rounded-xl bg-surface-raised shadow-lg border border-line">
         {['Rename', 'Share', 'Delete'].map(item => (
           <button key={item} role="menuitem" data-testid={`lab-more-${item.toLowerCase()}`} onClick={() => last.set(item)}
@@ -233,8 +233,8 @@ export function PickersDemo() {
   return (
     <>
       <view className="flex-row gap-2">
-        <input data-testid="lab-picker-date" bind={day} aria-label="Date" type="date" placeholder={t(labels.pickDate)} className={field} />
-        <input data-testid="lab-picker-time" bind={time} aria-label="Time" type="time" placeholder={t(labels.pickTime)} className={field} />
+        <input data-testid="lab-picker-date" bind={day} aria-label={t(labels.date)} type="date" placeholder={t(labels.pickDate)} className={field} />
+        <input data-testid="lab-picker-time" bind={time} aria-label={t(labels.time)} type="time" placeholder={t(labels.pickTime)} className={field} />
       </view>
       <Readout testId="lab-picker-values" state={`date=${day.value} time=${time.value}`}>{t(readouts.pickers(day.value, time.value))}</Readout>
     </>

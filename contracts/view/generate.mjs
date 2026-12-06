@@ -848,7 +848,11 @@ declare global {
   namespace JSX {
     type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
     interface Element { readonly __ui: unique symbol }
-    interface IntrinsicAttributes { key?: string }
+    interface IntrinsicAttributes {
+      key?: string;
+      /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+      translate?: "no";
+    }
     interface ElementChildrenAttribute { children: {} }
     interface IntrinsicElements {
 ${intrinsics}
@@ -920,6 +924,8 @@ export const keywords = ${JSON.stringify(keywords)};
 export const options = ${JSON.stringify(schema.options)};
 /** Props every element accepts, read from \`interface Props\` in contracts/view/api.d.ts. */
 export const commonProps = ${JSON.stringify(common)};
+/** Per element, the props whose string a reader sees or hears, so a translation owns it. */
+export const textProps = ${JSON.stringify(Object.fromEntries(Object.entries(schema.elements).map(([name, element]) => [name, Object.keys(element.props).filter(prop => element.props[prop].text)]).filter(([, props]) => props.length)))};
 /** Authoring admission the wire does not carry: where a role goes, and what an element's role allows. */
 export const authoringRules = ${JSON.stringify(rules(schema, common))};
 /** Colour roles a page may name, in palette-slot order. */

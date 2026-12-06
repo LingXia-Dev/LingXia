@@ -7,7 +7,7 @@ export function render() {
   const shown = useLocal(true);
   const day = useLocal('2026-10-21');
   return (
-    <page data-testid="spec-orphan" className="bg-canvas text-text">
+    <page translate="no" data-testid="spec-orphan" className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           {shown.value

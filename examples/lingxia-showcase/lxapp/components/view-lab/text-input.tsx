@@ -5,16 +5,17 @@ import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
 
 export function TextLayoutDemo() {
+  const t = useSay();
   return (
     <>
       <view className="flex-row gap-6">
         <view className="items-end">
           {['1,111.10', '808.08', '10.00'].map(value => <text key={value} className="text-sm tabular-nums slashed-zero">{value}</text>)}
         </view>
-        <text data-testid="lab-text-pre-line" className="grow basis-0 text-sm whitespace-pre-line">{'First line\n   second line keeps   one space'}</text>
+        <text data-testid="lab-text-pre-line" className="grow basis-0 text-sm whitespace-pre-line">{t(labels.preLine)}</text>
       </view>
-      <text data-testid="lab-text-pre-wrap" className="p-2 rounded bg-surface-sunken text-xs font-mono whitespace-pre-wrap">{'{\n  "indent": true\n}'}</text>
-      <text data-testid="lab-text-break-all" className="text-xs break-all">https://example.com/a/very/long/path/without/any/spaces/to/break/at</text>
+      <text translate="no" data-testid="lab-text-pre-wrap" className="p-2 rounded bg-surface-sunken text-xs font-mono whitespace-pre-wrap">{'{\n  "indent": true\n}'}</text>
+      <text translate="no" data-testid="lab-text-break-all" className="text-xs break-all">https://example.com/a/very/long/path/without/any/spaces/to/break/at</text>
     </>
   );
 }
@@ -36,13 +37,13 @@ export function RichTextDemo() {
   return (
     <>
       {useView().env.language.startsWith('zh') ? (
-        <text data-testid="lab-rich-paragraph" className="text-sm leading-relaxed">
+        <text translate="no" data-testid="lab-rich-paragraph" className="text-sm leading-relaxed">
           套餐<span className="font-semibold text-text">按月</span>续订，除非你先<span className="bg-surface-sunken font-mono">取消</span>。请在
           <span className="italic line-through text-muted">签署</span>同意之前阅读
           <link data-testid="lab-rich-link" onClick={() => presses.set(presses.value + 1)} className="active:text-text">服务条款与<span className="font-semibold">隐私政策</span></link>。
         </text>
       ) : (
-        <text data-testid="lab-rich-paragraph" className="text-sm leading-relaxed">
+        <text translate="no" data-testid="lab-rich-paragraph" className="text-sm leading-relaxed">
           Plans renew <span className="font-semibold text-text">monthly</span> unless you{' '}
           <span className="bg-surface-sunken font-mono">cancel</span> first. Read the{' '}
           <link data-testid="lab-rich-link" onClick={() => presses.set(presses.value + 1)} className="active:text-text">terms of service and <span className="font-semibold">privacy policy</span></link>
@@ -54,32 +55,32 @@ export function RichTextDemo() {
   );
 }
 
-const body = 'This section says what the service does for you and what it asks of you in return. It applies from the day you create an account until the day you close it.';
-const terms = {
-  updated: '2026-10-01',
-  clauses: ['Service', 'Account', 'Content', 'Privacy', 'Termination'].map((term, index) => ({ heading: `Clause ${index + 1}`, term, body })),
-};
+const updated = '2026-10-01';
 
 // A long document: numbered clauses, inline runs, a clamped preview and a definitions grid.
 export function DocumentDemo() {
   const t = useSay();
+  const body = t(labels.docBody);
+  const clauses = t(labels.docTerms).split('|').map((term, index) => ({ heading: t(labels.docClause(index + 1)), term, body }));
   return (
     <scroll data-testid="lab-document-scroll" className="h-80 rounded-lg border border-line overscroll-contain">
       <view className="gap-4 p-3 max-w-[68ch]">
-        <text className="text-xs text-muted tabular-nums">{`${t(labels.updated)} ${terms.updated}`}</text>
-        {terms.clauses.map((clause, index) => (
+        <text className="text-xs text-muted tabular-nums">{`${t(labels.updated)} ${updated}`}</text>
+        {clauses.map((clause, index) => (
           <view key={clause.heading} className="gap-2">
             <text role="heading" headingLevel={3} className="text-base font-semibold">{`${index + 1}. ${clause.heading}`}</text>
             <text className="text-sm leading-relaxed select-text">
-              {clause.body} <span className="font-semibold">{clause.term}</span> is defined in{' '}
-              <span className="font-mono text-xs bg-surface-sunken">section {index + 2}</span> and its <span className="italic">annexes</span>.
+              {/* t() returns plain text, so a sentence with styled runs is worded in pieces. */}
+              {clause.body} <span className="font-semibold">{clause.term}</span>{t(labels.docDefinedIn)}
+              <span className="font-mono text-xs bg-surface-sunken">{t(labels.docSection(index + 2))}</span>{t(labels.docAndIts)}
+              <span className="italic">{t(labels.docAnnexes)}</span>{t(labels.docEnd)}
             </text>
             <text className="text-xs text-faint line-clamp-2">{clause.body.repeat(3)}</text>
           </view>
         ))}
         <text role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.definitions)}</text>
         <view data-testid="lab-document-terms" className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          {terms.clauses.map(clause => <Fragment key={clause.term}><Term word={clause.term} meaning={clause.heading} /></Fragment>)}
+          {clauses.map(clause => <Fragment key={clause.term}><Term word={clause.term} meaning={clause.heading} /></Fragment>)}
         </view>
       </view>
     </scroll>
@@ -87,11 +88,12 @@ export function DocumentDemo() {
 }
 
 export function SelectionDemo() {
+  const t = useSay();
   return (
     <>
-      <text data-testid="lab-select-text" className="text-sm select-text">Long-press a word to select it, then drag the handles. Order reference: LX-2024-88412.</text>
-      <text data-testid="lab-select-all" className="font-mono text-sm px-2 py-1 rounded bg-surface-sunken select-all">8F3A-77C2-91D0</text>
-      <view className="select-text"><text data-testid="lab-select-inherited" className="text-xs text-muted">Selectable by inheritance.</text></view>
+      <text data-testid="lab-select-text" className="text-sm select-text">{t(labels.selectHint('LX-2024-88412'))}</text>
+      <text translate="no" data-testid="lab-select-all" className="font-mono text-sm px-2 py-1 rounded bg-surface-sunken select-all">8F3A-77C2-91D0</text>
+      <view className="select-text"><text data-testid="lab-select-inherited" className="text-xs text-muted">{t(labels.selectInherited)}</text></view>
     </>
   );
 }
@@ -111,7 +113,7 @@ export function TypeaheadDemo() {
   return (
     <>
       <view id="lab-type-field" data-testid="lab-type-field" className="rounded-lg border border-line-strong bg-surface">
-        <input data-testid="lab-type-input" value={query.value} aria-label="Fruit" placeholder={t(labels.fruit)} className="px-3 py-2 text-sm"
+        <input data-testid="lab-type-input" value={query.value} aria-label={t(labels.fruit)} placeholder={t(labels.fruit)} className="px-3 py-2 text-sm"
           role="combobox" aria-expanded={shown} aria-controls="lab-type-list" aria-autocomplete="list"
           aria-activedescendant={shown ? `lab-type-option-${active.value}` : undefined}
           onInput={text => { query.set(text); open.set(true); active.set(0); }}
@@ -126,7 +128,7 @@ export function TypeaheadDemo() {
           }} />
       </view>
       <popover id="lab-type-list" mode="manual" anchor="lab-type-field" open={shown} onToggle={next => open.set(next)}
-        role="listbox" aria-label="Fruits" data-testid="lab-type-list" className="w-40 rounded-lg border border-line-strong bg-surface p-1">
+        role="listbox" aria-label={t(labels.fruits)} data-testid="lab-type-list" className="w-40 rounded-lg border border-line-strong bg-surface p-1">
         {matches.map((name, index) => (
           <button key={name} id={`lab-type-option-${index}`} role="option" aria-selected={index === active.value}
             data-testid={`lab-type-option-${name}`} onClick={() => take(name)}
@@ -134,7 +136,7 @@ export function TypeaheadDemo() {
         ))}
       </popover>
       <Readout testId="lab-type-state" state={`open=${shown} active=${active.value} last=${last.value}`}>{t(readouts.suggestions(shown, active.value, last.value))}</Readout>
-      <input data-testid="lab-type-readonly" value="Read only" readOnly aria-label="Reference"
+      <input data-testid="lab-type-readonly" value="Read only" readOnly aria-label={t(labels.reference)}
         className="px-3 py-2 rounded-lg border border-line-strong bg-surface-sunken text-sm" />
     </>
   );
@@ -147,21 +149,22 @@ export function FormSemanticsDemo() {
   const hint = useId();
   const error = useId();
   const invalid = zip.value.length > 0 && !/^\d{5}$/.test(zip.value);
+  const t = useSay();
   return (
     <>
-      <view role="group" aria-label="Delivery" data-testid="lab-form-group" className="gap-1">
-        <input data-testid="lab-form-zip" bind={zip} aria-label="ZIP code" aria-required aria-invalid={invalid}
+      <view role="group" aria-label={t(labels.delivery)} data-testid="lab-form-group" className="gap-1">
+        <input data-testid="lab-form-zip" bind={zip} aria-label={t(labels.zipCode)} aria-required aria-invalid={invalid}
           aria-describedby={invalid ? `${hint} ${error}` : hint} placeholder="12345"
           className={`px-3 py-2 rounded-lg border bg-surface text-sm ${invalid ? 'border-danger' : 'border-line-strong'}`} />
-        <text id={hint} className="text-xs text-muted">Five digits</text>
-        {invalid ? <text id={error} data-testid="lab-form-error" className="text-xs text-danger">Not a ZIP code</text> : null}
-        <text role="tooltip" data-testid="lab-form-tip" className="text-xs text-muted">We deliver within the city</text>
+        <text id={hint} className="text-xs text-muted">{t(labels.fiveDigits)}</text>
+        {invalid ? <text id={error} data-testid="lab-form-error" className="text-xs text-danger">{t(labels.notZip)}</text> : null}
+        <text role="tooltip" data-testid="lab-form-tip" className="text-xs text-muted">{t(labels.deliverCity)}</text>
       </view>
-      <Button data-testid="lab-form-delete" variant="secondary" onClick={() => confirm.set(true)} label="Delete address" />
-      <dialog open={confirm.value} role="alertdialog" onClose={() => confirm.set(false)} aria-label="Delete this address?" data-testid="lab-form-confirm"
+      <Button data-testid="lab-form-delete" variant="secondary" onClick={() => confirm.set(true)} label={t(labels.deleteAddress)} />
+      <dialog open={confirm.value} role="alertdialog" onClose={() => confirm.set(false)} aria-label={t(labels.deleteAddressAsk)} data-testid="lab-form-confirm"
         className="w-72 p-4 gap-3 rounded-2xl bg-surface-raised">
-        <text className="text-sm">It cannot be restored.</text>
-        <Button variant="primary" data-testid="lab-form-keep" onClick={() => confirm.set(false)} label="Keep it" />
+        <text className="text-sm">{t(labels.cannotRestore)}</text>
+        <Button variant="primary" data-testid="lab-form-keep" onClick={() => confirm.set(false)} label={t(labels.keepIt)} />
       </dialog>
     </>
   );
@@ -293,16 +296,16 @@ export function FieldsDemo() {
   const field = 'px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm';
   return (
     <>
-      <input data-testid="lab-input-otp" bind={code} aria-label="One-time code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" enterKeyHint="done" placeholder="6-digit code" className={field} />
-      <input data-testid="lab-input-amount" bind={amount} aria-label="Amount" type="number" min={1} max={500} step={0.5} enterKeyHint="next" placeholder="1 to 500, steps of 0.5" className={field} />
+      <input data-testid="lab-input-otp" bind={code} aria-label={t(labels.otp)} inputMode="numeric" maxLength={6} autoComplete="one-time-code" enterKeyHint="done" placeholder={t(labels.otpHint)} className={field} />
+      <input data-testid="lab-input-amount" bind={amount} aria-label={t(labels.amount)} type="number" min={1} max={500} step={0.5} enterKeyHint="next" placeholder={t(labels.amountHint)} className={field} />
       <view className="flex-row gap-2">
-        <input data-testid="lab-input-date" bind={day} aria-label="Billing date" type="date" min="2024-01-01" placeholder={t(labels.pickDate)} className={`grow basis-0 ${field}`} />
-        <input data-testid="lab-input-time" bind={time} aria-label="Reminder time" type="time" placeholder={t(labels.pickTime)} className={`grow basis-0 ${field}`} />
+        <input data-testid="lab-input-date" bind={day} aria-label={t(labels.billingDate)} type="date" min="2024-01-01" placeholder={t(labels.pickDate)} className={`grow basis-0 ${field}`} />
+        <input data-testid="lab-input-time" bind={time} aria-label={t(labels.reminderTime)} type="time" placeholder={t(labels.pickTime)} className={`grow basis-0 ${field}`} />
       </view>
-      <input data-testid="lab-input-name" aria-label="Name" autoComplete="name" autoCapitalize="words" spellCheck={false} placeholder="Full name" className={field} />
+      <input data-testid="lab-input-name" aria-label={t(labels.name)} autoComplete="name" autoCapitalize="words" spellCheck={false} placeholder={t(labels.fullName)} className={field} />
       <view className="flex-row gap-2">
-        <input data-testid="lab-input-truncate-empty" aria-label="Invoice email" type="email" placeholder="The address your team uses for invoices and receipts" className={`w-40 truncate ${field}`} />
-        <input data-testid="lab-input-truncate" bind={email} aria-label="Billing email" type="email" placeholder="Billing email" className={`grow basis-0 min-w-0 truncate ${field}`} />
+        <input data-testid="lab-input-truncate-empty" aria-label={t(labels.invoiceEmail)} type="email" placeholder={t(labels.invoiceEmailHint)} className={`w-40 truncate ${field}`} />
+        <input data-testid="lab-input-truncate" bind={email} aria-label={t(labels.billingEmail)} type="email" placeholder={t(labels.billingEmail)} className={`grow basis-0 min-w-0 truncate ${field}`} />
       </view>
       <Readout testId="lab-input-values" state={`code=${code.value} amount=${amount.value} date=${day.value} time=${time.value}`}>
         {t(readouts.fields(code.value, amount.value, day.value, time.value))}
@@ -324,15 +327,15 @@ export function KeyboardsDemo() {
     <>
       <view className="flex-row gap-2">
         <view className={column}>
-          <input data-testid="lab-key-number" bind={number} aria-label="Number type" type="number" placeholder="2.5" className={field} />
+          <input data-testid="lab-key-number" bind={number} aria-label={t(labels.numberType)} type="number" placeholder="2.5" className={field} />
           <text className="text-xs text-muted">{t(labels.keyNumber)}</text>
         </view>
         <view className={column}>
-          <input data-testid="lab-key-numeric" bind={numeric} aria-label="Numeric mode" inputMode="numeric" placeholder="42" className={field} />
+          <input data-testid="lab-key-numeric" bind={numeric} aria-label={t(labels.numericMode)} inputMode="numeric" placeholder="42" className={field} />
           <text className="text-xs text-muted">{t(labels.keyNumeric)}</text>
         </view>
         <view className={column}>
-          <input data-testid="lab-key-decimal" bind={decimal} aria-label="Decimal mode" inputMode="decimal" placeholder="0.75" className={field} />
+          <input data-testid="lab-key-decimal" bind={decimal} aria-label={t(labels.decimalMode)} inputMode="decimal" placeholder="0.75" className={field} />
           <text className="text-xs text-muted">{t(labels.keyDecimal)}</text>
         </view>
       </view>

@@ -89,12 +89,12 @@ export function HeldDemo({ view }: Needs<{ held: HeldSnap }, HeldActions>) {
       </scroll>
       <view className="h-36 w-72 rounded-xl bg-surface-sunken overflow-hidden">
         <view drag="y" dragSnapPoints={[0, 48, 96]} snapIndex={held.panel} onSnapChange={async index => refused.set((await panel.run({ index, slow: slow.value })).ok ? 'none' : 'panel')}
-          aria-label="Panel" data-testid="lab-held-panel" className="h-36 rounded-t-xl bg-surface-raised p-3">
+          aria-label={t(labels.panel)} data-testid="lab-held-panel" className="h-36 rounded-t-xl bg-surface-raised p-3">
           <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
         </view>
       </view>
       <Readout testId="lab-held-state" state={`page=${held.page} panel=${held.panel} refused=${refused.value}`}>{t(readouts.held(held.page, held.panel, refused.value))}</Readout>
-      <switch data-testid="lab-held-slow" bind={slow} aria-label="Slow answer" className="text-sm">{t(labels.slowAnswer)}</switch>
+      <switch data-testid="lab-held-slow" bind={slow} aria-label={t(labels.slowAnswer)} className="text-sm">{t(labels.slowAnswer)}</switch>
     </>
   );
 }
@@ -166,7 +166,7 @@ export function FilterDemo() {
   const shown = Object.freeze(rows.filter(row => row.label.toLowerCase().includes(query.value.toLowerCase())));
   return (
     <>
-      <input type="search" data-testid="lab-controls-search" bind={query} aria-label="Filter rows" placeholder={t(labels.filterRows)}
+      <input type="search" data-testid="lab-controls-search" bind={query} aria-label={t(labels.filterRows)} placeholder={t(labels.filterRows)}
         className="px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm" />
       <List data-testid="lab-controls-list" className="h-48 rounded-lg border border-line" items={shown} getKey={row => row.id}
         renderItem={row => (

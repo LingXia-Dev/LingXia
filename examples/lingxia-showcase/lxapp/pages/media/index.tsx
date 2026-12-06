@@ -323,7 +323,7 @@ function VideoTools({ actions }: { actions: Actions }) {
       {video && (
         <Section title={t('media.compressVideo')} description={t('media.qualityLowMediumOr')}>
           <view className="grid gap-3 grid-cols-2">
-            <TextInput data-testid="media-videoCompressQuality" label={t('media.quality')} bind={videoQuality} placeholder="medium" />
+            <TextInput translate="no" data-testid="media-videoCompressQuality" label={t('media.quality')} bind={videoQuality} placeholder="medium" />
             <TextInput data-testid="media-videoCompressBitrate" label={t('media.bitrateKbps')} bind={bitrate} type="number" placeholder="1200" />
             <TextInput data-testid="media-videoCompressFps" label="FPS" bind={fps} type="number" placeholder="30" />
             <TextInput data-testid="media-videoCompressResolution" label={t('media.resolutionRatio')} bind={resolution} type="number" placeholder="0.8" />

@@ -86,7 +86,7 @@ export function NamesDemo() {
   return (
     <>
       <text data-testid="lab-a11y-heading" role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.bills)}</text>
-      <view data-testid="lab-a11y-list" role="list" aria-label="Bills" className="gap-1">
+      <view data-testid="lab-a11y-list" role="list" aria-label={t(labels.billsList)} className="gap-1">
         {t(labels.billRows).split('|').map(bill => (
           <view key={bill} role="listitem" className="flex-row justify-between">
             <text className="text-sm">{bill}</text>
@@ -117,20 +117,20 @@ export function GroupsDemo() {
   );
   return (
     <>
-      <view role="tablist" aria-label="Range" className="flex-row gap-2">
+      <view role="tablist" aria-label={t(labels.rangeTabs)} className="flex-row gap-2">
         {values.map((value, index) => (
           <button key={value} role="tab" aria-selected={range.value === value} data-testid={`lab-range-${value}`} onClick={() => range.set(value)}
             className={`${chip} ${range.value === value ? 'bg-accent-solid text-on-accent-solid' : 'bg-surface-sunken'}`}>{names[index]}</button>
         ))}
       </view>
-      <view role="tabpanel" aria-label="Range view" data-testid="lab-range-panel">
+      <view role="tabpanel" aria-label={t(labels.rangeView)} data-testid="lab-range-panel">
         <text className="text-sm">{t(readouts.showing(range.value))}</text>
       </view>
-      <view role="toolbar" aria-label="Format" className="flex-row gap-2">
+      <view role="toolbar" aria-label={t(labels.format)} className="flex-row gap-2">
         <button data-testid="lab-tool-bold" aria-pressed={bold.value} onClick={() => bold.set(!bold.value)} className={`${chip} ${bold.value ? 'bg-accent-soft' : 'bg-surface-sunken'}`}>{t(labels.bold)}</button>
         <button data-testid="lab-tool-copy" onClick={() => {}} className={`${chip} bg-surface-sunken`}>{t(labels.copy)}</button>
       </view>
-      <view role="tree" aria-label="Files" className="gap-0">
+      <view role="tree" aria-label={t(labels.files)} className="gap-0">
         {node('src', 1, 'lab-tree-src', open.value)}
         {open.value ? node('main.ts', 2, 'lab-tree-main') : null}
         {node('docs', 1, 'lab-tree-docs')}
@@ -151,7 +151,7 @@ export function FocusDemo() {
       <view className="flex-row flex-wrap gap-2 items-center">
         <Button variant="primary" data-testid="lab-focus-open" size="sm" onClick={() => open.set(true)} label={t(labels.openDialog)} />
         <button data-testid="lab-focus-visible" onClick={() => {}} className="rounded-xl px-4 py-2 text-sm bg-surface-sunken focus-visible:bg-accent-solid focus-visible:text-on-accent-solid">{t(labels.ringByKey)}</button>
-        <button data-testid="lab-interest" interestFor="lab-interest-hint" aria-label="About focus" className="rounded-full w-8 h-8 items-center justify-center bg-surface-sunken focus-visible:bg-accent-solid focus-visible:text-on-accent-solid"><text className="text-sm">?</text></button>
+        <button data-testid="lab-interest" interestFor="lab-interest-hint" aria-label={t(labels.aboutFocus)} className="rounded-full w-8 h-8 items-center justify-center bg-surface-sunken focus-visible:bg-accent-solid focus-visible:text-on-accent-solid"><text className="text-sm">?</text></button>
       </view>
       <Readout testId="lab-focus-choice" state={`chosen=${choice.value}`}>{t(readouts.chosen(choice.value))}</Readout>
       <popover id="lab-interest-hint" mode="hint" role="tooltip" data-testid="lab-interest-hint" className="max-w-56 px-3 py-2 rounded-lg border border-line bg-surface-raised">

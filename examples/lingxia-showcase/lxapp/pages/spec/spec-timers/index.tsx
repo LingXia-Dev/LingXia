@@ -8,7 +8,7 @@ export function render() {
   const toast = useLocal(false);
   useEvery(1000, () => ticks.set(n => n + 1), { enabled: ticking.value });
   return (
-    <page data-testid="spec-timers" className="bg-canvas gap-4 p-6">
+    <page translate="no" data-testid="spec-timers" className="bg-canvas gap-4 p-6">
       <button data-testid="spec-timers-copy" onClick={() => copied.after(1500)} className="rounded-lg bg-surface-sunken px-4 py-2">
         <text>{copied.running ? 'Copied' : 'Copy'}</text>
       </button>

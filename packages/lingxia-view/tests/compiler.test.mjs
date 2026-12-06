@@ -991,26 +991,38 @@ export function render() {
   });
 });
 
-test('VIEW_TEXT_LITERAL warns on JSX text and aria-label literals only when lxapp.json declares several languages', async () => {
+test('VIEW_TEXT_LITERAL fails literal text in an lxapp of several languages; translate="no" exempts a subtree and never reaches the page', async () => {
   const page = `import { t } from '@lingxia/view';
 export function render() {
-  return <view>
+  return <page title="Cart">
     <text>Save</text>
     <text>{t('cart.title')}</text>
     <text>{'Draft'}</text>
     <text>→ 42 · 3/5</text>
     <button aria-label={open ? 'Close' : '×'} onClick={() => {}}><text>{t('ok')}</text></button>
-  </view>;
+    <input placeholder="Search" aria-label={t('search')} />
+    <view translate="no" aria-label="LingXia"><text>LingXia</text><image alt="Logo" src="a.png" /></view>
+  </page>;
 }
 const open = true;`;
-  await project({ 'page.tsx': page, 'lxapp.json': '{ "languages": ["en", "zh"] }' }, async (_root, build) => {
-    const text = (await build()).warnings.filter(line => line.includes('VIEW_TEXT_LITERAL'));
-    assert.deepEqual(text.map(line => line.replace(/: VIEW_TEXT_LITERAL: (".*?") .*/, ' $1')), ['page.tsx:4:11 "Save"', 'page.tsx:6:12 "Draft"', 'page.tsx:8:32 "Close"']);
-    assert.match(text[0], /is written in one language, but lxapp\.json declares en, zh; use t\('…'\) with a catalogue key/);
+  await project({ 'page.tsx': page }, async (root, build) => {
+    const options = languages => ({ messages: null, inputsRecord: join(root, '.lingxia', 'gpu-inputs.json'), languages });
+    await assert.rejects(buildPages(root, ['page.tsx'], join(root, 'dist'), {}, options(['en', 'zh'])), error => {
+      const found = [...error.message.matchAll(/page\.tsx:([\d:, ]+): VIEW_TEXT_LITERAL: (".*?") /g)].map(match => `${match[1]} ${match[2]}`);
+      assert.deepEqual(found, ['3:22 "Cart"', '4:11 "Save"', '6:12 "Draft"', '8:32 "Close"', '9:24 "Search"']);
+      assert.match(error.message, /lxapp\.json declares en, zh; use t\('…'\) with a catalogue key, or mark it translate="no"/);
+      return true;
+    });
+    // A dev session warns instead, so a draft renders before it is translated.
+    const dev = await buildPages(root, ['page.tsx'], join(root, 'dist'), {}, { ...options(['en', 'zh']), dev: true });
+    assert.equal(dev.warnings.filter(line => line.includes('VIEW_TEXT_LITERAL')).length, 5);
+    // One language: nothing to translate. The erased attribute keeps every column where it was.
+    await build();
+    const built = await readFile(join(root, 'dist/page.js'), 'utf8');
+    assert.doesNotMatch(built, /translate["']?: ?["']no/);
+    assert.match(built, /LingXia/);
   });
-  await project({ 'page.tsx': page, 'lxapp.json': '{ "languages": ["en"] }' }, async (_root, build) => {
-    assert.deepEqual((await build()).warnings.filter(line => line.includes('VIEW_TEXT_LITERAL')), []);
-  });
+  flags('const a = <view translate="yes" />;', /VIEW_PROP: translate is written translate="no"/);
 });
 
 test('VIEW_CLASS_EDGE fails a border, divide or ring tinted from a non-line role at an opacity; disabled looks, on-media edges, a tone edge on its soft fill and a pressed inset-ring fill pass', async () => {

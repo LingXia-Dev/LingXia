@@ -32,7 +32,7 @@ export function render({ data, actions, env }: View) {
           <Card data-testid="home-card" padding="lg" className="w-full max-w-sm gap-3 bg-surface/80 backdrop-blur-xl shadow-lg border-line/60">
             <view data-testid="home-header" className="items-center gap-1 pb-3">
               <image data-testid="home-logo" src="public/AppIcon.png" alt="" className="w-16 h-16 mb-2 rounded-2xl object-contain" />
-              <text data-testid="home-title" className="text-[17px] font-semibold">
+              <text translate="no" data-testid="home-title" className="text-[17px] font-semibold">
                 LingXia
               </text>
               <text data-testid="home-tagline" className="text-[13px] text-muted text-center line-clamp-2">

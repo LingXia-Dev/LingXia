@@ -519,6 +519,15 @@ fn is_valid_page_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// The languages the lxapp's manifest declares, source first; the project check validates them.
+pub(crate) fn declared_languages(root: &Path) -> Vec<String> {
+    ["lxapp.json", "lxplugin.json"]
+        .into_iter()
+        .find_map(|name| read_json(&root.join(name)).ok())
+        .and_then(|manifest| serde_json::from_value(manifest.get("languages")?.clone()).ok())
+        .unwrap_or_default()
+}
+
 /// A source manifest with its pages discovered from `pages/`; one that still lists them is refused.
 pub(crate) fn source_manifest(root: &Path, name: &str) -> Result<Value> {
     lingxia_control_protocol::pages::read_manifest(root, name).map_err(|err| anyhow!(err))
