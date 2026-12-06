@@ -1,5 +1,4 @@
-import { expect, test, type Fixture, type PixelRegion } from '@lingxia/test';
-import app from '../lxapp.json';
+import { expect, pages, test, type Fixture, type PixelRegion } from '@lingxia/test';
 
 // Every page a user can open shows content in the window, light and dark. The picture is the host
 // window's (what the window system composites), not the page's own render target: a GPU layer the
@@ -64,9 +63,6 @@ async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
     await new Promise<void>(resolve => setTimeout(resolve, 200));
   }
 }
-
-// A test bundle reads lxapp.json as the runtime does, with the pages found under pages/.
-const { pages } = app as typeof app & { pages: { name: string; path: string }[] };
 
 for (const { name } of pages) {
   const fixture = FIXTURES[name];

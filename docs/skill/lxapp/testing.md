@@ -37,6 +37,8 @@ lxdev test tests/pages/notes.test.ts
   `await expect(x)` with no matcher fails. Actions and retries wait 5 s
   (`{ timeout }`); a test has 30 s (`test(title, { timeout }, body)`).
 - Await every action: a body that returns while one still runs fails.
+- `import { pages } from '@lingxia/test'` lists the pages the lxapp declares (`{ name, path }`, entry
+  first) while tests register, for one test per page; `t.app.pages()` is what the running app reports.
 - Import `test` by that name and call it directly (`test(…)`, `test.skip(…)`):
   an alias, rename or re-export is refused, since reports read test calls from
   the source.

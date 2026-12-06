@@ -4,6 +4,8 @@ export type { ShowContentOptions } from "./expect.js";
 export type { PixelRegion } from "./png.js";
 export { TimeoutError } from "./fixture.js";
 export { TEST_ERROR_CODES } from "./errors.js";
+export { pages } from "./pages.js";
+export type { DeclaredPage } from "./pages.js";
 export type {
   ActionOptions,
   AnyLogicPage,

@@ -286,7 +286,10 @@ test("an idempotent read the transport dropped is retried; input is not", async 
 test("each entry exports only its own job", async () => {
   const main = await import("@lingxia/test");
   assert.deepEqual(Object.keys(main).sort(),
-    ["AssertionError", "TEST_ERROR_CODES", "TimeoutError", "expect", "test"]);
+    ["AssertionError", "TEST_ERROR_CODES", "TimeoutError", "expect", "pages", "test"]);
+  // `lxdev test` fills `pages` in; anywhere else a read says so instead of reading as no pages.
+  assert.throws(() => main.pages.length, /filled in by `lxdev test`/);
+  assert.throws(() => [...main.pages], /filled in by `lxdev test`/);
   const runner = await import("@lingxia/test/runner");
   assert.deepEqual(Object.keys(runner).sort(), [
     "DEFAULT_ACTION_TIMEOUT_MS", "DEFAULT_TEST_TIMEOUT_MS", "PACKAGE_NAME", "PUBLIC_CAPABILITIES", "VERSION",

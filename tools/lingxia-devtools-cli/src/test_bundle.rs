@@ -223,7 +223,8 @@ pub fn bundle_test_files(
     }
 
     let bundle_name = format!("lxdev-test://{}", source_name(identity, &bundler.root));
-    let mut bundle = assemble(bundler.modules, bundle_name, purpose);
+    let pages = declared_pages(identity);
+    let mut bundle = assemble(bundler.modules, bundle_name, purpose, &pages);
     bundle.sources = bundler.sources;
     if bundle.code.len() > MAX_BUNDLE_BYTES {
         bail!(
@@ -232,6 +233,16 @@ pub fn bundle_test_files(
         );
     }
     Ok(bundle)
+}
+
+/// `pages` of `@lingxia/test`: the nearest lxapp's, or `undefined` when there is none to read.
+fn declared_pages(identity: &Path) -> String {
+    identity
+        .ancestors()
+        .find(|dir| dir.join("lxapp.json").is_file())
+        .and_then(|dir| lingxia_control_protocol::pages::read_manifest(dir, "lxapp.json").ok())
+        .and_then(|manifest| manifest.get("pages").cloned())
+        .map_or_else(|| "undefined".to_string(), |pages| pages.to_string())
 }
 
 struct CompiledModule {
@@ -326,7 +337,7 @@ impl TestBundler {
     fn compile_json_module(&mut self, path: PathBuf) -> Result<String> {
         let source = fs::read_to_string(&path)
             .with_context(|| format!("Failed to read JSON module {}", path.display()))?;
-        let mut value: serde_json::Value = serde_json::from_str(&source).map_err(|err| {
+        let value: serde_json::Value = serde_json::from_str(&source).map_err(|err| {
             anyhow!(
                 "{} is not valid JSON (line {}, column {}): {err}",
                 relative_display(&path, &self.root),
@@ -334,15 +345,6 @@ impl TestBundler {
                 err.column()
             )
         })?;
-        // An lxapp's own manifest reads as the runtime reads it, its pages discovered.
-        if path.file_name().is_some_and(|name| name == "lxapp.json")
-            && value.get("pages").is_none()
-            && let Some(dir) = path.parent()
-            && dir.join("pages").is_dir()
-        {
-            value = lingxia_control_protocol::pages::read_manifest(dir, "lxapp.json")
-                .map_err(|err| anyhow!(err))?;
-        }
         // `JSON.parse` rather than an object literal: a `__proto__` key in
         // the file is then an own property, never the value's prototype.
         let code = format!(
@@ -440,7 +442,12 @@ const LINE_PROBE_LINE: u32 = 3;
 /// therefore measures the shift on its first lines, prepends that many empty
 /// lines to the map it installs for `@lingxia/test`, and moves a thrown
 /// error's frames back to bundle lines, which is what lxdev's own map reads.
-fn assemble(modules: Vec<CompiledModule>, bundle_name: String, purpose: Purpose) -> TestBundle {
+fn assemble(
+    modules: Vec<CompiledModule>,
+    bundle_name: String,
+    purpose: Purpose,
+    pages: &str,
+) -> TestBundle {
     let mut code = String::new();
     let mut concat = ConcatSourceMapBuilder::default();
     let mut line = 0u32;
@@ -454,7 +461,7 @@ function __lx_bundle_lines(error) {{ if (__lx_line_offset === 0) return error; c
 function __lx_shift_map(map) {{ if (__lx_line_offset > 0 && typeof map.mappings === \"string\") map.mappings = \";\".repeat(__lx_line_offset) + map.mappings; return map; }}\n\
 try {{\n\
 const __lx_automation_host = globalThis.__LINGXIA_AUTOMATION_HOST__;\n\
-globalThis.__LINGXIA_CLI_VERSION__ = {};\n\
+globalThis.__LINGXIA_CLI_VERSION__ = {}; globalThis.__LINGXIA_TEST_PAGES__ = {pages};\n\
 globalThis.__RONG_TEST_HOST__ = {{\n\
   args: Object.assign({{}}, __lx_automation_host.args, __lx_automation_host.control),\n\
   attach: __lx_automation_host.attach,\n\
@@ -1614,7 +1621,7 @@ mod tests {
             bundle.code
         );
 
-        // The lxapp's own manifest carries its pages, as the runtime reads it.
+        // A JSON import is the file as written: an lxapp.json lists no pages.
         write(&dir, "lxapp.json", "{ \"appId\": \"demo\" }");
         write(
             &dir,
@@ -1628,8 +1635,16 @@ mod tests {
         );
         let bundle = bundle_test_entry(&app).unwrap();
         assert!(
+            bundle
+                .code
+                .contains(r#"JSON.parse("{\"appId\":\"demo\"}")"#),
+            "{}",
+            bundle.code
+        );
+        // `pages` of @lingxia/test: the lxapp's, discovered.
+        assert!(
             bundle.code.contains(
-                r#"JSON.parse("{\"appId\":\"demo\",\"pages\":[{\"name\":\"home\",\"path\":\"pages/home/index\"}]}")"#
+                r#"globalThis.__LINGXIA_TEST_PAGES__ = [{"name":"home","path":"pages/home/index"}];"#
             ),
             "{}",
             bundle.code
