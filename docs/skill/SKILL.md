@@ -126,9 +126,9 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Need | File |
 |---|---|
 | **Loop** | |
-| `lingxia` commands: new, template, dev, build, check, package, devices, api, ui, skill, upgrade, pin | [cli/lingxia.md](./cli/lingxia.md) |
+| `lingxia` commands: new, template, dev, build, check, package, device, api, ui, skill, upgrade, pin | [cli/lingxia.md](./cli/lingxia.md) |
 | Saving an lxapp, `lingxia dev listen`, attaching one the host does not declare | [cli/dev-reload.md](./cli/dev-reload.md) |
-| Drive a running session: `lxdev` lxapp/runner/host/browser/mock/logs/desktop | [cli/lxdev.md](./cli/lxdev.md) |
+| Drive a running session: `lxdev` app/page/device/host/browser/mock/test/logs/desktop | [cli/lxdev.md](./cli/lxdev.md) |
 | Write and run tests (`@lingxia/test`, `lxdev test`) | [lxapp/testing.md](./lxapp/testing.md) |
 | Mocks and scenarios: `mocks/`, `lxdev mock`, `lingxia dev --mock`, `t.scenario.use` | [lxapp/mock.md](./lxapp/mock.md) |
 | **Lxapp** | |

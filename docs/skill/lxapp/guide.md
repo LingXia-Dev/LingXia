@@ -70,24 +70,20 @@ export default definePage({
   params: type<{ id: string }>(),                // what onLoad receives
   result: type<{ status: 'open' | 'done' }>(),   // what close(value) returns to the opener
   data: { order: null as Order | null, saving: false },
-  setup(page) {
-    let timer: number | undefined;               // private to this instance
-    return {
-      async onLoad({ id }) {
-        const res = await fetch(`/orders/${id}`, { signal: page.signal });
-        const order = (await res.json()) as Order;
-        page.update(d => { d.order = order; });
+  setup: page => ({                              // once per instance; hooks and actions
+    async onLoad({ id }) {
+      const res = await fetch(`/orders/${id}`, { signal: page.signal });
+      const order = (await res.json()) as Order;
+      page.update(d => { d.order = order; });
+    },
+    actions: {                                   // everything the View may call
+      async markDone() {
+        page.update(d => { d.saving = true; });
+        await fetch(`/orders/${page.params.id}/done`, { method: 'POST', signal: page.signal });
+        await page.close({ status: 'done' });
       },
-      onUnload() { clearInterval(timer); },
-      actions: {                                 // everything the View may call
-        async markDone() {
-          page.update(d => { d.saving = true; });
-          await fetch(`/orders/${page.params.id}/done`, { method: 'POST', signal: page.signal });
-          await page.close({ status: 'done' });
-        },
-      },
-    };
-  },
+    },
+  }),
 });
 ```
 
@@ -395,17 +391,20 @@ page makes itself (`lx.nav.go`, `back`, `reset`) are not guarded.
 
 ### Navigation bar
 
-Each page's `index.json`:
+A GPU page writes its own title in the View, `<page title={t('order.title')}>`; Logic changes it
+through page data ([Adaptive UI](./adaptive-ui.md#title-bleed-and-folds)). Each page's `index.json` holds the rest, and the
+title of a WebView page:
 
 ```json
 {
   "navigationStyle": "default",
-  "navigationBar": {
-    "title": "Profile"
-  }
+  "navigationBar": { "title": "Profile" },
+  "enablePullDownRefresh": true,
+  "pageOrientation": "portrait"
 }
 ```
 
+On a GPU page an `index.json` title shows only until `<page title>` sets one, and again if it is removed.
 All keys are optional. `navigationStyle: "custom"` draws no native bar; on
 mobile the capsule stays over the page's header.
 `pageOrientation` (`portrait`, `landscape`, `auto`) applies unless the page
@@ -461,9 +460,9 @@ translation, an argument a translation adds or drops, and a catalogue for an und
   arguments go unchecked.
 - Never put translated text in `data`: it would not change on a switch. Store a key (and its
   arguments) and let the View call `t`.
-- Tab labels and titles name a key: `"text": { "message": "tab.home" }`,
-  `"navigationBar": { "title": { "message": "title.cart" } }`. A plain string is one text for every
-  language. The build fails on a key the source catalogue lacks.
+- A GPU page's title is `<page title={t('title.cart')}>`. Tab labels and WebView page titles name a
+  key: `"text": { "message": "tab.home" }`, `"navigationBar": { "title": { "message": "title.cart" } }`.
+  A plain string is one text for every language. The build fails on a key the source catalogue lacks.
 
 An lxapp that must show a language the host does not (a language course, a kiosk) keeps its own
 choice and renders its own text; `t`, View words, Liuli labels and host chrome stay in the host's.

@@ -86,7 +86,7 @@ everything once before pushing; CI runs it again.
   id or tag, or a test registered in a loop, which a run may list differently.
 - `--retries N` needs `test.reset`; `--shard 1/3` needs separate sessions.
   `--repeat-each N` and `--shuffle[=SEED]` find flaky and order-dependent tests.
-- The app runs in `en-US` unless `--locale TAG|auto` says otherwise; `lx.host.languagePreference.set` in a spec switches it for that run only, and the user's saved preference is never written.
+- The app runs in `en-US` unless `--language TAG|auto` says otherwise; `lx.host.languagePreference.set` in a spec switches it for that run only, and the user's saved preference is never written.
 - `test.only` narrows a file while iterating; `--forbid-only` fails a run that has one (use it in CI).
 - A run pauses [auto-reload](../cli/dev-reload.md). Keep files that setup
   generates outside the watched project.
@@ -112,13 +112,15 @@ everything once before pushing; CI runs it again.
 | Bring an element wholly on screen | `locator.scrollIntoView()`; actions do it themselves, so use it before a `swipe` or a box check |
 | Native window input | `t.app.window.pointer` / `.key` / `.orient('landscape')`; independent of pages |
 | Host bars | `t.app.tabBar.tap(label)`, `t.app.chrome.tap(label)` |
+| Real OS tap | `t.app.view.tap(locator \| [x, y], { input? })` at a locator's settled centre or a page point; returns what was delivered |
 | Swipe, drag, fling, pull to refresh, edge back | `t.app.view.swipe` / `.drag` / `.scrub` / `.fling` / `.pullToRefresh` / `.touch`, `t.app.gesture.*`; [Gestures](#gestures) |
 | Assert UI | `expect(locator).toBeVisible()` / `.toBeInViewport()` / `.toBeAttached()` / `.toHaveText()` / `.toContainText()` / `.toHaveAttribute(name, value?)` / `.toHaveCount()` / `.toHaveValue()` / `.toBeEnabled()` / `.toBeChecked()` / `.toBeSelected()` / `.toBeExpanded()` / `.toBePressed()` (fail either way on an element without that state) / `.toBeBusy()` (`aria-busy`; absent is not busy) / `.toBeHidden()` / `.toBeDisabled()` / `.toBeEditable()` / `.toBeFocused()`; `.not` |
 | Wait for an element state | `locator.waitFor({ state: 'visible' \| 'inViewport' \| 'attached' \| 'hidden' \| 'detached' })` |
 | Page data, page actions, Logic eval | [Pages](#pages), [Logic eval](#logic-eval) |
 | Wait until a value is ready | `t.waitFor(read, { until })` returns it; `expect.poll(read).toBe(x)` asserts it |
 | Expect a rejection | `await t.reject(() => op(), { code?, message? })`; `code` is a `TestErrorCode` or one the app declared in `AppErrorCodes` |
-| Fake Logic `fetch` / `Rong.SSE` | `t.app.network.route(pattern, handler)`; [Faking the network](#faking-the-network) |
+| Fake Logic `fetch` / `Rong.SSE` | `t.app.network.route(pattern, handler)`; [Faking the network](#faking-the-network); `t.app.network.calls()` lists what this test's routes handled |
+| OS pickers, share sheet, open external | `t.app.system.answer(kind, { files \| cancel \| denied \| text … })` before the action (`'pick.file'`, `'pick.media'`, `'pick.capture'`, `'pick.code'`, `'openFile'`, `'share'`, `'openExternal'`); `t.app.system.requests(kind)` reads what the app asked for |
 | Load a scenario file | `t.scenario.use`; [Scenarios in tests](#scenarios-in-tests) |
 | Check responses against OpenAPI | `--openapi`, `toMatchSchema`; [Contract checks](#contract-checks) |
 | Tag tests, file defaults | `test(title, { tags }, body)`, `test.configure({ timeout, start, tags, requires, skip, … })` |
@@ -133,7 +135,7 @@ everything once before pushing; CI runs it again.
 | Skip | `test.skip`, `test.fixme`; on a condition `{ skip: cond ? 'why' : undefined }` (whole file: `test.configure({ skip })`); found mid-test `t.skip(reason)`; without an input `{ requires: { args: ['PASSWORD'], openapi: true } }` |
 | Run another lxapp's tests | import its test files from your entry; skip the ones this app cannot run with `skipTestFiles({ '../other/lxapp/tests/x.test.ts': 'why' })` from `@lingxia/test/runner` (names as reports print them); for tests from a package, `skipTestFiles({ 'pages/x.test.ts': 'why' }, { root: ['pkg-dir/specs', '@scope/pkg/specs'] })` matches under that directory wherever it resolves (linked or installed) |
 | Expect a failure | `test.fail(title, { expected: { code, message } }, body)`; found mid-test `t.fail(reason)` (xfail) — e.g. a frame budget missed when `(await t.app.metrics()).profile === 'debug'` |
-| Page health | a page failing (a View error, a WebView crash or load failure), or a shown GPU page owing a frame over 1 s, fails the test (`E_PAGE_HEALTH`); between tests it fails the run. A test that breaks a page on purpose says so: `{ expectPageFailure: { page: /spec-fault/ } }` (or a code / RegExp; every event must match, one must occur); `{ pageHealth: { frameGap: false } }` turns the frame check off |
+| Page health | a page failing (a View error, a WebView crash or load failure), a shown GPU page owing a frame over 1 s, or a page shown with nothing of its own drawn for over 50 ms (revealed before its first frame), fails the test (`E_PAGE_HEALTH`); between tests it fails the run. A test that breaks a page on purpose says so: `{ expectPageFailure: { page: /spec-fault/ } }` (or a code / RegExp; every event must match, one must occur); `{ pageHealth: { frameGap: false, blank: false } }` turns the frame or blank check off |
 | Logged errors | any error-level log record (native, Logic or page `console.error`) during a test fails it (`E_UNEXPECTED_ERROR`); one between tests is a run warning. Declare errors the test causes on purpose: `{ expectErrors: [/did not open/, 'text'] }` (each record must match an entry, each entry a record) |
 | Group trace, add evidence | `t.step(name, fn)` (await one at a time; nest through the callback's `step`), `t.attach(name, data)` |
 | Another running lxapp | `t.automation.lxapp(appId)` |
@@ -483,7 +485,7 @@ test('deleting asks first', async (t) => {
   never stub `lx.ui.toast` in Logic.
 - Dialogs (`lx.ui.alert` / `confirm`) and `lx.ui.actionSheet` are
   drawn unless the test queues an answer for the next one, so a test can tap them
-  (`.lx-modal-btn-confirm`); `modals()` / `actionSheets()` record them with
+  (`t.app.feedback.view.testId('lx-modal-confirm')`, `'lx-modal-cancel'`, `'lx-action-sheet-item-<i>'`, `'lx-toast'`); `modals()` / `actionSheets()` record them with
   `drawn: true` and the user's choice as `answer`.
 - `answerNextModal({ confirm })` and `answerNextActionSheet({ index } |
   { cancel: true })` each answer the next dialog only; later ones are drawn.
@@ -597,6 +599,7 @@ lxdev test args --preset ci                 # show the effective arguments
 - **`fill` sets text without focusing**: no keyboard rises, so no keyboard avoidance runs. To exercise the keyboard, `click()` the field, then `type()`.
 - **`fill` on a GPU date or time input sets it as its picker would**: ISO text only, and a value past `min`/`max` fails naming the bound (`E_EDIT_FAILED: 'back' takes a date from 2026-12-18`).
 - **`type` into a GPU number field** fails at once with `E_EDIT_REFUSED` when the field's keyboard has no such key (`.` in `inputMode="numeric"`, a second `.` in a decimal field).
+  `E_EDIT_FAILED` and `E_EDIT_REFUSED` are message prefixes, not codes: match them with `t.reject(…, { message: /E_EDIT_REFUSED/ })`.
 - **To see the slow-load recovery panel**, set `"devHoldFirstState": true` in a page's `index.json`: under `lingxia dev` that page never gets its first state. Ignored outside a dev session.
 - **A GPU page whose first render threw, or that stopped rendering after repeated failures,** fails a locator or an action at once with code `E_PAGE_FAILED` and the error, not a timeout. A failure that still retries under its last frame keeps waiting.
 - **GPU `<List>` rows off screen** answer `testId()` locators as attached; actions scroll them in, and

@@ -16,41 +16,15 @@ CLI convention: [iOS Packet Tunnel extensions](../cli/lingxia.md#ios-packet-tunn
 
 ## Quick start
 
-```swift
-import AppKit
-import lingxia
+`lingxia new` writes the macOS entry (`macos/Sources/main.swift`); edit it, do not
+rewrite it. Keep:
 
-Lingxia.runProductCommandIfInvoked()
-
-class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        Lingxia.enableWebViewDebugging()
-        do {
-            try Lingxia.quickStart()
-        } catch {
-            fatalError("Lingxia startup failed: \(error)")
-        }
-    }
-
-    func applicationShouldHandleReopen(
-        _ sender: NSApplication,
-        hasVisibleWindows flag: Bool
-    ) -> Bool {
-        return !Lingxia.handleAppActivation()
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(
-        _ sender: NSApplication
-    ) -> Bool {
-        return false
-    }
-}
-
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
-```
+- `Lingxia.runProductCommandIfInvoked()` at top level, before AppKit starts.
+- `try Lingxia.quickStart()` in `applicationDidFinishLaunching`.
+- `Lingxia.handleAppLink(url:)` in both `application(_:continue:restorationHandler:)`
+  (Universal Links) and `application(_:open:)`; without them inbound links never arrive.
+- `!Lingxia.handleAppActivation()` from `applicationShouldHandleReopen`, and
+  `false` from `applicationShouldTerminateAfterLastWindowClosed`.
 
 `quickStart()` loads the bundled `app.json` and `ui.json`, starts the runtime,
 creates the shell, and opens the launch `main` surface.
@@ -111,7 +85,7 @@ Do not touch `LxAppRuntime.shared`; both entry points wrap it.
 ## Semantics
 
 - `runProductCommandIfInvoked()` must be the first call in a macOS product
-  entrypoint: it runs the `product_cli` hook registered via `lingxia::host!`
+  entrypoint: it runs the commands from `HostAddon::install_product_cli`
   before CLI parsing and returns without starting the runtime on a GUI launch.
 - Controller events `didOpen` / `didClose` carry the `LxAppSession`; an
   interceptor returning `.mountInHost(id:)` mounts it into that `LxAppHostView`.

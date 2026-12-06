@@ -117,7 +117,9 @@ Desktop Settings target; omitted means no Settings entry. Pick one `kind`:
 
 - `controlAppPage` — `appId` and `page` of the control lxapp.
 - `browserControlPage` — `route` of the browser control UI.
-- `nativeAction` — an `actionId` the host registered.
+- `nativeAction` — an `actionId` the host declares in `HostAddon::configure_static_settings_targets`
+  (`catalog.register_native_action(source, id)`) and handles in `install_native_settings_actions`
+  (`registrar.register(id, || …)`); an undeclared id fails startup.
 
 ```yaml
 settingsDestination:
@@ -247,8 +249,8 @@ permission when called and need no entry here.
   never registers the app.
 - `appUse`, `computerUse`, `browserUse` — agent control; see
   [Driving a shipped product](./agent-control.md).
-- `mediaCapture` — realtime visual / system-audio / microphone capture;
-  declare only the tracks you need.
+- `mediaCapture` — realtime capture tracks, each `true` or omitted:
+  `{ visual, systemAudio, microphone }`; declare only the tracks you need.
 
 ## `browser`
 
@@ -273,11 +275,11 @@ browser:
 
 ## `terminal`
 
-Required with `capabilities.terminal: true`. `settings` is the terminal's settings
+Optional, with `capabilities.terminal: true`. `settings` is the terminal's settings
 lxapp, appId `app.lingxia.terminal-settings`, the only lxapp that may call
 `lx.host.terminal`. The host supplies it as a `path:` or a `package:` (optional
-`version:`), as `browser.webui`; LingXia ships none. The showcase's
-`terminal-settings/` is a demo to start from.
+`version:`), as `browser.webui`; LingXia ships none, and without it the terminal
+has no settings screen.
 
 ```yaml
 terminal:

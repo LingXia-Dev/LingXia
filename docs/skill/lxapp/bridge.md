@@ -172,5 +172,5 @@ if (buy.status === 'failed' && isLxError(buy.error, 'E_OUT_OF_STOCK')) buy.error
 | any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` or a declared app code |
 
 The hooks report the same shape in `error`: check `chat.error` once
-`status` is `'failed'`, and `session.error` once `connected` is false. In a GPU page, a hook
+`status` is `'failed'`, and `session.error` once its `status` is `'failed'`. In a GPU page, a hook
 failure the View raised itself is `E_INTERNAL`, with its `VIEW_*` code in `data`.

@@ -88,13 +88,27 @@ appLinks:
 
 A list applies to every env; a map (same shape as `app.lingxiaServer`) is per
 env. Omit an env → that build has no App Links. `lingxia build --env` writes
-that env's hosts into `app.json` and the platform association files. The
+that env's hosts into `app.json` and the [platform wiring](#platform-wiring). The
 scaffold leaves App Links off. Each env has its own package id (`.dev` suffix
 on `dev`), so each host's `.well-known` file lists the matching id. The OS
 association is fixed at install; a prod build that switches its service env
 uses that env's hosts for share URLs and in-app checks on the next launch.
 
 Do not put a store URL in `appLinks.hosts`: those hosts open this app.
+
+## Platform wiring
+
+`lingxia build` writes it from `appLinks.hosts`: the Apple associated-domains
+entitlement (`applinks:<host>`, iOS and macOS), the Android launcher activity's
+`autoVerify` intent filters (between `LingXia AppLinks` markers in
+`AndroidManifest.xml`), and the HarmonyOS entry ability's `skills` entry in
+`module.json5`. Do not hand-edit these; the build overwrites them.
+
+Keep what the templates already have: the Android launcher activity's
+`singleTop` and `MainActivity.onNewIntent` calling `Lingxia.handleAppLink(intent)`
+(never `singleTask`: it destroys `LxAppActivity` on each launcher tap), the iOS
+`@UIApplicationDelegateAdaptor(LingxiaAppDelegate.self)` (without it a cold link
+opens over home), and the macOS delegate's `Lingxia.handleAppLink(url:)` calls.
 
 ## Well-known files
 
@@ -108,13 +122,6 @@ https://app.example.com/.well-known/applinking.json
 ```
 
 ### Apple
-
-```xml
-<key>com.apple.developer.associated-domains</key>
-<array>
-    <string>applinks:app.example.com</string>
-</array>
-```
 
 ```json
 {
@@ -133,35 +140,8 @@ https://app.example.com/.well-known/applinking.json
 - No `.json` suffix on the URL; `appID` is Team ID plus bundle id.
 - `paths` filters before the app starts: a path outside it never reaches the
   SDK. Cover every product path that should open the app.
-- An iOS host keeps `@UIApplicationDelegateAdaptor(LingxiaAppDelegate.self)` (the
-  template has it): without it a cold link opens over home instead of in its place.
 
 ### Android
-
-```xml
-<intent-filter android:autoVerify="true">
-    <action android:name="android.intent.action.VIEW" />
-    <category android:name="android.intent.category.DEFAULT" />
-    <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="app.example.com" />
-</intent-filter>
-```
-
-The launcher activity is `singleTop` and forwards `onNewIntent`:
-
-```xml
-<activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
-```
-
-```kotlin
-override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    Lingxia.handleAppLink(intent)
-}
-```
-
-Never `singleTask`: it destroys `LxAppActivity` on each launcher tap.
 
 ```json
 [
@@ -181,19 +161,6 @@ Never `singleTask`: it destroys `LxAppActivity` on each launcher tap.
 List every signing certificate (debug, internal, release).
 
 ### HarmonyOS
-
-```json5
-{
-  "entities": ["entity.system.browsable"],
-  "actions": ["ohos.want.action.viewData"],
-  "uris": [
-    {
-      "scheme": "https",
-      "host": "app.example.com"
-    }
-  ]
-}
-```
 
 ```json
 {

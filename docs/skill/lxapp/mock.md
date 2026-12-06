@@ -187,7 +187,9 @@ answers, and a call none matches goes to the selection.
 | Target | `"http": "METHOD url-glob"` | `"native": "notes.*"` | `"function": "orders.submit"` |
 | Narrow | `match.json`: the request's JSON body | `match.input`: the route's input | `match.args`: the call's arguments |
 | Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delay`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delay` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delay` |
-| All | `sequence: [answer, …]` (call order, the last repeats), `times: n`, `note`, `{{now}}` / `{{now-2h}}` / `{{nowMs}}` in strings | | |
+
+Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
+`times: n` and `note`; an `http` answer's strings expand `{{now}}` / `{{now-2h}}` / `{{nowMs}}`.
 
 - `match` is a deep subset: listed keys must match, arrays match element by
   element, a `"/regex/flags"` string matches a scalar's text.

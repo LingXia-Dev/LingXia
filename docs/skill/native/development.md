@@ -41,15 +41,22 @@ feature is on; `start_services` is only for the product's own services. Its
 leading name is the addon's type; pass a value after it when the addon has
 fields: `lingxia::host!(AppHostAddon::new())`.
 
-- `install_product_cli` is the only pre-runtime command hook; its request
-  handler goes in `install_host_apis` ([Driving a shipped product](../app/agent-control.md)).
-- `issue_app_resource_grants` runs once per session while it is created.
-  Decide from `authority` alone: never prompt, block, or open/close an lxapp
-  there. Privilege classes: [Permissions](./permissions.md).
-- `install_navigation_routes` registers `{ kind: 'route' }` targets (native
-  screens) that a notification, menu item, or tray may name; sealed before the
-  runtime starts.
-- `select_campaign` picks a campaign screen per cold start: [Launch screen](./splash.md).
+Every hook has a default; implement only what the product needs:
+
+| Hook | Runs | Use for |
+|---|---|---|
+| `install_product_cli` (`control` feature) | before arguments are parsed, no runtime | product commands; their request handler goes in `install_host_apis` ([Driving a shipped product](../app/agent-control.md)) |
+| `before_init` | before LingXia initializes | process-wide setup the runtime reads |
+| `configure_static_settings_targets` | before any lxapp or WebView exists | declaring Settings targets, e.g. a `nativeAction` id |
+| `install_native_settings_actions` | after the targets are checked; sealed before runtime start | the callback for each declared `nativeAction` id |
+| `install_navigation_routes` | sealed before runtime start | `{ kind: 'route' }` targets (native screens) a notification, menu item, or tray may name |
+| `install_logic_extensions` (`standard` feature) | before Logic starts | JS extensions for Logic |
+| `install_host_apis` | before requests are served | native host APIs, control namespaces |
+| `issue_app_resource_grants` | once per new session | privileged grants; decide from `authority` alone: never prompt, block, or open/close an lxapp ([Permissions](./permissions.md)) |
+| `issue_devtools_app_resource_grants` (`devtool` feature) | once per new session | automation-only grants |
+| `select_campaign` | once per cold start, after runtime start | the campaign screen, from assets already on disk ([Launch screen](./splash.md)) |
+| `after_init` | after initialization succeeds | work that needs the runtime up |
+| `start_services` | after the runtime warms up | the product's long-lived services |
 
 ## Native routes
 

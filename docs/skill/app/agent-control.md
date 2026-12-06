@@ -22,7 +22,7 @@ capabilities:
 
 ## Enable and disable
 
-From `HostAddon::start_services`, call
+From `HostAddon::start_services`, under `#[cfg(feature = "control")]`, call
 `lingxia_control_runtime::local_control::install(enabled)` with
 the product preference. Use `set_enabled(bool)` for live changes and
 `is_enabled()` for the live state. LingXia exposes no agent-callable toggle.
@@ -45,21 +45,34 @@ launcher. The product owns its agent skill and locator: a prod build may write
 `current_exe()` to `~/.<product>/path`; dev builds must not replace it (use
 `lingxia::app::{env, AppEnv}`).
 
-Register a command and its request namespace before services start using `lingxia::host!`:
+Register the command in `install_product_cli` (runs before arguments are
+parsed) and its request namespace in `install_host_apis`. Both exist only with
+the host crate's `control` feature, which the build turns on from `appUse`,
+`computerUse` or `browserUse`:
 
 ```rust
-lingxia::host! {
-    product_cli: |cli| {
+impl lingxia::HostAddon for AppHostAddon {
+    #[cfg(feature = "control")]
+    fn install_product_cli(&self, cli: &mut lingxia::product_cli::ProductCli) {
         cli.command("cloud", "Manage cloud workspaces", cloud_cli);
-    },
-    control_namespaces: {
-        "cloud" => handle_cloud_control,
-    },
+    }
+
+    fn install_host_apis(&self) {
+        #[cfg(feature = "control")]
+        lingxia_control_runtime::register_control_namespace("cloud", handle_cloud_control);
+    }
+}
+
+#[cfg(feature = "control")]
+fn cloud_cli(transport: &dyn lingxia::product_cli::Transport, args: &[std::ffi::OsString]) -> i32 {
+    0 // exit code
 }
 ```
 
-The handler receives `product_cli::Transport` and the arguments after its
-command name. `start_services` is too late for registration.
+`cloud_cli` gets the arguments after its command name. `handle_cloud_control` is a
+`fn(&str, Option<serde_json::Value>) -> Option<Result<Option<Value>, String>>`
+getting each `cloud.*` request; `None` means not its method. `start_services` is too
+late for registration; framework names (`app`, `browser`, `desktop`, …) panic.
 
 ## Agent rules
 

@@ -162,21 +162,21 @@ screenshots, accessibility, pixels, clipboard, pointer, keyboard. Destructive
 actions need `--allow-destructive`. On Windows, input goes to the foreground
 window (a `--window` target is activated first).
 
-Prefer `browser` or `lxapp page` for web content, `host` for the session's
+Prefer `browser` or `page` for web content, `host` for the session's
 native host, and `desktop` for other OS chrome.
 
 ## JS contexts
 
 | Command | Runs in | Sees |
 |---|---|---|
-| `lxapp eval` | Logic runtime | app state, `lx.*` — no DOM |
-| `lxapp page eval` | page WebView | rendered DOM, `window` — no app state |
+| `app eval` | Logic runtime | app state, `lx.*` — no DOM |
+| `page eval` | page WebView | rendered DOM, `window` — no app state |
 | `browser eval` | a browser tab | that tab's DOM |
 
 A script is an expression or a function body using `return` / `await`; return
-a serializable value. Navigate with `lxapp nav`, and trigger user behaviour
-with `lxapp page click`.
-`lxapp eval` names the lxapp it ran in on stderr and warns when several are
+a serializable value. Navigate with `app nav`, and trigger user behaviour
+with `page click`.
+`app eval` names the lxapp it ran in on stderr and warns when several are
 live; pass `--app` then.
 
 ## Output

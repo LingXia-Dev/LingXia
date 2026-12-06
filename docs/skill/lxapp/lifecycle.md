@@ -14,24 +14,31 @@ page instance. They advance independently.
 
   ```ts
   // shared/session.ts
-  export const session = { userId: '' };
-  declare global { interface LxStorageSchema { userId: string } }
+  import { defineStore } from '@lingxia/logic';
+  export const session = defineStore({ userId: '' }, { persist: { key: 'session' } });
 
   // lxapp.ts
-  import { defineApp, lx } from '@lingxia/logic';
+  import { defineApp } from '@lingxia/logic';
+  import { session } from './shared/session';
 
   export default defineApp({
     async onLaunch() {
-      session.userId = (await lx.storage.get('userId')) ?? '';
+      await session.ready;  // the stored session is in before any page's onLoad
     },
   });
 
   // pages/home/index.ts
+  import { definePage } from '@lingxia/logic';
+  import { session } from '../../shared/session';
+
   export default definePage({
-    data: { userId: '' },
+    follow: { userId: session.pick(s => s.userId) },
+    data: { orders: [] as Order[] },
     setup: page => ({
-      onLoad() {
-        page.update(d => { d.userId = session.userId; });
+      async onLoad() {
+        const res = await fetch(`/users/${page.data.userId}/orders`, { signal: page.signal });
+        const orders = (await res.json()) as Order[];
+        page.update(d => { d.orders = orders; });
       },
     }),
   });
