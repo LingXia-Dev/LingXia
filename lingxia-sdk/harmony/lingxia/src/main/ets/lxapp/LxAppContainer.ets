@@ -480,8 +480,11 @@ export struct LxAppContainer {
     GpuPages.off(this.gpuCreated);
     GpuPages.off(this.gpuDisposed);
     GpuPages.off(this.gpuChanged);
-    // Unregister this container
-    LxAppContainer.activeContainers.delete(this.appId);
+    // A container leaving on its exit transition may already be replaced by
+    // a new one for the same app (sheet closed, app reopened full screen).
+    if (LxAppContainer.activeContainers.get(this.appId) === this) {
+      LxAppContainer.activeContainers.delete(this.appId);
+    }
     if (LxAppContainer.statusBarOwner === this) {
       LxAppContainer.statusBarOwner = null;
     }

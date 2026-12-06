@@ -117,13 +117,21 @@ class NativeBridge {
   private registerDefaultCallbacks(): void {
     // Core LxApp functions
     // `webtag` names the page instance to present.
-    this.register('openLxApp', (appId: string, webtag: string, sessionIdRaw?: Object) => {
+    this.register('openLxApp', (
+      appId: string,
+      webtag: string,
+      sessionIdRaw?: Object,
+      openModeRaw?: Object,
+      modePayloadRaw?: Object
+    ) => {
       const sessionId = parseSessionId(sessionIdRaw);
       if (sessionId === null) {
         LxLog.e(TAG, `openLxApp missing/invalid sessionId: appId=${appId}`);
         return false;
       }
-      LxApp.showLxApp(appId, webtag, sessionId);
+      const openMode = openModeRaw !== undefined ? Number(openModeRaw) : 0;
+      const modePayload = typeof modePayloadRaw === 'string' ? modePayloadRaw : '';
+      LxApp.showLxApp(appId, webtag, sessionId, Number.isFinite(openMode) ? openMode : 0, modePayload);
       return true;
     });
 
