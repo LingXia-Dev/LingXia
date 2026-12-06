@@ -466,6 +466,20 @@ impl ImageShader<'_> {
         filtered.resize(len, [0; 4]);
         let texels = &rows.texels;
         let mut fixed = start - (first << 32);
+        // Under four columns a texel pair, finding each run costs more than it shares: each
+        // column takes its own pair, with the same weights.
+        if delta > (1 << 30) {
+            for f in filtered.iter_mut() {
+                let i = (fixed >> 32) as usize;
+                let wx = ((fixed >> 24) & 0xff) as u16;
+                let (l, r) = (texels[i], texels[i + 1]);
+                for c in 0..4 {
+                    f[c] = u16::from(l[c]) * (256 - wx) + u16::from(r[c]) * wx;
+                }
+                fixed += delta;
+            }
+            return slot;
+        }
         let mut k = 0;
         while k < len {
             let i = (fixed >> 32) as usize;
