@@ -16,6 +16,9 @@ interface GpuPlatform {
     /** CPU pages: layer player {@code layers[i]} shows at {@code rects[4i..4i+4]} ({@code x, y,
      *  width, height} in surface pixels), under the page; layers not named go. Any thread. */
     void videoLayers(long[] layers, int[] rects);
+    /** CPU pages: capture each web view of {@code ids} (newline-separated) now; the pictures
+     *  arrive as every capture does. Any thread. */
+    void pictureWebViews(String ids, float scale);
     /** Raster thread: the surface a CPU frame is written into directly, or null while it shows nothing. */
     android.view.Surface cpuSurface();
     /** Raster thread: draw a CPU frame of premultiplied RGBA rows, readable only during the call,

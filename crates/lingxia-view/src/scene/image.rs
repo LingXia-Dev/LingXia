@@ -174,6 +174,18 @@ impl Bitmap {
         ))
     }
 
+    /// Premultiplied RGBA rows, `width` × `height`, as a platform bitmap holds them.
+    pub(crate) fn from_premultiplied(width: u16, height: u16, rgba: Vec<u8>) -> Self {
+        Self::from_pixels(Pixmap::from_parts(
+            rgba,
+            width,
+            height,
+            vello_common::pixmap::PixelMetadata {
+                may_have_transparency: true,
+                alpha_type: peniko::ImageAlphaType::AlphaPremultiplied,
+            },
+        ))
+    }
     /// The host supplies authorized bytes; call off the UI thread.
     pub fn decode(bytes: &[u8]) -> Result<Self, ImageError> {
         Self::decode_to(bytes, Bucket::FULL)

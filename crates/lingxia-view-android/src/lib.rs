@@ -305,6 +305,11 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeCanScrollVertically", "(JI)Z", can_scroll_vertically),
         method!("nativeWebViewAt", "(JFF)Ljava/lang/String;", webview_at),
         method!(
+            "nativeWebViewPicture",
+            "(JLjava/lang/String;Ljava/nio/ByteBuffer;III)V",
+            webview_picture
+        ),
+        method!(
             "nativeSemanticRoots",
             "(J)Ljava/lang/String;",
             semantic_roots
@@ -1127,6 +1132,44 @@ extern "system" fn can_scroll_vertically<'a>(
 ) -> jboolean {
     run(&mut env, |_| {
         Ok(host(handle)?.can_scroll_vertically(direction))
+    })
+}
+
+/// A picture of web view `web_id`: premultiplied RGBA rows `stride` bytes apart in a direct
+/// buffer.
+extern "system" fn webview_picture<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    web_id: JString<'a>,
+    rows: JObject<'a>,
+    width: jint,
+    height: jint,
+    stride: jint,
+) {
+    run(&mut env, |env| {
+        let (Ok(width), Ok(height), Ok(stride)) = (
+            u16::try_from(width),
+            u16::try_from(height),
+            usize::try_from(stride),
+        ) else {
+            return Ok(());
+        };
+        let (row, count) = (usize::from(width) * 4, usize::from(height));
+        let rows = env.cast_local::<JByteBuffer>(rows)?;
+        let length = env.get_direct_buffer_capacity(&rows)?;
+        let address = env.get_direct_buffer_address(&rows)?;
+        if address.is_null() || count == 0 || stride < row || length < stride * (count - 1) + row {
+            return Ok(());
+        }
+        // SAFETY: Java keeps the direct buffer alive and unchanged for this call.
+        let source = unsafe { std::slice::from_raw_parts(address as *const u8, length) };
+        let mut rgba = Vec::with_capacity(row * count);
+        for y in 0..count {
+            rgba.extend_from_slice(&source[y * stride..y * stride + row]);
+        }
+        host(handle)?.webview_picture_rows(text(env, &web_id)?, width, height, rgba);
+        Ok(())
     })
 }
 

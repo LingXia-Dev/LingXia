@@ -2188,6 +2188,11 @@ fn note_layer_frame(key: &str, entry: &mut Entry) {
 }
 
 /// Player `key` shows on a platform layer under the page.
+/// Whether `key` plays a `<webview>`'s captures rather than a video.
+pub(crate) fn is_web_player(key: &str) -> bool {
+    source_of(key).is_some_and(|source| source.url(None).starts_with("lx-webview://"))
+}
+
 pub(crate) fn on_layer(key: &str) -> bool {
     players().get(key).is_some_and(is_layer)
 }

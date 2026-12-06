@@ -98,6 +98,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native boolean nativeScrollBy(long host, String region, float delta);
     static native boolean nativeCanScrollVertically(long host, int direction);
     static native String nativeWebViewAt(long host, float x, float y);
+    private static native void nativeWebViewPicture(long host, String webId, java.nio.ByteBuffer rows, int width, int height, int stride);
     static native String nativeSemanticRoots(long host);
     static native String nativeSemanticNode(long host, int id);
     static native String nativeFrame(long host);
@@ -123,6 +124,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (gpuEnabled == null) gpuEnabled = nativeGpuEnabled();
         return gpuEnabled;
     }
+    /** Pages draw on the CPU: a web view reaches the page as pictures, not a GPU texture. */
+    boolean drawsOnCpu() { return !gpuEnabled(); }
     private static native void nativeAttach(long host, android.view.Surface surface, int width, int height);
 
     public interface PullToRefresh { boolean onTouch(MotionEvent event); }
@@ -242,6 +245,13 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             webviewsUnsupportedLogged = true;
             Log.e("LingXia.UI", "<webview> is unsupported: this app was built without WebView support");
         }
+    }
+    /**
+     * Main thread: a CPU page's new picture of web view {@code webId}, premultiplied RGBA rows
+     * {@code stride} bytes apart in a direct buffer the native side copies during the call.
+     */
+    void webViewPicture(String webId, java.nio.ByteBuffer rows, int width, int height, int stride) {
+        if (!destroyed) nativeWebViewPicture(host, webId, rows, width, height, stride);
     }
     void onWebViewTextureUpdated() {
         if (!destroyed) nativeRedraw(host);
@@ -1095,6 +1105,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             return manager == null ? 0 : manager.getRecommendedTimeoutMillis(0,
                 android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT | android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS);
         }
+        @Override public void pictureWebViews(String ids, float scale) { onMain(() -> {
+            if (destroyed || webviews == null) return;
+            for (String webId : ids.split("\n")) webviews.picture(webId);
+        }); }
         @Override public void videoLayers(long[] layers, int[] rects) { onMain(() -> {
             if (destroyed) return;
             if (!videoLayer.place(layers, rects) || videoLayered || seeThrough || gpuEnabled()) return;

@@ -35,6 +35,7 @@ public class GpuNativeLoadTest {
         }
         public int readingTimeMs() { return 0; }
         public void videoLayers(long[] layers, int[] rects) { }
+        public void pictureWebViews(String ids, float scale) { }
         public android.view.Surface cpuSurface() { return null; }
         public boolean presentPixels(java.nio.ByteBuffer rgba, int width, int height) { assertEquals(rgba.capacity(), width * height * 4); byte[] copy = new byte[rgba.capacity()]; rgba.get(copy); pixels.add(copy); return true; }
         public void gpuAttached(boolean attached) { }

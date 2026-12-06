@@ -365,7 +365,24 @@ impl DisplayList {
                     fit,
                     position,
                 } => {
-                    if let Some(size) = crate::renderer::video::layer_size(player) {
+                    let picture = crate::renderer::video::is_web_player(player)
+                        .then(|| self.images.get(&crate::scene::webview::picture_src(player)))
+                        .flatten();
+                    if let Some(bitmap) = picture {
+                        // A web view has no texture on the CPU: its last capture, at its own
+                        // size from the top-left, clipped by the box.
+                        let pixels = bitmap.pixels();
+                        let (rect, image, _) = crate::renderer::paint_common::texel_image_geometry(
+                            [pixels.width(), pixels.height()],
+                            *bounds,
+                            *radius,
+                            *fit,
+                            *position,
+                            self.scale,
+                        )?;
+                        let shape = rounded(*bounds, *radius, None);
+                        draw_image(painter, pixels, rect, image, transform, Some(&shape));
+                    } else if let Some(size) = crate::renderer::video::layer_size(player) {
                         let picture =
                             crate::scene::image::placement(size, *bounds, *fit, *position)
                                 .unwrap_or(*bounds);

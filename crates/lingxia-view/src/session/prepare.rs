@@ -607,7 +607,10 @@ impl ViewSession {
             }
             if window_only.is_none() && !flipped {
                 let applied = applied_offsets(&display);
-                let wanted = display.image_sources().map(str::to_owned).collect();
+                let wanted = display
+                    .image_sources()
+                    .map(std::borrow::Cow::into_owned)
+                    .collect();
                 display.bind_images(&self.images)?;
                 let mut inputs = self.inputs.clone();
                 let old_focus = inputs.focused().map(str::to_owned);
@@ -966,7 +969,10 @@ impl ViewSession {
                         self.budget_warnings.push(hint);
                     }
                     crate::layout::list_layout::commit(&mut lists, self.generation.get() + 1);
-                    let wanted = display.image_sources().map(str::to_owned).collect();
+                    let wanted = display
+                        .image_sources()
+                        .map(std::borrow::Cow::into_owned)
+                        .collect();
                     display.bind_images(&self.images)?;
                     let input_dirty = inputs.needs_layout(&display);
                     let input_hits = crate::interaction::input_hits::InputHitMap::capture(&display);

@@ -403,3 +403,56 @@ fn a_paint_an_opaque_image_covers_is_left_out_and_no_pixel_changes() {
         }
     }
 }
+
+#[test]
+fn a_web_view_on_the_cpu_draws_its_capture_at_its_own_size_inside_its_box() {
+    use crate::scene::paint::Paint;
+    let key = "raster-test/wv-1";
+    crate::renderer::video_configure(
+        key,
+        Ok(crate::scene::video::Source {
+            variants: vec![(String::new(), format!("lx-webview://{key}"))],
+            settings: Default::default(),
+        }),
+    );
+    let picture = crate::scene::webview::picture_src(key);
+    const GREEN: [u8; 4] = [0, 200, 0, 255];
+    for scale in SCALES {
+        let mut display = page(
+            "h('view',{style:{width:'100%',height:'100%',backgroundColor:'#ffffff'}})",
+            scale,
+        );
+        // The box is 60 × 40 points at (10, 10); the capture, taken at another size, 80 × 20.
+        display.commands.push(Paint::Video {
+            player: key.to_owned(),
+            bounds: [10.0, 10.0, 60.0, 40.0],
+            radius: 0.0,
+            fit: crate::scene::image::Fit::Natural,
+            position: [0.0, 0.0],
+        });
+        assert!(display.image_sources().any(|src| src == picture));
+        let mut capture = Pixmap::new((80.0 * scale) as u16, (20.0 * scale) as u16);
+        for pixel in capture.data_as_u8_slice_mut().chunks_exact_mut(4) {
+            pixel.copy_from_slice(&GREEN);
+        }
+        display
+            .bind_images(&HashMap::from([(
+                picture.clone(),
+                Bitmap::from_pixels(capture),
+            )]))
+            .unwrap();
+        let shot = Shot {
+            pixels: display.rasterize().unwrap().pixels,
+            scale,
+        };
+        near(shot.at(20.0, 20.0), GREEN, 0, "the capture");
+        near(shot.at(65.0, 25.0), GREEN, 0, "the capture, unscaled");
+        near(shot.at(75.0, 20.0), WHITE, 0, "past the box");
+        near(
+            shot.at(30.0, 40.0),
+            WHITE,
+            0,
+            "in the box, past the capture",
+        );
+    }
+}

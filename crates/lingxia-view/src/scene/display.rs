@@ -769,7 +769,8 @@ impl DisplayList {
     }
 
     /// Only currently painted sources are requested; list overscan does not load images.
-    pub fn image_sources(&self) -> impl Iterator<Item = &str> {
+    pub fn image_sources(&self) -> impl Iterator<Item = std::borrow::Cow<'_, str>> {
+        use std::borrow::Cow;
         let commands = self.commands.iter().chain(&self.unseen_media);
         let drawn = self.commands.iter().flat_map(|paint| match paint {
             Paint::Canvas { drawing, .. } => drawing.0.image_sources(),
@@ -778,12 +779,16 @@ impl DisplayList {
         commands
             .filter_map(|paint| match paint {
                 Paint::Image { src, .. } if ChromeEdge::of_source(src).is_none() => {
-                    Some(src.as_str())
+                    Some(Cow::Borrowed(src.as_str()))
                 }
-                Paint::WebHole { picture, .. } => Some(picture.as_str()),
+                Paint::WebHole { picture, .. } => Some(Cow::Borrowed(picture.as_str())),
+                // A web view drawn as its capture texture: a CPU frame draws its picture.
+                Paint::Video { player, .. } if crate::renderer::video::is_web_player(player) => {
+                    Some(Cow::Owned(crate::scene::webview::picture_src(player)))
+                }
                 _ => None,
             })
-            .chain(drawn.map(String::as_str))
+            .chain(drawn.map(|src| Cow::Borrowed(src.as_str())))
     }
     /// Each painted source's decode bucket: the union of its boxes, in device pixels.
     pub fn image_buckets(&self) -> HashMap<String, crate::scene::image::Bucket> {
@@ -820,12 +825,12 @@ impl DisplayList {
         let mut seen = std::collections::HashSet::new();
         let mut bound = HashMap::new();
         for src in self.image_sources() {
-            if seen.insert(src) {
+            if seen.insert(src.clone()) {
                 if seen.len() > 128 {
                     return Err("VIEW_IMAGE: too many visible sources".into());
                 }
-                if let Some(image) = images.get(src) {
-                    bound.insert(src.to_owned(), image.clone());
+                if let Some(image) = images.get(src.as_ref()) {
+                    bound.insert(src.into_owned(), image.clone());
                 }
             }
         }

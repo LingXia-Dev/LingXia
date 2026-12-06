@@ -24,4 +24,6 @@ public interface GpuWebLayer {
     MotionEvent handedOffDown(MotionEvent current);
     int dispatchPointer(MotionEvent event, String hitSpec, Runnable releaseViewIme);
     void clearAll();
+    /** A CPU page asks for a picture of {@code webId} now; it arrives as any capture does. */
+    void picture(String webId);
 }

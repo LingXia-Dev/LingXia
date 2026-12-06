@@ -142,6 +142,19 @@ impl<A: PlatformAdapter> ViewHost<A> {
         });
     }
 
+    /// [`Self::webview_picture`] as premultiplied RGBA rows, `width` × `height`, which a
+    /// platform holding the bitmap decoded hands over without encoding it. Any thread.
+    pub fn webview_picture_rows(&self, web_id: String, width: u16, height: u16, rgba: Vec<u8>) {
+        if rgba.len() != usize::from(width) * usize::from(height) * 4 {
+            return;
+        }
+        let bitmap = crate::scene::image::Bitmap::from_premultiplied(width, height, rgba);
+        let host = self.inner.clone();
+        self.inner.adapter.post(Box::new(move || {
+            host.bind_webview_picture(web_id, Ok(bitmap))
+        }));
+    }
+
     /// Main thread, before an automation capture: `Ok` once every shown `<webview>` has a
     /// picture newer than this capture's request and a frame holding it has presented, so the
     /// capture draws them in place. An `E_WEBVIEW_NOT_READY` error names the web views that

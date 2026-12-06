@@ -23,7 +23,8 @@ import org.json.JSONObject;
 /**
  * Hosts live embedded {@link LingXiaWebView} instances for a {@link GpuView}, capturing each
  * WebView's post-commit frames into its {@link GpuVideo} {@code SurfaceTexture} sink so Vello
- * composites them with rounded corners, clips, overlays and {@code PixelCopy} screenshots.
+ * composites them with rounded corners, clips, overlays and {@code PixelCopy} screenshots. A CPU
+ * page has no texture to take them: each capture is read back as rows it draws as a picture.
  */
 public final class GpuWebView extends FrameLayout implements GpuWebLayer {
 
@@ -189,6 +190,15 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
     }
 
     @Override
+    public void picture(String webId) {
+        Slot slot = slots.get(webId);
+        if (slot != null) {
+            slot.captureDirty = true;
+            slot.captureToSink();
+        }
+    }
+
+    @Override
     public void clearAll() {
         cancelTouch();
         for (Slot slot : slots.values()) {
@@ -315,7 +325,7 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         private boolean capturing;
         private boolean captureScheduled;
         /** Changed since the last capture. The traversal and the frame callback both capture; one per change. */
-        private boolean captureDirty = true;
+        boolean captureDirty = true;
         private boolean detached;
         private int capturedWidth, capturedHeight;
         /** Resized over a good picture: capture again only once the page has drawn at the new size. */
@@ -509,6 +519,11 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         void detach() {
             detached = true;
             awaitingDraw = false;
+            if (reader != null) {
+                reader.close();
+                reader = null;
+                pictureQueued = false;
+            }
             removeCallbacks(drawTimeout);
             if (captureScheduled) {
                 captureScheduled = false;
@@ -645,13 +660,17 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         }
 
         /** Captures in motion too: the box draws the texture under its transform, so it stays current. */
-        private void captureToSink() {
+        void captureToSink() {
             if (!captureDirty || awaitingDraw || webview == null || !hasCommittedContent()) {
                 return;
             }
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0) {
+                return;
+            }
+            if (owner.drawsOnCpu()) {
+                captureToPicture(w, h);
                 return;
             }
             GpuVideo sink = GpuVideo.webSink(key);
@@ -685,6 +704,69 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
                     capturedHeight = h;
                 }
                 owner.onWebViewTextureUpdated();
+            }
+        }
+
+        /**
+         * The CPU page's captures: drawn through a hardware canvas, as into a GPU sink, and read
+         * back as rows. One at a time: a draw while one waits could block on a free buffer.
+         */
+        private android.media.ImageReader reader;
+        private boolean pictureQueued;
+
+        private void captureToPicture(int w, int h) {
+            if (pictureQueued) {
+                return;
+            }
+            if (reader == null || reader.getWidth() != w || reader.getHeight() != h) {
+                if (reader != null) {
+                    reader.close();
+                }
+                reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2);
+                reader.setOnImageAvailableListener(this::pictureAvailable, MAIN);
+            }
+            android.view.Surface surface = reader.getSurface();
+            Canvas canvas = android.os.Build.VERSION.SDK_INT >= 23
+                ? surface.lockHardwareCanvas()
+                : surface.lockCanvas(null);
+            if (canvas == null) {
+                return;
+            }
+            capturing = true;
+            try {
+                canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
+                draw(canvas);
+            } finally {
+                capturing = false;
+                surface.unlockCanvasAndPost(canvas);
+                pictureQueued = true;
+            }
+            captureDirty = false;
+            if (w != capturedWidth || h != capturedHeight) {
+                android.util.Log.i("LingXia.GpuWebView", "picture " + key + " " + capturedWidth + "x"
+                    + capturedHeight + " -> " + w + "x" + h);
+                capturedWidth = w;
+                capturedHeight = h;
+            }
+        }
+
+        private void pictureAvailable(android.media.ImageReader from) {
+            pictureQueued = false;
+            if (detached || from != reader) {
+                return;
+            }
+            android.media.Image image = from.acquireLatestImage();
+            if (image == null) {
+                return;
+            }
+            try {
+                android.media.Image.Plane plane = image.getPlanes()[0];
+                owner.webViewPicture(webId, plane.getBuffer(), image.getWidth(), image.getHeight(), plane.getRowStride());
+            } finally {
+                image.close();
+            }
+            if (captureDirty) {
+                invalidateCapture();
             }
         }
 
