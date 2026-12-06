@@ -70,12 +70,14 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
 
     // Logic emits only declarations, so the View reads its pages' types without their bodies:
     // Logic globals (timers, `fetch`, `App`) never enter the View program.
-    // Only Logic is composite: the View and tests reference it. Composite would hold the others to
-    // files under the lxapp, refusing a linked package's sources.
+    // Only Logic is composite: the View and tests reference it. Composite holds a project to the
+    // files it lists under the lxapp; a directory linked under logic/ or shared/ keeps its linked
+    // path there, so a source-distributed package can be linked in.
     let mut logic = common();
     logic.extend([
         ("composite", json!(true)),
         ("rootDir", json!("..")),
+        ("preserveSymlinks", json!(true)),
         ("types", json!(["@lingxia/logic", "@lingxia/logic/globals"])),
         ("emitDeclarationOnly", json!(true)),
         ("declarationDir", json!("./logic-decl")),

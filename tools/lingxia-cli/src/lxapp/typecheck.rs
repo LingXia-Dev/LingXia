@@ -25,8 +25,53 @@ pub(crate) fn applies(root: &Path) -> bool {
 /// Every type error as `file:line:col: TSnnnn: message`; empty when the project checks clean.
 pub(crate) fn run(root: &Path) -> Result<Vec<String>> {
     let mut problems = super::boundary::problems(root);
-    problems.extend(run_checker(root)?);
+    let checked = run_checker(root)?;
+    problems.extend(unlisted_sources(root, &problems, checked));
     Ok(problems)
+}
+
+/// TypeScript's "not under rootDir" and "not listed" for a Logic import, said as the lxapp's
+/// rule: Logic type-checks the lxapp's own sources. A place the import fence already named is
+/// not named twice.
+fn unlisted_sources(root: &Path, fenced: &[String], checked: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for line in checked {
+        let Some((place, file)) = unlisted(&line) else {
+            out.push(line);
+            continue;
+        };
+        if fenced
+            .iter()
+            .any(|problem| problem.starts_with(&format!("{place}: ")))
+            || !seen.insert(place.to_string())
+        {
+            continue;
+        }
+        let file = Path::new(file);
+        out.push(match file.strip_prefix(root) {
+            Ok(inside) => format!(
+                "{place}: {} is not in logic/ or shared/, the directories Logic type-checks; move it there",
+                slash_path(inside)
+            ),
+            Err(_) => format!(
+                "{place}: {} is outside the lxapp, and Logic type-checks only the lxapp's own sources; link its directory under logic/ or shared/, or use the package built with its .d.ts",
+                file.display()
+            ),
+        });
+    }
+    out
+}
+
+/// `(place, file)` of a TS6059 or TS6307 line.
+fn unlisted(line: &str) -> Option<(&str, &str)> {
+    let (place, rest) = line.split_once(": TS6")?;
+    let (code, message) = rest.split_once(": ")?;
+    if code != "059" && code != "307" {
+        return None;
+    }
+    let file = message.strip_prefix("File '")?.split('\'').next()?;
+    Some((place, file))
 }
 
 fn run_checker(root: &Path) -> Result<Vec<String>> {

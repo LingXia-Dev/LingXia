@@ -45,6 +45,7 @@ impl Side {
 
 /// One problem per import that crosses sides, as `file:line:col: message`.
 pub(crate) fn problems(root: &Path) -> Vec<String> {
+    let aliases = Aliases::read(root);
     let mut files = Vec::new();
     for top in [
         "lxapp.ts",
@@ -69,10 +70,14 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
             continue;
         };
         for (offset, specifier) in specifiers(&file, &source) {
-            if !specifier.starts_with('.') {
+            // An alias crosses as surely as a relative path does.
+            let target = if specifier.starts_with('.') {
+                lexical(&file.parent().unwrap_or(root).join(&specifier))
+            } else if let Some(target) = aliases.target(&specifier) {
+                target
+            } else {
                 continue;
-            }
-            let target = lexical(&file.parent().unwrap_or(root).join(&specifier));
+            };
             let Ok(target_relative) = target.strip_prefix(root) else {
                 continue;
             };
@@ -95,6 +100,51 @@ pub(crate) fn problems(root: &Path) -> Vec<String> {
         }
     }
     problems
+}
+
+/// The root tsconfig's `paths`, which a View can use to reach Logic as easily as `../logic`.
+struct Aliases {
+    base: PathBuf,
+    paths: Vec<(String, String)>,
+}
+
+impl Aliases {
+    fn read(root: &Path) -> Self {
+        let options = fs::read_to_string(root.join("tsconfig.json"))
+            .ok()
+            .and_then(|source| json5::from_str::<serde_json::Value>(&source).ok())
+            .and_then(|config| config.get("compilerOptions").cloned())
+            .unwrap_or_default();
+        let base = options
+            .get("baseUrl")
+            .and_then(serde_json::Value::as_str)
+            .map_or_else(|| root.to_path_buf(), |base| lexical(&root.join(base)));
+        let paths = options
+            .get("paths")
+            .and_then(serde_json::Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(alias, targets)| {
+                let target = targets.as_array()?.first()?.as_str()?;
+                Some((alias.clone(), target.to_string()))
+            })
+            .collect();
+        Self { base, paths }
+    }
+
+    fn target(&self, specifier: &str) -> Option<PathBuf> {
+        self.paths.iter().find_map(|(alias, target)| {
+            let rest = match alias.split_once('*') {
+                Some((prefix, suffix)) => specifier
+                    .strip_prefix(prefix)?
+                    .strip_suffix(suffix)?
+                    .to_string(),
+                None if specifier == alias => String::new(),
+                None => return None,
+            };
+            Some(lexical(&self.base.join(target.replacen('*', &rest, 1))))
+        })
+    }
 }
 
 fn message(side: Side, specifier: &str, target: Side) -> String {
@@ -251,6 +301,29 @@ mod tests {
                 "pages/home/index.ts:1:22: `../../components/Card` is only available in the View. Move what Logic needs into shared/ (types and pure functions).",
                 "pages/home/index.tsx:2:26: `../../logic/api` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
                 "shared/util.ts:1:22: `../logic/api` is only available in Logic; shared/ is imported by both sides, so it imports only shared/.",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_alias_crosses_like_a_relative_path() {
+        let temp = project(&[
+            (
+                "tsconfig.json",
+                r#"{ "compilerOptions": { "paths": { "@/*": ["./*"], "@store": ["./logic/store.ts"] } } }"#,
+            ),
+            ("logic/store.ts", "export const store = 1;\n"),
+            ("shared/order.ts", "export interface Order { id: string }\n"),
+            (
+                "pages/home/index.tsx",
+                "import { store } from '@/logic/store';\nimport { store as again } from '@store';\nimport type { Order } from '@/shared/order';\nimport { h } from '@lingxia/view';\n",
+            ),
+        ]);
+        assert_eq!(
+            problems(temp.path()),
+            [
+                "pages/home/index.tsx:1:23: `@/logic/store` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
+                "pages/home/index.tsx:2:32: `@store` is only available in Logic. Move what the View needs into shared/ (types and pure functions).",
             ]
         );
     }

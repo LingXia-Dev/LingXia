@@ -141,13 +141,14 @@ try {
   fs.writeFileSync(rootConfig, solution);
 }
 
-// The View type-checks and builds sources from outside the project, linked in (a source-distributed
-// package) or path-mapped from the root `tsconfig.json` (as the Liuli gallery maps `@lingxia/view`).
-// A root `paths` alias also reaches the Logic bundle.
+// Both sides type-check and build sources from outside the project, linked under shared/ (a
+// source-distributed package) or path-mapped from the root `tsconfig.json` (as the Liuli gallery
+// maps `@lingxia/view`). A root `paths` alias also reaches the Logic bundle.
 const shared = path.join(work, 'shared');
 fs.mkdirSync(shared);
 fs.writeFileSync(path.join(shared, 'format.ts'), 'export type Label = string;\nexport const label = (n: number): Label => `#${n}`;\n');
-const linked = path.join(app, 'linked');
+fs.mkdirSync(path.join(app, 'shared'), { recursive: true });
+const linked = path.join(app, 'shared', 'linked');
 fs.symlinkSync(shared, linked, 'dir');
 const own = path.join(app, 'logic');
 fs.mkdirSync(own, { recursive: true });
@@ -156,17 +157,31 @@ fs.writeFileSync(rootConfig, JSON.stringify({
   ...JSON.parse(solution),
   compilerOptions: { paths: { '@shared/*': ['../shared/*'], '@own/*': ['./logic/*'] } },
 }));
-fs.writeFileSync(view, `import { label as linkedLabel } from '../../linked/format';\nimport { label as aliasedLabel, type Label } from '@shared/format';\n${source}\nexport const labels: Label[] = [linkedLabel(1), aliasedLabel(2)];\n`);
-fs.writeFileSync(logic, `import { count } from '@own/count';\n${logicSource}\nexport const counted = count(1);\n`);
+fs.writeFileSync(view, `import { label as linkedLabel } from '../../shared/linked/format';\nimport { label as aliasedLabel, type Label } from '@shared/format';\n${source}\nexport const labels: Label[] = [linkedLabel(1), aliasedLabel(2)];\n`);
+fs.writeFileSync(logic, `import { count } from '@own/count';\nimport { label as linkedLogic } from '../../shared/linked/format';\n${logicSource}\nexport const counted = count(1) + linkedLogic(1);\n`);
 try {
   assert.match(ok(cli, ['check'], app), /no problems/);
   ok(cli, ['build', '--release'], app);
+  // Logic type-checks only the lxapp's own sources; an alias out of it is named with the fix.
+  fs.writeFileSync(logic, `import { label } from '@shared/format';\n${logicSource}\nexport const outside = label(1);\n`);
+  const outside = run(cli, ['check'], app);
+  assert.notEqual(outside.status, 0, outside.output);
+  assert.match(outside.output, /pages\/home\/index\.ts:1:\d+: \S*shared\/format\.ts is outside the lxapp, and Logic type-checks only the lxapp's own sources; link its directory under logic\/ or shared\//, outside.output);
+  assert.doesNotMatch(outside.output, /TS6059|TS6307/, outside.output);
+  // A module of the lxapp's own outside logic/ and shared/ is named with where it belongs.
+  fs.mkdirSync(path.join(app, 'utils'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'utils', 'sum.ts'), 'export const sum = (a: number, b: number) => a + b;\n');
+  fs.writeFileSync(logic, `import { sum } from '../../utils/sum';\n${logicSource}\nexport const total = sum(1, 2);\n`);
+  const unowned = run(cli, ['check'], app);
+  assert.notEqual(unowned.status, 0, unowned.output);
+  assert.match(unowned.output, /pages\/home\/index\.ts:1:\d+: utils\/sum\.ts is not in logic\/ or shared\/, the directories Logic type-checks; move it there/, unowned.output);
 } finally {
   fs.writeFileSync(rootConfig, solution);
   fs.writeFileSync(view, source);
   fs.writeFileSync(logic, logicSource);
   fs.rmSync(linked);
   fs.rmSync(own, { recursive: true, force: true });
+  fs.rmSync(path.join(app, 'utils'), { recursive: true, force: true });
 }
 
 // Each side imports only its own directory and shared/: a View that reaches into logic/ is named.
