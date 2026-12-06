@@ -58,8 +58,9 @@ fn in_bands(
     if threads == 1 || frame.height() < 2 * MIN_BAND {
         return paint(px, frame, own);
     }
-    // More bands than threads: one slow band does not hold the rest.
-    let rows = (frame.height() / (2 * threads)).max(MIN_BAND);
+    // Four bands a thread: a band through a shadow's edge or an image costs a few times
+    // another, and with two a thread that one band held the rest.
+    let rows = (frame.height() / (4 * threads)).max(MIN_BAND);
     workers.resize_with(threads - 1, Default::default);
     let width = frame.width();
     let queue = std::sync::Mutex::new(px.chunks_mut(rows * width).enumerate());
