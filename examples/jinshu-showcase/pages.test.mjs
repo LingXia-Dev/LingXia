@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from '@lingxia/view/testing';
+import { lxappPages } from '@lingxia/view/compiler';
 
 const gallery = dirname(fileURLToPath(import.meta.url));
-const pages = JSON.parse(readFileSync(resolve(gallery, 'lxapp.json'), 'utf8')).pages.map(page => page.name);
+const pages = lxappPages(gallery).map(page => page.name);
 
 const forms = {
   phone: { env: { sizeClass: 'compact', viewport: { width: 393, height: 852 } } },

@@ -8,6 +8,8 @@ pub mod invocation {
 }
 
 pub mod mock;
+#[cfg(feature = "project")]
+pub mod pages;
 pub mod scenario;
 
 /// Text helpers shared by the test runtime and `lxdev`.

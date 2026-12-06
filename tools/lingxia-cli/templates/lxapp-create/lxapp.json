@@ -3,11 +3,5 @@
   "appName": "__APP_DISPLAY_NAME__",
   "version": "0.0.1",
   "minRuntime": "{{MIN_RUNTIME}}",
-  "framework": "{{FRAMEWORK}}",
-  "pages": [
-    {
-      "name": "home",
-      "path": "pages/home/index.{{PAGE_EXT}}"
-    }
-  ]
+  "framework": "{{FRAMEWORK}}"
 }

@@ -11,7 +11,7 @@ interface RefreshState {
 
 async function refreshState(app: TestApp): Promise<RefreshState> {
   return app.logic.eval(({ pageStack }): RefreshState => {
-    const page = pageStack().find((candidate) => candidate.route.includes('/pulltorefresh/'));
+    const page = pageStack().find((candidate) => candidate.route.includes('/pullToRefresh/'));
     const data = (page?.data ?? {}) as { refreshCount?: number; isRefreshing?: boolean };
     return { count: data.refreshCount ?? -1, refreshing: !!data.isRefreshing };
   });

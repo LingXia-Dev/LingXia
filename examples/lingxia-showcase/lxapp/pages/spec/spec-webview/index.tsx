@@ -1,4 +1,4 @@
-import '../../theme/index.css';
+import '../../../theme/index.css';
 import { useLocal, useView, useWebView, type WebViewBlocked, type WebViewError, type WebViewLoad, type WebViewMessage } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 

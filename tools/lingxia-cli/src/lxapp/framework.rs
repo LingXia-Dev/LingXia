@@ -3,7 +3,6 @@ mod react;
 
 use anyhow::{Result, anyhow};
 use serde_json::Value;
-use std::fs;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,8 +156,7 @@ fn detect_framework_from_manifest(project_root: &Path) -> Result<Option<ProjectF
             continue;
         }
 
-        let content = fs::read_to_string(&manifest_path)?;
-        let manifest: Value = serde_json::from_str(&content)?;
+        let manifest = crate::lxapp::project::read_manifest(project_root, manifest_name)?;
         if let Some(framework) = manifest.get("framework").and_then(Value::as_str) {
             return Ok(Some(parse_framework(framework)?));
         }
@@ -289,6 +287,7 @@ fn normalize_relative_path(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn a_gpu_lxapp_resolves_every_page_to_its_view_module() {

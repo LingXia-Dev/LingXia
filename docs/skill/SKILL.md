@@ -134,7 +134,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Page Logic (`mount`) and GPU View (`render`) in Node | [lxapp/unit-tests.md](./lxapp/unit-tests.md) |
 | Mocks and scenarios: `mocks/`, `lxdev mock`, `lingxia dev --mock`, `t.scenario.use` | [lxapp/mock.md](./lxapp/mock.md) |
 | **Lxapp** | |
-| Pages: `lxapp.json`, `definePage`, `defineApp`, stores, navigation, tab bar, page chrome | [lxapp/guide.md](./lxapp/guide.md) |
+| Pages: the `pages/` layout, `lxapp.json`, `definePage`, `defineApp`, stores, navigation, tab bar, page chrome | [lxapp/guide.md](./lxapp/guide.md) |
 | Text in several languages: catalogues, `t`, formatting, language choice | [lxapp/i18n.md](./lxapp/i18n.md) |
 | Hook order, what each navigation or restart fires | [lxapp/lifecycle.md](./lxapp/lifecycle.md) |
 | GPU View: elements, layout, hooks, events, dialogs, inputs, accessibility, video | [lxapp/gpu/authoring.md](./lxapp/gpu/authoring.md) |

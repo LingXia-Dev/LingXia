@@ -3,18 +3,8 @@
   "appName": "LingXia Showcase (WebView)",
   "version": "1.2.1",
   "minRuntime": "0.32.0",
-  "languages": ["en-US", "zh-CN"],
-  "pages": [
-    { "name": "home", "path": "pages/home/index" },
-    { "name": "chat", "path": "pages/chat/index" },
-    { "name": "feedback", "path": "pages/feedback/index" },
-    { "name": "about", "path": "pages/about/index" },
-    { "name": "video", "path": "pages/video/index" },
-    { "name": "canvas", "path": "pages/canvas/index" },
-    { "name": "pullToRefresh", "path": "pages/pulltorefresh/index" },
-    { "name": "channel", "path": "pages/channel/index" },
-    { "name": "bridge-repro", "path": "pages/bridge-repro/index" },
-    { "name": "spec-embedded", "path": "pages/spec-embedded/index" },
-    { "name": "actions", "path": "pages/actions/index" }
+  "languages": [
+    "en-US",
+    "zh-CN"
   ]
 }

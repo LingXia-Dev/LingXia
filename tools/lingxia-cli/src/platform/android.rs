@@ -802,9 +802,8 @@ fn launch_orientation(
     let Some(lxapp_dir) = crate::host_assets::resolve_home_bundle_dir(project_root, config)? else {
         return Ok(DEFAULT);
     };
-    let entry_page_config = fs::read_to_string(lxapp_dir.join("lxapp.json"))
+    let entry_page_config = crate::lxapp::read_manifest(&lxapp_dir, "lxapp.json")
         .ok()
-        .and_then(|manifest| serde_json::from_str::<serde_json::Value>(&manifest).ok())
         .and_then(|manifest| {
             // pages[0] is the lxapp's entry page. Match the runtime's
             // path-to-config rule exactly: strip a final extension, then add

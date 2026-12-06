@@ -1,5 +1,5 @@
-import '../../theme/index.css';
-import { SpecVideo } from '../../components/view-lab/spec-video';
+import '../../../theme/index.css';
+import { SpecVideo } from '../../../components/view-lab/spec-video';
 import type { View } from './$types';
 
 // For specs only: not reachable from the app.

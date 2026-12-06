@@ -326,7 +326,7 @@ impl TestBundler {
     fn compile_json_module(&mut self, path: PathBuf) -> Result<String> {
         let source = fs::read_to_string(&path)
             .with_context(|| format!("Failed to read JSON module {}", path.display()))?;
-        let value: serde_json::Value = serde_json::from_str(&source).map_err(|err| {
+        let mut value: serde_json::Value = serde_json::from_str(&source).map_err(|err| {
             anyhow!(
                 "{} is not valid JSON (line {}, column {}): {err}",
                 relative_display(&path, &self.root),
@@ -334,6 +334,15 @@ impl TestBundler {
                 err.column()
             )
         })?;
+        // An lxapp's own manifest reads as the runtime reads it, its pages discovered.
+        if path.file_name().is_some_and(|name| name == "lxapp.json")
+            && value.get("pages").is_none()
+            && let Some(dir) = path.parent()
+            && dir.join("pages").is_dir()
+        {
+            value = lingxia_control_protocol::pages::read_manifest(dir, "lxapp.json")
+                .map_err(|err| anyhow!(err))?;
+        }
         // `JSON.parse` rather than an object literal: a `__proto__` key in
         // the file is then an own property, never the value's prototype.
         let code = format!(
@@ -1601,6 +1610,27 @@ mod tests {
             bundle
                 .code
                 .contains(r#"JSON.parse("{\"__proto__\":{\"polluted\":true}}")"#),
+            "{}",
+            bundle.code
+        );
+
+        // The lxapp's own manifest carries its pages, as the runtime reads it.
+        write(&dir, "lxapp.json", "{ \"appId\": \"demo\" }");
+        write(
+            &dir,
+            "pages/home/index.tsx",
+            "export function render() {}\n",
+        );
+        let app = write(
+            &dir,
+            "app.test.ts",
+            "import app from './lxapp.json';\n(globalThis as any).__app = app;\n",
+        );
+        let bundle = bundle_test_entry(&app).unwrap();
+        assert!(
+            bundle.code.contains(
+                r#"JSON.parse("{\"appId\":\"demo\",\"pages\":[{\"name\":\"home\",\"path\":\"pages/home/index\"}]}")"#
+            ),
             "{}",
             bundle.code
         );

@@ -21,8 +21,7 @@ struct LxAppBuildConfig {
 pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
     match project.kind {
         ProjectKind::LxApp => {
-            let source = project.root.join("lxapp.json");
-            let mut value: Value = serde_json::from_str(&fs::read_to_string(&source)?)?;
+            let mut value = crate::lxapp::project::source_manifest(&project.root, "lxapp.json")?;
             let page_map = project
                 .pages
                 .iter()
@@ -51,8 +50,7 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
             )?;
         }
         ProjectKind::LxPlugin => {
-            let source = project.root.join("lxplugin.json");
-            let mut value: Value = serde_json::from_str(&fs::read_to_string(&source)?)?;
+            let mut value = crate::lxapp::project::source_manifest(&project.root, "lxplugin.json")?;
             let page_map = project
                 .pages
                 .iter()
@@ -595,10 +593,6 @@ mod tests {
   "appName": "Demo",
   "version": "1.0.0",
   "minRuntime": "0.25.0",
-  "pages": [
-    { "name": "home", "path": "pages/home/index" },
-    { "name": "settings", "path": "pages/settings/index" }
-  ],
   "tabBar": {
     "items": [
       { "page": "home", "text": "Home" }
@@ -644,7 +638,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0", "pages": [ { "name": "home", "path": "pages/home/index" } ] }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
@@ -669,7 +663,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0", "pages": [ { "name": "home", "path": "pages/home/index" } ] }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
@@ -695,7 +689,12 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "minRuntime": "0.25.0", "pages": [ { "name": "home", "path": "pages/home/index" } ] }"#,
+            r#"{ "appId": "demo", "minRuntime": "0.25.0" }"#,
+        );
+        write_file(
+            temp.path(),
+            "pages/home/index.tsx",
+            "export default function Page() { return null; }",
         );
         write_file(
             temp.path(),

@@ -4,7 +4,7 @@ use semver::Version;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 const MIN_TAB_ITEMS: usize = 2;
 const MAX_TAB_ITEMS: usize = 10;
@@ -42,7 +42,7 @@ impl Project {
                     "top-level 'lxplugin' directory is reserved for plugin routes"
                 ));
             }
-            let manifest = read_json(&lxapp_path)?;
+            let manifest = source_manifest(project_root, "lxapp.json")?;
             validate_lxapp_manifest(&manifest)?;
             crate::lxapp::renderer::lxapp_renderer(project_root)?;
             let framework = detect_project_framework(project_root)?;
@@ -67,45 +67,12 @@ impl Project {
         }
 
         if lxplugin_path.exists() {
-            let manifest = read_json(&lxplugin_path)?;
+            let manifest = source_manifest(project_root, "lxplugin.json")?;
             validate_lxplugin_manifest(&manifest)?;
             crate::lxapp::renderer::lxapp_renderer(project_root)?;
             let framework = detect_project_framework(project_root)?;
-            let pages_obj = manifest
-                .get("pages")
-                .and_then(Value::as_array)
-                .ok_or_else(|| {
-                    anyhow!("lxplugin.json pages must be an array of objects with name/path")
-                })?;
-            let mut pages = Vec::with_capacity(pages_obj.len());
-            let mut ordered_names = Vec::with_capacity(pages_obj.len());
-            let mut page_names = BTreeSet::new();
-            for value in pages_obj {
-                let entry = value.as_object().ok_or_else(|| {
-                    anyhow!("lxplugin.json pages entries must be objects with name/path")
-                })?;
-                let name = entry
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| anyhow!("lxplugin.json pages entries must include name"))?;
-                if !is_valid_page_name(name) {
-                    return Err(anyhow!(
-                        "lxplugin.json page name must use letters, numbers, '_' or '-': {name:?}"
-                    ));
-                }
-                if !page_names.insert(name) {
-                    return Err(anyhow!("lxplugin.json page name must be unique: {name:?}"));
-                }
-                ordered_names.push(name.to_string());
-                let page = entry
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| anyhow!("lxplugin.json pages entries must include path"))?;
-                validate_page_path(page, "lxplugin.json pages entry")?;
-                let resolved = resolve_page_path(project_root, page, framework)
-                    .ok_or_else(|| anyhow!("Page file not found for {page}"))?;
-                pages.push(resolved);
-            }
+            let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
+            let ordered_names = resolve_page_names(&manifest);
             validate_page_configs(project_root, &pages)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let plugin_id =
@@ -149,7 +116,6 @@ fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
             "lxapp.json renderer: remove it; the renderer follows from the pages"
         ));
     }
-    validate_lxapp_pages(manifest.get("pages"))?;
     validate_lxapp_plugins(manifest.get("plugins"))?;
     validate_page_chrome_manifest(manifest)?;
     Ok(())
@@ -460,7 +426,7 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
         }
         if item.contains_key("pagePath") {
             return Err(anyhow!(
-                "tabBar.items[{index}].pagePath: removed; use page (the configured page name from pages[].name)"
+                "tabBar.items[{index}].pagePath: removed; use page (the page's directory name)"
             ));
         }
         reject_unknown_fields(
@@ -478,12 +444,12 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
             })?;
         if !page_names.contains(page) {
             let hint = if page.contains('/') {
-                " (pass pages[].name, not path)"
+                " (pass the page's directory name, not its path)"
             } else {
                 ""
             };
             return Err(anyhow!(
-                "tabBar.items[{index}].page: '{page}' is not a registered page name{hint}"
+                "tabBar.items[{index}].page: '{page}' is not a page{hint}"
             ));
         }
         if let Some(text) = item.get("text") {
@@ -530,44 +496,7 @@ fn reject_unknown_fields(
     Ok(())
 }
 
-fn validate_lxapp_pages(pages: Option<&Value>) -> Result<()> {
-    match pages {
-        Some(Value::Array(entries)) => {
-            if entries.is_empty() {
-                return Err(anyhow!("lxapp.json pages must not be empty"));
-            }
-            let mut page_names = BTreeSet::new();
-            for value in entries {
-                let entry = value.as_object().ok_or_else(|| {
-                    anyhow!("lxapp.json pages entries must be objects with name/path")
-                })?;
-                let name = entry
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| anyhow!("lxapp.json pages entries must include name"))?;
-                if !is_valid_page_name(name) {
-                    return Err(anyhow!(
-                        "lxapp.json page name must use letters, numbers, '_' or '-': {name:?}"
-                    ));
-                }
-                if !page_names.insert(name) {
-                    return Err(anyhow!("lxapp.json page name must be unique: {name:?}"));
-                }
-                let page = entry
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| anyhow!("lxapp.json pages entries must include path"))?;
-                validate_page_path(page, "lxapp.json pages entry")?;
-            }
-            Ok(())
-        }
-        _ => Err(anyhow!(
-            "lxapp.json pages must be an array of objects with name/path"
-        )),
-    }
-}
-
-/// Manifest page names, already validated by `validate_lxapp_pages`.
+/// The discovered page names, entry first.
 fn resolve_page_names(manifest: &Value) -> Vec<String> {
     manifest
         .get("pages")
@@ -590,29 +519,20 @@ fn is_valid_page_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-fn validate_page_path(path: &str, field: &str) -> Result<()> {
-    let path = path.trim();
-    if path.is_empty() {
-        return Err(anyhow!("{field} must not be empty"));
+/// A source manifest with its pages discovered from `pages/`; one that still lists them is refused.
+pub(crate) fn source_manifest(root: &Path, name: &str) -> Result<Value> {
+    lingxia_control_protocol::pages::read_manifest(root, name).map_err(|err| anyhow!(err))
+}
+
+/// A manifest as the runtime reads it: a built one (which lists its pages) as written, a source
+/// one with its pages discovered.
+pub(crate) fn read_manifest(root: &Path, name: &str) -> Result<Value> {
+    let path = root.join(name);
+    let raw = read_json(&path)?;
+    if raw.get("pages").is_some() {
+        return Ok(raw);
     }
-    if path.contains('\\') || Path::new(path).is_absolute() {
-        return Err(anyhow!("{field} must be a relative package path: {path:?}"));
-    }
-    if !Path::new(path)
-        .components()
-        .all(|component| matches!(component, Component::Normal(_)))
-    {
-        return Err(anyhow!(
-            "{field} must stay inside the lxapp package: {path:?}"
-        ));
-    }
-    let normalized = path.trim_start_matches('/');
-    if normalized == "lxplugin" || normalized.starts_with("lxplugin/") {
-        return Err(anyhow!(
-            "{field} cannot use the reserved 'lxplugin/' prefix: {path:?}"
-        ));
-    }
-    Ok(())
+    source_manifest(root, name)
 }
 
 fn read_json(path: &Path) -> Result<Value> {
@@ -814,9 +734,7 @@ mod tests {
             r#"{
               "appId": "demo",
               "version": "1.0.0",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": false
             }"#,
         );
         write_file(
@@ -843,47 +761,6 @@ mod tests {
     }
 
     #[test]
-    fn discovers_lxapp_with_named_pages() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "lxapp.json",
-            r#"{
-              "appId": "demo",
-              "version": "1.0.0",
-              "logic": false,
-
-              "pages": [
-                { "name": "newtab", "path": "pages/newtab/index.html" },
-                { "name": "settings", "path": "pages/settings/index.html" }
-              ]
-            }"#,
-        );
-        write_file(
-            temp.path(),
-            "package.json",
-            r#"{
-              "name": "@demo/browser"
-            }"#,
-        );
-        write_file(temp.path(), "pages/newtab/index.html", "<!doctype html>");
-        write_file(temp.path(), "pages/settings/index.html", "<!doctype html>");
-
-        let project = Project::discover(temp.path()).unwrap();
-
-        assert_eq!(project.kind, ProjectKind::LxApp);
-        assert_eq!(project.framework, ProjectFramework::Html);
-        assert_eq!(
-            project.pages,
-            vec![
-                "pages/newtab/index.html".to_string(),
-                "pages/settings/index.html".to_string()
-            ]
-        );
-        assert_eq!(project.logic_entry, None);
-    }
-
-    #[test]
     fn discovers_named_html_pages_without_framework_metadata() {
         let temp = tempdir().unwrap();
         write_file(
@@ -893,11 +770,7 @@ mod tests {
               "appId": "demo",
               "version": "1.0.0",
               "logic": false,
-
-              "pages": [
-                { "name": "newtab", "path": "pages/newtab/index.html" },
-                { "name": "settings", "path": "pages/settings/index.html" }
-              ]
+              "entry": "settings"
             }"#,
         );
         write_file(
@@ -917,8 +790,8 @@ mod tests {
         assert_eq!(
             project.pages,
             vec![
-                "pages/newtab/index.html".to_string(),
-                "pages/settings/index.html".to_string()
+                "pages/settings/index.html".to_string(),
+                "pages/newtab/index.html".to_string()
             ]
         );
         assert_eq!(project.logic_entry, None);
@@ -934,8 +807,7 @@ mod tests {
             r#"{
               "appId": "demo",
               "version": "1.0.0",
-              "appService": false,
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "appService": false
             }"#,
         );
         write_file(
@@ -956,9 +828,7 @@ mod tests {
             "lxapp.json",
             r#"{
               "version": "1.0.0",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": false
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -968,85 +838,21 @@ mod tests {
     }
 
     #[test]
-    fn rejects_empty_lxapp_pages() {
+    fn a_manifest_that_still_lists_its_pages_is_refused() {
         let temp = tempdir().unwrap();
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{
-              "appId": "demo",
-              "version": "1.0.0",
-              "logic": false,
-
-              "pages": []
-            }"#,
+            r#"{"appId":"demo","version":"1.0.0","pages":[{"name":"home","path":"pages/home/index"}]}"#,
         );
-
-        let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert!(error.contains("lxapp.json pages must not be empty"));
-    }
-
-    #[test]
-    fn rejects_invalid_named_page_key() {
-        let temp = tempdir().unwrap();
         write_file(
             temp.path(),
-            "lxapp.json",
-            r#"{
-              "appId": "demo",
-              "version": "1.0.0",
-              "logic": false,
-
-              "pages": [
-                { "name": "home page", "path": "pages/home/index" }
-              ]
-            }"#,
-        );
-        write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
-
-        let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert!(error.contains("lxapp.json page name must use"));
-    }
-
-    #[test]
-    fn rejects_duplicate_lxapp_page_names() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "lxapp.json",
-            r#"{
-              "appId": "demo",
-              "version": "1.0.0",
-              "logic": false,
-
-              "pages": [
-                { "name": "home", "path": "pages/home/index" },
-                { "name": "home", "path": "pages/other/index" }
-              ]
-            }"#,
+            "pages/home/index.tsx",
+            "export function render() {}",
         );
 
         let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert!(error.contains("page name must be unique"));
-    }
-
-    #[test]
-    fn rejects_unsafe_lxapp_page_path() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "lxapp.json",
-            r#"{
-              "appId": "demo",
-              "version": "1.0.0",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"../outside"}]
-            }"#,
-        );
-
-        let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert!(error.contains("lxapp.json pages entry must stay inside"));
+        assert!(error.starts_with("lxapp.json pages: remove it"), "{error}");
     }
 
     #[test]
@@ -1058,8 +864,7 @@ mod tests {
             r#"{
               "appId": "demo",
               "version": "1.0.0",
-              "logic": false,
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": false
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1076,10 +881,7 @@ mod tests {
             "lxplugin.json",
             r#"{
               "version": "2.0.0",
-              "lxPluginId": "plugin.demo",
-              "pages": [
-                { "name": "home", "path": "pages/home/index" }
-              ]
+              "lxPluginId": "plugin.demo"
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1104,9 +906,7 @@ mod tests {
             r#"{
               "appId": "demo",
               "version": "1.0.0",
-              "logic": "../logic.js",
-
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": "../logic.js"
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1124,9 +924,7 @@ mod tests {
             r#"{
               "appId": "demo",
               "version": "1.0.0",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": false
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1152,9 +950,7 @@ mod tests {
               "appId": "demo",
               "version": "1.0.0",
               "framework": "react",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": false
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1180,9 +976,7 @@ mod tests {
               "appId": "demo",
               "version": "1.0.0",
               "framework": "html",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"pages/home/index.html"}]
+              "logic": false
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1203,9 +997,7 @@ mod tests {
               "appId": "demo",
               "version": "1.0.0",
               "framework": "html",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": false
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1227,9 +1019,7 @@ mod tests {
               "appId": "demo",
               "version": "1.0.0",
               "framework": "html",
-              "logic": false,
-
-              "pages": [{"name":"home","path":"pages/home/index"}]
+              "logic": false
             }"#,
         );
         write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
@@ -1243,11 +1033,6 @@ mod tests {
         let manifest = serde_json::json!({
             "appId": "demo",
             "version": "1.0.0",
-
-            "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
-            ],
             "tabBar": {"list": []}
         });
 
@@ -1289,7 +1074,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{"appId":"demo","version":"1.0.0","renderer":"gpu","pages":[{"name":"home","path":"pages/home/index"}]}"#,
+            r#"{"appId":"demo","version":"1.0.0","renderer":"gpu"}"#,
         );
         write_file(
             temp.path(),
@@ -1308,11 +1093,6 @@ mod tests {
         let manifest = serde_json::json!({
             "appId": "demo",
             "version": "1.0.0",
-
-            "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
-            ],
             "tabBar": {
                 "items": [
                     {"page":"home", "selected": true},
@@ -1330,12 +1110,11 @@ mod tests {
         let manifest = serde_json::json!({
             "appId": "demo",
             "version": "1.0.0",
-            "appearance": "dark",
-
             "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
+                {"name": "home", "path": "pages/home/index"},
+                {"name": "profile", "path": "pages/profile/index"}
             ],
+            "appearance": "dark",
             "tabBar": {
                 "presentation": "immersive",
                 "items": [
@@ -1353,11 +1132,6 @@ mod tests {
         let manifest = serde_json::json!({
             "appId": "demo",
             "version": "1.0.0",
-
-            "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
-            ],
             "tabBar": {
                 "items": [
                     {"pagePath":"pages/home/index"},
@@ -1378,10 +1152,9 @@ mod tests {
         let manifest = serde_json::json!({
             "appId": "demo",
             "version": "1.0.0",
-
             "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
+                {"name": "home", "path": "pages/home/index"},
+                {"name": "profile", "path": "pages/profile/index"}
             ],
             "tabBar": {
                 "items": [
@@ -1392,7 +1165,7 @@ mod tests {
         });
 
         let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
-        assert!(error.contains("pages[].name, not path"), "{error}");
+        assert!(error.contains("directory name, not its path"), "{error}");
     }
 
     #[test]
@@ -1400,7 +1173,6 @@ mod tests {
         let valid_host = serde_json::json!({
             "appId": "demo",
             "version": "1.0.0",
-            "pages": [{"name": "home", "path": "pages/home/index"}],
             "plugins": {
                 "pay": {"lxPluginId": "com.example.pay", "version": "^1.2.0"},
                 "auth": {"lxPluginId": "com.example.auth", "version": "2.0.0"}
@@ -1411,30 +1183,17 @@ mod tests {
         let bad_tilde = serde_json::json!({
             "appId": "demo",
             "version": "1.0.0",
-            "pages": [{"name": "home", "path": "pages/home/index"}],
             "plugins": {
                 "pay": {"lxPluginId": "com.example.pay", "version": "~1.2.0"}
             }
         });
         assert!(validate_lxapp_manifest(&bad_tilde).is_err());
 
-        let reserved_page = serde_json::json!({
-            "appId": "demo",
-            "version": "1.0.0",
-            "pages": [{"name": "home", "path": "lxplugin/com.example.pay/index"}]
-        });
-        assert!(
-            validate_lxapp_manifest(&reserved_page)
-                .unwrap_err()
-                .to_string()
-                .contains("lxplugin/")
-        );
-
         let temp = tempdir().unwrap();
         write_file(
             temp.path(),
             "lxplugin.json",
-            r#"{"lxPluginId":"com.example.headless","version":"1.0.0","pages":[]}"#,
+            r#"{"lxPluginId":"com.example.headless","version":"1.0.0"}"#,
         );
         let headless = Project::discover(temp.path()).unwrap();
         assert_eq!(headless.kind, ProjectKind::LxPlugin);

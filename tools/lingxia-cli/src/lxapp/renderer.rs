@@ -33,12 +33,15 @@ const SHAPES: &str = "  export function render() { ... }        a GPU View page\
 /// A source manifest's renderer, read from its pages; a built one names it under `renderer`.
 /// No manifest, or no page with a View file, is WebView.
 pub(crate) fn lxapp_renderer(root: &Path) -> Result<Renderer> {
-    let Ok(text) = fs::read_to_string(root.join("lxapp.json"))
-        .or_else(|_| fs::read_to_string(root.join("lxplugin.json")))
+    let Some(name) = ["lxapp.json", "lxplugin.json"]
+        .into_iter()
+        .find(|name| root.join(name).is_file())
     else {
         return Ok(Renderer::Webview);
     };
-    let manifest: Value = serde_json::from_str(&text)?;
+    let manifest = crate::lxapp::project::read_manifest(root, name)?;
+    // The cache keys on the manifest as read, discovered pages included.
+    let text = manifest.to_string();
     if let Some(declared) = manifest.get("renderer") {
         return Ok(if declared == "gpu" {
             Renderer::Gpu
@@ -112,11 +115,32 @@ fn stamp_of(path: &Path) -> Stamp {
     Some((metadata.modified().ok()?, metadata.len()))
 }
 
+/// A View file that does not parse. It decides nothing while other pages decide the renderer:
+/// the page's own build reports where it breaks.
+#[derive(Debug)]
+struct Unparsed(String);
+
+impl std::fmt::Display for Unparsed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unparsed {}
+
 fn infer(root: &Path, pages: &[&str], read: &mut BTreeSet<PathBuf>) -> Result<Renderer> {
     let mut gpu = Vec::new();
     let mut webview = Vec::new();
+    let mut unparsed = None;
     for page in pages {
-        let Some((file, kind)) = classify(root, page, read)? else {
+        let classified = match classify(root, page, read) {
+            Err(error) if error.is::<Unparsed>() => {
+                unparsed.get_or_insert(error);
+                continue;
+            }
+            other => other?,
+        };
+        let Some((file, kind)) = classified else {
             continue;
         };
         match kind {
@@ -126,6 +150,7 @@ fn infer(root: &Path, pages: &[&str], read: &mut BTreeSet<PathBuf>) -> Result<Re
         }
     }
     match (gpu.is_empty(), webview.is_empty()) {
+        (true, true) if unparsed.is_some() => Err(unparsed.unwrap()),
         (false, false) => Err(anyhow!(disagreement(&gpu, &webview))),
         (false, true) => Ok(Renderer::Gpu),
         _ => Ok(Renderer::Webview),
@@ -225,7 +250,7 @@ fn module_exports(file: &Path, read: &mut BTreeSet<PathBuf>, depth: usize) -> Re
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, &source, source_type).parse();
     if let Some(error) = parsed.diagnostics.first() {
-        return Err(anyhow!("{}: {error}", file.display()));
+        return Err(Unparsed(format!("{}: {error}", file.display())).into());
     }
     let mut exports = Exports::default();
     let mut note = |name: &str| match name {

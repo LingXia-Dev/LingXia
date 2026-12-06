@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import manifest from '../lxapp.json';
+import { entries, galleryCategories } from '../components/catalog.generated';
 
 // The visual baseline's capture: every gallery page, at rest at its top, light and dark, as
 // `<page>-<theme>.png`. Run by scripts/visual-baseline.mjs on the macOS Runner, once per size preset;
@@ -12,7 +12,8 @@ const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 const moving = new Set(['video-player', 'video-controls', 'category-media', 'carousel', 'motion', 'skeleton']);
 // Left out until it opens the same way twice: on every other open its list rests at its start, not its end.
 const unsteady = new Set<string>([]);
-const pages = manifest.pages.map(page => page.name).filter(page => !moving.has(page) && !unsteady.has(page));
+const pages = ['home', ...galleryCategories.map(category => category.page), ...entries.map(entry => entry.page)]
+  .filter(page => !moving.has(page) && !unsteady.has(page));
 // Pages whose list opens at its end, and a row that is drawn only once it has.
 const atEnd: Record<string, string | undefined> = { conversation: 'retry-m8' };
 

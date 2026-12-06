@@ -2695,7 +2695,7 @@ mod tests {
         .unwrap();
         fs::write(
             root.join("lxplugin.json"),
-            r#"{"lxPluginId":"com.example.pay","version":"1.0.0","pages":[{"name":"checkout","path":"pages/checkout/index.html"}]}"#,
+            r#"{"lxPluginId":"com.example.pay","version":"1.0.0"}"#,
         )
         .unwrap();
         fs::write(root.join("pages/checkout/index.html"), "<!doctype html>").unwrap();

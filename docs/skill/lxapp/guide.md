@@ -21,14 +21,16 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 
 ## Project files
 
-`lingxia new` writes the layout ([Step 0](../SKILL.md#0c-scaffold-and-read-the-result)). A page is
-`pages/<name>/`: `index.ts` (Logic), `index.tsx` (View; `index.html` for an HTML page) and an optional
-`index.json` (page config). `lxapp.ts` holds [`defineApp`](#defineapp). Modules go in `logic/` (Logic only),
+`lingxia new` writes the layout ([Step 0](../SKILL.md#0c-scaffold-and-read-the-result)). Every directory
+under `pages/` with an `index.tsx` (`index.html` for an HTML page) is a page, named by the directory; nothing
+registers it. It holds `index.ts` (Logic) and an optional `index.json` (page config). A directory without
+one only groups pages (`pages/spec/flex/` is page `flex`), so names must be unique across groups. `lxapp.ts` holds [`defineApp`](#defineapp). Modules go in `logic/` (Logic only),
 `components/` (View only) or `shared/` (types and pure functions both sides import); `lingxia check` reports an
 import across them, since the imported code would ship in the wrong bundle.
 
-- `lxapp.json` — `appId`, `appName`, `version`, `minRuntime`, `pages`, and
-  optional `languages` ([Product settings](./core.md#product-settings)). `appName`
+- `lxapp.json` — `appId`, `appName`, `version`, `minRuntime`, and optional
+  `languages` ([Product settings](./core.md#product-settings)) and `entry`. The first page is `entry`,
+  else the first tab, else `home`; with several pages and none of these, the build asks for `entry`. `appName`
   is only a fallback; the app registry's name wins. It declares no network
   hosts or privileges: those are [host grants](../native/permissions.md),
   unrestricted by default.
@@ -249,10 +251,6 @@ host `surfaces`.
 
 ```json
 {
-  "pages": [
-    { "name": "home",    "path": "pages/home/index" },
-    { "name": "profile", "path": "pages/profile/index" }
-  ],
   "tabBar": {
     "presentation": "standard",
     "items": [
@@ -263,7 +261,7 @@ host `surfaces`.
 }
 ```
 
-- 2 to 10 `items`; each `page` is a `pages[].name`. The first is selected.
+- 2 to 10 `items`; each `page` is a page's directory name. The first is selected.
 - `presentation` (default `"standard"`):
   - `"standard"`: the page ends above the bar; the bar is solid. For forms and dense lists.
   - `"immersive"`: the page runs on under the bar, which turns see-through; the framework sets how

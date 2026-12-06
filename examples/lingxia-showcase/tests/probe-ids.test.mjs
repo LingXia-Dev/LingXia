@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lxappPages } from '../../../packages/lingxia-view/compiler/pages.mjs';
 
 // Device probes run compile-only in CI, so a renamed testId would otherwise surface only on a phone.
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -34,7 +35,7 @@ function sourcesOf(target) {
   assert.ok(app, `unknown probe app ${name}`);
   if (app.sources) return app.sources;
   if (!page) return [join(app.project, 'pages')];
-  const entry = JSON.parse(readFileSync(join(repo, app.project, 'lxapp.json'), 'utf8')).pages.find(item => item.name === page);
+  const entry = lxappPages(join(repo, app.project)).find(item => item.name === page);
   assert.ok(entry, `${app.project} has no page ${page}`);
   return [join(app.project, entry.path.replace(/\/index$/, ''))];
 }

@@ -5,15 +5,5 @@
   "minRuntime": "0.32.0",
   "languages": [
     "zh"
-  ],
-  "pages": [
-    {
-      "name": "home",
-      "path": "pages/home/index"
-    },
-    {
-      "name": "doc",
-      "path": "pages/doc/index"
-    }
   ]
 }

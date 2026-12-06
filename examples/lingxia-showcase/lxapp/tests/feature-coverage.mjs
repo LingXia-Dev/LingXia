@@ -11,6 +11,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lxappPages } from '@lingxia/view/compiler';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const examples = join(here, '../../..');
@@ -30,7 +31,7 @@ function configFeatures(lxapp) {
     if (app.tabBar.presentation) ids.add(`app:tabBar.presentation=${app.tabBar.presentation}`);
     if (app.tabBar.style) ids.add('app:tabBar.style');
   }
-  for (const page of app.pages ?? []) {
+  for (const page of lxappPages(lxapp)) {
     const config = join(lxapp, dirname(page.path), 'index.json');
     if (!existsSync(config)) continue;
     const c = json(config);

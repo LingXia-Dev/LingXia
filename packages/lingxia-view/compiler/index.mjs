@@ -22,7 +22,7 @@ import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
 import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages } from './packages.mjs';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { readFile, mkdir, writeFile, realpath, rename, rm } from 'node:fs/promises';
@@ -687,6 +687,18 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
  * `looks`, the theme's four resolved looks as wire colour names to hex, lets text on a gradient
  * be measured against its stops. `minify` defaults to release builds with a shared chunk.
  */
+// A page renamed only in case still "exists" on a case-insensitive disk under its old name.
+function existsExactly(root, page) {
+  let dir = root;
+  for (const part of page.split('/')) {
+    try { if (!readdirSync(dir).includes(part)) return false; } catch { return false; }
+    dir = resolve(dir, part);
+  }
+  return true;
+}
+
+export { lxappPages } from './pages.mjs';
+
 export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
@@ -719,7 +731,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     let scanPages = pages;
     if (dev) {
       const prior = await readRecord(recordPath);
-      const known = Object.keys(prior).filter(p => p !== 'lx:view' && existsSync(resolve(root, p)));
+      const known = Object.keys(prior).filter(p => p !== 'lx:view' && existsExactly(root, p));
       scanPages = [...new Set([...known, ...pages])];
       // A moved chunk rebuilds every page; one rebuilt without its catalog would lose its actions.
       const missing = known.filter(page => !pages.includes(page) && !catalogs[page]);

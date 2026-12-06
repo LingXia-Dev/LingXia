@@ -1,6 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import homeConfig from '../../../pages/home/index.json';
-import pullConfig from '../../../pages/pulltorefresh/index.json';
+import pullConfig from '../../../pages/pullToRefresh/index.json';
 import enUS from '../../../i18n/en-US.json';
 import zhCN from '../../../i18n/zh-CN.json';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';

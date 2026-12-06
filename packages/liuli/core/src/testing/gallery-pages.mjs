@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from '@lingxia/view/testing';
@@ -9,7 +8,8 @@ import { render } from '@lingxia/view/testing';
 // The device refuses a scaled or rotated editor, scroll or slider when it paints, which Node never
 // does, so the tree is checked for that here.
 const gallery = resolve(dirname(fileURLToPath(import.meta.url)), '../../../gallery');
-const pages = JSON.parse(readFileSync(resolve(gallery, 'lxapp.json'), 'utf8')).pages.map(page => page.name);
+const { entries, galleryCategories } = await import(resolve(gallery, 'components/catalog.generated.ts'));
+const pages = ['home', ...galleryCategories.map(category => category.page), ...entries.map(entry => entry.page)];
 const forms = {
   phone: { env: { sizeClass: 'compact', viewport: { width: 393, height: 852 } } },
   desk: { env: { sizeClass: 'regular', viewport: { width: 1280, height: 800 } } },

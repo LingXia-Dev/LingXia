@@ -17,7 +17,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildPages } from '../compiler/index.mjs';
+import { buildPages, lxappPages } from '../compiler/index.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const repo = resolve(here, '../../..');
@@ -38,7 +38,7 @@ const lanes = [
     pages: async () => (await readdir(fixtures)).filter(name => name.endsWith('.tsx')).sort() },
   { name: 'showcase', root: showcase, states: join(showcase, 'tests/corpus/states'), budgets: join(showcase, 'tests/corpus/budgets.json'),
     // spec-fault throws on every render, for the recovery-panel specs.
-    pages: async () => (await gpuPages(showcase)).filter(page => page !== 'pages/spec-fault/index.tsx'),
+    pages: async () => (await gpuPages(showcase)).filter(page => page !== 'pages/spec/spec-fault/index.tsx'),
     messages: join(showcase, '.lingxia/i18n/build') },
 ].filter(lane => (!laneName || lane.name === laneName) && (!visual || lane.renders));
 const viewports = [
@@ -47,11 +47,11 @@ const viewports = [
 ];
 
 async function gpuPages(root) {
-  const manifest = JSON.parse(await readFile(join(root, 'lxapp.json'), 'utf8'));
-  return (manifest.pages ?? []).map(page => `${page.path.replace(/\.tsx$/, '')}.tsx`).filter(page => existsSync(join(root, page)));
+  return lxappPages(root).map(page => `${page.path}.tsx`).filter(page => existsSync(join(root, page)));
 }
 
-const pageName = page => page.replace(/^pages\//, '').replace(/\/index\.tsx$/, '').replace(/\.tsx$/, '');
+// A page is named by its directory.
+const pageName = page => page.replace(/\/index\.tsx$/, '').split('/').at(-1);
 
 /** `<page>.json` is a page's initial state (empty without one); `<page>.<variant>.json` adds another. */
 async function states(dir, name) {

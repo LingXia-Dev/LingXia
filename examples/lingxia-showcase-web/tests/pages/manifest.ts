@@ -1,4 +1,4 @@
-// Every page in lxapp.json order, a text it renders, and its baked document title.
+// Every page, a text it renders, and its baked document title.
 export const PAGE_EXPECTATIONS = [
   { page: 'home', title: 'WebView Demos', text: 'What a WebView page can show' },
   { page: 'chat', title: 'AI Chat', text: 'AI Chat' },

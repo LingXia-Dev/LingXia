@@ -1,12 +1,14 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-import { buildPages } from './compiler/index.mjs';
+import { buildPages, lxappPages } from './compiler/index.mjs';
 
 // Builds a Logic-free lxapp whose pages are all GPU Views; `lingxia build` covers the rest.
 const args = process.argv.slice(2);
 const root = resolve(args.find(arg => !arg.startsWith('--')) ?? '.');
 const manifest = JSON.parse(await readFile(join(root, 'lxapp.json'), 'utf8'));
 if (manifest.logic !== false) throw Error('Use lingxia build to compile pages with Logic');
-await buildPages(root, manifest.pages.map(page => `${page.path}.tsx`), join(root, 'dist'), {}, { messages: null, inputsRecord: join(root, '.lingxia', 'gpu-inputs.json') });
-const pages = manifest.pages.map(page => ({ ...page, path: `${page.path}.js` }));
-await writeFile(join(root, 'dist/lxapp.json'), JSON.stringify({ ...manifest, renderer: 'gpu', pages }, null, 2) + '\n');
+const discovered = lxappPages(root);
+await buildPages(root, discovered.map(page => `${page.path}.tsx`), join(root, 'dist'), {}, { messages: null, inputsRecord: join(root, '.lingxia', 'gpu-inputs.json') });
+const pages = discovered.map(page => ({ ...page, path: `${page.path}.js` }));
+const { entry, ...rest } = manifest;
+await writeFile(join(root, 'dist/lxapp.json'), JSON.stringify({ ...rest, renderer: 'gpu', pages }, null, 2) + '\n');

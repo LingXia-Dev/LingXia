@@ -1,4 +1,4 @@
-import '../../theme/index.css';
+import '../../../theme/index.css';
 import type { View } from './$types';
 
 // The page perf-lab's transition scene pushes and pops; its rows set the first frame's work.

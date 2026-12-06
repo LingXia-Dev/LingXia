@@ -1,4 +1,4 @@
-import '../../theme/index.css';
+import '../../../theme/index.css';
 import type { View } from './$types';
 
 export function render({ data }: View) {

@@ -3,27 +3,10 @@
   "appName": "LingXia Browser",
   "version": "2.0.2",
   "minRuntime": "0.32.0",
+  "entry": "bookmarks",
   "languages": [
     "en-US",
     "zh-CN"
   ],
-  "logic": true,
-  "pages": [
-    {
-      "name": "bookmarks",
-      "path": "pages/bookmarks/index"
-    },
-    {
-      "name": "history",
-      "path": "pages/history/index"
-    },
-    {
-      "name": "downloads",
-      "path": "pages/downloads/index"
-    },
-    {
-      "name": "settings",
-      "path": "pages/settings/index"
-    }
-  ]
+  "logic": true
 }

@@ -8,7 +8,10 @@ import { points, render } from '@lingxia/view/testing';
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const gallery = resolve(dirname(fileURLToPath(import.meta.url)), '../../../gallery');
-const pages = JSON.parse(readFileSync(resolve(gallery, 'lxapp.json'), 'utf8')).pages;
+// Home, the categories, then each entry: the order home reads in.
+const { entries, galleryCategories } = await import(resolve(gallery, 'components/catalog.generated.ts'));
+const pages = ['home', ...galleryCategories.map(category => category.page), ...entries.map(entry => entry.page)]
+  .map(name => ({ name, path: `pages/${name}/index` }));
 
 // Device tests find a gallery page's elements by test id, so ids must not repeat across its examples.
 for (const page of pages) {
@@ -27,12 +30,12 @@ const tilesOf = async path => {
 const categoryPages = pages.map(page => page.name).filter(name => name.startsWith('category-'));
 const leafPages = pages.map(page => page.name).filter(name => name !== 'home' && !name.startsWith('category-'));
 
-// Home is an index: one card per category page, in manifest order.
-test('gallery home: one card per category, in manifest order', async () => {
+// Home is an index: one card per category page, in catalog order.
+test('gallery home: one card per category, in catalog order', async () => {
   assert.deepEqual(await tilesOf('pages/home/index.tsx'), categoryPages);
 });
 
-// Every other page is reached from exactly one category page, and the categories read in manifest order.
+// Every other page is reached from exactly one category page, and the categories read in catalog order.
 test('gallery categories: every page sits in exactly one category', async () => {
   const reached = [];
   for (const category of categoryPages) reached.push(...await tilesOf(`pages/${category}/index.tsx`));

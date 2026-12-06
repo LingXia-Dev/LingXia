@@ -4,11 +4,5 @@
   "version": "0.0.1",
   "minRuntime": "{{MIN_RUNTIME}}",
   "framework": "{{FRAMEWORK}}",
-  "logic": false,
-  "pages": [
-    {
-      "name": "home",
-      "path": "pages/home/index.{{PAGE_EXT}}"
-    }
-  ]
+  "logic": false
 }

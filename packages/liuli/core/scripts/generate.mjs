@@ -710,14 +710,12 @@ if (isCore) {
     outputs.set(join(dir, 'index.ts'), pageLogic(categoryPage(category.id)));
   }
   for (const id of Object.keys(categoryTitles)) if (!categories.some(category => category.id === id)) problems.push(`gallery/categories.json lacks ${id}`);
-  const manifestPath = join(gallery, 'lxapp.json');
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  // Home order, so the manifest reads like the gallery.
-  const pageEntry = page => ({ name: page, path: `pages/${page}/index` });
+  // Every directory under pages/ is a page, so one no entry, category or guide owns is a leftover.
   const shownCategories = categories.filter(category => (guideCategories.has(category.id) ? guides[category.id] : inCategory(shown, category.id)).length);
-  manifest.pages = [pageEntry('home'), ...shownCategories.map(category => pageEntry(categoryPage(category.id))), ...guides.foundations.map(guide => pageEntry(guide.page)), ...Object.keys(categoryTitles).flatMap(category => inCategory(shown, category).map(entry => pageEntry(kebab(entry.name)))), ...guides.patterns.map(guide => pageEntry(guide.page))];
-  // One page per line, as the hand-written manifest had it.
-  outputs.set(manifestPath, `${JSON.stringify(manifest, null, 2).replace(/\{\n\s+"name": ("[^"]+"),\n\s+"path": ("[^"]+")\n\s+\}/g, '{ "name": $1, "path": $2 }')}\n`);
+  const owned = new Set(['home', ...shownCategories.map(category => categoryPage(category.id)), ...guides.foundations.map(guide => guide.page), ...Object.keys(categoryTitles).flatMap(category => inCategory(shown, category).map(entry => kebab(entry.name))), ...guides.patterns.map(guide => guide.page)]);
+  for (const page of readdirSync(join(gallery, 'pages'))) {
+    if (statSync(join(gallery, 'pages', page)).isDirectory() && !owned.has(page)) problems.push(`gallery/pages/${page} is no catalog page; delete it`);
+  }
 }
 
 if (problems.length) {

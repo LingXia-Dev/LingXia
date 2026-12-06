@@ -155,13 +155,6 @@ pub(super) fn create_lxplugin_from_template(
         if let Some(languages) = lxapp_val.get("languages") {
             plugin_manifest.insert("languages".to_string(), languages.clone());
         }
-        plugin_manifest.insert(
-            "pages".to_string(),
-            lxapp_val
-                .get("pages")
-                .cloned()
-                .unwrap_or_else(|| serde_json::json!([])),
-        );
         fs::write(
             target_dir.join("lxplugin.json"),
             serde_json::to_string_pretty(&serde_json::Value::Object(plugin_manifest))? + "\n",
@@ -188,13 +181,7 @@ pub(super) fn create_lxplugin_from_template(
                 }
             }
         } else {
-            let first_page_name = lxapp_val
-                .get("pages")
-                .and_then(|p| p.as_array())
-                .and_then(|arr| arr.first())
-                .and_then(|p| p.get("name"))
-                .and_then(|n| n.as_str())
-                .unwrap_or("home");
+            let first_page_name = "home";
             let lxplugin_ts = format!(
                 "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({first_page_name:?});\n  }},\n}});\n"
             );
@@ -277,7 +264,6 @@ pub(super) fn build_framework_vars(
     let (
         fw_display,
         fw_pkg,
-        fw_page_ext,
         fw_jsx_mode,
         fw_view_include,
         fw_app_root_selector,
@@ -288,7 +274,6 @@ pub(super) fn build_framework_vars(
         "react" => (
             "React",
             "@lingxia/webview",
-            "tsx",
             "react-jsx",
             r#""pages/**/*.tsx""#,
             "#root",
@@ -299,7 +284,6 @@ pub(super) fn build_framework_vars(
         "html" => (
             "HTML",
             "@lingxia/webview",
-            "html",
             "preserve",
             r#""pages/**/entry.ts""#,
             "body",
@@ -310,7 +294,6 @@ pub(super) fn build_framework_vars(
         "gpu" => (
             "GPU",
             "@lingxia/view",
-            "tsx",
             "preserve",
             r#""pages/**/*.tsx", "shared/**/*.tsx""#,
             "",
@@ -334,7 +317,6 @@ pub(super) fn build_framework_vars(
     vars.insert("FRAMEWORK".to_string(), fw);
     vars.insert("FRAMEWORK_DISPLAY".to_string(), fw_display.to_string());
     vars.insert("FRAMEWORK_PKG".to_string(), fw_pkg.to_string());
-    vars.insert("PAGE_EXT".to_string(), fw_page_ext.to_string());
     vars.insert("JSX_MODE".to_string(), fw_jsx_mode.to_string());
     vars.insert("VIEW_INCLUDE".to_string(), fw_view_include.to_string());
     vars.insert(
@@ -665,7 +647,7 @@ mod tests {
         let manifest: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(app.join("lxapp.json")).unwrap()).unwrap();
         assert_eq!(manifest["logic"], false);
-        assert_eq!(manifest["pages"][0]["path"], "pages/home/index");
+        assert!(manifest.get("pages").is_none(), "{manifest}");
         assert!(manifest.get("framework").is_none(), "{manifest}");
         let view = fs::read_to_string(app.join("pages/home/index.tsx")).unwrap();
         assert!(!view.contains("react"), "{view}");
@@ -709,7 +691,7 @@ mod tests {
         ).unwrap();
         fs::write(
             lxapp.join("lxapp.json"),
-            r#"{"framework":"{{FRAMEWORK}}","minRuntime":"{{MIN_RUNTIME}}","pages":[{"name":"home","path":"pages/home/index.{{PAGE_EXT}}"}]}"#,
+            r#"{"framework":"{{FRAMEWORK}}","minRuntime":"{{MIN_RUNTIME}}"}"#,
         )
         .unwrap();
         fs::write(
@@ -760,11 +742,7 @@ mod tests {
             r#"{"name":"{{APP_PACKAGE_NAME}}-html"}"#,
         )
         .unwrap();
-        fs::write(
-            lxapp_html.join("lxapp.json"),
-            r#"{"framework":"html","pages":[{"name":"home","path":"pages/home/index.html"}]}"#,
-        )
-        .unwrap();
+        fs::write(lxapp_html.join("lxapp.json"), r#"{"framework":"html"}"#).unwrap();
         fs::write(
             lxapp_html.join("lxapp.ts"),
             "export default defineApp({ html: true });",
@@ -848,7 +826,6 @@ mod tests {
         .unwrap();
         assert_eq!(vars["FRAMEWORK"], "react");
         assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/webview");
-        assert_eq!(vars["PAGE_EXT"], "tsx");
         assert_eq!(vars["JSX_MODE"], "react-jsx");
         assert_eq!(vars["APP_ROOT_SELECTOR"], "#root");
         assert!(vars["VIEW_INCLUDE"].contains("pages/**/*.tsx"));
@@ -874,7 +851,6 @@ mod tests {
         assert_eq!(vars["FRAMEWORK"], "html");
         assert_eq!(vars["FRAMEWORK_DISPLAY"], "HTML");
         assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/webview");
-        assert_eq!(vars["PAGE_EXT"], "html");
         assert_eq!(vars["APP_ROOT_SELECTOR"], "body");
         assert_eq!(vars["FRAMEWORK_RUNTIME_DEPS"], "");
         assert_eq!(vars["FRAMEWORK_DEV_DEPS_PREFIX"], "");
@@ -920,7 +896,6 @@ mod tests {
         assert_eq!(vars["FRAMEWORK"], "gpu");
         assert_eq!(vars["FRAMEWORK_DISPLAY"], "GPU");
         assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/view");
-        assert_eq!(vars["PAGE_EXT"], "tsx");
         assert_eq!(vars["JSX_MODE"], "preserve");
         assert_eq!(vars["FRAMEWORK_RUNTIME_DEPS"], "");
     }
@@ -1043,14 +1018,6 @@ mod tests {
         let s = fs::read_to_string(out.path().join("myapp/tsconfig.view.json")).unwrap();
         assert!(s.contains("react-jsx"), "jsx must be react-jsx");
         assert!(!s.contains("preserve"), "jsx must not be preserve");
-    }
-
-    #[test]
-    fn react_scaffold_lxapp_json_page_ext() {
-        let (_tmpl, out) = scaffold("react");
-        let s = fs::read_to_string(out.path().join("myapp/lxapp.json")).unwrap();
-        assert!(s.contains("index.tsx"), "page must be index.tsx");
-        assert!(!s.contains("index.vue"), "page must not be index.vue");
     }
 
     #[test]

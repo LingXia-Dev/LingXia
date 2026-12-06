@@ -1,6 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import type { PageTreeNode } from '@lingxia/logic/automation';
-import manifest from '../lxapp.json';
+import { entries } from '../components/catalog.generated';
 
 // Every gallery page at 130 % text, and at 200 % text in high contrast: no words pushed off the
 // screen sideways, and no words drawn over other words. Read from the page's accessibility tree,
@@ -15,7 +15,7 @@ const looks = [
 /** Problems the gallery shows today, each `page (look): what`; fix one and take it off. */
 const known = new Set<string>([]);
 
-const pages = manifest.pages.map(page => page.name).filter(name => name !== 'home' && !name.startsWith('category-'));
+const pages = entries.map(entry => entry.page);
 
 type Leaf = { name: string; words: boolean; box: [number, number, number, number]; scrolled: boolean };
 

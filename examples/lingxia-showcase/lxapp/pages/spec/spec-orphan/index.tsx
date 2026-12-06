@@ -1,5 +1,5 @@
 import { useLocal } from '@lingxia/view';
-import '../../theme/index.css';
+import '../../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 
 // For specs only: a date field that leaves the page while its picker is open; the picker goes with it.

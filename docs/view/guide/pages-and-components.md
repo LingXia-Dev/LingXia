@@ -64,10 +64,11 @@ A page renders natively when its View exports a named `render`; every page of th
 `lxapp.json` names no renderer:
 
 ```json
-{ "appId": "groceries", "version": "1.0.0", "pages": [{ "name": "list", "path": "pages/list/index" }] }
+{ "appId": "groceries", "version": "1.0.0" }
 ```
 
-A page is a directory under `pages/`. Its optional `index.json` sets its chrome:
+A page is a directory under `pages/` with an `index.tsx`, named by the directory; `lxapp.json` does not list
+pages. Its optional `index.json` sets its chrome:
 
 ```json
 { "navigationBar": { "title": "Groceries" } }

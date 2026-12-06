@@ -89,6 +89,15 @@ pub(crate) fn plan(dir: &Path, record: &Path, changed: &BTreeSet<PathBuf>) -> Op
             return None;
         }
         match inputs.get(&path) {
+            // A page's directory is the page: deleting its View removes the page.
+            Some(touched)
+                if !exists
+                    && touched
+                        .iter()
+                        .any(|page| canonical(&dir.join(page)) == path) =>
+            {
+                return None;
+            }
             Some(touched) => {
                 if touched.contains(CHUNK_KEY) {
                     // A shared View chunk input changed: rebuild the chunk and swap all built GPU pages.
@@ -361,7 +370,7 @@ mod tests {
         };
         write(
             "lxapp.json",
-            r#"{"appId":"prime-test","appName":"Prime","version":"1.0.0","pages":[{"name":"a","path":"pages/a/index"}]}"#,
+            r#"{"appId":"prime-test","appName":"Prime","version":"1.0.0","entry":"a"}"#,
         );
         write("package.json", r#"{"name":"prime-test","private":true}"#);
         write(
@@ -570,6 +579,16 @@ mod tests {
                 "{other}"
             );
         }
+        // A page's directory is the page: deleting its View removes it, which rebuilds even
+        // beside an edit the other pages would swap for.
+        assert_eq!(
+            plan(
+                dir.path(),
+                &dir.path().join(".lingxia/gpu-inputs.json"),
+                &changed(&["pages/gone/index.tsx", "shared/ui.tsx"])
+            ),
+            None
+        );
         // An atomic save: the vanished temp file is skipped, the renamed-to page swaps.
         std::fs::create_dir_all(dir.path().join("pages/a")).unwrap();
         std::fs::write(dir.path().join("pages/a/index.tsx"), "").unwrap();

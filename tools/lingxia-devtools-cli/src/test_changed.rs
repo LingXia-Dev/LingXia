@@ -397,8 +397,11 @@ fn apps(root: &Path) -> Vec<App> {
     }
     dirs.into_iter()
         .filter_map(|dir| {
-            let text = std::fs::read_to_string(dir.join("lxapp.json")).ok()?;
-            let manifest = serde_json::from_str(&text).ok()?;
+            if !dir.join("lxapp.json").is_file() {
+                return None;
+            }
+            let manifest =
+                lingxia_control_protocol::pages::read_manifest(&dir, "lxapp.json").ok()?;
             let entries = ["lxapp.ts", "lxapp.js", "app.ts", "app.js"]
                 .iter()
                 .map(|name| dir.join(name))
@@ -959,11 +962,7 @@ mod tests {
         write(root, "README.md", "# app\n");
         write(root, ".tool/project.json", "{}");
         write(root, "tests/coverage.yaml", "- { id: a }\n");
-        write(
-            root,
-            "lxapp.json",
-            r#"{ "pages": [ { "name": "home", "path": "pages/home/index.tsx" }, { "name": "ask", "path": "pages/ask/index" } ] }"#,
-        );
+        write(root, "lxapp.json", r#"{ "appId": "app" }"#);
         write(
             root,
             "lxapp.ts",

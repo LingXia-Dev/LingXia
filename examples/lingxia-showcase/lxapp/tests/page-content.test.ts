@@ -65,7 +65,10 @@ async function settledShot(t: Fixture, previous?: string): Promise<Shot> {
   }
 }
 
-for (const { name } of app.pages) {
+// A test bundle reads lxapp.json as the runtime does, with the pages found under pages/.
+const { pages } = app as typeof app & { pages: { name: string; path: string }[] };
+
+for (const { name } of pages) {
   const fixture = FIXTURES[name];
   test(`page ${name} shows content in the window, light and dark`, {
     id: `PAGE-CONTENT-${name}`, ...(fixture ? {} : { start: { page: name } }),

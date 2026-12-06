@@ -262,9 +262,7 @@ pub fn rename(input: Rename) -> lingxia::Result<String> { Ok(input.title) }
   ok(cli, ['gen', 'types'], app);
 }
 
-// Composed pages no tsconfig project reaches are named together, with the root tsconfig.json that fixes it.
-const manifest = path.join(app, 'lxapp.json');
-const manifestSource = fs.readFileSync(manifest, 'utf8');
+// A copied page directory is a second page. Composed pages no tsconfig project reaches are named together, with the root tsconfig.json that fixes it.
 const second = path.join(app, 'pages/second');
 const spread = `import { definePage } from '@lingxia/logic';\nconst shared = { async ping() { return 1; } };\nexport default definePage({ data: { greetCount: 0 }, actions: () => ({ ...shared }) });\n`;
 try {
@@ -273,9 +271,6 @@ try {
   for (const file of [view, path.join(second, 'index.tsx')]) {
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/import type \{ View \} from '\.\/\$types';\n/, '').replace(/: View\b/g, ': any'));
   }
-  const pages = JSON.parse(manifestSource);
-  pages.pages.push({ name: 'second', path: 'pages/second/index' });
-  fs.writeFileSync(manifest, JSON.stringify(pages, null, 2));
   fs.writeFileSync(rootConfig, '{ "files": [] }');
   const refused = run(cli, ['build', '--release', '--no-typecheck'], app);
   assert.notEqual(refused.status, 0, refused.output);
@@ -285,7 +280,6 @@ try {
   assert.match(refused.output, /tsconfig\.json does not reference the projects LingXia generates\. Make it:\n\{\n  "files": \[\],/, refused.output);
 } finally {
   fs.writeFileSync(rootConfig, solution);
-  fs.writeFileSync(manifest, manifestSource);
   fs.writeFileSync(logic, logicSource);
   fs.writeFileSync(view, source);
   fs.rmSync(second, { recursive: true, force: true });

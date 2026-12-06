@@ -268,6 +268,17 @@ fn write_view_types(types_root: &Path, pages: &BTreeMap<PathBuf, String>) -> Res
             .map(Path::to_path_buf);
         if dir.is_none_or(|dir| !pages.contains_key(&dir)) {
             fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+            // An emptied directory goes too: on a case-insensitive disk it would keep a renamed
+            // page's old casing.
+            for dir in path
+                .ancestors()
+                .skip(1)
+                .take_while(|dir| *dir != types_root)
+            {
+                if fs::remove_dir(dir).is_err() {
+                    break;
+                }
+            }
         }
     }
     for (dir, types) in pages {

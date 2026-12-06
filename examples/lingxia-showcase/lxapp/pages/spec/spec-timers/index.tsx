@@ -1,4 +1,4 @@
-import '../../theme/index.css';
+import '../../../theme/index.css';
 import { useEvery, useLocal, useTimer } from '@lingxia/view';
 
 export function render() {

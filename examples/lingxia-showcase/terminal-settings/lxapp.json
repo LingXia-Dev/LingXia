@@ -7,11 +7,5 @@
     "en-US",
     "zh-CN"
   ],
-  "logic": true,
-  "pages": [
-    {
-      "name": "settings",
-      "path": "pages/settings/index"
-    }
-  ]
+  "logic": true
 }

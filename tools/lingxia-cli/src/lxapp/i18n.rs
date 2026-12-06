@@ -371,7 +371,10 @@ pub fn check(dir: &Path, dev: bool) -> Result<Vec<(String, Catalogue)>> {
     };
     let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest)?)
         .with_context(|| format!("{} is not JSON", manifest.display()))?;
-    let mut named = manifest_keys(dir, &manifest)?;
+    // The pages' own problems are the project check's to report.
+    let pages = lingxia_control_protocol::pages::discover(dir, &manifest, manifest_name)
+        .unwrap_or_default();
+    let mut named = manifest_keys(dir, &manifest, &pages)?;
     named.extend(code_keys(dir)?);
     if !i18n.is_dir() {
         if let Some((file, key)) = named.first() {
@@ -769,7 +772,11 @@ fn imported_t_bindings(text: &str) -> Vec<String> {
 }
 
 /// The catalogue keys tab labels and page titles name, with the file naming each.
-fn manifest_keys(dir: &Path, manifest: &serde_json::Value) -> Result<Vec<(String, String)>> {
+fn manifest_keys(
+    dir: &Path,
+    manifest: &serde_json::Value,
+    pages: &[lingxia_control_protocol::pages::Page],
+) -> Result<Vec<(String, String)>> {
     let key = |text: &serde_json::Value| text["message"].as_str().map(str::to_string);
     let mut named = Vec::new();
     for item in manifest["tabBar"]["items"].as_array().into_iter().flatten() {
@@ -777,11 +784,8 @@ fn manifest_keys(dir: &Path, manifest: &serde_json::Value) -> Result<Vec<(String
             named.push(("lxapp.json".to_string(), found));
         }
     }
-    for page in manifest["pages"].as_array().into_iter().flatten() {
-        let Some(path) = page["path"].as_str() else {
-            continue;
-        };
-        let file = format!("{}.json", path.trim_end_matches(".js"));
+    for page in pages {
+        let file = format!("{}.json", page.path);
         let Ok(text) = std::fs::read_to_string(dir.join(&file)) else {
             continue;
         };

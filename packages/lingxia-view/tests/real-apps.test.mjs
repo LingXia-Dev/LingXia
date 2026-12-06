@@ -1,12 +1,13 @@
 // An intended class change in a real app (Liuli included) updates tests/fixtures/real-app-base-snapshot.json.gz in the same commit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from './support/build.mjs';
+import { lxappPages } from '../compiler/pages.mjs';
 
 const packageRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const repoRoot = resolve(packageRoot, '../..');
@@ -24,10 +25,9 @@ function extractPageTables(jsText) {
 }
 
 function discoverPages(appRoot) {
-  const pagesDir = join(appRoot, 'pages');
-  return readdirSync(pagesDir)
-    .filter(name => existsSync(join(pagesDir, name, 'index.tsx')))
-    .map(name => `pages/${name}/index.tsx`)
+  return lxappPages(appRoot)
+    .map(page => `${page.path}.tsx`)
+    .filter(page => existsSync(join(appRoot, page)))
     .sort();
 }
 
