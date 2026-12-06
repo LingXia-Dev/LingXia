@@ -29,7 +29,7 @@ use kurbo::Affine;
 const BACKGROUND: canvas::Px = [246, 247, 251, 255];
 
 /// The fewest rows a band has: below it, a thread costs more than it draws.
-const MIN_BAND: usize = 64;
+const MIN_BAND: usize = 32;
 
 /// Threads a frame draws on: the cores, up to four.
 fn threads() -> usize {
@@ -55,12 +55,12 @@ fn in_bands(
     paint: &BandPaint,
 ) -> Result<bool, String> {
     let threads = threads();
-    if threads == 1 || frame.height() < 2 * MIN_BAND {
+    if threads == 1 || frame.height() < 4 * MIN_BAND {
         return paint(px, frame, own);
     }
-    // Four bands a thread: a band through a shadow's edge or an image costs a few times
-    // another, and with two a thread that one band held the rest.
-    let rows = (frame.height() / (4 * threads)).max(MIN_BAND);
+    // Sixteen bands a thread, taken in turn: a band through a shadow's edge or an image
+    // costs several times another, and in coarser bands the thread drawing it holds the rest.
+    let rows = (frame.height() / (16 * threads)).max(MIN_BAND);
     workers.resize_with(threads - 1, Default::default);
     let width = frame.width();
     let queue = std::sync::Mutex::new(px.chunks_mut(rows * width).enumerate());
