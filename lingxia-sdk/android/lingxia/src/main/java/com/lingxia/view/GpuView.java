@@ -58,6 +58,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native void nativeSurfaceLost(long host);
     static native void nativeRequestFrame(long host);
     static native void nativeRedraw(long host);
+    static native void nativeRedrawBehind(long host);
     static native boolean nativeFrameCurrent(long host);
     static native long nativePresenter(long host);
     static native boolean nativeCloseRequest(long host);
@@ -806,7 +807,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (!destroyed) nativeEnvironmentChanged(host);
     }
     @Override public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
-        main.post(this::requestFrame);
+        // Every page hears the keyboard, in no set order: a hidden one redraws behind the shown one.
+        main.post(() -> { if (!destroyed) nativeRedrawBehind(host); });
         return super.onApplyWindowInsets(insets);
     }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

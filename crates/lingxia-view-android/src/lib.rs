@@ -248,6 +248,7 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeSurfaceLost", "(J)V", surface_lost),
         method!("nativeRequestFrame", "(J)V", request_frame),
         method!("nativeRedraw", "(J)V", redraw),
+        method!("nativeRedrawBehind", "(J)V", redraw_behind),
         method!("nativeFrameCurrent", "(J)Z", frame_current),
         method!("nativePresenter", "(J)J", presenter),
         method!("nativeCloseRequest", "(J)Z", close_request),
@@ -540,6 +541,7 @@ host_call!(reload, reload);
 host_call!(park, park);
 host_call!(request_frame, request_frame);
 host_call!(redraw, redraw);
+host_call!(redraw_behind, redraw_behind);
 host_call!(vsync, vsync);
 host_call!(retry, retry);
 host_call!(long_press, long_press);
