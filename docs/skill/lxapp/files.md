@@ -41,6 +41,8 @@ lx.network.download(url, { to: "downloads", suggestedName: "a.mp4" }); // the us
   `{ loaded, total?, fraction? }` and returns its result, so a page stream is
   `async *get(url) { return yield* lx.network.download(url); }`. One consumer;
   leaving the loop early cancels a task that has `cancel()` (not update `apply()`).
+  Your own cancel (`cancel()`, early exit, `signal`) rejects `result` with `E_ABORT`
+  and is never reported as unhandled.
 
 ## `lx.fs`
 
