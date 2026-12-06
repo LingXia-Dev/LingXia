@@ -2,7 +2,30 @@
 //! which costs a few hundred microseconds per thread per frame on a phone or TV core.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+/// How long a thread polls for the next job, or for the others to finish, before it sleeps:
+/// waking a sleeping core can take hundreds of microseconds, more than most gaps between a
+/// frame's jobs.
+const SPIN: Duration = Duration::from_micros(50);
+
+/// Polls `ready` for up to [`SPIN`]; whether it became true.
+fn spin(ready: impl Fn() -> bool) -> bool {
+    let start = Instant::now();
+    loop {
+        if ready() {
+            return true;
+        }
+        if start.elapsed() >= SPIN {
+            return false;
+        }
+        for _ in 0..32 {
+            std::hint::spin_loop();
+        }
+    }
+}
 
 /// A job's address with its lifetime erased; [`Pool::run`] does not return while a worker
 /// may still call it.
@@ -27,6 +50,9 @@ pub(super) struct Pool {
     done: Condvar,
     /// One frame at a time; another caller spawns its own threads instead of waiting.
     busy: Mutex<()>,
+    /// `State::epoch` and `State::running`, readable without the lock while spinning.
+    epoch: AtomicU64,
+    running: AtomicUsize,
 }
 
 impl Pool {
@@ -45,6 +71,8 @@ impl Pool {
                 wake: Condvar::new(),
                 done: Condvar::new(),
                 busy: Mutex::new(()),
+                epoch: AtomicU64::new(0),
+                running: AtomicUsize::new(0),
             }));
             for index in 0..size {
                 let spawned = std::thread::Builder::new()
@@ -63,6 +91,8 @@ impl Pool {
                         wake: Condvar::new(),
                         done: Condvar::new(),
                         busy: Mutex::new(()),
+                        epoch: AtomicU64::new(0),
+                        running: AtomicUsize::new(0),
                     }));
                 }
             }
@@ -91,9 +121,12 @@ impl Pool {
             state.epoch += 1;
             state.running = self.size;
             state.panicked = false;
+            self.running.store(self.size, Ordering::Release);
+            self.epoch.store(state.epoch, Ordering::Release);
         }
         self.wake.notify_all();
         let own = catch_unwind(AssertUnwindSafe(job));
+        spin(|| self.running.load(Ordering::Acquire) == 0);
         let mut state = lock(&self.state);
         while state.running > 0 {
             state = self.done.wait(state).unwrap_or_else(|p| p.into_inner());
@@ -111,6 +144,7 @@ impl Pool {
         let mut seen = 0;
         loop {
             let job = {
+                spin(|| self.epoch.load(Ordering::Acquire) != seen);
                 let mut state = lock(&self.state);
                 while state.epoch == seen {
                     state = self.wake.wait(state).unwrap_or_else(|p| p.into_inner());
@@ -125,6 +159,7 @@ impl Pool {
             let mut state = lock(&self.state);
             state.panicked |= panicked;
             state.running -= 1;
+            self.running.store(state.running, Ordering::Release);
             if state.running == 0 {
                 self.done.notify_one();
             }
