@@ -153,6 +153,17 @@ impl GradientShader {
         }
     }
 
+    /// Whether the colour changes along a row and down a column: a linear gradient that runs
+    /// straight down or across gives the same colour, to the bit, along the other way.
+    pub fn varies(&self) -> [bool; 2] {
+        let Kind::Linear { step, .. } = self.kind else {
+            return [true, true];
+        };
+        let [a, b, c, d, ..] = self.inverse.as_coeffs();
+        let still = |x: f64, y: f64| (step[0] == 0.0 || x == 0.0) && (step[1] == 0.0 || y == 0.0);
+        [!still(a, b), !still(c, d)]
+    }
+
     /// The colour table's alpha at `t`, for a mask's fades.
     #[inline(always)]
     pub fn alpha_at(&self, x: i32, y: i32) -> u8 {
@@ -780,6 +791,43 @@ mod tests {
         assert!(row[99][0] > 251, "{:?}", row[99]);
         assert!((i32::from(row[50][0]) - 128).abs() < 4, "{:?}", row[50]);
         assert!(row.windows(2).all(|w| w[0][0] <= w[1][0]));
+    }
+
+    #[test]
+    fn a_fade_straight_down_or_across_is_the_same_along_the_other_way() {
+        let fade = |from: (f64, f64), to: (f64, f64)| {
+            peniko::Gradient::new_linear(from, to).with_stops([
+                AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 255),
+                AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 0),
+            ])
+        };
+        let place = Affine::translate((13.37, -4.6)) * Affine::scale_non_uniform(2.75, 1.5);
+        for (gradient, varies) in [
+            (fade((0.0, 3.0), (0.0, 90.0)), [false, true]),
+            (fade((7.0, 0.0), (80.0, 0.0)), [true, false]),
+            (fade((0.0, 0.0), (50.0, 50.0)), [true, true]),
+        ] {
+            let shader = GradientShader::new(&gradient, place).unwrap();
+            assert_eq!(shader.varies(), varies);
+            for y in 0..140 {
+                for x in 0..240 {
+                    if !varies[0] {
+                        assert_eq!(shader.alpha_at(x, y), shader.alpha_at(0, y));
+                    }
+                    if !varies[1] {
+                        assert_eq!(shader.alpha_at(x, y), shader.alpha_at(x, 0));
+                    }
+                }
+            }
+        }
+        let radial = peniko::Gradient::new_radial((10.0, 10.0), 20.0).with_stops([
+            AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 255),
+            AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 0),
+        ]);
+        assert_eq!(
+            GradientShader::new(&radial, place).unwrap().varies(),
+            [true, true]
+        );
     }
 
     #[test]

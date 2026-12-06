@@ -350,11 +350,19 @@ impl<'a> Painter<'a> {
 /// A mask layer's alpha at a device pixel.
 pub(crate) trait MaskFade {
     fn alpha(&self, x: i32, y: i32) -> u8;
+    /// Whether the alpha changes along a row and down a column.
+    fn varies(&self) -> [bool; 2] {
+        [true, true]
+    }
 }
 
 impl MaskFade for super::shader::GradientShader {
     fn alpha(&self, x: i32, y: i32) -> u8 {
         self.alpha_at(x, y)
+    }
+
+    fn varies(&self) -> [bool; 2] {
+        self.varies()
     }
 }
 
@@ -365,6 +373,12 @@ pub(super) fn apply_mask(
 ) {
     let rect = surface.rect;
     let mut row = vec![0u8; rect.width()];
+    // Each fade's alphas along the row: a fade the same down every column, as one that runs
+    // across, is taken once; one the same along a row, as one that runs down, once a row.
+    let mut alphas: Vec<(Vec<u8>, [bool; 2])> = fades
+        .iter()
+        .map(|fade| (Vec::new(), fade.varies()))
+        .collect();
     for y in rect.y0..rect.y1 {
         let pixels = surface.row_mut(y, rect.x0, rect.x1);
         if let Some(keep) = keep {
@@ -381,10 +395,18 @@ pub(super) fn apply_mask(
                 }
             }
         }
-        for fade in fades {
-            for (i, p) in pixels.iter_mut().enumerate() {
+        for (fade, (taken, [along, down])) in fades.iter().zip(&mut alphas) {
+            if taken.is_empty() || *down {
+                taken.clear();
+                if *along {
+                    taken.extend((rect.x0..rect.x1).map(|x| fade.alpha(x, y)));
+                } else {
+                    taken.resize(rect.width(), fade.alpha(rect.x0, y));
+                }
+            }
+            for (p, a) in pixels.iter_mut().zip(taken.iter()) {
                 if p[3] != 0 {
-                    *p = canvas::scale(*p, fade.alpha(rect.x0 + i as i32, y));
+                    *p = canvas::scale(*p, *a);
                 }
             }
         }
