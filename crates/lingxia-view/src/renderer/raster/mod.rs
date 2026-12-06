@@ -101,6 +101,46 @@ fn in_bands(
     }
 }
 
+/// Work, in pixels or samples, below which waking the raster threads costs more than it
+/// saves: a wake can take a few hundred microseconds on an idle core.
+const MIN_SHARED: usize = 1 << 16;
+
+/// Runs `work` on each `chunk`-long piece of `items`, with the piece's index: on the raster
+/// threads when `cost` is worth sharing and they are free, here otherwise.
+pub(super) fn in_chunks<T: Send>(
+    items: &mut [T],
+    chunk: usize,
+    cost: usize,
+    work: &(dyn Fn(usize, &mut [T]) + Sync),
+) {
+    let chunk = chunk.max(1);
+    let shared = threads() > 1 && items.len() > chunk && cost >= MIN_SHARED;
+    let queue = std::sync::Mutex::new(items.chunks_mut(chunk).enumerate());
+    let job = || {
+        loop {
+            let next = queue.lock().unwrap_or_else(|p| p.into_inner()).next();
+            let Some((index, piece)) = next else {
+                return;
+            };
+            work(index, piece);
+        }
+    };
+    if !shared {
+        return job();
+    }
+    match pool::Pool::get(threads() - 1).run(&job) {
+        Some(true) => {}
+        // A piece a worker dropped would leave its items unwritten.
+        Some(false) => panic!("UI_RENDER: a raster band panicked"),
+        None => job(),
+    }
+}
+
+/// Rows of `height` a piece takes so the threads share them, with a few pieces each.
+fn rows_per_piece(height: usize) -> usize {
+    height.div_ceil(2 * threads()).max(1)
+}
+
 thread_local! {
     /// A pool thread's band buffers, kept between frames.
     static POOL_BUFFERS: std::cell::RefCell<Buffers> = Default::default();

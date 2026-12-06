@@ -365,15 +365,21 @@ impl RasterBackend<'_> {
             }
         }
         let mut filtered = backdrop(source, &region, blur, &mut self.buffers.blur);
-        if !saturation.is_identity() {
-            saturation.apply(&mut filtered);
-        }
         // Filtered from an opaque capture it is opaque, and placing it needs no blend.
-        let opaque = filtered
-            .data_as_u8_slice()
-            .chunks_exact(4)
-            .all(|p| p[3] == 255);
-        filtered.set_may_have_transparency(!opaque);
+        let see_through = std::sync::atomic::AtomicBool::new(false);
+        let width = usize::from(filtered.width());
+        let rows = super::rows_per_piece(usize::from(filtered.height()));
+        let cost = width * usize::from(filtered.height());
+        super::in_chunks(pixels(&mut filtered), rows * width, cost, &|_, px| {
+            let bytes = px.as_flattened_mut();
+            if !saturation.is_identity() {
+                saturation.apply_to(bytes);
+            }
+            if bytes.chunks_exact(4).any(|p| p[3] != 255) {
+                see_through.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+        filtered.set_may_have_transparency(see_through.into_inner());
         Ok(Some((filtered, region)))
     }
 }
@@ -487,39 +493,48 @@ fn backdrop(
     // pixels are scaled back up.
     let (sw, sh) = (pw.div_ceil(factor), ph.div_ceil(factor));
     let mut small = vec![[0u8; 4]; sw * sh];
-    // Each block's channels summed two to a word, 16 bits apiece: at most 8 × 8 samples
-    // of 255 fit.
-    let mut sums = vec![[0u32; 2]; sw];
-    let blocks = columns.chunks(factor);
-    for (sy, (out, block_rows)) in small
-        .chunks_exact_mut(sw)
-        .zip(rows.chunks(factor))
-        .enumerate()
-    {
-        sums.fill([0; 2]);
-        for (k, &y) in block_rows.iter().enumerate() {
-            let row = &texels[y * stride..(y + 1) * stride];
-            let next = rows.get(sy * factor + k + 1).map_or(y, |&next| next);
-            let next = &texels[next * stride..];
-            for (sum, block) in sums.iter_mut().zip(blocks.clone()) {
-                // The rows are a few apart and each read sparsely, which the hardware
-                // prefetcher does not follow: ask for the next row's block while on this one.
-                prefetch(&next[block[0]]);
-                for &x in block {
-                    let p = u32::from_le_bytes(row[x]);
-                    sum[0] += p & 0x00ff_00ff;
-                    sum[1] += (p >> 8) & 0x00ff_00ff;
+    let per = super::rows_per_piece(sh);
+    super::in_chunks(
+        &mut small,
+        per * sw,
+        sw * sh * factor * factor,
+        &|piece, small| {
+            // Each block's channels summed two to a word, 16 bits apiece: at most 8 × 8 samples
+            // of 255 fit.
+            let mut sums = vec![[0u32; 2]; sw];
+            let blocks = columns.chunks(factor);
+            let first = piece * per;
+            for (sy, (out, block_rows)) in (first..).zip(
+                small
+                    .chunks_exact_mut(sw)
+                    .zip(rows[first * factor..].chunks(factor)),
+            ) {
+                sums.fill([0; 2]);
+                for (k, &y) in block_rows.iter().enumerate() {
+                    let row = &texels[y * stride..(y + 1) * stride];
+                    let next = rows.get(sy * factor + k + 1).map_or(y, |&next| next);
+                    let next = &texels[next * stride..];
+                    for (sum, block) in sums.iter_mut().zip(blocks.clone()) {
+                        // The rows are a few apart and each read sparsely, which the hardware
+                        // prefetcher does not follow: ask for the next row's block while on this one.
+                        prefetch(&next[block[0]]);
+                        for &x in block {
+                            let p = u32::from_le_bytes(row[x]);
+                            sum[0] += p & 0x00ff_00ff;
+                            sum[1] += (p >> 8) & 0x00ff_00ff;
+                        }
+                    }
+                }
+                for ((o, &[even, odd]), block) in out.iter_mut().zip(&sums).zip(blocks.clone()) {
+                    let n = (block_rows.len() * block.len()) as u64;
+                    // `(s + n/2) / n` by a reciprocal: exact for sums under 2^16.
+                    let m = (1u64 << 32).div_ceil(n);
+                    let mean = |s: u32| (((u64::from(s & 0xffff) + n / 2) * m) >> 32) as u8;
+                    *o = [mean(even), mean(odd), mean(even >> 16), mean(odd >> 16)];
                 }
             }
-        }
-        for ((o, &[even, odd]), block) in out.iter_mut().zip(&sums).zip(blocks.clone()) {
-            let n = (block_rows.len() * block.len()) as u64;
-            // `(s + n/2) / n` by a reciprocal: exact for sums under 2^16.
-            let m = (1u64 << 32).div_ceil(n);
-            let mean = |s: u32| (((u64::from(s & 0xffff) + n / 2) * m) >> 32) as u8;
-            *o = [mean(even), mean(odd), mean(even >> 16), mean(odd >> 16)];
-        }
-    }
+        },
+    );
     super::blur::box_blur(&mut small, sw, sh, sigma / factor as f32, scratch);
     super::blur::upsample_window(&small, sw, sh, factor, px, [pad, pad, fw, fh]);
     out

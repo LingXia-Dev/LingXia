@@ -149,7 +149,15 @@ mod tests {
             let job = || {
                 calls.fetch_add(1, Ordering::Relaxed);
             };
-            assert_eq!(pool.run(&job), Some(true));
+            // Other tests draw on the same pool: `None` is one of them holding it.
+            let ran = loop {
+                if let Some(ran) = pool.run(&job) {
+                    break ran;
+                }
+                calls.store(0, Ordering::Relaxed);
+                std::thread::yield_now();
+            };
+            assert!(ran);
             assert_eq!(calls.load(Ordering::Relaxed), pool.size() + 1);
         }
     }

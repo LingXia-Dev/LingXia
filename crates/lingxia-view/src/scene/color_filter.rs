@@ -49,8 +49,12 @@ impl Saturation {
 
     /// Mutates a caller-owned intermediate; never mutate a shared image cache entry.
     pub fn apply(self, pixels: &mut crate::pixmap::Pixmap) {
+        self.apply_to(pixels.data_as_u8_slice_mut());
+    }
+
+    /// [`Self::apply`] to premultiplied RGBA bytes.
+    pub fn apply_to(self, bytes: &mut [u8]) {
         let clamp_luma = self.min_luma > 0.0 || self.max_luma < 1.0;
-        let bytes = pixels.data_as_u8_slice_mut();
         #[cfg(target_arch = "aarch64")]
         let bytes = if clamp_luma {
             bytes

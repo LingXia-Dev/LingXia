@@ -47,8 +47,15 @@ pub(crate) fn box_blur(px: &mut [Px], w: usize, h: usize, sigma: f32, scratch: &
         if radius == 0 {
             continue;
         }
-        horizontal(px, scratch, w, h, radius);
-        vertical(scratch, px, w, h, radius);
+        let rows = super::rows_per_piece(h) * w;
+        let source: &[Px] = px;
+        super::in_chunks(scratch, rows, w * h, &|piece, dst| {
+            horizontal(&source[piece * rows..][..dst.len()], dst, w, radius);
+        });
+        let source: &[Px] = scratch;
+        super::in_chunks(px, rows, w * h, &|piece, dst| {
+            vertical(source, dst, w, h, radius, piece * rows / w);
+        });
     }
 }
 
@@ -58,9 +65,10 @@ fn inverse(radius: usize) -> u32 {
     ((1u32 << 24) + size / 2) / size
 }
 
-fn horizontal(src: &[Px], dst: &mut [Px], w: usize, h: usize, r: usize) {
+/// Rows of `src` (each `w` wide) box-filtered across into `dst`.
+fn horizontal(src: &[Px], dst: &mut [Px], w: usize, r: usize) {
     let inv = inverse(r);
-    for (row, out) in src.chunks_exact(w).zip(dst.chunks_exact_mut(w)).take(h) {
+    for (row, out) in src.chunks_exact(w).zip(dst.chunks_exact_mut(w)) {
         #[cfg(target_arch = "aarch64")]
         {
             // SAFETY: NEON is part of the aarch64 baseline.
@@ -84,14 +92,16 @@ fn horizontal(src: &[Px], dst: &mut [Px], w: usize, h: usize, r: usize) {
     }
 }
 
-fn vertical(src: &[Px], dst: &mut [Px], w: usize, h: usize, r: usize) {
+/// `src` (`w × h`) box-filtered down into `dst`, its rows from `first` on.
+fn vertical(src: &[Px], dst: &mut [Px], w: usize, h: usize, r: usize, first: usize) {
     let inv = inverse(r);
     let mut sums = vec![[0u32; 4]; w];
     let row = |y: usize| &src[y * w..(y + 1) * w];
-    for y in 0..r.min(h) {
+    // The window as it stands before `first`'s lower row is added.
+    for y in first.saturating_sub(r)..(first + r).min(h) {
         rows::add(&mut sums, row(y));
     }
-    for (y, out) in dst.chunks_exact_mut(w).take(h).enumerate() {
+    for (y, out) in (first..h).zip(dst.chunks_exact_mut(w)) {
         if y + r < h {
             rows::add(&mut sums, row(y + r));
         }
@@ -236,26 +246,29 @@ pub(crate) fn upsample_window(
             *o = std::array::from_fn(|c| u16::from(l[c]) * (256 - wx) + u16::from(r[c]) * wx);
         }
     };
-    let mut lines = [vec![[0u16; 4]; w], vec![[0u16; 4]; w]];
-    let mut held = [usize::MAX; 2];
-    for (y, row) in out.chunks_exact_mut(w).take(h).enumerate() {
-        let (t0, t1, wy) = taps(oy + y, sh);
-        // Rows only move down: the lower line usually becomes the upper.
-        if held[0] != t0 {
-            if held[1] == t0 {
-                lines.swap(0, 1);
-                held.swap(0, 1);
-            } else {
-                across(t0, &mut lines[0]);
-                held[0] = t0;
+    let rows = super::rows_per_piece(h);
+    super::in_chunks(&mut out[..w * h], rows * w, w * h, &|piece, out| {
+        let mut lines = [vec![[0u16; 4]; w], vec![[0u16; 4]; w]];
+        let mut held = [usize::MAX; 2];
+        for (y, row) in (piece * rows..).zip(out.chunks_exact_mut(w)) {
+            let (t0, t1, wy) = taps(oy + y, sh);
+            // Rows only move down: the lower line usually becomes the upper.
+            if held[0] != t0 {
+                if held[1] == t0 {
+                    lines.swap(0, 1);
+                    held.swap(0, 1);
+                } else {
+                    across(t0, &mut lines[0]);
+                    held[0] = t0;
+                }
             }
+            if held[1] != t1 {
+                across(t1, &mut lines[1]);
+                held[1] = t1;
+            }
+            down(&lines[0], &lines[1], wy as u16, row);
         }
-        if held[1] != t1 {
-            across(t1, &mut lines[1]);
-            held[1] = t1;
-        }
-        down(&lines[0], &lines[1], wy as u16, row);
-    }
+    });
 }
 
 /// Each pixel of `row` between the blended lines `top` and `bottom`, `wy` of the way down.
@@ -406,9 +419,13 @@ mod tests {
                 .then(|| src[y as usize * w + x as usize])
         };
         let mut across = vec![[0; 4]; w * h];
-        horizontal(&src, &mut across, w, h, r);
+        horizontal(&src, &mut across, w, r);
         let mut down = vec![[0; 4]; w * h];
-        vertical(&src, &mut down, w, h, r);
+        vertical(&src, &mut down, w, h, r, 0);
+        // From a row inside, the window is taken up as it stood there.
+        let mut tail = vec![[0; 4]; w * (h - 4)];
+        vertical(&src, &mut tail, w, h, r, 4);
+        assert_eq!(tail, down[4 * w..]);
         for y in 0..h as isize {
             for x in 0..w as isize {
                 let window = |step: &dyn Fn(isize) -> Option<Px>| {
