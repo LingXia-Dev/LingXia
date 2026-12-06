@@ -332,3 +332,74 @@ fn bands_draw_what_one_painter_draws() {
         );
     }
 }
+
+#[test]
+fn a_paint_an_opaque_image_covers_is_left_out_and_no_pixel_changes() {
+    // Boxes under photos at fractional places: one inside the first, one past its edge, one
+    // past the contained photo's letterbox; then a page under a full-page photo on a screen
+    // no whole number of points wide. Wrapped in a page-sized clip, the photos hide nothing.
+    let boxes = "h('view',{style:{position:'absolute',left:12.3,top:9.6,width:70,height:50,backgroundColor:'#ff0000'}}),\
+        h('view',{style:{position:'absolute',left:5,top:5,width:30,height:30,borderRadius:6,backgroundColor:'#0000ff'}}),\
+        h('view',{style:{position:'absolute',left:30,top:80,width:60,height:30,backgroundColor:'#00ff00'}})";
+    let photos = "h('image',{src:'photo',style:{position:'absolute',left:10.3,top:7.6,width:90.5,height:70.2,objectFit:'cover'}}),\
+        h('image',{src:'photo',style:{position:'absolute',left:20.2,top:78.3,width:90,height:40,objectFit:'contain'}})";
+    let full = "h('image',{src:'photo',style:{position:'absolute',left:0,top:0,width:'100%',height:'100%',objectFit:'cover'}})";
+    let page = |under: &str, over: &str, wrap: bool| {
+        let over = if wrap {
+            format!(
+                "h('view',{{style:{{position:'absolute',left:0,top:0,width:'100%',height:'100%',overflow:'hidden'}}}},{over})"
+            )
+        } else {
+            over.to_owned()
+        };
+        let children = [under, &over]
+            .into_iter()
+            .filter(|c| !c.is_empty())
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "h('view',{{style:{{width:'100%',height:'100%',backgroundColor:'#ffffff'}}}},{children})"
+        )
+    };
+    let mut photo = Pixmap::new(16, 12);
+    for (index, pixel) in photo.data_as_u8_slice_mut().chunks_exact_mut(4).enumerate() {
+        pixel.copy_from_slice(&[(index * 37 % 256) as u8, (index * 11 % 256) as u8, 90, 255]);
+    }
+    photo.set_may_have_transparency(false);
+    let images = HashMap::from([("photo".to_owned(), Bitmap::from_pixels(photo))]);
+    for scale in [1.0, 2.75] {
+        let draw = |body: &str| {
+            let module =
+                crate::session::tests::source(&format!("function render(){{return {body}}}"));
+            let side = (120.5 * scale) as u16;
+            let mut list = ViewSession::new(&module)
+                .unwrap()
+                .layout(side, side, scale)
+                .unwrap();
+            list.bind_images(&images).unwrap();
+            list
+        };
+        // The box inside the first photo; the page's background under the full one.
+        for (under, over) in [(boxes, photos), ("", full)] {
+            let list = draw(&page(under, over, false));
+            let frame = super::canvas::IRect::frame(list.width, list.height);
+            let hidden = list
+                .hidden(kurbo::Affine::IDENTITY, &list.commands, frame)
+                .unwrap();
+            assert_eq!(hidden.iter().filter(|h| **h).count(), 1, "@{scale}x {over}");
+            let (a, b) = (
+                list.rasterize().unwrap().pixels,
+                draw(&page(under, over, true)).rasterize().unwrap().pixels,
+            );
+            let differing = a
+                .data_as_u8_slice()
+                .chunks(4)
+                .zip(b.data_as_u8_slice().chunks(4))
+                .position(|(p, q)| p != q);
+            assert!(
+                differing.is_none(),
+                "@{scale}x {over}: pixel {differing:?} differs"
+            );
+        }
+    }
+}

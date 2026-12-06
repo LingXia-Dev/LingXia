@@ -33,7 +33,15 @@ impl DisplayList {
         let mut logical = checked_paint_transform(initial_transform)?;
         let mut transform = device * logical;
         let early = self.early_holes(initial_transform, commands);
+        let hidden = if early.is_empty() {
+            self.hidden(logical, commands, painter.visible())?
+        } else {
+            Vec::new()
+        };
         for (index, command) in commands.iter().enumerate() {
+            if hidden.get(index) == Some(&true) {
+                continue;
+            }
             for (_, at, shape) in early.iter().filter(|(outer, ..)| *outer == index) {
                 let at = device * checked_paint_transform(*at)?;
                 if let Some(area) = area(at, &shape.rounded_box(), painter.visible()) {
@@ -445,6 +453,110 @@ impl DisplayList {
         }
         Ok(())
     }
+}
+
+impl DisplayList {
+    /// Which of `commands` a later opaque image covers whole within `visible`, with only draws
+    /// between them: a page's background under a full-screen photo. Drawn, they would change
+    /// no pixel.
+    pub(super) fn hidden(
+        &self,
+        initial: Affine,
+        commands: &[Paint],
+        visible: IRect,
+    ) -> Result<Vec<bool>, String> {
+        if !commands
+            .iter()
+            .any(|c| matches!(c, Paint::Image { radius, .. } if *radius == 0.0))
+        {
+            return Ok(Vec::new());
+        }
+        let device = Affine::scale(f64::from(self.scale));
+        let under = transforms(initial, commands)?;
+        let mut hidden = vec![false; commands.len()];
+        // The device pixels an image later in the run replaces whole.
+        let mut cover: Option<IRect> = None;
+        for (index, command) in commands.iter().enumerate().rev() {
+            if !draws(command) {
+                cover = None;
+                continue;
+            }
+            if let Some(cover) = cover
+                && let Ok(Some(Some([x, y, w, h]))) = self.paint_box(command, under[index])
+            {
+                // Only the pixels this painter can reach.
+                let painted = device_rect(device.transform_rect_bbox(Rect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + w),
+                    f64::from(y + h),
+                )))
+                .intersect(&visible);
+                if !painted.is_empty() && cover.intersect(&painted) == painted {
+                    hidden[index] = true;
+                    continue;
+                }
+            }
+            if let Some(full) = self.replaced(command, device * under[index])
+                && cover.is_none_or(|c| full.area() > c.area())
+            {
+                cover = Some(full);
+            }
+        }
+        Ok(hidden)
+    }
+
+    /// The device pixels `command` replaces whatever is under them: an opaque, upright,
+    /// unrounded image's, inside both its placed box and its clip.
+    fn replaced(&self, command: &Paint, transform: Affine) -> Option<IRect> {
+        let Paint::Image {
+            src,
+            bounds,
+            radius: 0.0,
+            fit,
+            position,
+        } = command
+        else {
+            return None;
+        };
+        let [_, b, c, ..] = transform.as_coeffs();
+        let bitmap = self.images.get(src)?;
+        if b != 0.0 || c != 0.0 || bitmap.pixels().may_have_transparency() {
+            return None;
+        }
+        let snapped = pixel_snapped(*bounds, transform);
+        let (rect, image, _) = image_geometry(bitmap, snapped, 0.0, *fit, *position).ok()?;
+        ImageShader::new(bitmap.pixels(), transform * image)?;
+        let [x, y, w, h] = snapped.map(f64::from);
+        let inner = |r: Rect| {
+            let r = transform.transform_rect_bbox(r);
+            IRect {
+                x0: r.x0.ceil() as i32,
+                y0: r.y0.ceil() as i32,
+                x1: r.x1.floor() as i32,
+                y1: r.y1.floor() as i32,
+            }
+        };
+        let full = inner(rect).intersect(&inner(Rect::new(x, y, x + w, y + h)));
+        (!full.is_empty()).then_some(full)
+    }
+}
+
+/// The logical transform each of `commands` draws under, as [`DisplayList::paint_raster`]
+/// tracks it from `initial`: a transform command sets it, and so does closing a mask.
+fn transforms(initial: Affine, commands: &[Paint]) -> Result<Vec<Affine>, String> {
+    let mut logical = checked_paint_transform(initial)?;
+    commands
+        .iter()
+        .map(|command| {
+            match command {
+                Paint::Transform(matrix) => logical = checked_paint_transform(*matrix)?,
+                Paint::PopMask(mask) => logical = checked_paint_transform(mask.transform)?,
+                _ => {}
+            }
+            Ok(logical)
+        })
+        .collect()
 }
 
 /// Paints that draw pixels, as opposed to opening or closing a clip or group.
