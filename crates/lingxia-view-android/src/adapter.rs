@@ -536,14 +536,7 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
                 return Ok(true);
             }
             match unsafe {
-                super::cpu_surface::present(
-                    env.get_raw(),
-                    surface.as_raw(),
-                    bytes,
-                    width,
-                    height,
-                    dirty,
-                )
+                super::cpu_surface::present(env.get_raw(), surface.as_raw(), bytes, width, height)
             } {
                 super::cpu_surface::Present::Shown => {
                     host.adapter().window_current.store(true, Ordering::Release);
