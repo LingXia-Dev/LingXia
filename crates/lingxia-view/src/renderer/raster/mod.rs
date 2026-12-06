@@ -222,10 +222,11 @@ fn paint_band(
     drawn.map(|()| cleared)
 }
 
-/// Memory pressure: drops the cached glyphs.
+/// Memory pressure: drops the cached glyphs, image copies and shadow levels.
 pub fn release() {
     glyph::release();
     resampled::release();
+    shadow::release();
 }
 
 impl DisplayList {

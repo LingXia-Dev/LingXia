@@ -68,8 +68,20 @@ impl BlurredBox {
     }
 
     /// Coverage at `p` in the box's space.
-    #[inline(always)]
+    #[cfg(test)]
     pub fn at(&self, p: [f32; 2]) -> f32 {
+        self.of_distance(self.distance(p))
+    }
+
+    /// Coverage at a distance `d` past the box's edge.
+    #[inline(always)]
+    fn of_distance(&self, d: f32) -> f32 {
+        (self.scale * (erf7(self.inv * (self.min_edge + d)) - erf7(self.inv * d))).clamp(0.0, 1.0)
+    }
+
+    /// How far `p` lies past the rounded edge, negative inside.
+    #[inline(always)]
+    fn distance(&self, p: [f32; 2]) -> f32 {
         let x = p[0] - self.origin[0] - 0.5 * self.width;
         let y = p[1] - self.origin[1] - 0.5 * self.height;
         let y0 = self.r1 - (self.h * 0.5 - y.abs());
@@ -87,8 +99,7 @@ impl BlurredBox {
             large * (a + (b - a) * (t - i as f32))
         };
         let d_neg = x0.max(y0).min(0.0);
-        let d = d_pos + d_neg - self.r1;
-        (self.scale * (erf7(self.inv * (self.min_edge + d)) - erf7(self.inv * d))).clamp(0.0, 1.0)
+        d_pos + d_neg - self.r1
     }
 }
 
@@ -118,6 +129,66 @@ pub(crate) struct ShadowCov {
     /// Upright, the levels across the box's middle row, from `bounds.x0`: between the
     /// corners, a pixel beside the flat middle has its column's level whatever its row.
     pub profile: std::cell::OnceCell<Vec<u8>>,
+    levels: std::cell::OnceCell<std::sync::Arc<Levels>>,
+}
+
+/// A shadow's 8-bit level sampled along the distance from its edge, where the level only
+/// falls as the distance grows: between two samples of one level, every distance has it.
+/// Kept by the shape's terms, so every band and later frames share it.
+struct Levels {
+    /// `min_edge`, `inv` and `scale`, by bits: all the level depends on.
+    key: [u32; 3],
+    /// The first sample's distance: the peak, or a few deviations in when that is further.
+    from: f32,
+    step: f32,
+    table: Vec<u8>,
+}
+
+/// Samples per standard deviation, fine enough that most neighbours share a level, and
+/// deviations covered each side of the edge.
+const LEVEL_STEPS: f32 = 512.0;
+const LEVEL_REACH: f32 = 6.0;
+/// Tables kept at once; each is a few kilobytes.
+const LEVELS_KEPT: usize = 8;
+
+static LEVELS: std::sync::Mutex<Vec<std::sync::Arc<Levels>>> = std::sync::Mutex::new(Vec::new());
+
+/// Memory pressure: every table goes.
+pub(crate) fn release() {
+    LEVELS.lock().unwrap_or_else(|p| p.into_inner()).clear();
+}
+
+impl Levels {
+    fn of(shape: &BlurredBox) -> std::sync::Arc<Self> {
+        let key = [shape.min_edge, shape.inv, shape.scale].map(f32::to_bits);
+        let mut kept = LEVELS.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(levels) = kept.iter().find(|levels| levels.key == key) {
+            return levels.clone();
+        }
+        let sigma = 1.0 / shape.inv;
+        // The level rises up to `-min_edge / 2` and falls after it.
+        let from = (-0.5 * shape.min_edge).max(-LEVEL_REACH * sigma);
+        let step = sigma / LEVEL_STEPS;
+        let count = (2.0 * LEVEL_REACH * LEVEL_STEPS) as usize + 2;
+        let table = (0..count)
+            .map(|i| to_level(shape.of_distance(from + i as f32 * step)))
+            .collect();
+        let levels = std::sync::Arc::new(Self {
+            key,
+            from,
+            step,
+            table,
+        });
+        if kept.len() >= LEVELS_KEPT {
+            kept.remove(0);
+        }
+        kept.push(levels.clone());
+        levels
+    }
+}
+
+fn to_level(coverage: f32) -> u8 {
+    (coverage * 255.0 + 0.5) as u8
 }
 
 impl ShadowCov {
@@ -127,7 +198,31 @@ impl ShadowCov {
             inverse,
             bounds,
             profile: Default::default(),
+            levels: Default::default(),
         }
+    }
+
+    /// The level at `p` in the box's space.
+    fn level(&self, p: [f32; 2]) -> u8 {
+        let shape = &self.shape;
+        let d = shape.distance(p);
+        let levels = self.levels.get_or_init(|| Levels::of(shape));
+        let table = &levels.table;
+        let i = ((d - levels.from) / levels.step).floor();
+        let known = if i < 0.0 {
+            // Past the first sample toward the peak the level is no lower: full stays full.
+            (d >= -0.5 * shape.min_edge && table[0] == 255).then_some(255)
+        } else if i as usize + 1 >= table.len() {
+            (table[table.len() - 1] == 0).then_some(0)
+        } else {
+            let i = i as usize;
+            let (near, far) = (
+                levels.from + i as f32 * levels.step,
+                levels.from + (i + 1) as f32 * levels.step,
+            );
+            (near <= d && d <= far && table[i] == table[i + 1]).then_some(table[i])
+        };
+        known.unwrap_or_else(|| to_level(shape.of_distance(d)))
     }
 
     fn profile(&self) -> &[u8] {
@@ -137,7 +232,7 @@ impl ShadowCov {
             (self.bounds.x0..self.bounds.x1)
                 .map(|x| {
                     let bx = (a * (f64::from(x) + 0.5) + e) as f32;
-                    (self.shape.at([bx, middle]) * 255.0 + 0.5) as u8
+                    self.level([bx, middle])
                 })
                 .collect()
         })
@@ -166,7 +261,7 @@ impl Coverage for ShadowCov {
     fn row(&self, y: i32, x0: i32, _x1: i32, out: &mut [u8]) -> Row {
         let [a, b, ..] = self.inverse.as_coeffs();
         let start = self.inverse * Point::new(f64::from(x0) + 0.5, f64::from(y) + 0.5);
-        let level = |p: Point| (self.shape.at([p.x as f32, p.y as f32]) * 255.0 + 0.5) as u8;
+        let level = |p: Point| self.level([p.x as f32, p.y as f32]);
         // Upright, the middle of a row is one level: compute it once.
         let flat = if b == 0.0 && a > 0.0 {
             self.shape.flat_span(start.y as f32).map(|(lo, hi)| {
