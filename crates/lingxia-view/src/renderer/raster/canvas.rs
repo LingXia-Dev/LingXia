@@ -185,22 +185,42 @@ mod neon {
             let spread = vld1q_u8([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3].as_ptr());
             let alphas =
                 vld1q_u8([3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15].as_ptr());
-            for (d, c) in dst.iter_mut().zip(coverage) {
-                let covered = u32::from_ne_bytes(*c);
-                if covered == 0 {
-                    continue;
-                }
+            let blend = |v: uint8x16_t, covered: u32| {
                 let c = vqtbl1q_u8(vreinterpretq_u8_u32(vdupq_n_u32(covered)), spread);
                 let scaled = vcombine_u8(
                     div255(vmull_u8(vget_low_u8(src), vget_low_u8(c))),
                     div255(vmull_u8(vget_high_u8(src), vget_high_u8(c))),
                 );
                 let inv = vmvnq_u8(vqtbl1q_u8(scaled, alphas));
-                let p = d.as_mut_ptr().cast::<u8>();
-                let v = vld1q_u8(p);
                 let lo = div255(vmull_u8(vget_low_u8(v), vget_low_u8(inv)));
                 let hi = div255(vmull_u8(vget_high_u8(v), vget_high_u8(inv)));
-                vst1q_u8(p, vqaddq_u8(scaled, vcombine_u8(lo, hi)));
+                vqaddq_u8(scaled, vcombine_u8(lo, hi))
+            };
+            // Two steps at a time, loads first, as in `over_uniform`.
+            let len = dst.len().min(coverage.len());
+            let (dst, coverage) = (&mut dst[..len], &coverage[..len]);
+            let (pairs, rest) = dst.as_chunks_mut::<2>();
+            let (covers, left) = coverage.as_chunks::<2>();
+            for ([a, b], [ca, cb]) in pairs.iter_mut().zip(covers) {
+                let (ca, cb) = (u32::from_ne_bytes(*ca), u32::from_ne_bytes(*cb));
+                let (pa, pb) = (a.as_mut_ptr().cast::<u8>(), b.as_mut_ptr().cast::<u8>());
+                match (ca, cb) {
+                    (0, 0) => {}
+                    (_, 0) => vst1q_u8(pa, blend(vld1q_u8(pa), ca)),
+                    (0, _) => vst1q_u8(pb, blend(vld1q_u8(pb), cb)),
+                    _ => {
+                        let (va, vb) = (vld1q_u8(pa), vld1q_u8(pb));
+                        vst1q_u8(pa, blend(va, ca));
+                        vst1q_u8(pb, blend(vb, cb));
+                    }
+                }
+            }
+            for (d, c) in rest.iter_mut().zip(left) {
+                let covered = u32::from_ne_bytes(*c);
+                if covered != 0 {
+                    let p = d.as_mut_ptr().cast::<u8>();
+                    vst1q_u8(p, blend(vld1q_u8(p), covered));
+                }
             }
         }
     }
@@ -212,11 +232,7 @@ mod neon {
             let alphas =
                 vld1q_u8([3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15].as_ptr());
             let a = vdup_n_u8(alpha);
-            for (d, s) in dst.iter_mut().zip(src) {
-                let mut v = vld1q_u8(s.as_ptr().cast());
-                if vmaxvq_u32(vreinterpretq_u32_u8(v)) == 0 {
-                    continue;
-                }
+            let blend = |mut v: uint8x16_t, under: uint8x16_t| {
                 if alpha != 255 {
                     v = vcombine_u8(
                         div255(vmull_u8(vget_low_u8(v), a)),
@@ -224,26 +240,58 @@ mod neon {
                     );
                 }
                 let inv = vmvnq_u8(vqtbl1q_u8(v, alphas));
-                let p = d.as_mut_ptr().cast::<u8>();
-                let under = vld1q_u8(p);
                 let lo = div255(vmull_u8(vget_low_u8(under), vget_low_u8(inv)));
                 let hi = div255(vmull_u8(vget_high_u8(under), vget_high_u8(inv)));
-                vst1q_u8(p, vqaddq_u8(v, vcombine_u8(lo, hi)));
+                vqaddq_u8(v, vcombine_u8(lo, hi))
+            };
+            let clear = |v: uint8x16_t| vmaxvq_u32(vreinterpretq_u32_u8(v)) == 0;
+            // Two steps at a time, loads first, as in `over_uniform`.
+            let len = dst.len().min(src.len());
+            let (dst, src) = (&mut dst[..len], &src[..len]);
+            let (pairs, rest) = dst.as_chunks_mut::<2>();
+            let (sources, left) = src.as_chunks::<2>();
+            for ([a, b], [sa, sb]) in pairs.iter_mut().zip(sources) {
+                let (va, vb) = (vld1q_u8(sa.as_ptr().cast()), vld1q_u8(sb.as_ptr().cast()));
+                let (pa, pb) = (a.as_mut_ptr().cast::<u8>(), b.as_mut_ptr().cast::<u8>());
+                let (ua, ub) = (vld1q_u8(pa), vld1q_u8(pb));
+                if !clear(va) {
+                    vst1q_u8(pa, blend(va, ua));
+                }
+                if !clear(vb) {
+                    vst1q_u8(pb, blend(vb, ub));
+                }
+            }
+            for (d, s) in rest.iter_mut().zip(left) {
+                let v = vld1q_u8(s.as_ptr().cast());
+                if !clear(v) {
+                    let p = d.as_mut_ptr().cast::<u8>();
+                    vst1q_u8(p, blend(v, vld1q_u8(p)));
+                }
             }
         }
     }
 
-    /// Pairs of pixel pairs: 16 bytes a step.
+    /// Pairs of pixel pairs: 16 bytes a step, two independent steps at a time so an in-order
+    /// core has the second load in flight while it blends the first.
     pub(super) unsafe fn over_uniform(dst: &mut [[Px; 4]], color: Px) {
         unsafe {
             let src = vreinterpretq_u8_u32(vdupq_n_u32(u32::from_ne_bytes(color)));
             let inv = vdup_n_u8(255 - color[3]);
-            for d in dst {
-                let p = d.as_mut_ptr().cast::<u8>();
-                let v = vld1q_u8(p);
+            let blend = |v: uint8x16_t| {
                 let lo = div255(vmull_u8(vget_low_u8(v), inv));
                 let hi = div255(vmull_u8(vget_high_u8(v), inv));
-                vst1q_u8(p, vqaddq_u8(src, vcombine_u8(lo, hi)));
+                vqaddq_u8(src, vcombine_u8(lo, hi))
+            };
+            let (pairs, rest) = dst.as_chunks_mut::<2>();
+            for [a, b] in pairs {
+                let (pa, pb) = (a.as_mut_ptr().cast::<u8>(), b.as_mut_ptr().cast::<u8>());
+                let (va, vb) = (vld1q_u8(pa), vld1q_u8(pb));
+                vst1q_u8(pa, blend(va));
+                vst1q_u8(pb, blend(vb));
+            }
+            for d in rest {
+                let p = d.as_mut_ptr().cast::<u8>();
+                vst1q_u8(p, blend(vld1q_u8(p)));
             }
         }
     }
@@ -409,8 +457,9 @@ mod blend_tests {
             seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
             (seed >> 16) as u8
         };
-        // Premultiplied: no channel above alpha, with runs of clear and opaque pixels.
-        let src: Vec<Px> = (0..203)
+        // Premultiplied: no channel above alpha, with runs of clear and opaque pixels; an odd
+        // number of steps, so one is left after the pairs.
+        let src: Vec<Px> = (0..207)
             .map(|i| {
                 let a = match i % 7 {
                     0 | 1 => 0,
@@ -421,7 +470,7 @@ mod blend_tests {
                 [c(next()), c(next()), c(next()), a]
             })
             .collect();
-        let under: Vec<Px> = (0..203).map(|_| [next(), next(), next(), 255]).collect();
+        let under: Vec<Px> = (0..207).map(|_| [next(), next(), next(), 255]).collect();
         for alpha in [255, 254, 128, 1] {
             let mut fast = under.clone();
             blend_alpha(&mut fast, &src, alpha);
@@ -445,7 +494,7 @@ mod blend_tests {
         // Every destination byte, under premultiplied colours of every alpha.
         let row: Vec<Px> = (0..=255u8)
             .flat_map(|v| [[v, 255 - v, v / 2, v], [v, v, v, 255]])
-            .chain([[1, 2, 3, 4]; 3])
+            .chain([[1, 2, 3, 4]; 7])
             .collect();
         for alpha in (0..=255u8).step_by(5).chain([1, 254]) {
             let color = [alpha / 3, alpha / 2, alpha, alpha];
@@ -460,11 +509,11 @@ mod blend_tests {
     fn a_colour_through_coverage_matches_it_over_each_pixel() {
         let row: Vec<Px> = (0..=255u8)
             .flat_map(|v| [[v, 255 - v, v / 2, v], [v, v, v, 255]])
-            .chain([[1, 2, 3, 4]; 3])
+            .chain([[1, 2, 3, 4]; 7])
             .collect();
-        // Runs of none, all and some, so whole steps skip as well as blend.
+        // Runs of none, all and some a step long, so a pair of steps may skip either half.
         let coverage: Vec<u8> = (0..row.len())
-            .map(|i| match (i / 8) % 3 {
+            .map(|i| match (i / 4) % 3 {
                 0 => 0,
                 1 => 255,
                 _ => (i * 53 % 256) as u8,
