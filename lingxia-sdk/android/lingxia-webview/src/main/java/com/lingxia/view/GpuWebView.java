@@ -50,6 +50,8 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
     private boolean touchDeciding;
     private float touchDownX;
     private float touchDownY;
+    /** The drag's last event as the web page saw it: a cancel must continue its sequence. */
+    private MotionEvent touchLast;
 
     private float touchLeftPx;
     private float touchTopPx;
@@ -94,8 +96,12 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         if (touchOwner == null) {
             return;
         }
-        long now = android.os.SystemClock.uptimeMillis();
-        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+        // Chromium drops a cancel that does not continue the touch sequence it is tracking (its
+        // down time, pointers and tool type): the page would see the drag start and never end.
+        MotionEvent cancel = touchLast != null
+            ? MotionEvent.obtain(touchLast)
+            : MotionEvent.obtain(android.os.SystemClock.uptimeMillis(), android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
         try {
             touchOwner.dispatchTouchEvent(cancel);
         } finally {
@@ -172,6 +178,10 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         Slot target = touchOwner;
         MotionEvent local = MotionEvent.obtain(event);
         local.offsetLocation(-touchLeftPx, -touchTopPx);
+        if (touchLast != null) {
+            touchLast.recycle();
+        }
+        touchLast = MotionEvent.obtain(local);
         boolean handled;
         try {
             handled = target.dispatchTouchEvent(local);
