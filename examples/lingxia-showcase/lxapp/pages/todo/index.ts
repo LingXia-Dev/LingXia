@@ -22,8 +22,6 @@ const tasks = defineStore<Tasks>({ todos: [], currentFilter: 'all' }, {
   },
 });
 
-// The Rong Logic profile has no `crypto`, so there is no `randomUUID`.
-const newId = () => `todo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 const editTodos = (change: (todos: Todo[]) => Todo[]) => tasks.update(d => { d.todos = change(d.todos); });
 
 export default definePage({
@@ -45,7 +43,7 @@ export default definePage({
         page.set({ loading: false, loadFailed: !ok });
       },
       addTodo({ text }: { text: string }) {
-        editTodos(todos => [...todos, { id: newId(), text: text.trim(), completed: false }]);
+        editTodos(todos => [...todos, { id: crypto.randomUUID(), text: text.trim(), completed: false }]);
       },
       toggleTodo({ id }: { id: string }) {
         editTodos(todos => todos.map(todo => (todo.id === id ? { ...todo, completed: !todo.completed } : todo)));

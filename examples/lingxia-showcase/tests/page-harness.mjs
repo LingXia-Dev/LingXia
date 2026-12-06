@@ -19,7 +19,7 @@ export function bundlePage(entry) {
  * and actions flattened onto one object. `onWrite` sees every `update`.
  */
 export function mountPage(source, globals, { onWrite } = {}) {
-  const sandbox = { AbortController, ...globals };
+  const sandbox = { AbortController, crypto, ...globals };
   vm.runInNewContext(source, sandbox);
   // A store holds plain objects of its own realm; values from the test's realm are copied in.
   const parse = vm.runInContext('JSON.parse', sandbox);
