@@ -1323,14 +1323,34 @@ impl RetainedLayout {
                     None => &self.commands[self.ranges[index].clone()],
                 },
             };
+            // Where the outer ring starts in `painted` and where it ends: built paints cull
+            // off-screen bands, so the end is counted where it lands.
+            let mut outer_ring = (0, 0);
+            let built_ring = paint_style
+                .ring
+                .as_ref()
+                .filter(|_| ring.is_none())
+                .map(|slot| {
+                    let start = slot.commands.start;
+                    (start, start + slot.value.outer_paints())
+                });
             for (offset, paint) in own.iter().enumerate() {
                 let command = first + offset;
                 if let Some((slot, value, target)) = &ring {
                     if command == slot.start {
+                        let at = painted.len();
                         value.paint(target, &mut painted);
+                        outer_ring = (at, at + value.outer_paints());
                     }
                     if slot.contains(&command) {
                         continue;
+                    }
+                } else if let Some((start, end)) = built_ring {
+                    if command == start {
+                        outer_ring = (painted.len(), painted.len());
+                    }
+                    if command == end && end > start {
+                        outer_ring.1 = painted.len();
                     }
                 }
                 let tint = |color: &[u8; 4], replaced: Option<[u8; 4]>, slot: Option<usize>| {
@@ -1763,8 +1783,21 @@ impl RetainedLayout {
             if let Some((slot, value, target)) = &ring
                 && slot.start == first + own.len()
             {
+                let at = painted.len();
                 value.paint(target, &mut painted);
+                outer_ring = (at, at + value.outer_paints());
             }
+            if let Some((start, end)) = built_ring
+                && end == first + own.len()
+                && end > start
+            {
+                outer_ring.1 = painted.len();
+            }
+            // Counted from the end: what goes in below goes in ahead of it.
+            let outer_ring = (
+                painted.len() - outer_ring.0,
+                outer_ring.1.saturating_sub(outer_ring.0),
+            );
             if let Some(color) = background.filter(|_| paint_style.background.is_none()) {
                 let at = painted
                     .iter()
@@ -1806,15 +1839,6 @@ impl RetainedLayout {
                 .take_while(|p| matches!(p, Paint::Shadow { .. } | Paint::RasterShadow { .. }))
                 .count();
             commands.extend(painted.drain(..shadows));
-            // Editors clip their contents, but outer shadows belong outside that clip.
-            if node.input.is_some() {
-                commands.push(Paint::Clip(ClipSnapshot {
-                    radii: node.radii,
-                    bounds: node.bounds,
-                    radius: node.radius,
-                    transform: None,
-                }));
-            }
             let inner_clip = node.content_clip.filter(|_| {
                 matches!(
                     node.tag,
@@ -1829,6 +1853,27 @@ impl RetainedLayout {
                         | "plot"
                 )
             });
+            // An outer ring lies outside the box: drawn once the clips below close.
+            let (from_end, count) = outer_ring;
+            let outer_ring: Vec<Paint> = if (node.input.is_some() || inner_clip.is_some())
+                && count > 0
+                && count <= from_end
+                && from_end <= painted.len()
+            {
+                let at = painted.len() - from_end;
+                painted.drain(at..at + count).collect()
+            } else {
+                Vec::new()
+            };
+            // Editors clip their contents, but outer shadows belong outside that clip.
+            if node.input.is_some() {
+                commands.push(Paint::Clip(ClipSnapshot {
+                    radii: node.radii,
+                    bounds: node.bounds,
+                    radius: node.radius,
+                    transform: None,
+                }));
+            }
             if let Some(inner) = inner_clip {
                 let background = painted
                     .iter()
@@ -1858,6 +1903,7 @@ impl RetainedLayout {
             if node.input.is_some() {
                 commands.push(Paint::PopClip);
             }
+            commands.extend(outer_ring);
         }
         if let Some(span) = open {
             close(

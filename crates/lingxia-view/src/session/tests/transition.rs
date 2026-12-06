@@ -783,3 +783,58 @@ fn a_transition_after_a_finished_one_starts_on_its_first_shown_frame() {
         index = end;
     }
 }
+
+#[test]
+fn an_editor_ring_and_shadow_ease_outside_its_clip_as_a_button_does() {
+    // Focused, the editor grows a ring and a shadow while its background fills in; pressed,
+    // a button with the same styles does too. Every frame, the editor's pixels outside its box
+    // match the button's.
+    const BOX: &str = "position:'absolute',left:30,top:20,width:100,height:40,padding:0,borderRadius:6,borderWidth:1,borderColor:'#808080',boxShadow:[{offsetX:0,offsetY:0,blur:0,spread:0,color:'#00000000'}]";
+    const LIT: &str = "backgroundColor:'#ff0000',ring:{outer:{width:4,offset:2,color:'#000000',offsetColor:'#00ff00'}},boxShadow:[{offsetX:0,offsetY:20,blur:0,spread:0,color:'#0000ff'}]";
+    let session = |tag: &str, state: &str, extra: &str| {
+        let module = super::source(&format!(
+            "function render(){{return h('page',{{style:{{backgroundColor:'#ffffff'}}}},h('{tag}',{{'data-testid':'b',{extra}className:'lit',style:{{{BOX},transition:{}}}}}))}}",
+            transition(&["bg", "shadow"], 200)
+        ))
+        .replace(
+            "__lingxiaPublish(render);",
+            &format!("configureClasses([{{name:'lit',when:{{state:'{state}'}},style:{{{LIT}}}}}]);__lingxiaPublish(render);"),
+        );
+        let mut page = ViewSession::new(&module).unwrap();
+        page.set_animation_surface(Some(SURFACE), Duration::ZERO)
+            .unwrap();
+        page
+    };
+    let mut input = session("input", "focus", "");
+    let mut button = session("button", "active", "onClick(){},");
+    let (first, _) = present(&mut input, frame_time(0));
+    let (pressed, _) = present(&mut button, frame_time(0));
+    let identity = self::button(&first).identity.clone();
+    input
+        .focus_input(input.generation(), &identity)
+        .unwrap()
+        .expect("the editor takes focus");
+    press(&mut button, &pressed, true);
+    let outside = |i: usize| {
+        let (x, y) = (i % 200, i / 200);
+        !(29..=131).contains(&x) || !(19..=61).contains(&y)
+    };
+    let mut frames = 0;
+    for index in 1..30 {
+        let at = frame_time(index);
+        let ((a, wakeup), (b, _)) = (present(&mut input, at), present(&mut button, at));
+        let differing = (0..a.pixels.len() / 4)
+            .find(|&i| outside(i) && a.pixels[i * 4..i * 4 + 4] != b.pixels[i * 4..i * 4 + 4]);
+        assert!(
+            differing.is_none(),
+            "frame {index}: pixel {differing:?} differs"
+        );
+        frames += 1;
+        if wakeup == Wakeup::None {
+            assert_eq!(pixel(&a, 25, 40), [0, 0, 0, 255], "the ring");
+            assert_eq!(pixel(&a, 80, 75), [0, 0, 255, 255], "the shadow");
+            break;
+        }
+    }
+    assert!(frames > 3, "the ring eased in over {frames} frames");
+}

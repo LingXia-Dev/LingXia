@@ -178,7 +178,8 @@ string. Transforms (`uppercase` etc.) are paint-only.
 - Borders paint as one outer-minus-inner path; unequal widths give elliptical
   inner corners shared with scroll clips and hit geometry.
 - Outer shadows follow CSS spread geometry, knock out the owner and never
-  change layout, hit bounds or scroll extent. Up to eight layers. A blurred
+  change layout, hit bounds or scroll extent. They and a ring's outer bands paint
+  outside the clip an editor or a control draws its content within. Up to eight layers. A blurred
   mask past 4096 px a side, 4 Mpx or the frame's remaining `shadowMaskBytes`
   rasterises at a coarser scale and is stretched over the whole shadow. The CPU raster
   keeps an upright shadow's rows through its corners, worked out once, within 4 MB

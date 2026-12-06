@@ -106,10 +106,24 @@ pub(crate) struct RingValue {
 }
 
 impl RingValue {
+    /// The paints of the offset band and the outer stroke, which [`Self::paint`] pushes
+    /// first: they lie outside the box, so a clip to the box or its content must not hold them.
+    pub fn outer_paints(&self) -> usize {
+        if self.width > 0.0 {
+            1 + usize::from(self.outer_gap())
+        } else {
+            0
+        }
+    }
+
+    fn outer_gap(&self) -> bool {
+        self.offset_color[3] != 0 && self.offset > 0.0
+    }
+
     /// Pushes the offset band, the outer stroke and the inner stroke.
     pub fn paint(&self, target: &RingBox, commands: &mut Vec<Paint>) {
         if self.width > 0.0 {
-            if self.offset_color[3] != 0 && self.offset > 0.0 {
+            if self.outer_gap() {
                 commands.push(band(target, 0.0, self.offset, self.offset_color));
             }
             commands.push(band(target, self.offset, self.width, self.color));

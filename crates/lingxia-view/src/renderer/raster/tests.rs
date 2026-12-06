@@ -803,3 +803,57 @@ fn row_pieces_reach_every_row_once_with_its_number_and_a_short_last_row() {
         }
     }
 }
+
+#[test]
+fn a_ring_on_a_control_that_clips_draws_outside_it_as_a_view_ring_does() {
+    // The ring lies outside the box an editor or a control clips to: what it draws there
+    // matches a view's.
+    for ring in [
+        "{outer:{width:2,color:'#008040'}}",
+        "{outer:{width:2,offset:2,color:'#008040',offsetColor:'#ffffff'},inner:{width:1,color:'#203040'}}",
+    ] {
+        for scale in [1.0f32, 2.75] {
+            let draw = |tag: &str| {
+                let body = format!(
+                    "h('view',{{style:{{width:'100%',height:'100%',backgroundColor:'#efe6db'}}}},\
+                     h('{tag}',{{style:{{position:'absolute',left:45.3,top:34.6,width:150,height:44,\
+                     borderRadius:8,borderWidth:1,borderColor:'#c0c4cc',backgroundColor:'#eef1f6',ring:{ring}}}}}))"
+                );
+                let module =
+                    crate::session::tests::source(&format!("function render(){{return {body}}}"));
+                let side = (240.0 * scale) as u16;
+                ViewSession::new(&module)
+                    .unwrap()
+                    .layout(side, side, scale)
+                    .unwrap()
+                    .rasterize()
+                    .unwrap()
+                    .pixels
+            };
+            let view = draw("view");
+            // Device rows and columns wholly outside the box, a pixel clear of its edge.
+            let outside = |x: usize, y: usize| {
+                let (x, y) = (x as f32 / scale, y as f32 / scale);
+                let margin = 1.0 / scale;
+                x < 45.3 - margin || x > 195.3 + margin || y < 34.6 - margin || y > 78.6 + margin
+            };
+            for tag in ["input", "checkbox", "switch"] {
+                let clipped = draw(tag);
+                let w = clipped.width() as usize;
+                let (a, b) = (clipped.data_as_u8_slice(), view.data_as_u8_slice());
+                let ring_pixels = (0..a.len() / 4)
+                    .filter(|i| {
+                        outside(i % w, i / w) && a[i * 4..i * 4 + 4] != [239, 230, 219, 255]
+                    })
+                    .count();
+                assert!(ring_pixels > 0, "{tag} {ring} @{scale}x: the ring is drawn");
+                let differing = (0..a.len() / 4)
+                    .find(|i| outside(i % w, i / w) && a[i * 4..i * 4 + 4] != b[i * 4..i * 4 + 4]);
+                assert!(
+                    differing.is_none(),
+                    "{tag} {ring} @{scale}x: pixel {differing:?} differs"
+                );
+            }
+        }
+    }
+}
