@@ -26,7 +26,7 @@ a panel naming itself.
 
 Names and shapes are the GPU View's ([GPU authoring](../gpu/authoring.md)): narrow on `status`;
 on an `async *` action `useAction`/`useRequest` stream ([Bridge](../bridge.md)).
-Catalogue text: `useText` ([text in several languages](../guide.md#text-in-several-languages)).
+Catalogue text: `useText` ([i18n](../i18n.md)).
 Errors are `{ code, message }`.
 
 `data` is deeply read-only. In a dev session a write throws.

@@ -78,17 +78,12 @@ export default {
 - **State.** Module state lives until a save under `mocks/`,
   `lxdev mock reset`, an app restart, or the next test. `lxdev mock` counts
   handler hits since the last load, save, reset or test, and says since when.
-- **Errors fail the call, loudly**: a handler that throws, returns
-  `undefined`, or returns an invalid answer rejects the `fetch` with
-  `TypeError: fetch failed` (`error.data.detail` says which handler and why).
-  A call the selection sends to mocks with no matching key fails the same
-  way: `no mock handler for GET https://…/x; add 'GET **/x' to mocks/index.ts,
-  or run: lxdev mock none 'GET **/x'`. Nothing falls through to real. A
-  selected native route with no key, or one under `all` that no host
-  registers, fails with `E_NOT_FOUND` and the same advice
-  (`add 'native notes.list' to mocks/index.ts`).
-- **Never shipped.** Any build fails when product code imports `mocks/`:
-  `pages/home/index.ts imports from mocks/ (mocks/fixtures.ts)`.
+- **Errors fail the call, loudly**: a handler that throws or returns no valid
+  answer rejects the `fetch` with `TypeError: fetch failed`
+  (`error.data.detail` names the handler). A call sent to mocks with no
+  matching key fails the same way, naming the key to add; nothing falls
+  through to real. A selected native route with no key fails `E_NOT_FOUND`.
+- **Never shipped.** Any build fails when product code imports `mocks/`.
 - Add `"mocks/**/*.ts"` to `tsconfig.logic.json` (`lingxia new` does).
 
 ## `mocks/config.json`: the project default
@@ -110,35 +105,15 @@ export default {
 
 ## Commands
 
-```bash
-lxdev mock                                # who answers now, and from which layer
-lxdev mock all                            # everything from mocks
-lxdev mock none 'GET **/qoe/*'            # only this target real
-lxdev mock all 'native notes.*'           # these native routes from mocks
-lxdev mock all orders.submit              # a Worker Function (the companion switches it)
-lxdev mock use checkout:unknown [--watch] # a scenario state on top
-lxdev mock clear                          # drop the scenario (the selection stays)
-lxdev mock list                           # scenarios and their variants
-lxdev mock reset                          # the selection the session started with, no scenario, fresh state
-```
+`lxdev mock --help` lists them (`all`, `none`, `use NAME[:VARIANT]`, `clear`,
+`list`, `reset`). A target is `'GET **/qoe/*'`, `'native notes.*'`, or a Worker
+Function name (`orders.submit`, switched by the companion).
 
-A partial reset fails and reports the unfinished phases. Every change applies to later calls: pages already loaded keep their data,
-and `lxdev app restart` reloads them. `lingxia dev` and `lxdev mock` print
-the effective selection and its source:
-
-```text
-mock: none — from lingxia dev --mock (mocks/config.json: all, 2 real overrides — not in effect)
-mock: all — live (lxdev mock all) over lingxia dev --mock none; lxdev mock reset to return
-functions: 1/1 mocked — live (lxdev mock all)
-```
-
-`lxdev network status` names who answered each call:
-
-```text
-GET https://api.example.com/cart → 200  answered by: rule 1 (checkout:unknown)
-GET https://api.example.com/locations/l1/clients → 200  answered by: mock (GET **/locations/*/clients) · config
-GET https://api.example.com/qoe/summary → 200  answered by: real · live target
-```
+- A change applies to later calls: pages already loaded keep their data;
+  `lxdev app restart` reloads them.
+- `lingxia dev` and `lxdev mock` print the effective selection and which layer
+  set it; `lxdev network status` names who answered each call (route, rule,
+  mock or real).
 
 ## In tests
 

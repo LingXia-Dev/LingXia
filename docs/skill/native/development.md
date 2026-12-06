@@ -195,14 +195,7 @@ omitted on the route and in `route_defaults!`, it is `app-session-only`:
 
 ```rust
 #[lingxia::native("host.setAccount", audience = "control-app-only")]
-fn set_account() -> lingxia::Result<()> {
-    Ok(())
-}
-
-#[lingxia::native("host.status", audience = "control-app-or-surface")]
-fn host_status() -> lingxia::Result<String> {
-    Ok("ready".into())
-}
+fn set_account() -> lingxia::Result<()> { Ok(()) }
 ```
 
 | String | Admits |
@@ -220,18 +213,9 @@ error; a route's own `audience` overrides the file default.
 
 ```rust
 #[lingxia::native("editor.loadDocument")]
-async fn load_document(
-    input: PickDocumentInput,
-    mut cancel: lingxia::host::HostCancel,
-) -> lingxia::Result<String> {
-    let work = async move {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-        Ok(format!("# {}", input.title))
-    };
-
-    lingxia::host::await_or_cancel(&mut cancel, work)
-        .await
-        .map_err(Into::into)
+async fn load_document(input: PickDocumentInput, mut cancel: lingxia::host::HostCancel) -> lingxia::Result<String> {
+    // `load` returns `lingxia::Result<String>`; cancel drops it and fails `E_ABORT`.
+    lingxia::host::await_or_cancel(&mut cancel, load(&input.title)).await
 }
 ```
 
@@ -282,34 +266,17 @@ function. When the stream ends or fails, the client calls the route again
 ### Channels
 
 ```rust
-#[derive(serde::Deserialize)]
-struct EditorSessionInput {
-    kind: String,
-    payload: String,
-}
-
-#[derive(serde::Serialize)]
-struct EditorSessionEvent {
-    kind: String,
-    payload: String,
-}
-
 #[lingxia::native("editor.session", channel)]
 async fn editor_session(
-    mut channel: lingxia::host::ChannelContext<EditorSessionInput, EditorSessionEvent>,
+    mut channel: lingxia::host::ChannelContext<EditorInput, EditorEvent>,
 ) -> lingxia::Result<()> {
+    use lingxia::host::ChannelMessage;
     while let Some(message) = channel.recv().await? {
         match message {
-            lingxia::host::ChannelMessage::Data(input) => {
-                channel.send(EditorSessionEvent {
-                    kind: input.kind,
-                    payload: input.payload,
-                })?;
-            }
-            lingxia::host::ChannelMessage::Close { .. } => break,
+            ChannelMessage::Data(input) => channel.send(EditorEvent::from(input))?,
+            ChannelMessage::Close { .. } => break,
         }
     }
-
     Ok(())
 }
 ```
@@ -392,28 +359,19 @@ Call such routes through `page.native` in `setup(page)` or `actions`; module-lev
 import. Removing the page drops the state, cancels its in-flight calls
 (`HostCancel`) and closes its channels; so does a throwing `setup`.
 
-### Supported DTO types & serde attributes
+### DTO types
 
-Unresolved or unsupported DTO types fail codegen with the type name and source
-location rather than emitting `unknown`. That includes `&'static str` (use
-`String`), `serde_json::Map` (use `HashMap<String, Value>`) and generic structs.
+- TS names are serde's wire names: put `#[serde(rename_all = "camelCase")]` on
+  multi-word DTOs. Common std, serde and `serde_json` types, enums of every
+  serde tagging and the usual serde attributes map to TypeScript; an
+  unsupported one (`&'static str`, `serde_json::Map`, a generic struct) fails
+  codegen naming the type and its place.
+- `Option`/`default` fields are optional on input; output fields only with
+  `skip_serializing_if`. `u64`/`i64` warn: JS numbers are exact only to 2^53.
+- A `#[cfg]`-gated route is typed everywhere and fails `E_NOT_FOUND` where it is
+  compiled out; `#[cfg(test)]` items are skipped.
 
-| Rust / serde | TypeScript |
-| --- | --- |
-| `String`, `&str`, `char`, `bool`, numeric primitives, `()` | `string`, `boolean`, `number`, `void` |
-| `Option<T>`, `Vec<T>`, `HashSet<T>`, `BTreeSet<T>`, `[T; N]`, `(A, B)` | `T \| null`, `T[]`, `[A, B]` |
-| `HashMap<K, V>`, `BTreeMap<K, V>`, `serde_json::Value` | `Record<string, V>`, `unknown` |
-| `Uuid`, `DateTime`, `NaiveDate`, `Url`, `PathBuf`, `IpAddr`, `SocketAddr` | `string` |
-| `struct` (named, tuple, unit), `type` alias, path-qualified DTOs | `interface` / `type` |
-| `enum` (unit, external, `tag`, `tag + content`, `untagged`) | string literal or discriminated union |
-| `rename`, `rename_all`, `rename_all_fields`, `default`, `skip`, `skip_serializing_if`, `flatten` | applied to wire names, optionality, intersections |
-
-TS names are exactly serde's wire names: put `#[serde(rename_all = "camelCase")]`
-on multi-word DTOs (codegen warns when it is missing). `Option`/`default`
-fields are optional on input; output fields only with `skip_serializing_if`.
-`u64`/`i64` fields warn: JS numbers are exact only to 2^53. `#[cfg(test)]` items
-are skipped; a `#[cfg]`-gated route is typed everywhere, with a doc note, and
-fails with `E_NOT_FOUND` where it is compiled out.
+An HTML page loads the client as a script:
 
 ```html
 <!-- pages/<name>/index.html -->
@@ -454,68 +412,35 @@ Reach SDK services through `lingxia::*` facades (such as `lingxia::app`,
 `lingxia::provider`), never internal crates such as `lingxia_logic` or `rong`.
 Signatures: `cargo doc -p lingxia --open`.
 
-```rust
-#[lingxia::native("editor.cacheState")]
-async fn cache_state(app: Arc<lingxia::LxApp>) -> lingxia::Result<String> {
-    let state_file = lingxia::app::state_file_for(&app, "editor.json")?;
-    Ok(state_file.to_string_lossy().into_owned())
-}
-```
+Values the host follows at run time share one shape in `lingxia::app`: a getter,
+`watch_*` (a callback with the current value, then each change; keep the
+`Subscription` or `.detach()` it) and `*_changes()` (an async stream).
 
-Values the host follows at run time — foreground, display language, light/dark
-and both preferences — share one shape: a getter, `watch_*` and `*_changes()`.
-
-| Value | Read | Follow |
-|---|---|---|
-| foreground (process, not an lxapp) | `is_foreground()` | `watch_foreground` / `foreground_changes` |
-| [display language](../lxapp/core.md#product-settings) | `display_language()` | `watch_display_language` / `display_language_changes` |
-| its preference | `display_language_preference()` | `watch_display_language_preference` / `…_changes` |
-| [light/dark](../lxapp/guide.md#appearance) | `appearance()` | `watch_appearance` / `appearance_changes` |
-| its preference | `appearance_preference()` | `watch_appearance_preference` / `…_changes` |
+| Value | Read |
+|---|---|
+| foreground (the process, not an lxapp) | `is_foreground()` |
+| [display language](../lxapp/core.md#product-settings) / its preference | `display_language()` / `display_language_preference()` |
+| [light/dark](../lxapp/guide.md#appearance) / its preference | `appearance()` / `appearance_preference()` |
 
 ```rust
-// Called with the current value, then once per change. Keep the Subscription
-// (dropping it unsubscribes) or `.detach()` it for the life of the process.
 let subscription = lingxia::app::watch_foreground({
     let engine = engine.clone();
     move |foreground| engine.set_power_saving(!foreground)
 });
-
-// Async: the current value, then the latest after each change. Never ends.
-let mut changes = lingxia::app::appearance_changes();
-loop {
-    let appearance = changes.next().await;
-    tray.set_dark(appearance == lingxia::app::ResolvedAppearance::Dark);
-}
-
-let zh = "zh-CN".parse().expect("valid BCP-47 tag");
-lingxia::app::set_display_language_preference(zh)?;
 lingxia::app::set_appearance_preference(lingxia::app::AppearancePreference::Dark)?;
 ```
 
-Callbacks (`FnMut`) run one at a time, in order, on a LingXia thread per area
-(foreground, language, appearance) — never on the main thread and with no
-LingXia lock held, so they may call any `lingxia` API. Keep them short; a slow
-one delays the rest of its area. Dropping a `Subscription` never waits for a
-running call. On iOS and HarmonyOS the `false`
-foreground callbacks run inside an OS background grace period that LingXia holds
-until they return, so flush there; `*_changes()` streams get no grace. A
-transient inactive state (system alert, permission prompt) is still foreground,
-desktop hosts are always foreground, an Android process started without an
-activity (push, `JobService`) reads foreground until one starts, and switching
-lxapps fires their `onShow`/`onHide`, not this.
+Callbacks run one at a time per area on a LingXia thread, never the main thread
+and with no LingXia lock held, so they may call any `lingxia` API; keep them
+short. On iOS and HarmonyOS a `false` foreground callback runs inside an OS
+background grace period that lasts until it returns, so flush there;
+`*_changes()` streams get none. Switching lxapps fires their `onShow`/`onHide`,
+not this.
 
 `lingxia::app::banner::show` is the Rust form of the desktop banner
 (`lx.host.banner`). It blocks until the card resolves: call it from a plain
 `fn` route or a blocking worker, and never show a no-timeout prompt on the
 macOS main thread.
-
-## Choosing the surface
-
-| Surface | Runs in | Called from | Use for |
-| --- | --- | --- | --- |
-| `#[lingxia::native]` | async runtime (`async fn`) or a blocking thread (plain `fn`) | Logic (`@lingxia/native`, `page.native`) & WebView View | host capabilities, I/O, streams, channels, heavy computation, `PageState<T>` |
-| `#[lingxia::native(..., sync)]` | Logic JS thread | Logic (`@lingxia/native`, `page.native`) | short, non-blocking, I/O-free pure helpers (< 8 ms) |
 
 ## Pitfalls
 

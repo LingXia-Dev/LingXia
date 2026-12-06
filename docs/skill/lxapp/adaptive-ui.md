@@ -45,7 +45,8 @@ export function render({ data, env }: View) {
 }
 ```
 
-- Give both classes the same `data-testid`s, so one test covers both.
+- Give both classes the same `data-testid`s, so one test covers both by switching the
+  [Runner device](./testing-reference.md#runner-device).
 - `env.pointer` (`fine` or `coarse`) decides hover and density, independently of size.
 - Size-based availability is a product rule, not authorization: Logic still rejects
   unavailable actions.
@@ -115,29 +116,3 @@ header {
 ```
 
 Other page-chrome variables: [Page chrome CSS](./webview/guide.md#page-chrome-css).
-
-## Test runtime switching
-
-Runner device changes report a new viewport. Switch in one test:
-
-```ts
-test('lays out for compact and regular', async (t) => {
-  const devices = await t.automation.device.list();
-  const phone = devices.find((device) => device.group === 'phone')!;
-  const desktop = devices.find((device) => device.group === 'desktop')!;
-
-  await t.automation.device.set({ id: phone.id });
-  await expect(t.app.view.testId('order-detail')).toHaveCount(0);
-
-  await t.automation.device.set({ id: desktop.id });
-  await expect(t.app.view.testId('order-detail')).toBeVisible();
-});
-```
-
-- `device.set` is partial; `appearance: "light" | "dark" | "auto"` pins the
-  simulated scheme, `textScale` (0.5 to 3) and `contrast: "standard" | "high"` the
-  system text size and contrast.
-- `t.device.set({ preset, posture, orientation })` picks a device by form factor
-  (`phone`, `fold`, `trifold`, `pad`, `desktop`) and a fold's posture (`outer`, `open`,
-  `dual`, `tabletop`); a posture the device lacks fails the step.
-- Assert that Logic-owned state survived the switch.

@@ -136,20 +136,8 @@ Order across `App` and `Page`, and what each navigation fires: [Lifecycle](./lif
 
 ### What resets
 
-Module scope is evaluated once per app session and is shared by every live
+Module scope is evaluated once per app session and shared by every live
 instance of the page; `setup`'s closure belongs to one instance:
-
-```ts
-let hits = 0;               // module scope: every instance, never resets
-
-export default definePage({
-  data: { count: 0 },       // fresh on every entry
-  setup(page) {
-    let opened = Date.now(); // this instance only
-    return { onLoad() { hits += 1; } };
-  },
-});
-```
 
 | State | Container | Lifetime |
 | --- | --- | --- |
@@ -190,16 +178,6 @@ Timers: `page.after(ms, fn)` and `page.every(ms, fn)` end with the page and retu
 `ms` after each run ends and pauses while the page is hidden (`{ whenHidden: 'run' }` keeps it going);
 plain `setTimeout` is for module work that outlives a page.
 
-## Action shapes
-
-| Action shape | Use from View | Typical use |
-| --- | --- | --- |
-| function / async function | `actions.foo(...)` | buttons, navigation, one-shot work |
-| async generator | `useAction` / `useRequest` | progress, streaming output |
-| channel handler | `useChannel` | long-lived two-way sessions |
-
-The runtime routes by shape. Details: [Bridge](./bridge.md).
-
 ## `defineApp`
 
 The optional lxapp-wide singleton, in `lxapp.ts` at the lxapp root,
@@ -222,23 +200,11 @@ import { session } from './shared/session';
 
 export default defineApp({
   async onLaunch() {
-    // Once per worker. May return the first page; a cold App Link goes to `onOpen`.
+    // Once per Logic start. May return the first page; a cold App Link goes to `onOpen`.
     const loaded = await session.ready;  // { ok: true } or { ok: false, error }; never rejects
     if (!loaded.ok) console.warn('session not restored', loaded.error);
   },
-
-  onShow(args) {
-    // Foreground. source: host|lxapp. reason: foreground|background|screenshot|open|close|switch_back|switch_away.
-    // A switch-back also carries the landing `path` and `query`.
-  },
-
-  onHide(args) {
-    // The lxapp is being backgrounded. Same AppLifecycleEventArgs shape.
-  },
-
-  onScreenshot() {
-    // The user took a screenshot while this lxapp was active.
-  },
+  onShow({ source, reason }) {},  // also onHide, onScreenshot, onOpen, onError
 });
 ```
 
@@ -281,8 +247,6 @@ host `surfaces`.
 
 ```json
 {
-  "appId": "my-app",
-  "version": "0.1.0",
   "pages": [
     { "name": "home",    "path": "pages/home/index" },
     { "name": "profile", "path": "pages/profile/index" }
@@ -290,16 +254,8 @@ host `surfaces`.
   "tabBar": {
     "presentation": "standard",
     "items": [
-      {
-        "text":     "Home",
-        "page":     "home",
-        "iconPath": "public/home.png"
-      },
-      {
-        "text":     "Profile",
-        "page":     "profile",
-        "iconPath": "public/profile.png"
-      }
+      { "text": "Home",    "page": "home",    "iconPath": "public/home.png" },
+      { "text": "Profile", "page": "profile", "iconPath": "public/profile.png" }
     ]
   }
 }
@@ -318,8 +274,7 @@ host `surfaces`.
   items by use. A tablet shows all; desktop lists all in the sidebar.
 - `"showOn": ["mobile"]` or `["desktop"]` limits an item to mobile or desktop hosts.
   Each host needs at least two items.
-- `text` is a string, or a catalogue key `{ "message": "tab.home" }` — see
-  [text in several languages](#text-in-several-languages).
+- `text` is a string, or a catalogue key `{ "message": "tab.home" }` ([i18n](./i18n.md)).
 
 ### Icons
 
@@ -414,65 +369,11 @@ unset unless the page only works one way. `lx.device.orientation.get()` / `watch
 
 ### Text in several languages
 
-List the languages in `lxapp.json` (`"languages": ["en-US", "zh-CN"]`; the first is the source) and
-put one catalogue per language in `i18n/<tag>.json`:
-
-```json
-{
-  "cart.title": { "defaultMessage": "Cart", "description": "Heading of the cart page." },
-  "cart.items": { "defaultMessage": "{count, plural, one {# item} other {# items}}", "description": "count = items in the cart." }
-}
-```
-
-Keys are dot-separated camelCase. The source catalogue needs a `description` per key; a translation
-needs only `defaultMessage`. Messages are ICU MessageFormat: `{arg}`, `{n, number}`, `{d, date, short}`,
-`plural`, `selectordinal`, `select`, paired tags. `lingxia build` and `lingxia check` fail on a missing
-translation, an argument a translation adds or drops, and a catalogue for an undeclared language;
-`lingxia dev` warns about a translation's key and shows the source message for it.
-
-- View: `t('cart.items', { count })` from `@lingxia/view`, usable while rendering and in event handlers;
-  module-level code cannot call it. It follows a language switch.
-- Locale-aware formatting outside messages: `format` from `@lingxia/view` or `@lingxia/logic`
-  (`format.number`, `format.date`, `format.relativeTime`, `format.list`, `format.in(language)`);
-  View is render-only. For timezone math, import `dateParts` / `fromDateParts` / `isTimeZone` from
-  `@lingxia/view` (or `@lingxia/logic/time`; `dateParts` and `fromDateParts` throw on an unknown IANA zone).
-- An argument is wrapped in bidi isolates (U+2066–2069) when the language is right to left or the
-  argument holds right-to-left text, so it cannot reorder the sentence around it.
-- Logic: `lx.app.t('cart.items', { count })` for toasts, dialogs and action sheets.
-  Logic passes errors, not text: the View's `errorText` says a failure kept as data, or `lx.ui.toast(e)` / `lx.ui.alert({ error: e })`.
-- WebView (React): `const t = useText()` from `@lingxia/webview/react`; `t` from `@lingxia/webview/bridge` elsewhere.
-- The View's own words (picker Cancel/Done, dialog OK) are `@view.*` keys; a catalogue that names
-  one, e.g. `"@view.done"`, overrides it in that language only. The build checks an override against
-  the installed package: an unknown key or a changed argument name stops it.
-- A package with words of its own ships its source catalogue and names it in its `package.json`:
-  `"lingxia": { "messages": "./messages/en.json" }`; every key starts with its `@namespace.`.
-  `lingxia gen i18n --package <dir>` compiles `messages/` to `src/i18n/words.ts` (`--check` for drift).
-  It words Logic with `packageText(words, key, args, language)` from `@lingxia/logic` (the caller's
-  language, not the app's); the lxapp's catalogue overrides those words as it does in a View.
-- A dev session also builds `en-XA`: the source accented, ~40% longer and bracketed, to find
-  clipped or untranslated text; and `ar-XB`: the source forced right-to-left on a right-to-left
-  page, to check mirroring. Pick one by setting the host language preference to `ar-XB`
-  ([Product settings](./core.md#product-settings)) from the Control app (`lxdev app eval`);
-  neither ships.
-- Keys and arguments are typed from the source catalogue: an unknown key, or a missing or wrong-kind
-  argument, fails `tsc`, and a literal key the catalogue lacks fails the build. A key built at run
-  time takes a cast, `` t(`state.${s}` as MessageKey) `` (`LxAppMessageKey` in Logic), and its
-  arguments go unchecked.
-- Never put translated text in `data`: it would not change on a switch. Store a key (and its
-  arguments) and let the View call `t`.
-- A GPU page's title is `<page title={t('title.cart')}>`. Tab labels and WebView page titles name a
-  key: `"text": { "message": "tab.home" }`, `"navigationBar": { "title": { "message": "title.cart" } }`.
-  A plain string is one text for every language. The build fails on a key the source catalogue lacks.
-
-An lxapp that must show a language the host does not (a language course, a kiosk) keeps its own
-choice and renders its own text; `t`, View words, Liuli labels and host chrome stay in the host's.
-
-The language is the host's display language narrowed to the declared ones: the exact tag, else the
-same language, else the source. A runtime value from `lx.app.tabBar.update` /
-`page.navigationBar.update` wins until reset with `null`, so do not also translate the declared text
-through those calls. A host app that keeps its own language setting must forward it with
-`lingxia::app::set_display_language_preference` (or set the host language preference from the
-Control app's Logic: [Product settings](./core.md#product-settings)).
+Declare `languages` in `lxapp.json` (the first is the source) and one catalogue per language in
+`i18n/<tag>.json`. The View words text with `t(key, args)` from `@lingxia/view`, Logic with
+`lx.app.t`; `data` holds keys, never translated text. Tab labels and WebView titles name a key
+(`{ "message": "tab.home" }`). The build fails on a missing translation or argument.
+Catalogues, overrides, formatting and language choice: [i18n](./i18n.md).
 
 ### Runtime updates
 
@@ -501,12 +402,7 @@ UI works in only one scheme declares it in `lxapp.json`:
 
 ## Pitfalls
 
-- More than one view framework in a project; match the existing pages.
-- Mutating `data` in the View, or keeping business state in `useState`/`ref`.
-- Touching the DOM from Logic; Logic has no DOM.
-- Expecting `_`-prefixed helpers or hooks to be actions.
-- Expecting changes to plain module state to re-render; use a store and `follow`.
+- Mutating `data` in the View; it calls an action and Logic updates.
 - Pushing a tab page instead of `lx.nav.go({ tab })`.
-- A page subscription without `{ signal: page.signal }`.
 - Playing audio from the View instead of Logic: see [Audio](./core.md#audio).
 - Missing `@lingxia/logic`: see [Install typing](./core.md#install-typing).

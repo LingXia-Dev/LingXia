@@ -24,10 +24,6 @@ Uploads a package to the LingXia server (OS stores are `lingxia store`).
   comes from the package's layout; `lingxiaId`, `productVersion`, and `env`
   from its `app.json`. An `--env` other than the package's is an error. No
   `--channel`.
-- `--lingxia-server` picks the upload server; otherwise the default below.
-- `--env dev|prod` picks the token and server default for an lxapp or lxplugin
-  (default `dev`). `--channel release|draft` picks the lxapp line (default
-  `release`).
 - Token: `--token`, `LINGXIA_PUBLISH_TOKEN`, or the wallet
   (`lingxia auth login lingxia --env prod --token …`, keyed by server + env).
 
@@ -163,10 +159,9 @@ names. All four → release-signed; otherwise debug-signed.
   `--format msix --self-signed`, which may omit it (stand-in
   `CN=LingXia Local Test`). Store uploads can be unsigned; Microsoft signs
   distribution packages.
-- Store validation requires MSIX `PublisherDisplayName` to equal the Partner
-  Center publisher display name; set it with `windows.publisherDisplayName`
-  (Partner Center's Publisher is a `CN=<GUID>`, so the default taken from
-  `windows.publisher` is not enough there).
+- Store validation requires MSIX `PublisherDisplayName` to equal Partner
+  Center's; set `windows.publisherDisplayName` (the default derived from a
+  `CN=<GUID>` publisher is not enough).
 - The first install downloads WebView2 when it is missing.
 
 ### Harmony
@@ -177,16 +172,10 @@ time; without it `vendor` is left empty, never a placeholder.
 
 ## `lingxia auth`
 
-Signing, publishing, and store credentials:
-
-- `lingxia auth login|logout apple|harmony|googleplay|xiaomi|oppo|honor|msstore`
-  — add, refresh, or remove credentials (Apple modes `key`, `password`,
-  `developer-id`, `app-password`)
-- `lingxia auth login|logout lingxia` — a LingXia server publish token
-- `lingxia auth status [--json]` — per-project diagnosis and the wallet,
-  with what each Apple team can sign, upload, and read (build status)
-- `lingxia auth forget --platform <channel>` — re-resolve this checkout's
-  credential selection
+`login`/`logout <provider>` (Apple modes `key`, `password`, `developer-id`,
+`app-password`; `lingxia` is a LingXia server publish token), `status` (with
+what each Apple team can sign, upload and read), and `forget --platform` to
+re-resolve this checkout's credential selection.
 
 ## `lingxia store`
 
@@ -211,9 +200,13 @@ testers. Processing completion is not review approval.
 - `lingxia auth login msstore`: Tenant ID, Client ID, Client Secret. Login saves
   credentials; submit/status verify access. CI uses `LINGXIA_MSSTORE_TENANT`,
   `LINGXIA_MSSTORE_CLIENT_ID`, and `LINGXIA_MSSTORE_CLIENT_SECRET` together.
-- Set the [Windows identities](../app/project.md#macos-and-windows) from
-  Partner Center. The CLI uploads a ZIP containing the package. Existing pending
-  submissions block uploads; finish or remove them in Partner Center.
+- Copy Partner Center's Product identity: Package/Identity/Name →
+  `windows.store.identityName` (the MSIX Identity Name only; NSIS, update feeds
+  and the taskbar keep `windows.appId`), Package/Identity/Publisher →
+  `windows.publisher`, Package/Properties/PublisherDisplayName →
+  `windows.publisherDisplayName`; `windows.store.appId` is the Store ID.
+- The CLI uploads a ZIP containing the package. Existing pending submissions
+  block uploads; finish or remove them in Partner Center.
 - `--wait` and `--json` are Apple and Harmony only.
 
 ```bash

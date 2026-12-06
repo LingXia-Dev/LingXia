@@ -45,9 +45,9 @@ page instance. They advance independently.
   ```
 
   The first frame is not held: the page paints its initial `data` meanwhile.
-  Mark a loading skeleton `<page aria-busy>`: on a first visit the previous
-  page stays on screen for up to 500 ms while the page is busy, so data that
-  comes fast opens straight on the content.
+  A GPU page marks its loading skeleton `<page aria-busy>`: on a first visit
+  the previous page stays on screen for up to 500 ms while it is busy, so data
+  that comes fast opens straight on the content.
   An `onLaunch` that never settles leaves every `onLoad` waiting. `App.onShow`
   does not wait for `onLaunch`.
 - **Page hooks of one page run in order, each awaited.** An `async onLoad`
@@ -131,14 +131,14 @@ but get no hook until first selected.
 
 - **`onReady` fires once per rendered document, not per entry.** A return to a
   kept page gets `onShow` only.
-- **A hidden page can lose its WebView without a hook.** Desktop hosts may
-  reclaim a hidden lxapp's inactive tab. `data` survives; the next show brings
-  `onShow` and a new `onReady`, but no `onLoad`. Do not keep state only in the
-  View.
+- **WebView pages: a hidden page can lose its WebView without a hook.** Desktop
+  hosts may reclaim a hidden lxapp's inactive tab. `data` survives; the next
+  show brings `onShow` and a new `onReady`, but no `onLoad`. Do not keep state
+  only in the View.
 - **A collapsed aside hides its page.** On desktop the user can collapse the
   aside an lxapp is docked in (the slot control, or Cmd+Option+\ / Ctrl+Alt+\).
   The page it was showing gets `onHide`; restoring the aside with that page
-  still current gets `onShow`. Logic, the page and its WebView stay alive, and
+  still current gets `onShow`. Logic, the page and its View stay alive, and
   App `onHide` does not fire, so pause polling or animation in page `onHide`
   and treat "the user left the app" as App `onHide`. Native components on the
   page (video, camera) are paused and resumed with it, as they are for a main

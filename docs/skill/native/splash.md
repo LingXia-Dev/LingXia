@@ -20,9 +20,7 @@ impl lingxia::HostAddon for AppHostAddon {
             }
         });
 
-        // Decide this launch, from files already on disk only.
-        // `launch.is_dark()` is the appearance the launch face is showing —
-        // match it rather than re-reading system settings.
+        // `is_dark()` is what the launch face shows; match it, not system settings.
         if launch.is_dark() && launch.cached("night").is_some() {
             return splash::CampaignChoice::cached("night").duration_ms(3000);
         }

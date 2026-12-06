@@ -74,7 +74,6 @@ impl lingxia::HostAddon for AppHostAddon {
   `["*"]` cannot be mixed with named hosts. One invalid entry invalidates the
   grant, and an invalid grant denies the app.
 - Scope lookups to the host account or tenant; an app id is not a credential.
-  Keep the registry independent of update checks.
 - Lookups time out after five seconds and must be safe to cancel. A failed
   lookup (error or timeout) keeps the last grant, or the default; `Ok(None)`
   (no record) is the default.

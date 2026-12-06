@@ -32,10 +32,9 @@ are present for every lxapp and refuse a guest at the call.
 ## Control-app-only calls
 
 Calls that act on the product rather than the calling lxapp are the Control app's: most of
-`lx.host` (exit, badge, tray, cache, service environment, updates, autostart, the product's
-language and appearance preferences), `lx.shell`, and opening or finding other apps' surfaces
-(`lx.nav.go({ app }, { placement })`, `lx.host.workspace.get({ app })`, `lx.host.terminal.open()`). Each member's declaration says `Control app only`; `lingxia api <member>`
-shows it. `lx.host.update` is the host app's update; your bundle's is `lx.app.update.onReady`.
+`lx.host`, `lx.shell`, and opening or finding other apps' surfaces. Each member's declaration
+says `Control app only` (`lingxia api <member>`). `lx.host.update` is the host app's update; your
+bundle's is `lx.app.update.onReady`.
 
 Open to every lxapp: reading the resolved settings (`lx.app.language.get()`,
 `lx.app.appearance.get()`), and `lx.host.notification` / `lx.host.banner`, scoped to the caller

@@ -48,48 +48,21 @@ window and starts Logic again).
 
 ## Develop on a device
 
-`lingxia dev listen` runs in an lxapp directory (`lxapp.json`, no
-`lingxia.yaml` beside it). It builds that lxapp and opens it once in a host
-app, then reloads it on save until Ctrl+C. Nothing is built, installed, or
-launched for the host. In a host project it is an error; use `lingxia dev`.
-
-With the port on the host app's dev tab, this command is the session that
-app dials:
-
-```
-lingxia dev listen -p ios --port 39231
-```
+`lingxia dev listen` builds an lxapp (not a host project) and reloads it on save
+in a host app already installed; nothing is built or installed for the host.
+`--help` gives the two forms: `--port` from the app's dev tab makes this the
+session the app dials, and without it it joins the running `lingxia dev` host
+session.
 
 - `-p` says how the app gets here: android and harmony over USB (the port is
-  forwarded, `--device` picks the device), ios over Wi-Fi with this
-  machine's device token, macos and windows on loopback. The iOS host has
-  to be one built on this machine.
-- A busy port fails; listen does not pick another, and names the session
-  holding it.
-- It works in a bundled lxapp's directory too, home included.
-- The iOS host dials this Mac by its Bonjour name (`<LocalHostName>.local`),
-  so an address change needs no rebuild. The address it had at build time is
-  the fallback where the network drops multicast.
-
-A relaunched app opens the lxapp again. A foregrounded one keeps its page,
-and one you closed stays closed. A save the app missed while away reloads
-when it reconnects.
-
-`--no-open` builds and watches the lxapp but never opens it or brings the app
-forward; open it from the app. Without it, an app in the background (screen
-locked, another app in front) opens the lxapp when it comes back.
-
-Without `--port`, it attaches to the one running `lingxia dev` host session.
-Only sessions with an app connected count; several require `--session` (a
-name, a target, `target@dir`, an ordinal, or an id prefix). A Runner session
-is not a host. It refuses an app id, or the same directory, already in that
-host's `resources.bundles`, or one that session already develops; saving
-those already reloads them. The attach runs `lingxia:prepare` but no
-companion, and build output appears in the host session's terminal. Only
-`lingxia dev listen` run as the same user can attach: it reads the session's
-attach token from a file only that user can read.
-
-The session builds with this command's `--release`.
-Without `--port`, an omitted one uses the host session's. Ctrl+C drops this
-lxapp's watch only. The open lxapp stays, and so does a host session this
-command did not start. Do not pass `--background`.
+  forwarded), ios over Wi-Fi, macos and windows on loopback. The iOS host must
+  be one built on this machine; it dials this Mac by its Bonjour name, so an
+  address change needs no rebuild.
+- A busy port fails, naming the session holding it.
+- Joining refuses an lxapp already in that host's `resources.bundles` (saving
+  it already reloads it). It runs `lingxia:prepare` but no companion; build
+  output appears in the host session's terminal. Only the same user can join.
+- A relaunched app opens the lxapp again; one you closed stays closed; a save
+  the app missed while away reloads when it reconnects.
+- Ctrl+C drops this lxapp's watch only; the open lxapp and a host session this
+  command did not start stay. Do not pass `--background`.

@@ -1,0 +1,58 @@
+# Unit tests in Node
+
+[`lxdev test`](./testing.md) is for behaviour that needs the app running. Pure
+helpers are plain TypeScript: test them with a Node runner (`node --test`,
+vitest). A page's Logic and a GPU View component also run in Node; roles,
+names, layout and real input need a device. Options and results are documented
+on the `@lingxia/logic/testing` and `@lingxia/view/testing` declarations.
+
+## Logic: `mount`
+
+```ts
+import { mount, createLxMock } from '@lingxia/logic/testing';
+import page from '../pages/notes/index';
+
+const lx = createLxMock({ pick: { file: async () => ({ status: 'ok', file }) } });
+const notes = await mount(page, { params: { id: '1' }, lx });
+await notes.actions.add({ title: 'Groceries' });
+assert.equal(notes.data.items.length, 1);
+await notes.unmount();
+```
+
+- An `lx` member you did not give rejects `E_NOT_SUPPORTED`. A mock fails as
+  the host does: `throw new LxError('denied', { code: 'E_PERMISSION_DENIED' })`.
+  Pages mounted at once share one `lx`.
+- `unmount()` aborts `page.signal` and runs `onUnload`. A timer the page left
+  running rejects it, naming where it started: use `page.every`/`page.after`,
+  or stop it when `page.signal` aborts.
+- Page timers run on the mount's clock: `await notes.advance(ms)` runs what is
+  due; `hide()`/`show()` pause and resume `every`.
+- A hook or page timer that fails unhandled lands in `notes.failures` and makes
+  `unmount` reject; pass `unhandled: 'allow'` to assert them.
+
+## GPU View: `render`
+
+```js
+import { render, textOf } from '@lingxia/view/testing';
+
+const screen = await render('tests/counter.page.tsx', { data: { label: 'Taps' } });
+screen.press(screen.getByTestId('inc'));   // fires onClick, re-renders
+assert.equal(textOf(screen.getByTestId('value')), 'Taps: 1');
+```
+
+`render(page, view)` compiles the page and runs it on the real View runtime,
+with a phone `env` you can override. Query by test id, text or the props you
+wrote; every element event has a screen method (`press`, `type`, `toggle`,
+`select`, `slide`, `escape`, `pointer`, `pinch`, `wheel`, …), which calls the
+handler directly: gesture arbitration is native.
+
+- Theme steps (`p-4`, `text-sm`) reach the wire as `[slot, times, plus]`;
+  `points(props)`, or `render(page, view, { points: true })` for every node,
+  resolves them to numbers under the built-in pack.
+- A page using `t` needs `render(page, view, { messages: '.lingxia/i18n/build' })`
+  after `lingxia build`; without it `t` throws `VIEW_I18N`.
+- `render(page, { now })` pins the clock `useNow` and event `timeStamp`s read; only
+  `screen.advance(ms)` moves it, running each `useTimer`/`useEvery` at its own
+  time.
+- `render(page, { channels: { feed(channel, params) { … } } })` serves a page's
+  `useChannel`; `await screen.settle()` after a step lets the frames run.

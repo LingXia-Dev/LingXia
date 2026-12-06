@@ -22,10 +22,9 @@ Lingxia.setUrlPlayerEngineFactory(object : UrlPlayerEngineFactory {
 Lingxia.quickStart(this)
 ```
 
-- `create() == null` keeps ExoPlayer for that surface. `INLINE` (media swiper)
-  output is always `TextureView`.
-- Each player snapshots the factory when constructed; a later call does not
-  swap live players.
+- `create() == null` keeps ExoPlayer for that surface; `INLINE` (media swiper)
+  output is always `TextureView`. A later registration does not swap live
+  players.
 - Emit `FirstFrameRendered` only once a frame reached the surface. No HTTP
   headers are passed to the engine.
 
@@ -50,7 +49,9 @@ Lingxia.setPermissionGate(object : PermissionGate {
 - `deny()` fails the lx API as permission denied without a system prompt and
   skips `afterPrompt`. An undecided prompt is denied when its activity is
   destroyed; prompts are gated one at a time.
-- A `<webview>` page's camera, microphone or location request passes the gate too, as `CAMERA` (with its microphone), `MICROPHONE` or `LOCATION`; a permission the app's manifest does not declare is denied without a prompt. The `lingxia-camera` module declares `CAMERA`, `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`, so a page's `getUserMedia({ video, audio })` gets a live stream once both prompts are granted.
+- A `<webview>` page's camera, microphone or location request passes the gate
+  too; a permission the app's manifest does not declare is denied without a
+  prompt (the `lingxia-camera` module declares camera and microphone).
 - `prompt.blocked` (before) and `DENIED_PERMANENTLY` (after) mean the system
   will not prompt again: guide the user to Settings instead of explaining.
 - Harmony has the same API (`import { Lingxia, PermissionGate, … } from 'lingxia'`),

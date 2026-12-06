@@ -11,8 +11,7 @@ is not part of the host-app contract.
 | Embedding LingXia into an existing native app UI | `Lingxia.initializeRuntime()` + `LxAppController` + `LxAppHostView` |
 
 Host UI (windows, asides, tray) is declared in `lingxia.yaml` →
-[Surfaces](./project.md#surfaces), never in Swift. Packet Tunnel packaging is a
-CLI convention: [iOS Packet Tunnel extensions](../cli/lingxia.md#ios-packet-tunnel-extensions).
+[Surfaces](./project.md#surfaces), never in Swift.
 
 ## Quick start
 
@@ -101,3 +100,12 @@ Do not touch `LxAppRuntime.shared`; both entry points wrap it.
   out before the system prompt, so explain with a single "Continue" that calls
   `proceed()`. `prompt.blocked` means the user denied it before and only
   Settings can grant it.
+
+## iOS Packet Tunnel extension
+
+`ios/PacketTunnel/Info.plist` opts in. Provide a SwiftPM executable
+product/target named `PacketTunnel`; the build embeds it as
+`PlugIns/PacketTunnel.appex` with bundle id `<app bundle id>.PacketTunnel`.
+Its entitlements go in `ios/PacketTunnel/PacketTunnel.entitlements`. Device
+builds need the Network Extension capability and provisioning for app and
+extension.

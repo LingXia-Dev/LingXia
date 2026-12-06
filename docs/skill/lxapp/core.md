@@ -105,50 +105,14 @@ No lxapp keeps its own copy or offers its own picker.
 
 ## Audio
 
-`lx.audio` plays audio from Logic (`lx.supports('audio')` reports host support;
-without it calls fail `E_NOT_SUPPORTED`). A GPU View has no `<audio>`: Logic
-plays, the View draws `player.state`. A reusable View component that shows
-audio takes that state and the play/pause actions as props.
-
-```ts
-// shared/player.ts — no signal: one player for every page
-export const player = lx.audio.createPlayer()
-
-// a page: `state` carries everything, position included
-definePage({ follow: { audio: player.state }, setup: () => ({ actions: {
-  play: () => player.load(tracks, { startIndex: 0, autoplay: true }),
-} }) })
-
-const tap = await lx.audio.loadSound('lx://lxapp/assets/tap.wav', { signal: page.signal })
-tap.play({ volume: 0.6 })
-```
-
-- `load` takes one source, one item, or a list (`startIndex`). Items carry
-  `id`, `title`, `artist`, `album`, `artwork` back on `state.item`/`state.queue`.
-- Sources: `http(s)` URLs (`string | URL`, host network grant) or
-  `lx://lxapp/<path>`, `lx://userdata/…`, `lx://usercache/…`, `lx://temp/…`.
-  `{ url, headers, type }` sends headers on Apple, Android, and HarmonyOS; Windows
-  rejects headers `E_INVALID_ARG`. Players stream remote sources; a sound
-  (`loadSound`, at most 10 MiB) takes the same sources or `{ bytes, type }`,
-  and a remote one is fetched once into the host's HTTP cache.
-- `player.state` and `lx.audio.route` are `Live`: `get()`, `watch(cb, { signal })`,
-  `follow`. `state.positionMs` ticks every `timeUpdateIntervalMs` (250) while
-  playing. Events: `onItemChange`, `onError`, `onInterruption`.
-- Pass `signal: page.signal` to end a player with its page; without one it
-  lives until the lxapp is destroyed. Either way it is foreground only: it
-  pauses when the lxapp hides (`onInterruption`, `reason: 'appHidden'`),
-  `play()` while hidden rejects `E_INVALID_STATE` (`'audioInterrupted'`), and
-  nothing resumes on its own.
-- A command replaced by a later one (tap next twice, pause during load)
-  rejects `E_ABORT`; ignore it. `play()`/`next()`/`seek()` with nothing loaded
-  reject `E_INVALID_STATE` (`'audioNotLoaded'`).
-- `focus`: `exclusive` (player default) pauses the user's music and this
-  host's other exclusive players, including `<video>`; `duck` lowers others;
-  `mix` (sound default) plays alongside and obeys the iOS silent switch.
-- `setVolume`/`setMuted`/`setPlaybackRate`/`setRepeat` apply at once and
-  return nothing. `output: 'earpiece'` needs
-  `lx.supports('audio.output.earpiece')`, else `play()`/`setOutput()` rejects
-  `E_NOT_SUPPORTED` (`'audioOutputUnsupported'`).
+- Logic plays (`lx.audio`); a GPU View has no `<audio>`: it draws `player.state`
+  (`follow: { audio: player.state }`) and calls play/pause actions.
+- A player made in a shared module without `signal` serves every page; with
+  `signal: page.signal` it ends with the page.
+- Foreground only: it pauses when the lxapp hides (`onInterruption`), `play()`
+  while hidden rejects `E_INVALID_STATE`, and nothing resumes on its own.
+- A command replaced by a later one rejects `E_ABORT`; ignore it.
+- Members, sources, focus modes and errors: `lingxia api lx.audio`.
 
 ## Errors
 

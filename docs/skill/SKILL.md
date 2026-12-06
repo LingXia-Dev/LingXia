@@ -76,8 +76,8 @@ lingxia dev stop
    `lxdev page eval` (DOM). Screenshot (`lxdev page screenshot`) only visual changes.
 3. Check `lxdev logs` for new errors.
 
-`lingxia check` lists type and authoring errors without building; a GPU View component is
-unit-tested in Node with `@lingxia/view/testing` ([GPU tests](./lxapp/gpu/testing.md)).
+`lingxia check` lists type and authoring errors without building; page Logic and GPU View
+components are unit-tested in Node ([Unit tests](./lxapp/unit-tests.md)).
 
 On failure, fix and repeat. Report what you observed, not what the edit should
 do. Keep regressions as `lxdev test` cases: [Testing](./lxapp/testing.md).
@@ -116,7 +116,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | `@lingxia/view` | GPU View primitives' types, hooks and helpers | lxapp View (GPU) | `useLocal`, `useElement`, `useAction`, `useRequest`, `useChannel`, `List`, `t`; tests: `@lingxia/view/testing` |
 | `@liulidesign/core` | Liuli: accessible GPU components (buttons, fields, rows, sheets, icons) | lxapp View (GPU) | `import { Button } from '@liulidesign/core/Button'`; find a part with `lingxia ui search`, read it with `lingxia ui info <Part>`; its own skill installs into the project |
 | `@liulidesign/charts` | Liuli charts and stats | lxapp View (GPU) | `import { LineChart } from '@liulidesign/charts/LineChart'`; `lingxia ui` covers it too |
-| `@lingxia/webview` | WebView pages: DOM page API, `attachCanvas`, `CanvasContext`; `/bridge` low-level bridge (`invoke`, `LxStream`, `LxChannel`, `t`); `/react` hooks named and shaped as the GPU View's, `<Canvas>`; `/tailwind.css` role preset | lxapp View (React or HTML) | `/react`: `useView`, `useEnv`, `useAction`, `useRequest`, `useChannel`, `Canvas`; root: `pageReady`, `getView`, `subscribeView`, `getEnv` |
+| `@lingxia/webview` | WebView pages: DOM page API, `attachCanvas`; `/bridge` low-level bridge; `/react` hooks shaped as the GPU View's, `<Canvas>`; `/tailwind.css` role preset | lxapp View (React or HTML) | `/react`: `useView`, `useEnv`, `useAction`, `Canvas`; root: `pageReady`, `getView`, `subscribeView` |
 | `@lingxia/logic` | Logic's `lx`, `defineApp`, `definePage`, `type`, `LxError` and every API type; `/mocks`, `/automation` and `/testing` for tests | lxapp Logic, tsconfig `types`, mocks, tests | [Install typing](./lxapp/core.md#install-typing) |
 | `@lingxia/test` | Test authoring SDK for `lxdev test` | lxapp tests | `import { test } from '@lingxia/test'` |
 | `@lingxia/native` | CLI-generated typed client (`.lingxia/`) for Rust `#[lingxia::native]` routes | lxapp Logic & View (React) | `import { native } from '@lingxia/native'` |
@@ -127,16 +127,18 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 |---|---|
 | **Loop** | |
 | `lingxia` commands: new, template, dev, build, check, package, device, api, ui, skill, upgrade, pin | [cli/lingxia.md](./cli/lingxia.md) |
-| Saving an lxapp, `lingxia dev listen`, attaching one the host does not declare | [cli/dev-reload.md](./cli/dev-reload.md) |
+| Saving an lxapp, `lingxia dev listen` | [cli/dev-reload.md](./cli/dev-reload.md) |
 | Drive a running session: `lxdev` app/page/device/host/browser/mock/test/logs/desktop | [cli/lxdev.md](./cli/lxdev.md) |
 | Write and run tests (`@lingxia/test`, `lxdev test`) | [lxapp/testing.md](./lxapp/testing.md) |
+| Gestures, clock, dialogs, baselines, profiles, presets, tags | [lxapp/testing-reference.md](./lxapp/testing-reference.md) |
+| Page Logic (`mount`) and GPU View (`render`) in Node | [lxapp/unit-tests.md](./lxapp/unit-tests.md) |
 | Mocks and scenarios: `mocks/`, `lxdev mock`, `lingxia dev --mock`, `t.scenario.use` | [lxapp/mock.md](./lxapp/mock.md) |
 | **Lxapp** | |
-| Pages: `lxapp.json`, `definePage`, `defineApp`, stores, navigation, tab bar, page chrome, text in several languages | [lxapp/guide.md](./lxapp/guide.md) |
-| Hook order, `App`/`Page` triggers, what each navigation or restart fires | [lxapp/lifecycle.md](./lxapp/lifecycle.md) |
-| GPU View: elements, layout, hooks, events, dialogs, inputs, accessibility, video; find a Liuli part with `lingxia ui` | [lxapp/gpu/authoring.md](./lxapp/gpu/authoring.md) |
+| Pages: `lxapp.json`, `definePage`, `defineApp`, stores, navigation, tab bar, page chrome | [lxapp/guide.md](./lxapp/guide.md) |
+| Text in several languages: catalogues, `t`, formatting, language choice | [lxapp/i18n.md](./lxapp/i18n.md) |
+| Hook order, what each navigation or restart fires | [lxapp/lifecycle.md](./lxapp/lifecycle.md) |
+| GPU View: elements, layout, hooks, events, dialogs, inputs, accessibility, video | [lxapp/gpu/authoring.md](./lxapp/gpu/authoring.md) |
 | GPU View: Tailwind classes, theme roles, `theme.json`, transitions, drag and snap | [lxapp/gpu/styling-motion.md](./lxapp/gpu/styling-motion.md) |
-| GPU View: tests in Node, checking the running page | [lxapp/gpu/testing.md](./lxapp/gpu/testing.md) |
 | Page state, streams, channels | [lxapp/bridge.md](./lxapp/bridge.md) |
 | WebView pages: React/HTML hooks, host facts, leave guard, text inputs, page chrome CSS | [lxapp/webview/guide.md](./lxapp/webview/guide.md) |
 | Logic runtime: typing, Web globals, product settings, `lx.supports`, errors; look up a member with `lingxia api` | [lxapp/core.md](./lxapp/core.md) |

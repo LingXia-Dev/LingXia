@@ -27,8 +27,6 @@ From `HostAddon::start_services`, under `#[cfg(feature = "control")]`, call
 the product preference. Use `set_enabled(bool)` for live changes and
 `is_enabled()` for the live state. LingXia exposes no agent-callable toggle.
 
-Pass `--allow-destructive` only when the user asked for the destructive effect.
-
 ## Agent sessions
 
 `local_control::subscribe` reports each request as a `ControlEvent`: session
@@ -74,7 +72,9 @@ fn cloud_cli(transport: &dyn lingxia::product_cli::Transport, args: &[std::ffi::
 getting each `cloud.*` request; `None` means not its method. `start_services` is too
 late for registration; framework names (`app`, `browser`, `desktop`, …) panic.
 
-## Agent rules
+## When driving a shipped product
+
+Rules for an agent using a product's command line, not building one:
 
 - Read `<product> --help` and leaf `--help`; prefer `--json`.
 - Exit codes: 2 usage, 3 not found, 4 ambiguous, 5 timeout, 6 permission or
@@ -82,4 +82,5 @@ late for registration; framework names (`app`, `browser`, `desktop`, …) panic.
   failure.
 - Before `computerUse` on macOS, run `<product> computer permissions --json`.
   If a grant is missing, ask the user and stop retrying.
+- Pass `--allow-destructive` only when the user asked for the destructive effect.
 - Never hide or dismiss activity indicators or control disclosure.

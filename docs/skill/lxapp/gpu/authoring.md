@@ -1,7 +1,7 @@
 # GPU View authoring
 
 The default View (Android, iOS, macOS, HarmonyOS, Windows). Styling, theme and motion:
-[styling-motion.md](./styling-motion.md); tests: [testing.md](./testing.md).
+[styling-motion.md](./styling-motion.md); tests: [testing.md](../testing.md).
 
 A page whose View (`index.tsx`, Logic stays in `index.ts`) exports a named `render` renders natively;
 one that exports a default component is a WebView page. All pages of an lxapp must agree, or the

@@ -36,7 +36,6 @@ export default definePage({
   A helper in `logic/` takes `PageLike<Data>` (`data`, `set`, `update`) from `@lingxia/logic`.
 - The call is synchronous; replication is asynchronous. `await page.flush()`
   waits until the View has everything written so far.
-- `useView().data` follows it reactively.
 
 ## Stream
 
@@ -75,13 +74,12 @@ export default definePage({
 
 ### Streaming with `useAction`
 
-The same hook in a GPU View and in React:
+The same hook in a GPU View and in React (there `useState` holds `reply`):
 
 ```tsx
-const { actions } = useView<typeof page>();
-const [reply, setReply] = useState('');
+const reply = useLocal('');
 const chat = useAction(actions.onSend, {
-  onData: (chunk) => { if (chunk.type === 'token') setReply((text) => text + chunk.token); },
+  onData: (chunk) => { if (chunk.type === 'token') reply.set((text) => text + chunk.token); },
 });
 
 await chat.run({ text: input }); // cancels a running one; resolves { ok, value: return } or { ok: false, error }
@@ -167,7 +165,7 @@ if (buy.status === 'failed' && isLxError(buy.error, 'E_OUT_OF_STOCK')) buy.error
 | `BRIDGE_METHOD_NOT_FOUND` | method name doesn't match any Logic handler |
 | `BRIDGE_TOPIC_NOT_FOUND` | channel topic not registered |
 | `E_TIMEOUT` | request timed out |
-| `BRIDGE_MESSAGE_TOO_LARGE` | the encoded frame exceeded the 64 KiB native message limit — split the payload, or move the bulk through a file or a stream |
+| `BRIDGE_MESSAGE_TOO_LARGE` | WebView pages: a message over 64 KiB — split it, or move the bulk through a file or a stream |
 | `E_INTERNAL` | unexpected error in Logic or Bridge |
 | any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` or a declared app code |
 
