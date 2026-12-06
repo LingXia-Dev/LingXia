@@ -59,6 +59,12 @@ public class RunnerApp {
     /// suspends the current window (hidden, session and page stack intact);
     /// closing the one on top reveals it again.
     private var suspendedPhoneControllers: [SimulatorWindowController] = []
+    /// The lxapp risen as a bottom sheet over the phone window. It is not on the
+    /// lxapp stack: the opener stays current in the runtime and keeps running.
+    private var sheetController: SimulatorWindowController?
+    private var sheetSessionId: UInt64 = 0
+    /// Sheets taken down after the runtime closed them, whose `.didClose` is still to come.
+    private var retiredSheetSessions: Set<UInt64> = []
     /// App ids in a surface-shell (pad/desktop) restart — the runner stands down on
     /// `.didClose` and lets the runtime's recreate re-attach the fresh session.
     private var pendingSurfaceLifecycleReopens: Set<String> = []
@@ -88,7 +94,8 @@ public class RunnerApp {
         LingxiaRunnerSPI.GpuPage.setPixelRatio(selectedDeviceSize.pixelRatio)
         LingxiaRunnerSPI.GpuPage.setHinge(Self.encodedHingeJSON(deviceSize.activeHinge))
         RunnerSupport.PageChrome.setCapsuleRectProvider { [weak self] appId in
-            self?.windowController?.capsuleRect(for: appId)
+            self?.sheetController?.capsuleRect(for: appId)
+                ?? self?.windowController?.capsuleRect(for: appId)
         }
         // A page under the simulated status bar refreshes below it, as on a
         // device; the SDK cannot see runner chrome on its own.
@@ -204,7 +211,7 @@ public class RunnerApp {
     }
 
     func capsuleDidBecomeReady(_ controller: SimulatorWindowController) {
-        guard windowController === controller else { return }
+        guard windowController === controller || sheetController === controller else { return }
         refreshCapsulePageChrome(for: controller)
     }
 
@@ -230,6 +237,7 @@ public class RunnerApp {
         for suspended in suspendedPhoneControllers {
             suspended.window?.appearance = appearance
         }
+        sheetController?.window?.appearance = appearance
         surfaceShellHost?.shell.window?.appearance = appearance
     }
 
@@ -249,6 +257,10 @@ public class RunnerApp {
         )
         let posturedDevice = selectedDeviceSize.withPosture(activePosture)
         let effectiveDevice = posturedDevice.oriented(deviceOrientation)
+        // Sheets are a phone presentation: a pad or desktop shell takes the sheet down.
+        if !effectiveDevice.usesPhoneChrome {
+            tearDownSheet(animated: false)
+        }
         LingxiaRunnerSPI.GpuPage.setHinge(Self.encodedHingeJSON(effectiveDevice.activeHinge))
         // Resolve `showOn` against the simulated machine rather than the Mac the
         // runner happens to be. A tablet or foldable counts as mobile: an iPad
@@ -309,6 +321,9 @@ public class RunnerApp {
                     // current device shape — a stale tab would resurface in
                     // the sidebar after a later switch to desktop.
                     let shellActiveAppId = RunnerSupport.Runtime.removeShellTab(for: session.appId)
+                    if self.closeSheetFromRuntime(session) {
+                        continue
+                    }
                     if let phoneHost = self.windowController, phoneHost.appId == session.appId {
                         if let pending = self.pendingPhoneLifecycleReopens.removeValue(forKey: session.appId) {
                             // Cold restart: reload the webview so the device frame
@@ -463,8 +478,13 @@ public class RunnerApp {
         applyAppearanceToHosts()
     }
     
-    /// Open LxApp in Simulator window
-    public func openLxApp(appId: String, path: String = "") {
+    /// Open LxApp in Simulator window. `sheet` carries the options of a bottom-sheet
+    /// open; it rises over the phone window, and opens as usual where there is none.
+    public func openLxApp(appId: String, path: String = "", sheet: String? = nil) {
+        if let sheet, let opener = sheetOpener(for: appId) {
+            openSheet(appId: appId, path: path, options: RunnerSheetOptions.parse(sheet), opener: opener)
+            return
+        }
         webTarget = nil
         os_log("Runner openLxApp: %@ at path: %@", log: Self.log, type: .info, appId, path)
 
@@ -516,7 +536,21 @@ public class RunnerApp {
                 existingController.navigate(to: path)
             }
             refreshCapsulePageChrome(for: existingController)
+            // A sheet still over this window keeps the SDK's current page.
+            if let sheet = sheetController {
+                RunnerSupport.Runtime.setCurrentApp(appId: sheet.appId, path: sheet.currentPath)
+            }
             return
+        }
+
+        // A full-screen lxapp covers the sheet's opener: the sheet goes with it.
+        if let sheet = sheetController, sheet.appId == appId {
+            // The sheet's own app moved onto the stack; its session carries on there.
+            sheetController = nil
+            sheetSessionId = 0
+            sheet.closeSheet(animated: false)
+        } else {
+            tearDownSheet(animated: false)
         }
 
         // Suspend the current phone window instead of discarding it — its
@@ -661,6 +695,148 @@ public class RunnerApp {
         }
     }
 
+    // MARK: - Bottom sheet
+
+    /// The phone window a sheet of `appId` would rise over; nil where sheets are not shown
+    /// (pad/desktop shell, a web target, or the app opening over itself).
+    private func sheetOpener(for appId: String) -> SimulatorWindowController? {
+        guard webTarget == nil, deviceSize.usesPhoneChrome,
+              let opener = windowController, opener.webTargetTabId == nil,
+              opener.appId != appId
+        else { return nil }
+        return opener
+    }
+
+    private func openSheet(
+        appId: String,
+        path: String,
+        options: RunnerSheetOptions,
+        opener: SimulatorWindowController
+    ) {
+        os_log("Runner openSheet: %@ at path: %@", log: Self.log, type: .info, appId, path)
+        let sessionId = RunnerSupport.Runtime.sessionId(for: appId) ?? getLxAppSessionId(appId)
+        guard sessionId > 0 else {
+            os_log("Missing session for sheet %@", log: Self.log, type: .error, appId)
+            return
+        }
+        let resolvedPath = resolveOpenPath(appId: appId, requestedPath: path, sessionId: sessionId)
+        guard !resolvedPath.isEmpty else {
+            os_log("Runner openSheet rejected by Rust for %@", log: Self.log, type: .info, appId)
+            // Nothing shows: give back the sheet the runtime claimed.
+            _ = onLxappClosed(appId, sessionId)
+            return
+        }
+        RunnerSupport.Runtime.setSessionId(sessionId, for: appId)
+        pendingPhoneLifecycleReopens.removeValue(forKey: appId)
+        // The runtime moved the app off the stack: a window it left behind is stale.
+        if let index = suspendedPhoneControllers.firstIndex(where: { $0.appId == appId }) {
+            suspendedPhoneControllers.remove(at: index).detachForHostSwitch()
+        }
+
+        if let sheet = sheetController, sheet.appId == appId {
+            sheetSessionId = sessionId
+            RunnerSupport.Runtime.setCurrentApp(appId: appId, path: resolvedPath)
+            sheet.updateSheetOptions(options)
+            sheet.navigate(to: resolvedPath)
+            refreshCapsulePageChrome(for: sheet)
+            return
+        }
+        tearDownSheet(animated: false)
+
+        // The SDK's single current page follows what has focus, as on iOS; the
+        // runtime's current lxapp stays the opener.
+        RunnerSupport.Runtime.setCurrentApp(appId: appId, path: resolvedPath)
+        let sheet = SimulatorWindowController(
+            sheetAppId: appId, path: resolvedPath, options: options, opener: opener)
+        sheetController = sheet
+        sheetSessionId = sessionId
+        sheet.window?.appearance = simulatedAppearance.nsAppearance
+        sheet.presentSheet()
+    }
+
+    /// The user closed the sheet: grabber drag, backdrop tap, or its capsule.
+    func dismissSheetByUser(_ sheet: SimulatorWindowController) {
+        guard sheetController === sheet else { return }
+        tearDownSheet(animated: true)
+    }
+
+    /// The sheet's window closed without the runner closing it (an lxapp close action).
+    func sheetWindowClosed(_ sheet: SimulatorWindowController) {
+        guard sheetController === sheet else { return }
+        sheetController = nil
+        let sessionId = sheetSessionId
+        sheetSessionId = 0
+        releaseSheet(sheet, sessionId: sessionId)
+    }
+
+    /// A phone window going away takes the sheet over it along.
+    func phoneWindowWillClose(_ controller: SimulatorWindowController) {
+        guard let sheet = sheetController, sheet.sheetOpener === controller else { return }
+        tearDownSheet(animated: false)
+    }
+
+    func sheetCapsuleAction(_ action: String, from sheet: SimulatorWindowController) {
+        guard sheetController === sheet else { return }
+        let handled = onLxappEvent(sheet.appId, LxAppUiEventType.CapsuleClick, action)
+        os_log(
+            "Runner sheet action=%@ appId=%@ handled=%{public}@",
+            log: Self.log, type: .info, action, sheet.appId, handled ? "true" : "false")
+    }
+
+    /// Take the sheet down from the runner's side. One the runtime still has open closes
+    /// as the user's; one it already closed waits for its `.didClose`.
+    private func tearDownSheet(animated: Bool) {
+        guard let sheet = sheetController else { return }
+        sheetController = nil
+        let sessionId = sheetSessionId
+        sheetSessionId = 0
+        sheet.closeSheet(animated: animated)
+        releaseSheet(sheet, sessionId: sessionId)
+    }
+
+    private func releaseSheet(_ sheet: SimulatorWindowController, sessionId: UInt64) {
+        let stillOpen = controller?.sessions[LxAppSessionID(rawValue: sessionId)] != nil
+        if stillOpen {
+            _ = onLxappClosed(sheet.appId, sessionId)
+            discardSession(appId: sheet.appId, sessionId: sessionId)
+            if RunnerSupport.Runtime.sessionId(for: sheet.appId) == sessionId {
+                RunnerSupport.Runtime.removeSessionId(for: sheet.appId)
+            }
+        } else if sessionId > 0 {
+            retiredSheetSessions.insert(sessionId)
+        }
+        restoreCurrentAfterSheet(sheet)
+    }
+
+    /// The runtime closed an lxapp: when it is the sheet, it slides away and the
+    /// opener under it carries on. True when the close was a sheet's.
+    private func closeSheetFromRuntime(_ session: LxAppSession) -> Bool {
+        let sessionId = session.id.rawValue
+        if let sheet = sheetController, sheet.appId == session.appId, sheetSessionId == sessionId {
+            sheetController = nil
+            sheetSessionId = 0
+            sheet.closeSheet(animated: true)
+            confirmRuntimeClose(session)
+            restoreCurrentAfterSheet(sheet)
+            return true
+        }
+        if retiredSheetSessions.remove(sessionId) != nil {
+            confirmRuntimeClose(session)
+            return true
+        }
+        return false
+    }
+
+    /// Hand the SDK's current page back to the opener, unless something else took it.
+    private func restoreCurrentAfterSheet(_ sheet: SimulatorWindowController) {
+        guard RunnerSupport.Runtime.currentAppId() == sheet.appId,
+              let opener = windowController, opener.webTargetTabId == nil else { return }
+        RunnerSupport.Runtime.setCurrentApp(
+            appId: opener.appId,
+            path: runtimePath(for: opener.appId, fallback: opener.currentPath))
+        refreshCapsulePageChrome(for: opener)
+    }
+
     private func resolveOpenPath(appId: String, requestedPath: String, sessionId: UInt64) -> String {
         let created = createPageInstance(appId, requestedPath, sessionId, 0, "")
         guard created.ok else {
@@ -756,6 +932,18 @@ public class RunnerApp {
         pageInstanceId: String?,
         animationType: LxAppAnimation
     ) {
+        if let sheet = sheetController, sheet.appId == appId {
+            sheet.navigate(to: path, pageInstanceId: pageInstanceId, animationType: animationType)
+            return
+        }
+        if let sheet = sheetController, let opener = windowController, opener.appId == appId {
+            // The SDK tracks one current page: lend it to the opener while it navigates
+            // under the sheet, then give it back.
+            RunnerSupport.Runtime.setCurrentApp(appId: appId, path: opener.currentPath)
+            opener.navigate(to: path, pageInstanceId: pageInstanceId, animationType: animationType)
+            RunnerSupport.Runtime.setCurrentApp(appId: sheet.appId, path: sheet.currentPath)
+            return
+        }
         if windowController?.appId == appId {
             windowController?.navigate(
                 to: path, pageInstanceId: pageInstanceId, animationType: animationType)
