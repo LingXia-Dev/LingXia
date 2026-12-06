@@ -55,7 +55,7 @@ test('system.answer() and system.requests() cover external system dialogs withou
 }, async (t) => {
   // 1. pick.file cancel
   await t.app.system.answer('pick.file', { cancel: true });
-  const fileCancel = await t.app.logic.eval(({ lx }) => lx.pick.file({ multiple: false }));
+  const fileCancel = await t.app.logic.eval(({ lx }) => lx.pick.file());
   expect(fileCancel).toEqual({ status: 'canceled' });
 
   // 2. openFile with a real file in userdata

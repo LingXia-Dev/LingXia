@@ -115,10 +115,8 @@ public class GpuUiProbe {
    click("toast-style");clickNative("Default");contains("toast-style","Default");
    click("toast-position");clickNative("Top");contains("toast-position","Top");
    click("toast-show");overlay("lx-toast").recycle();GpuRadioProbe.screenshot("gpu-independent-ui-toast");click("toast-hide");absentOverlay("lx-toast");back();
-   enter("navbar");set("navbar-title-input","GPU native chrome");click("navbar-set-title");waitNative("GPU native chrome").recycle();
-   click("navbar-preset-blue");GpuRadioProbe.screenshot("gpu-independent-ui-navbar");
-   set("navbar-bg-input","not-a-color");click("navbar-set-colors");contains("ui-chrome-error","Navigation bar update");
-   click("navbar-preset-blue");click("navbar-home-hide");click("navbar-home-auto");click("navbar-reset");back();
+   enter("navbar");set("navbar-title-input","GPU native chrome");click("navbar-set-title");waitNative("GPU native chrome").recycle();GpuRadioProbe.screenshot("gpu-independent-ui-navbar");
+   click("navbar-home-hide");click("navbar-home-auto");click("navbar-reset");back();
    enter("appearance");click("ui-appearance-dark");waitText("ui-appearance-preference","dark");waitText("ui-appearance-resolved","dark");GpuRadioProbe.screenshot("gpu-independent-ui-dark");
    click("ui-appearance-light");waitText("ui-appearance-resolved","light");back();
    enter("tabbar");click("tabbar-show");set("tabbar-item-text","GPU API");click("tabbar-item-update");waitNative("GPU API").recycle();

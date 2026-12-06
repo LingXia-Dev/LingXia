@@ -154,43 +154,6 @@ receiver with `build-share-receiver.mjs`. Run the probe from Home, then
 from the repository root. The check compares every byte through size and SHA-256.
 Uninstall `com.lingxia.test.receiver` afterwards.
 
-Cloud provider verification uses `D:/lingxia-cloud-client` through
-`lingxia dev -p android --release --framework react --with-provider cloud
---provider-path D:/lingxia-cloud-client`. Keep both provider options on later
-rebuilds; the ordinary example build intentionally leaves the provider disabled.
-The local mock configuration for this run is
-`target/gpu-cloud/cloud-mockd.toml`: HTTP `127.0.0.1:39881`, MQTT QUIC
-`192.168.37.80:39883`, LingXia id `lingxia-showcase`, tenants A/B. The
-example's dev server and HTTP probes use USB loopback:
-`adb reverse tcp:39881 tcp:39881`. The mock binds HTTP to `0.0.0.0` and
-advertises `127.0.0.1`; MQTT advertises the machine's reachable LAN address.
-This avoids the device Wi-Fi proxy for browser authorization without changing
-the user's network settings.
-The mock daemon is built from an isolated snapshot under `target/gpu-cloud-source`
-so dependency resolution does not modify the provider checkout.
-
-Run `GpuCloudNetworkProbe` first, then (once the provider APK is installed)
-`GpuCloudProviderProbe` for login/functions and `GpuCloudMqttProbe` for messages
-and broker-side unsubscribe checks. Login/functions and MQTT now pass on Pixel 3;
-see `ui-cloud-provider-final-device.log` and `ui-cloud-mqtt-final-device.log`
-under `target/`. The MQTT probe publishes only to this test daemon's
-`lingxia/tenant/tenant-a/demo/mqtt` topic, with explicit UTF-8 metadata.
-Compile with `run-probe.mjs --probe GpuCloudMqttProbe --compile-only`, push
-`target/gpu-independent-probe.jar` to `/data/local/tmp/`, then run:
-
-```powershell
-adb shell "GPU_MQTT_CLIENT_ID=<client-id-from-mock-connect-log> CLASSPATH=/data/local/tmp/gpu-independent-probe.jar app_process /system/bin GpuCloudMqttProbe"
-```
-
-Start at Home with Tenant A logged in. The page subscribes automatically.
-Broker checks require both client ID and topic; the mock returns a global count
-when client ID is omitted. The probe checks presence before checking removal.
-
-Run `GpuCloudIdentityProbe` from Home with Tenant A logged in and Tenant B absent.
-It adds B, verifies B's user and server whoami, switches A/B, then logs B out and
-checks automatic fallback to A. It leaves A active and returns Home.
-Evidence: `target/ui-cloud-lifecycle-identity-device.log`.
-
 Run `GpuHomeFontProbe` from Home while recording with `adb shell screenrecord`.
 It types short and mixed-width text, hides the IME and refocuses, then restores
 the original value. Inspect transition frames, not just settled screenshots:

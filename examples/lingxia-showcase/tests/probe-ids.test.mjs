@@ -62,7 +62,8 @@ test('every test id a device probe or driver references exists in its target app
   const notIds = new Set(config.notIds);
   for (const file of files) {
     const name = nameOf(file), target = config.targets[name] ?? config.default;
-    if (!sets.has(target)) sets.set(target, idSet(sourcesOf(target)));
+    // `sdkSources` are pages the SDK draws over any app (toast, modal, action sheet), so their ids are every target's.
+    if (!sets.has(target)) sets.set(target, idSet([...sourcesOf(target), ...config.sdkSources]));
     const known = sets.get(target), source = readFileSync(file, 'utf8');
     const exempt = config.exempt[name] ?? {}, inline = new Set(testIdsIn(source));
     const ids = new Set((file.endsWith('.java') ? javaIds(source) : scriptIds(source)).filter(id => !id.endsWith('-')));
@@ -82,4 +83,5 @@ test('probe targets name existing probes and pages', () => {
     for (const dir of sourcesOf(target)) assert.ok(statSync(join(repo, dir)).isDirectory(), dir);
   }
   for (const name of Object.keys(config.exempt)) assert.ok(names.has(name), `exempt names missing ${name}`);
+  for (const dir of config.sdkSources) assert.ok(statSync(join(repo, dir)).isDirectory(), dir);
 });

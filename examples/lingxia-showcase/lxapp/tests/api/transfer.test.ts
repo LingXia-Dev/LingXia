@@ -205,7 +205,7 @@ test('report the server status a failed download saw', {
       expect(outcome.code).toBe('E_NETWORK');
       // The status has to reach the caller, or a 404 is indistinguishable
       // from a dropped connection.
-      expect(String((outcome.data as { detail?: string } | undefined)?.detail)).toContain(String(status));
+      expect((outcome.data as { status?: number } | null)?.status).toBe(status);
     });
   }
 });

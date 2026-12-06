@@ -4,6 +4,7 @@
       "package": "com.lingxia.example.lxapp.dev",
       "sources": [
         "examples/lingxia-showcase/lxapp/pages",
+        "examples/lingxia-showcase/lxapp/components",
         "examples/lingxia-showcase/lxapp/shared"
       ]
     },
@@ -25,6 +26,9 @@
       "project": "lingxia-sdk/fixtures/hello-view"
     }
   },
+  "sdkSources": [
+    "crates/lingxia/feedback/pages"
+  ],
   "default": "showcase",
   "targets": {
     "GpuAccessibilityIdentityCheckProbe": "renderer/lab",
