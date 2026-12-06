@@ -122,15 +122,31 @@ impl BlurredBox {
 
 /// A blurred box drawn under a transform.
 pub(crate) struct ShadowCov {
-    pub shape: BlurredBox,
+    shared: std::sync::Arc<Shared>,
     /// Device pixels to the box's space.
-    pub inverse: Affine,
-    pub bounds: IRect,
+    inverse: Affine,
+    bounds: IRect,
+}
+
+/// What a shadow's coverage needs that its box, transform and bounds alone decide: made by
+/// the first band that draws it, read by every other band and by later frames.
+struct Shared {
+    shape: BlurredBox,
+    levels: std::sync::OnceLock<std::sync::Arc<Levels>>,
     /// Upright, the levels across the box's middle row, from `bounds.x0`: between the
     /// corners, a pixel beside the flat middle has its column's level whatever its row.
-    pub profile: std::cell::OnceCell<Vec<u8>>,
-    levels: std::cell::OnceCell<std::sync::Arc<Levels>>,
+    profile: std::sync::OnceLock<Vec<u8>>,
 }
+
+/// The box, corner radius and deviation, the inverse transform and the bounds, by bits.
+type SharedKey = ([u32; 6], [u64; 6], [i32; 4]);
+
+/// Shadows kept at once: a page's worth, each with a row of levels.
+const SHARED_KEPT: usize = 256;
+
+static SHARED: std::sync::Mutex<
+    Option<std::collections::HashMap<SharedKey, std::sync::Arc<Shared>>>,
+> = std::sync::Mutex::new(None);
 
 /// A shadow's 8-bit level sampled along the distance from its edge, where the level only
 /// falls as the distance grows: between two samples of one level, every distance has it.
@@ -156,6 +172,7 @@ static LEVELS: std::sync::Mutex<Vec<std::sync::Arc<Levels>>> = std::sync::Mutex:
 /// Memory pressure: every table goes.
 pub(crate) fn release() {
     LEVELS.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    *SHARED.lock().unwrap_or_else(|p| p.into_inner()) = None;
 }
 
 impl Levels {
@@ -192,21 +209,46 @@ fn to_level(coverage: f32) -> u8 {
 }
 
 impl ShadowCov {
-    pub fn new(shape: BlurredBox, inverse: Affine, bounds: IRect) -> Self {
+    /// `[x0, y0, x1, y1]` with corner `radius` blurred by `sigma`, drawn through `inverse`
+    /// over `bounds`.
+    pub fn new(rect: [f32; 4], radius: f32, sigma: f32, inverse: Affine, bounds: IRect) -> Self {
+        let key = (
+            [rect[0], rect[1], rect[2], rect[3], radius, sigma].map(f32::to_bits),
+            inverse.as_coeffs().map(f64::to_bits),
+            [bounds.x0, bounds.y0, bounds.x1, bounds.y1],
+        );
+        let shared = {
+            let mut kept = SHARED.lock().unwrap_or_else(|p| p.into_inner());
+            let kept = kept.get_or_insert_with(Default::default);
+            if kept.len() >= SHARED_KEPT && !kept.contains_key(&key) {
+                kept.clear();
+            }
+            kept.entry(key)
+                .or_insert_with(|| {
+                    std::sync::Arc::new(Shared {
+                        shape: BlurredBox::new(rect, radius, sigma),
+                        levels: Default::default(),
+                        profile: Default::default(),
+                    })
+                })
+                .clone()
+        };
         Self {
-            shape,
+            shared,
             inverse,
             bounds,
-            profile: Default::default(),
-            levels: Default::default(),
         }
+    }
+
+    fn shape(&self) -> &BlurredBox {
+        &self.shared.shape
     }
 
     /// The level at `p` in the box's space.
     fn level(&self, p: [f32; 2]) -> u8 {
-        let shape = &self.shape;
+        let shape = self.shape();
         let d = shape.distance(p);
-        let levels = self.levels.get_or_init(|| Levels::of(shape));
+        let levels = self.shared.levels.get_or_init(|| Levels::of(shape));
         let table = &levels.table;
         let i = ((d - levels.from) / levels.step).floor();
         let known = if i < 0.0 {
@@ -226,9 +268,9 @@ impl ShadowCov {
     }
 
     fn profile(&self) -> &[u8] {
-        self.profile.get_or_init(|| {
+        self.shared.profile.get_or_init(|| {
             let [a, _, _, _, e, _] = self.inverse.as_coeffs();
-            let middle = self.shape.origin[1] + 0.5 * self.shape.height;
+            let middle = self.shape().origin[1] + 0.5 * self.shape().height;
             (self.bounds.x0..self.bounds.x1)
                 .map(|x| {
                     let bx = (a * (f64::from(x) + 0.5) + e) as f32;
@@ -264,7 +306,7 @@ impl Coverage for ShadowCov {
         let level = |p: Point| self.level([p.x as f32, p.y as f32]);
         // Upright, the middle of a row is one level: compute it once.
         let flat = if b == 0.0 && a > 0.0 {
-            self.shape.flat_span(start.y as f32).map(|(lo, hi)| {
+            self.shape().flat_span(start.y as f32).map(|(lo, hi)| {
                 let first = ((f64::from(lo) - start.x) / a).ceil().max(0.0);
                 let last = ((f64::from(hi) - start.x) / a).floor();
                 (
@@ -279,7 +321,7 @@ impl Coverage for ShadowCov {
             .filter(|(lo, hi)| lo < hi)
             .unwrap_or((out.len(), out.len()));
         let [_, _, c, ..] = self.inverse.as_coeffs();
-        let y0 = self.shape.reach_y(start.y as f32);
+        let y0 = self.shape().reach_y(start.y as f32);
         // Between the corners a pixel not inside the flat middle reads its column's level.
         if b == 0.0 && c == 0.0 && a > 0.0 && y0 <= 0.0 && x0 >= self.bounds.x0 {
             let len = out.len();
@@ -288,11 +330,11 @@ impl Coverage for ShadowCov {
             // `reach_x` grows away from the centre, so those are all but one run around it,
             // which holds the flat span. Only that run's ends are evaluated.
             let bx = |k: usize| start.x + a * k as f64;
-            let evaluated = |k: usize| self.shape.reach_x(bx(k) as f32) < y0;
+            let evaluated = |k: usize| self.shape().reach_x(bx(k) as f32) < y0;
             let (lo, hi) = if lo < hi {
                 (lo, hi)
             } else {
-                let centre = self.shape.origin[0] as f64 + 0.5 * self.shape.width as f64;
+                let centre = self.shape().origin[0] as f64 + 0.5 * self.shape().width as f64;
                 let k = ((centre - start.x) / a - 0.5)
                     .round()
                     .clamp(0.0, len as f64 - 1.0) as usize;
@@ -341,6 +383,22 @@ impl Coverage for ShadowCov {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bands_drawing_one_shadow_share_its_setup() {
+        let made =
+            |bounds| ShadowCov::new([3.5, 4.0, 90.0, 61.25], 9.0, 6.5, Affine::IDENTITY, bounds);
+        let bounds = IRect::new(-20, -20, 120, 90);
+        let (a, b) = (made(bounds), made(bounds));
+        assert!(std::sync::Arc::ptr_eq(&a.shared, &b.shared));
+        // A row drawn through one fills the levels the other reads.
+        let (mut first, mut second) = (vec![0u8; 140], vec![0u8; 140]);
+        a.row(30, -20, 120, &mut first);
+        b.row(30, -20, 120, &mut second);
+        assert_eq!(first, second);
+        let other = made(IRect::new(-20, -20, 121, 90));
+        assert!(!std::sync::Arc::ptr_eq(&a.shared, &other.shared));
+    }
 
     #[test]
     fn a_corner_read_from_its_table_matches_the_powers() {
@@ -398,7 +456,9 @@ mod tests {
                 Affine::translate((0.25, 0.0)) * Affine::scale(0.5),
             ] {
                 let cov = ShadowCov::new(
-                    BlurredBox::new(rect, radius, sigma),
+                    rect,
+                    radius,
+                    sigma,
                     transform,
                     IRect::new(-100, -100, 800, 800),
                 );

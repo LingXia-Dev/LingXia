@@ -7,7 +7,7 @@ use super::glyph;
 use super::painter::{Group, MaskFade, Painter, Source};
 use super::resampled::{CopyShader, Resampled};
 use super::shader::{GradientShader, ImageShader, SurfaceShader};
-use super::shadow::{BlurredBox, ShadowCov};
+use super::shadow::ShadowCov;
 use crate::pixmap::Pixmap;
 use crate::renderer::paint_common::{image_geometry, pixel_snapped, snapped_clip};
 use crate::scene::border::{Border, LineStyle, RoundedBox};
@@ -132,11 +132,9 @@ impl DisplayList {
                             let [x, y, w, h] = g.shape.bounds.map(|v| v as f32);
                             let [ex, ey, ew, eh] = g.extent.map(f64::from);
                             let blurred = ShadowCov::new(
-                                BlurredBox::new(
-                                    [x, y, x + w, y + h],
-                                    g.shape.radii[0][0] as f32,
-                                    g.sigma,
-                                ),
+                                [x, y, x + w, y + h],
+                                g.shape.radii[0][0] as f32,
+                                g.sigma,
                                 transform.inverse(),
                                 device_rect(transform.transform_rect_bbox(Rect::new(
                                     ex,
