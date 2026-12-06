@@ -66,6 +66,9 @@ fn in_bands(
     // costs several times another, and in coarser bands the thread drawing it holds the rest.
     let rows = (frame.height() / (16 * threads)).max(MIN_BAND);
     workers.resize_with(threads - 1, Default::default);
+    for worker in workers.iter_mut() {
+        worker.hidden = own.hidden;
+    }
     let width = frame.width();
     let queue = std::sync::Mutex::new(px.chunks_mut(rows * width).enumerate());
     let work = |buffers: &mut Buffers| -> Result<bool, String> {

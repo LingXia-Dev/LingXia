@@ -454,7 +454,10 @@ fn place(
     // frame that places it; a new one is placed directly, as it may never return.
     let frame = IRect::frame(target.width(), target.height());
     let copy = kept
-        .then(|| super::resampled::Resampled::of(filtered, region.placement(), columns, frame))
+        .then(|| {
+            let make = !buffers.hidden;
+            super::resampled::Resampled::of(filtered, region.placement(), columns, frame, make)
+        })
         .flatten();
     let (through, direct) = match copy.as_deref() {
         Some(copy) => (

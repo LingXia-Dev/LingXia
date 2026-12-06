@@ -507,6 +507,7 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
         host.adapter().scratch.put(epoch, scratch);
         return finish(&host, generation, true, boxes);
     }
+    scratch.set_hidden(!host.adapter().shown.load(Ordering::Acquire));
     let started = Instant::now();
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,

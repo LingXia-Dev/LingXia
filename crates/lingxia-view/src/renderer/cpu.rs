@@ -17,6 +17,12 @@ pub struct Scratch {
 }
 
 impl Scratch {
+    /// The page is hidden: its frames make no resampled copies of large images, which would
+    /// push out the shown page's.
+    pub fn set_hidden(&mut self, hidden: bool) {
+        self.raster.hidden = hidden;
+    }
+
     /// Takes back a presented frame's pixels for the next frame.
     pub fn recycle(&mut self, pixels: Pixmap) {
         self.pixmap = Some(pixels);

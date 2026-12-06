@@ -40,6 +40,9 @@ pub(crate) struct Buffers {
     pub(crate) blur: Vec<Px>,
     /// A band's rows and their margin, when it is drawn apart from the frame.
     pub(crate) band: Vec<Px>,
+    /// Drawing a hidden page's catch-up frame: it uses resampled copies but makes none,
+    /// which would push out the shown page's.
+    pub(crate) hidden: bool,
 }
 
 pub(crate) struct Painter<'a> {
@@ -63,6 +66,11 @@ impl<'a> Painter<'a> {
             buffers,
             cleared: false,
         }
+    }
+
+    /// Whether this frame keeps the resampled copies it makes.
+    pub fn makes_copies(&self) -> bool {
+        !self.buffers.hidden
     }
 
     /// The box draws land in: the innermost group's surface, or the frame.

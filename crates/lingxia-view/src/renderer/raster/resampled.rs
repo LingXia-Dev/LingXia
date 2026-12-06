@@ -42,13 +42,14 @@ pub(crate) fn release() {
 
 impl Resampled {
     /// The copy of `pixels` placed by `map` over the device box `area` of `frame`, made when
-    /// first asked; `None` for an image drawn as it is. Each row is whole across `area`'s
-    /// columns, so a shader over those columns fills it as it draws there.
+    /// first asked if `make`; `None` for an image drawn as it is. Each row is whole across
+    /// `area`'s columns, so a shader over those columns fills it as it draws there.
     pub(crate) fn of(
         pixels: &Arc<Pixmap>,
         map: Affine,
         area: IRect,
         frame: IRect,
+        make: bool,
     ) -> Option<Arc<Self>> {
         let [a, b, c, d, e, f] = map.as_coeffs();
         // Upright and scaled: other maps are rare and near 1:1 is already a copy.
@@ -83,6 +84,9 @@ impl Resampled {
             let copy = copies.remove(index);
             copies.push(copy.clone());
             return Some(copy);
+        }
+        if !make {
+            return None;
         }
         let copy = Arc::new(Self {
             source: Arc::downgrade(pixels),
@@ -184,10 +188,10 @@ mod tests {
             x1: 900,
             y1: 760,
         };
-        let copy =
-            Resampled::of(&pixels, map, frame, frame).expect("a large scaled image is copied");
+        let copy = Resampled::of(&pixels, map, frame, frame, true)
+            .expect("a large scaled image is copied");
         // Asked again, the same copy.
-        let again = Resampled::of(&pixels, map, frame, frame).unwrap();
+        let again = Resampled::of(&pixels, map, frame, frame, true).unwrap();
         assert!(Arc::ptr_eq(&copy, &again));
         let through = CopyShader {
             copy: &copy,
@@ -212,5 +216,21 @@ mod tests {
                 .unwrap();
             assert!(worst <= 1, "row {y} from {x0}: off by {worst}");
         }
+    }
+
+    #[test]
+    fn a_hidden_frame_draws_through_a_kept_copy_but_makes_none() {
+        let pixels = Arc::new(Pixmap::new(600, 600));
+        let map = Affine::scale(1.5);
+        let frame = IRect {
+            x0: 0,
+            y0: 0,
+            x1: 900,
+            y1: 900,
+        };
+        assert!(Resampled::of(&pixels, map, frame, frame, false).is_none());
+        let made = Resampled::of(&pixels, map, frame, frame, true).unwrap();
+        let used = Resampled::of(&pixels, map, frame, frame, false).unwrap();
+        assert!(Arc::ptr_eq(&made, &used));
     }
 }
