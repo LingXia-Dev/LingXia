@@ -692,6 +692,9 @@ pub(crate) struct Glide {
 pub struct Frame {
     pub pixels: Pixmap,
     pub nodes: std::sync::Arc<Vec<NodeSnapshot>>,
+    /// The device box `[x0, y0, x1, y1]` that changed since the frame its pixels were drawn
+    /// over; `None` when every pixel may have.
+    pub damage: Option<[u16; 4]>,
 }
 
 pub(crate) fn intersect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {

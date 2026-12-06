@@ -349,7 +349,7 @@ impl Plan {
         let mut extents = self.extents.iter();
         let mut stack = vec![Level {
             layer: None,
-            surface: backend.blank(frame)?,
+            surface: backend.root(frame)?,
             extent: frame,
             clips: Vec::new(),
         }];
@@ -550,6 +550,11 @@ pub trait Backend {
     type Surface;
     const BOUNDED: bool = false;
     fn blank(&mut self, extent: Extent) -> Result<Self::Surface, String>;
+    /// The frame's own surface, under every group; like [`Self::blank`] unless the backend
+    /// keeps one between frames.
+    fn root(&mut self, extent: Extent) -> Result<Self::Surface, String> {
+        self.blank(extent)
+    }
     /// Draws `span` into `target`, cut by `clips` (device pixels, outermost first).
     fn draw(
         &mut self,

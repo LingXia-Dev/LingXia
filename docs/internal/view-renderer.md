@@ -270,6 +270,11 @@ GPU presenters on one device share one GPU context; caches stay per presenter.
 A presenter holds at least two in-flight targets: presenting a revision must not be
 invalidated by a later prepare (depth-2 pipelining prepares the next frame while
 one waits for its vsync).
+A frame drawn over an earlier one redraws only what changed: `damage_since` diffs
+the two display lists into at most three device boxes, takes in whole any backdrop
+or blur a box touches (they read pixels around them), and gives up past 60% of the
+frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
+posts their union as the window's dirty rect.
 While a page animates over a static bottom segment, the presenter keeps that segment
 rendered as one surface-sized texture (8.5 MB at 1080x1962). It counts against the
 page's budget only while visible and animating, and the presenter drops it when the
@@ -442,6 +447,10 @@ at 1080×2504):
 
 Memory pressure releases every surface but the revealing page's;
 backgrounding alone is not pressure.
+
+A CPU page drops its pixels when hidden but keeps the display list they showed:
+shown again with a list that diffs as unchanged, while its window has not been
+lost, it draws and presents nothing.
 
 A kept page shows at once only when its last frame is still current; a
 hidden page whose target or environment changed renders one catch-up frame as

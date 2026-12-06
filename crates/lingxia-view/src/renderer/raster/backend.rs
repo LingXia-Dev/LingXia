@@ -15,6 +15,14 @@ pub(crate) struct RasterBackend<'a> {
     buffers: &'a mut Buffers,
     /// Buffers of the threads that draw other bands of a surface.
     workers: &'a mut Vec<Buffers>,
+    /// The previous frame's pixels, taken for this frame's root surface.
+    recycled: Option<Pixmap>,
+    /// The root surface starts as the frame's background: its first span skips drawing it.
+    filled: bool,
+    /// Only these pixels are drawn; the rest of the root surface keeps the earlier frame.
+    limit: Option<IRect>,
+    /// Some draw cleared pixels, which may show through the frame.
+    pub cleared: bool,
 }
 
 impl<'a> RasterBackend<'a> {
@@ -22,12 +30,30 @@ impl<'a> RasterBackend<'a> {
         list: &'a DisplayList,
         buffers: &'a mut Buffers,
         workers: &'a mut Vec<Buffers>,
+        recycled: Option<Pixmap>,
+        limit: Option<IRect>,
     ) -> Self {
         Self {
             list,
             buffers,
             workers,
+            recycled,
+            filled: false,
+            limit,
+            cleared: false,
         }
+    }
+
+    /// The rows draws cover in a surface `height` tall.
+    fn rows(&self, height: u16) -> Range<i32> {
+        self.limit.map_or(0..i32::from(height), |l| l.y0..l.y1)
+    }
+}
+
+/// Keeps `painter` inside `limit`.
+fn hold(painter: &mut Painter, limit: Option<IRect>) {
+    if let Some(limit) = limit {
+        painter.clips.rect = painter.clips.rect.intersect(&limit);
     }
 }
 
@@ -43,22 +69,32 @@ fn push_clips(painter: &mut Painter, clips: &[ClipSnapshot]) {
     }
 }
 
-/// `draw` over all of `target`, band by band across the threads.
-fn banded(
+/// `draw` over the `rows` of `target`, split among the threads: a short strip (a tab bar's
+/// material) is shared out rather than falling in one band of the whole frame.
+fn banded_rows(
     target: &mut Pixmap,
+    rows: Range<i32>,
     buffers: &mut Buffers,
     workers: &mut Vec<Buffers>,
     draw: &(dyn Fn(&mut Painter) -> Result<(), String> + Sync),
 ) -> Result<(), String> {
-    let frame = IRect::frame(target.width(), target.height());
-    super::in_bands(
-        pixels(target),
-        frame,
-        buffers,
-        workers,
-        &|rows, band, buffers| super::paint_band(rows, band, frame, 0, [0; 4], buffers, draw),
-    )
+    let (width, height) = (i32::from(target.width()), i32::from(target.height()));
+    let (y0, y1) = (rows.start.clamp(0, height), rows.end.clamp(0, height));
+    if y0 >= y1 {
+        return Ok(());
+    }
+    let strip = IRect::new(0, y0, width, y1);
+    let w = width as usize;
+    let px = &mut pixels(target)[y0 as usize * w..y1 as usize * w];
+    let columns = 0..w;
+    super::in_bands(px, strip, buffers, workers, &|rows, band, buffers| {
+        super::paint_band(rows, band, strip, 0, [0; 4], &columns, buffers, draw)
+    })
     .map(|_| ())
+}
+
+fn pixels_fill(pixmap: &mut Pixmap, value: Px) {
+    pixels(pixmap).fill(value);
 }
 
 fn surface_of(pixmap: &Pixmap) -> Surface {
@@ -70,6 +106,36 @@ fn surface_of(pixmap: &Pixmap) -> Surface {
 
 impl Backend for RasterBackend<'_> {
     type Surface = Pixmap;
+
+    fn root(&mut self, extent: Extent) -> Result<Pixmap, String> {
+        let [x0, y0, x1, y1] = extent;
+        let (width, height) = (x1 - x0, y1 - y0);
+        let Some(mut pixels) = self
+            .recycled
+            .take()
+            .filter(|p| (p.width(), p.height()) == (width, height))
+        else {
+            return self.blank(extent);
+        };
+        // Filling in place beats a fresh zeroed allocation, and the background then needs no
+        // blending pass.
+        let background = if self.list.see_through {
+            [0; 4]
+        } else {
+            super::BACKGROUND
+        };
+        match self.limit {
+            Some(limit) => super::fill_rect(
+                self::pixels(&mut pixels),
+                usize::from(width),
+                limit,
+                background,
+            ),
+            None => pixels_fill(&mut pixels, background),
+        }
+        self.filled = true;
+        Ok(pixels)
+    }
 
     fn blank(&mut self, [x0, y0, x1, y1]: Extent) -> Result<Pixmap, String> {
         Ok(Pixmap::new(x1 - x0, y1 - y0))
@@ -87,32 +153,45 @@ impl Backend for RasterBackend<'_> {
         }
         let list = self.list;
         let (background, paints) = list.composition_span(span)?;
+        let filled = self.filled;
         let frame = IRect::frame(target.width(), target.height());
         let start = list.transform_before(paints.start);
         let mut commands = list.commands[paints].to_vec();
         super::paint::fold_opacity(&mut commands);
+        let limit = self.limit;
         let draw = |painter: &mut Painter| {
+            hold(painter, limit);
             push_clips(painter, clips);
-            if background && !list.see_through {
+            if background && !filled && !list.see_through {
                 let frame = painter.frame;
                 painter.draw(&RectCov::from(frame), Source::Solid(super::BACKGROUND));
             }
             list.paint_raster(painter, start, &commands)
         };
-        let px = pixels(target);
-        // A blur's band would read rows other bands are drawing: it draws on one thread.
-        if list.blur_margin(&commands) > 0 {
-            let mut painter = Painter::band(px, frame, self.buffers);
-            draw(&mut painter)?;
-            painter.finish();
+        let rows = self.rows(target.height());
+        if rows.is_empty() {
             return Ok(());
         }
-        super::in_bands(
+        let width = usize::from(target.width());
+        let strip = IRect::new(frame.x0, rows.start, frame.x1, rows.end);
+        let px = &mut pixels(target)[rows.start as usize * width..rows.end as usize * width];
+        // A blur's band would read rows other bands are drawing: it draws on one thread.
+        if list.blur_margin(&commands) > 0 {
+            let mut painter = Painter::band(px, strip, self.buffers);
+            draw(&mut painter)?;
+            painter.finish();
+            self.cleared |= painter.cleared;
+            return Ok(());
+        }
+        let columns = 0..width;
+        self.cleared |= super::in_bands(
             px,
-            frame,
+            strip,
             self.buffers,
             self.workers,
-            &|rows, band, buffers| super::paint_band(rows, band, frame, 0, [0; 4], buffers, &draw),
+            &|rows, band, buffers| {
+                super::paint_band(rows, band, strip, 0, [0; 4], &columns, buffers, &draw)
+            },
         )?;
         Ok(())
     }
@@ -173,7 +252,9 @@ impl Backend for RasterBackend<'_> {
                 alpha,
             },
         };
-        banded(target, self.buffers, self.workers, &|painter| {
+        let (limit, rows) = (self.limit, self.rows(target.height()));
+        banded_rows(target, rows, self.buffers, self.workers, &|painter| {
+            hold(painter, limit);
             push_clips(painter, clips);
             if let Some(shape) = clip {
                 push_clips(painter, &[shape]);
@@ -211,6 +292,7 @@ impl Backend for RasterBackend<'_> {
             &filtered,
             &region,
             &[*clip],
+            self.limit,
             self.buffers,
             self.workers,
         )?;
@@ -246,6 +328,7 @@ impl Backend for RasterBackend<'_> {
             &filtered,
             &region,
             &clips,
+            self.limit,
             self.buffers,
             self.workers,
         )
@@ -270,6 +353,17 @@ impl RasterBackend<'_> {
         else {
             return Ok(None);
         };
+        // Damage that touches a backdrop takes in its whole box: one it misses keeps its pixels.
+        if let Some(limit) = self.limit {
+            let b = region.bounds();
+            let outside = b.x1 <= f64::from(limit.x0)
+                || b.x0 >= f64::from(limit.x1)
+                || b.y1 <= f64::from(limit.y0)
+                || b.y0 >= f64::from(limit.y1);
+            if outside {
+                return Ok(None);
+            }
+        }
         let mut filtered = backdrop(source, &region, blur, &mut self.buffers.blur);
         if !saturation.is_identity() {
             saturation.apply(&mut filtered);
@@ -284,15 +378,21 @@ fn place(
     filtered: &Pixmap,
     region: &crate::scene::backdrop_region::Region,
     clips: &[ClipSnapshot],
+    limit: Option<IRect>,
     buffers: &mut Buffers,
     workers: &mut Vec<Buffers>,
 ) -> Result<(), String> {
+    let r = region.bounds();
     let Some(shader) = ImageShader::new(filtered, region.placement()) else {
         return Ok(());
     };
-    let r = region.bounds();
     let area = RectCov::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32);
-    banded(target, buffers, workers, &|painter| {
+    let mut rows = r.y0.floor() as i32..r.y1.ceil() as i32;
+    if let Some(limit) = limit {
+        rows = rows.start.max(limit.y0)..rows.end.min(limit.y1);
+    }
+    banded_rows(target, rows, buffers, workers, &|painter| {
+        hold(painter, limit);
         push_clips(painter, clips);
         painter.draw(&area, Source::Shade(&shader));
         Ok(())
@@ -375,7 +475,7 @@ mod tests {
             .unwrap();
         let mut buffers = Buffers::default();
         let mut workers = Vec::new();
-        let mut backend = RasterBackend::new(&list, &mut buffers, &mut workers);
+        let mut backend = RasterBackend::new(&list, &mut buffers, &mut workers, None, None);
         for blur in [4.0, 20.0] {
             let output = backend
                 .filter(

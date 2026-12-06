@@ -21,7 +21,7 @@ pub(crate) struct Region {
 /// The smallest blur, in filtered pixels, a reduced resolution leaves.
 const MIN_FILTERED_BLUR: f32 = 2.0;
 /// The coarsest reduction.
-const MAX_SCALE: f32 = 4.0;
+pub(crate) const MAX_SCALE: f32 = 4.0;
 
 /// Capture pixels per filtered pixel for a blur of `blur` device pixels.
 pub(crate) fn filter_scale(blur: f32) -> f32 {

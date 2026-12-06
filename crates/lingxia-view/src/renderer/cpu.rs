@@ -10,20 +10,41 @@ pub struct Scratch {
     /// The other bands' workers'.
     pub(crate) workers: Vec<crate::renderer::raster::Buffers>,
     pixmap: Option<Pixmap>,
+    /// The list `pixmap` was last drawn from: what the next frame diffs against.
+    pub(crate) previous: Option<crate::scene::display::DisplayList>,
 }
 
 impl Scratch {
-    /// The frame fills every pixel first, so a recycled pixmap needs no clearing.
-    pub(crate) fn pixmap(&mut self, width: u16, height: u16) -> Pixmap {
-        self.pixmap
-            .take()
-            .filter(|pixels| pixels.width() == width && pixels.height() == height)
-            .unwrap_or_else(|| Pixmap::new(width, height))
-    }
-
     /// Takes back a presented frame's pixels for the next frame.
     pub fn recycle(&mut self, pixels: Pixmap) {
         self.pixmap = Some(pixels);
+    }
+
+    /// The previous frame's pixels and the boxes of them `list` changes; `None` for the
+    /// boxes when every pixel is drawn again.
+    pub(crate) fn redraw(
+        &mut self,
+        list: &crate::scene::display::DisplayList,
+    ) -> (Option<Pixmap>, Option<Vec<[u16; 4]>>) {
+        let previous = self.previous.take();
+        let pixmap = self.pixmap.take();
+        let damage = match (&pixmap, &previous) {
+            (Some(pixels), Some(previous))
+                if (pixels.width(), pixels.height()) == (list.width, list.height) =>
+            {
+                list.damage_since(previous)
+            }
+            _ => None,
+        };
+        (pixmap, damage)
+    }
+
+    /// `list` draws exactly the last frame drawn, so a window still showing it needs nothing.
+    pub fn unchanged(&self, list: &crate::scene::display::DisplayList) -> bool {
+        self.previous
+            .as_ref()
+            .and_then(|previous| list.damage_since(previous))
+            .is_some_and(|boxes| boxes.is_empty())
     }
 }
 
@@ -66,11 +87,21 @@ impl PageScratch {
         }
     }
 
+    /// A hidden page lets go of its pixels but keeps the list they showed: shown again
+    /// unchanged, its window still holds that frame and it draws nothing.
     pub fn release(&self) {
+        self.clear(true);
+    }
+
+    fn clear(&self, keep_list: bool) {
         use std::sync::atomic::Ordering;
         let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
         self.epoch.fetch_add(1, Ordering::AcqRel);
-        *kept = Default::default();
+        let previous = kept.previous.take().filter(|_| keep_list);
+        *kept = Scratch {
+            previous,
+            ..Default::default()
+        };
     }
 
     /// Memory pressure: every live page drops what its CPU frames reuse.
@@ -82,7 +113,7 @@ impl PageScratch {
             .filter_map(std::sync::Weak::upgrade)
             .collect();
         for scratch in all {
-            scratch.release();
+            scratch.clear(false);
         }
         crate::renderer::raster::release();
     }

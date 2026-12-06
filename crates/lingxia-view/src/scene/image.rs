@@ -147,6 +147,11 @@ impl PartialEq for Bitmap {
 impl Eq for Bitmap {}
 
 impl Bitmap {
+    /// Whether both hold the same decoded pixels.
+    pub(crate) fn same_pixels(&self, other: &Bitmap) -> bool {
+        Arc::ptr_eq(&self.pixels, &other.pixels)
+    }
+
     pub(crate) fn from_pixels(pixels: Pixmap) -> Self {
         let source = [u32::from(pixels.width()), u32::from(pixels.height())];
         Self {

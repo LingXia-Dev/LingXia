@@ -8,7 +8,7 @@ use lingxia_view::platform::*;
 use lingxia_view::renderer::video::{LayerBox, LayerPlacement};
 use lingxia_view::semantics::projection::Event;
 use lingxia_view::session::host::{
-    Failure, FrameSnapshot, FrameTiming, RecoveryAction, WeakViewHost,
+    Failure, FrameSnapshot, FrameTiming, RecoveryAction, ViewHost, WeakViewHost,
 };
 use lingxia_view::session::lifecycle::{CommitTicket, ConnectionTicket, SurfaceTicket};
 use std::collections::HashMap;
@@ -156,6 +156,8 @@ pub(super) struct AndroidAdapter {
     pub(super) see_through: AtomicBool,
     /// Display frames keep coming for a playing video's new frames, or its layer's place.
     ticking: Arc<AtomicBool>,
+    /// The page's surface shows the last CPU frame drawn, so the next copies only its damage.
+    pub(crate) window_current: AtomicBool,
     /// The video boxes of the last CPU frame shown, and the layer places Java last took.
     layers: Mutex<(Vec<LayerBox>, Vec<LayerPlacement>)>,
 }
@@ -228,6 +230,7 @@ impl AndroidAdapter {
             orientation: Default::default(),
             see_through: Default::default(),
             ticking: Default::default(),
+            window_current: Default::default(),
             layers: Default::default(),
         }
     }
@@ -490,6 +493,11 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     };
     let (epoch, mut scratch) = host.adapter().scratch.take();
     let boxes = lingxia_view::renderer::video::layer_boxes(&display);
+    // A page shown again with nothing new: its window still shows this frame.
+    if host.adapter().window_current.load(Ordering::Acquire) && scratch.unchanged(&display) {
+        host.adapter().scratch.put(epoch, scratch);
+        return finish(&host, generation, true, boxes);
+    }
     let started = Instant::now();
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
@@ -501,6 +509,7 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let raster_us = started.elapsed().as_micros();
     let started = Instant::now();
     let (width, height) = (frame.pixels.width(), frame.pixels.height());
+    let damage = frame.damage;
     let mut pixels = frame.pixels;
     let bytes = pixels.data_as_u8_slice_mut();
     let presented = host.adapter().java(|env, platform| {
@@ -518,10 +527,28 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
                 return Ok(false);
             }
             // SAFETY: `env` is this thread's and `surface` a live Surface Java just returned.
+            // Only a window that showed the previous frame can keep what did not change.
+            let shown_before = host.adapter().window_current.swap(false, Ordering::AcqRel);
+            let dirty = damage.filter(|_| shown_before);
+            // Nothing changed: the window already shows this frame.
+            if dirty.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1) {
+                host.adapter().window_current.store(true, Ordering::Release);
+                return Ok(true);
+            }
             match unsafe {
-                super::cpu_surface::present(env.get_raw(), surface.as_raw(), bytes, width, height)
+                super::cpu_surface::present(
+                    env.get_raw(),
+                    surface.as_raw(),
+                    bytes,
+                    width,
+                    height,
+                    dirty,
+                )
             } {
-                super::cpu_surface::Present::Shown => return Ok(true),
+                super::cpu_surface::Present::Shown => {
+                    host.adapter().window_current.store(true, Ordering::Release);
+                    return Ok(true);
+                }
                 super::cpu_surface::Present::Refused => return Ok(false),
                 super::cpu_surface::Present::Unsupported => {}
             }
@@ -544,13 +571,22 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     write(
         3,
         &format!(
-            "CPU_PRESENT generation={} rasterUs={raster_us} presentUs={} shown={presented}",
+            "CPU_PRESENT generation={} rasterUs={raster_us} presentUs={} shown={presented} damage={damage:?}",
             generation.get(),
-            started.elapsed().as_micros()
+            started.elapsed().as_micros(),
         ),
     );
     scratch.recycle(pixels);
     host.adapter().scratch.put(epoch, scratch);
+    finish(&host, generation, presented, boxes);
+}
+
+fn finish(
+    host: &ViewHost<AndroidAdapter>,
+    generation: CommitTicket,
+    presented: bool,
+    boxes: Vec<LayerBox>,
+) {
     // The first frame that draws video starts display frames, which keep its layers placed.
     if presented
         && host.adapter().sync_layers(Some(boxes))

@@ -572,6 +572,10 @@ extern "system" fn input_age<'a>(
 extern "system" fn surface_lost<'a>(mut env: EnvUnowned<'a>, _: JClass<'a>, handle: jlong) {
     run(&mut env, |_| {
         let host = host(handle)?;
+        // The next window holds none of the frames drawn into this one.
+        host.adapter()
+            .window_current
+            .store(false, std::sync::atomic::Ordering::Release);
         host.surface_lost();
         #[cfg(all(feature = "gpu", target_os = "android"))]
         {

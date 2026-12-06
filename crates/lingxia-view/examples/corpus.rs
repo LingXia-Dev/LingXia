@@ -217,7 +217,10 @@ fn run(job: &Job) -> Result<Value, String> {
                 let start = std::time::Instant::now();
                 let frame = copy.rasterize_with(&mut scratch)?;
                 raster.push(start.elapsed().as_micros() as u64);
-                scratch.recycle(frame.pixels);
+                // Kept pixels let an unchanged frame draw nothing; `CORPUS_FULL` draws each whole.
+                if std::env::var_os("CORPUS_FULL").is_none() {
+                    scratch.recycle(frame.pixels);
+                }
             }
             raster.sort_unstable();
             Value::from(raster[n / 2])

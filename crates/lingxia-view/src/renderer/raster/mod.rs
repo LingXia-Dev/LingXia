@@ -126,14 +126,27 @@ fn scoped(
     })
 }
 
+/// `value` over `rect` of a frame `width` pixels wide.
+fn fill_rect(px: &mut [canvas::Px], width: usize, rect: IRect, value: canvas::Px) {
+    for row in px
+        .chunks_exact_mut(width)
+        .take(rect.y1 as usize)
+        .skip(rect.y0 as usize)
+    {
+        row[rect.x0 as usize..rect.x1 as usize].fill(value);
+    }
+}
+
 /// Draws `band`'s rows into `rows` with `draw`. With a margin it draws over the band and the
-/// rows around it, which start as `background`, and keeps the band's.
+/// rows around it, which start as `background`, and keeps the band's `columns`.
+#[allow(clippy::too_many_arguments)]
 fn paint_band(
     rows: &mut [canvas::Px],
     band: IRect,
     frame: IRect,
     margin: usize,
     background: canvas::Px,
+    columns: &std::ops::Range<usize>,
     buffers: &mut Buffers,
     draw: &(dyn Fn(&mut painter::Painter) -> Result<(), String> + Sync),
 ) -> Result<bool, String> {
@@ -153,8 +166,16 @@ fn paint_band(
     painter.finish();
     let cleared = painter.cleared;
     drop(painter);
-    let start = (band.y0 - wide.y0) as usize * wide.width();
-    rows.copy_from_slice(&px[start..start + rows.len()]);
+    // Only the band's own columns of the frame: around them it holds an earlier frame.
+    let width = wide.width();
+    let start = (band.y0 - wide.y0) as usize * width;
+    let len = rows.len();
+    for (row, drawn) in rows
+        .chunks_exact_mut(width)
+        .zip(px[start..start + len].chunks_exact(width))
+    {
+        row[columns.clone()].copy_from_slice(&drawn[columns.clone()]);
+    }
     buffers.band = px;
     drawn.map(|()| cleared)
 }
@@ -169,42 +190,128 @@ impl DisplayList {
         self.rasterize_with(&mut Scratch::default())
     }
 
-    /// Like [`Self::rasterize`], reusing what the page's previous frame left in `scratch`.
-    pub fn rasterize_with(mut self, scratch: &mut Scratch) -> Result<Frame, String> {
-        if self.requires_composition() {
-            return self.composited(&mut scratch.raster, &mut scratch.workers);
+    /// Like [`Self::rasterize`], reusing what the page's previous frame left in `scratch`:
+    /// only what changed since that frame is drawn again.
+    pub fn rasterize_with(self, scratch: &mut Scratch) -> Result<Frame, String> {
+        let (recycled, damage) = scratch.redraw(&self);
+        let limits: Option<Vec<IRect>> = damage.as_ref().map(|boxes| {
+            boxes
+                .iter()
+                .map(|&[x0, y0, x1, y1]| {
+                    IRect::new(i32::from(x0), i32::from(y0), i32::from(x1), i32::from(y1))
+                })
+                .collect()
+        });
+        let composited = self.requires_composition();
+        let mut pixels = recycled;
+        let mut cleared = false;
+        // Each box is drawn over what the others left: they are disjoint.
+        let passes: Vec<Option<IRect>> = match &limits {
+            Some(limits) => limits.iter().copied().map(Some).collect(),
+            None => vec![None],
+        };
+        for limit in passes {
+            let (drawn, wiped) = if composited {
+                let (buffers, workers) = (&mut scratch.raster, &mut scratch.workers);
+                self.composited(buffers, workers, pixels.take(), limit)?
+            } else {
+                self.flat(scratch, pixels.take(), limit)?
+            };
+            cleared |= wiped;
+            pixels = Some(drawn);
         }
-        let mut pixels = scratch.pixmap(self.width, self.height);
-        let frame = IRect::frame(self.width, self.height);
-        let mut commands = std::mem::take(&mut self.commands);
+        let mut pixels = pixels.ok_or("UI_RENDER: no pixels for a partial frame")?;
+        match &limits {
+            // Drawn over an opaque background, only a cleared pixel shows through.
+            None => pixels.set_may_have_transparency(self.see_through || cleared),
+            // Pixels outside the boxes kept what was known of them.
+            Some(_) => {
+                let kept = pixels.may_have_transparency();
+                pixels.set_may_have_transparency(self.see_through || kept || cleared);
+            }
+        }
+        // What the window is told changed: one box around them all.
+        let damage = damage.map(|boxes| {
+            boxes
+                .iter()
+                .copied()
+                .reduce(|a, b| {
+                    [
+                        a[0].min(b[0]),
+                        a[1].min(b[1]),
+                        a[2].max(b[2]),
+                        a[3].max(b[3]),
+                    ]
+                })
+                .unwrap_or([0; 4])
+        });
+        let nodes = self.nodes.clone();
+        scratch.previous = Some(self);
+        Ok(Frame {
+            pixels,
+            nodes,
+            damage,
+        })
+    }
+
+    /// The frame drawn straight into one surface, inside `limit` when set; whether a draw
+    /// cleared a pixel.
+    fn flat(
+        &self,
+        scratch: &mut Scratch,
+        recycled: Option<Pixmap>,
+        limit: Option<IRect>,
+    ) -> Result<(Pixmap, bool), String> {
+        let mut pixels = match recycled {
+            Some(pixels) if (pixels.width(), pixels.height()) == (self.width, self.height) => {
+                pixels
+            }
+            _ => Pixmap::new(self.width, self.height),
+        };
+        let full = IRect::frame(self.width, self.height);
+        let area = limit.unwrap_or(full);
+        if area.is_empty() {
+            return Ok((pixels, false));
+        }
+        let mut commands = self.commands.clone();
         paint::fold_opacity(&mut commands);
         let background = if self.see_through { [0; 4] } else { BACKGROUND };
+        let width = usize::from(self.width);
         let px = backend::pixels(&mut pixels);
-        px.fill(background);
+        fill_rect(px, width, area, background);
         let margin = self.blur_margin(&commands);
         let draw = |painter: &mut painter::Painter| {
+            painter.clips.rect = painter.clips.rect.intersect(&area);
             self.paint_raster(painter, Affine::IDENTITY, &commands)
         };
+        let strip = IRect::new(0, area.y0, full.x1, area.y1);
+        let rows = &mut px[area.y0 as usize * width..area.y1 as usize * width];
+        let columns = area.x0 as usize..area.x1 as usize;
         let cleared = in_bands(
-            px,
-            frame,
+            rows,
+            strip,
             &mut scratch.raster,
             &mut scratch.workers,
             &|rows, band, buffers| {
-                paint_band(rows, band, frame, margin, background, buffers, &draw)
+                paint_band(
+                    rows, band, full, margin, background, &columns, buffers, &draw,
+                )
             },
         )?;
-        pixels.set_may_have_transparency(self.see_through || cleared);
-        Ok(Frame {
-            pixels,
-            nodes: self.nodes,
-        })
+        Ok((pixels, cleared))
     }
 
     /// The frame drawn group by group through the shared composition plan, as frames with
     /// backdrops are; for any frame, to hold the two paths to each other.
     pub fn rasterize_composited(self) -> Result<Frame, String> {
-        self.composited(&mut Buffers::default(), &mut Vec::new())
+        let (mut pixels, _) =
+            self.composited(&mut Buffers::default(), &mut Vec::new(), None, None)?;
+        pixels.recompute_may_have_transparency();
+        Ok(Frame {
+            pixels,
+            nodes: self.nodes,
+            damage: None,
+        })
     }
 
     /// Rows a band draws past each of its edges, so a blur at its edge sees what is beyond.
@@ -229,19 +336,26 @@ impl DisplayList {
         2 * reach
     }
 
+    /// The frame drawn through the composition plan, inside `limit` when set: then
+    /// `recycled` must hold the frame the limit was measured against; whether a draw cleared
+    /// pixels.
     fn composited(
-        self,
+        &self,
         buffers: &mut Buffers,
         workers: &mut Vec<Buffers>,
-    ) -> Result<Frame, String> {
+        recycled: Option<Pixmap>,
+        limit: Option<IRect>,
+    ) -> Result<(Pixmap, bool), String> {
+        if let (Some(limit), Some(pixels)) = (limit, &recycled)
+            && limit.is_empty()
+            && (pixels.width(), pixels.height()) == (self.width, self.height)
+        {
+            return Ok((recycled.unwrap(), false));
+        }
         let plan = self.composition_plan()?;
-        let mut backend = backend::RasterBackend::new(&self, buffers, workers);
-        let mut pixels = plan.render(&mut backend)?;
-        pixels.recompute_may_have_transparency();
-        Ok(Frame {
-            pixels,
-            nodes: self.nodes,
-        })
+        let mut backend = backend::RasterBackend::new(self, buffers, workers, recycled, limit);
+        let pixels = plan.render(&mut backend)?;
+        Ok((pixels, backend.cleared))
     }
 }
 
