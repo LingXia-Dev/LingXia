@@ -109,6 +109,11 @@ impl Resampled {
         Some(copy)
     }
 
+    /// The device box the copy holds.
+    pub(crate) fn rect(&self) -> IRect {
+        self.rect
+    }
+
     /// Row `y` of the copy, filled from `shader` first if no band has yet; `None` while
     /// another band fills it.
     fn row(&self, y: i32, shader: &ImageShader) -> Option<&[Px]> {

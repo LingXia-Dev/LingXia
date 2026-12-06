@@ -852,7 +852,12 @@ fn draw_image_with(
         painter.clips.push(clip_box(t, clip, painter.visible()));
     }
     if let Some(area) = area(t, &placed, painter.visible()) {
-        let columns = area.bounds();
+        // Rows are filtered across only the columns drawn: a cover-fit photo's box can be
+        // several screens wide. A copy fills its rows whole, so it takes the copy's columns.
+        let columns = area.bounds().intersect(&match copy {
+            Some(copy) => copy.rect(),
+            None => painter.visible(),
+        });
         let shader = shader.over_columns(columns.x0, columns.x1);
         match copy {
             Some(copy) => painter.draw(
