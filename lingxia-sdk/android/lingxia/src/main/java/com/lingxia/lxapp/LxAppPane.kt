@@ -128,7 +128,9 @@ internal class LxAppPane(
             (value as? GpuPage)?.setTopLayerListener(gpuTopLayerListener)
             (value as? GpuPage)?.setChromeSnapshotListener(gpuChromeSnapshotListener)
             (value as? GpuPage)?.setVideoFullscreenListener(gpuVideoFullscreenListener)
-            applyGpuChrome((value as? GpuPage)?.chrome)
+            // A GPU page reports its chrome before its first frame shows: until then the bars keep
+            // theirs, or the tab bar loses its material shape and every kept page redraws twice.
+            if (value !is GpuPage || value.chrome != null) applyGpuChrome((value as? GpuPage)?.chrome)
             applyGpuTopLayer((value as? GpuPage)?.hasTopLayer() == true)
             if (isMain) activity.presentVideoFullscreen((value as? GpuPage)?.hasVideoFullscreen() == true)
         }
