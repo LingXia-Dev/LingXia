@@ -125,12 +125,14 @@ impl Backend for RasterBackend<'_> {
             super::BACKGROUND
         };
         match self.limit {
+            Some(limit) if self.list.covers(limit) => {}
             Some(limit) => super::fill_rect(
                 self::pixels(&mut pixels),
                 usize::from(width),
                 limit,
                 background,
             ),
+            None if self.list.covers(IRect::frame(width, height)) => {}
             None => pixels_fill(&mut pixels, background),
         }
         self.filled = true;

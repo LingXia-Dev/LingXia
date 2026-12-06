@@ -322,7 +322,9 @@ impl DisplayList {
         let background = if self.see_through { [0; 4] } else { BACKGROUND };
         let width = usize::from(self.width);
         let px = backend::pixels(&mut pixels);
-        fill_rect(px, width, area, background);
+        if !self.covers(area) {
+            fill_rect(px, width, area, background);
+        }
         let margin = self.blur_margin(&commands);
         let draw = |painter: &mut painter::Painter| {
             painter.clips.rect = painter.clips.rect.intersect(&area);

@@ -628,6 +628,60 @@ impl DisplayList {
         let full = inner(rect).intersect(&inner(Rect::new(x, y, x + w, y + h)));
         (!full.is_empty()).then_some(full)
     }
+
+    /// Whether a paint drawn straight into the frame, in no clip or group, replaces every pixel
+    /// of `area` with opaque colour: the frame's background under it never shows.
+    pub(super) fn covers(&self, area: IRect) -> bool {
+        let device = Affine::scale(f64::from(self.scale));
+        let Ok(under) = transforms(Affine::IDENTITY, &self.commands) else {
+            return false;
+        };
+        let mut depth = 0usize;
+        for (command, logical) in self.commands.iter().zip(under) {
+            match command {
+                Paint::Clip(_)
+                | Paint::Opacity { .. }
+                | Paint::Backdrop { .. }
+                | Paint::Mask { .. }
+                | Paint::Blur { .. } => depth += 1,
+                Paint::PopClip
+                | Paint::PopOpacity
+                | Paint::PopBackdrop
+                | Paint::PopMask(_)
+                | Paint::PopBlur => depth = depth.saturating_sub(1),
+                _ if depth > 0 => {}
+                _ => {
+                    let t = device * logical;
+                    let full = match command {
+                        Paint::Image { .. } => self.replaced(command, t),
+                        Paint::Rect {
+                            color: [.., 255],
+                            bounds,
+                            radius,
+                            corners,
+                        } if *radius == 0.0
+                            && corners.is_none_or(|c| c.iter().flatten().all(|r| *r == 0.0))
+                            && upright(t).is_some() =>
+                        {
+                            let [x, y, w, h] = pixel_snapped(*bounds, t).map(f64::from);
+                            let r = t.transform_rect_bbox(Rect::new(x, y, x + w, y + h));
+                            Some(IRect {
+                                x0: r.x0.ceil() as i32,
+                                y0: r.y0.ceil() as i32,
+                                x1: r.x1.floor() as i32,
+                                y1: r.y1.floor() as i32,
+                            })
+                        }
+                        _ => None,
+                    };
+                    if full.is_some_and(|full| full.intersect(&area) == area) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
 }
 
 /// The logical transform each of `commands` draws under, as [`DisplayList::paint_raster`]

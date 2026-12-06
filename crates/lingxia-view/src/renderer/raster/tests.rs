@@ -493,3 +493,50 @@ fn an_opacity_group_bounded_by_its_content_draws_what_a_whole_page_group_does() 
         );
     }
 }
+
+#[test]
+fn a_page_its_own_opaque_fill_covers_draws_no_background_and_no_pixel_shows_through() {
+    // Flat and composited (a backdrop), at a fractional scale; a rounded or see-through page
+    // fill leaves the background drawn.
+    let card = "h('view',{style:{position:'absolute',left:10.3,top:20.6,width:70,height:40,borderRadius:8,backgroundColor:'#ffffffcc',boxShadow:'0 4px 10px rgba(0,0,0,0.5)'}})";
+    let glass = "h('view',{style:{position:'absolute',left:10.3,top:20.6,width:70,height:40,borderRadius:8,backgroundColor:'#ffffff80',backdropFilter:'blur(6px)'}})";
+    let page = |fill: &str, radius: u8, child: &str| {
+        format!(
+            "h('view',{{style:{{width:'100%',height:'100%',borderRadius:{radius},backgroundColor:'{fill}'}}}},{child})"
+        )
+    };
+    for scale in [1.0, 2.75] {
+        let side = (120.0 * scale) as u16;
+        let draw = |body: &str, garbage: u8| {
+            let module =
+                crate::session::tests::source(&format!("function render(){{return {body}}}"));
+            let list = ViewSession::new(&module)
+                .unwrap()
+                .layout(side, side, scale)
+                .unwrap();
+            let frame = super::canvas::IRect::frame(list.width, list.height);
+            let covered = list.covers(frame);
+            let mut recycled = Pixmap::new(side, side);
+            recycled.data_as_u8_slice_mut().fill(garbage);
+            let mut scratch = crate::renderer::cpu::Scratch::default();
+            scratch.recycle(recycled);
+            (covered, list.rasterize_with(&mut scratch).unwrap().pixels)
+        };
+        for child in [card, glass] {
+            for (fill, radius, covers) in [
+                ("#3366cc", 0, true),
+                ("#3366cc", 12, false),
+                ("#3366cc80", 0, false),
+            ] {
+                let body = page(fill, radius, child);
+                let (covered, a) = draw(&body, 0x5a);
+                let (_, b) = draw(&body, 0xa5);
+                assert_eq!(covered, covers, "@{scale}x {fill} r{radius}");
+                assert!(
+                    a.data_as_u8_slice() == b.data_as_u8_slice(),
+                    "@{scale}x {fill} r{radius}: an earlier frame shows through"
+                );
+            }
+        }
+    }
+}
