@@ -950,7 +950,7 @@ fn a_font_that_loads_reshapes_text_a_handle_drew() {
         .unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
     let width = |page: &ViewSession| {
-        use vello_cpu::kurbo::Shape;
+        use kurbo::Shape;
         page.renderer
             .canvases
             .get(1)

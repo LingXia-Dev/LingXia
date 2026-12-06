@@ -168,8 +168,11 @@ string. Transforms (`uppercase` etc.) are paint-only.
 ## Paint
 
 - One display list feeds CPU and GPU backends; tests compare their pixels.
-- The CPU renderer is the crate's own (`renderer/raster`); Vello and glifo link
-  only with the `gpu` feature. In the raster, only `paint.rs` and `backend.rs`
+- The CPU renderer is the crate's own (`renderer/raster`); `vello_gpu` and glifo
+  link only with the `gpu` feature. `vello_cpu` draws `<canvas>` drawings alone
+  (`canvas_raster`: blend modes, filter layers, clip paths), on every renderer
+  since flattening and `toImage` raster on the CPU; nothing else may use it.
+  `Pixmap` comes from `vello_common`, shared with `vello_gpu`. In the raster, only `paint.rs` and `backend.rs`
   read the display list; the pixel layer below them does not.
 - Opacity composites a node and its subtree as one group.
 - Borders paint as one outer-minus-inner path; unequal widths give elliptical

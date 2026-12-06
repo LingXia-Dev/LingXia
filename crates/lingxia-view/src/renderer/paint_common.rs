@@ -104,20 +104,6 @@ pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
     )
 }
 
-/// A bitmap as the CPU rasterizer's image paint, its decoded size and its source's own size.
-pub(crate) fn bitmap_paint(
-    bitmap: &crate::scene::image::Bitmap,
-    sampler: vello_cpu::peniko::ImageSampler,
-) -> Option<(vello_cpu::Image, [f64; 2], [f64; 2])> {
-    let pixels = bitmap.pixels();
-    let paint = vello_cpu::Image {
-        image: vello_cpu::ImageSource::Pixmap(pixels.clone()),
-        sampler,
-    };
-    let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
-    Some((paint, decoded, bitmap.source_size()))
-}
-
 /// Paints a `<canvas>` drawing's items under `base`, the content-box origin's transform. Both
 /// rasterizers offer the same calls, so one walk serves them; `image` finds a source's bound
 /// pixels and `bitmap` a carried bitmap's, as the rasterizer's image paint, their size and the
@@ -126,12 +112,10 @@ pub(crate) fn bitmap_paint(
 macro_rules! paint_canvas {
     ($context:expr, $drawing:expr, $inks:expr, $base:expr, $area:expr, $image:expr, $bitmap:expr) => {{
         use crate::scene::canvas::{Item, Paint as CanvasPaint, Step};
+        use kurbo::{Affine, BezPath, Rect, Shape};
+        use peniko::color::{AlphaColor, Srgb};
+        use peniko::{BlendMode, Compose, Extend, Fill, ImageQuality, ImageSampler, Mix};
         use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
-        use vello_cpu::color::{AlphaColor, Srgb};
-        use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape};
-        use vello_cpu::peniko::{
-            BlendMode, Compose, Extend, Fill, ImageQuality, ImageSampler, Mix,
-        };
         let context = &mut *$context;
         let drawing: &crate::scene::canvas::Drawing = $drawing;
         let inks: &crate::scene::canvas::Inks = &$inks;

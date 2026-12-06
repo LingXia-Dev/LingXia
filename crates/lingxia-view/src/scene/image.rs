@@ -167,9 +167,9 @@ impl Bitmap {
             rgba.to_vec(),
             width,
             height,
-            vello_cpu::PixelMetadata {
+            vello_common::pixmap::PixelMetadata {
                 may_have_transparency: true,
-                alpha_type: vello_cpu::peniko::ImageAlphaType::Alpha,
+                alpha_type: peniko::ImageAlphaType::Alpha,
             },
         ))
     }

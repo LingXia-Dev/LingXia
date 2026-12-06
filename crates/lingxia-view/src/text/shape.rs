@@ -246,7 +246,7 @@ pub(crate) fn shape_canvas(
     }
     let mut layout = builder.build(text);
     layout.break_all_lines(None);
-    let mut outline = vello_cpu::kurbo::BezPath::new();
+    let mut outline = kurbo::BezPath::new();
     for line in layout.lines() {
         for item in line.items() {
             let PositionedLayoutItem::GlyphRun(glyph_run) = item else {

@@ -211,7 +211,7 @@ impl Measurer {
                 descent: 0.0,
             }
         };
-        use vello_cpu::kurbo::Shape;
+        use kurbo::Shape;
         let ink = if shaped.outline.is_empty() {
             Default::default()
         } else {
@@ -913,11 +913,11 @@ impl ViewSession {
 
 /// The picture as PNG, or as JPEG over black as the standard composes a format without alpha.
 fn encode_picture(
-    pixels: vello_cpu::Pixmap,
+    pixels: crate::pixmap::Pixmap,
     jpeg: bool,
     quality: f64,
 ) -> Result<(Vec<u8>, &'static str), String> {
-    use vello_cpu::peniko::ImageAlphaType;
+    use peniko::ImageAlphaType;
     let (w, h) = (u32::from(pixels.width()), u32::from(pixels.height()));
     let mut out = Vec::new();
     if jpeg {

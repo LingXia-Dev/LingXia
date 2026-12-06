@@ -406,8 +406,8 @@ impl NodeSnapshot {
     pub fn content_point(&self, point: [f32; 2]) -> [f32; 2] {
         let (bounds, point) = match self.local_frame {
             Some((bounds, transform)) => {
-                let local = transform.inverse()
-                    * vello_cpu::kurbo::Point::new(point[0] as f64, point[1] as f64);
+                let local =
+                    transform.inverse() * kurbo::Point::new(point[0] as f64, point[1] as f64);
                 (bounds, [local.x as f32, local.y as f32])
             }
             None => (self.bounds, point),

@@ -106,7 +106,7 @@ struct Recipe {
 #[derive(Clone)]
 struct GradientSource {
     gradient: Arc<VectorGradient>,
-    bounds: vello_cpu::kurbo::Rect,
+    bounds: kurbo::Rect,
     transform: Affine,
 }
 
