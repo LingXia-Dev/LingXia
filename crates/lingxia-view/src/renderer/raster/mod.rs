@@ -55,7 +55,7 @@ fn in_bands(
     paint: &BandPaint,
 ) -> Result<bool, String> {
     let threads = threads();
-    if threads == 1 || frame.height() < 4 * MIN_BAND {
+    if threads == 1 || frame.height() < 2 * MIN_BAND {
         return paint(px, frame, own);
     }
     // Sixteen bands a thread, taken in turn: a band through a shadow's edge or an image
@@ -103,8 +103,9 @@ fn in_bands(
 }
 
 /// Work, in pixels or samples, below which waking the raster threads costs more than it
-/// saves: a wake can take a few hundred microseconds on an idle core.
-const MIN_SHARED: usize = 1 << 16;
+/// saves. Within a frame they are still spinning from the last job, so a backdrop's small
+/// blur passes are worth sharing.
+const MIN_SHARED: usize = 1 << 13;
 
 /// Runs `work` on each `chunk`-long piece of `items`, with the piece's index: on the raster
 /// threads when `cost` is worth sharing and they are free, here otherwise.
