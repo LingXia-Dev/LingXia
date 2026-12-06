@@ -780,3 +780,26 @@ fn a_hidden_page_keeps_its_filtered_backdrops_and_draws_whole_with_them_when_sho
     let fresh = list().rasterize().unwrap().pixels;
     assert!(frame.pixels.data_as_u8_slice() == fresh.data_as_u8_slice());
 }
+
+#[test]
+fn row_pieces_reach_every_row_once_with_its_number_and_a_short_last_row() {
+    // Large enough to share among the threads, small enough on one.
+    for (rows, stride, last) in [(700usize, 1088usize, 1080usize), (3, 64, 40)] {
+        let mut target = vec![0u8; (rows - 1) * stride + last];
+        let bytes = target.len();
+        super::in_row_pieces(&mut target, stride, bytes, &|first, piece| {
+            for (k, line) in piece.chunks_mut(stride).enumerate() {
+                assert!(line.len() == stride || line.len() == last);
+                for byte in line.iter_mut() {
+                    *byte = byte.wrapping_add(((first + k) % 251) as u8 + 1);
+                }
+            }
+        });
+        for (row, line) in target.chunks(stride).enumerate() {
+            assert!(
+                line.iter().all(|&b| b == (row % 251) as u8 + 1),
+                "row {row}"
+            );
+        }
+    }
+}

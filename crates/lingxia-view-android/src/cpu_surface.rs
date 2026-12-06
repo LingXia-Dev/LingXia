@@ -99,42 +99,40 @@ unsafe fn write(
         return Present::Refused;
     }
     let key = (bits as usize, [buffer_width, buffer_height, stride]);
-    if (width, height) == (buffer_width, buffer_height)
-        && let Some([x0, y0, x1, y1]) = kept.stale(key)
-    {
-        let (x1, y1) = (x1.min(width), y1.min(height));
-        for row in y0..y1 {
-            if x0 < x1 {
-                // SAFETY: the buffer is `width` × `height` with `stride` bytes a row, as is the
-                // frame with `width * 4`, and `x0 < x1 <= width`, `row < height`.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        pixels.as_ptr().add((row * width + x0) * 4),
-                        bits.add(row * stride + x0 * 4),
-                        (x1 - x0) * 4,
-                    );
-                }
-            }
-        }
-    } else {
+    let stale = kept
+        .stale(key)
+        .filter(|_| (width, height) == (buffer_width, buffer_height));
+    // Only what changed since the frame the buffer holds; else every row, clearing what the
+    // frame does not reach (a resize in flight) rather than showing it stale.
+    let ([x0, y0, x1, y1], whole) = match stale {
+        Some([x0, y0, x1, y1]) => ([x0, y0, x1.min(width), y1.min(height)], false),
+        None => ([0, 0, buffer_width, buffer_height], true),
+    };
+    if y0 < y1 && x0 < x1 {
         let (columns, rows) = (width.min(buffer_width), height.min(buffer_height));
-        // What this frame does not reach (a resize in flight) is cleared rather than shown stale.
-        for row in 0..buffer_height {
-            // SAFETY: the locked buffer holds `stride` bytes per row for `buffer_height` rows,
-            // and a source row below `rows` lies inside `pixels`.
-            unsafe {
-                let target = bits.add(row * stride);
-                let copied = if row < rows { columns * 4 } else { 0 };
-                if copied > 0 {
-                    std::ptr::copy_nonoverlapping(
-                        pixels.as_ptr().add(row * width * 4),
-                        target,
-                        copied,
-                    );
+        // SAFETY: the locked buffer holds `stride` bytes for each of its rows, the last at
+        // least `buffer_width * 4`, and `y1 <= buffer_height`; nothing else writes it until
+        // the post below.
+        let target = unsafe {
+            std::slice::from_raw_parts_mut(
+                bits.add(y0 * stride),
+                (y1 - y0 - 1) * stride + buffer_width * 4,
+            )
+        };
+        let bytes = (y1 - y0) * (x1 - x0) * 4;
+        lingxia_view::renderer::raster::in_row_pieces(target, stride, bytes, &|first, piece| {
+            for (k, line) in piece.chunks_mut(stride).enumerate() {
+                let row = y0 + first + k;
+                if !whole {
+                    let source = &pixels[(row * width + x0) * 4..(row * width + x1) * 4];
+                    line[x0 * 4..x1 * 4].copy_from_slice(source);
+                    continue;
                 }
-                std::ptr::write_bytes(target.add(copied), 0, buffer_width * 4 - copied);
+                let copied = if row < rows { columns * 4 } else { 0 };
+                line[..copied].copy_from_slice(&pixels[row * width * 4..][..copied]);
+                line[copied..buffer_width * 4].fill(0);
             }
-        }
+        });
     }
     kept.hold(key);
     unsafe { ANativeWindow_unlockAndPost(window) };

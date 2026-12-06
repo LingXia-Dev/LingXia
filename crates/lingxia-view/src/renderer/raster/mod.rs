@@ -142,6 +142,27 @@ pub(super) fn in_chunks<T: Send>(
     }
 }
 
+/// Bytes below which a copy stays on the caller.
+const SHARED_BYTES: usize = 256 << 10;
+
+/// Runs `work` on each piece of whole rows of `target` (`stride` bytes a row, the last row
+/// possibly shorter), with the piece's first row: on the raster threads when it writes
+/// `bytes` or more and they are free. One little core copies a whole frame at a fraction of
+/// what memory takes.
+pub fn in_row_pieces(
+    target: &mut [u8],
+    stride: usize,
+    bytes: usize,
+    work: &(dyn Fn(usize, &mut [u8]) + Sync),
+) {
+    let stride = stride.max(1);
+    let rows = rows_per_piece(target.len().div_ceil(stride));
+    let cost = if bytes >= SHARED_BYTES { usize::MAX } else { 0 };
+    in_chunks(target, rows * stride, cost, &|index, piece| {
+        work(index * rows, piece)
+    });
+}
+
 /// Rows of `height` a piece takes so the threads share them, with a few pieces each.
 fn rows_per_piece(height: usize) -> usize {
     height.div_ceil(2 * threads()).max(1)
