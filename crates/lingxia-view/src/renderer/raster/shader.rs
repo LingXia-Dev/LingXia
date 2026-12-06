@@ -40,7 +40,7 @@ enum Kind {
 }
 
 pub(crate) struct GradientShader {
-    lut: Box<[Px; LUT]>,
+    lut: std::sync::Arc<[Px; LUT]>,
     kind: Kind,
     /// Device pixels to gradient space.
     inverse: Affine,
@@ -101,7 +101,7 @@ impl GradientShader {
             }
         };
         Some(Self {
-            lut: color_table(gradient),
+            lut: kept_color_table(gradient),
             kind,
             inverse: transform.inverse(),
             extend: gradient.extend,
@@ -215,6 +215,38 @@ impl Shader for GradientShader {
             *o = self.color_at(x0 + i as i32, y);
         }
     }
+}
+
+/// Colour tables recently made: each band of each frame places the same gradients again.
+static TABLES: std::sync::Mutex<Vec<(peniko::Gradient, std::sync::Arc<[Px; LUT]>)>> =
+    std::sync::Mutex::new(Vec::new());
+/// Tables kept: more than a page's gradients in view.
+const KEPT_TABLES: usize = 64;
+
+/// [`color_table`], kept for a gradient of the same colours.
+fn kept_color_table(gradient: &peniko::Gradient) -> std::sync::Arc<[Px; LUT]> {
+    let same = |kept: &peniko::Gradient| {
+        kept.stops == gradient.stops
+            && kept.interpolation_cs == gradient.interpolation_cs
+            && kept.hue_direction == gradient.hue_direction
+            && kept.interpolation_alpha_space == gradient.interpolation_alpha_space
+    };
+    let mut tables = TABLES.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(index) = tables.iter().position(|(kept, _)| same(kept)) {
+        // The most recently used goes last.
+        let found = tables.remove(index);
+        let table = found.1.clone();
+        tables.push(found);
+        return table;
+    }
+    drop(tables);
+    let table: std::sync::Arc<[Px; LUT]> = color_table(gradient).into();
+    let mut tables = TABLES.lock().unwrap_or_else(|p| p.into_inner());
+    if tables.len() >= KEPT_TABLES {
+        tables.remove(0);
+    }
+    tables.push((gradient.clone(), table.clone()));
+    table
 }
 
 /// One gradient segment's colour at a fraction of it.
@@ -791,6 +823,24 @@ mod tests {
         assert!(row[99][0] > 251, "{:?}", row[99]);
         assert!((i32::from(row[50][0]) - 128).abs() < 4, "{:?}", row[50]);
         assert!(row.windows(2).all(|w| w[0][0] <= w[1][0]));
+    }
+
+    #[test]
+    fn a_gradient_of_the_same_colours_shares_its_table() {
+        let gradient = |to: f64, last: u8| {
+            peniko::Gradient::new_linear((0.0, 0.0), (to, 0.0)).with_stops([
+                AlphaColor::<Srgb>::from_rgba8(10, 200, 30, 255),
+                AlphaColor::<Srgb>::from_rgba8(last, 0, 90, 128),
+            ])
+        };
+        let a = kept_color_table(&gradient(100.0, 251));
+        // Placed elsewhere, the same colours: the same table.
+        let b = kept_color_table(&gradient(37.0, 251));
+        assert!(std::sync::Arc::ptr_eq(&a, &b));
+        assert_eq!(*a, *color_table(&gradient(100.0, 251)));
+        let c = kept_color_table(&gradient(100.0, 250));
+        assert!(!std::sync::Arc::ptr_eq(&a, &c));
+        assert_eq!(*c, *color_table(&gradient(100.0, 250)));
     }
 
     #[test]
