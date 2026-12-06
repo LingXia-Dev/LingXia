@@ -296,13 +296,15 @@ impl Backend for RasterBackend<'_> {
             return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         let (width, height) = (source.width(), source.height());
-        let Some((filtered, region)) = self.filtered(source, *clip, *blur, saturation)? else {
+        let Some((filtered, region, kept)) = self.filtered(source, *clip, *blur, saturation)?
+        else {
             return self.blank(extent);
         };
         let mut output = Pixmap::new(width, height);
         place(
             &mut output,
             &filtered,
+            kept,
             &region,
             &[*clip],
             self.limit,
@@ -331,7 +333,8 @@ impl Backend for RasterBackend<'_> {
         else {
             return Err("UI_COMPOSITE: expected backdrop".into());
         };
-        let Some((filtered, region)) = self.filtered(target, *clip, *blur, saturation)? else {
+        let Some((filtered, region, kept)) = self.filtered(target, *clip, *blur, saturation)?
+        else {
             return Ok(());
         };
         let mut clips = clips.to_vec();
@@ -339,6 +342,7 @@ impl Backend for RasterBackend<'_> {
         place(
             target,
             &filtered,
+            kept,
             &region,
             &clips,
             self.limit,
@@ -350,14 +354,15 @@ impl Backend for RasterBackend<'_> {
 
 impl RasterBackend<'_> {
     /// The backdrop of `clip` in `source`, blurred and saturated, with where it goes: from the
-    /// cache while what lies beneath it holds. Consumes the backdrop's cache key.
+    /// cache while what lies beneath it holds, and whether it came from there. Consumes the
+    /// backdrop's cache key.
     fn filtered(
         &mut self,
         source: &Pixmap,
         clip: ClipSnapshot,
         blur: f32,
         saturation: &crate::scene::color_filter::Saturation,
-    ) -> Result<Option<(Arc<Pixmap>, crate::scene::backdrop_region::Region)>, String> {
+    ) -> Result<Option<(Arc<Pixmap>, crate::scene::backdrop_region::Region, bool)>, String> {
         let key = self.keys.pop_front();
         let Some(region) = crate::scene::backdrop_region::Region::new(
             clip,
@@ -382,7 +387,7 @@ impl RasterBackend<'_> {
         if let (Some(key), Some(cache)) = (&key, self.backdrops.as_deref_mut())
             && let Some(kept) = cache.get(key)
         {
-            return Ok(Some((kept, region)));
+            return Ok(Some((kept, region, true)));
         }
         // The damage spared a backdrop the cache no longer holds: pixels past the limit are
         // the earlier frame's, not what lies beneath.
@@ -419,14 +424,15 @@ impl RasterBackend<'_> {
             let budget = u64::from(source.width()) * u64::from(source.height());
             cache.insert(key, filtered.clone(), bytes, budget);
         }
-        Ok(Some((filtered, region)))
+        Ok(Some((filtered, region, false)))
     }
 }
 
 /// `filtered` stretched over its region of `target`, inside `clips`.
 fn place(
     target: &mut Pixmap,
-    filtered: &Pixmap,
+    filtered: &Arc<Pixmap>,
+    kept: bool,
     region: &crate::scene::backdrop_region::Region,
     clips: &[ClipSnapshot],
     limit: Option<IRect>,
@@ -437,16 +443,42 @@ fn place(
     let Some(shader) = ImageShader::new(filtered, region.placement()) else {
         return Ok(());
     };
-    let shader = shader.over_columns(r.x0.floor() as i32, r.x1.ceil() as i32);
+    let columns = IRect::new(
+        r.x0.floor() as i32,
+        r.y0.floor() as i32,
+        r.x1.ceil() as i32,
+        r.y1.ceil() as i32,
+    );
+    let shader = shader.over_columns(columns.x0, columns.x1);
+    // A backdrop kept from an earlier frame is stretched once over its box, not on every
+    // frame that places it; a new one is placed directly, as it may never return.
+    let frame = IRect::frame(target.width(), target.height());
+    let copy = kept
+        .then(|| super::resampled::Resampled::of(filtered, region.placement(), columns, frame))
+        .flatten();
+    let (through, direct) = match copy.as_deref() {
+        Some(copy) => (
+            Some(super::resampled::CopyShader {
+                copy,
+                image: shader,
+            }),
+            None,
+        ),
+        None => (None, Some(shader)),
+    };
     let area = RectCov::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32);
-    let mut rows = r.y0.floor() as i32..r.y1.ceil() as i32;
+    let mut rows = columns.y0..columns.y1;
     if let Some(limit) = limit {
         rows = rows.start.max(limit.y0)..rows.end.min(limit.y1);
     }
     banded_rows(target, rows, buffers, workers, &|painter| {
         hold(painter, limit);
         push_clips(painter, clips);
-        painter.draw(&area, Source::Shade(&shader));
+        if let Some(through) = &through {
+            painter.draw(&area, Source::Shade(through));
+        } else if let Some(direct) = &direct {
+            painter.draw(&area, Source::Shade(direct));
+        }
         Ok(())
     })
 }

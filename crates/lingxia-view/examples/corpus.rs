@@ -224,10 +224,13 @@ fn run(job: &Job) -> Result<Value, String> {
                 let frame = copy.rasterize_with(&mut scratch)?;
                 raster.push(start.elapsed().as_micros() as u64);
                 // Kept pixels let an unchanged frame draw nothing; `CORPUS_FULL` draws each whole,
-                // over the pixels a host recycles.
+                // over the pixels a host recycles; `CORPUS_WARM` too, but with the backdrops it
+                // kept, as a page shown again.
                 scratch.recycle(frame.pixels);
                 if std::env::var_os("CORPUS_FULL").is_some() {
                     scratch.forget_previous();
+                } else if std::env::var_os("CORPUS_WARM").is_some() {
+                    scratch.forget_frame();
                 }
             }
             raster.sort_unstable();

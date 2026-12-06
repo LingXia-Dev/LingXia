@@ -310,7 +310,7 @@ impl DisplayList {
                             x1: i32::from(self.width),
                             y1: i32::from(self.height),
                         };
-                        let copy = Resampled::of(bitmap.pixels(), transform * image, frame);
+                        let copy = Resampled::of(bitmap.pixels(), transform * image, frame, frame);
                         draw_image_with(
                             painter,
                             bitmap.pixels(),

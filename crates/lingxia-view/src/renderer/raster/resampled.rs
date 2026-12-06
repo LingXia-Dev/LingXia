@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 /// Images smaller than this on screen are filtered as they are drawn.
 const MIN_PIXELS: i64 = 512 * 512;
-/// Copies kept at once; each is up to a frame's pixels.
-const KEPT: usize = 2;
+/// Pixels kept in copies at once, in frames: a photo and the glass over it.
+const KEPT_FRAMES: i64 = 2;
 
 const EMPTY: u8 = 0;
 const FILLING: u8 = 1;
@@ -41,9 +41,15 @@ pub(crate) fn release() {
 }
 
 impl Resampled {
-    /// The copy of `pixels` placed by `map` over the device box `frame`, made when first asked;
-    /// `None` for an image drawn as it is.
-    pub(crate) fn of(pixels: &Arc<Pixmap>, map: Affine, frame: IRect) -> Option<Arc<Self>> {
+    /// The copy of `pixels` placed by `map` over the device box `area` of `frame`, made when
+    /// first asked; `None` for an image drawn as it is. Each row is whole across `area`'s
+    /// columns, so a shader over those columns fills it as it draws there.
+    pub(crate) fn of(
+        pixels: &Arc<Pixmap>,
+        map: Affine,
+        area: IRect,
+        frame: IRect,
+    ) -> Option<Arc<Self>> {
         let [a, b, c, d, e, f] = map.as_coeffs();
         // Upright and scaled: other maps are rare and near 1:1 is already a copy.
         if b != 0.0 || c != 0.0 || ((a - 1.0).abs() < 0.01 && (d - 1.0).abs() < 0.01) {
@@ -53,10 +59,10 @@ impl Resampled {
         let (x0, x1) = (e.min(e + a * w), e.max(e + a * w));
         let (y0, y1) = (f.min(f + d * h), f.max(f + d * h));
         let rect = IRect {
-            x0: (x0.floor() as i32).max(frame.x0),
-            y0: (y0.floor() as i32).max(frame.y0),
-            x1: (x1.ceil() as i32).min(frame.x1),
-            y1: (y1.ceil() as i32).min(frame.y1),
+            x0: (x0.floor() as i32).max(area.x0).max(frame.x0),
+            y0: (y0.floor() as i32).max(area.y0).max(frame.y0),
+            x1: (x1.ceil() as i32).min(area.x1).min(frame.x1),
+            y1: (y1.ceil() as i32).min(area.y1).min(frame.y1),
         };
         let (width, height) = (i64::from(rect.x1 - rect.x0), i64::from(rect.y1 - rect.y0));
         if width <= 0 || height <= 0 || width * height < MIN_PIXELS {
@@ -65,7 +71,7 @@ impl Resampled {
         let coeffs = map.as_coeffs();
         let mut copies = COPIES.lock().unwrap_or_else(|p| p.into_inner());
         copies.retain(|copy| copy.source.strong_count() > 0);
-        if let Some(copy) = copies.iter().find(|copy| {
+        if let Some(index) = copies.iter().position(|copy| {
             copy.map == coeffs
                 && copy.rect == rect
                 && copy
@@ -73,7 +79,10 @@ impl Resampled {
                     .upgrade()
                     .is_some_and(|source| Arc::ptr_eq(&source, pixels))
         }) {
-            return Some(copy.clone());
+            // The most recently used goes last.
+            let copy = copies.remove(index);
+            copies.push(copy.clone());
+            return Some(copy);
         }
         let copy = Arc::new(Self {
             source: Arc::downgrade(pixels),
@@ -82,7 +91,18 @@ impl Resampled {
             rows: (0..height).map(|_| AtomicU8::new(EMPTY)).collect(),
             pixels: UnsafeCell::new(vec![[0; 4]; (width * height) as usize]),
         });
-        if copies.len() >= KEPT {
+        let budget = KEPT_FRAMES
+            * i64::from(frame.x1 - frame.x0).max(0)
+            * i64::from(frame.y1 - frame.y0).max(0);
+        let held = |copies: &[Arc<Self>]| {
+            copies
+                .iter()
+                .map(|copy| {
+                    i64::from(copy.rect.x1 - copy.rect.x0) * i64::from(copy.rect.y1 - copy.rect.y0)
+                })
+                .sum::<i64>()
+        };
+        while !copies.is_empty() && held(&copies) + width * height > budget {
             copies.remove(0);
         }
         copies.push(copy.clone());
@@ -159,9 +179,10 @@ mod tests {
             x1: 900,
             y1: 760,
         };
-        let copy = Resampled::of(&pixels, map, frame).expect("a large scaled image is copied");
+        let copy =
+            Resampled::of(&pixels, map, frame, frame).expect("a large scaled image is copied");
         // Asked again, the same copy.
-        let again = Resampled::of(&pixels, map, frame).unwrap();
+        let again = Resampled::of(&pixels, map, frame, frame).unwrap();
         assert!(Arc::ptr_eq(&copy, &again));
         let through = CopyShader {
             copy: &copy,

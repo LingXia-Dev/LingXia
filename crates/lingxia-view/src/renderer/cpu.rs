@@ -25,8 +25,14 @@ impl Scratch {
     /// Has the next frame draw every pixel and filter every backdrop again, still over the
     /// recycled pixels.
     pub fn forget_previous(&mut self) {
-        self.previous = None;
+        self.forget_frame();
         self.backdrops = Default::default();
+    }
+
+    /// Has the next frame draw every pixel, as a page shown again does, placing the backdrops
+    /// it kept.
+    pub fn forget_frame(&mut self) {
+        self.previous = None;
     }
 
     /// The previous frame's pixels and the boxes of them `list` changes; `None` for the

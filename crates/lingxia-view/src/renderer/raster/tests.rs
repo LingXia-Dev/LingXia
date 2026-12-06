@@ -719,3 +719,37 @@ fn a_change_beneath_but_away_from_a_backdrop_keeps_it_for_the_next_frame() {
         assert_eq!(scratch.backdrops.len(), 1, "@{scale}x");
     }
 }
+
+#[test]
+fn a_large_kept_backdrop_placed_through_its_copy_draws_what_a_fresh_one_does() {
+    // Glass well past the copy threshold, over stripes, with rounded corners: drawn cold, then
+    // whole again twice with the backdrop kept (the copy filled, then read).
+    let body = "h('view',{style:{width:'100%',height:'100%',backgroundColor:'#ffffff'}},\
+        h('view',{style:{position:'absolute',left:0,top:40,width:'100%',height:60,backgroundColor:'#3366cc'}}),\
+        h('view',{style:{position:'absolute',left:0,top:160,width:'100%',height:45,backgroundColor:'#cc3366'}}),\
+        h('view',{style:{position:'absolute',left:20.3,top:30.6,width:300,height:280,borderRadius:24,backgroundColor:'#ffffff40',backdropFilter:'blur(20px)'}},\
+            h('view',{style:{width:40,height:40,backgroundColor:'#000000'}})))";
+    for scale in [1.0, 2.75] {
+        let side = (340.0 * scale) as u16;
+        let list = || {
+            let module =
+                crate::session::tests::source(&format!("function render(){{return {body}}}"));
+            ViewSession::new(&module)
+                .unwrap()
+                .layout(side, side, scale)
+                .unwrap()
+        };
+        let fresh = list().rasterize().unwrap().pixels;
+        let mut scratch = crate::renderer::cpu::Scratch::default();
+        for pass in 0..3 {
+            let frame = list().rasterize_with(&mut scratch).unwrap();
+            assert!(frame.damage.is_none(), "drawn whole");
+            assert!(
+                frame.pixels.data_as_u8_slice() == fresh.data_as_u8_slice(),
+                "@{scale}x pass {pass}"
+            );
+            scratch.recycle(frame.pixels);
+            scratch.forget_frame();
+        }
+    }
+}
