@@ -10,7 +10,10 @@ import type { View } from './$types';
 const titles = ['device', 'screen', 'vibrate', 'dial', 'networkType', 'localIP', 'networkStatus', 'orientation'] as const;
 type DeviceTitle = (typeof titles)[number];
 const yesNo = (value: unknown) => (value === undefined ? '--' : value ? t('common.yes') : t('common.no'));
-const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
+const shown = (value: unknown): string => {
+  if (Array.isArray(value)) return value.length ? value.join(', ') : '--';
+  return value === undefined || value === null || value === '' ? '--' : String(value);
+};
 const number = (value: unknown, suffix = '') =>
   typeof value === 'number' && Number.isFinite(value) ? `${Number.isInteger(value) ? value : value.toFixed(2)}${suffix}` : '--';
 

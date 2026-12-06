@@ -27,7 +27,8 @@ export const metadataListRecipe = {
     layout: { rows: 'basis-1/3 shrink-0 pt-0.5', stacked: '' } satisfies Record<MetadataListLayout, string>,
   },
   value: {
-    base: 'text-body text-text',
+    // A long token (an address, a path) breaks inside rather than running past the row.
+    base: 'text-body text-text break-words',
     layout: { rows: 'grow shrink basis-0 min-w-0', stacked: '' } satisfies Record<MetadataListLayout, string>,
   },
   content: {
