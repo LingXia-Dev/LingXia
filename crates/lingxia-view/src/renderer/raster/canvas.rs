@@ -127,12 +127,16 @@ pub(crate) fn blend_solid(dst: &mut [Px], color: Px, coverage: Option<&[u8]>) {
     match coverage {
         None if color[3] == 255 => dst.fill(color),
         None if color[3] == 0 => {}
-        None => {
-            for d in dst.iter_mut() {
-                *d = over(color, *d);
-            }
-        }
+        None => over_uniform(dst, color),
         Some(coverage) => {
+            #[cfg(target_arch = "aarch64")]
+            let (dst, coverage) = {
+                let (fours, rest) = dst.as_chunks_mut::<4>();
+                let (covered, left) = coverage.split_at(fours.len() * 4);
+                // SAFETY: NEON is part of the aarch64 baseline.
+                unsafe { neon::over_covered(fours, color, covered.as_chunks::<4>().0) };
+                (rest, left)
+            };
             let opaque = color[3] == 255;
             for (d, &c) in dst.iter_mut().zip(coverage) {
                 match c {
@@ -146,18 +150,109 @@ pub(crate) fn blend_solid(dst: &mut [Px], color: Px, coverage: Option<&[u8]>) {
     }
 }
 
+/// One premultiplied `color` over every pixel of `dst`.
+fn over_uniform(dst: &mut [Px], color: Px) {
+    #[cfg(target_arch = "aarch64")]
+    let dst = {
+        let (eights, rest) = dst.as_chunks_mut::<4>();
+        // SAFETY: NEON is part of the aarch64 baseline.
+        unsafe { neon::over_uniform(eights, color) };
+        rest
+    };
+    for d in dst.iter_mut() {
+        *d = over(color, *d);
+    }
+}
+
+/// `over` eight bytes at a time, with the same rounding: `vrshrq_n_u16(x, 8)` is
+/// `(x + 128) >> 8` and `vraddhn_u16(x, that)` adds them with 128 and keeps the high byte,
+/// which is [`div255`]; the saturating add is its `min(255)`.
+#[cfg(target_arch = "aarch64")]
+mod neon {
+    use super::Px;
+    use std::arch::aarch64::*;
+
+    #[inline(always)]
+    unsafe fn div255(x: uint16x8_t) -> uint8x8_t {
+        unsafe { vraddhn_u16(x, vrshrq_n_u16::<8>(x)) }
+    }
+
+    /// `color` scaled by each pixel's coverage, over it: four pixels a step, a step none of
+    /// whose pixels is covered left as it is.
+    pub(super) unsafe fn over_covered(dst: &mut [[Px; 4]], color: Px, coverage: &[[u8; 4]]) {
+        unsafe {
+            let src = vreinterpretq_u8_u32(vdupq_n_u32(u32::from_ne_bytes(color)));
+            let spread = vld1q_u8([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3].as_ptr());
+            let alphas =
+                vld1q_u8([3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15].as_ptr());
+            for (d, c) in dst.iter_mut().zip(coverage) {
+                let covered = u32::from_ne_bytes(*c);
+                if covered == 0 {
+                    continue;
+                }
+                let c = vqtbl1q_u8(vreinterpretq_u8_u32(vdupq_n_u32(covered)), spread);
+                let scaled = vcombine_u8(
+                    div255(vmull_u8(vget_low_u8(src), vget_low_u8(c))),
+                    div255(vmull_u8(vget_high_u8(src), vget_high_u8(c))),
+                );
+                let inv = vmvnq_u8(vqtbl1q_u8(scaled, alphas));
+                let p = d.as_mut_ptr().cast::<u8>();
+                let v = vld1q_u8(p);
+                let lo = div255(vmull_u8(vget_low_u8(v), vget_low_u8(inv)));
+                let hi = div255(vmull_u8(vget_high_u8(v), vget_high_u8(inv)));
+                vst1q_u8(p, vqaddq_u8(scaled, vcombine_u8(lo, hi)));
+            }
+        }
+    }
+
+    /// Each `src` pixel scaled by `alpha` (when not 255), over `dst`: four pixels a step,
+    /// a step of four transparent sources left as it is.
+    pub(super) unsafe fn over_pixels(dst: &mut [[Px; 4]], src: &[[Px; 4]], alpha: u8) {
+        unsafe {
+            let alphas =
+                vld1q_u8([3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15].as_ptr());
+            let a = vdup_n_u8(alpha);
+            for (d, s) in dst.iter_mut().zip(src) {
+                let mut v = vld1q_u8(s.as_ptr().cast());
+                if vmaxvq_u32(vreinterpretq_u32_u8(v)) == 0 {
+                    continue;
+                }
+                if alpha != 255 {
+                    v = vcombine_u8(
+                        div255(vmull_u8(vget_low_u8(v), a)),
+                        div255(vmull_u8(vget_high_u8(v), a)),
+                    );
+                }
+                let inv = vmvnq_u8(vqtbl1q_u8(v, alphas));
+                let p = d.as_mut_ptr().cast::<u8>();
+                let under = vld1q_u8(p);
+                let lo = div255(vmull_u8(vget_low_u8(under), vget_low_u8(inv)));
+                let hi = div255(vmull_u8(vget_high_u8(under), vget_high_u8(inv)));
+                vst1q_u8(p, vqaddq_u8(v, vcombine_u8(lo, hi)));
+            }
+        }
+    }
+
+    /// Pairs of pixel pairs: 16 bytes a step.
+    pub(super) unsafe fn over_uniform(dst: &mut [[Px; 4]], color: Px) {
+        unsafe {
+            let src = vreinterpretq_u8_u32(vdupq_n_u32(u32::from_ne_bytes(color)));
+            let inv = vdup_n_u8(255 - color[3]);
+            for d in dst {
+                let p = d.as_mut_ptr().cast::<u8>();
+                let v = vld1q_u8(p);
+                let lo = div255(vmull_u8(vget_low_u8(v), inv));
+                let hi = div255(vmull_u8(vget_high_u8(v), inv));
+                vst1q_u8(p, vqaddq_u8(src, vcombine_u8(lo, hi)));
+            }
+        }
+    }
+}
+
 /// Per-pixel premultiplied `src` over `dst`, through `coverage` when there is one.
 pub(crate) fn blend_colors(dst: &mut [Px], src: &[Px], coverage: Option<&[u8]>) {
     match coverage {
-        None => {
-            for (d, &s) in dst.iter_mut().zip(src) {
-                match s[3] {
-                    255 => *d = s,
-                    0 => {}
-                    _ => *d = over(s, *d),
-                }
-            }
-        }
+        None => over_pixels(dst, src, 255),
         Some(coverage) => {
             for ((d, &s), &c) in dst.iter_mut().zip(src).zip(coverage) {
                 match (c, s[3]) {
@@ -195,6 +290,21 @@ pub(crate) fn blend_alpha(dst: &mut [Px], src: &[Px], alpha: u8) {
     if alpha == 0 {
         return;
     }
+    over_pixels(dst, src, alpha);
+}
+
+/// `src` scaled by `alpha` over `dst`, pixel by pixel.
+fn over_pixels(dst: &mut [Px], src: &[Px], alpha: u8) {
+    let len = dst.len().min(src.len());
+    let (dst, src) = (&mut dst[..len], &src[..len]);
+    #[cfg(target_arch = "aarch64")]
+    let (dst, src) = {
+        let (quads, dst_rest) = dst.as_chunks_mut::<4>();
+        let (src_quads, src_rest) = src.as_chunks::<4>();
+        // SAFETY: NEON is part of the aarch64 baseline; both slices hold the same pixels.
+        unsafe { neon::over_pixels(quads, src_quads, alpha) };
+        (dst_rest, src_rest)
+    };
     for (d, &s) in dst.iter_mut().zip(src) {
         if s[3] != 0 {
             *d = over(scale(s, alpha), *d);
@@ -285,5 +395,94 @@ mod tests {
         );
         assert!(a.intersect(&IRect::new(20, 20, 30, 30)).is_empty());
         assert_eq!(IRect::EMPTY.union(&a), a);
+    }
+}
+
+#[cfg(test)]
+mod blend_tests {
+    use super::*;
+
+    #[test]
+    fn surfaces_blended_four_at_a_time_match_each_pixel_blended_alone() {
+        let mut seed = 7u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (seed >> 16) as u8
+        };
+        // Premultiplied: no channel above alpha, with runs of clear and opaque pixels.
+        let src: Vec<Px> = (0..203)
+            .map(|i| {
+                let a = match i % 7 {
+                    0 | 1 => 0,
+                    2 => 255,
+                    _ => next(),
+                };
+                let c = |v: u8| (u32::from(v) * u32::from(a) / 255) as u8;
+                [c(next()), c(next()), c(next()), a]
+            })
+            .collect();
+        let under: Vec<Px> = (0..203).map(|_| [next(), next(), next(), 255]).collect();
+        for alpha in [255, 254, 128, 1] {
+            let mut fast = under.clone();
+            blend_alpha(&mut fast, &src, alpha);
+            let alone: Vec<Px> = under
+                .iter()
+                .zip(&src)
+                .map(|(&d, &s)| {
+                    if s[3] == 0 {
+                        d
+                    } else {
+                        over(scale(s, alpha), d)
+                    }
+                })
+                .collect();
+            assert_eq!(fast, alone, "alpha {alpha}");
+        }
+    }
+
+    #[test]
+    fn a_colour_over_a_row_matches_it_over_each_pixel() {
+        // Every destination byte, under premultiplied colours of every alpha.
+        let row: Vec<Px> = (0..=255u8)
+            .flat_map(|v| [[v, 255 - v, v / 2, v], [v, v, v, 255]])
+            .chain([[1, 2, 3, 4]; 3])
+            .collect();
+        for alpha in (0..=255u8).step_by(5).chain([1, 254]) {
+            let color = [alpha / 3, alpha / 2, alpha, alpha];
+            let mut got = row.clone();
+            over_uniform(&mut got, color);
+            let want: Vec<Px> = row.iter().map(|d| over(color, *d)).collect();
+            assert_eq!(got, want, "alpha {alpha}");
+        }
+    }
+
+    #[test]
+    fn a_colour_through_coverage_matches_it_over_each_pixel() {
+        let row: Vec<Px> = (0..=255u8)
+            .flat_map(|v| [[v, 255 - v, v / 2, v], [v, v, v, 255]])
+            .chain([[1, 2, 3, 4]; 3])
+            .collect();
+        // Runs of none, all and some, so whole steps skip as well as blend.
+        let coverage: Vec<u8> = (0..row.len())
+            .map(|i| match (i / 8) % 3 {
+                0 => 0,
+                1 => 255,
+                _ => (i * 53 % 256) as u8,
+            })
+            .collect();
+        for alpha in (0..=255u8).step_by(5).chain([1, 254]) {
+            let color = [alpha / 3, alpha / 2, alpha, alpha];
+            let mut got = row.clone();
+            blend_solid(&mut got, color, Some(&coverage));
+            let want: Vec<Px> = row
+                .iter()
+                .zip(&coverage)
+                .map(|(d, &c)| match c {
+                    0 => *d,
+                    c => over(scale(color, c), *d),
+                })
+                .collect();
+            assert_eq!(got, want, "alpha {alpha}");
+        }
     }
 }
