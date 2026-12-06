@@ -753,3 +753,30 @@ fn a_large_kept_backdrop_placed_through_its_copy_draws_what_a_fresh_one_does() {
         }
     }
 }
+
+#[test]
+fn a_hidden_page_keeps_its_filtered_backdrops_and_draws_whole_with_them_when_shown() {
+    let body = "h('view',{style:{width:'100%',height:'100%',backgroundColor:'#ffffff'}},\
+        h('view',{style:{position:'absolute',left:0,top:40,width:'100%',height:60,backgroundColor:'#3366cc'}}),\
+        h('view',{style:{position:'absolute',left:20,top:30,width:200,height:120,borderRadius:16,backgroundColor:'#ffffff40',backdropFilter:'blur(12px)'}}))";
+    let list = || {
+        let module = crate::session::tests::source(&format!("function render(){{return {body}}}"));
+        ViewSession::new(&module)
+            .unwrap()
+            .layout(240, 200, 2.0)
+            .unwrap()
+    };
+    let page = crate::renderer::cpu::PageScratch::default();
+    let (epoch, mut scratch) = page.take();
+    let frame = list().rasterize_with(&mut scratch).unwrap();
+    scratch.recycle(frame.pixels);
+    page.put(epoch, scratch);
+    page.release();
+    let (_, mut scratch) = page.take();
+    assert!(scratch.pixmap.is_none(), "the pixels went");
+    assert_eq!(scratch.backdrops.len(), 1, "the filtered backdrop stayed");
+    let frame = list().rasterize_with(&mut scratch).unwrap();
+    assert!(frame.damage.is_none(), "a new window is drawn whole");
+    let fresh = list().rasterize().unwrap().pixels;
+    assert!(frame.pixels.data_as_u8_slice() == fresh.data_as_u8_slice());
+}

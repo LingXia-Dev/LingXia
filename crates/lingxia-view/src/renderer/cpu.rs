@@ -9,7 +9,7 @@ pub struct Scratch {
     pub(crate) raster: crate::renderer::raster::Buffers,
     /// The other bands' workers'.
     pub(crate) workers: Vec<crate::renderer::raster::Buffers>,
-    pixmap: Option<Pixmap>,
+    pub(crate) pixmap: Option<Pixmap>,
     /// The list `pixmap` was last drawn from: what the next frame diffs against.
     pub(crate) previous: Option<crate::scene::display::DisplayList>,
     /// Backdrops filtered for earlier frames, reused while what lies beneath them holds.
@@ -102,8 +102,9 @@ impl PageScratch {
         }
     }
 
-    /// A hidden page lets go of its pixels but keeps the list they showed: shown again
-    /// unchanged, its window still holds that frame and it draws nothing.
+    /// A hidden page lets go of its pixels but keeps the list they showed and its filtered
+    /// backdrops, a fraction of a frame: shown again unchanged, its window still holds that
+    /// frame and it draws nothing; in a new window, it draws whole without filtering again.
     pub fn release(&self) {
         self.clear(true);
     }
@@ -113,8 +114,14 @@ impl PageScratch {
         let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
         self.epoch.fetch_add(1, Ordering::AcqRel);
         let previous = kept.previous.take().filter(|_| keep_list);
+        let backdrops = std::mem::take(&mut kept.backdrops);
         *kept = Scratch {
             previous,
+            backdrops: if keep_list {
+                backdrops
+            } else {
+                Default::default()
+            },
             ..Default::default()
         };
     }

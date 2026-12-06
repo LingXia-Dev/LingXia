@@ -288,9 +288,11 @@ nothing. A key covers the commands before the backdrop's own paint (`Layer::Back
 and only the images drawn there. A backdrop no damage box reaches keeps its image under
 its new key; images of keys the frame no longer uses are dropped. A kept backdrop gone
 by then cannot be filtered inside a box, whose outside holds the earlier frame: that
-frame is drawn whole. A kept backdrop covering at least 512×512 device pixels is placed
-through a device-pixel copy of its stretched image (`Resampled`), filled on the first hit
-and read after; the copies share a budget of two frames, least recently used first out.
+frame is drawn whole. A hidden page drops its pixels but keeps its list and backdrops,
+so its next window is drawn whole without filtering again. A kept backdrop covering at
+least 512×512 device pixels is placed through a device-pixel copy of its stretched
+image (`Resampled`), filled on the first hit and read after; the copies share a budget
+of two frames, least recently used first out.
 On the GPU each target slot keeps the list it last drew, into its target or its
 composited output, and the next frame in that slot diffs against it: each box is
 filled with the page background and drawn clipped, paints outside every box are not
