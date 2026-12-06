@@ -458,8 +458,13 @@ impl ImageShader<'_> {
         let first = start >> 32;
         let last = (end >> 32) + 1;
         rows.texels.clear();
+        let (inside0, inside1) = (first.clamp(0, w - 1), last.clamp(0, w - 1));
         rows.texels
-            .extend((first..=last).map(|x| row[x.clamp(0, w - 1) as usize]));
+            .resize((inside0 - first).max(0) as usize, row[0]);
+        rows.texels
+            .extend_from_slice(&row[inside0 as usize..=inside1 as usize]);
+        rows.texels
+            .resize((last - first + 1) as usize, row[w as usize - 1]);
         let (id, held, filtered) = &mut rows.slots[slot];
         (*id, *held) = (self.id, ty);
         filtered.clear();
