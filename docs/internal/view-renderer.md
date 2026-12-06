@@ -275,6 +275,12 @@ the two display lists into at most three device boxes, takes in whole any backdr
 or blur a box touches (they read pixels around them), and gives up past 60% of the
 frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
 posts their union as the window's dirty rect.
+On the GPU each target slot keeps the list it last drew, into its target or its
+composited output, and the next frame in that slot diffs against it: each box is
+filled with the page background and drawn clipped, paints outside every box are not
+encoded, and a backdrop no box touches is skipped. An unchanged list draws nothing.
+See-through frames, captures and direct-path frames that animate (the kept bottom
+segment covers those) draw whole.
 While a page animates over a static bottom segment, the presenter keeps that segment
 rendered as one surface-sized texture (8.5 MB at 1080x1962). It counts against the
 page's budget only while visible and animating, and the presenter drops it when the

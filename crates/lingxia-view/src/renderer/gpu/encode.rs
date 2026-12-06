@@ -37,7 +37,25 @@ impl DisplayList {
         span: Range<usize>,
         origin: (u16, u16),
     ) -> Result<(), String> {
+        self.sparse_span_within(cache, context, image_ids, glyph_images, span, origin, None)
+    }
+
+    /// [`Self::sparse_span`], skipping paints that reach nothing inside `cull`, a box in frame
+    /// pixels.
+    #[cfg(feature = "gpu")]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn sparse_span_within(
+        &self,
+        cache: &mut crate::renderer::gpu::text::Glyphs<'_>,
+        context: &mut vello_gpu::Scene,
+        image_ids: &HashMap<usize, vello_gpu::ImageSource>,
+        glyph_images: &mut HashMap<usize, Arc<vello_gpu::Pixmap>>,
+        span: Range<usize>,
+        origin: (u16, u16),
+        cull: Option<PaintRect>,
+    ) -> Result<(), String> {
         let (background, paints) = self.composition_span(span)?;
+        let shift = (-f64::from(origin.0), -f64::from(origin.1));
         if background && !self.see_through {
             context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
             context.fill_rect(&PaintRect::new(
@@ -52,11 +70,10 @@ impl DisplayList {
             context,
             image_ids,
             glyph_images,
-            Affine::translate((-f64::from(origin.0), -f64::from(origin.1)))
-                * Affine::scale(self.scale as f64),
+            Affine::translate(shift) * Affine::scale(self.scale as f64),
             self.transform_before(paints.start),
             &self.commands[paints],
-            None,
+            cull.map(|area| area + kurbo::Vec2::from(shift)),
         )
     }
 
@@ -173,6 +190,42 @@ impl DisplayList {
             context.pop_clip();
         }
         context.pop_clip();
+        Ok(())
+    }
+
+    /// The frame inside the device boxes `[x0, y0, x1, y1]`, each starting from the page
+    /// background: drawn over a target holding another frame, it replaces only those boxes.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn sparse_boxes(
+        &self,
+        cache: &mut crate::renderer::gpu::text::Glyphs<'_>,
+        context: &mut vello_gpu::Scene,
+        image_ids: &HashMap<usize, vello_gpu::ImageSource>,
+        glyph_images: &mut HashMap<usize, Arc<vello_gpu::Pixmap>>,
+        boxes: &[[u16; 4]],
+    ) -> Result<(), String> {
+        context.reset_and_resize(self.width, self.height);
+        let (_, paints) = self.composition_span(0..self.commands.len() + 1)?;
+        for area in boxes {
+            let [x0, y0, x1, y1] = area.map(f64::from);
+            let bounds = PaintRect::new(x0, y0, x1, y1);
+            context.set_transform(Affine::IDENTITY);
+            context.push_clip_rect(&bounds);
+            // Opaque, so it replaces what the target held in the box.
+            context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
+            context.fill_rect(&bounds);
+            self.sparse_paints(
+                cache,
+                context,
+                image_ids,
+                glyph_images,
+                Affine::scale(self.scale as f64),
+                self.transform_before(paints.start),
+                &self.commands[paints.clone()],
+                Some(bounds),
+            )?;
+            context.pop_clip();
+        }
         Ok(())
     }
 

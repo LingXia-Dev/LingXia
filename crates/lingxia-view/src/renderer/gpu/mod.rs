@@ -226,6 +226,10 @@ pub(crate) struct PrepareJob {
     /// What the target held before this frame, and what it holds after.
     held: Option<crate::renderer::gpu::scene::Drawn>,
     drawn: Option<crate::renderer::gpu::scene::Drawn>,
+    /// What the slot holds drawn before this frame, and after it.
+    list: Option<Held>,
+    /// The slot's last composited output, which a composited frame draws over.
+    recycled: Option<crate::renderer::gpu::composite::Surface>,
     /// Frames drawn since a video frame was imported, and whether this one imported one.
     quiet: u32,
     imported: bool,
@@ -279,7 +283,25 @@ impl PrepareJob {
             let compositor = self.compositor.get_or_insert_with(|| {
                 crate::renderer::gpu::composite::Compositor::with_renderer(self.renderer.clone())
             });
-            let output = compositor.render_display(display, &self.device, &self.queue)?;
+            // Over the slot's last output, only the boxes that differ are drawn.
+            let held = self.list.take();
+            let recycled = self.recycled.take();
+            // Only a frame drawn over its last output needs the list to diff the next against.
+            let in_place = redraws_in_place(display, self.capture, true);
+            self.list = in_place.then(|| Held {
+                list: Arc::new(display.clone()),
+                composed: true,
+            });
+            let kept = match (held, recycled) {
+                (Some(held), Some(surface)) if held.composed && in_place => display
+                    .damage_since(&held.list)
+                    .map(|boxes| crate::renderer::gpu::composite::Kept { surface, boxes }),
+                _ => None,
+            };
+            let output = match kept {
+                Some(kept) if kept.boxes.is_empty() => kept.surface,
+                kept => compositor.render_display_over(display, &self.device, &self.queue, kept)?,
+            };
             self.output = Some(output);
             self.base = None;
             self.pass_us.clear();
@@ -311,50 +333,25 @@ impl PrepareJob {
             self.scenes.encoded_at = renders;
             self.scenes.video_epoch = video_epoch;
         }
-        let (scenes, prep) = (&mut self.scenes, &mut self.glyph_cache);
-        let underlay = self.keep_base && rests;
-        let scene_cache_hit = self.renderer.with_resources(
-            &self.device,
-            &self.queue,
-            width as u16,
-            height as u16,
-            |resources| {
-                scenes.prepare_over(
-                    display,
-                    &mut crate::renderer::gpu::text::Glyphs {
-                        prep,
-                        atlas: Some(resources),
-                    },
-                    underlay,
-                    self.pass_cost,
-                )
-            },
-        )??;
-        // A kept bottom segment is sampled by the pass above it, which clears the target: on
-        // GLES a copy into the target stalls whatever its size. A kept base would freeze a
-        // playing video drawn inside it.
-        let base = self.scenes.base().filter(|_| self.keep_base && rests);
-        // A base whose segment changed is drawn again into the same texture, not a new one.
-        let mut spare = None;
-        self.base = match self.base.take() {
-            Some((id, view))
-                if view.texture().size() == target.texture().size() && base.is_some() =>
-            {
-                if Some(id) == base {
-                    Some((id, view))
-                } else {
-                    spare = Some(view);
-                    None
-                }
-            }
-            _ => None,
-        };
-        self.drawn = base.and(self.scenes.drawn());
-        // Over a target holding this frame but for its moving parts, only their box is drawn.
-        let damage = self.base.as_ref().and_then(|_| {
-            crate::renderer::gpu::scene::damage(self.held, self.drawn, width, height)
+        // Over a target holding an earlier frame, only the boxes that differ are drawn.
+        let held = self.list.take();
+        let in_place = redraws_in_place(display, self.capture, false);
+        self.list = in_place.then(|| Held {
+            list: Arc::new(display.clone()),
+            composed: false,
         });
-        if let Some(area) = damage {
+        let boxes = held
+            .filter(|held| !held.composed && in_place)
+            .and_then(|held| display.damage_since(&held.list));
+        if boxes.as_ref().is_some_and(Vec::is_empty) {
+            self.drawn = None;
+            self.pass_us.clear();
+            self.preparation_us = [crate::renderer::micros(started), 0, 0, 0];
+            self.scene_cache_hit = true;
+            return Ok(());
+        }
+        let mut spare = None;
+        let (scene_cache_hit, base, damage) = if let Some(boxes) = &boxes {
             let (scenes, prep) = (&mut self.scenes, &mut self.glyph_cache);
             self.renderer.with_resources(
                 &self.device,
@@ -362,17 +359,82 @@ impl PrepareJob {
                 width as u16,
                 height as u16,
                 |resources| {
-                    scenes.prepare_damage(
+                    scenes.prepare_boxes(
                         display,
                         &mut crate::renderer::gpu::text::Glyphs {
                             prep,
                             atlas: Some(resources),
                         },
-                        area,
+                        boxes,
                     )
                 },
             )??;
-        }
+            self.drawn = None;
+            (false, None, true)
+        } else {
+            let (scenes, prep) = (&mut self.scenes, &mut self.glyph_cache);
+            let underlay = self.keep_base && rests;
+            let scene_cache_hit = self.renderer.with_resources(
+                &self.device,
+                &self.queue,
+                width as u16,
+                height as u16,
+                |resources| {
+                    scenes.prepare_over(
+                        display,
+                        &mut crate::renderer::gpu::text::Glyphs {
+                            prep,
+                            atlas: Some(resources),
+                        },
+                        underlay,
+                        self.pass_cost,
+                    )
+                },
+            )??;
+            // A kept bottom segment is sampled by the pass above it, which clears the target: on
+            // GLES a copy into the target stalls whatever its size. A kept base would freeze a
+            // playing video drawn inside it.
+            let base = self.scenes.base().filter(|_| self.keep_base && rests);
+            // A base whose segment changed is drawn again into the same texture, not a new one.
+            self.base = match self.base.take() {
+                Some((id, view))
+                    if view.texture().size() == target.texture().size() && base.is_some() =>
+                {
+                    if Some(id) == base {
+                        Some((id, view))
+                    } else {
+                        spare = Some(view);
+                        None
+                    }
+                }
+                _ => None,
+            };
+            self.drawn = base.and(self.scenes.drawn());
+            // Over a target holding this frame but for its moving parts, only their box is drawn.
+            let damage = self.base.as_ref().and_then(|_| {
+                crate::renderer::gpu::scene::damage(self.held, self.drawn, width, height)
+            });
+            if let Some(area) = damage {
+                let (scenes, prep) = (&mut self.scenes, &mut self.glyph_cache);
+                self.renderer.with_resources(
+                    &self.device,
+                    &self.queue,
+                    width as u16,
+                    height as u16,
+                    |resources| {
+                        scenes.prepare_damage(
+                            display,
+                            &mut crate::renderer::gpu::text::Glyphs {
+                                prep,
+                                atlas: Some(resources),
+                            },
+                            area,
+                        )
+                    },
+                )??;
+            }
+            (scene_cache_hit, base, damage.is_some())
+        };
         self.glyph_cache.maintain();
         let scene_us = crate::renderer::micros(started);
         let started = Instant::now();
@@ -389,7 +451,7 @@ impl PrepareJob {
         self.pass_us.clear();
         let mut scenes = self.scenes.scenes();
         if let Some(id) = base {
-            let first = if damage.is_some() {
+            let first = if damage {
                 None
             } else {
                 Some(scenes.next().ok_or("VIEW_SURFACE: no base scene")?)
@@ -432,7 +494,7 @@ impl PrepareJob {
                     size: size.clone(),
                     view: target,
                     depth: self.depth.as_ref(),
-                    init: if first && damage.is_none() {
+                    init: if first && !damage {
                         vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::default())
                     } else {
                         vello_gpu::TargetInit::SrcOver
@@ -447,6 +509,25 @@ impl PrepareJob {
         self.scene_cache_hit = scene_cache_hit;
         Ok(())
     }
+}
+
+/// What a target slot holds drawn: a list, into the target or the slot's composited output.
+struct Held {
+    list: Arc<crate::DisplayList>,
+    composed: bool,
+}
+
+/// Whether a frame may draw only what changed over the frame its slot holds: not for a
+/// capture, while something animates on the direct path (the kept base redraws that), or
+/// for a frame whose pixels the page's opaque background does not start from, which a box
+/// cannot clear.
+fn redraws_in_place(display: &crate::DisplayList, capture: bool, composed: bool) -> bool {
+    !capture
+        && (composed || display.animated.is_empty())
+        && !display.see_through
+        && display
+            .composition_span(0..display.commands.len() + 1)
+            .is_ok_and(|(background, _)| background)
 }
 
 /// The target slot for `revision`: one drawn again keeps its slot; else the older (or no)
@@ -540,6 +621,8 @@ pub struct Presenter {
     composed: [Option<crate::renderer::gpu::composite::Surface>; 2],
     /// What each target slot holds, so a frame can redraw only what moved since.
     drawn: [Option<crate::renderer::gpu::scene::Drawn>; 2],
+    /// The display list each target slot holds drawn, so a frame redraws only what changed.
+    lists: [Option<Held>; 2],
     quiet: u32,
 
     depth: Option<wgpu::TextureView>,
@@ -841,6 +924,7 @@ impl Presenter {
             compositor: None,
             composed: [None, None],
             drawn: [None; 2],
+            lists: Default::default(),
             quiet: VIDEO_QUIET_FRAMES,
             glyph_cache: Default::default(),
             depth: None,
@@ -879,6 +963,7 @@ impl Presenter {
             compositor: None,
             composed: [None, None],
             drawn: [None; 2],
+            lists: Default::default(),
             quiet: VIDEO_QUIET_FRAMES,
             glyph_cache: Default::default(),
             depth: None,
@@ -909,6 +994,7 @@ impl Presenter {
         self.base = None;
         self.prepared = [None; 2];
         self.drawn = [None; 2];
+        self.lists = Default::default();
         if let Some(compositor) = &mut self.compositor {
             compositor.clear();
         }
@@ -1032,6 +1118,7 @@ impl Presenter {
             self.depth = None;
             self.prepared = [None; 2];
             self.drawn = [None; 2];
+            self.lists = Default::default();
         } else {
             context.set_surface_transparent(surface, transparent)?;
         }
@@ -1064,6 +1151,7 @@ impl Presenter {
         if restarted(self.prepared, revision) {
             self.prepared = [None; 2];
             self.drawn = [None; 2];
+            self.lists = Default::default();
             self.composed = [None, None];
             self.presented = None;
             self.retained = None;
@@ -1089,8 +1177,8 @@ impl Presenter {
             )
         };
         self.prepared[slot] = None;
-        // The slot's previous output was presented; its texture can serve this frame.
-        self.composed[slot] = None;
+        // The slot's previous output was presented: this frame draws over it or frees it.
+        let recycled = self.composed[slot].take();
         Ok(Some(PrepareJob {
             slot,
             epoch: self.epoch,
@@ -1116,6 +1204,8 @@ impl Presenter {
             base: self.base.take(),
             held: self.drawn[slot].take(),
             drawn: None,
+            list: self.lists[slot].take(),
+            recycled,
             quiet: self.quiet,
             imported: false,
             pass_us: std::mem::take(&mut self.pass_us),
@@ -1156,6 +1246,7 @@ impl Presenter {
         self.scene_cache_hit = job.scene_cache_hit;
         self.prepared[job.slot] = Some(job.revision);
         self.drawn[job.slot] = job.drawn;
+        self.lists[job.slot] = job.list;
         Ok(true)
     }
 
@@ -1221,6 +1312,7 @@ impl Presenter {
         self.composed = [None, None];
         self.prepared = [None; 2];
         self.drawn = [None; 2];
+        self.lists = Default::default();
         if let Some(compositor) = &mut self.compositor {
             compositor.clear();
         }
@@ -1424,6 +1516,7 @@ impl Presenter {
         // The resize allocated blank targets: nothing held is drawn in them any more.
         self.prepared = [None; 2];
         self.drawn = [None; 2];
+        self.lists = Default::default();
         self.composed = [None, None];
         Ok(())
     }
@@ -1594,6 +1687,8 @@ impl Presenter {
             base: None,
             held: None,
             drawn: None,
+            list: None,
+            recycled: None,
             quiet: 0,
             imported: false,
             pass_us: Vec::new(),
@@ -1733,6 +1828,50 @@ fn depth_view(surface: &RenderSurface<'_>, device: &wgpu::Device) -> wgpu::Textu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A page of a heading and a badge, one line of which reads `label`.
+    fn labelled(label: &str) -> crate::DisplayList {
+        let module = crate::session::tests::source(&format!(
+            "function render(){{return h('view',{{style:{{width:160,height:120,backgroundColor:'#ffffff'}}}},h('text',{{}},'Heading'),h('view',{{style:{{width:60,height:24,borderRadius:6,backgroundColor:'#3366ff'}}}}),h('text',{{}},'{label}'))}}"
+        ));
+        crate::ViewSession::new(&module)
+            .unwrap()
+            .layout(160, 120, 2.0)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_frame_drawn_over_the_last_where_it_changed_matches_it_drawn_whole() {
+        let (before, after) = (labelled("Count 1"), labelled("Count 22"));
+        let boxes = after.damage_since(&before).expect("a small change");
+        assert!(!boxes.is_empty() && redraws_in_place(&after, false, false));
+        let mut presenter = Presenter::headless(Context::default()).expect("GPU adapter required");
+        let read = |job: &PrepareJob| {
+            let target = job.target.as_ref().unwrap().texture();
+            read_texture(&job.device, &job.queue, target).unwrap()
+        };
+        let mut kept = presenter.offscreen(1, &before).unwrap();
+        kept.capture = false;
+        kept.run(&before).unwrap();
+        kept.run(&after).unwrap();
+        assert!(kept.scenes.damaged(), "only the changed boxes were drawn");
+        let mut whole = presenter.offscreen(2, &after).unwrap();
+        whole.capture = false;
+        whole.run(&after).unwrap();
+        assert!(!whole.scenes.damaged());
+        let (partial, full) = (read(&kept), read(&whole));
+        let worst = partial
+            .iter()
+            .zip(&full)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= 1, "off by {worst}");
+        // Drawn again unchanged, nothing is drawn and the pixels stay.
+        kept.run(&after).unwrap();
+        assert!(kept.pass_us.is_empty());
+        assert_eq!(read(&kept), partial);
+    }
 
     #[test]
     fn frames_alternate_slots_so_a_slot_redraws_over_the_frame_before_last() {

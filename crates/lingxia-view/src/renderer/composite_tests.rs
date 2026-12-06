@@ -507,3 +507,68 @@ fn a_clipped_fill_that_covers_its_clip_leaves_no_seam_at_a_fractional_scale() {
         assert_eq!(bleed, None, "the red clip owner shows at scale {scale}");
     }
 }
+
+#[cfg(feature = "gpu")]
+fn glass_page(label: &str, under: &str) -> DisplayList {
+    let module = crate::session::tests::source(&format!(
+        "function render(){{return h('view',{{style:{{height:96,backgroundColor:'#ffffff'}}}},h('text',{{}},'{label}'),h('view',{{style:{{height:30,backgroundColor:'#3366ff'}}}}),h('view',{{style:{{position:'absolute',left:10,top:56,width:40,height:24,backgroundColor:'{under}'}}}}),h('view',{{style:{{position:'absolute',left:0,top:64,width:96,height:28,backgroundColor:'#ffffff80',backdropFilter:'blur(6px)'}}}},h('text',{{}},'Tabs')))}}"
+    ));
+    let mut page = ViewSession::new(&module).unwrap();
+    page.layout(96, 96, 1.0).unwrap()
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_composited_frame_drawn_over_the_last_where_it_changed_matches_it_drawn_whole() {
+    use crate::renderer::gpu::composite::{Compositor, Kept};
+    let domain = crate::renderer::gpu::Context::default();
+    let mut context = domain.lock().unwrap();
+    let id = pollster::block_on(context.device(None)).expect("GPU adapter required");
+    let device = &context.devices[id].device;
+    let queue = &context.devices[id].queue;
+    let (mut kept, mut whole) = (Compositor::new(device), Compositor::new(device));
+    let mut previous = None;
+    let mut partial = 0;
+    // Text away from the glass, a box under it, then nothing.
+    for (label, under) in [
+        ("One", "#ff0000"),
+        ("Two two", "#ff0000"),
+        ("Two two", "#00aa00"),
+        ("Two two", "#00aa00"),
+    ] {
+        let display = glass_page(label, under);
+        assert!(display.requires_composition());
+        let over = previous
+            .take()
+            .and_then(|(list, surface): (DisplayList, _)| {
+                display
+                    .damage_since(&list)
+                    .map(|boxes| Kept { surface, boxes })
+            });
+        if over.is_some() {
+            partial += 1;
+        }
+        let output = match over {
+            Some(over) if over.boxes.is_empty() => over.surface,
+            over => kept
+                .render_display_over(&display, device, queue, over)
+                .unwrap(),
+        };
+        let actual = crate::renderer::backdrop_tests::readback(device, queue, output.texture());
+        let expected = whole.render_display(&display, device, queue).unwrap();
+        let expected = crate::renderer::backdrop_tests::readback(device, queue, expected.texture());
+        let worst = actual
+            .iter()
+            .zip(&expected)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= 2, "{label} over {under}: off by {worst}");
+        previous = Some((display, output));
+    }
+    assert_eq!(
+        partial, 3,
+        "every frame after the first drew only its changes"
+    );
+}

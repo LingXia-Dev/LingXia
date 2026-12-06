@@ -671,6 +671,43 @@ impl SceneCache {
         Ok(())
     }
 
+    /// Whether the frame draws as the damage scene alone.
+    #[cfg(test)]
+    pub(crate) fn damaged(&self) -> bool {
+        self.damaged
+    }
+
+    /// Encodes the frame inside the device boxes `[x0, y0, x1, y1]` as its one scene, to draw
+    /// over a target holding a frame that differs from it only there.
+    pub(crate) fn prepare_boxes(
+        &mut self,
+        display: &DisplayList,
+        glyphs: &mut crate::renderer::gpu::text::Glyphs<'_>,
+        boxes: &[[u16; 4]],
+    ) -> Result<(), String> {
+        let entry = self.damage.get_or_insert_with(Entry::new);
+        entry.glyph_images.clear();
+        let images = display
+            .bitmaps()
+            .map(|bitmap| {
+                let pixels = bitmap.pixels();
+                (
+                    Arc::as_ptr(pixels) as usize,
+                    crate::renderer::gpu::text::source(pixels),
+                )
+            })
+            .collect();
+        display.sparse_boxes(
+            glyphs,
+            &mut entry.scene,
+            &images,
+            &mut entry.glyph_images,
+            boxes,
+        )?;
+        self.damaged = true;
+        Ok(())
+    }
+
     /// While animating over a static bottom segment: an id that changes whenever that
     /// segment's pixels may change, so its rendering can be kept between frames.
     pub(crate) fn base(&self) -> Option<u64> {

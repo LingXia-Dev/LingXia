@@ -224,7 +224,7 @@ impl Compositor {
     where
         F: FnMut(Range<usize>, (u16, u16), &mut Scene, &mut TextureBindings) -> Result<(), String>,
     {
-        self.render_keyed(plan, device, queue, draw, Default::default())
+        self.render_keyed(plan, device, queue, draw, Default::default(), None)
     }
 
     fn render_keyed<F>(
@@ -234,6 +234,7 @@ impl Compositor {
         queue: &wgpu::Queue,
         draw: F,
         backdrops: std::collections::VecDeque<crate::renderer::gpu::backdrop_cache::BackdropKey>,
+        kept: Option<Kept>,
     ) -> Result<Surface, String>
     where
         F: FnMut(Range<usize>, (u16, u16), &mut Scene, &mut TextureBindings) -> Result<(), String>,
@@ -249,6 +250,7 @@ impl Compositor {
             uncleared: Vec::new(),
             pending: Vec::new(),
             targets: Vec::new(),
+            kept,
         };
         let surface = plan.render(&mut gpu)?;
         gpu.settle(&surface)?;
@@ -287,7 +289,20 @@ impl Compositor {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<Surface, String> {
+        self.render_display_over(display, device, queue, None)
+    }
+
+    /// [`Self::render_display`]; with `kept`, drawn only inside its boxes over the frame its
+    /// surface holds, which differs from `display` nowhere else.
+    pub(crate) fn render_display_over(
+        &mut self,
+        display: &crate::DisplayList,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        kept: Option<Kept>,
+    ) -> Result<Surface, String> {
         let started = std::time::Instant::now();
+        let cull = kept.as_ref().map(|kept| kept.bounds());
         let (plan, flattened) = self.fit(display.composition_plan()?);
         let backdrops = crate::renderer::gpu::backdrop_cache::keys(&plan, display);
         let plan_us = crate::renderer::micros(started);
@@ -317,7 +332,7 @@ impl Compositor {
                     scene.width(),
                     scene.height(),
                     |resources| {
-                        display.sparse_span(
+                        display.sparse_span_within(
                             &mut crate::renderer::gpu::text::Glyphs {
                                 prep: &mut glyph_cache,
                                 atlas: Some(resources),
@@ -327,6 +342,7 @@ impl Compositor {
                             &mut glyph_images,
                             span,
                             origin,
+                            cull,
                         )
                     },
                 )??;
@@ -342,6 +358,7 @@ impl Compositor {
                 Ok(())
             },
             backdrops,
+            kept,
         );
         images.retain(
             display
@@ -372,6 +389,56 @@ struct Gpu<'a, F> {
     pending: Vec<Pending>,
     /// Each draw's target, beside its record, to mark the output's draws once it is known.
     targets: Vec<Surface>,
+    /// The previous frame's output and the boxes this frame changes: drawn only there.
+    kept: Option<Kept>,
+}
+
+/// A frame's output kept for the next frame, with the device boxes `[x0, y0, x1, y1]` where
+/// that frame differs from it.
+pub(crate) struct Kept {
+    pub(crate) surface: Surface,
+    pub(crate) boxes: Vec<[u16; 4]>,
+}
+
+impl Kept {
+    /// The boxes as one path, in frame pixels.
+    fn path(&self) -> kurbo::BezPath {
+        let mut path = kurbo::BezPath::new();
+        for &[x0, y0, x1, y1] in &self.boxes {
+            let rect = kurbo::Rect::new(x0.into(), y0.into(), x1.into(), y1.into());
+            path.extend(kurbo::Shape::path_elements(&rect, 0.1));
+        }
+        path
+    }
+
+    /// The box around them all, in frame pixels.
+    fn bounds(&self) -> kurbo::Rect {
+        self.boxes
+            .iter()
+            .map(|&[x0, y0, x1, y1]| kurbo::Rect::new(x0.into(), y0.into(), x1.into(), y1.into()))
+            .reduce(|a, b| a.union(b))
+            .unwrap_or(kurbo::Rect::ZERO)
+    }
+
+    fn touches(&self, area: kurbo::Rect) -> bool {
+        self.boxes.iter().any(|&[x0, y0, x1, y1]| {
+            let rect = kurbo::Rect::new(x0.into(), y0.into(), x1.into(), y1.into());
+            !rect.intersect(area).is_zero_area()
+        })
+    }
+}
+
+/// Keeps what `scene` draws next inside the changed boxes, when the frame draws only those.
+fn hold(scene: &mut Scene, kept: &Option<Kept>) {
+    if let Some(kept) = kept {
+        scene.push_clip_path(&kept.path());
+    }
+}
+
+fn release(scene: &mut Scene, kept: &Option<Kept>) {
+    if kept.is_some() {
+        scene.pop_clip();
+    }
 }
 
 /// A surface's recorded work. Each pass loads and stores the whole surface, so content spans,
@@ -597,6 +664,36 @@ where
 
     const BOUNDED: bool = true;
 
+    fn root(&mut self, extent: Extent) -> Result<Surface, String> {
+        let (width, height) = size(extent);
+        let Some(kept) = self.kept.as_ref() else {
+            return self.blank(extent);
+        };
+        let size = kept.surface.size();
+        if (size.width, size.height) != (width, height) {
+            self.kept = None;
+            return self.blank(extent);
+        }
+        let surface = kept.surface.clone();
+        // The boxes start from the page background, which is opaque: drawn over the kept
+        // frame, they replace it there.
+        let index = self.pending(&surface);
+        let scene = &mut self.pending[index].scene;
+        origin(scene, extent);
+        hold(scene, &self.kept);
+        scene.set_paint(peniko::color::AlphaColor::<peniko::color::Srgb>::from_rgb8(
+            246, 247, 251,
+        ));
+        scene.fill_rect(&kurbo::Rect::new(
+            0.0,
+            0.0,
+            f64::from(width),
+            f64::from(height),
+        ));
+        release(scene, &self.kept);
+        Ok(surface)
+    }
+
     fn blank(&mut self, extent: Extent) -> Result<Surface, String> {
         let (width, height) = size(extent);
         let surface = self.resources.pool.lease(self.device, width, height)?;
@@ -618,6 +715,7 @@ where
         let index = self.pending(target);
         let pending = &mut self.pending[index];
         origin(&mut pending.scene, extent);
+        hold(&mut pending.scene, &self.kept);
         for clip in clips {
             pending.scene.push_clip_path(&clip.path());
         }
@@ -630,6 +728,7 @@ where
         for _ in clips {
             pending.scene.pop_clip();
         }
+        release(&mut pending.scene, &self.kept);
         self.resources.stats.content_scene_us += crate::renderer::micros(started);
         Ok(())
     }
@@ -676,6 +775,7 @@ where
             let id = pending.place(blurred);
             let scene = &mut pending.scene;
             origin(scene, target_extent);
+            hold(scene, &self.kept);
             for clip in clips {
                 scene.push_clip_path(&clip.path());
             }
@@ -692,12 +792,14 @@ where
             for _ in clips {
                 scene.pop_clip();
             }
+            release(scene, &self.kept);
             self.resources.stats.composite_scene_us += crate::renderer::micros(started);
             return Ok(());
         }
         let id = pending.place(source);
         let scene = &mut pending.scene;
         origin(scene, target_extent);
+        hold(scene, &self.kept);
         for clip in clips {
             scene.push_clip_path(&clip.path());
         }
@@ -727,6 +829,7 @@ where
         for _ in clips {
             scene.pop_clip();
         }
+        release(scene, &self.kept);
         self.resources.stats.composite_scene_us += crate::renderer::micros(started);
         Ok(())
     }
@@ -769,6 +872,7 @@ where
         let id = pending.place(&filtered);
         let scene = &mut pending.scene;
         origin(scene, target_extent);
+        hold(scene, &self.kept);
         for clip in clips {
             scene.push_clip_path(&clip.path());
         }
@@ -781,6 +885,7 @@ where
         for _ in clips {
             scene.pop_clip();
         }
+        release(scene, &self.kept);
         Ok(())
     }
 
@@ -838,6 +943,12 @@ impl<F> Gpu<'_, F> {
         else {
             return Ok(None);
         };
+        // Changes that miss a backdrop leave its pixels as the kept frame shows them.
+        if let Some(kept) = &self.kept
+            && !kept.touches(region.bounds())
+        {
+            return Ok(None);
+        }
         let started = std::time::Instant::now();
         let cached = key
             .as_ref()
