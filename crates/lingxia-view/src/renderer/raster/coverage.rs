@@ -226,11 +226,10 @@ impl Coverage for RRectCov {
             return Row::Full;
         }
         let columns = self.arc_columns(yf);
-        for (i, c) in out.iter_mut().enumerate() {
-            let xi = x0 + i as i32;
+        let pixel = |xi: i32| {
             let x = xi as f32;
             let edge = vertical * overlap(x, self.rect.x0, self.rect.x1);
-            *c = if edge <= 0.0 {
+            if edge <= 0.0 {
                 0
             } else {
                 let corner = match columns {
@@ -239,7 +238,29 @@ impl Coverage for RRectCov {
                     _ => self.corner(x, yf),
                 };
                 to_u8(edge * corner)
-            };
+            }
+        };
+        // Past the arcs a row is 0 and between them `vertical`: only the columns near an arc
+        // are evaluated. The middle starts a pixel past an arc, so wholly inside the edges.
+        if let Some([outside, from, to, beyond]) = columns
+            && from > i32::MIN
+        {
+            let len = out.len() as i64;
+            let at = |x: i32| (i64::from(x) - i64::from(x0)).clamp(0, len) as usize;
+            let (out_end, mid, mid_end, beyond) =
+                (at(outside + 1), at(from), at(to + 1), at(beyond));
+            out[..out_end].fill(0);
+            for k in (out_end..mid).chain(mid_end.max(mid)..beyond) {
+                out[k] = pixel(x0 + k as i32);
+            }
+            if mid < mid_end {
+                out[mid..mid_end].fill(to_u8(vertical));
+            }
+            out[beyond.max(mid_end)..].fill(0);
+            return Row::Partial;
+        }
+        for (i, c) in out.iter_mut().enumerate() {
+            *c = pixel(x0 + i as i32);
         }
         Row::Partial
     }
