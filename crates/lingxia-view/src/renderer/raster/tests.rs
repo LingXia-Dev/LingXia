@@ -456,3 +456,40 @@ fn a_web_view_on_the_cpu_draws_its_capture_at_its_own_size_inside_its_box() {
         );
     }
 }
+
+#[test]
+fn an_opacity_group_bounded_by_its_content_draws_what_a_whole_page_group_does() {
+    use std::sync::atomic::Ordering;
+    // A faded card with a border, text and a fainter group inside, and a shadowed box, at
+    // fractional places.
+    let page_body = "h('view',{style:{width:'100%',height:'100%',backgroundColor:'#ffffff'}},\
+        h('view',{style:{position:'absolute',left:0,top:0,width:'100%',height:'100%',opacity:0.6}},\
+        h('view',{style:{position:'absolute',left:20.4,top:30.7,width:60.3,height:40.2,borderRadius:8,borderWidth:2,borderColor:'#000000',backgroundColor:'#3366cc'}},\
+            h('text',{style:{fontSize:11,color:'#ffffff'}},'faded'),\
+            h('view',{style:{position:'absolute',left:30,top:12,width:14,height:14,opacity:0.5}},\
+                h('view',{style:{width:14,height:7,backgroundColor:'#ffcc00'}}),\
+                h('view',{style:{width:14,height:7,backgroundColor:'#00ccff'}}))),\
+        h('view',{style:{position:'absolute',left:70.2,top:80.5,width:30,height:20,backgroundColor:'#ffffff',boxShadow:'0 4px 10px rgba(0,0,0,0.5)'}})))";
+    for scale in SCALES {
+        let display = page(page_body, scale);
+        let groups = display
+            .opacity_bounds(kurbo::Affine::IDENTITY, &display.commands)
+            .unwrap();
+        let side = (120.0 * scale) as usize;
+        let rect = groups
+            .iter()
+            .flatten()
+            .next()
+            .copied()
+            .expect("a group is bounded");
+        assert!(rect.area() < side * side / 2, "{rect:?} at {scale}");
+        let bounded = Shot::of(page_body, scale);
+        super::paint::UNBOUNDED_GROUPS.store(true, Ordering::Relaxed);
+        let whole = Shot::of(page_body, scale);
+        super::paint::UNBOUNDED_GROUPS.store(false, Ordering::Relaxed);
+        assert!(
+            bounded.rgba() == whole.rgba(),
+            "the frames differ at {scale}"
+        );
+    }
+}

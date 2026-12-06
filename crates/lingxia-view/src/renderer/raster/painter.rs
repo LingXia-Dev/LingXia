@@ -176,6 +176,12 @@ impl<'a> Painter<'a> {
 
     /// Opens a group: what is drawn until [`Self::pop`] goes to a surface of its own.
     pub fn push(&mut self, group: Group) {
+        self.push_within(group, None);
+    }
+
+    /// [`Self::push`] for a group whose content draws only inside `within`: its surface covers
+    /// no more, so clearing and compositing it cost no more.
+    pub fn push_within(&mut self, group: Group, within: Option<IRect>) {
         let mut clips = None;
         let rect = match group {
             Group::Blur(sigma) => {
@@ -184,7 +190,7 @@ impl<'a> Painter<'a> {
                 clips = Some(std::mem::replace(&mut self.clips, ClipStack::new(rect)));
                 rect
             }
-            _ => self.visible(),
+            _ => within.map_or(self.visible(), |within| self.visible().intersect(&within)),
         };
         let px = self.buffers.surfaces.pop().unwrap_or_default();
         self.levels.push(Level {

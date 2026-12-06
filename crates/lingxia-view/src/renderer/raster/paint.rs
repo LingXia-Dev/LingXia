@@ -33,10 +33,13 @@ impl DisplayList {
         let mut logical = checked_paint_transform(initial_transform)?;
         let mut transform = device * logical;
         let early = self.early_holes(initial_transform, commands);
-        let hidden = if early.is_empty() {
-            self.hidden(logical, commands, painter.visible())?
+        let (hidden, opacity_bounds) = if early.is_empty() {
+            (
+                self.hidden(logical, commands, painter.visible())?,
+                self.opacity_bounds(logical, commands)?,
+            )
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         for (index, command) in commands.iter().enumerate() {
             if hidden.get(index) == Some(&true) {
@@ -186,9 +189,10 @@ impl DisplayList {
                     painter.clips.push(shape);
                 }
                 Paint::PopClip => painter.clips.pop(),
-                Paint::Opacity { alpha, .. } => {
-                    painter.push(Group::Opacity((alpha.clamp(0.0, 1.0) * 255.0).round() as u8))
-                }
+                Paint::Opacity { alpha, .. } => painter.push_within(
+                    Group::Opacity((alpha.clamp(0.0, 1.0) * 255.0).round() as u8),
+                    opacity_bounds.get(index).copied().flatten(),
+                ),
                 Paint::Mask { .. } => painter.push(Group::Mask),
                 Paint::Blur { radius, .. } => {
                     let [sx, _, _, sy, _, _] = logical.as_coeffs();
@@ -521,6 +525,75 @@ impl DisplayList {
         Ok(hidden)
     }
 
+    /// Each opacity group's device box, at the index that opens it: what all its content can
+    /// draw, a pixel past for antialiasing. `None` where that cannot be told: a paint with no
+    /// box, or a blur, mask or backdrop inside, which reach past what they hold.
+    pub(super) fn opacity_bounds(
+        &self,
+        initial: Affine,
+        commands: &[Paint],
+    ) -> Result<Vec<Option<IRect>>, String> {
+        #[cfg(test)]
+        if UNBOUNDED_GROUPS.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(Vec::new());
+        }
+        if !commands.iter().any(|c| matches!(c, Paint::Opacity { .. })) {
+            return Ok(Vec::new());
+        }
+        let device = Affine::scale(f64::from(self.scale));
+        let under = transforms(initial, commands)?;
+        let mut bounds = vec![None; commands.len()];
+        // Per open group: the index that opened it and what its content draws so far.
+        let mut open: Vec<(usize, Option<IRect>)> = Vec::new();
+        for (index, command) in commands.iter().enumerate() {
+            let reach = match command {
+                Paint::Transform(_) => continue,
+                Paint::Clip(_)
+                | Paint::Opacity { .. }
+                | Paint::Mask { .. }
+                | Paint::Blur { .. }
+                | Paint::Backdrop { .. } => {
+                    open.push((index, Some(IRect::EMPTY)));
+                    continue;
+                }
+                Paint::PopClip
+                | Paint::PopOpacity
+                | Paint::PopMask(_)
+                | Paint::PopBlur
+                | Paint::PopBackdrop => {
+                    let Some((opened, drawn)) = open.pop() else {
+                        break;
+                    };
+                    match commands[opened] {
+                        Paint::Opacity { .. } => {
+                            bounds[opened] = drawn;
+                            drawn
+                        }
+                        Paint::Clip(_) => drawn,
+                        _ => None,
+                    }
+                }
+                _ => match self.paint_box(command, under[index]) {
+                    Ok(Some(Some([x, y, w, h]))) => Some(
+                        device_rect(device.transform_rect_bbox(Rect::new(
+                            f64::from(x),
+                            f64::from(y),
+                            f64::from(x + w),
+                            f64::from(y + h),
+                        )))
+                        .inflate(1),
+                    ),
+                    Ok(Some(None)) => Some(IRect::EMPTY),
+                    _ => None,
+                },
+            };
+            if let Some(top) = open.last_mut() {
+                top.1 = top.1.zip(reach).map(|(a, b)| a.union(&b));
+            }
+        }
+        Ok(bounds)
+    }
+
     /// The device pixels `command` replaces whatever is under them: an opaque, upright,
     /// unrounded image's, inside both its placed box and its clip.
     fn replaced(&self, command: &Paint, transform: Affine) -> Option<IRect> {
@@ -559,6 +632,11 @@ impl DisplayList {
 
 /// The logical transform each of `commands` draws under, as [`DisplayList::paint_raster`]
 /// tracks it from `initial`: a transform command sets it, and so does closing a mask.
+/// Tests draw a reference with every opacity group over the whole visible area.
+#[cfg(test)]
+pub(super) static UNBOUNDED_GROUPS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn transforms(initial: Affine, commands: &[Paint]) -> Result<Vec<Affine>, String> {
     let mut logical = checked_paint_transform(initial)?;
     commands
