@@ -232,7 +232,9 @@ function callLeaveHost(method, params) {
   if (!['navigation.setLeaveGuard', 'navigation.leave', 'navigation.setTitle'].includes(method)) throw Error('VIEW_LEAVE: invalid control');
   admit('actions');
   const id = `ui-action:${nextRequest++}`;
-  const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject }));
+  // Nothing renders from the title's reply, so it does not ask for a frame.
+  const quiet = method === 'navigation.setTitle';
+  const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject, quiet }));
   promise.catch(() => {});
   requests.push({ kind: 'req', id, method: `host.${method}`, params });
   return promise;
@@ -338,7 +340,7 @@ export function receiveActionResponse(frame) {
   pendingActions.delete(frame.id);
   if (frame.ok) pending.resolve(value); else pending.reject(value);
   snapActionSettled(Number(frame.id.slice('ui-action:'.length)), frame.ok);
-  return true;
+  return !pending.quiet;
 }
 
 function receiveChannelFrame(frame) {

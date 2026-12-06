@@ -1,4 +1,4 @@
-import { definePage, derive, lx, type AppearancePreference } from '@lingxia/logic';
+import { definePage, lx, type AppearancePreference } from '@lingxia/logic';
 import { appState, publicIp } from '../../shared/lib/app';
 
 export default definePage({
@@ -15,8 +15,7 @@ export default definePage({
   follow: {
     publicIp,
     appearancePreference: lx.host.appearancePreference,
-    // As `string`: the View's read-only data type turns `'auto' | (string & {})` into an object.
-    languagePreference: derive([lx.host.languagePreference], (preference): string => preference),
+    languagePreference: lx.host.languagePreference,
   },
   setup: page => ({
     onLoad() {

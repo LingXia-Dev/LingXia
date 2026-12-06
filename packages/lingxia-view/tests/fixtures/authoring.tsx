@@ -235,6 +235,9 @@ export async function readonlyResources() {
   current.env.pointer satisfies 'fine' | 'coarse';
   const typedView = useView<{ save(name: string): Promise<boolean>; bad(a: string, b: number): Promise<void>; watch(): AsyncGenerator<number, string, void>; feed: typeof updates }, { count: number }>();
   typedView.data.count satisfies number;
+  // A branded string stays a string, and a narrower cell still binds where a wider one is taken.
+  const preference: string = useView<{}, { language: 'auto' | (string & {}) }>().data.language;
+  const wide: Local<string> = useLocal<'a' | 'b'>('a');
   // @ts-expect-error typed data refuses unknown fields
   typedView.data.missing;
   typedView.actions.save('ok') satisfies Promise<boolean>;

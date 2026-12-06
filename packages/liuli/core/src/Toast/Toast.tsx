@@ -43,7 +43,7 @@ export type ErrorToastOptions = Omit<ToastOptions, 'message'> & {
 export interface Toaster {
   /** Queues a toast, or replaces the one with the same `id`; returns its id. */
   show(options: ToastOptions): string;
-  /** Queues a failure as its `errorText` words, `danger` unless `tone` says otherwise; a cancel (`E_ABORT`) shows nothing and returns `null`. */
+  /** Queues a failure as its `errorText` words, `danger` unless `tone` says otherwise; no error (null or undefined) or a cancel (`E_ABORT`) shows nothing and returns `null`. */
   show(error: unknown, options?: ErrorToastOptions): string | null;
   /** Closes the toast with this id, shown or queued; without one, the toast showing. */
   dismiss(id?: string): void;

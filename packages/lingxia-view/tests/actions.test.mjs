@@ -1,6 +1,6 @@
 ﻿import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {configureActions, createView, takeActionRequests, receiveActionResponse, reset, describe, h, dispatch, takeActionErrors, takeHandlerFailure, setLoudFailures} from '../src/internal.js';
+import {configureActions, createView, takeActionRequests, receiveActionResponse, reset, describe, prepare, commit, h, dispatch, takeActionErrors, takeHandlerFailure, setLoudFailures} from '../src/internal.js';
 const catalog={__names:['increment'],__modes:{increment:'call'}};
 test('actions preserve LegacyV2 payloads and settle responses exactly once', async()=>{
   configureActions(catalog);
@@ -178,4 +178,13 @@ test('a failed handler is sent to Logic for App.onError, with the action it call
     assert.deepEqual({...thrown,message:thrown.message.split('\n')[0]},{v:2,kind:'failure',prop:'onClick',testId:null,action:null,name:'TypeError',message:'bad'});
     takeActionErrors();
   } finally { setLoudFailures(true);reset(); }
+});
+test('a page title goes to the host once per change, and its reply asks for no frame',()=>{
+  reset();configureActions(catalog);
+  const titled=title=>{prepare(()=>h('page',{title}),createView({},{}));commit();return takeActionRequests().map(JSON.parse);};
+  const [sent]=titled('Inbox');
+  assert.deepEqual([sent.method,sent.params],['host.navigation.setTitle',{title:'Inbox'}]);
+  assert.deepEqual(titled('Inbox'),[]);
+  assert.equal(receiveActionResponse({v:2,kind:'res',id:sent.id,ok:true,result:null}),false);
+  reset();
 });

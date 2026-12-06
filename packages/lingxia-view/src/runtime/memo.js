@@ -4,7 +4,7 @@
 import { render, page } from './state.js';
 import { now, spent } from './profile.js';
 import { brand, currentArena } from './nodes.js';
-import { envOf } from './hooks.js';
+import { envOf, withoutReads } from './hooks.js';
 import { handlesIssued, skipHandle } from './elements.js';
 import { sliceable } from './encode.js';
 import { lookup } from './context.js';
@@ -112,9 +112,9 @@ function recallTimed(scope, tag, props, children, parent) {
   for (const cell of record.reads) if (page.updates.has(cell)) return undefined;
   for (const cell of record.cells.values()) if (page.updates.has(cell)) return undefined;
   const budget = { left: compareBudget };
-  if (!sameFields(props, record.props, record.arena, budget) || !same(children, record.children, record.arena, budget) ||
-      !sameContext(parent, record.parent, record.arena) || !sameContexts(record.contextReads, parent.contexts, record.arena, budget) ||
-      (record.lists && !sameChain(parent.contexts, record.parent.contexts, record.arena, budget))) return undefined;
+  if (!withoutReads(() => sameFields(props, record.props, record.arena, budget) && same(children, record.children, record.arena, budget) &&
+      sameContext(parent, record.parent, record.arena) && sameContexts(record.contextReads, parent.contexts, record.arena, budget) &&
+      (!record.lists || sameChain(parent.contexts, record.parent.contexts, record.arena, budget)))) return undefined;
   // A list's copy is what this render encodes and commits, so the next recall starts from it.
   const fresh = { ...record, props, children, parent, arena: currentArena(), result: record.lists ? reuse(record.result) : record.result };
   keep(fresh);

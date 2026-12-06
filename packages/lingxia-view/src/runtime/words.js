@@ -25,8 +25,9 @@ const ERROR_WORDS = {
   E_QUOTA: 'limit', IMAGE_TOO_LARGE: 'limit',
 };
 
-/** A failure as text for the person, by its `code`; `fallback` when no code-specific word applies; `null` for `E_ABORT`, a cancel. */
+/** A failure as text for the person, by its `code`; `fallback` when no code-specific word applies; `null` for no error or `E_ABORT`, a cancel. */
 export function errorText(error, fallback) {
+  if (error == null) return null;
   const code = typeof error?.code === 'string' ? error.code : undefined;
   if (code === 'E_ABORT') return null;
   const view = render.active ? render.view : page.committed?.view;

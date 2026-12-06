@@ -3590,7 +3590,7 @@
     for (const cell of record2.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
     for (const cell of record2.cells.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
     const budget = { left: compareBudget };
-    if (!sameFields(props, record2.props, record2.arena, budget) || !same(children, record2.children, record2.arena, budget) || !sameContext(parent, record2.parent, record2.arena) || !sameContexts(record2.contextReads, parent.contexts, record2.arena, budget) || record2.lists && !sameChain(parent.contexts, record2.parent.contexts, record2.arena, budget)) return void 0;
+    if (!withoutReads(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sameFields(props, record2.props, record2.arena, budget) && same(children, record2.children, record2.arena, budget) && sameContext(parent, record2.parent, record2.arena) && sameContexts(record2.contextReads, parent.contexts, record2.arena, budget) && (!record2.lists || sameChain(parent.contexts, record2.parent.contexts, record2.arena, budget))})) return void 0;
     const fresh2 = { ...record2, props, children, parent, arena: currentArena(), result: record2.lists ? reuse(record2.result) : record2.result };
     keep(fresh2);
     const frame = render.frames[render.frames.length - 1];
@@ -4420,7 +4420,8 @@
     if (!["navigation.setLeaveGuard", "navigation.leave", "navigation.setTitle"].includes(method)) throw Error("VIEW_LEAVE: invalid control");
     admit("actions");
     const id = `ui-action:${nextRequest++}`;
-    const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pendingActions.set(id, { resolve, reject })});
+    const quiet = method === "navigation.setTitle";
+    const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pendingActions.set(id, { resolve, reject, quiet })});
     promise.catch(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     });
     requests.push({ kind: "req", id, method: `host.${method}`, params });
@@ -4536,7 +4537,7 @@
     if (frame.ok) pending3.resolve(value);
     else pending3.reject(value);
     snapActionSettled(Number(frame.id.slice("ui-action:".length)), frame.ok);
-    return true;
+    return !pending3.quiet;
   }
   function receiveChannelFrame(frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof frame.id !== "string" || frame.kind === "ch.ack" && typeof frame.ok !== "boolean" || frame.kind === "ch.data" && (!Number.isSafeInteger(frame.seq) || frame.seq < 0) || frame.kind === "ch.close" && frame.error !== void 0 && typeof frame.error?.code !== "string")
@@ -5013,15 +5014,15 @@
     let proxy = tracked.get(env);
     if (!proxy) tracked.set(env, proxy = new Proxy(env, {
       get(target, key, receiver) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof key === "string") noteEnv(key);
+        if (typeof key === "string" && !comparing) noteEnv(key);
         return Reflect.get(target, key, receiver);
       },
       has(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof key === "string") noteEnv(key);
+        if (typeof key === "string" && !comparing) noteEnv(key);
         return Reflect.has(target, key);
       },
       ownKeys(target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        noteEnv("*");
+        if (!comparing) noteEnv("*");
         return Reflect.ownKeys(target);
       }
     }));
@@ -5034,24 +5035,20 @@
     const base = Object.freeze({ ...raw, sizeClass: scoped });
     const env = rawEnvs.has(render.view) ? new Proxy(base, {
       get(target, key, receiver) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (key !== "sizeClass" && hostContextKeys.has(key)) hostContextRead = true;
-        if (appearanceKeys.has(key)) appearanceRead = true;
-        if (key === "viewport") viewportRead = true;
-        if (key === "capsule") capsuleRead = true;
+        if (!comparing) markRead(key, true);
         return Reflect.get(target, key, receiver);
       },
       has(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (key !== "sizeClass" && hostContextKeys.has(key)) hostContextRead = true;
-        if (appearanceKeys.has(key)) appearanceRead = true;
-        if (key === "viewport") viewportRead = true;
-        if (key === "capsule") capsuleRead = true;
+        if (!comparing) markRead(key, true);
         return Reflect.has(target, key);
       },
       ownKeys(target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        hostContextRead = true;
-        appearanceRead = true;
-        viewportRead = true;
-        capsuleRead = true;
+        if (!comparing) {
+          hostContextRead = true;
+          appearanceRead = true;
+          viewportRead = true;
+          capsuleRead = true;
+        }
         return Reflect.ownKeys(target);
       }
     }) : base;
@@ -5176,6 +5173,21 @@
   function noteViewportRead() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     viewportRead = true;
   }
+  function markRead(key, scoped = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (hostContextKeys.has(key) && !(scoped && key === "sizeClass")) hostContextRead = true;
+    if (appearanceKeys.has(key)) appearanceRead = true;
+    if (key === "viewport") viewportRead = true;
+    if (key === "capsule") capsuleRead = true;
+  }
+  var comparing = 0;
+  function withoutReads(compare2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    comparing++;
+    try {
+      return compare2();
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      comparing--;
+    }
+  }
   var rawEnvs = /* @__PURE__ */ new WeakMap();
   var lastData;
   var lastRevision = null;
@@ -5226,24 +5238,20 @@
     const frozen2 = immutable(normalizeEnv(withCapsule));
     const watched = frozen2 && typeof frozen2 === "object" ? new Proxy(frozen2, {
       get(target, key, receiver) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (hostContextKeys.has(key)) hostContextRead = true;
-        if (appearanceKeys.has(key)) appearanceRead = true;
-        if (key === "viewport") viewportRead = true;
-        if (key === "capsule") capsuleRead = true;
+        if (!comparing) markRead(key);
         return Reflect.get(target, key, receiver);
       },
       has(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (hostContextKeys.has(key)) hostContextRead = true;
-        if (appearanceKeys.has(key)) appearanceRead = true;
-        if (key === "viewport") viewportRead = true;
-        if (key === "capsule") capsuleRead = true;
+        if (!comparing) markRead(key);
         return Reflect.has(target, key);
       },
       ownKeys(target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        hostContextRead = true;
-        appearanceRead = true;
-        viewportRead = true;
-        capsuleRead = true;
+        if (!comparing) {
+          hostContextRead = true;
+          appearanceRead = true;
+          viewportRead = true;
+          capsuleRead = true;
+        }
         return Reflect.ownKeys(target);
       }
     }) : frozen2;

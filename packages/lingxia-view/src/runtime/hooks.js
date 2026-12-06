@@ -229,15 +229,15 @@ function fieldTracked(env) {
   let proxy = tracked.get(env);
   if (!proxy) tracked.set(env, proxy = new Proxy(env, {
     get(target, key, receiver) {
-      if (typeof key === 'string') noteEnv(key);
+      if (typeof key === 'string' && !comparing) noteEnv(key);
       return Reflect.get(target, key, receiver);
     },
     has(target, key) {
-      if (typeof key === 'string') noteEnv(key);
+      if (typeof key === 'string' && !comparing) noteEnv(key);
       return Reflect.has(target, key);
     },
     ownKeys(target) {
-      noteEnv('*');
+      if (!comparing) noteEnv('*');
       return Reflect.ownKeys(target);
     },
   }));
@@ -252,24 +252,15 @@ function scopedEnv() {
   const base = Object.freeze({ ...raw, sizeClass: scoped });
   const env = rawEnvs.has(render.view) ? new Proxy(base, {
     get(target, key, receiver) {
-      if (key !== 'sizeClass' && hostContextKeys.has(key)) hostContextRead = true;
-      if (appearanceKeys.has(key)) appearanceRead = true;
-      if (key === 'viewport') viewportRead = true;
-      if (key === 'capsule') capsuleRead = true;
+      if (!comparing) markRead(key, true);
       return Reflect.get(target, key, receiver);
     },
     has(target, key) {
-      if (key !== 'sizeClass' && hostContextKeys.has(key)) hostContextRead = true;
-      if (appearanceKeys.has(key)) appearanceRead = true;
-      if (key === 'viewport') viewportRead = true;
-      if (key === 'capsule') capsuleRead = true;
+      if (!comparing) markRead(key, true);
       return Reflect.has(target, key);
     },
     ownKeys(target) {
-      hostContextRead = true;
-      appearanceRead = true;
-      viewportRead = true;
-      capsuleRead = true;
+      if (!comparing) { hostContextRead = true; appearanceRead = true; viewportRead = true; capsuleRead = true; }
       return Reflect.ownKeys(target);
     },
   }) : base;
@@ -390,6 +381,19 @@ let appearanceRead = false;
 let viewportRead = false;
 let capsuleRead = false;
 export function noteViewportRead() { viewportRead = true; }
+// The host-facing read flags for one environment key; a SizeClassScope's own `sizeClass` is not the host's.
+function markRead(key, scoped = false) {
+  if (hostContextKeys.has(key) && !(scoped && key === 'sizeClass')) hostContextRead = true;
+  if (appearanceKeys.has(key)) appearanceRead = true;
+  if (key === 'viewport') viewportRead = true;
+  if (key === 'capsule') capsuleRead = true;
+}
+// Memo comparing a View or an environment passed as a prop is the runtime looking, not the page reading.
+let comparing = 0;
+export function withoutReads(compare) {
+  comparing++;
+  try { return compare(); } finally { comparing--; }
+}
 const rawEnvs = new WeakMap();
 // The data the last view froze: a new one shares its unchanged parts.
 let lastData;
@@ -454,24 +458,15 @@ export function createView(data, env, revision) {
   const frozen = immutable(normalizeEnv(withCapsule));
   const watched = frozen && typeof frozen === 'object' ? new Proxy(frozen, {
     get(target, key, receiver) {
-      if (hostContextKeys.has(key)) hostContextRead = true;
-      if (appearanceKeys.has(key)) appearanceRead = true;
-      if (key === 'viewport') viewportRead = true;
-      if (key === 'capsule') capsuleRead = true;
+      if (!comparing) markRead(key);
       return Reflect.get(target, key, receiver);
     },
     has(target, key) {
-      if (hostContextKeys.has(key)) hostContextRead = true;
-      if (appearanceKeys.has(key)) appearanceRead = true;
-      if (key === 'viewport') viewportRead = true;
-      if (key === 'capsule') capsuleRead = true;
+      if (!comparing) markRead(key);
       return Reflect.has(target, key);
     },
     ownKeys(target) {
-      hostContextRead = true;
-      appearanceRead = true;
-      viewportRead = true;
-      capsuleRead = true;
+      if (!comparing) { hostContextRead = true; appearanceRead = true; viewportRead = true; capsuleRead = true; }
       return Reflect.ownKeys(target);
     },
   }) : frozen;

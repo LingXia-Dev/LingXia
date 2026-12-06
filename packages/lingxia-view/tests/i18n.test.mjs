@@ -77,14 +77,16 @@ test("the View's words follow the language; an lxapp's @view key overrides one",
 test('errorText says a failure by its code, in the page language; a cancel says nothing', () => {
   const said = (env, error) => { let text; prepare(() => { text = errorText(error); return h('page', {}); }, createView({}, env), all); commit(); return text; };
   const en = { language: 'en-US' };
+  const saidOr = (error, fallback) => { let text; prepare(() => { text = errorText(error, fallback); return h('page', {}); }, createView({}, en), all); commit(); return text; };
   assert.equal(said(en, { code: 'E_NETWORK', message: 'dns' }), "Can't connect. Check your connection and try again.");
   assert.equal(said(en, { code: 'E_CAPABILITY_MISSING' }), "This isn't available on this device.");
   assert.equal(said(en, { code: 'E_INTERNAL', message: 'boom' }), "That didn't work. Try again.", 'no code-specific word: the plain failure');
   assert.equal(said(en, new Error('thrown')), "That didn't work. Try again.", 'a codeless error: the plain failure, never its message');
   assert.equal(said({ language: 'zh-CN' }, { code: 'E_PERMISSION_DENIED' }), '需要你的授权，可以在“设置”中开启。');
   assert.equal(said(en, { code: 'E_ABORT' }), null);
+  assert.equal(saidOr(null, 'Could not load'), null, 'no error: nothing to say, even with a fallback');
+  assert.equal(saidOr(undefined), null);
   assert.equal(said(en, { code: 'VIDEO_NETWORK' }), "Can't connect. Check your connection and try again.", "a resource's own code maps too");
-  const saidOr = (error, fallback) => { let text; prepare(() => { text = errorText(error, fallback); return h('page', {}); }, createView({}, en), all); commit(); return text; };
   assert.equal(saidOr({ code: 'VIDEO_DECODE' }, 'This video cannot play'), 'This video cannot play', 'no specific word: the caller\'s fallback');
   assert.equal(saidOr({ code: 'VIDEO_NOT_GRANTED' }, 'This video cannot play'), 'This needs your permission. You can allow it in Settings.');
   registerCatalogues({ source: 'en-US', formatter, languages: { 'en-US': { '@view.error.timeout': () => 'Still waiting on the server.' } } });

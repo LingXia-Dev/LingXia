@@ -52,7 +52,8 @@ export interface Props {
 export type LeafProps = Omit<Props, "children"> & { children?: never };
 
 
-export type ReadonlyData<T> = T extends object ? { readonly [K in keyof T]: ReadonlyData<T[K]> } : T;
+export type ReadonlyData<T> = T extends object ? ReadonlyObject<T> : T;
+type ReadonlyObject<T> = T extends string | number | boolean | bigint | symbol ? T : { readonly [K in keyof T]: ReadonlyData<T[K]> };
 /**
  * What every call a page makes fails with: an action, a stream, a channel. Branch on `code` (and
  * `reason`, the business case in camelCase), never on `message`, which is English for a log. In a
@@ -201,6 +202,7 @@ export declare function useId(): string;
  * The lxapp's message `key` from `i18n/<tag>.json` in the page's language, with ICU `args`
  * (`{ count: 3 }`); a switch of language re-renders the page. During render only.
  */
+export declare function t(key: PlainMessageKey): string;
 export declare function t<K extends MessageKey>(key: K, ...args: MessageArgs<K>): string;
 /** A component library's words, as `lingxia gen i18n` compiles them: `(args, formatter) => text` per key. */
 export interface PackageWords {
@@ -218,8 +220,8 @@ export declare function packageText(words: PackageWords, key: string, args?: Rea
  * A failure as text for the person, in the page's language, chosen by its `code` (`E_*`, and a
  * `ImageError`, `VideoError` or `WebViewError` code): a network, timeout, permission, unsupported, not-found or
  * limit failure says what to do; any other reads `fallback`, else "That didn't work. Try again.".
- * `null` for `E_ABORT`, a cancel, so `{errorText(error)}` shows nothing. `message` stays English for
- * logs. Override a word by naming its `@view.error.*` key in the lxapp's catalogue. In render or an
+ * `null` for no error (null or undefined) and for `E_ABORT`, a cancel, so `{errorText(error)}` shows
+ * nothing for either. `message` stays English for logs. Override a word by naming its `@view.error.*` key in the lxapp's catalogue. In render or an
  * event handler.
  */
 export declare function errorText(error: { readonly code?: string } | null | undefined, fallback?: string): string | null;
@@ -234,6 +236,11 @@ declare global {
 
 /** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;
+
+/** A key whose message takes no required arguments: `t` takes one a generic lookup picks (`WORDS[value]`). */
+type PlainMessageKey = keyof LxAppMessages extends never
+  ? string
+  : { [K in keyof LxAppMessages & string]: {} extends LxAppMessages[K] ? K : never }[keyof LxAppMessages & string];
 
 type MessageArgs<K extends MessageKey> = keyof LxAppMessages extends never
   ? [args?: Readonly<Record<string, unknown>>]

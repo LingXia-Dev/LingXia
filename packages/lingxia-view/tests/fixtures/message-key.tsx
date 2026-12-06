@@ -30,3 +30,9 @@ const labels: Record<'on' | 'off', MessageKey> = { on: 'status.on', off: 'status
 export const looked: string = t(labels[state]);
 // @ts-expect-error a `MessageKey` holds only catalogue keys
 export const badLabel: MessageKey = 'status.idle';
+const WORDS = { on: 'status.on', off: 'status.off' } as const;
+// A key a generic lookup picks is taken when no key it can be needs arguments.
+export const picked = <S extends keyof typeof WORDS>(value: S): string => t(WORDS[value]);
+const COUNTED = { cart: 'cart.count' } as const;
+// @ts-expect-error a generic lookup that can pick a message with arguments needs them
+export const pickedBare = <S extends keyof typeof COUNTED>(value: S) => t(COUNTED[value]);

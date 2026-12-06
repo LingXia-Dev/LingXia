@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { decode } from './support/wire.mjs';
 import { h, List, describe, prepare, commit, discard, reset, dispatch, useLocal, useView, useEnv, createView, configureClasses } from '../src/internal.js';
 import { stableClosure } from '../src/runtime/memo.js';
+import { envReads } from '../src/runtime/hooks.js';
 
 beforeEach(() => reset());
 
@@ -21,6 +22,20 @@ test('a component re-runs only when its props, place, state or environment chang
   assert.deepEqual(runs, { Static: 1, Shown: 3 });
   describe(render, view({ n: 3 }, { appearance: 'dark' }));
   assert.deepEqual(runs, { Static: 1, Shown: 3 }, 'an environment field nothing read re-runs nothing');
+});
+
+test('comparing a View passed as a prop is not a read of its environment', () => {
+  let runs = 0;
+  function Body() { runs++; return h('text', {}, 'body'); }
+  function Frame({ env, children }) { return h('view', {}, String(env.sizeClass), children); }
+  const render = page => h('page', {}, h(Frame, { env: useEnv() }, h(Body, { view: page })));
+  const env = { appearance: 'light', sizeClass: 'compact' };
+  describe(render, view({ n: 1 }, env));
+  describe(render, view({ n: 1 }, env));
+  assert.equal(runs, 1, 'an equal View keeps the subtree');
+  assert.equal(envReads() & 2, 0, 'the host still repaints an appearance change without running the View');
+  describe(render, view({ n: 2 }, env));
+  assert.equal(runs, 2, 'new data in the View re-runs it');
 });
 
 test('a recalled component keeps its state, and re-runs when a cell it declared or read changes', () => {
