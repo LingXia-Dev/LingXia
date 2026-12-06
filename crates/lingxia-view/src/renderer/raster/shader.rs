@@ -474,6 +474,16 @@ impl ImageShader<'_> {
         // Under four columns a texel pair, finding each run costs more than it shares: each
         // column takes its own pair, with the same weights.
         if delta > (1 << 30) {
+            #[cfg(target_arch = "aarch64")]
+            let filtered = {
+                let (pairs, rest) = filtered.as_chunks_mut::<2>();
+                // The walk's last column reads texel `last - first` and the one after it.
+                assert!(texels.len() as i64 > ((fixed + delta * (len as i64 - 1)) >> 32) + 1);
+                // SAFETY: NEON is part of the aarch64 baseline; every texel pair read is
+                // inside `texels`, as asserted.
+                fixed = unsafe { neon::filter_each(pairs, texels, fixed, delta) };
+                rest
+            };
             for f in filtered.iter_mut() {
                 let i = (fixed >> 32) as usize;
                 let wx = ((fixed >> 24) & 0xff) as u16;
@@ -539,6 +549,33 @@ impl ImageShader<'_> {
 mod neon {
     use super::Px;
     use std::arch::aarch64::*;
+
+    /// Pairs of columns each filtered between its own two texels, walking `texels` from
+    /// `fixed` by `delta`; returns `fixed` past them. The caller keeps every pair read
+    /// inside `texels`.
+    pub(super) unsafe fn filter_each(
+        pairs: &mut [[[u16; 4]; 2]],
+        texels: &[Px],
+        mut fixed: i64,
+        delta: i64,
+    ) -> i64 {
+        unsafe {
+            let texels = texels.as_ptr().cast::<u8>();
+            // One column: its texel and the next are eight adjacent bytes.
+            let column = |fixed: i64| {
+                let both = vmovl_u8(vld1_u8(texels.add(((fixed >> 32) as usize) * 4)));
+                let (l, r) = (vget_low_u16(both), vget_high_u16(both));
+                let w = ((fixed >> 24) & 0xff) as u16;
+                vmla_n_u16(vshl_n_u16::<8>(l), vsub_u16(r, l), w)
+            };
+            for pair in pairs {
+                let both = vcombine_u16(column(fixed), column(fixed + delta));
+                vst1q_u16(pair.as_mut_ptr().cast(), both);
+                fixed += 2 * delta;
+            }
+        }
+        fixed
+    }
 
     /// Pairs of a run between texels `l` and `r` filtered from `fixed`, stepping by `delta`;
     /// returns `fixed` past them. `l·256 + (r − l)·w` is `l·(256 − w) + r·w`, which fits 16
