@@ -158,6 +158,9 @@ pub(super) struct AndroidAdapter {
     ticking: Arc<AtomicBool>,
     /// The page's surface shows the last CPU frame drawn, so the next copies only its damage.
     pub(crate) window_current: AtomicBool,
+    /// What each of the page surface's buffers holds, for CPU presents.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    kept: Mutex<super::buffer_age::Kept>,
     /// The video boxes of the last CPU frame shown, and the layer places Java last took.
     layers: Mutex<(Vec<LayerBox>, Vec<LayerPlacement>)>,
 }
@@ -231,6 +234,7 @@ impl AndroidAdapter {
             see_through: Default::default(),
             ticking: Default::default(),
             window_current: Default::default(),
+            kept: Default::default(),
             layers: Default::default(),
         }
     }
@@ -523,27 +527,45 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
                     &[],
                 )?
                 .l()?;
+            // Only a window that showed the previous frame can keep what did not change; one
+            // this frame never reaches does not show it.
+            let shown_before = host.adapter().window_current.swap(false, Ordering::AcqRel);
             if surface.is_null() {
                 return Ok(false);
             }
-            // SAFETY: `env` is this thread's and `surface` a live Surface Java just returned.
-            // Only a window that showed the previous frame can keep what did not change.
-            let shown_before = host.adapter().window_current.swap(false, Ordering::AcqRel);
-            let dirty = damage.filter(|_| shown_before);
+            let change = damage.filter(|_| shown_before);
             // Nothing changed: the window already shows this frame.
-            if dirty.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1) {
+            if change.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1) {
                 host.adapter().window_current.store(true, Ordering::Release);
                 return Ok(true);
             }
+            let mut kept = host
+                .adapter()
+                .kept
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if !shown_before {
+                kept.forget();
+            }
+            kept.begin(change);
+            // SAFETY: `env` is this thread's and `surface` a live Surface Java just returned.
             match unsafe {
-                super::cpu_surface::present(env.get_raw(), surface.as_raw(), bytes, width, height)
+                super::cpu_surface::present(
+                    env.get_raw(),
+                    surface.as_raw(),
+                    bytes,
+                    width,
+                    height,
+                    &mut kept,
+                )
             } {
                 super::cpu_surface::Present::Shown => {
                     host.adapter().window_current.store(true, Ordering::Release);
                     return Ok(true);
                 }
                 super::cpu_surface::Present::Refused => return Ok(false),
-                super::cpu_surface::Present::Unsupported => {}
+                // Java draws it, into buffers this no longer follows.
+                super::cpu_surface::Present::Unsupported => kept.forget(),
             }
         }
         // Java copies the premultiplied RGBA bytes into its kept bitmap during the call.

@@ -277,7 +277,8 @@ A frame drawn over an earlier one redraws only what changed: `damage_since` diff
 the two display lists into at most three device boxes, takes in whole any backdrop
 or blur a box touches (they read pixels around them), and gives up past 60% of the
 frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
-posts their union as the window's dirty rect.
+locks the whole window buffer and, by the frame each buffer last held, copies only
+the union of what changed since.
 On the GPU each target slot keeps the list it last drew, into its target or its
 composited output, and the next frame in that slot diffs against it: each box is
 filled with the page background and drawn clipped, paints outside every box are not
