@@ -158,6 +158,8 @@ pub(super) struct AndroidAdapter {
     ticking: Arc<AtomicBool>,
     /// The page's surface shows the last CPU frame drawn, so the next copies only its damage.
     pub(crate) window_current: AtomicBool,
+    /// The page is the one shown: its CPU frames go ahead of hidden pages' catch-up frames.
+    pub(crate) shown: Arc<AtomicBool>,
     /// What each of the page surface's buffers holds, for CPU presents.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     kept: Mutex<super::buffer_age::Kept>,
@@ -234,6 +236,7 @@ impl AndroidAdapter {
             see_through: Default::default(),
             ticking: Default::default(),
             window_current: Default::default(),
+            shown: Default::default(),
             kept: Default::default(),
             layers: Default::default(),
         }
@@ -463,11 +466,13 @@ impl Presenter for AndroidAdapter {
                 let Some(host) = self.host.get().cloned() else {
                     return Ok(false);
                 };
+                let shown = self.shown.clone();
                 self.raster
                     .get_or_init(|| {
-                        lingxia_view::renderer::pool::Mailbox::new(move |(display, generation)| {
-                            rasterize(&host, display, generation)
-                        })
+                        lingxia_view::renderer::pool::Mailbox::ranked(
+                            move |(display, generation)| rasterize(&host, display, generation),
+                            move || shown.load(Ordering::Acquire),
+                        )
                     })
                     .submit((display, generation));
                 Ok(true)

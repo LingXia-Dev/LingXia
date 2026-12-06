@@ -632,7 +632,12 @@ extern "system" fn set_visible<'a>(
     visible: jboolean,
 ) {
     run(&mut env, |_| {
-        host(handle)?.set_visible(visible);
+        let host = host(handle)?;
+        host.adapter()
+            .shown
+            .store(visible, std::sync::atomic::Ordering::Release);
+        lingxia_view::renderer::pool::reranked();
+        host.set_visible(visible);
         Ok(())
     })
 }
