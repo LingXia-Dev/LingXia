@@ -20,6 +20,11 @@ impl Scratch {
         self.pixmap = Some(pixels);
     }
 
+    /// Has the next frame draw every pixel again, still over the recycled pixels.
+    pub fn forget_previous(&mut self) {
+        self.previous = None;
+    }
+
     /// The previous frame's pixels and the boxes of them `list` changes; `None` for the
     /// boxes when every pixel is drawn again.
     pub(crate) fn redraw(
