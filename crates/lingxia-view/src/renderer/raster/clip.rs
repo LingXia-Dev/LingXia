@@ -25,6 +25,13 @@ impl ClipShape {
             Self::Mask(mask) => mask.row(y, x0, x1, out),
         }
     }
+
+    fn full_span(&self, y: i32) -> Option<(i32, i32)> {
+        match self {
+            Self::Box(shape) => shape.full_span(y),
+            Self::Mask(mask) => mask.full_span(y),
+        }
+    }
 }
 
 struct Entry {
@@ -59,6 +66,16 @@ impl ClipStack {
         if let Some(entry) = self.entries.pop() {
             self.rect = entry.saved;
         }
+    }
+
+    /// Columns of row `y` that every clip covers fully, when they are known.
+    pub fn full_span(&self, y: i32) -> Option<(i32, i32)> {
+        let mut span = (i32::MIN, i32::MAX);
+        for entry in &self.entries {
+            let (l, r) = entry.shape.full_span(y)?;
+            span = (span.0.max(l), span.1.min(r));
+        }
+        (span.0 < span.1).then_some(span)
     }
 
     /// Clip coverage of `x0..x1` on row `y`, inside [`Self::rect`].

@@ -105,23 +105,32 @@ impl<'a> Painter<'a> {
         for y in area.y0..area.y1 {
             spans.clear();
             shape.spans(y, area.x0, area.x1, &mut spans);
-            // Columns the shape covers fully skip its coverage: only the edges compute it.
+            // Columns the shape or the clips cover fully skip that coverage: only the edges
+            // compute it.
             let full = shape.full_span(y);
-            let pieces = spans.iter().flat_map(|&(x0, x1)| match full {
-                Some((l, r)) => {
-                    let l = l.clamp(x0, x1);
-                    let r = r.clamp(l, x1);
-                    [(x0, l, false), (l, r, true), (r, x1, false)]
-                }
-                None => [(x0, x1, false), (x1, x1, false), (x1, x1, false)],
+            let clip_full = clips.full_span(y);
+            let pieces = spans.iter().flat_map(|&(x0, x1)| {
+                let cut = |span: Option<(i32, i32)>| {
+                    span.map_or((x1, x1), |(l, r)| {
+                        let l = l.clamp(x0, x1);
+                        (l, r.clamp(l, x1))
+                    })
+                };
+                let ((a, b), (c, d)) = (cut(full), cut(clip_full));
+                let mut points = [x0, a, b, c, d, x1];
+                points.sort_unstable();
+                (0..5).map(move |i| (points[i], points[i + 1]))
             });
-            for (x0, x1, inside) in pieces {
+            let within = |span: Option<(i32, i32)>, x0: i32, x1: i32| {
+                span.is_some_and(|(l, r)| l <= x0 && x1 <= r)
+            };
+            for (x0, x1) in pieces {
                 let len = (x1 - x0) as usize;
                 if len == 0 {
                     continue;
                 }
                 let coverage = &mut buffers.coverage[..len];
-                let shaped = if inside {
+                let shaped = if within(full, x0, x1) {
                     Row::Full
                 } else {
                     shape.row(y, x0, x1, coverage)
@@ -130,7 +139,11 @@ impl<'a> Painter<'a> {
                     continue;
                 }
                 let clip = &mut buffers.clip[..len];
-                let clipped = clips.row(y, x0, x1, clip);
+                let clipped = if within(clip_full, x0, x1) {
+                    Row::Full
+                } else {
+                    clips.row(y, x0, x1, clip)
+                };
                 let mask: Option<&[u8]> = match (shaped, clipped) {
                     (_, Row::Empty) => continue,
                     (Row::Full, Row::Full) => None,

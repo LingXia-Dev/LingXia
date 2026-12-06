@@ -23,8 +23,7 @@ pub(crate) fn blur(px: &mut [Px], w: usize, h: usize, sigma: f32, scratch: &mut 
     if sigma < 0.3 || w == 0 || h == 0 {
         return;
     }
-    // Past a few pixels a blur keeps no detail a quarter-size copy would lose.
-    let factor = ((sigma / 3.0).floor() as usize).clamp(1, 8);
+    let factor = reduction(sigma);
     if factor == 1 {
         return box_blur(px, w, h, sigma, scratch);
     }
@@ -34,7 +33,13 @@ pub(crate) fn blur(px: &mut [Px], w: usize, h: usize, sigma: f32, scratch: &mut 
     upsample(&small, sw, sh, factor, px, w, h);
 }
 
-fn box_blur(px: &mut [Px], w: usize, h: usize, sigma: f32, scratch: &mut Vec<Px>) {
+/// How much a blur of `sigma` shrinks its image first: past a few pixels a blur keeps no
+/// detail a smaller copy would lose.
+pub(crate) fn reduction(sigma: f32) -> usize {
+    ((sigma / 3.0).floor() as usize).clamp(1, 8)
+}
+
+pub(crate) fn box_blur(px: &mut [Px], w: usize, h: usize, sigma: f32, scratch: &mut Vec<Px>) {
     scratch.clear();
     scratch.resize(w * h, [0; 4]);
     for size in boxes(sigma) {
@@ -156,31 +161,46 @@ pub(crate) fn upsample(
     w: usize,
     h: usize,
 ) {
-    let at = |x: i32, y: i32| {
-        small[y.clamp(0, sh as i32 - 1) as usize * sw + x.clamp(0, sw as i32 - 1) as usize]
-    };
+    upsample_window(small, sw, sh, factor, px, [0, 0, w, h]);
+}
+
+/// The window `[x, y, w, h]` of `small` scaled up by `factor`, bilinearly, into `out`
+/// (`w × h`).
+pub(crate) fn upsample_window(
+    small: &[Px],
+    sw: usize,
+    sh: usize,
+    factor: usize,
+    out: &mut [Px],
+    [ox, oy, w, h]: [usize; 4],
+) {
     let f = factor as f32;
-    for y in 0..h {
-        let sy = (y as f32 + 0.5) / f - 0.5;
-        let fy = sy.floor();
-        let wy = ((sy - fy) * 256.0) as u32;
-        let ty = fy as i32;
-        for x in 0..w {
-            let sx = (x as f32 + 0.5) / f - 0.5;
-            let fx = sx.floor();
-            let wx = ((sx - fx) * 256.0) as u32;
-            let tx = fx as i32;
-            let (p00, p10, p01, p11) = (
-                at(tx, ty),
-                at(tx + 1, ty),
-                at(tx, ty + 1),
-                at(tx + 1, ty + 1),
-            );
-            let out = &mut px[y * w + x];
+    // Each axis's source pair and weight, the same for every row or column.
+    let taps = |i: usize, n: usize| -> (usize, usize, u32) {
+        let s = (i as f32 + 0.5) / f - 0.5;
+        let floor = s.floor();
+        let weight = ((s - floor) * 256.0) as u32;
+        let t = floor as i32;
+        let last = n as i32 - 1;
+        (
+            t.clamp(0, last) as usize,
+            (t + 1).clamp(0, last) as usize,
+            weight,
+        )
+    };
+    let columns: Vec<_> = (ox..ox + w).map(|x| taps(x, sw)).collect();
+    for (y, row) in out.chunks_exact_mut(w).take(h).enumerate() {
+        let (t0, t1, wy) = taps(oy + y, sh);
+        let (top, bottom) = (
+            &small[t0 * sw..(t0 + 1) * sw],
+            &small[t1 * sw..(t1 + 1) * sw],
+        );
+        for (o, &(x0, x1, wx)) in row.iter_mut().zip(&columns) {
+            let (p00, p10, p01, p11) = (top[x0], top[x1], bottom[x0], bottom[x1]);
             for c in 0..4 {
                 let top = u32::from(p00[c]) * (256 - wx) + u32::from(p10[c]) * wx;
                 let bottom = u32::from(p01[c]) * (256 - wx) + u32::from(p11[c]) * wx;
-                out[c] = ((top * (256 - wy) + bottom * wy + (1 << 15)) >> 16) as u8;
+                o[c] = ((top * (256 - wy) + bottom * wy + (1 << 15)) >> 16) as u8;
             }
         }
     }

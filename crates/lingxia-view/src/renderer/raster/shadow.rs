@@ -12,6 +12,9 @@ fn erf7(x: f32) -> f32 {
     x / (1.0 + x * x).sqrt()
 }
 
+/// Steps of a shadow's corner-norm table: within about 1e-4 of the power it replaces.
+const NORM_STEPS: usize = 64;
+
 /// A rounded rectangle blurred by a Gaussian, in its own space.
 pub(crate) struct BlurredBox {
     origin: [f32; 2],
@@ -19,8 +22,8 @@ pub(crate) struct BlurredBox {
     height: f32,
     min_edge: f32,
     r1: f32,
-    exponent: f32,
-    inv_exponent: f32,
+    /// `(1 + t^e)^(1/e)` at `t = i / NORM_STEPS`: the corner's norm without a power per pixel.
+    norm: [f32; NORM_STEPS + 1],
     inv: f32,
     scale: f32,
     w: f32,
@@ -39,6 +42,10 @@ impl BlurredBox {
         let r0 = radius.hypot(1.15 * sigma).min(rmax);
         let r1 = radius.hypot(2.0 * sigma).min(rmax);
         let exponent = 2.0 * r1 / r0.max(1e-6);
+        let norm = std::array::from_fn(|i| {
+            let t = i as f32 / NORM_STEPS as f32;
+            (1.0 + t.powf(exponent)).powf(1.0 / exponent)
+        });
         let inv = 1.0 / sigma;
         let delta = 1.25
             * sigma
@@ -52,8 +59,7 @@ impl BlurredBox {
             height,
             min_edge,
             r1,
-            exponent,
-            inv_exponent: 1.0 / exponent,
+            norm,
             inv,
             scale,
             w,
@@ -73,11 +79,33 @@ impl BlurredBox {
         let d_pos = if x1 == 0.0 || y1 == 0.0 {
             x1 + y1
         } else {
-            (x1.powf(self.exponent) + y1.powf(self.exponent)).powf(self.inv_exponent)
+            // `(x^e + y^e)^(1/e)` is the larger times the table at their ratio.
+            let (large, small) = if x1 > y1 { (x1, y1) } else { (y1, x1) };
+            let t = small / large * NORM_STEPS as f32;
+            let i = (t as usize).min(NORM_STEPS - 1);
+            let (a, b) = (self.norm[i], self.norm[i + 1]);
+            large * (a + (b - a) * (t - i as f32))
         };
         let d_neg = x0.max(y0).min(0.0);
         let d = d_pos + d_neg - self.r1;
         (self.scale * (erf7(self.inv * (self.min_edge + d)) - erf7(self.inv * d))).clamp(0.0, 1.0)
+    }
+}
+
+impl BlurredBox {
+    /// The x range of the row at `y` (box space, inclusive) where [`Self::at`] does not
+    /// depend on x; `None` when there is none.
+    fn flat_span(&self, y: f32) -> Option<(f32, f32)> {
+        let y = y - self.origin[1] - 0.5 * self.height;
+        let y0 = self.r1 - (self.h * 0.5 - y.abs());
+        // `x0 <= min(y0, 0)` leaves `d` to `y0` alone.
+        let reach = self.w * 0.5 - self.r1 + y0.min(0.0);
+        // A margin keeps rounding at the ends from stepping out of the span.
+        let reach = reach - 1e-3 * (1.0 + reach.abs());
+        (reach >= 0.0).then(|| {
+            let centre = self.origin[0] + 0.5 * self.width;
+            (centre - reach, centre + reach)
+        })
     }
 }
 
@@ -87,6 +115,47 @@ pub(crate) struct ShadowCov {
     /// Device pixels to the box's space.
     pub inverse: Affine,
     pub bounds: IRect,
+    /// Upright, the levels across the box's middle row, from `bounds.x0`: between the
+    /// corners, a pixel beside the flat middle has its column's level whatever its row.
+    pub profile: std::cell::OnceCell<Vec<u8>>,
+}
+
+impl ShadowCov {
+    pub fn new(shape: BlurredBox, inverse: Affine, bounds: IRect) -> Self {
+        Self {
+            shape,
+            inverse,
+            bounds,
+            profile: Default::default(),
+        }
+    }
+
+    fn profile(&self) -> &[u8] {
+        self.profile.get_or_init(|| {
+            let [a, _, _, _, e, _] = self.inverse.as_coeffs();
+            let middle = self.shape.origin[1] + 0.5 * self.shape.height;
+            (self.bounds.x0..self.bounds.x1)
+                .map(|x| {
+                    let bx = (a * (f64::from(x) + 0.5) + e) as f32;
+                    (self.shape.at([bx, middle]) * 255.0 + 0.5) as u8
+                })
+                .collect()
+        })
+    }
+}
+
+impl BlurredBox {
+    /// How far inside its straight edges, less the corner reach, a box-space coordinate is:
+    /// `x0`/`y0` of [`Self::at`].
+    #[inline(always)]
+    fn reach_x(&self, x: f32) -> f32 {
+        self.r1 - (self.w * 0.5 - (x - self.origin[0] - 0.5 * self.width).abs())
+    }
+
+    #[inline(always)]
+    fn reach_y(&self, y: f32) -> f32 {
+        self.r1 - (self.h * 0.5 - (y - self.origin[1] - 0.5 * self.height).abs())
+    }
 }
 
 impl Coverage for ShadowCov {
@@ -96,11 +165,79 @@ impl Coverage for ShadowCov {
 
     fn row(&self, y: i32, x0: i32, _x1: i32, out: &mut [u8]) -> Row {
         let [a, b, ..] = self.inverse.as_coeffs();
-        let mut p = self.inverse * Point::new(f64::from(x0) + 0.5, f64::from(y) + 0.5);
-        for c in out.iter_mut() {
-            *c = (self.shape.at([p.x as f32, p.y as f32]) * 255.0 + 0.5) as u8;
+        let start = self.inverse * Point::new(f64::from(x0) + 0.5, f64::from(y) + 0.5);
+        let level = |p: Point| (self.shape.at([p.x as f32, p.y as f32]) * 255.0 + 0.5) as u8;
+        // Upright, the middle of a row is one level: compute it once.
+        let flat = if b == 0.0 && a > 0.0 {
+            self.shape.flat_span(start.y as f32).map(|(lo, hi)| {
+                let first = ((f64::from(lo) - start.x) / a).ceil().max(0.0);
+                let last = ((f64::from(hi) - start.x) / a).floor();
+                (
+                    first as usize,
+                    (last + 1.0).max(first).min(out.len() as f64) as usize,
+                )
+            })
+        } else {
+            None
+        };
+        let (lo, hi) = flat
+            .filter(|(lo, hi)| lo < hi)
+            .unwrap_or((out.len(), out.len()));
+        let [_, _, c, ..] = self.inverse.as_coeffs();
+        let y0 = self.shape.reach_y(start.y as f32);
+        // Between the corners a pixel not inside the flat middle reads its column's level.
+        if b == 0.0 && c == 0.0 && a > 0.0 && y0 <= 0.0 && x0 >= self.bounds.x0 {
+            let len = out.len();
+            let profile = &self.profile()[(x0 - self.bounds.x0) as usize..][..len];
+            // A pixel reads the profile where the row's edge is nearer than its top or bottom:
+            // `reach_x` grows away from the centre, so those are all but one run around it,
+            // which holds the flat span. Only that run's ends are evaluated.
+            let bx = |k: usize| start.x + a * k as f64;
+            let evaluated = |k: usize| self.shape.reach_x(bx(k) as f32) < y0;
+            let (lo, hi) = if lo < hi {
+                (lo, hi)
+            } else {
+                let centre = self.shape.origin[0] as f64 + 0.5 * self.shape.width as f64;
+                let k = ((centre - start.x) / a - 0.5)
+                    .round()
+                    .clamp(0.0, len as f64 - 1.0) as usize;
+                if len == 0 || !evaluated(k) {
+                    (0, 0)
+                } else {
+                    (k, k)
+                }
+            };
+            let mut first = lo;
+            while first > 0 && evaluated(first - 1) {
+                first -= 1;
+            }
+            let mut last = hi;
+            while last < len && evaluated(last) {
+                last += 1;
+            }
+            out[..first].copy_from_slice(&profile[..first]);
+            for k in (first..lo).chain(hi..last) {
+                out[k] = level(Point::new(bx(k), start.y));
+            }
+            if lo < hi {
+                out[lo..hi].fill(level(Point::new(bx(lo), start.y)));
+            }
+            out[last..].copy_from_slice(&profile[last..]);
+            return Row::Partial;
+        }
+        let mut p = start;
+        for c in &mut out[..lo] {
+            *c = level(p);
             p.x += a;
             p.y += b;
+        }
+        if lo < hi {
+            out[lo..hi].fill(level(Point::new(start.x + a * lo as f64, start.y)));
+            p.x = start.x + a * hi as f64;
+        }
+        for c in &mut out[hi..] {
+            *c = level(p);
+            p.x += a;
         }
         Row::Partial
     }
@@ -109,6 +246,36 @@ impl Coverage for ShadowCov {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_corner_read_from_its_table_matches_the_powers() {
+        for (radius, sigma) in [(0.0, 8.0), (16.0, 4.0), (24.0, 30.0), (40.0, 2.0)] {
+            let shape = BlurredBox::new([10.0, 20.0, 210.0, 160.0], radius, sigma);
+            let r0 = f32::from(radius).hypot(1.15 * sigma).min(70.0);
+            let e = 2.0 * shape.r1 / r0.max(1e-6);
+            let exact = |p: [f32; 2]| {
+                let x = p[0] - shape.origin[0] - 0.5 * shape.width;
+                let y = p[1] - shape.origin[1] - 0.5 * shape.height;
+                let y0 = shape.r1 - (shape.h * 0.5 - y.abs());
+                let x0 = shape.r1 - (shape.w * 0.5 - x.abs());
+                let (x1, y1) = (x0.max(0.0), y0.max(0.0));
+                let d_pos = (x1.powf(e) + y1.powf(e)).powf(1.0 / e);
+                let d = d_pos + x0.max(y0).min(0.0) - shape.r1;
+                (shape.scale * (erf7(shape.inv * (shape.min_edge + d)) - erf7(shape.inv * d)))
+                    .clamp(0.0, 1.0)
+            };
+            for y in (-80..260).step_by(3) {
+                for x in (-80..300).step_by(3) {
+                    let p = [x as f32 + 0.5, y as f32 + 0.5];
+                    let (got, want) = (shape.at(p), exact(p));
+                    assert!(
+                        (got - want).abs() < 0.5 / 255.0,
+                        "radius {radius} sigma {sigma} at {p:?}: {got} against {want}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn erf_matches_its_known_values() {
@@ -120,6 +287,40 @@ mod tests {
         ] {
             assert!((erf7(x) - expected).abs() < 2e-3, "{x}: {}", erf7(x));
             assert!((erf7(-x) + expected).abs() < 2e-3);
+        }
+    }
+
+    #[test]
+    fn a_row_drawn_with_its_flat_middle_matches_every_pixel_evaluated() {
+        for (rect, radius, sigma) in [
+            ([10.0, 20.0, 300.0, 120.0], 12.0, 8.0),
+            ([0.0, 0.0, 40.0, 400.0], 20.0, 30.0),
+            ([5.5, 3.25, 205.5, 63.25], 0.0, 2.0),
+        ] {
+            let shape = BlurredBox::new(rect, radius, sigma);
+            for transform in [
+                Affine::IDENTITY,
+                Affine::translate((0.25, 0.0)) * Affine::scale(0.5),
+            ] {
+                let cov = ShadowCov::new(
+                    BlurredBox::new(rect, radius, sigma),
+                    transform,
+                    IRect::new(-100, -100, 800, 800),
+                );
+                let [a, b, ..] = transform.as_coeffs();
+                for y in (-80..520).step_by(7) {
+                    let mut out = vec![0u8; 700];
+                    cov.row(y, -90, 610, &mut out);
+                    for (i, &c) in out.iter().enumerate() {
+                        let p = transform * Point::new(-90.0 + i as f64 + 0.5, f64::from(y) + 0.5);
+                        let want = (shape.at([p.x as f32, p.y as f32]) * 255.0 + 0.5) as u8;
+                        assert!(
+                            c.abs_diff(want) <= 1,
+                            "{rect:?} y={y} x={i}: {c} vs {want} ({a},{b})"
+                        );
+                    }
+                }
+            }
         }
     }
 

@@ -122,20 +122,20 @@ impl DisplayList {
                         } else {
                             let [x, y, w, h] = g.shape.bounds.map(|v| v as f32);
                             let [ex, ey, ew, eh] = g.extent.map(f64::from);
-                            let blurred = ShadowCov {
-                                shape: BlurredBox::new(
+                            let blurred = ShadowCov::new(
+                                BlurredBox::new(
                                     [x, y, x + w, y + h],
                                     g.shape.radii[0][0] as f32,
                                     g.sigma,
                                 ),
-                                inverse: transform.inverse(),
-                                bounds: device_rect(transform.transform_rect_bbox(Rect::new(
+                                transform.inverse(),
+                                device_rect(transform.transform_rect_bbox(Rect::new(
                                     ex,
                                     ey,
                                     ex + ew,
                                     ey + eh,
                                 ))),
-                            };
+                            );
                             painter.draw(&Minus::new(&blurred, owner), color);
                         }
                     }

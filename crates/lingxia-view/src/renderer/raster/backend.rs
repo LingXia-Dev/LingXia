@@ -368,6 +368,12 @@ impl RasterBackend<'_> {
         if !saturation.is_identity() {
             saturation.apply(&mut filtered);
         }
+        // Filtered from an opaque capture it is opaque, and placing it needs no blend.
+        let opaque = filtered
+            .data_as_u8_slice()
+            .chunks_exact(4)
+            .all(|p| p[3] == 255);
+        filtered.set_may_have_transparency(!opaque);
         Ok(Some((filtered, region)))
     }
 }
@@ -420,35 +426,74 @@ fn backdrop(
     let (pw, ph) = (fw + 2 * pad, fh + 2 * pad);
     // The capture is sampled at each reduced pixel's centre; outside the region it is the
     // region mirrored, so the blur never pulls in colours from beyond the owner's box.
-    let reduced = |i: usize, j: usize| -> Px {
-        let u = region.x as f32 + (i as f32 + 0.5) * scale;
-        let v = region.y as f32 + (j as f32 + 0.5) * scale;
-        let x = (u.floor() as i32).clamp(0, i32::from(source.width()) - 1) as usize;
-        let y = (v.floor() as i32).clamp(0, i32::from(source.height()) - 1) as usize;
-        source.data_as_u8_slice().as_chunks::<4>().0[y * usize::from(source.width()) + x]
-    };
     let reflect = |k: isize, n: usize| -> usize {
         let n = n as isize;
         let m = k.rem_euclid(2 * n);
         (if m >= n { 2 * n - 1 - m } else { m }) as usize
     };
-    let mut padded = vec![[0u8; 4]; pw * ph];
-    for j in 0..ph {
-        let sj = reflect(j as isize - pad as isize, fh);
-        for i in 0..pw {
-            let si = reflect(i as isize - pad as isize, fw);
-            padded[j * pw + i] = reduced(si, sj);
-        }
-    }
-    if blur > 0.0 {
-        super::blur::blur(&mut padded, pw, ph, sigma, scratch);
-    }
+    let sample = |reduced: usize, origin: u16, size: u16| -> usize {
+        let at = f32::from(origin) + (reduced as f32 + 0.5) * scale;
+        (at.floor() as i32).clamp(0, i32::from(size) - 1) as usize
+    };
+    let (sw, sh) = (source.width(), source.height());
+    // Every padded row reads the same columns: map them once.
+    let columns: Vec<usize> = (0..pw)
+        .map(|i| sample(reflect(i as isize - pad as isize, fw), region.x, sw))
+        .collect();
+    let texels = source.data_as_u8_slice().as_chunks::<4>().0;
+    let stride = usize::from(sw);
+    let rows: Vec<usize> = (0..ph)
+        .map(|j| sample(reflect(j as isize - pad as isize, fh), region.y, sh))
+        .collect();
     let mut out = Pixmap::new(region.filtered_width, region.filtered_height);
     let px = pixels(&mut out);
-    for j in 0..fh {
-        let start = (j + pad) * pw + pad;
-        px[j * fw..(j + 1) * fw].copy_from_slice(&padded[start..start + fw]);
+    let factor = if blur > 0.0 {
+        super::blur::reduction(sigma)
+    } else {
+        1
+    };
+    if factor == 1 {
+        let mut padded = vec![[0u8; 4]; pw * ph];
+        for (out, &y) in padded.chunks_exact_mut(pw).zip(&rows) {
+            let row = &texels[y * stride..(y + 1) * stride];
+            for (o, &x) in out.iter_mut().zip(&columns) {
+                *o = row[x];
+            }
+        }
+        if blur > 0.0 {
+            super::blur::blur(&mut padded, pw, ph, sigma, scratch);
+        }
+        for j in 0..fh {
+            let start = (j + pad) * pw + pad;
+            px[j * fw..(j + 1) * fw].copy_from_slice(&padded[start..start + fw]);
+        }
+        return out;
     }
+    // Wide: the padded capture is only ever seen shrunk by `factor`, so each small pixel
+    // averages its block of samples straight from the source, and only the region's own
+    // pixels are scaled back up.
+    let (sw, sh) = (pw.div_ceil(factor), ph.div_ceil(factor));
+    let mut small = vec![[0u8; 4]; sw * sh];
+    for (sy, out) in small.chunks_exact_mut(sw).enumerate() {
+        let block_rows = &rows[sy * factor..((sy + 1) * factor).min(ph)];
+        for (sx, o) in out.iter_mut().enumerate() {
+            let block_columns = &columns[sx * factor..((sx + 1) * factor).min(pw)];
+            let mut sum = [0u32; 4];
+            for &y in block_rows {
+                let row = &texels[y * stride..(y + 1) * stride];
+                for &x in block_columns {
+                    let p = row[x];
+                    for c in 0..4 {
+                        sum[c] += u32::from(p[c]);
+                    }
+                }
+            }
+            let n = (block_rows.len() * block_columns.len()) as u32;
+            *o = sum.map(|s| ((s + n / 2) / n) as u8);
+        }
+    }
+    super::blur::box_blur(&mut small, sw, sh, sigma / factor as f32, scratch);
+    super::blur::upsample_window(&small, sw, sh, factor, px, [pad, pad, fw, fh]);
     out
 }
 
@@ -456,6 +501,69 @@ fn backdrop(
 mod tests {
     use super::*;
     use crate::scene::color_filter::Saturation;
+
+    #[test]
+    fn a_wide_backdrop_filters_like_the_padded_capture_blurred_whole() {
+        let (w, h) = (300u16, 260u16);
+        let mut source = Pixmap::new(w, h);
+        for (index, pixel) in pixels(&mut source).iter_mut().enumerate() {
+            let (x, y) = (index % 300, index / 300);
+            let v = ((x * 7 + y * 13) % 256) as u8;
+            *pixel = [v / 2, v, 255 - v, 255];
+        }
+        for (bounds, blur) in [
+            ([20.0, 30.0, 250.0, 200.0], 66.0),
+            ([0.0, 0.0, 300.0, 40.0], 33.0),
+        ] {
+            let clip = ClipSnapshot {
+                radii: None,
+                bounds,
+                radius: 0.0,
+                transform: None,
+            };
+            let region = crate::scene::backdrop_region::Region::new(clip, w, h, blur)
+                .unwrap()
+                .unwrap();
+            // The reference: every padded sample materialised, then blurred whole.
+            let (fw, fh) = (
+                usize::from(region.filtered_width),
+                usize::from(region.filtered_height),
+            );
+            let sigma = blur / region.scale;
+            let pad = (3.0 * sigma).ceil() as usize + 1;
+            let (pw, ph) = (fw + 2 * pad, fh + 2 * pad);
+            let reflect = |k: isize, n: usize| {
+                let n = n as isize;
+                let m = k.rem_euclid(2 * n);
+                (if m >= n { 2 * n - 1 - m } else { m }) as usize
+            };
+            let sample = |r: usize, origin: u16, size: u16| {
+                ((f32::from(origin) + (r as f32 + 0.5) * region.scale).floor() as i32)
+                    .clamp(0, i32::from(size) - 1) as usize
+            };
+            let texels = source.data_as_u8_slice().as_chunks::<4>().0;
+            let mut padded = vec![[0u8; 4]; pw * ph];
+            for j in 0..ph {
+                for i in 0..pw {
+                    let x = sample(reflect(i as isize - pad as isize, fw), region.x, w);
+                    let y = sample(reflect(j as isize - pad as isize, fh), region.y, h);
+                    padded[j * pw + i] = texels[y * usize::from(w) + x];
+                }
+            }
+            super::super::blur::blur(&mut padded, pw, ph, sigma, &mut Vec::new());
+            let filtered = backdrop(&source, &region, blur, &mut Vec::new());
+            let got = filtered.data_as_u8_slice().as_chunks::<4>().0;
+            for j in 0..fh {
+                for i in 0..fw {
+                    assert_eq!(
+                        got[j * fw + i],
+                        padded[(j + pad) * pw + pad + i],
+                        "{bounds:?} {i},{j}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_backdrop_mirrors_its_own_region_and_stays_inside_its_clip() {
