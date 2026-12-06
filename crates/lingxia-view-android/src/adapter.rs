@@ -705,9 +705,18 @@ impl EnvironmentSource for AndroidAdapter {
                 .filter_map(|row| Some([row[0].as_f64()? as f32, row[1].as_f64()? as f32]))
                 .collect()
         });
+        let (width, height) = (
+            u32::try_from(facts["width"].as_u64()?).ok()?,
+            u32::try_from(facts["height"].as_u64()?).ok()?,
+        );
+        if self.target() == Target::Unavailable
+            && let (Ok(w), Ok(h)) = (u16::try_from(width), u16::try_from(height))
+        {
+            self.scratch.prepare(w, h);
+        }
         DeviceFacts {
-            width: u32::try_from(facts["width"].as_u64()?).ok()?,
-            height: u32::try_from(facts["height"].as_u64()?).ok()?,
+            width,
+            height,
             scale: number("scale"),
             os: "android".into(),
             dark: facts["dark"].as_bool().unwrap_or(false),

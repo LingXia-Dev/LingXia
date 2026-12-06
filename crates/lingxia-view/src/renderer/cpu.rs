@@ -75,6 +75,8 @@ pub struct PageScratch {
     scratch: std::sync::Mutex<Scratch>,
     /// Bumped by each release, so a frame drawing meanwhile does not put its scratch back.
     epoch: std::sync::atomic::AtomicU64,
+    /// [`PageScratch::prepare`] ran.
+    prepared: std::sync::atomic::AtomicBool,
 }
 
 /// Every live page's scratch, for memory pressure, which reaches no page by itself.
@@ -89,6 +91,33 @@ impl PageScratch {
         all.retain(|weak| weak.strong_count() > 0);
         all.push(Arc::downgrade(&scratch));
         scratch
+    }
+
+    /// Before the page's first frame, while its View still runs: on a thread of its own, its
+    /// `width`×`height` pixels are written once, so the first frame finds them mapped in, and
+    /// the raster threads are started. Done once a page; pixels of another size go unused.
+    pub fn prepare(self: &Arc<Self>, width: u16, height: u16) {
+        use std::sync::atomic::Ordering;
+        if width == 0 || height == 0 || self.prepared.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let page = Arc::downgrade(self);
+        let _ = std::thread::Builder::new()
+            .name("lx-raster-prep".into())
+            .spawn(move || {
+                crate::renderer::raster::start_threads();
+                let mut pixels = Pixmap::new(width, height);
+                // A fresh allocation is mapped in page by page as it is first written.
+                pixels.data_as_u8_slice_mut().fill(0);
+                let Some(page) = page.upgrade() else {
+                    return;
+                };
+                let mut kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
+                // A frame drawn meanwhile has pixels of its own.
+                if kept.pixmap.is_none() && kept.previous.is_none() {
+                    kept.pixmap = Some(pixels);
+                }
+            });
     }
 
     /// Raster thread, before a frame: the scratch and the epoch to hand back with it.
@@ -144,5 +173,34 @@ impl PageScratch {
             scratch.clear(false);
         }
         crate::renderer::raster::release();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_prepared_page_hands_its_first_frame_pixels_of_its_size() {
+        let page = PageScratch::registered();
+        page.prepare(30, 20);
+        // Once a page: a second call starts nothing.
+        page.prepare(40, 40);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let size = page
+                .scratch
+                .lock()
+                .unwrap()
+                .pixmap
+                .as_ref()
+                .map(|p| (p.width(), p.height()));
+            if let Some(size) = size {
+                assert_eq!(size, (30, 20));
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "no pixels prepared");
+            std::thread::yield_now();
+        }
     }
 }

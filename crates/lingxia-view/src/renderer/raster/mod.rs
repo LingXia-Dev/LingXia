@@ -50,6 +50,13 @@ fn threads() -> usize {
 type BandPaint<'p> =
     dyn Fn(&mut [canvas::Px], IRect, &mut Buffers) -> Result<bool, String> + Sync + 'p;
 
+/// Starts the raster threads ahead of the first frame that draws on them.
+pub(crate) fn start_threads() {
+    if threads() > 1 {
+        pool::Pool::get(threads() - 1);
+    }
+}
+
 /// Runs `paint` over `px`, the rows of `frame`, band by band on up to [`threads`] threads,
 /// each with its own buffers; whether any band cleared a pixel. A short frame is one band.
 fn in_bands(
