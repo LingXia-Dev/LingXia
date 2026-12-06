@@ -269,6 +269,17 @@ class iOSLxApp {
     @discardableResult
     static func closeLxApp(appId: String, sessionId: UInt64, notifyRuntime: Bool = true) -> Bool {
         os_log("Closing LxApp: %@", log: log, type: .info, appId)
+        if let sheet = activeSheetController, sheet.appId == appId {
+            activeSheetController = nil
+            confirmSheetClose(appId: appId, sessionId: sessionId, notifyRuntime: notifyRuntime)
+            // The opener is current again before the slide-out ends: a close of it can
+            // follow at once. Queued, since the runtime is mid-close on this call.
+            if let host = getInstanceUnsafe()?.lxAppManager {
+                DispatchQueue.main.async { restoreFocusAfterSheet(appId: appId, host: host) }
+            }
+            sheet.dismissSheet(notifyRuntime: false)
+            return true
+        }
         guard let manager = getInstanceUnsafe()?.lxAppManager else {
             LXLog.error("closeLxApp rejected: iOS host is not initialized", category: "iOSLxApp")
             return false
@@ -420,6 +431,130 @@ class iOSLxApp {
 }
 
 extension iOSLxApp {
+    /// Active mobile bottom-sheet lxapp controller (at most one at a time).
+    @MainActor
+    internal static weak var activeSheetController: LxAppSheetViewController?
+
+    /// Presents an lxapp in a mobile 70% bottom sheet over the current host controller.
+    internal static func openLxAppSheetDirect(
+        appId: String,
+        path: String,
+        pageInstanceId: String,
+        sessionId: UInt64,
+        sheetPayload: String
+    ) -> Bool {
+        guard let instance = getInstanceUnsafe() else {
+            LXLog.error("openLxAppSheet rejected: iOS host is not initialized", category: "iOSLxApp")
+            return false
+        }
+        instance.setupLxAppManagerIfNeeded()
+        guard let presenter = instance.lxAppManager else {
+            LXLog.error("openLxAppSheet rejected: no active iOS app manager", category: "iOSLxApp")
+            return false
+        }
+
+        let options = LxAppSheetOptions.parse(from: sheetPayload)
+        var outgoing: LxAppSheetViewController?
+        if let existing = activeSheetController {
+            if existing.appId == appId {
+                existing.apply(options: options)
+                existing.open(path: path, pageInstanceId: pageInstanceId)
+                return true
+            }
+            activeSheetController = nil
+            confirmSheetClose(appId: existing.appId, sessionId: existing.sessionId, notifyRuntime: true)
+            existing.dismissSheet(notifyRuntime: false)
+            outgoing = existing
+        } else if let dismissing = presenter.presentedViewController as? LxAppSheetViewController,
+                  dismissing.isDismissing {
+            outgoing = dismissing
+        }
+
+        // By identity: a sheet of the same lxapp may already have replaced this one.
+        weak var created: LxAppSheetViewController?
+        let sheetVC = LxAppSheetViewController(
+            appId: appId,
+            sessionId: sessionId,
+            options: options
+        ) { closedAppId, closedSessionId, notifyRuntime in
+            if let created, activeSheetController === created {
+                activeSheetController = nil
+            }
+            finishSheetClose(
+                appId: closedAppId,
+                sessionId: closedSessionId,
+                notifyRuntime: notifyRuntime,
+                host: presenter
+            )
+        }
+        created = sheetVC
+        activeSheetController = sheetVC
+        sheetVC.open(path: path, pageInstanceId: pageInstanceId)
+        let present = {
+            // Closed or replaced before the outgoing sheet finished leaving.
+            guard activeSheetController === sheetVC else { return }
+            // Stack over any modal the host already shows instead of dismissing it.
+            var top: UIViewController = presenter
+            while let next = top.presentedViewController, !next.isBeingDismissed,
+                  (next as? LxAppSheetViewController)?.isDismissing != true {
+                top = next
+            }
+            top.present(sheetVC, animated: true)
+        }
+        if let outgoing {
+            outgoing.whenDismissed(present)
+        } else {
+            present()
+        }
+        return true
+    }
+
+    /// The sheet has left the screen: release its app without the host's full-screen
+    /// close, which would hide the opener's chrome and reopen it from the stack.
+    /// Confirm a sheet the runtime closed now rather than after it slides out: a
+    /// reopen of the same lxapp in between keeps its session id, and a late
+    /// confirmation would close that reopened instance.
+    private static func confirmSheetClose(appId: String, sessionId: UInt64, notifyRuntime: Bool) {
+        guard notifyRuntime else { return }
+        DispatchQueue.main.async {
+            _ = onLxappClosed(appId, sessionId)
+        }
+    }
+
+    private static func finishSheetClose(
+        appId: String,
+        sessionId: UInt64,
+        notifyRuntime: Bool,
+        host: LxAppViewController
+    ) {
+        if notifyRuntime {
+            _ = onLxappClosed(appId, sessionId)
+        }
+        // Reopened while this sheet slid out, as a sheet or full screen: it is live again.
+        if activeSheetController?.appId == appId || getCurrentLxApp().appid.toString() == appId {
+            return
+        }
+        LxAppCore.removeSessionId(for: appId)
+        restoreFocusAfterSheet(appId: appId, host: host)
+    }
+
+    /// Hand focus back to the opener, unless something replaced the sheet as current.
+    /// Re-present it in the host only; the runtime never hid it, so no App onShow.
+    private static func restoreFocusAfterSheet(appId: String, host: LxAppViewController) {
+        LxAppCapsuleButtons.activeTabBarView = host.currentTabBar
+        guard LxAppCore.currentAppId == appId else { return }
+        let current = getCurrentLxApp()
+        let nextAppId = current.appid.toString()
+        guard !nextAppId.isEmpty, current.session_id > 0 else { return }
+        let pageInstanceId = current.page_instance_id.toString()
+        host.openLxApp(
+            appId: nextAppId,
+            path: current.path.toString(),
+            pageInstanceId: pageInstanceId.isEmpty ? nil : pageInstanceId,
+            sessionId: current.session_id
+        )
+    }
+
     /// Direct openLxApp implementation (called from LxAppCore)
     internal static func openLxAppDirect(
         appId: String,
@@ -456,6 +591,14 @@ extension iOSLxApp {
         pageInstanceId: String?,
         animationType: LxAppAnimation
     ) -> Bool {
+        if let sheet = activeSheetController, sheet.appId == appId {
+            sheet.handleNavigation(
+                path: path,
+                pageInstanceId: pageInstanceId,
+                animationType: animationType
+            )
+            return true
+        }
         guard let manager = getInstanceUnsafe()?.lxAppManager else {
             LXLog.error("navigate rejected: iOS host is not initialized", category: "iOSLxApp")
             return false

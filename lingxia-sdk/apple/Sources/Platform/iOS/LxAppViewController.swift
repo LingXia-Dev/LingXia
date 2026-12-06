@@ -522,7 +522,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // Capture the outgoing app's page first: once the current app switches,
         // `getCurrentWebView()` already returns a recalled app's own page and
         // the old one would stay visible under it.
-        let outgoingWebView = LxAppCore.currentAppId == appId ? nil : getCurrentWebView()
+        // A sheet's controller never owns the opener's page, which stays live under it.
+        let outgoingWebView = LxAppCore.currentAppId == appId || sheetDismissHandler != nil
+            ? nil : getCurrentWebView()
 
         // Set current app state
         LxAppCore.setCurrentApp(appId: appId, path: path, pageInstanceId: pageInstanceId)
@@ -537,8 +539,28 @@ final class LxAppViewController: UIViewController, ObservableObject {
         navigate(appId: appId, to: path, pageInstanceId: pageInstanceId, with: .none)
     }
 
+    /// When hosted inside `LxAppSheetViewController`, delegates close to dismiss the sheet container.
+    internal var sheetDismissHandler: ((String, UInt64, Bool) -> Void)?
+
+    /// Tear down the app a sheet hosted. The sheet may already have been replaced as the
+    /// current app, so this touches only this controller's own views.
+    internal func releaseSheetHostedApp() {
+        for case let webView as WKWebView in rootContainer?.subviews ?? [] {
+            webView.pauseWebView()
+            webView.removeFromSuperview()
+        }
+        currentTabBar?.removeFromSuperview()
+        currentTabBar = nil
+        currentWebViewTopConstraint?.isActive = false
+        currentWebViewTopConstraint = nil
+    }
+
     /// Closes a LxApp and removes its state
     public func closeLxApp(appId: String, sessionId: UInt64, notifyRuntime: Bool = true) {
+        if let sheetDismissHandler {
+            sheetDismissHandler(appId, sessionId, notifyRuntime)
+            return
+        }
         os_log("Closing LxApp: %@", log: Self.log, type: .info, appId)
 
         guard LxAppCore.currentAppId == appId else {
