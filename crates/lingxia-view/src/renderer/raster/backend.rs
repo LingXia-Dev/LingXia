@@ -97,9 +97,8 @@ fn banded_rows(
     let strip = IRect::new(0, y0, width, y1);
     let w = width as usize;
     let px = &mut pixels(target)[y0 as usize * w..y1 as usize * w];
-    let columns = 0..w;
     super::in_bands(px, strip, buffers, workers, &|rows, band, buffers| {
-        super::paint_band(rows, band, strip, 0, [0; 4], &columns, buffers, draw)
+        super::paint_band(rows, band, buffers, draw)
     })
     .map(|_| ())
 }
@@ -189,22 +188,19 @@ impl Backend for RasterBackend<'_> {
         let strip = IRect::new(frame.x0, rows.start, frame.x1, rows.end);
         let px = &mut pixels(target)[rows.start as usize * width..rows.end as usize * width];
         // A blur's band would read rows other bands are drawing: it draws on one thread.
-        if list.blur_margin(&commands) > 0 {
+        if list.has_blur(&commands) {
             let mut painter = Painter::band(px, strip, self.buffers);
             draw(&mut painter)?;
             painter.finish();
             self.cleared |= painter.cleared;
             return Ok(());
         }
-        let columns = 0..width;
         self.cleared |= super::in_bands(
             px,
             strip,
             self.buffers,
             self.workers,
-            &|rows, band, buffers| {
-                super::paint_band(rows, band, strip, 0, [0; 4], &columns, buffers, &draw)
-            },
+            &|rows, band, buffers| super::paint_band(rows, band, buffers, &draw),
         )?;
         Ok(())
     }

@@ -4,7 +4,7 @@ use super::clip::ClipShape;
 use super::coverage::{Coverage, Mask, Minus, RRectCov, RectCov, Row};
 use super::fill::fill;
 use super::glyph;
-use super::painter::{Group, MaskFade, Painter, Source};
+use super::painter::{BlurOpened, Group, MaskFade, Painter, Source};
 use super::resampled::{CopyShader, Resampled};
 use super::shader::{GradientShader, ImageShader, SurfaceShader};
 use super::shadow::ShadowCov;
@@ -35,13 +35,37 @@ impl DisplayList {
         let early = self.early_holes(initial_transform, commands);
         let (hidden, opacity_bounds) = if early.is_empty() {
             (
-                self.hidden(logical, commands, painter.visible())?,
+                // A blur reads past what the painter shows, as far as the whole frame when
+                // blurred once for every band: nothing it reads is culled.
+                self.hidden(
+                    logical,
+                    commands,
+                    if self.has_blur(commands) {
+                        IRect::frame(self.width, self.height)
+                    } else {
+                        painter.visible()
+                    },
+                )?,
                 self.opacity_bounds(logical, commands)?,
             )
         } else {
             (Vec::new(), Vec::new())
         };
+        // Open blur groups another band blurred: their content is skipped, but for the
+        // transforms that hold after them.
+        let mut skipping = 0usize;
         for (index, command) in commands.iter().enumerate() {
+            if skipping > 0 {
+                match command {
+                    Paint::Transform(matrix) => logical = checked_paint_transform(*matrix)?,
+                    Paint::PopMask(mask) => logical = checked_paint_transform(mask.transform)?,
+                    Paint::Blur { .. } => skipping += 1,
+                    Paint::PopBlur => skipping -= 1,
+                    _ => {}
+                }
+                transform = device * logical;
+                continue;
+            }
             if hidden.get(index) == Some(&true) {
                 continue;
             }
@@ -195,9 +219,11 @@ impl DisplayList {
                 ),
                 Paint::Mask { .. } => painter.push(Group::Mask),
                 Paint::Blur { radius, .. } => {
-                    let [sx, _, _, sy, _, _] = logical.as_coeffs();
-                    let sigma = radius * self.scale * ((sx * sy).abs().sqrt() as f32);
-                    painter.push(Group::Blur(sigma));
+                    let sigma = self.blur_sigma(*radius, logical);
+                    let within = opacity_bounds.get(index).copied().flatten();
+                    if let BlurOpened::Drawn = painter.push_blur(sigma, within, index) {
+                        skipping = 1;
+                    }
                 }
                 Paint::PopOpacity | Paint::PopBlur => painter.pop(&[], None),
                 Paint::PopMask(mask) => {
@@ -531,9 +557,10 @@ impl DisplayList {
         Ok(hidden)
     }
 
-    /// Each opacity group's device box, at the index that opens it: what all its content can
-    /// draw, a pixel past for antialiasing. `None` where that cannot be told: a paint with no
-    /// box, or a blur, mask or backdrop inside, which reach past what they hold.
+    /// Each opacity or blur group's device box, at the index that opens it: what all its
+    /// content can draw, a pixel past for antialiasing, and a blur's reach past that. `None`
+    /// where that cannot be told: a paint with no box, or a mask or backdrop inside, which
+    /// reach past what they hold.
     pub(super) fn opacity_bounds(
         &self,
         initial: Affine,
@@ -543,7 +570,10 @@ impl DisplayList {
         if UNBOUNDED_GROUPS.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(Vec::new());
         }
-        if !commands.iter().any(|c| matches!(c, Paint::Opacity { .. })) {
+        if !commands
+            .iter()
+            .any(|c| matches!(c, Paint::Opacity { .. } | Paint::Blur { .. }))
+        {
             return Ok(Vec::new());
         }
         let device = Affine::scale(f64::from(self.scale));
@@ -575,6 +605,13 @@ impl DisplayList {
                             bounds[opened] = drawn;
                             drawn
                         }
+                        Paint::Blur { radius, .. } => {
+                            let sigma = self.blur_sigma(radius, under[opened]);
+                            let spread =
+                                drawn.map(|d| d.inflate(super::painter::blur_reach(sigma)));
+                            bounds[opened] = spread;
+                            spread
+                        }
                         Paint::Clip(_) => drawn,
                         _ => None,
                     }
@@ -598,6 +635,12 @@ impl DisplayList {
             }
         }
         Ok(bounds)
+    }
+
+    /// A blur of `radius` under `logical`, in device pixels.
+    fn blur_sigma(&self, radius: f32, logical: Affine) -> f32 {
+        let [sx, _, _, sy, _, _] = logical.as_coeffs();
+        radius * self.scale * ((sx * sy).abs().sqrt() as f32)
     }
 
     /// The device pixels `command` replaces whatever is under them: an opaque, upright,

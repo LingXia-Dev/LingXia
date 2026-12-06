@@ -208,47 +208,17 @@ fn fill_rect(px: &mut [canvas::Px], width: usize, rect: IRect, value: canvas::Px
     }
 }
 
-/// Draws `band`'s rows into `rows` with `draw`. With a margin it draws over the band and the
-/// rows around it, which start as `background`, and keeps the band's `columns`.
-#[allow(clippy::too_many_arguments)]
+/// Draws `band`'s rows into `rows` with `draw`.
 fn paint_band(
     rows: &mut [canvas::Px],
     band: IRect,
-    frame: IRect,
-    margin: usize,
-    background: canvas::Px,
-    columns: &std::ops::Range<usize>,
     buffers: &mut Buffers,
     draw: &(dyn Fn(&mut painter::Painter) -> Result<(), String> + Sync),
 ) -> Result<bool, String> {
-    if margin == 0 {
-        let mut painter = painter::Painter::band(rows, band, buffers);
-        draw(&mut painter)?;
-        painter.finish();
-        return Ok(painter.cleared);
-    }
-    let margin = margin as i32;
-    let wide = IRect::new(band.x0, band.y0 - margin, band.x1, band.y1 + margin).intersect(&frame);
-    let mut px = std::mem::take(&mut buffers.band);
-    px.clear();
-    px.resize(wide.area(), background);
-    let mut painter = painter::Painter::band(&mut px, wide, buffers);
-    let drawn = draw(&mut painter);
+    let mut painter = painter::Painter::band(rows, band, buffers);
+    draw(&mut painter)?;
     painter.finish();
-    let cleared = painter.cleared;
-    drop(painter);
-    // Only the band's own columns of the frame: around them it holds an earlier frame.
-    let width = wide.width();
-    let start = (band.y0 - wide.y0) as usize * width;
-    let len = rows.len();
-    for (row, drawn) in rows
-        .chunks_exact_mut(width)
-        .zip(px[start..start + len].chunks_exact(width))
-    {
-        row[columns.clone()].copy_from_slice(&drawn[columns.clone()]);
-    }
-    buffers.band = px;
-    drawn.map(|()| cleared)
+    Ok(painter.cleared)
 }
 
 /// Memory pressure: drops the cached glyphs, image copies and shadow levels.
@@ -377,24 +347,24 @@ impl DisplayList {
         if !self.covers(area) {
             fill_rect(px, width, area, background);
         }
-        let margin = self.blur_margin(&commands);
+        // Each blur is drawn once over its whole box, for every band to read: no band needs
+        // rows past its own.
+        let shared = self
+            .has_blur(&commands)
+            .then(|| std::sync::Arc::new(painter::SharedBlurs::new(full, commands.len())));
         let draw = |painter: &mut painter::Painter| {
             painter.clips.rect = painter.clips.rect.intersect(&area);
+            painter.shared = shared.clone();
             self.paint_raster(painter, Affine::IDENTITY, &commands)
         };
         let strip = IRect::new(0, area.y0, full.x1, area.y1);
         let rows = &mut px[area.y0 as usize * width..area.y1 as usize * width];
-        let columns = area.x0 as usize..area.x1 as usize;
         let cleared = in_bands(
             rows,
             strip,
             &mut scratch.raster,
             &mut scratch.workers,
-            &|rows, band, buffers| {
-                paint_band(
-                    rows, band, full, margin, background, &columns, buffers, &draw,
-                )
-            },
+            &|rows, band, buffers| paint_band(rows, band, buffers, &draw),
         )?;
         Ok((pixels, cleared))
     }
@@ -418,26 +388,11 @@ impl DisplayList {
         })
     }
 
-    /// Rows a band draws past each of its edges, so a blur at its edge sees what is beyond.
-    pub(super) fn blur_margin(&self, commands: &[crate::scene::paint::Paint]) -> usize {
-        use crate::scene::paint::Paint;
-        let mut logical = Affine::IDENTITY;
-        let mut reach = 0usize;
-        for command in commands {
-            match command {
-                Paint::Transform(matrix) => logical = *matrix,
-                Paint::Blur { radius, .. } => {
-                    let [sx, _, _, sy, _, _] = logical.as_coeffs();
-                    let sigma = radius * self.scale * ((sx * sy).abs().sqrt() as f32);
-                    if sigma.is_finite() {
-                        reach = reach.max((3.0 * sigma).ceil() as usize + 2);
-                    }
-                }
-                _ => {}
-            }
-        }
-        // A blur inside a blur reaches as far again.
-        2 * reach
+    /// Whether any group is blurred.
+    pub(super) fn has_blur(&self, commands: &[crate::scene::paint::Paint]) -> bool {
+        commands
+            .iter()
+            .any(|command| matches!(command, crate::scene::paint::Paint::Blur { .. }))
     }
 
     /// The frame drawn through the composition plan, inside `limit` when set: then

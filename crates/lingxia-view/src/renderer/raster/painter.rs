@@ -27,6 +27,39 @@ struct Level {
     /// A blur's content reaches past the clips it is drawn under: they are kept here and
     /// apply when it closes.
     clips: Option<ClipStack>,
+    /// The shared slot a blur fills when it closes.
+    slot: Option<usize>,
+}
+
+/// Blur groups drawn once a frame and read by every band: a band would otherwise blur the
+/// group again over its own rows and their margin.
+pub(crate) struct SharedBlurs {
+    /// The whole frame the bands make up.
+    pub frame: IRect,
+    /// Each command's blurred surface, at the index of the command opening it.
+    slots: Vec<std::sync::OnceLock<std::sync::Arc<Surface>>>,
+}
+
+impl SharedBlurs {
+    pub fn new(frame: IRect, commands: usize) -> Self {
+        Self {
+            frame,
+            slots: (0..commands).map(|_| Default::default()).collect(),
+        }
+    }
+}
+
+/// How a blur group opened.
+pub(crate) enum BlurOpened {
+    /// Its content draws next.
+    Drawing,
+    /// Another band blurred it: it was drawn from there, and its content is skipped.
+    Drawn,
+}
+
+/// How far a blur of `sigma` carries content, in device pixels.
+pub(super) fn blur_reach(sigma: f32) -> i32 {
+    (3.0 * sigma).ceil() as i32 + 1
 }
 
 /// Row buffers kept between frames.
@@ -38,8 +71,6 @@ pub(crate) struct Buffers {
     spans: Vec<(i32, i32)>,
     surfaces: Vec<Vec<Px>>,
     pub(crate) blur: Vec<Px>,
-    /// A band's rows and their margin, when it is drawn apart from the frame.
-    pub(crate) band: Vec<Px>,
     /// Drawing a hidden page's catch-up frame: it uses resampled copies but makes none,
     /// which would push out the shown page's.
     pub(crate) hidden: bool,
@@ -53,6 +84,8 @@ pub(crate) struct Painter<'a> {
     buffers: &'a mut Buffers,
     /// Some pixel of the frame was cleared: the frame is no longer opaque.
     pub cleared: bool,
+    /// Blur groups shared with the other bands of the frame.
+    pub shared: Option<std::sync::Arc<SharedBlurs>>,
 }
 
 impl<'a> Painter<'a> {
@@ -65,7 +98,36 @@ impl<'a> Painter<'a> {
             levels: Vec::new(),
             buffers,
             cleared: false,
+            shared: None,
         }
+    }
+
+    /// Opens the blur group of command `index`, whose content draws only inside `within`.
+    /// With shared blurs it is blurred once over its whole box: from the shared surface when
+    /// another band already did.
+    pub fn push_blur(&mut self, sigma: f32, within: Option<IRect>, index: usize) -> BlurOpened {
+        let Some(shared) = self.shared.clone() else {
+            self.push_within(Group::Blur(sigma), within);
+            return BlurOpened::Drawing;
+        };
+        if let Some(surface) = shared.slots[index].get() {
+            let shader = super::shader::SurfaceShader::new(surface, 255);
+            self.draw(
+                &super::coverage::RectCov::from(surface.rect),
+                Source::Shade(&shader),
+            );
+            return BlurOpened::Drawn;
+        }
+        let rect = within.unwrap_or(shared.frame).intersect(&shared.frame);
+        let clips = Some(std::mem::replace(&mut self.clips, ClipStack::new(rect)));
+        let px = self.buffers.surfaces.pop().unwrap_or_default();
+        self.levels.push(Level {
+            surface: Surface::cleared(px, rect),
+            group: Group::Blur(sigma),
+            clips,
+            slot: Some(index),
+        });
+        BlurOpened::Drawing
     }
 
     /// Whether this frame keeps the resampled copies it makes.
@@ -193,8 +255,15 @@ impl<'a> Painter<'a> {
         let mut clips = None;
         let rect = match group {
             Group::Blur(sigma) => {
-                let reach = (3.0 * sigma).ceil() as i32 + 1;
-                let rect = self.visible().inflate(reach).intersect(&self.target_rect());
+                // Content only inside `within`, which holds its spread: past it the surface
+                // would blur nothing but clear pixels.
+                // Twice its reach past what shows, as the band's margin allows: the box passes
+                // read that far, and a blur inside a blur reads past the outer one's surface.
+                let rect = self
+                    .visible()
+                    .inflate(2 * blur_reach(sigma))
+                    .intersect(&self.frame);
+                let rect = within.map_or(rect, |within| rect.intersect(&within));
                 clips = Some(std::mem::replace(&mut self.clips, ClipStack::new(rect)));
                 rect
             }
@@ -205,6 +274,7 @@ impl<'a> Painter<'a> {
             surface: Surface::cleared(px, rect),
             group,
             clips,
+            slot: None,
         });
     }
 
@@ -233,6 +303,13 @@ impl<'a> Painter<'a> {
                     sigma,
                     &mut self.buffers.blur,
                 );
+                // Another band may have filled the slot meanwhile: either surface is the same.
+                let kept = level.slot.zip(self.shared.as_ref()).map(|(slot, shared)| {
+                    shared.slots[slot]
+                        .get_or_init(|| std::sync::Arc::new(std::mem::take(surface)))
+                        .clone()
+                });
+                let surface: &Surface = kept.as_deref().unwrap_or(surface);
                 let shader = super::shader::SurfaceShader::new(surface, 255);
                 self.draw(
                     &super::coverage::RectCov::from(rect),

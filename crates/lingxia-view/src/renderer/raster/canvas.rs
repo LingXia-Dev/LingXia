@@ -361,6 +361,7 @@ fn over_pixels(dst: &mut [Px], src: &[Px], alpha: u8) {
 }
 
 /// Rows of a premultiplied surface covering `rect` of the frame.
+#[derive(Default)]
 pub(crate) struct Surface {
     pub px: Vec<Px>,
     pub rect: IRect,
