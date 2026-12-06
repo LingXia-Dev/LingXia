@@ -316,8 +316,15 @@ await lx.nav.go({ page: 'cart' }, { reuse: true }); // back to the open cart, or
 await lx.nav.go({ tab: 'profile' });
 await lx.nav.reset({ page: 'home' });        // new stack; discarded pages' results settle canceled
 await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' });
+const sheet = await lx.nav.go({ app: 'shop' }, { placement: 'sheet' }); // bottom sheet handle
 await lx.nav.leaveApp();                     // back to the lxapp that opened this one
 ```
+
+A sheet rises over this app (`size: { height }` `'40%'`–`'90%'`, default `'70%'`; `expandable`,
+`dismissible`); the opener keeps running underneath and gets no `onHide`. One sheet at a time:
+`sheet.onClose` reports `user`, `programmatic` (`close()`), `replaced` (another lxapp opened)
+or `owner_closed`. Phones and the Runner only: on
+desktop the app opens as usual and `sheet.placement` is `'main'`.
 
 `reuse` goes to the topmost open instance, closing the pages above it as `back(n)` would; already
 on top, only `params` show it again. With none open it is a plain `go` (a replace with

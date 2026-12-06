@@ -46,6 +46,7 @@ enum Predicate {
     Audio,
     AudioEarpiece,
     AudioProximity,
+    AppSheet,
 }
 
 fn registry() -> &'static Result<Vec<FeatureEntry>, String> {
@@ -213,6 +214,8 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
                     target_env = "ohos"
                 ))
             }
+            // Runtime, not the build target: the Runner is a desktop binary simulating a phone.
+            Predicate::AppSheet => lxapp::host_class::presents_sheets(),
             Predicate::Automation => lingxia_host_config::capability::build::automation(),
             Predicate::Audio => audio.is_some(),
             Predicate::AudioEarpiece => audio.is_some_and(|caps| caps.earpiece),

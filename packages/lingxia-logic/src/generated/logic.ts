@@ -344,8 +344,6 @@ declare global {
      * @throws {E_NOT_FOUND} An undeclared tab.
      */
     go<T extends TabName>(target: TabTarget<T>): Promise<void>;
-    /** Open another lxapp in the main area. */
-    go(target: AppTarget): Promise<void>;
     /**
      * Open or move another lxapp into the main area or an aside, and resolve to its handle.
      * Control app only.
@@ -355,6 +353,24 @@ declare global {
      * @throws {E_SURFACE_CONFLICT} The lxapp is already open in the other role; `reason` is `'appOpenInOtherRole'`.
      */
     go(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
+    /** Open another lxapp in the main area. */
+    go(target: AppTarget): Promise<void>;
+    /**
+     * Open another lxapp as a bottom sheet over this one, and resolve to its handle;
+     * `onClose` fires however it closes. One sheet shows at a time: opening another
+     * lxapp, as a sheet or full screen, closes this one with `replaced`. Opening the same lxapp again returns
+     * the same handle and applies the new options. Without sheets (desktop) the app
+     * opens as usual and the handle's `placement` is `'main'`.
+     * @example
+     * ```ts
+     * const cart = await lx.nav.go({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
+     * cart.onClose(() => refreshTotals());
+     * ```
+     * @supports nav.appSheet
+     * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
+     * @throws {E_SURFACE_CONFLICT} On a host with sheets, the lxapp is already open in the main area or an aside; close it first.
+     */
+    go(target: AppTarget, options: OpenAppSheetOptions): Promise<SheetSurface>;
     /** Open a URL in the in-app browser, as a main tab or docked beside the main area. */
     go(target: UrlTarget, options?: OpenUrlOptions): Promise<TabSurface>;
     /**
@@ -868,7 +884,7 @@ export type AlertOptions = {
 });
 
 /** Every surface handle, narrowable by `kind`. */
-export type AnySurface = PageSurface | DeclaredSurface | AppSurface | TabSurface;
+export type AnySurface = PageSurface | DeclaredSurface | AppSurface | SheetSurface | TabSurface;
 
 /**
  * `lx.app.appearance` — the scheme this lxapp renders in: the one its
@@ -2458,6 +2474,37 @@ export type OpenAppOptions = {
     edge?: SurfaceEdge;
 };
 
+/**
+ * How `lx.nav.go({ app }, options)` opens another lxapp as a bottom sheet over
+ * this one. Any lxapp may.
+ */
+export type OpenAppSheetOptions = {
+    /**
+     * Rises from the bottom over this app on phones and in the Runner; elsewhere
+     * (desktop) the app opens as usual and the sheet options are ignored.
+     */
+    placement: 'sheet';
+    /** How tall it rises. */
+    size?: {
+        /**
+         * Height as a share of the window, a percentage only: `'40%'` to `'90%'`.
+         * @default '70%'
+         */
+        height?: `${number}%`;
+    };
+    /**
+     * Let the user drag it up to full screen.
+     * @default true
+     */
+    expandable?: boolean;
+    /**
+     * Let the user dismiss it by dragging it down or tapping above it. Back still
+     * navigates the sheet's lxapp, and closes it from its first page.
+     * @default true
+     */
+    dismissible?: boolean;
+};
+
 /** Options of `lx.host.workspace.openDeclared` and `lx.host.terminal.open`. */
 export type OpenDeclaredOptions = {
     /**
@@ -3078,6 +3125,19 @@ export type ShareTitleOptions = {
 };
 
 /**
+ * Another lxapp opened as a bottom sheet, or as usual where the host has
+ * none. Close it, or learn when it closes: `user` when the user
+ * dismisses it, `programmatic` after `close()`, `replaced` when another
+ * lxapp takes its place, `owner_closed` when the app under it closes.
+ */
+export type SheetSurface = SurfaceBase & {
+    /** Another lxapp. */
+    readonly kind: 'app';
+    /** `main` where the host has no sheets (desktop) and opened it as usual. */
+    readonly placement: 'sheet' | 'main';
+};
+
+/**
  * The product's desktop shell. Changes are Control app only; other
  * lxapps get a permission error.
  */
@@ -3286,6 +3346,8 @@ export type SurfaceBase = {
 
 /** Why a surface closed. */
 export type SurfaceCloseReason = 'user' | 'programmatic' | 'owner_closed' | 'app_closed' | 'failed'
+/** A sheet another lxapp took the place of: a new sheet, or one opened full screen. */
+ | 'replaced'
 /**
  * The host unloaded a hidden surface's page under memory pressure.
  * Treat as a normal close: the page instance is gone; further send /
@@ -3351,7 +3413,7 @@ export type SurfaceMessaging = {
  * Where a surface is shown: with an ordered preference, the one the host
  * chose.
  */
-export type SurfacePlacement = 'main' | 'aside' | 'float' | 'window';
+export type SurfacePlacement = 'main' | 'aside' | 'float' | 'window' | 'sheet';
 
 /** Surfaces the host can hide, focus and restore without losing page state. */
 export type SurfaceShowable = {
@@ -5077,4 +5139,4 @@ declare global {
 export {};
 
 /** Feature contracts generated from the runtime registry. */
-export type LxFeature = 'app.appUse' | 'app.browser' | 'app.browserUse' | 'app.computerUse' | 'app.mediaCapture' | 'app.proxy' | 'audio' | 'audio.output.earpiece' | 'audio.proximity' | 'automation' | 'device.haptics' | 'host.autostart' | 'host.badge' | 'host.banner' | 'host.notification' | 'host.selfUpdate' | 'host.terminal' | 'host.terminal.conpty' | 'host.tray' | 'media.saveToLibrary' | 'permission.camera' | 'permission.location' | 'permission.photos' | 'pick.camera' | 'pick.directory' | 'surface.tab' | 'surface.window' | 'surface.window.fullChrome';
+export type LxFeature = 'app.appUse' | 'app.browser' | 'app.browserUse' | 'app.computerUse' | 'app.mediaCapture' | 'app.proxy' | 'audio' | 'audio.output.earpiece' | 'audio.proximity' | 'automation' | 'device.haptics' | 'host.autostart' | 'host.badge' | 'host.banner' | 'host.notification' | 'host.selfUpdate' | 'host.terminal' | 'host.terminal.conpty' | 'host.tray' | 'media.saveToLibrary' | 'nav.appSheet' | 'permission.camera' | 'permission.location' | 'permission.photos' | 'pick.camera' | 'pick.directory' | 'surface.tab' | 'surface.window' | 'surface.window.fullChrome';

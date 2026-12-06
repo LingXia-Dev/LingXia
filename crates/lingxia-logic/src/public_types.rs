@@ -2090,7 +2090,7 @@ true
         /// Where a surface is shown: with an ordered preference, the one the host
         /// chose.
         ///
-        type SurfacePlacement = r###"'main' | 'aside' | 'float' | 'window'"###;
+        type SurfacePlacement = r###"'main' | 'aside' | 'float' | 'window' | 'sheet'"###;
 
         /// Window decoration. `system` is the standard title bar. `full`
         /// extends the page to the window edge while keeping the system
@@ -2179,6 +2179,18 @@ true
     readonly placement: 'main' | 'aside';
 }"###;
 
+        /// Another lxapp opened as a bottom sheet, or as usual where the host has
+        /// none. Close it, or learn when it closes: `user` when the user
+        /// dismisses it, `programmatic` after `close()`, `replaced` when another
+        /// lxapp takes its place, `owner_closed` when the app under it closes.
+        ///
+        type SheetSurface = r###"SurfaceBase & {
+    /** Another lxapp. */
+    readonly kind: 'app';
+    /** `main` where the host has no sheets (desktop) and opened it as usual. */
+    readonly placement: 'sheet' | 'main';
+}"###;
+
         /// External content in the in-app browser.
         ///
         type TabSurface = r###"(SurfaceBase & {
@@ -2201,7 +2213,7 @@ true
 
         /// Every surface handle, narrowable by `kind`.
         ///
-        type AnySurface = r###"PageSurface | DeclaredSurface | AppSurface | TabSurface"###;
+        type AnySurface = r###"PageSurface | DeclaredSurface | AppSurface | SheetSurface | TabSurface"###;
 
         /// Options every page placement of `lx.nav.go({ page }, options)` takes.
         type OpenPageShared = r###"{
@@ -2284,6 +2296,35 @@ true
     icon?: string | null;
 }"###;
 
+        /// How `lx.nav.go({ app }, options)` opens another lxapp as a bottom sheet over
+        /// this one. Any lxapp may.
+        type OpenAppSheetOptions = r###"{
+    /**
+     * Rises from the bottom over this app on phones and in the Runner; elsewhere
+     * (desktop) the app opens as usual and the sheet options are ignored.
+     */
+    placement: 'sheet';
+    /** How tall it rises. */
+    size?: {
+        /**
+         * Height as a share of the window, a percentage only: `'40%'` to `'90%'`.
+         * @default '70%'
+         */
+        height?: `${number}%`;
+    };
+    /**
+     * Let the user drag it up to full screen.
+     * @default true
+     */
+    expandable?: boolean;
+    /**
+     * Let the user dismiss it by dragging it down or tapping above it. Back still
+     * navigates the sheet's lxapp, and closes it from its first page.
+     * @default true
+     */
+    dismissible?: boolean;
+}"###;
+
         /// Where `lx.nav.go({ app }, options)` shows another lxapp. Control app only.
         type OpenAppOptions = r###"{
     /** `main` takes the primary content area; `aside` a companion region beside it. */
@@ -2343,6 +2384,8 @@ true
 
         /// Why a surface closed.
         type SurfaceCloseReason = r###"'user' | 'programmatic' | 'owner_closed' | 'app_closed' | 'failed'
+/** A sheet another lxapp took the place of: a new sheet, or one opened full screen. */
+ | 'replaced'
 /**
  * The host unloaded a hidden surface's page under memory pressure.
  * Treat as a normal close: the page instance is gone; further send /

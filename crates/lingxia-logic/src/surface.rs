@@ -906,6 +906,12 @@ pub(crate) async fn open_app(
     finish_handle(&ctx, &handle, "app", None, None, None)
 }
 
+/// The `AppSurface` of an lxapp the caller has just opened.
+pub(crate) fn opened_app_handle(ctx: &JSContext, app_id: String) -> JSResult<JSObject> {
+    let handle = lxapp_surface_handle(ctx, LxApp::from_ctx(ctx)?, app_id.clone(), app_id)?;
+    finish_handle(ctx, &handle, "app", None, None, None)
+}
+
 /// The handle of an lxapp live as a surface of its own, declared or not;
 /// `undefined` when it is not. Control app only. A live lxapp has one handle: `open({ app })`,
 /// `get({ app })` and `get({ declared })` of the declaration that shows it return the same one.
@@ -1499,6 +1505,7 @@ async fn open_app_spec(
         query,
         channel: read_optional_string(spec, "channel")?,
         target_version: read_optional_string(spec, "version")?,
+        sheet: None,
     };
     let requested_channel = lxapp::resolve_open_channel(
         &app_id,
@@ -2043,10 +2050,12 @@ fn lxapp_surface_handle(
             let handle = hide_handle.clone();
             Promise::from_future(&ctx, None, async move {
                 match ensure_lxapp_surface_open(&handle, &id, session_id)? {
-                    (lxapp::LxAppOpenRegion::Main, _) => Err(surface_error(
-                        SurfaceErrorCode::RoleLocked,
-                        "a main surface cannot be hidden; select another main or close it",
-                    )),
+                    (lxapp::LxAppOpenRegion::Main | lxapp::LxAppOpenRegion::Sheet, _) => {
+                        Err(surface_error(
+                            SurfaceErrorCode::RoleLocked,
+                            "this surface cannot be hidden; close it instead",
+                        ))
+                    }
                     (lxapp::LxAppOpenRegion::Aside, surface_id) => {
                         hide_lxapp_aside(&shell, &id, &surface_id).await?;
                         mark_visible(&handle, false, "opener")
@@ -2147,7 +2156,7 @@ fn live_lxapp_placement(app_id: &str, session_id: u64) -> Option<(lxapp::LxAppOp
         Some(app.session_id()),
     )?;
     let surface_id = match region {
-        lxapp::LxAppOpenRegion::Main => app_id.to_string(),
+        lxapp::LxAppOpenRegion::Main | lxapp::LxAppOpenRegion::Sheet => app_id.to_string(),
         lxapp::LxAppOpenRegion::Aside => app.open_panel_id().unwrap_or_else(|| app_id.to_string()),
     };
     Some((region, surface_id))
@@ -3733,6 +3742,7 @@ fn normalize_close_reason(surface_id: &str, reason: Option<&str>) -> String {
         Some("owner_closed") => "owner_closed".to_string(),
         Some("app_closed") => "app_closed".to_string(),
         Some("reclaimed") => "reclaimed".to_string(),
+        Some("replaced") => "replaced".to_string(),
         Some("failed") | Some("surface_failed") => "failed".to_string(),
         Some("unknown") => "unknown".to_string(),
         Some(raw) => {
