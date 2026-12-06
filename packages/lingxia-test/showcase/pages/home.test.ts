@@ -75,7 +75,7 @@ test('switches display language from the home control', {
   covers: [
     'lx.app.language.watch',
     'lx.app.t',
-    'lx.host.languagePreference',
+    'lx.host.languagePreference.watch',
     'lx.host.languagePreference.get',
     'lx.host.languagePreference.set',
     'lx.host.languagePreference.watch',

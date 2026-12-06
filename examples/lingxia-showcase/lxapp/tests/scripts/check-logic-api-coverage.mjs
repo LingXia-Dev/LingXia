@@ -29,10 +29,16 @@ const programs = [
   program(path.join(root, 'tests/tsconfig.json')),
 ];
 
+// The checker of the program the file last read came from.
+let checker;
+
 function sourceFile(file) {
   for (const candidate of programs) {
     const ast = candidate.getSourceFile(file);
-    if (ast) return ast;
+    if (ast) {
+      checker = candidate.getTypeChecker();
+      return ast;
+    }
   }
   throw new Error(`TypeScript project does not contain ${file}`);
 }
@@ -95,6 +101,20 @@ function factoryPath(node) {
     : null;
 }
 
+// A `Live` a page follows, or a `derive` reads, is used through its `watch`.
+function isWatched(node) {
+  const parent = node.parent;
+  if (ts.isPropertyAssignment(parent) && parent.initializer === node) {
+    const owner = parent.parent.parent;
+    return ts.isPropertyAssignment(owner) && owner.name.getText() === 'follow';
+  }
+  return ts.isArrayLiteralExpression(parent)
+    && ts.isCallExpression(parent.parent)
+    && parent.parent.arguments[0] === parent
+    && ts.isIdentifier(parent.parent.expression)
+    && parent.parent.expression.text === 'derive';
+}
+
 function scan() {
   const usages = new Map();
   for (const file of logicFiles()) {
@@ -104,7 +124,8 @@ function scan() {
         const isNestedExpression = ts.isPropertyAccessExpression(node.parent)
           && node.parent.expression === node;
         if (!isNestedExpression) {
-          const api = directLxPath(node);
+          const direct = directLxPath(node);
+          const api = direct && isWatched(node) ? `${direct}.watch` : direct;
           if (api) {
             const location = ast.getLineAndCharacterOfPosition(node.getStart(ast));
             const relative = path.relative(root, file).replaceAll('\\', '/');
@@ -184,6 +205,38 @@ function methodName(node) {
   return null;
 }
 
+// Each handle's declared type, from the `@lingxia/logic` declarations the checker loaded.
+const surfaceTypes = new WeakMap();
+function declaredSurfaces() {
+  let types = surfaceTypes.get(checker);
+  if (types) return types;
+  types = new Map();
+  for (const file of programs.flatMap((candidate) => candidate.getSourceFiles())) {
+    if (!/lingxia-logic\/(?:src\/generated\/logic\.ts|dist\/generated\/logic\.d\.ts)$/.test(file.fileName.replaceAll('\\', '/'))) continue;
+    const module = checker.getSymbolAtLocation(file);
+    for (const symbol of module ? checker.getExportsOfModule(module) : []) {
+      if (objectSurfaces.some(({ name }) => name === symbol.getName())) types.set(symbol.getName(), checker.getDeclaredTypeOfSymbol(symbol));
+    }
+  }
+  surfaceTypes.set(checker, types);
+  return types;
+}
+
+// A receiver whose declared type is a handle, such as a `surface: PageSurface` parameter. A
+// union alias (`TabSurface`) loses its name once flattened, so its members match it too.
+function typedSurfaces(node) {
+  if (!ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node)) return null;
+  const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
+  const members = type.isUnion() ? type.types : [type];
+  const types = declaredSurfaces();
+  const surfaces = objectSurfaces.filter(({ name }) => members.some((member) => {
+    if ((member.aliasSymbol ?? member.getSymbol())?.getName() === name) return true;
+    const declared = types.get(name);
+    return Boolean(declared?.isUnion()) && declared.types.includes(member);
+  }));
+  return surfaces.length ? surfaces : null;
+}
+
 function scanReturnedObjects() {
   const usages = new Map();
   for (const file of logicFiles()) {
@@ -199,7 +252,7 @@ function scanReturnedObjects() {
       const factory = factoryPath(current.expression);
       return factory ? surfacesByFactory.get(factory) ?? null : null;
     };
-    const inferred = (expression) => {
+    const traced = (expression) => {
       const direct = factorySurfaces(expression);
       if (direct) return direct;
       const current = unwrapExpression(expression);
@@ -211,35 +264,58 @@ function scanReturnedObjects() {
       }
       return null;
     };
+    // Where the value came from, and what its declared type says it is.
+    const inferred = (expression) => {
+      const found = [...new Set([...(traced(expression) ?? []), ...(typedSurfaces(unwrapExpression(expression)) ?? [])])];
+      return found.length ? found : null;
+    };
     const assign = (target, value) => {
       const key = receiverKey(target, ast);
       const surfaces = inferred(value);
       if (key && surfaces) aliases.set(key, surfaces);
     };
+    // What a function hands back: its `return`s, or an arrow's expression body.
+    const learnReturns = (name, body) => {
+      if (!body) return;
+      if (!ts.isBlock(body)) {
+        const surfaces = inferred(body);
+        if (surfaces) methodReturns.set(name, surfaces);
+        return;
+      }
+      const inspectReturn = (candidate) => {
+        if (ts.isReturnStatement(candidate) && candidate.expression) {
+          const surfaces = inferred(candidate.expression);
+          if (surfaces) methodReturns.set(name, surfaces);
+        }
+        // A nested function's returns are its own.
+        if (!ts.isFunctionLike(candidate)) candidate.forEachChild(inspectReturn);
+      };
+      inspectReturn(body);
+    };
+    const functionBody = (node) => (node && (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) ? node.body : null);
+    const assignments = new Set([
+      ts.SyntaxKind.EqualsToken,
+      ts.SyntaxKind.QuestionQuestionEqualsToken,
+      ts.SyntaxKind.BarBarEqualsToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+    ]);
 
     for (let pass = 0; pass < 3; pass += 1) {
       const discover = (node) => {
-        if (ts.isVariableDeclaration(node) && node.initializer) assign(node.name, node.initializer);
-        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-          assign(node.left, node.right);
+        if (ts.isVariableDeclaration(node) && node.initializer) {
+          assign(node.name, node.initializer);
+          if (ts.isIdentifier(node.name)) learnReturns(node.name.text, functionBody(node.initializer));
         }
-        if ((ts.isMethodDeclaration(node) || ts.isPropertyAssignment(node)) && node.name) {
-          const name = node.name.getText(ast).replaceAll(/["']/g, '');
-          const body = ts.isMethodDeclaration(node)
-            ? node.body
-            : (ts.isFunctionExpression(node.initializer) || ts.isArrowFunction(node.initializer))
-              ? node.initializer.body
-              : null;
-          if (body) {
-            const inspectReturn = (candidate) => {
-              if (ts.isReturnStatement(candidate) && candidate.expression) {
-                const surfaces = inferred(candidate.expression);
-                if (surfaces) methodReturns.set(name, surfaces);
-              }
-              candidate.forEachChild(inspectReturn);
-            };
-            inspectReturn(body);
-          }
+        if (ts.isBinaryExpression(node) && assignments.has(node.operatorToken.kind)) {
+          assign(node.left, node.right);
+          const name = methodName(node.left);
+          if (name) learnReturns(name, functionBody(unwrapExpression(node.right)));
+        }
+        if ((ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name) {
+          learnReturns(node.name.getText(ast).replaceAll(/["']/g, ''), node.body);
+        }
+        if (ts.isPropertyAssignment(node)) {
+          learnReturns(node.name.getText(ast).replaceAll(/["']/g, ''), functionBody(node.initializer));
         }
         if (ts.isCallExpression(node)) {
           const direct = directLxPath(node.expression);
