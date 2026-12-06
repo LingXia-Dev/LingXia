@@ -585,6 +585,69 @@
         "reduce",
         "minus"
       ]
+    },
+    "transfer": {
+      "lucide": "arrow-right-left",
+      "keywords": [
+        "exchange",
+        "two-way",
+        "swap",
+        "sync"
+      ]
+    },
+    "route": {
+      "lucide": "route",
+      "keywords": [
+        "path",
+        "journey",
+        "navigate",
+        "directions"
+      ]
+    },
+    "window": {
+      "lucide": "app-window",
+      "keywords": [
+        "app",
+        "screen",
+        "interface",
+        "browser"
+      ]
+    },
+    "images": {
+      "lucide": "images",
+      "keywords": [
+        "photos",
+        "pictures",
+        "gallery",
+        "media"
+      ]
+    },
+    "note": {
+      "lucide": "notepad-text",
+      "keywords": [
+        "notepad",
+        "memo",
+        "to-do",
+        "jot"
+      ]
+    },
+    "bolt": {
+      "lucide": "zap",
+      "keywords": [
+        "lightning",
+        "fast",
+        "power",
+        "flash"
+      ]
+    },
+    "circle": {
+      "lucide": "circle",
+      "keywords": [
+        "empty",
+        "unchecked",
+        "ring",
+        "dot"
+      ]
     }
   }
 }

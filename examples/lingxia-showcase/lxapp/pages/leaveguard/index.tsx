@@ -1,4 +1,4 @@
-import { errorText, t, useConfirmLeave, useLocal } from '@lingxia/view';
+import { t, useConfirmLeave, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
@@ -10,7 +10,6 @@ export function render() {
   const draft = useLocal('');
   const dirty = draft.value !== saved.value;
   const guard = useConfirmLeave({ enabled: dirty });
-  const failure = guard.error && errorText(guard.error);
   return (
     <page title={t('title.leaveGuard')} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -37,7 +36,7 @@ export function render() {
               </view>
             </Section>
           )}
-          {failure ? <Banner tone="danger" data-testid="leave-error" title={failure} /> : null}
+          <Banner error={guard.error} data-testid="leave-error" />
         </view>
       </scroll>
     </page>

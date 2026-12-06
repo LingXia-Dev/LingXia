@@ -8,7 +8,7 @@ export function Invoice() {
       label="Invoice details"
       items={[
         { key: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },
-        { key: 'status', label: 'Status', value: 'Overdue', content: <Badge label="Overdue" tone="danger" size="sm" /> },
+        { key: 'status', label: 'Status', value: <Badge label="Overdue" tone="danger" size="sm" /> },
         { key: 'issued', label: 'Issued', value: '9 October 2026' },
         { key: 'due', label: 'Due', value: '9 November 2026' },
         { key: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },
@@ -45,7 +45,7 @@ export function playground() {
   return {
     items: [
       { key: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },
-      { key: 'status', label: 'Status', value: 'Overdue', content: <Badge label="Overdue" tone="danger" size="sm" /> },
+      { key: 'status', label: 'Status', value: <Badge label="Overdue" tone="danger" size="sm" /> },
       { key: 'issued', label: 'Issued', value: '9 October 2026' },
       { key: 'due', label: 'Due', value: '9 November 2026' },
     ],

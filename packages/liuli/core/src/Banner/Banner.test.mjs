@@ -37,3 +37,16 @@ test('the tone icon centres on the title\'s first line at any text size, with no
   assert.deepEqual([slot.props.alignSelf, slot.children[0].text, slot.children[0].props.lineHeight], ['start', '\u200B', 22]);
   assert.equal(slot.children[1].props.marginTop, undefined);
 });
+
+test('Failure: nothing until there is an error, then its words by code in a danger alert, the fallback when the code has none', async () => {
+  const screen = await renderExample('Banner/Banner', 'Failure');
+  const banners = () => screen.queryAll(node => node.testId === 'load-error');
+  assert.equal(banners().length, 0);
+  screen.press(screen.getByTestId('fail-offline'));
+  assert.equal(screen.getByTestId('load-error').props.role, 'alert');
+  screen.getByText("Can't connect. Check your connection and try again.");
+  screen.press(screen.getByTestId('fail-other'));
+  screen.getByText("Couldn't load your notes");
+  screen.press(screen.getByTestId('load-error-action'));
+  assert.equal(banners().length, 0, 'Retry clears the error, and the banner goes');
+});

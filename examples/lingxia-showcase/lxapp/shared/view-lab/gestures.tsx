@@ -35,11 +35,7 @@ export function ScrubDemo() {
       <Readout testId="lab-scrub-state" state={`box=${size ?? 'none'} at=${at.value} last=${last.value}`}>
         {t(readouts.scrub(size, at.value, last.value))}
       </Readout>
-      {/* A raw button: the plot's `aria-actions` names it by `id`, which a Liuli Button does not take. */}
-      <button id="lab-scrub-start" data-testid="lab-scrub-start" onClick={() => at.set(0)}
-        className="self-start min-h-9 px-3 rounded-lg border border-line bg-surface text-sm text-text active:bg-text/8">
-        {t(labels.backToStart)}
-      </button>
+      <Button id="lab-scrub-start" data-testid="lab-scrub-start" size="sm" variant="secondary" onClick={() => at.set(0)} label={t(labels.backToStart)} />
     </>
   );
 }

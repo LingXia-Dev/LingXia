@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
     { part: 'root', required: true, description: 'The tinted box, in the tone\'s soft fill with a hairline of the tone.' },
     { part: 'icon', required: true, description: 'The tone\'s glyph, hidden from assistive tech; the tone is never carried by colour alone.' },
     { part: 'text', required: true, description: 'The column holding title, message and action.' },
-    { part: 'title', required: true, description: 'The point, in a few words.' },
+    { part: 'title', required: true, description: 'The point, in a few words; with `error`, the failure in words chosen by its code.' },
     { part: 'message', required: false, description: 'What it means or what to do, in a sentence.' },
     { part: 'action', required: false, description: 'One link button that resolves it.' },
     { part: 'dismiss', required: false, description: 'A close button named by `dismissLabel`.' },
@@ -52,6 +52,7 @@ export const doc: ComponentDoc = {
       'Put it above the content it is about, and say what to do in `message` or `action`.',
       'Use neutral for a plain notice, and danger only when something has stopped working.',
       'Let people dismiss a banner that is news; keep one that blocks work until it is resolved.',
+      'Show a failure kept as data with `error={load.error}` and a `fallback` in the page\'s words: it renders only while there is one, in danger.',
     ],
     dont: [
       'Stack several banners; show the most urgent one.',
@@ -64,6 +65,7 @@ export const doc: ComponentDoc = {
     { name: 'Tones', title: 'Tones' },
     { name: 'OverList', title: 'Above the list it is about' },
     { name: 'Collapsible', title: 'Folded to its title' },
+    { name: 'Failure', title: 'A failure, worded by its code' },
   ],
   gaps: [],
   related: ['Badge', 'Dialog', 'ProgressBar'],
@@ -83,7 +85,7 @@ export const doc: ComponentDoc = {
         { name: 'StateWithAction', title: 'With an action' },
         { name: 'StateDismissible', title: 'Dismissible' },
       ],
-      inContext: [{ name: 'OverList', title: 'Above the list it is about' }],
+      inContext: [{ name: 'OverList', title: 'Above the list it is about' }, { name: 'Failure', title: 'A failure, worded by its code' }],
     },
   },
 };

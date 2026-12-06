@@ -1210,8 +1210,20 @@
         {
           "name": "title",
           "type": "string",
-          "required": true,
+          "required": false,
           "description": "The point, in a few words."
+        },
+        {
+          "name": "error",
+          "type": "{ readonly code?: string | undefined; } | null",
+          "required": false,
+          "description": "A failure, worded by its code as the title: `errorText(error, fallback)`. Nothing renders while it is null or undefined, or for a cancel (`E_ABORT`)."
+        },
+        {
+          "name": "fallback",
+          "type": "string",
+          "required": false,
+          "description": "The page's own words when the failure's code has none: \"Couldn't load your notes\"."
         },
         {
           "name": "message",
@@ -1223,7 +1235,7 @@
           "name": "tone",
           "type": "BannerTone",
           "required": false,
-          "description": "",
+          "description": "`danger` when `error` is given.",
           "values": [
             "neutral",
             "info",
@@ -1253,7 +1265,17 @@
         }
       ],
       "otherProps": {},
-      "choices": [],
+      "choices": [
+        [
+          [
+            "title"
+          ],
+          [
+            "error",
+            "fallback"
+          ]
+        ]
+      ],
       "parts": {
         "root": "view",
         "icon": "vector",
@@ -1388,6 +1410,11 @@
           "name": "Collapsible",
           "title": "Folded to its title",
           "source": "import { Said } from '../example';\nimport { Banner } from '@liulidesign/core/Banner';\n\n/** Folded to its title until someone wants the rest: for a notice that stays for days. */\nexport function Collapsible() {\n  return (\n    <Said>\n      {say => (\n        <Banner\n          tone=\"warning\"\n          title=\"Scheduled maintenance on Sunday\"\n          message=\"Sync pauses from 02:00 to 04:00 UTC. Notes you write then are kept on this device and sent when it ends.\"\n          action={{ label: 'See the schedule', onClick: () => say('Opened the schedule') }}\n          isCollapsible\n          isDefaultOpen={false}\n          data-testid=\"maintenance\"\n        />\n      )}\n    </Said>\n  );\n}"
+        },
+        {
+          "name": "Failure",
+          "title": "A failure, worded by its code",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Banner } from '@liulidesign/core/Banner';\n\n/** A failure kept as data, worded by its code: nothing shows until the load fails, and Retry clears it. */\nexport function Failure() {\n  const error = useLocal<{ code: string } | null>(null);\n  return (\n    <view className=\"gap-3\">\n      <Banner error={error.value} fallback=\"Couldn't load your notes\" action={{ label: 'Retry', onClick: () => error.set(null) }} data-testid=\"load-error\" />\n      <view className=\"flex-row gap-2\">\n        <Button label=\"Fail offline\" size=\"sm\" onClick={() => error.set({ code: 'E_NETWORK' })} data-testid=\"fail-offline\" />\n        <Button label=\"Fail otherwise\" size=\"sm\" onClick={() => error.set({ code: 'E_INTERNAL' })} data-testid=\"fail-other\" />\n      </view>\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -1471,6 +1498,10 @@
             {
               "name": "OverList",
               "title": "Above the list it is about"
+            },
+            {
+              "name": "Failure",
+              "title": "A failure, worded by its code"
             }
           ]
         }
@@ -2111,6 +2142,12 @@
           "type": "string",
           "required": false,
           "description": "Merged last, so its classes win over the recipe's."
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": false,
+          "description": "The element's id, for another element that names this button: `aria-actions`, `aria-controls`."
         },
         {
           "name": "data-testid",
@@ -10771,7 +10808,7 @@
       "status": "preview",
       "since": "2026-11-14",
       "summary": "An icon by what it means, from a set an app or theme can replace",
-      "description": "Icon draws one icon in the colour of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, and the set in use decides its shape: the default set is 97 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. Icons that point along the reading direction turn round in right-to-left layouts.",
+      "description": "Icon draws one icon in the colour of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, and the set in use decides its shape: the default set is 134 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. Icons that point along the reading direction turn round in right-to-left layouts.",
       "keywords": [
         "icon",
         "glyph",
@@ -10784,10 +10821,11 @@
       "props": [
         {
           "name": "name",
-          "type": "\"add\" | \"add-circle\" | \"align-center\" | \"align-end\" | \"align-start\" | \"archive\" | \"arrow-down\" | \"arrow-end\" | \"arrow-start\" | \"arrow-up\" | \"attach\" | \"blocked\" | \"bluetooth\" | \"bold\" | \"bookmark\" | \"calendar\" | \"camera\" | \"cancel\" | \"cart\" | \"chart\" | \"check\" | \"checklist\" | \"chevron-down\" | \"chevron-end\" | \"chevron-start\" | \"chevron-up\" | \"click\" | \"clock\" | \"close\" | \"cloud\" | \"code\" | \"collapse\" | \"compass\" | \"copy\" | \"dark\" | \"delete\" | \"devices\" | \"document\" | \"download\" | \"edit\" | \"error\" | \"expand\" | \"external-link\" | \"file\" | \"filter\" | \"flag\" | \"folder\" | \"formula\" | \"forward\" | \"globe\" | \"grid\" | \"heading\" | \"heart\" | \"help\" | \"hidden\" | \"highlight\" | \"history\" | \"home\" | \"image\" | \"inbox\" | \"info\" | \"italic\" | \"key\" | \"layers\" | \"light\" | \"like\" | \"link\" | \"list\" | \"location\" | \"lock\" | \"mail\" | \"menu\" | \"message\" | \"microphone\" | \"more\" | \"more-vertical\" | \"mute\" | \"notifications\" | \"notifications-off\" | \"palette\" | \"pause\" | \"payment\" | \"phone\" | \"pin\" | \"play\" | \"print\" | \"qr-code\" | \"redo\" | \"refresh\" | \"remove\" | \"reply\" | \"rows\" | \"save\" | \"search\" | \"send\" | \"settings\" | \"share\" | \"shield\" | \"sign-in\" | \"sign-out\" | \"sliders\" | \"sort\" | \"sparkles\" | \"star\" | \"stop\" | \"strikethrough\" | \"subscript\" | \"success\" | \"superscript\" | \"table\" | \"tag\" | \"template\" | \"terminal\" | \"text-input\" | \"underline\" | \"undo\" | \"unlock\" | \"upload\" | \"user\" | \"users\" | \"video\" | \"visible\" | \"volume\" | \"warning\" | \"wifi\" | \"zoom-in\" | \"zoom-out\"",
+          "type": "\"add\" | \"add-circle\" | \"align-center\" | \"align-end\" | \"align-start\" | \"archive\" | \"arrow-down\" | \"arrow-end\" | \"arrow-start\" | \"arrow-up\" | \"attach\" | \"blocked\" | \"bluetooth\" | \"bold\" | \"bolt\" | \"bookmark\" | \"calendar\" | \"camera\" | \"cancel\" | \"cart\" | \"chart\" | \"check\" | \"checklist\" | \"chevron-down\" | \"chevron-end\" | \"chevron-start\" | \"chevron-up\" | \"circle\" | \"click\" | \"clock\" | \"close\" | \"cloud\" | \"code\" | \"collapse\" | \"compass\" | \"copy\" | \"dark\" | \"delete\" | \"devices\" | \"document\" | \"download\" | \"edit\" | \"error\" | \"expand\" | \"external-link\" | \"file\" | \"filter\" | \"flag\" | \"folder\" | \"formula\" | \"forward\" | \"globe\" | \"grid\" | \"heading\" | \"heart\" | \"help\" | \"hidden\" | \"highlight\" | \"history\" | \"home\" | \"image\" | \"images\" | \"inbox\" | \"info\" | \"italic\" | \"key\" | \"layers\" | \"light\" | \"like\" | \"link\" | \"list\" | \"location\" | \"lock\" | \"mail\" | \"menu\" | \"message\" | \"microphone\" | \"more\" | \"more-vertical\" | \"mute\" | \"note\" | \"notifications\" | \"notifications-off\" | \"palette\" | \"pause\" | \"payment\" | \"phone\" | \"pin\" | \"play\" | \"print\" | \"qr-code\" | \"redo\" | \"refresh\" | \"remove\" | \"reply\" | \"route\" | \"rows\" | \"save\" | \"search\" | \"send\" | \"settings\" | \"share\" | \"shield\" | \"sign-in\" | \"sign-out\" | \"sliders\" | \"sort\" | \"sparkles\" | \"star\" | \"stop\" | \"strikethrough\" | \"subscript\" | \"success\" | \"superscript\" | \"table\" | \"tag\" | \"template\" | \"terminal\" | \"text-input\" | \"transfer\" | \"underline\" | \"undo\" | \"unlock\" | \"upload\" | \"user\" | \"users\" | \"video\" | \"visible\" | \"volume\" | \"warning\" | \"wifi\" | \"window\" | \"zoom-in\" | \"zoom-out\"",
           "required": false,
           "description": "The icon by what it means: `close`, `search`, `chevron-end`. The set in use decides how it is drawn.",
           "values": [
+            "circle",
             "info",
             "success",
             "warning",
@@ -10914,7 +10952,13 @@
             "align-center",
             "align-end",
             "zoom-in",
-            "zoom-out"
+            "zoom-out",
+            "transfer",
+            "route",
+            "window",
+            "images",
+            "note",
+            "bolt"
           ]
         },
         {
@@ -10959,7 +11003,7 @@
         "IconSetProvider": [
           {
             "name": "icons",
-            "type": "Partial<Readonly<Record<\"info\" | \"success\" | \"warning\" | \"add\" | \"remove\" | \"close\" | \"check\" | \"edit\" | \"delete\" | \"copy\" | \"share\" | \"download\" | \"upload\" | \"refresh\" | \"search\" | \"filter\" | \"sort\" | \"more\" | \"more-vertical\" | \"menu\" | \"settings\" | \"send\" | \"save\" | \"undo\" | \"redo\" | \"link\" | \"external-link\" | \"attach\" | \"print\" | \"sign-in\" | \"sign-out\" | \"chevron-down\" | \"chevron-up\" | \"chevron-start\" | \"chevron-end\" | \"arrow-up\" | \"arrow-down\" | \"arrow-start\" | \"arrow-end\" | \"home\" | \"expand\" | \"collapse\" | \"error\" | \"help\" | \"cancel\" | \"add-circle\" | \"blocked\" | \"lock\" | \"unlock\" | \"visible\" | \"hidden\" | \"user\" | \"users\" | \"calendar\" | \"clock\" | \"mail\" | \"phone\" | \"message\" | \"notifications\" | \"notifications-off\" | \"star\" | \"heart\" | \"like\" | \"bookmark\" | \"tag\" | \"flag\" | \"location\" | \"image\" | \"camera\" | \"file\" | \"document\" | \"folder\" | \"cloud\" | \"globe\" | \"light\" | \"dark\" | \"cart\" | \"payment\" | \"chart\" | \"list\" | \"grid\" | \"play\" | \"pause\" | \"stop\" | \"volume\" | \"mute\" | \"microphone\" | \"video\" | \"wifi\" | \"palette\" | \"click\" | \"text-input\" | \"checklist\" | \"compass\" | \"layers\" | \"rows\" | \"template\" | \"pin\" | \"archive\" | \"inbox\" | \"reply\" | \"forward\" | \"history\" | \"sparkles\" | \"qr-code\" | \"terminal\" | \"shield\" | \"key\" | \"bluetooth\" | \"devices\" | \"sliders\" | \"bold\" | \"italic\" | \"underline\" | \"strikethrough\" | \"code\" | \"highlight\" | \"superscript\" | \"subscript\" | \"heading\" | \"table\" | \"formula\" | \"align-start\" | \"align-center\" | \"align-end\" | \"zoom-in\" | \"zoom-out\", IconDefinition>>>",
+            "type": "Partial<Readonly<Record<\"circle\" | \"info\" | \"success\" | \"warning\" | \"add\" | \"remove\" | \"close\" | \"check\" | \"edit\" | \"delete\" | \"copy\" | \"share\" | \"download\" | \"upload\" | \"refresh\" | \"search\" | \"filter\" | \"sort\" | \"more\" | \"more-vertical\" | \"menu\" | \"settings\" | \"send\" | \"save\" | \"undo\" | \"redo\" | \"link\" | \"external-link\" | \"attach\" | \"print\" | \"sign-in\" | \"sign-out\" | \"chevron-down\" | \"chevron-up\" | \"chevron-start\" | \"chevron-end\" | \"arrow-up\" | \"arrow-down\" | \"arrow-start\" | \"arrow-end\" | \"home\" | \"expand\" | \"collapse\" | \"error\" | \"help\" | \"cancel\" | \"add-circle\" | \"blocked\" | \"lock\" | \"unlock\" | \"visible\" | \"hidden\" | \"user\" | \"users\" | \"calendar\" | \"clock\" | \"mail\" | \"phone\" | \"message\" | \"notifications\" | \"notifications-off\" | \"star\" | \"heart\" | \"like\" | \"bookmark\" | \"tag\" | \"flag\" | \"location\" | \"image\" | \"camera\" | \"file\" | \"document\" | \"folder\" | \"cloud\" | \"globe\" | \"light\" | \"dark\" | \"cart\" | \"payment\" | \"chart\" | \"list\" | \"grid\" | \"play\" | \"pause\" | \"stop\" | \"volume\" | \"mute\" | \"microphone\" | \"video\" | \"wifi\" | \"palette\" | \"click\" | \"text-input\" | \"checklist\" | \"compass\" | \"layers\" | \"rows\" | \"template\" | \"pin\" | \"archive\" | \"inbox\" | \"reply\" | \"forward\" | \"history\" | \"sparkles\" | \"qr-code\" | \"terminal\" | \"shield\" | \"key\" | \"bluetooth\" | \"devices\" | \"sliders\" | \"bold\" | \"italic\" | \"underline\" | \"strikethrough\" | \"code\" | \"highlight\" | \"superscript\" | \"subscript\" | \"heading\" | \"table\" | \"formula\" | \"align-start\" | \"align-center\" | \"align-end\" | \"zoom-in\" | \"zoom-out\" | \"transfer\" | \"route\" | \"window\" | \"images\" | \"note\" | \"bolt\", IconDefinition>>>",
             "required": true,
             "description": "The icons to draw for the names they cover; the rest stay as the default set draws them."
           },
@@ -14421,7 +14465,7 @@
             "name": "key",
             "type": "string",
             "required": true,
-            "description": "Identifies the pair: its test id is `<id>-<key>`."
+            "description": "Identifies the pair; its value carries the test id `<id>-<key>`."
           },
           {
             "name": "label",
@@ -14431,15 +14475,9 @@
           },
           {
             "name": "value",
-            "type": "string",
-            "required": true,
-            "description": "The value as text: shown, and what is read."
-          },
-          {
-            "name": "content",
             "type": "Child",
-            "required": false,
-            "description": "Drawn in place of the value's text: a Badge, an Avatar with a name. The text is still what is read."
+            "required": true,
+            "description": "The value. Text is read with its label as one phrase, \"Owner: Ana Lima\"; anything else (a Badge, an Avatar with a name) is read as itself after the label."
           }
         ]
       },
@@ -14477,15 +14515,15 @@
           }
         ],
         "notes": [
-          "The pairs are a list, so a screen reader says how many there are; each is read as one phrase, \"Status: Overdue\".",
-          "A value drawn by `content` is read as its `value` text, so a badge's meaning must be in that text."
+          "The pairs are a list, so a screen reader says how many there are; a text pair is read as one phrase, \"Due: 9 November 2026\".",
+          "A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a coloured dot."
         ]
       },
       "examples": [
         {
           "name": "Invoice",
           "title": "Labels beside their values",
-          "source": "import { Badge } from '@liulidesign/core/Badge';\nimport { MetadataList } from '@liulidesign/core/MetadataList';\n\n/** What is known about a record: the labels in one column, the values in the next. */\nexport function Invoice() {\n  return (\n    <MetadataList\n      label=\"Invoice details\"\n      items={[\n        { key: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },\n        { key: 'status', label: 'Status', value: 'Overdue', content: <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> },\n        { key: 'issued', label: 'Issued', value: '9 October 2026' },\n        { key: 'due', label: 'Due', value: '9 November 2026' },\n        { key: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },\n      ]}\n      data-testid=\"invoice\"\n    />\n  );\n}"
+          "source": "import { Badge } from '@liulidesign/core/Badge';\nimport { MetadataList } from '@liulidesign/core/MetadataList';\n\n/** What is known about a record: the labels in one column, the values in the next. */\nexport function Invoice() {\n  return (\n    <MetadataList\n      label=\"Invoice details\"\n      items={[\n        { key: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },\n        { key: 'status', label: 'Status', value: <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> },\n        { key: 'issued', label: 'Issued', value: '9 October 2026' },\n        { key: 'due', label: 'Due', value: '9 November 2026' },\n        { key: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },\n      ]}\n      data-testid=\"invoice\"\n    />\n  );\n}"
         },
         {
           "name": "Stacked",
@@ -14502,7 +14540,7 @@
         {
           "missing": "A value that can be copied with a press.",
           "needs": "nothing from the View",
-          "today": "The app puts an IconButton in `content`."
+          "today": "The app puts an IconButton beside the text in `value`."
         }
       ],
       "playground": {
@@ -17995,21 +18033,21 @@
       "props": [
         {
           "name": "bind",
-          "type": "Local<string>",
+          "type": "Local<V>",
           "required": false,
           "description": "A View-local cell the control reads and writes; use it or `value` with `onChange`."
         },
         {
           "name": "value",
-          "type": "string",
+          "type": "V",
           "required": false,
           "description": "The chosen segment's value."
         },
         {
           "name": "onChange",
-          "type": "((value: string) => void)",
+          "type": "((value: V) => void)",
           "required": false,
-          "description": "Runs with the segment chosen by a tap or by arrowing onto it."
+          "description": "Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values."
         },
         {
           "name": "label",
@@ -18019,7 +18057,7 @@
         },
         {
           "name": "items",
-          "type": "readonly SegmentedOption[]",
+          "type": "readonly SegmentedOption<V>[]",
           "required": true,
           "description": "Two to five choices, in order; they share the row equally, and stack when it cannot hold them."
         },
@@ -18137,7 +18175,7 @@
         {
           "name": "Appearance",
           "title": "A setting row",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { SegmentedControl } from '@liulidesign/core/SegmentedControl';\n\nconst themes = [\n  { value: 'system', label: 'System' },\n  { value: 'light', label: 'Light' },\n  { value: 'dark', label: 'Dark' },\n];\n\n/** A setting row: the control sits at the end, sized to its segments. */\nexport function Appearance() {\n  const theme = useLocal('system');\n  return (\n    <view className=\"flex-row items-center gap-4\">\n      <text className=\"grow basis-0 text-body text-text\">Appearance</text>\n      <SegmentedControl label=\"Appearance\" items={themes} value={theme.value} onChange={next => theme.set(next)} size=\"sm\" className=\"w-56\" data-testid=\"appearance\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { SegmentedControl } from '@liulidesign/core/SegmentedControl';\n\nconst themes = [\n  { value: 'system', label: 'System' },\n  { value: 'light', label: 'Light' },\n  { value: 'dark', label: 'Dark' },\n] as const;\ntype Theme = (typeof themes)[number]['value'];\n\n/** A setting row: the control sits at the end, sized to its segments. `onChange` hears a `Theme`. */\nexport function Appearance() {\n  const theme = useLocal<Theme>('system');\n  return (\n    <view className=\"flex-row items-center gap-4\">\n      <text className=\"grow basis-0 text-body text-text\">Appearance</text>\n      <SegmentedControl label=\"Appearance\" items={themes} value={theme.value} onChange={theme.set} size=\"sm\" className=\"w-56\" data-testid=\"appearance\" />\n    </view>\n  );\n}"
         },
         {
           "name": "Icons",
@@ -18147,7 +18185,7 @@
         {
           "name": "Sizes",
           "title": "Sizes",
-          "source": "import { Held } from '../example';\nimport { SegmentedControl } from '@liulidesign/core/SegmentedControl';\n\nconst themes = [\n  { value: 'system', label: 'System' },\n  { value: 'light', label: 'Light' },\n  { value: 'dark', label: 'Dark' },\n];\n\nexport function Sizes() {\n  return (\n    <view className=\"gap-3\">\n      <Held value=\"light\">{(theme, set) => <SegmentedControl label=\"Small\" items={themes} value={theme} onChange={set} size=\"sm\" />}</Held>\n      <Held value=\"light\">{(theme, set) => <SegmentedControl label=\"Medium\" items={themes} value={theme} onChange={set} />}</Held>\n    </view>\n  );\n}"
+          "source": "import { Held } from '../example';\nimport { SegmentedControl } from '@liulidesign/core/SegmentedControl';\n\nconst themes = [\n  { value: 'system', label: 'System' },\n  { value: 'light', label: 'Light' },\n  { value: 'dark', label: 'Dark' },\n] as const;\n\nexport function Sizes() {\n  return (\n    <view className=\"gap-3\">\n      <Held value=\"light\">{(theme, set) => <SegmentedControl label=\"Small\" items={themes} value={theme} onChange={set} size=\"sm\" />}</Held>\n      <Held value=\"light\">{(theme, set) => <SegmentedControl label=\"Medium\" items={themes} value={theme} onChange={set} />}</Held>\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],

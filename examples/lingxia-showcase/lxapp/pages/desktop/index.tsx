@@ -1,4 +1,4 @@
-import { errorText, t, useAction } from '@lingxia/view';
+import { t, useAction } from '@lingxia/view';
 import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -15,7 +15,6 @@ function Demo({ id, title, line, button, onClick, said }: {
   said?: string;
 }) {
   const open = useAction(onClick);
-  const failure = open.error && errorText(open.error, t('desktop.openFailed'));
   return (
     <Card data-testid={`desktop-${id}`}>
       <view className="flex-row items-center gap-4">
@@ -25,7 +24,7 @@ function Demo({ id, title, line, button, onClick, said }: {
         </view>
         <Button size="sm" variant="secondary" data-testid={`desktop-${id}-open`} label={button} onClick={open.run} className="shrink-0" />
       </view>
-      {failure ? <Banner tone="danger" title={failure} /> : null}
+      <Banner error={open.error} fallback={t('desktop.openFailed')} />
       {said ? <Banner tone="success" data-testid={`desktop-${id}-said`} title={t('desktop.said', { message: said })} /> : null}
     </Card>
   );

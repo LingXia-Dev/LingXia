@@ -155,7 +155,7 @@ function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; scheme
             { value: 'dark', label: t('appearance.slot.dark') },
           ]}
           value={slot}
-          onChange={(value) => { slotCell.set(value as Slot); chosen.set(null); }}
+          onChange={(value) => { slotCell.set(value); chosen.set(null); }}
           data-testid="scheme-slot"
         />
         <text className="text-footnote text-muted" data-testid="scheme-slot-caption">

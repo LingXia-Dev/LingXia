@@ -108,6 +108,28 @@ export function Collapsible() {
 }
 ```
 
+### A failure, worded by its code
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { Banner } from '@liulidesign/core/Banner';
+
+/** A failure kept as data, worded by its code: nothing shows until the load fails, and Retry clears it. */
+export function Failure() {
+  const error = useLocal<{ code: string } | null>(null);
+  return (
+    <view className="gap-3">
+      <Banner error={error.value} fallback="Couldn't load your notes" action={{ label: 'Retry', onClick: () => error.set(null) }} data-testid="load-error" />
+      <view className="flex-row gap-2">
+        <Button label="Fail offline" size="sm" onClick={() => error.set({ code: 'E_NETWORK' })} data-testid="fail-offline" />
+        <Button label="Fail otherwise" size="sm" onClick={() => error.set({ code: 'E_INTERNAL' })} data-testid="fail-other" />
+      </view>
+    </view>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -117,12 +139,16 @@ export function Collapsible() {
 | `isCollapsible` | `boolean` | `false` | Folds the message and the action under the title, behind a chevron button. |
 | `toggleLabel` | `string` |  | The chevron button's name: "Details". Read with whether it is open. Defaults to "Details" in the page's language. |
 | `isDefaultOpen` | `boolean` | `true` | Whether it starts unfolded. |
-| `title` (required) | `string` |  | The point, in a few words. |
+| `title` | `string` |  | The point, in a few words. |
+| `error` | `{ readonly code?: string \| undefined; } \| null` |  | A failure, worded by its code as the title: `errorText(error, fallback)`. Nothing renders while it is null or undefined, or for a cancel (`E_ABORT`). |
+| `fallback` | `string` |  | The page's own words when the failure's code has none: "Couldn't load your notes". |
 | `message` | `string` |  | What it means or what to do, in a sentence. |
-| `tone` | `BannerTone` | `'info'` |  |
+| `tone` | `BannerTone` | `'info'` | `danger` when `error` is given. |
 | `action` | `{ label: string; onClick: () => void; }` |  | One action that resolves it: "Update card", "Retry". |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
+
+- `title` | `error` + `fallback`: props from one side only.
 
 ## Anatomy
 
@@ -131,7 +157,7 @@ export function Collapsible() {
 | root | `<view>` | yes | The tinted box, in the tone's soft fill with a hairline of the tone. |
 | icon | `<vector>` | yes | The tone's glyph, hidden from assistive tech; the tone is never carried by colour alone. |
 | text | `<view>` | yes | The column holding title, message and action. |
-| title | `<text>` | yes | The point, in a few words. |
+| title | `<text>` | yes | The point, in a few words; with `error`, the failure in words chosen by its code. |
 | message | `<text>` | no | What it means or what to do, in a sentence. |
 | action | `<Button>` | no | One link button that resolves it. |
 | dismiss | `<button>` | no | A close button named by `dismissLabel`. |
@@ -173,6 +199,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Put it above the content it is about, and say what to do in `message` or `action`.
 - Do: Use neutral for a plain notice, and danger only when something has stopped working.
 - Do: Let people dismiss a banner that is news; keep one that blocks work until it is resolved.
+- Do: Show a failure kept as data with `error={load.error}` and a `fallback` in the page's words: it renders only while there is one, in danger.
 - Don't: Stack several banners; show the most urgent one.
 - Don't: Use a banner to confirm a small action that just worked; the control itself can show that.
 - Don't: Give it more than one action.

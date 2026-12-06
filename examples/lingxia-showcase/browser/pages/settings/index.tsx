@@ -336,7 +336,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
                   <SegmentedControl
                     label={t('settings.proxy.rules.route', { pattern: rule.pattern || '…' })}
                     value={rule.action}
-                    onChange={(action) => { void editRules(shownRules.map((r, i) => (i === index ? { ...r, action: action as Rule['action'] } : r))); }}
+                    onChange={(action) => { void editRules(shownRules.map((r, i) => (i === index ? { ...r, action } : r))); }}
                     items={[
                       { value: 'proxy', label: t('settings.proxy.rules.viaProxy') },
                       { value: 'direct', label: t('settings.proxy.rules.viaDirect') },

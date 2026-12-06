@@ -54,6 +54,8 @@ export interface ButtonOwnProps {
   isLoading?: boolean;
   /** Merged last, so its classes win over the recipe's. */
   className?: string;
+  /** The element's id, for another element that names this button: `aria-actions`, `aria-controls`. */
+  id?: string;
   'data-testid'?: string;
 }
 
@@ -105,6 +107,7 @@ export function Button({
   clickAction,
   to,
   className,
+  id,
   'data-testid': testId, ...attributes
 }: ButtonProps) {
   const group = useContext(ButtonGroupContext);
@@ -164,7 +167,7 @@ export function Button({
   if (to !== undefined) {
     if (onClick !== undefined || clickAction !== undefined || trigger) throw Error(`Button "${label}": give to or an action, not both`);
     return (
-      <link to={to} data-testid={testId} {...dataOf(attributes)} aria-label={label} aria-describedby={hasReason ? reasonId : undefined} disabled={isDisabled} style={squareStyle} className={classes}>
+      <link to={to} id={id} data-testid={testId} {...dataOf(attributes)} aria-label={label} aria-describedby={hasReason ? reasonId : undefined} disabled={isDisabled} style={squareStyle} className={classes}>
         {content}
       </link>
     );
@@ -172,6 +175,7 @@ export function Button({
   return (
     <button
       {...identityOf(testId, attributes, trigger)}
+      id={id}
       aria-label={label}
       aria-describedby={hasReason ? reasonId : trigger?.describedBy}
       aria-busy={busy || undefined}

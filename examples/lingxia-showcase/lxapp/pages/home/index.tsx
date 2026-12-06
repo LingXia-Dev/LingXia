@@ -69,7 +69,7 @@ export function render({ data, actions, env }: View) {
                 label={t('home.appearance')}
                 size="sm"
                 value={data.appearancePreference}
-                onChange={value => setAppearance.run(value as typeof data.appearancePreference)}
+                onChange={setAppearance.run}
                 items={[
                   { value: 'auto', label: t('home.appearanceAuto') },
                   { value: 'light', label: t('home.appearanceLight') },

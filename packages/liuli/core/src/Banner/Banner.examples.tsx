@@ -1,5 +1,6 @@
 import { useLocal } from '@lingxia/view';
 import { Said } from '../example';
+import { Button } from '../Button/Button';
 import { Banner } from './Banner';
 
 /** A problem with one way out, that the person can also put aside. */
@@ -47,6 +48,20 @@ export function OverList() {
         {['Q3 plan', 'Reading list', 'Interview notes'].map(note => (
           <view key={note} className="px-4 py-3"><text className="text-body text-text">{note}</text></view>
         ))}
+      </view>
+    </view>
+  );
+}
+
+/** A failure kept as data, worded by its code: nothing shows until the load fails, and Retry clears it. */
+export function Failure() {
+  const error = useLocal<{ code: string } | null>(null);
+  return (
+    <view className="gap-3">
+      <Banner error={error.value} fallback="Couldn't load your notes" action={{ label: 'Retry', onClick: () => error.set(null) }} data-testid="load-error" />
+      <view className="flex-row gap-2">
+        <Button label="Fail offline" size="sm" onClick={() => error.set({ code: 'E_NETWORK' })} data-testid="fail-offline" />
+        <Button label="Fail otherwise" size="sm" onClick={() => error.set({ code: 'E_INTERNAL' })} data-testid="fail-other" />
       </view>
     </view>
   );

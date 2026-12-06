@@ -225,3 +225,17 @@ test('isFocusKept: a format bar button, an icon button or a toggle, leaves the e
   assert.equal(screen.getByTestId('icon').props.keepsFocus, 1);
   assert.equal(screen.getByTestId('toggle').props.keepsFocus, 1);
 });
+
+test('id: another element names the button by it, as a plot offers it as an action', async () => {
+  const screen = await renderPage(`
+    import { Button } from '@liulidesign/core/Button';
+    export function render() {
+      return <page>
+        <view aria-label="Plot" onPointer={() => {}} aria-actions="plot-reset" data-testid="plot" />
+        <Button id="plot-reset" label="Back to start" onClick={() => {}} data-testid="reset" />
+      </page>;
+    }
+  `);
+  const named = screen.queryAll(node => node.props.elementId === screen.getByTestId('plot').props.ariaActions);
+  assert.deepEqual(named.map(node => node.testId), ['reset']);
+});

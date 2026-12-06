@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Payment, Tones, Collapsible, StateTitleOnly, StateWithMessage, StateWithAction, StateDismissible, OverList } from '../../core/src/Banner/Banner.examples';
+import { Payment, Tones, Collapsible, StateTitleOnly, StateWithMessage, StateWithAction, StateDismissible, OverList, Failure } from '../../core/src/Banner/Banner.examples';
 import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
 
 export function Content() {
@@ -35,6 +35,9 @@ export function Content() {
       <PageSection title={"In context"}>
         <Stage caption={"Above the list it is about"}>
           <OverList />
+        </Stage>
+        <Stage caption={"A failure, worded by its code"}>
+          <Failure />
         </Stage>
       </PageSection>
     </>

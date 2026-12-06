@@ -24,12 +24,11 @@ export function render({ data, actions }: View) {
 
 /** The demo page frame, carrying the instance tag the lifecycle specs read. */
 function UiPage({ data, error, children }: { data: View['data']; error?: Failure; children: Child }) {
-  const failure = error && errorText(error);
   return (
     <page title={data.navTitle ?? t('title.ui')} data-testid="ui-page" data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
-          {failure ? <Banner tone="danger" data-testid="ui-chrome-error" title={failure} /> : null}
+          <Banner error={error} data-testid="ui-chrome-error" />
           {children}
         </view>
       </scroll>
@@ -159,16 +158,16 @@ function Appearance({ data, actions }: Pane) {
           data-testid="ui-appearance"
           label={t('ui.lightDark')}
           value={preference}
-          onChange={value => set.run(value as typeof preference)}
+          onChange={set.run}
           items={[
             { value: 'auto', label: t('ui.theme.auto') },
             { value: 'light', label: t('ui.theme.light') },
             { value: 'dark', label: t('ui.theme.dark') },
           ]}
         />
-        <MetadataList label={t('ui.lightDark')} items={[
-          { key: 'preference', label: t('ui.preference'), value: shown(preference), content: <text data-testid="ui-appearance-preference" className="text-body text-text break-all">{shown(preference)}</text> },
-          { key: 'resolved', label: t('ui.resolved'), value: shown(resolved), content: <text data-testid="ui-appearance-resolved" className="text-body text-text break-all">{shown(resolved)}</text> },
+        <MetadataList label={t('ui.lightDark')} data-testid="ui-appearance-state" items={[
+          { key: 'preference', label: t('ui.preference'), value: shown(preference) },
+          { key: 'resolved', label: t('ui.resolved'), value: shown(resolved) },
         ]} />
         <text className="text-xs text-muted">
           {t('ui.theResolvedThemeIs')}
@@ -290,12 +289,11 @@ function Navigation({ data, actions }: Pane) {
   const popup = useLocal(false);
   const push = useAction(actions.demoNavigateTo);
   const events = data.events;
-  const pushFailure = push.error && errorText(push.error, t('ui.stackFull'));
   return (
     <page data-testid="ui-page" title={data.navTitle ?? t('title.ui')} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
-          {pushFailure ? <Banner tone="danger" data-testid="ui-chrome-error" title={pushFailure} /> : null}
+          <Banner error={push.error} fallback={t('ui.stackFull')} data-testid="ui-chrome-error" />
           <Card padding="none" className="divide-y divide-line">
             <NavLink
               testId="ui-navigate-to"
@@ -308,9 +306,9 @@ function Navigation({ data, actions }: Pane) {
             <NavLink testId="ui-switch-tab" label={t('ui.jumpToTabPage')} to={{ tab: 'home' }} />
           </Card>
           <Section title={t('ui.logicInstance')} description={t('ui.pushThisPageAgain2')}>
-            <MetadataList label={t('ui.logicInstance')} items={[
-              { key: 'instance', label: t('ui.thisInstance'), value: shown(`#${data.instanceTag || '-'}`), content: <text data-testid="lifecycle-instance-tag" className="text-body text-text break-all">{shown(`#${data.instanceTag || '-'}`)}</text> },
-              { key: 'previous', label: t('ui.previousInstance'), value: shown(`#${data.previousInstanceTag || '-'}`), content: <text data-testid="lifecycle-previous-tag" className="text-body text-text break-all">{shown(`#${data.previousInstanceTag || '-'}`)}</text> },
+            <MetadataList label={t('ui.logicInstance')} data-testid="lifecycle" items={[
+              { key: 'instance-tag', label: t('ui.thisInstance'), value: `#${data.instanceTag || '-'}` },
+              { key: 'previous-tag', label: t('ui.previousInstance'), value: `#${data.previousInstanceTag || '-'}` },
             ]} />
             <text className="text-[11px] text-muted">{t('ui.thePreviousTagIs')}</text>
           </Section>
@@ -394,8 +392,7 @@ const OPTION_WORD = {
   left: 'ui.option.left', right: 'ui.option.right', top: 'ui.option.top', bottom: 'ui.option.bottom',
   center: 'ui.option.center', system: 'ui.option.system', full: 'ui.option.full',
 } as const;
-const optionWord = (value: keyof typeof OPTION_WORD) => t(OPTION_WORD[value]);
-const titled = <T extends keyof typeof OPTION_WORD>(values: readonly T[]) => values.map(value => ({ value, label: optionWord(value) }));
+const titled = <T extends keyof typeof OPTION_WORD>(values: readonly T[]) => values.map(value => ({ value, label: t(OPTION_WORD[value]) }));
 
 function parseSize(raw: string, label: string): number | `${number}%` | undefined {
   const value = raw.trim();
@@ -478,7 +475,7 @@ function Placement({ data, actions }: Pane) {
     ? t('ui.showFailed', { reason: show.error.code })
     : hide.error
       ? t('ui.hideFailed', { reason: hide.error.code })
-      : (opening.error ?? close.error) && errorText((opening.error ?? close.error)!);
+      : errorText(opening.error ?? close.error);
   return (
       <Section title={t('ui.openOutsideTheStack')}
         description={`${contentOptions().find(item => item.value === content.value)?.hint} ${places.find(item => item.value === kind)?.hint}`}>

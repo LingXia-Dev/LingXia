@@ -1,4 +1,4 @@
-import { cx, errorText, t, useChannel, useLocal } from '@lingxia/view';
+import { cx, t, useChannel, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -38,7 +38,6 @@ export function render({ actions }: View) {
     latest.set(null);
   };
   const status = channel.status === 'connected' ? t('channel.connected') : channel.status === 'connecting' ? t('channel.connecting') : t('channel.disconnected');
-  const failure = channel.error && errorText(channel.error);
   return (
     <page title={t('title.channel')} data-testid="channel-page" className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -111,7 +110,7 @@ export function render({ actions }: View) {
             <Button variant="secondary" data-testid="channel-disconnect" label={t('channel.disconnect')} isDisabled={channel.status !== 'connected'} onClick={channel.close} />
             <Button variant="primary" data-testid="channel-reconnect" label={t('channel.reconnect')} isDisabled={channel.status === 'connecting' || channel.status === 'connected'} onClick={channel.connect} />
           </view>
-          {failure ? <Banner tone="danger" title={failure} /> : null}
+          <Banner error={channel.error} />
         </view>
       </scroll>
     </page>

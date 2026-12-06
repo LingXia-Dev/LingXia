@@ -7,9 +7,9 @@ import { useBoxes } from '../internal/boxes';
 
 export type SegmentedControlSize = 'sm' | 'md';
 
-export type SegmentedOption = {
-  /** What `value` and `onChange` carry. */
-  value: string;
+export type SegmentedOption<V extends string = string> = {
+  /** What `value` and `onChange` carry; literal values type them: `'km' | 'mi'`. */
+  value: V;
   /** The segment's text and accessible name; with `isLabelHidden`, its name alone. */
   label: string;
   /** @default false */
@@ -27,26 +27,26 @@ export type SegmentedOption = {
     }
 );
 
-export type SegmentedControlBinding =
+export type SegmentedControlBinding<V extends string = string> =
   | {
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
-      bind: Local<string>;
+      bind: Local<V>;
       value?: never;
       onChange?: never;
     }
   | {
       bind?: never;
       /** The chosen segment's value. */
-      value: string;
-      /** Runs with the segment chosen by a tap or by arrowing onto it. */
-      onChange: (value: string) => void;
+      value: V;
+      /** Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values. */
+      onChange: (value: V) => void;
     };
 
-export type SegmentedControlProps = SegmentedControlBinding & {
+export type SegmentedControlProps<V extends string = string> = SegmentedControlBinding<V> & {
   /** Names the group for assistive tech: "Units", "Sort". */
   label: string;
   /** Two to five choices, in order; they share the row equally, and stack when it cannot hold them. */
-  items: readonly SegmentedOption[];
+  items: readonly SegmentedOption<V>[];
   /** @default 'md' */
   size?: SegmentedControlSize;
   className?: string;
@@ -62,13 +62,13 @@ const segmentPadding: Record<SegmentedControlSize, number> = { sm: 16, md: 24 };
  * One value from a few, as a row of segments with a thumb on the chosen one. A radio group: one Tab
  * stop, arrows move and choose on arrival. It sets a value; to switch what a panel shows, use Tabs.
  */
-export function SegmentedControl(props: SegmentedControlProps) {
+export function SegmentedControl<V extends string = string>(props: SegmentedControlProps<V>) {
   const { label, items, size = 'md', className, 'data-testid': testId } = props;
   const chosen = props.bind ? props.bind.value : props.value;
   const index = Math.max(0, items.findIndex(option => option.value === chosen));
-  const choose = (value: string) => {
+  const choose = (value: V) => {
     if (value === chosen) return;
-    if (props.bind) props.bind.set(value);
+    if (props.bind) (props.bind as Local<string>).set(value);
     else props.onChange(value);
   };
   const share = 100 / Math.max(1, items.length);

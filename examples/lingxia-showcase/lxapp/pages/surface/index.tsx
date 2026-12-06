@@ -1,15 +1,10 @@
 import { t, useEnv, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
-import { MetadataList, type MetadataItem } from '@liulidesign/core/MetadataList';
+import { MetadataList } from '@liulidesign/core/MetadataList';
 import { Section } from '@liulidesign/core/Section';
 import { TextInput } from '@liulidesign/core/TextInput';
 import type { View } from './$types';
-
-/** A labelled value whose own text carries the test id specs read. */
-const fact = (testId: string, label: string, value: string): MetadataItem => ({
-  key: testId, label, value, content: <text data-testid={testId} className="text-body text-text break-all">{value}</text>,
-});
 
 export function render({ data, actions }: View) {
   const count = useLocal(0);
@@ -37,12 +32,13 @@ export function render({ data, actions }: View) {
           <Section title={t('surface.pageLifecycle')} description={t('surface.pageLifecycleLine')}>
             <MetadataList
               label={t('surface.pageLifecycle')}
+              data-testid="surface"
               items={[
-                fact('surface-show-count', t('surface.onshow'), String(data.showCount)),
-                fact('surface-hide-count', t('surface.onhide'), String(data.hideCount)),
-                fact('surface-lifecycle', t('surface.lastEvent'), data.lastLifecycle),
-                fact('surface-top-inset', t('surface.topInset'), String(env.insets.top)),
-                fact('surface-appearance', t('surface.appearance'), env.appearance === 'dark' ? t('surface.dark') : t('surface.light')),
+                { key: 'show-count', label: t('surface.onshow'), value: String(data.showCount) },
+                { key: 'hide-count', label: t('surface.onhide'), value: String(data.hideCount) },
+                { key: 'lifecycle', label: t('surface.lastEvent'), value: data.lastLifecycle },
+                { key: 'top-inset', label: t('surface.topInset'), value: String(env.insets.top) },
+                { key: 'appearance', label: t('surface.appearance'), value: env.appearance === 'dark' ? t('surface.dark') : t('surface.light') },
               ]}
             />
           </Section>
@@ -54,7 +50,7 @@ export function render({ data, actions }: View) {
           </Section>
           {data.hasOpener ? (
             <Section title={t('surface.fromOpener')} description={t('surface.fromOpenerLine')}>
-              <MetadataList label={t('surface.fromOpener')} items={[fact('surface-inbound-count', t('surface.received'), String(data.inboundCount))]} />
+              <MetadataList label={t('surface.fromOpener')} data-testid="surface-received" items={[{ key: 'count', label: t('surface.received'), value: String(data.inboundCount) }]} />
               <text data-testid="surface-inbound" className="font-mono text-sm">
                 {data.lastInbound || t('surface.none')}
               </text>

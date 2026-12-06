@@ -1,4 +1,4 @@
-import { cx, useLocal } from '@lingxia/view';
+import { cx, errorText, useLocal } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { Button } from '../Button/Button';
 import { Glyph } from '../internal/Glyph';
@@ -30,12 +30,28 @@ export type BannerCollapse =
     }
   | { isCollapsible?: false; toggleLabel?: never; isDefaultOpen?: never };
 
-export type BannerProps = BannerDismiss & BannerCollapse & {
-  /** The point, in a few words. */
-  title: string;
+export type BannerSubject =
+  | {
+      /** The point, in a few words. */
+      title: string;
+      error?: never;
+      fallback?: never;
+    }
+  | {
+      title?: never;
+      /**
+       * A failure, worded by its code as the title: `errorText(error, fallback)`. Nothing renders
+       * while it is null or undefined, or for a cancel (`E_ABORT`).
+       */
+      error: { readonly code?: string } | null | undefined;
+      /** The page's own words when the failure's code has none: "Couldn't load your notes". */
+      fallback?: string;
+    };
+
+export type BannerProps = BannerDismiss & BannerCollapse & BannerSubject & {
   /** What it means or what to do, in a sentence. */
   message?: string;
-  /** @default 'info' */
+  /** `danger` when `error` is given. @default 'info' */
   tone?: BannerTone;
   /** One action that resolves it: "Update card", "Retry". */
   action?: { label: string; onClick: () => void };
@@ -47,8 +63,13 @@ export type BannerProps = BannerDismiss & BannerCollapse & {
  * A message in the page's flow about the page or the account: a sync problem, a trial ending, a
  * change that saved. It stays until resolved or dismissed; it is not a toast.
  */
-export function Banner({ title, message, tone = 'info', action, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), isCollapsible = false, toggleLabel = liuliText('@liuli.details'), isDefaultOpen = true, className, 'data-testid': testId, ...attributes }: BannerProps) {
+export function Banner(props: BannerProps) {
+  const { message, action, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), isCollapsible = false, toggleLabel = liuliText('@liuli.details'), isDefaultOpen = true, className, 'data-testid': testId, ...attributes } = props;
   const open = useLocal(isDefaultOpen);
+  const isFailure = 'error' in props;
+  const title = isFailure ? errorText(props.error, props.fallback) : props.title;
+  if (title === null || title === undefined) return null;
+  const tone = props.tone ?? (isFailure ? 'danger' : 'info');
   const isOpen = !isCollapsible || open.value;
   const hasEnd = onDismiss !== undefined || isCollapsible;
   return (

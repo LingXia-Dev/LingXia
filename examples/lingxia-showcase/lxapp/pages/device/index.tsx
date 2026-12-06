@@ -1,4 +1,4 @@
-import { errorText, t, useAction, useLocal } from '@lingxia/view';
+import { t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -27,10 +27,6 @@ export function render({ data, actions }: View) {
   const network = (data.networkInfo ?? {}) as Record<string, unknown>;
   const changed = (data.networkChange ?? {}) as Record<string, unknown>;
   const events = (data.orientationEvents ?? []) as string[];
-  const failed = (error: { readonly code: string } | null) => error && errorText(error, t('common.requestFailed'));
-  const vibrateFailure = failed(vibrate.error);
-  const callFailure = failed(call.error);
-  const orientationFailure = failed(lock.error ?? listenOrientation.error);
   return (
     <page title={t('title.device')} data-testid="device-page" data-mode={type} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -47,11 +43,11 @@ export function render({ data, actions }: View) {
               }
             >
               {!!data.deviceInfo && (
-                <MetadataList label={t('device.getDeviceInformation')} data-testid="device-info-result" items={[
+                <MetadataList label={t('device.getDeviceInformation')} data-testid="device-info" items={[
                   { key: 'brand', label: t('device.brand'), value: shown(info.brand) },
                   { key: 'marketName', label: t('device.marketName'), value: shown(info.marketName || info.model) },
-                  { key: 'model', label: t('device.model'), value: shown(info.model), content: <text data-testid="device-info-model" className="text-body text-text break-all">{shown(info.model)}</text> },
-                  { key: 'osName', label: t('device.osName'), value: shown(info.osName), content: <text data-testid="device-info-osName" className="text-body text-text break-all">{shown(info.osName)}</text> },
+                  { key: 'model', label: t('device.model'), value: shown(info.model) },
+                  { key: 'osName', label: t('device.osName'), value: shown(info.osName) },
                   { key: 'osVersion', label: t('device.osVersion'), value: shown(info.osVersion) },
                 ]} />
               )}
@@ -66,10 +62,10 @@ export function render({ data, actions }: View) {
               }
             >
               {!!data.screenInfo && (
-                <MetadataList label={t('device.getScreenInformation')} data-testid="device-screen-result" items={[
-                  { key: 'width', label: t('device.width'), value: number(screen.width, 'px'), content: <text data-testid="device-screen-width" className="text-body text-text break-all">{number(screen.width, 'px')}</text> },
+                <MetadataList label={t('device.getScreenInformation')} data-testid="device-screen" items={[
+                  { key: 'width', label: t('device.width'), value: number(screen.width, 'px') },
                   { key: 'height', label: t('device.height'), value: number(screen.height, 'px') },
-                  { key: 'scale', label: t('device.scale'), value: number(screen.scale), content: <text data-testid="device-screen-scale" className="text-body text-text break-all">{number(screen.scale)}</text> },
+                  { key: 'scale', label: t('device.scale'), value: number(screen.scale) },
                 ]} />
               )}
             </Section>
@@ -82,9 +78,9 @@ export function render({ data, actions }: View) {
                 <Button variant="primary" data-testid="device-network-get-info" clickAction={actions.getNetworkInfo} label={t('device.getInfo')} />
               }
             >
-              <MetadataList label={t('device.getNetworkType')} data-testid="device-network-result" items={[
+              <MetadataList label={t('device.getNetworkType')} data-testid="device-network" items={[
                 { key: 'connected', label: t('device.connected'), value: yesNo(network.isConnected) },
-                { key: 'type', label: t('device.networkType'), value: shown(network.networkType), content: <text data-testid="device-network-type" className="text-body text-text break-all">{shown(network.networkType)}</text> },
+                { key: 'type', label: t('device.networkType'), value: shown(network.networkType) },
               ]} />
             </Section>
           )}
@@ -96,9 +92,9 @@ export function render({ data, actions }: View) {
                 <Button variant="primary" data-testid="device-network-get-info" clickAction={actions.getNetworkInfo} label={t('device.getIp')} />
               }
             >
-              <MetadataList label={t('device.getLocalIpAddresses')} data-testid="device-network-result" items={[
-                { key: 'ipv4', label: "IPv4", value: shown(network.ipv4), content: <text data-testid="device-ipv4" className="text-body text-text break-all">{shown(network.ipv4)}</text> },
-                { key: 'ipv6', label: "IPv6", value: shown(network.ipv6), content: <text data-testid="device-ipv6" className="text-body text-text break-all">{shown(network.ipv6)}</text> },
+              <MetadataList label={t('device.getLocalIpAddresses')} data-testid="device-network" items={[
+                { key: 'ipv4', label: "IPv4", value: shown(network.ipv4) },
+                { key: 'ipv6', label: "IPv6", value: shown(network.ipv6) },
               ]} />
             </Section>
           )}
@@ -108,8 +104,8 @@ export function render({ data, actions }: View) {
                 <Button variant="primary" data-testid="device-network-listen-start" clickAction={actions.startNetworkChangeListen} label={t('device.startListening')} />
                 <Button data-testid="device-network-listen-stop" clickAction={actions.stopNetworkChangeListen} label={t('device.stopListening')} />
               </view>
-              <MetadataList label={t('device.networkStatusListener')} data-testid="device-network-status" items={[
-                { key: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.networkListening)), content: <text data-testid="device-network-listening" className="text-body text-text break-all">{yesNo(Boolean(data.networkListening))}</text> },
+              <MetadataList label={t('device.networkStatusListener')} data-testid="device-network" items={[
+                { key: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.networkListening)) },
                 { key: 'connected', label: t('device.connected'), value: yesNo(changed.isConnected) },
                 { key: 'networkType', label: t('device.networkType'), value: shown(changed.networkType) },
                 { key: 'IPv4', label: "IPv4", value: shown(changed.ipv4) },
@@ -123,7 +119,7 @@ export function render({ data, actions }: View) {
                 <Button variant="primary" data-testid="device-vibrate-short" onClick={() => vibrate.run('short')} label={t('device.short')} />
                 <Button data-testid="device-vibrate-long" onClick={() => vibrate.run('long')} label={t('device.long')} />
               </view>
-              {vibrateFailure ? <Banner tone="danger" title={vibrateFailure} /> : null}
+              <Banner error={vibrate.error} fallback={t('common.requestFailed')} />
             </Section>
           )}
           {type === 'dial' && (
@@ -135,7 +131,7 @@ export function render({ data, actions }: View) {
                 onClick={() => call.run(phone.value.trim())}
                 label={t('device.call')}
               />
-              {callFailure ? <Banner tone="danger" title={callFailure} /> : null}
+              <Banner error={call.error} fallback={t('common.requestFailed')} />
             </Section>
           )}
           {type === 'orientation' && (
@@ -146,11 +142,11 @@ export function render({ data, actions }: View) {
                 <Button data-testid="device-orientation-listen-start" onClick={listenOrientation.run} label={t('device.startListening')} />
                 <Button data-testid="device-orientation-listen-stop" clickAction={actions.stopDeviceOrientationListen} label={t('device.stopListening')} />
               </view>
-              {orientationFailure ? <Banner tone="danger" title={orientationFailure} /> : null}
-              <MetadataList label={t('device.lockAndFollowOrientation')} items={[
+              <Banner error={lock.error ?? listenOrientation.error} fallback={t('common.requestFailed')} />
+              <MetadataList label={t('device.lockAndFollowOrientation')} data-testid="device-orientation" items={[
                 { key: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.orientationListening)) },
-                { key: 'lock', label: t('device.lockTarget'), value: shown(data.orientationLock), content: <text data-testid="device-orientation-lock" className="text-body text-text break-all">{shown(data.orientationLock)}</text> },
-                { key: 'value', label: t('device.currentValue'), value: shown(data.deviceOrientationValue), content: <text data-testid="device-orientation-value" className="text-body text-text break-all">{shown(data.deviceOrientationValue)}</text> },
+                { key: 'lock', label: t('device.lockTarget'), value: shown(data.orientationLock) },
+                { key: 'value', label: t('device.currentValue'), value: shown(data.deviceOrientationValue) },
               ]} />
               <view className="flex-row items-center justify-between gap-3">
                 <text className="text-sm font-semibold">{t('device.orientationEvents')}</text>

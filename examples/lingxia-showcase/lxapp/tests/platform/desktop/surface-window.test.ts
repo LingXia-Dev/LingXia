@@ -191,6 +191,7 @@ test('open a page window with system chrome and with full chrome', {
   id: 'DESKTOP-SURFACE-WINDOW-001',
   covers: [
     'lx.nav.go',
+    'lx.nav.open',
     'lx.nav.surface',
     'lx.supports',
     'PageSurface.kind',
@@ -513,7 +514,7 @@ test('push a message from the opener into its page window', {
   const inbound = await eventually(
     async () => ({
       text: (await surface.testId('surface-inbound').textContent()).trim(),
-      count: (await surface.testId('surface-inbound-count').textContent()).trim(),
+      count: (await surface.testId('surface-received-count').textContent()).trim(),
     }),
     (value) => value.text.includes(namespace),
     { describe: 'opener message to reach the surface page', timeoutMs: 10_000 },

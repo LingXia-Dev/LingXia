@@ -88,24 +88,23 @@ export function render({ data, actions }: View) {
     const type = typeOf(url);
     if (type) officeType.set(type);
   };
-  const openFailure = openChosen.error && errorText(openChosen.error, t('common.requestFailed'));
   return (
     <page title={t('title.file')} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           {data.activeDemo === 'chooseFile' ? (
             <Section title={t('file.chooseFile')} description={t('file.openTheHostChooser')}>
-              <MetadataList label={t('file.defaultFolder')} items={[
-                { key: 'folder', label: t('file.defaultFolder'), value: shown(data.defaultFolder), content: <text data-testid="file-default-path" className="text-body text-text break-all">{shown(data.defaultFolder)}</text> },
+              <MetadataList label={t('file.defaultFolder')} data-testid="file-default" items={[
+                { key: 'path', label: t('file.defaultFolder'), value: shown(data.defaultFolder) },
               ]} />
               <Button variant="primary" data-testid="file-choose" isDisabled={choose.pending} onClick={choose.run} label={t('file.openFileChooser')} />
-              <MetadataList label={t('file.chooseFile')} items={[
-                { key: 'status', label: t('file.status'), value: shown(chooseStatus), content: <text data-testid="file-choose-status" className="text-body text-text break-all">{shown(chooseStatus)}</text> },
-                { key: 'path', label: t('file.selectedPath'), value: shown(chosen?.path || 'None'), content: <text data-testid="file-selected-path" className="text-body text-text break-all">{shown(chosen?.path || 'None')}</text> },
-                { key: 'type', label: t('file.detectedType'), value: shown(chosen?.type || 'Unknown'), content: <text data-testid="file-selected-type" className="text-body text-text break-all">{shown(chosen?.type || 'Unknown')}</text> },
+              <MetadataList label={t('file.chooseFile')} data-testid="file-selected" items={[
+                { key: 'status', label: t('file.status'), value: shown(chooseStatus) },
+                { key: 'path', label: t('file.selectedPath'), value: shown(chosen?.path || 'None') },
+                { key: 'type', label: t('file.detectedType'), value: shown(chosen?.type || 'Unknown') },
               ]} />
               <Button data-testid="file-open-selected" isDisabled={!chosen} onClick={() => chosen && openChosen.run(chosen.path)} label={t('file.openSelectedFile')} />
-              {openFailure ? <Banner tone="danger" title={openFailure} /> : null}
+              <Banner error={openChosen.error} fallback={t('common.requestFailed')} />
             </Section>
           ) : (
             <view className="gap-4">

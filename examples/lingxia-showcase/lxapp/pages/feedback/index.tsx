@@ -1,4 +1,4 @@
-import { errorText, t, useAction, useLocal } from '@lingxia/view';
+import { t, useAction, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
@@ -14,7 +14,6 @@ export function render({ actions }: View) {
   const send = useAction(actions.submitFeedback);
   const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`), isDisabled: send.pending }));
   const canSubmit = Boolean(message.value.trim()) && !send.pending;
-  const failure = send.error && errorText(send.error);
   const submit = () => {
     if (!canSubmit) return;
     send.run({
@@ -49,7 +48,7 @@ export function render({ actions }: View) {
             placeholder="you@example.com"
           />
           <Button variant="primary" data-testid="feedback-submit" label={send.pending ? t('feedback.sending') : t('feedback.send')} isDisabled={!canSubmit} onClick={submit} />
-          {failure ? <Banner tone="danger" data-testid="feedback-error" title={failure} /> : null}
+          <Banner error={send.error} data-testid="feedback-error" />
           <text className="text-center text-xs text-muted">{t('feedback.demoOnly')}</text>
         </view>
       </scroll>

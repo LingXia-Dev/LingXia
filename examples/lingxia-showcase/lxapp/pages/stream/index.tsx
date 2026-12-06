@@ -1,4 +1,4 @@
-import { cx, errorText, t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
+import { cx, t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import '../../theme/index.css';
 import { Chart } from '../../shared/chart';
 import type { ChartData } from '../../shared/stream-types';
@@ -55,7 +55,6 @@ export function render({ data, actions }: View) {
       tailRevision.set(tailRevision.value + 1);
     },
   });
-  const failure = stream.error && errorText(stream.error);
   const conversation = useRequest(actions.onConversation);
   const pending = stream.pending;
   const busy = pending || !!data.isStreaming;
@@ -122,7 +121,7 @@ export function render({ data, actions }: View) {
         />
       )}
       <view className="px-4">
-        {failure ? <Banner tone="danger" data-testid="stream-error" title={failure} /> : null}
+        <Banner error={stream.error} data-testid="stream-error" />
       </view>
       <view className="flex-row items-end gap-2 px-3 py-3 border-t border-line bg-surface">
         <textarea

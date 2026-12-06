@@ -1,4 +1,4 @@
-import { cx, errorText, format, t, useAction, useLocal, type Child, type MessageKey } from '@lingxia/view';
+import { cx, format, t, useAction, useLocal, type Child, type MessageKey } from '@lingxia/view';
 import type { MediaObjectFit, MediaRotation, PreviewMediaAdvance, VideoCompressQuality } from '@lingxia/logic';
 import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
@@ -66,16 +66,14 @@ function Path({ value, testId }: { value: string; testId?: string }) {
   return <text data-testid={testId} className="px-3 py-2 rounded-lg bg-surface-sunken text-[11px] text-muted break-all">{value}</text>;
 }
 
-/** A labelled value, `--` while there is none; the value's own text carries the test id a spec reads. */
-function fact(label: string, value: unknown, testId?: string): MetadataItem {
-  const text = value === undefined || value === null || value === '' ? '--' : String(value);
-  return { key: testId ?? label, label, value: text, content: <text data-testid={testId} className="text-body text-text break-all">{text}</text> };
-}
+/** A value as text, `--` while there is none. */
+const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 
-function Facts({ title, rows, children }: { title: string; rows: [label: string, value: unknown, testId?: string][]; children?: Child }) {
+/** Labelled values under a title; each value carries the test id `<testId>-<key>`. */
+function Facts({ title, testId, items, children }: { title: string; testId?: string; items: MetadataItem[]; children?: Child }) {
   return (
     <Section title={title}>
-      <MetadataList label={title} items={rows.map(([label, value, testId]) => fact(label, value, testId))} />
+      <MetadataList label={title} data-testid={testId} items={items} />
       {children}
     </Section>
   );
@@ -94,11 +92,6 @@ function Shell({ intro, children }: { intro: string; children: Child }) {
   );
 }
 
-/** A failed call in the page's words, or nothing: no call, or a cancel. */
-function Failure({ error, fallback, testId }: { error: { readonly code: string } | null; fallback: string; testId?: string }) {
-  const message = error && errorText(error, fallback);
-  return message ? <Banner tone="danger" data-testid={testId} title={message} /> : null;
-}
 
 const FORMATS = ['ean_13', 'qr_code', 'data_matrix', 'pdf417'] as const;
 
@@ -134,7 +127,7 @@ function Scan({ actions }: { actions: Actions }) {
         >
           {result?.value ?? t('media.noResult')}
         </text>
-        <MetadataList label={t('media.scanResult')} items={[fact(t('media.type'), result?.format, 'media-scan-type')]} />
+        <MetadataList label={t('media.scanResult')} data-testid="media-scan" items={[{ key: 'type', label: t('media.type'), value: shown(result?.format) }]} />
         <Button
           variant="primary"
           data-testid="media-startScan"
@@ -142,7 +135,7 @@ function Scan({ actions }: { actions: Actions }) {
           onClick={() => scan.run({ onlyFromCamera: cameraOnly.value, format: codeFormat.value === 'all' ? undefined : codeFormat.value })}
           label={scan.pending ? t('media.scanning') : t('media.startScan')}
         />
-        <Failure error={scan.error} fallback={t('media.pickCodeFailed')} />
+        <Banner error={scan.error} fallback={t('media.pickCodeFailed')} />
       </Section>
     </Shell>
   );
@@ -157,7 +150,7 @@ function SaveToAlbum({ actions }: { actions: Actions }) {
           <Button variant="primary" data-testid="media-captureImageForAlbum" isDisabled={save.pending} onClick={() => save.run('image')} label={save.pending ? t('media.saving') : t('media.captureImage')} />
           <Button variant="secondary" data-testid="media-captureVideoForAlbum" isDisabled={save.pending} onClick={() => save.run('video')} label={save.pending ? t('media.saving') : t('media.captureVideo')} />
         </view>
-        <Failure error={save.error} fallback={t('media.saveImageFailed')} />
+        <Banner error={save.error} fallback={t('media.saveImageFailed')} />
       </Section>
     </Shell>
   );
@@ -175,16 +168,17 @@ function ImageTools({ actions }: { actions: Actions }) {
   return (
     <Shell intro={t('media.lxMediaImageinfoAnd')}>
       <Button variant="primary" data-testid="media-pickImageForInfo" isDisabled={info.pending} onClick={info.run} label={info.pending ? t('media.gettingInfo') : t('media.pickImage')} />
-      <Failure testId="media-imageInfoError" error={info.error} fallback={t('media.imageInfoFailed')} />
+      <Banner error={info.error} fallback={t('media.imageInfoFailed')} data-testid="media-imageInfoError" />
       {source && (
         <view className="gap-4">
           <Facts
             title={t('media.sourceImage')}
-            rows={[
-              [t('media.width'), source.width, 'media-imageInfoResult-width'],
-              [t('media.height'), source.height, 'media-imageInfoResult-height'],
-              [t('media.type'), source.type, 'media-imageInfoResult-type'],
-              [t('media.fileSize'), format.bytes(source.size ?? 0), 'media-imageInfoResult-size'],
+            testId="media-imageInfoResult"
+            items={[
+              { key: 'width', label: t('media.width'), value: shown(source.width) },
+              { key: 'height', label: t('media.height'), value: shown(source.height) },
+              { key: 'type', label: t('media.type'), value: shown(source.type) },
+              { key: 'size', label: t('media.fileSize'), value: format.bytes(source.size ?? 0) },
             ]}
           >
             <Path value={source.path} testId="media-imageInfoResult-path" />
@@ -202,7 +196,7 @@ function ImageTools({ actions }: { actions: Actions }) {
               onClick={() => compress.run({ path: source.path, quality: Number.parseInt(quality.value, 10) || 80, maxWidth: positive(width.value), maxHeight: positive(height.value) })}
               label={compress.pending ? t('media.compressing') : t('media.compressImage')}
             />
-            <Failure testId="media-compressError" error={compress.error} fallback={t('media.compressImageFailed')} />
+            <Banner error={compress.error} fallback={t('media.compressImageFailed')} data-testid="media-compressError" />
           </Section>
         </view>
       )}
@@ -210,17 +204,18 @@ function ImageTools({ actions }: { actions: Actions }) {
         <view className="gap-4">
           <Facts
             title={t('media.compressedImage')}
-            rows={[
-              [t('media.width'), result.width, 'media-compressResult-width'],
-              [t('media.height'), result.height, 'media-compressResult-height'],
-              [t('media.type'), result.type, 'media-compressResult-type'],
-              [t('media.fileSize'), format.bytes(result.size ?? 0), 'media-compressResult-size'],
+            testId="media-compressResult"
+            items={[
+              { key: 'width', label: t('media.width'), value: shown(result.width) },
+              { key: 'height', label: t('media.height'), value: shown(result.height) },
+              { key: 'type', label: t('media.type'), value: shown(result.type) },
+              { key: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
             ]}
           >
             <Path value={result.path} testId="media-compressResult-path" />
           </Facts>
           <Button variant="secondary" data-testid="media-previewCompressedImage" onClick={() => preview.run({ sources: [{ path: result.path }], advance: 'manual' })} label={t('media.previewImage')} />
-          <Failure error={preview.error} fallback={t('media.previewFailed')} />
+          <Banner error={preview.error} fallback={t('media.previewFailed')} />
         </view>
       )}
     </Shell>
@@ -257,21 +252,22 @@ function VideoTools({ actions }: { actions: Actions }) {
   return (
     <Shell intro={t('media.lxMediaVideoinfoLx')}>
       <Button variant="primary" data-testid="media-pickVideoForTools" isDisabled={info.pending || thumbnail.pending} onClick={info.run} label={video ? t('media.pickAnother') : t('media.pickVideo')} />
-      <Failure testId="media-videoInfoError" error={info.error} fallback={t('media.videoInfoFailed')} />
+      <Banner error={info.error} fallback={t('media.videoInfoFailed')} data-testid="media-videoInfoError" />
       {video && (
         <Facts
           title={t('media.uploadPreflightMetadata')}
-          rows={[
-            [t('media.fileSize'), format.bytes(video.size ?? 0), 'media-videoInfoResult-size'],
-            [t('media.resolution'), dimensions(video), 'media-videoInfoResult-resolution'],
-            [t('media.duration'), seconds(video.durationMs), 'media-videoInfoResult-durationMs'],
-            [t('media.rotation'), video.rotation],
-            [t('media.bitrate'), video.bitrate ? `${Math.round(video.bitrate / 100) / 10} kbps` : '--'],
-            ['FPS', video.fps],
-            [t('media.container'), video.type || t('media.notReported')],
-            [t('media.videoCodec'), video.videoCodec || t('media.notReported')],
-            [t('media.hasAudio'), video.hasAudio === undefined ? t('media.notReported') : video.hasAudio ? t('common.yes') : t('common.no')],
-            [t('media.audioCodec'), video.hasAudio === false ? 'N/A' : video.audioCodec || t('media.notReported')],
+          testId="media-videoInfoResult"
+          items={[
+            { key: 'size', label: t('media.fileSize'), value: format.bytes(video.size ?? 0) },
+            { key: 'resolution', label: t('media.resolution'), value: dimensions(video) },
+            { key: 'durationMs', label: t('media.duration'), value: seconds(video.durationMs) },
+            { key: 'rotation', label: t('media.rotation'), value: shown(video.rotation) },
+            { key: 'bitrate', label: t('media.bitrate'), value: video.bitrate ? `${Math.round(video.bitrate / 100) / 10} kbps` : '--' },
+            { key: 'fps', label: 'FPS', value: shown(video.fps) },
+            { key: 'container', label: t('media.container'), value: video.type || t('media.notReported') },
+            { key: 'videoCodec', label: t('media.videoCodec'), value: video.videoCodec || t('media.notReported') },
+            { key: 'hasAudio', label: t('media.hasAudio'), value: video.hasAudio === undefined ? t('media.notReported') : video.hasAudio ? t('common.yes') : t('common.no') },
+            { key: 'audioCodec', label: t('media.audioCodec'), value: video.hasAudio === false ? 'N/A' : video.audioCodec || t('media.notReported') },
           ]}
         >
           <text className="text-[11px] text-muted">{t('media.trackMetadataIsBest')}</text>
@@ -301,15 +297,16 @@ function VideoTools({ actions }: { actions: Actions }) {
             })}
             label={thumbnail.pending ? t('media.generating') : t('media.generateThumbnail')}
           />
-          <Failure testId="media-thumbnailError" error={thumbnail.error} fallback={t('media.thumbnailFailed')} />
+          <Banner error={thumbnail.error} fallback={t('media.thumbnailFailed')} data-testid="media-thumbnailError" />
         </Section>
       )}
       {thumb && (
         <Facts
           title={t('media.thumbnailResult')}
-          rows={[
-            [t('media.width'), `${thumb.width} px`, 'media-thumbnailResult-width'],
-            [t('media.height'), `${thumb.height} px`, 'media-thumbnailResult-height'],
+          testId="media-thumbnailResult"
+          items={[
+            { key: 'width', label: t('media.width'), value: `${thumb.width} px` },
+            { key: 'height', label: t('media.height'), value: `${thumb.height} px` },
           ]}
         >
           <image
@@ -340,23 +337,24 @@ function VideoTools({ actions }: { actions: Actions }) {
               <Button variant="secondary" data-testid="media-cancelVideoCompress" clickAction={actions.cancelCompression} label={t('media.cancel')} />
             </view>
           )}
-          <Failure testId="media-videoCompressError" error={compress.error} fallback={t('media.compressVideoFailed')} />
+          <Banner error={compress.error} fallback={t('media.compressVideoFailed')} data-testid="media-videoCompressError" />
         </Section>
       )}
       {result && (
         <Facts
           title={t('media.compressedVideo')}
-          rows={[
-            [t('media.resolution'), dimensions(result), 'media-videoCompressResult-resolution'],
-            [t('media.duration'), seconds(result.durationMs), 'media-videoCompressResult-durationMs'],
-            [t('media.fileSize'), format.bytes(result.size ?? 0), 'media-videoCompressResult-size'],
+          testId="media-videoCompressResult"
+          items={[
+            { key: 'resolution', label: t('media.resolution'), value: dimensions(result) },
+            { key: 'durationMs', label: t('media.duration'), value: seconds(result.durationMs) },
+            { key: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
           ]}
         >
           <Path value={result.path} testId="media-videoCompressResult-path" />
           <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, type: 'video' }], advance: 'manual' })} label={t('media.previewCompressedVideo')} />
         </Facts>
       )}
-      <Failure error={preview.error} fallback={t('media.previewFailed')} />
+      <Banner error={preview.error} fallback={t('media.previewFailed')} />
     </Shell>
   );
 }
@@ -514,15 +512,16 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
         {result && (
           <MetadataList
             label={t('media.previewSelection')}
+            data-testid="media-preview"
             items={[
-              fact(t('media.reason'), result.reason, 'media-preview-reason'),
-              fact(t('media.index'), result.index, 'media-preview-index-result'),
-              fact(t('media.source'), result.source.path, 'media-preview-source'),
+              { key: 'reason', label: t('media.reason'), value: shown(result.reason) },
+              { key: 'index-result', label: t('media.index'), value: shown(result.index) },
+              { key: 'source', label: t('media.source'), value: shown(result.source.path) },
             ]}
           />
         )}
-        <Failure testId="media-previewSessionError" error={preview.error} fallback={t('media.previewFailed')} />
-        <Failure error={pick.error} fallback={t('media.operationFailed')} />
+        <Banner error={preview.error} fallback={t('media.previewFailed')} data-testid="media-previewSessionError" />
+        <Banner error={pick.error} fallback={t('media.operationFailed')} />
         {video ? (
           <view className="gap-3">
             {items.value.map((item, index) => (

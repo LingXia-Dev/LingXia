@@ -47,13 +47,10 @@ export function render({ data, actions }: View) {
     failed: t('system.cacheWebviewFailed'),
   }[cleared.webview];
   const cacheResult = cleared ? (cleared.skippedActivePaths > 0 ? `${t('system.cacheRetained')} ${webview}` : webview ?? '') : '';
-  const failed = (error: { readonly code: string } | null) => error && errorText(error);
-  const autostartFailure = failed(autostartRead.error ?? autostartToggle.error);
   const cacheFailure = data.cacheControlOnly ? t('system.cacheControlOnly')
     : cleared?.failures.length ? cleared.failures.join('\n')
-      : failed(cacheRead.error ?? cacheClear.error);
-  const notificationFailure = failed(notificationRead.error ?? notificationShow.error ?? notificationCancel.error);
-  const bannerFailure = data.bannerControlOnly ? t('system.bannerControlOnly') : failed(bannerShow.error ?? bannerDismiss.error);
+      : errorText(cacheRead.error ?? cacheClear.error);
+  const bannerFailure = data.bannerControlOnly ? t('system.bannerControlOnly') : errorText(bannerShow.error ?? bannerDismiss.error);
   return (
     <page title={t('title.system')} data-testid="system-page" data-mode={type} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -71,12 +68,12 @@ export function render({ data, actions }: View) {
               }
             >
               {base && (
-                <MetadataList label={t('system.fetchAppBaseInfo')} items={[
-                  { key: 'language', label: t('system.displayLanguage'), value: shown(data.displayLanguage), content: <text data-testid="system-base-language" className="text-body text-text break-all">{shown(data.displayLanguage)}</text> },
-                  { key: 'os', label: "OS", value: shown(base.os), content: <text data-testid="system-base-os" className="text-body text-text break-all">{shown(base.os)}</text> },
-                  { key: 'productName', label: t('system.productName'), value: shown(base.productName), content: <text data-testid="system-base-productName" className="text-body text-text break-all">{shown(base.productName)}</text> },
-                  { key: 'version', label: t('system.productVersion'), value: shown(base.version), content: <text data-testid="system-base-version" className="text-body text-text break-all">{shown(base.version)}</text> },
-                  { key: 'sdkVersion', label: t('system.sdkVersion'), value: shown(base.sdkVersion), content: <text data-testid="system-base-sdkVersion" className="text-body text-text break-all">{shown(base.sdkVersion)}</text> },
+                <MetadataList label={t('system.fetchAppBaseInfo')} data-testid="system-base" items={[
+                  { key: 'language', label: t('system.displayLanguage'), value: shown(data.displayLanguage) },
+                  { key: 'os', label: "OS", value: shown(base.os) },
+                  { key: 'productName', label: t('system.productName'), value: shown(base.productName) },
+                  { key: 'version', label: t('system.productVersion'), value: shown(base.version) },
+                  { key: 'sdkVersion', label: t('system.sdkVersion'), value: shown(base.sdkVersion) },
                 ]} />
               )}
             </Section>
@@ -91,9 +88,9 @@ export function render({ data, actions }: View) {
               }
             >
               {setting && (
-                <MetadataList label={t('system.fetchSystemSetting')} items={[
-                  { key: 'wifiEnabled', label: t('system.wifiEnabled'), value: yesNo((setting.wifiEnabled)), content: <text data-testid="system-settings-wifiEnabled" className="text-body text-text break-all">{yesNo((setting.wifiEnabled))}</text> },
-                  { key: 'locationEnabled', label: t('system.locationEnabled'), value: yesNo((setting.locationEnabled)), content: <text data-testid="system-settings-locationEnabled" className="text-body text-text break-all">{yesNo((setting.locationEnabled))}</text> },
+                <MetadataList label={t('system.fetchSystemSetting')} data-testid="system-settings" items={[
+                  { key: 'wifiEnabled', label: t('system.wifiEnabled'), value: yesNo((setting.wifiEnabled)) },
+                  { key: 'locationEnabled', label: t('system.locationEnabled'), value: yesNo((setting.locationEnabled)) },
                 ]} />
               )}
             </Section>
@@ -113,11 +110,11 @@ export function render({ data, actions }: View) {
                 ) : null
               }
             >
-              <MetadataList label={t('system.launchAtStartup')} items={[
-                { key: 'status', label: t('system.supported'), value: yesNo((data.autostartSupported)), content: <text data-testid="system-autostart-status" className="text-body text-text break-all">{yesNo((data.autostartSupported))}</text> },
+              <MetadataList label={t('system.launchAtStartup')} data-testid="system-autostart" items={[
+                { key: 'status', label: t('system.supported'), value: yesNo((data.autostartSupported)) },
                 { key: 'enabledOs', label: t('system.enabledOs'), value: yesNo((data.autostartEnabled)) },
               ]} />
-              {autostartFailure ? <Banner tone="danger" title={autostartFailure} /> : null}
+              <Banner error={autostartRead.error ?? autostartToggle.error} />
               <Button size="sm" data-testid="system-autostart-refresh" onClick={autostartRead.run} label={t('system.reReadOsState')} />
             </Section>
           )}
@@ -130,10 +127,10 @@ export function render({ data, actions }: View) {
                 <Button variant="primary" size="sm" data-testid="system-cache-clear" isDisabled={cacheClear.pending || data.cacheControlOnly} onClick={cacheClear.run} label={cacheClear.pending ? t('system.clearing') : t('system.clear')} />
               }
             >
-              <MetadataList label={t('system.productCache')} items={[
-                { key: 'size', label: t('system.reclaimableEstimate'), value: bytes(data.cacheBytes), content: <text data-testid="system-cache-size" className="text-body text-text break-all">{bytes(data.cacheBytes)}</text> },
+              <MetadataList label={t('system.productCache')} data-testid="system-cache" items={[
+                { key: 'size', label: t('system.reclaimableEstimate'), value: bytes(data.cacheBytes) },
                 { key: 'freed', label: t('system.lastFreedEstimate'), value: bytes(cleared?.freedBytes) },
-                ...(cleared ? [{ key: 'status', label: t('system.result'), value: cacheResult, content: <text data-testid="system-cache-status" className="text-body text-text break-all">{cacheResult}</text> }] : []),
+                ...(cleared ? [{ key: 'status', label: t('system.result'), value: cacheResult }] : []),
               ]} />
               {cacheFailure ? <Banner tone="danger" data-testid="system-cache-error" title={cacheFailure} /> : null}
               <text className="text-xs text-muted">{t('system.runningAppsKeepTheir')}</text>
@@ -158,14 +155,14 @@ export function render({ data, actions }: View) {
                 label={t('system.pageIsNavigatetoRoute')}
                 value={target.value}
                 items={targets()}
-                onChange={value => target.set(value as typeof target.value)}
+                onChange={target.set}
               />
-              <MetadataList label={t('system.localNotifications')} items={[
+              <MetadataList label={t('system.localNotifications')} data-testid="system-notification" items={[
                 { key: 'supported', label: t('system.supported'), value: yesNo((data.notificationSupported)) },
-                { key: 'status', label: t('system.permission'), value: shown(data.notificationPermission), content: <text data-testid="system-notification-status" className="text-body text-text break-all">{shown(data.notificationPermission)}</text> },
-                { key: 'result', label: t('system.lastId'), value: shown(data.notificationLastId), content: <text data-testid="system-notification-result" className="text-body text-text break-all">{shown(data.notificationLastId)}</text> },
+                { key: 'status', label: t('system.permission'), value: shown(data.notificationPermission) },
+                { key: 'result', label: t('system.lastId'), value: shown(data.notificationLastId) },
               ]} />
-              {notificationFailure ? <Banner tone="danger" title={notificationFailure} /> : null}
+              <Banner error={notificationRead.error ?? notificationShow.error ?? notificationCancel.error} />
               <view className="grid gap-2 grid-cols-2">
                 <Button size="sm" data-testid="system-notification-refresh" onClick={notificationRead.run} label={t('system.reReadPermission')} />
                 <Button size="sm" data-testid="system-notification-cancel" onClick={notificationCancel.run} label={t('system.cancel')} />
@@ -178,9 +175,9 @@ export function render({ data, actions }: View) {
               title={t('system.desktopBanner')}
               description={data.bannerSupported ? t('system.bannerDetail') : t('system.notOnHost')}
             >
-              <MetadataList label={t('system.desktopBanner')} items={[
+              <MetadataList label={t('system.desktopBanner')} data-testid="system-banner" items={[
                 { key: 'supported', label: t('system.supported'), value: yesNo((data.bannerSupported)) },
-                { key: 'last', label: t('system.lastResult'), value: shown(data.bannerLast), content: <text data-testid="system-banner-last" className="text-body text-text break-all">{shown(data.bannerLast)}</text> },
+                { key: 'last', label: t('system.lastResult'), value: shown(data.bannerLast) },
               ]} />
               {bannerFailure ? <Banner tone="danger" title={bannerFailure} /> : null}
               <Button size="sm" data-testid="system-banner-reread" clickAction={actions.refreshBanner} label={t('system.reReadSupport')} />

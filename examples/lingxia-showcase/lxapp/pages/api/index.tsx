@@ -10,7 +10,7 @@ type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; 
 type Go = LinkTarget | ((runs: Runs) => unknown);
 type Entry = { id: string; label: MessageKey; go: Go; description?: MessageKey; desktopOnly?: boolean };
 type Group = { id: keyof typeof groupIcons; label: MessageKey; entries: Entry[] };
-const groupIcons = { bridge: 'list', navigation: 'forward', interface: 'home', system: 'settings', device: 'devices', media: 'play', file: 'file' } satisfies Record<string, IconName>;
+const groupIcons = { bridge: 'transfer', navigation: 'route', interface: 'window', system: 'settings', device: 'devices', media: 'images', file: 'file' } satisfies Record<string, IconName>;
 const entry = (id: string, label: MessageKey, go: Go, description?: MessageKey): Entry => ({ id, label, go, description });
 const ui = (type: string, label: MessageKey) => entry(`api-ui-${type}`, label, { page: 'ui', params: { type } });
 const device = (id: string, type: string, label: MessageKey) => entry(`api-device-${id}`, label, { page: 'device', params: { type } });
@@ -132,7 +132,7 @@ export function render({ data, actions }: View) {
   const runs: Runs = { open: open.run, website: website.run, exit: exit.run };
   const failure = open.error ? errorText(open.error, t('api.openAppFailed'))
     : website.error ? errorText(website.error, t('api.openPageFailed'))
-      : exit.error && errorText(exit.error);
+      : errorText(exit.error);
   const { insets, safeArea, keyboard } = useView().env;
   // A see-through tab bar sits over the page's bottom edge: its labels need a plate to read on while rows pass under them.
   const bar = keyboard.height > 0 ? 0 : insets.bottom - safeArea.bottom;
@@ -141,7 +141,7 @@ export function render({ data, actions }: View) {
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <Card padding="lg" className="items-center">
-            <Icon name="sparkles" className="w-12 h-12 text-accent" />
+            <Icon name="bolt" className="w-12 h-12 text-accent" />
             <text className="text-center text-base font-medium line-clamp-3">{t('api.intro')}</text>
           </Card>
           {failure ? <Banner tone="danger" data-testid="api-error" title={failure} /> : null}

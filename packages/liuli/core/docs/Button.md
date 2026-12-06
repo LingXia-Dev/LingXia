@@ -227,6 +227,7 @@ export function ToPage() {
 | `disabledMessage` | `string` |  | Why it is disabled: read as the button's description while disabled; not drawn. |
 | `isLoading` | `boolean` | `false` | Shows a spinner and ignores presses; the button stays focusable and reports busy. |
 | `className` | `string` |  | Merged last, so its classes win over the recipe's. |
+| `id` | `string` |  | The element's id, for another element that names this button: `aria-actions`, `aria-controls`. |
 | `data-testid` | `string` |  |  |
 | `onClick` | `(() => void)` |  | Runs on press, before `clickAction`. |
 | `clickAction` | `(() => Promise<unknown>)` |  | An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label. |

@@ -47,7 +47,7 @@ test("render device and screen API results after real UI actions", { id: "DEVICE
   await page.testId('device-get-info').waitFor({ timeout: 30_000 });
   await page.testId("device-get-info").click();
   const device = await waitForState(app, (state) => !!state.deviceInfo?.osName);
-  await expect(page.testId('device-info-result')).toContainText(device.deviceInfo!.osName!, { timeout: 30_000 });
+  await expect(page.testId('device-info')).toContainText(device.deviceInfo!.osName!, { timeout: 30_000 });
 
   // A relaunch replaces the page instance: bind the new one.
   await app.nav.reset({ page: 'device', params: { type: 'screen' } });
@@ -61,7 +61,7 @@ test("render device and screen API results after real UI actions", { id: "DEVICE
       && Number(state.screenInfo.height) > 0
       && Number(state.screenInfo.scale) > 0,
   );
-  await page.testId('device-screen-result').waitFor({ timeout: 30_000 });
+  await page.testId('device-screen').waitFor({ timeout: 30_000 });
   expect(Number(screen.screenInfo?.width)).toBeGreaterThan(0);
 });
 
@@ -80,7 +80,7 @@ test("keep network query and listener behavior equivalent across renderers", { i
     );
     expect(Array.isArray(state.networkInfo?.ipv4)).toBeTruthy();
     expect(Array.isArray(state.networkInfo?.ipv6)).toBeTruthy();
-    expect(await network.testId('device-network-result').textContent()).not.toBe('');
+    expect(await network.testId('device-network').textContent()).not.toBe('');
   }
 
   await app.nav.reset({ page: 'device', params: { type: 'networkStatus' } });
@@ -91,7 +91,7 @@ test("keep network query and listener behavior equivalent across renderers", { i
   await waitForElementText(
     t,
     page,
-    '[data-testid="device-network-status"]',
+    '[data-testid="device-network-listening"]',
     (text) => text.includes('Yes'),
     30_000,
   );
@@ -101,7 +101,7 @@ test("keep network query and listener behavior equivalent across renderers", { i
   await waitForElementText(
     t,
     page,
-    '[data-testid="device-network-status"]',
+    '[data-testid="device-network-listening"]',
     (text) => text.includes('No'),
     30_000,
   );

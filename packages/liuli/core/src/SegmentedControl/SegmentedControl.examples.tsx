@@ -26,15 +26,16 @@ const themes = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
-];
+] as const;
+type Theme = (typeof themes)[number]['value'];
 
-/** A setting row: the control sits at the end, sized to its segments. */
+/** A setting row: the control sits at the end, sized to its segments. `onChange` hears a `Theme`. */
 export function Appearance() {
-  const theme = useLocal('system');
+  const theme = useLocal<Theme>('system');
   return (
     <view className="flex-row items-center gap-4">
       <text className="grow basis-0 text-body text-text">Appearance</text>
-      <SegmentedControl label="Appearance" items={themes} value={theme.value} onChange={next => theme.set(next)} size="sm" className="w-56" data-testid="appearance" />
+      <SegmentedControl label="Appearance" items={themes} value={theme.value} onChange={theme.set} size="sm" className="w-56" data-testid="appearance" />
     </view>
   );
 }

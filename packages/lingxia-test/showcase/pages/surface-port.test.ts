@@ -92,7 +92,7 @@ test('exchange messages over the port navigateTo returns', {
     expect(await waitForElementText(
       t,
       surface,
-      '[data-testid="surface-inbound-count"]',
+      '[data-testid="surface-received-count"]',
       (text) => text.trim() === '1',
     )).toBe('1');
   });

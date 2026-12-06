@@ -15,10 +15,10 @@ export const doc: ComponentDoc = {
   recipe: { map: 'metadataListRecipe', parts: 'metadataListParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The pairs, a list named by `label`.' },
-    { part: 'item', required: true, description: 'One pair, read as "Label: value".' },
+    { part: 'item', required: true, description: 'One pair; with a text value, read as "Label: value".' },
     { part: 'label', required: true, description: 'What the value is, in muted footnote type.' },
-    { part: 'value', required: true, description: 'The value; it wraps rather than truncating.' },
-    { part: 'content', required: false, description: 'Drawn in place of the value\'s text.' },
+    { part: 'value', required: true, description: 'A text value; it wraps rather than truncating. It carries the test id `<id>-<key>`.' },
+    { part: 'content', required: false, description: 'Holds a value that is not text: a Badge, an Avatar with a name. It carries the test id `<id>-<key>`.' },
   ],
   accessibility: {
     pattern: null,
@@ -32,8 +32,8 @@ export const doc: ComponentDoc = {
       { what: 'label', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
-      'The pairs are a list, so a screen reader says how many there are; each is read as one phrase, "Status: Overdue".',
-      'A value drawn by `content` is read as its `value` text, so a badge\'s meaning must be in that text.',
+      'The pairs are a list, so a screen reader says how many there are; a text pair is read as one phrase, "Due: 9 November 2026".',
+      'A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a coloured dot.',
     ],
   },
   guidance: {
@@ -54,7 +54,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [
     { missing: 'A label column as wide as its longest label.', needs: 'text measurement before layout', today: 'A third of the row.' },
-    { missing: 'A value that can be copied with a press.', needs: 'nothing from the View', today: 'The app puts an IconButton in `content`.' },
+    { missing: 'A value that can be copied with a press.', needs: 'nothing from the View', today: 'The app puts an IconButton beside the text in `value`.' },
   ],
   playground: { props: { label: 'Invoice details' }, fixture: true },
   related: ['Table', 'Item', 'Badge'],

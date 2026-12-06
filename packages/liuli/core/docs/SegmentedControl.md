@@ -49,15 +49,16 @@ const themes = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
-];
+] as const;
+type Theme = (typeof themes)[number]['value'];
 
-/** A setting row: the control sits at the end, sized to its segments. */
+/** A setting row: the control sits at the end, sized to its segments. `onChange` hears a `Theme`. */
 export function Appearance() {
-  const theme = useLocal('system');
+  const theme = useLocal<Theme>('system');
   return (
     <view className="flex-row items-center gap-4">
       <text className="grow basis-0 text-body text-text">Appearance</text>
-      <SegmentedControl label="Appearance" items={themes} value={theme.value} onChange={next => theme.set(next)} size="sm" className="w-56" data-testid="appearance" />
+      <SegmentedControl label="Appearance" items={themes} value={theme.value} onChange={theme.set} size="sm" className="w-56" data-testid="appearance" />
     </view>
   );
 }
@@ -102,7 +103,7 @@ const themes = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
-];
+] as const;
 
 export function Sizes() {
   return (
@@ -118,11 +119,11 @@ export function Sizes() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<string>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
-| `value` | `string` |  | The chosen segment's value. |
-| `onChange` | `((value: string) => void)` |  | Runs with the segment chosen by a tap or by arrowing onto it. |
+| `bind` | `Local<V>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
+| `value` | `V` |  | The chosen segment's value. |
+| `onChange` | `((value: V) => void)` |  | Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values. |
 | `label` (required) | `string` |  | Names the group for assistive tech: "Units", "Sort". |
-| `items` (required) | `readonly SegmentedOption[]` |  | Two to five choices, in order; they share the row equally, and stack when it cannot hold them. |
+| `items` (required) | `readonly SegmentedOption<V>[]` |  | Two to five choices, in order; they share the row equally, and stack when it cannot hold them. |
 | `size` | `SegmentedControlSize` | `'md'` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; each segment gets `<testid>-<value>`. |

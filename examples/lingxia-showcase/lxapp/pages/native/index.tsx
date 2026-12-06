@@ -1,4 +1,4 @@
-import { errorText, t, useAction, useLocal } from '@lingxia/view';
+import { t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -26,7 +26,6 @@ export function render({ data, actions }: View) {
   const streaming = exporting.pending;
   const busy = add.pending || findMissing.pending || streaming;
   const error = add.error ?? findMissing.error ?? exporting.error;
-  const failure = error && errorText(error);
   const submit = async () => {
     if (busy) return;
     if ((await add.run({ title: title.value })).ok) title.set('');
@@ -40,7 +39,7 @@ export function render({ data, actions }: View) {
             <text data-testid="native-status" className="text-sm">
               {statusText(data.status)}
             </text>
-            {failure ? <Banner tone="danger" title={failure} /> : null}
+            <Banner error={error} />
           </Section>
           <Section title={t('native.call')} description={t('native.callDetail')}>
             <input

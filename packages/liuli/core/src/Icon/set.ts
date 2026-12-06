@@ -127,8 +127,15 @@ import { alignCenterIcon } from './icons/align-center';
 import { alignEndIcon } from './icons/align-end';
 import { zoomInIcon } from './icons/zoom-in';
 import { zoomOutIcon } from './icons/zoom-out';
+import { transferIcon } from './icons/transfer';
+import { routeIcon } from './icons/route';
+import { windowIcon } from './icons/window';
+import { imagesIcon } from './icons/images';
+import { noteIcon } from './icons/note';
+import { boltIcon } from './icons/bolt';
+import { circleIcon } from './icons/circle';
 
-/** The default set: 127 icons from Lucide. */
+/** The default set: 134 icons from Lucide. */
 export const lucide: IconSet = {
   'add': addIcon,
   'remove': removeIcon,
@@ -257,4 +264,11 @@ export const lucide: IconSet = {
   'align-end': alignEndIcon,
   'zoom-in': zoomInIcon,
   'zoom-out': zoomOutIcon,
+  'transfer': transferIcon,
+  'route': routeIcon,
+  'window': windowIcon,
+  'images': imagesIcon,
+  'note': noteIcon,
+  'bolt': boltIcon,
+  'circle': circleIcon,
 };

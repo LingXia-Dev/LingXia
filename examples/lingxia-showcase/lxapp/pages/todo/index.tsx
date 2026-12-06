@@ -26,7 +26,7 @@ function TodoRow({ todo, blocked, onToggle, onDelete }: { todo: Todo; blocked: b
         className="grow basis-0 min-w-0 py-3.5 bg-transparent"
       >
         <view className="flex-row items-center gap-3.5">
-          <Icon name={todo.completed ? 'success' : 'document'} size="lg" className={todo.completed ? 'text-accent' : 'text-faint'} />
+          <Icon name={todo.completed ? 'success' : 'circle'} size="lg" className={todo.completed ? 'text-accent' : 'text-faint'} />
           <text data-testid={`todo-label-${todo.id}`} className={cx('grow basis-0 min-w-0 text-base', { 'line-through text-muted': todo.completed })}>
             {todo.text}
           </text>
@@ -104,7 +104,7 @@ export function render({ data, actions, env }: View) {
           </view>
         )}
         {!todos.length && !blocked ? (
-          <EmptyState data-testid="todo-empty" title={t('todo.noTasksYet')} description={t('todo.addATaskAbove')} />
+          <EmptyState data-testid="todo-empty" media={<Icon name="note" size="lg" className="text-muted" />} title={t('todo.noTasksYet')} description={t('todo.addATaskAbove')} />
         ) : (
           <List
             data-testid="todo-list"
@@ -130,7 +130,7 @@ export function render({ data, actions, env }: View) {
               size="sm"
               value={filter}
               items={filters.map(filter => ({ ...filter, label: t(filter.label), isDisabled: blocked }))}
-              onChange={value => actions.setFilter({ filter: value as typeof filter })}
+              onChange={value => actions.setFilter({ filter: value })}
             />
             {completed > 0 && (
               <Button variant="ghost" data-testid="todo-clear-completed" label={t('todo.clearCompleted')} isDisabled={blocked} onClick={actions.clearCompleted} />

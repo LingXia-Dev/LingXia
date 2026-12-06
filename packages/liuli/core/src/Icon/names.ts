@@ -129,6 +129,13 @@ export const iconNames = [
   'align-end',
   'zoom-in',
   'zoom-out',
+  'transfer',
+  'route',
+  'window',
+  'images',
+  'note',
+  'bolt',
+  'circle',
 ] as const;
 
 export type IconName = (typeof iconNames)[number];
@@ -176,4 +183,11 @@ export const iconKeywords: Partial<Record<IconName, readonly string[]>> = {
   'formula': ['math', 'sigma', 'equation'],
   'zoom-in': ['magnify', 'enlarge', 'plus'],
   'zoom-out': ['shrink', 'reduce', 'minus'],
+  'transfer': ['exchange', 'two-way', 'swap', 'sync'],
+  'route': ['path', 'journey', 'navigate', 'directions'],
+  'window': ['app', 'screen', 'interface', 'browser'],
+  'images': ['photos', 'pictures', 'gallery', 'media'],
+  'note': ['notepad', 'memo', 'to-do', 'jot'],
+  'bolt': ['lightning', 'fast', 'power', 'flash'],
+  'circle': ['empty', 'unchecked', 'ring', 'dot'],
 };

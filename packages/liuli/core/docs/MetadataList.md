@@ -25,7 +25,7 @@ export function Invoice() {
       label="Invoice details"
       items={[
         { key: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },
-        { key: 'status', label: 'Status', value: 'Overdue', content: <Badge label="Overdue" tone="danger" size="sm" /> },
+        { key: 'status', label: 'Status', value: <Badge label="Overdue" tone="danger" size="sm" /> },
         { key: 'issued', label: 'Issued', value: '9 October 2026' },
         { key: 'due', label: 'Due', value: '9 November 2026' },
         { key: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },
@@ -74,20 +74,19 @@ export function Stacked() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `key` (required) | `string` |  | Identifies the pair: its test id is `<id>-<key>`. |
+| `key` (required) | `string` |  | Identifies the pair; its value carries the test id `<id>-<key>`. |
 | `label` (required) | `string` |  | What the value is: "Owner", "Created". |
-| `value` (required) | `string` |  | The value as text: shown, and what is read. |
-| `content` | `Child` |  | Drawn in place of the value's text: a Badge, an Avatar with a name. The text is still what is read. |
+| `value` (required) | `Child` |  | The value. Text is read with its label as one phrase, "Owner: Ana Lima"; anything else (a Badge, an Avatar with a name) is read as itself after the label. |
 
 ## Anatomy
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The pairs, a list named by `label`. |
-| item | `<view>` | yes | One pair, read as "Label: value". |
+| item | `<view>` | yes | One pair; with a text value, read as "Label: value". |
 | label | `<text>` | yes | What the value is, in muted footnote type. |
-| value | `<text>` | yes | The value; it wraps rather than truncating. |
-| content | `<view>` | no | Drawn in place of the value's text. |
+| value | `<text>` | yes | A text value; it wraps rather than truncating. It carries the test id `<id>-<key>`. |
+| content | `<view>` | no | Holds a value that is not text: a Badge, an Avatar with a name. It carries the test id `<id>-<key>`. |
 
 ## What an app may override
 
@@ -102,8 +101,8 @@ export function Stacked() {
 - Name: label.
 - Description: none.
 - Press target: .
-- The pairs are a list, so a screen reader says how many there are; each is read as one phrase, "Status: Overdue".
-- A value drawn by `content` is read as its `value` text, so a badge's meaning must be in that text.
+- The pairs are a list, so a screen reader says how many there are; a text pair is read as one phrase, "Due: 9 November 2026".
+- A value that is not text is read as itself after its label, so it must carry its meaning: a Badge with its label, not a coloured dot.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -126,6 +125,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | A label column as wide as its longest label. | text measurement before layout | A third of the row. |
-| A value that can be copied with a press. | nothing from the View | The app puts an IconButton in `content`. |
+| A value that can be copied with a press. | nothing from the View | The app puts an IconButton beside the text in `value`. |
 
 Related: Table, Item, Badge.
