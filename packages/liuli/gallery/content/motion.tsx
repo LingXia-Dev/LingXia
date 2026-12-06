@@ -4,7 +4,7 @@ import { Dialog } from '@liulidesign/core/Dialog';
 import { DropdownMenu, DropdownMenuItem } from '@liulidesign/core/DropdownMenu';
 import { Said } from '@liulidesign/core/internal/example';
 import { ProgressBar } from '@liulidesign/core/ProgressBar';
-import { PageSection, Stage } from '../shared/Layout';
+import { PageSection, Stage } from '../components/Layout';
 
 // Each demo uses the components' own motion classes; the page adds no timing of its own.
 

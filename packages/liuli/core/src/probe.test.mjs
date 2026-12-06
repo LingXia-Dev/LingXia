@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { probe } from './testing/probe.mjs';
 
 // Every example, and every overlay open, drawn with the theme's steps left as references: a pack moves all of it.
-const playground = fileURLToPath(new URL('../../gallery/shared/playground.generated.tsx', import.meta.url));
+const playground = fileURLToPath(new URL('../../gallery/components/playground.generated.tsx', import.meta.url));
 const overlays = ['ActionSheet', 'BottomSheet', 'CommandPalette', 'Dialog', 'Drawer', 'DropdownMenu', 'Popover', 'Tooltip'];
 const opened = `import { PlaygroundSubject, playgroundEntries } from ${JSON.stringify(playground)};
 export function render() {

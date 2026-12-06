@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Orders, Grouped, Signed, Month, Target, Sizes, StateSelected, StateLoading, StateEmpty, StateError } from '../../charts/src/BarChart/BarChart.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

@@ -14,7 +14,7 @@ import { Switch } from '@liulidesign/core/Switch';
 import { TextInput } from '@liulidesign/core/TextInput';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import { hostOf, originOf } from '../../shared/format';
-import { SiteIcon } from '../../shared/SiteIcon';
+import { SiteIcon } from '../../components/SiteIcon';
 import type { View } from './$types';
 
 // The chrome's pin glyph, since pinning puts a bookmark on the sidebar; filled marks a pinned row.

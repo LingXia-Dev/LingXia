@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Checkout, Across, NeedsAttention } from '../../core/src/Stepper/Stepper.examples';
-import { Lead, PageSection, Stage } from '../shared/Layout';
+import { Lead, PageSection, Stage } from '../components/Layout';
 
 export function Content() {
   return (

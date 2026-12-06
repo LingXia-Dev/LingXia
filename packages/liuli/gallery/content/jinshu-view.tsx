@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Lesson, Course, Attachments, Resume, Loading, Unavailable } from '../../jinshu/src/JinshuView/JinshuView.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { definePage } from '@lingxia/logic';
-import { publish, returnToWorkspaceWhenWide, signIn } from '../../shared/pages';
+import { publish, returnToWorkspaceWhenWide, signIn } from '../../logic/pages';
 
 export default definePage({
   setup(thisPage) {

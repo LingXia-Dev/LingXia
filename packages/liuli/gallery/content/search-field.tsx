@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Notes, Loading, Labelled, Sizes, StateEmpty, StateFilled, StateNothing, StateDisabled } from '../../core/src/SearchField/SearchField.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

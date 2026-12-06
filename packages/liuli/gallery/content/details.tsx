@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Single, Accordion, Independent, Sections, WithForm, StateClosed, StateOpen } from '../../core/src/Details/Details.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

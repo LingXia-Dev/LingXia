@@ -2,7 +2,7 @@ import type { View } from '@lingxia/view';
 import { ListDetail } from '@liulidesign/core/ListDetail';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Item, ItemList } from '@liulidesign/core/Item';
-import { AdaptiveStatus } from '../../shared/adaptive-status';
+import { AdaptiveStatus } from '../../components/adaptive-status';
 import '../../theme/index.css';
 
 interface OrderItem {

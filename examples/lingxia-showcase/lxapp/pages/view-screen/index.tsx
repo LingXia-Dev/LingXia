@@ -1,8 +1,8 @@
 import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
-import { useSay } from '../../shared/view-lab/demo';
-import { ScreenFacts } from '../../shared/view-lab/screen';
-import { labels } from '../../shared/view-lab/text';
+import { useSay } from '../../components/view-lab/demo';
+import { ScreenFacts } from '../../components/view-lab/screen';
+import { labels } from '../../components/view-lab/text';
 import type { View } from './$types';
 
 // A page without a navigation bar: the host's capsule floats over it. An outline marks where

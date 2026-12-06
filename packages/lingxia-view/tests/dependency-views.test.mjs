@@ -61,10 +61,10 @@ test("a dependency's TSX compiles with the View's JSX whatever its own tsconfig 
   });
 });
 
-test("the View's paths come from tsconfig.view.json when the root tsconfig only lists projects", async () => {
+test("the View's paths come from the generated View project when the root tsconfig only lists projects", async () => {
   await project({
-    'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.view.json' }] }),
-    'tsconfig.view.json': JSON.stringify({ compilerOptions: { jsx: 'preserve', paths: { '@app/*': ['./src/*'] } } }),
+    'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './.lingxia/tsconfig.view.json' }] }),
+    '.lingxia/tsconfig.view.json': JSON.stringify({ extends: '../tsconfig.json', compilerOptions: { jsx: 'preserve', paths: { '@app/*': ['../src/*'] } } }),
     'src/label.ts': "export const label = 'From the View config';\n",
     'page.tsx': "import { label } from '@app/label';\nexport function render() { return <view><text>{label}</text></view>; }\n",
   }, async (root, build) => {

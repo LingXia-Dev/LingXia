@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Invoice, Stacked } from '../../core/src/MetadataList/MetadataList.examples';
-import { Lead, PageSection, Stage } from '../shared/Layout';
+import { Lead, PageSection, Stage } from '../components/Layout';
 
 export function Content() {
   return (

@@ -1,9 +1,10 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 
+import type { ConfiguredPageName } from '@lingxia/logic';
 import type { IconName } from '@liulidesign/core/Icon';
 
-export interface GalleryEntry { name: string; page: string; category: string; summary: string; keywords: string[] }
-export interface GalleryCategory { id: string; title: string; icon: IconName; description: string; page: string; count: number }
+export interface GalleryEntry { name: string; page: ConfiguredPageName; category: string; summary: string; keywords: string[] }
+export interface GalleryCategory { id: string; title: string; icon: IconName; description: string; page: ConfiguredPageName; count: number }
 
 export const entries: GalleryEntry[] = [
   {

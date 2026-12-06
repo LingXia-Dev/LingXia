@@ -1,6 +1,6 @@
 import '../../theme/index.css';
-import { GroupPage } from '../../shared/view-lab/demo';
-import { gestureDemos } from '../../shared/view-lab/gestures';
+import { GroupPage } from '../../components/view-lab/demo';
+import { gestureDemos } from '../../components/view-lab/gestures';
 import type { View } from './$types';
 
 export function render(view: View) {

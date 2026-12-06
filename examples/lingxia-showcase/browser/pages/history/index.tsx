@@ -5,9 +5,9 @@ import { IconButton } from '@liulidesign/core/IconButton';
 import { SearchField } from '@liulidesign/core/SearchField';
 import { formatTimestamp } from '@liulidesign/core/Timestamp';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
-import { ClearDataDialog } from '../../shared/ClearDataDialog';
-import { RowMenu, type MenuAsk } from '../../shared/RowMenu';
-import { SiteIcon } from '../../shared/SiteIcon';
+import { ClearDataDialog } from '../../components/ClearDataDialog';
+import { RowMenu, type MenuAsk } from '../../components/RowMenu';
+import { SiteIcon } from '../../components/SiteIcon';
 import type { View } from './$types';
 
 // Fixed heights let the list place any of thousands of rows without measuring them.

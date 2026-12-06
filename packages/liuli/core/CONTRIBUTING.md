@@ -17,7 +17,7 @@ After editing any of them, run `npm run generate`: it rewrites `docs/X.md`, `cat
 gallery's pages. Never edit those by hand; `npm run check` fails when they are stale.
 
 Foundations and Patterns pages are hand-written: list each in `../gallery/guides.json` and add its
-tile drawing to `../gallery/shared/Specimens.tsx`; the generator adds it to the home page and manifest.
+tile drawing to `../gallery/components/Specimens.tsx`; the generator adds it to the home page and manifest.
 
 ## Rules `npm run check` enforces
 

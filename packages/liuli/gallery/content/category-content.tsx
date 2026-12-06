@@ -20,7 +20,7 @@ import { Specimen as QRCodeSpecimen } from '../../core/src/QRCode/QRCode.example
 import { Specimen as OverflowListSpecimen } from '../../core/src/OverflowList/OverflowList.examples';
 import { Specimen as CitationSpecimen } from '../../core/src/Citation/Citation.examples';
 import { Follow as ConversationScrollButtonSpecimen } from '../../core/src/ConversationScrollButton/ConversationScrollButton.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

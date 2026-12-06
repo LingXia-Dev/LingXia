@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Payment, Tones, Collapsible, StateTitleOnly, StateWithMessage, StateWithAction, StateDismissible, OverList, Failure } from '../../core/src/Banner/Banner.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

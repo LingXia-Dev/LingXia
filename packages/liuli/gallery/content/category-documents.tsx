@@ -3,7 +3,7 @@ import { Specimen as JinshuViewSpecimen } from '../../jinshu/src/JinshuView/Jins
 import { Specimen as JinshuEditorSpecimen } from '../../jinshu/src/JinshuEditor/JinshuEditor.examples';
 import { Specimen as JinshuDiffSpecimen } from '../../jinshu/src/JinshuDiff/JinshuDiff.examples';
 import { Specimen as JinshuOutlineSpecimen } from '../../jinshu/src/JinshuOutline/JinshuOutline.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

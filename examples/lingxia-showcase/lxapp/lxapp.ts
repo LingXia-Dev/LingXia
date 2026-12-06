@@ -6,8 +6,8 @@ import {
   type NavTarget,
   type OpenLink,
 } from '@lingxia/logic';
-import { appState, publicIp } from './shared/lib/app';
-import { openFeedback } from './shared/lib/feedback';
+import { appState, publicIp } from './logic/app';
+import { openFeedback } from './logic/feedback';
 
 const PRODUCT_LINK_PREFIX = '/showcase/';
 

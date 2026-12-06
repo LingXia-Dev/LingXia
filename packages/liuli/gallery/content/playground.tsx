@@ -8,8 +8,8 @@ import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { Select } from '@liulidesign/core/Select';
 import { Switch } from '@liulidesign/core/Switch';
 import { TextInput } from '@liulidesign/core/TextInput';
-import { PageSection, Stage } from '../shared/Layout';
-import { playgroundEntries, PlaygroundSubject, type PlaygroundControl, type PlaygroundProps, type PlaygroundValue } from '../shared/playground.generated';
+import { PageSection, Stage } from '../components/Layout';
+import { playgroundEntries, PlaygroundSubject, type PlaygroundControl, type PlaygroundProps, type PlaygroundValue } from '../components/playground.generated';
 
 type Value = string | number | boolean | undefined;
 

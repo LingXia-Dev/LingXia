@@ -13,7 +13,7 @@ import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { TextInput } from '@liulidesign/core/TextInput';
 import { formatTimestamp } from '@liulidesign/core/Timestamp';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
-import { ClearDataDialog } from '../../shared/ClearDataDialog';
+import { ClearDataDialog } from '../../components/ClearDataDialog';
 import type { View } from './$types';
 
 type Data = View['data'];

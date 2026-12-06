@@ -3,7 +3,7 @@ import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { useGesture, usePanZoom, zone } from '@liulidesign/core/gestures';
-import { PageSection, Stage } from '../shared/Layout';
+import { PageSection, Stage } from '../components/Layout';
 
 const cards = ['Harbour', 'Orchard', 'Ridge', 'Market', 'Lighthouse', 'Vineyard', 'Old town', 'Dunes'];
 

@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Toolbar, Parts, Below, OnWords, InSentence } from '../../core/src/Tooltip/Tooltip.examples';
-import { Lead, PageSection, Stage } from '../shared/Layout';
+import { Lead, PageSection, Stage } from '../components/Layout';
 
 export function Content() {
   return (

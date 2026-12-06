@@ -1,6 +1,6 @@
 import { definePage, lx } from '@lingxia/logic';
 import { extractOutline, type JinshuDocument } from '@liulidesign/jinshu/schema';
-import { docKeys, importMarkdown, libraryRows, sources, watchLibrary, type DocRow } from '../../shared/store';
+import { docKeys, importMarkdown, libraryRows, sources, watchLibrary, type DocRow } from '../../logic/store';
 
 export default definePage({
   data: {

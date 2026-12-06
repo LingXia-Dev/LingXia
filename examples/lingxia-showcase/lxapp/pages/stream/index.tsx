@@ -1,6 +1,6 @@
 import { cx, t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import '../../theme/index.css';
-import { Chart } from '../../shared/chart';
+import { Chart } from '../../components/chart';
 import type { ChartData } from '../../shared/stream-types';
 import { Banner } from '@liulidesign/core/Banner';
 import { EmptyState } from '@liulidesign/core/EmptyState';

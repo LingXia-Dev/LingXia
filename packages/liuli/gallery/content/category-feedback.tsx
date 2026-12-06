@@ -7,7 +7,7 @@ import { Specimen as SkeletonSpecimen } from '../../core/src/Skeleton/Skeleton.e
 import { Specimen as ToastSpecimen } from '../../core/src/Toast/Toast.examples';
 import { Specimen as CircularProgressSpecimen } from '../../core/src/CircularProgress/CircularProgress.examples';
 import { Specimen as StatusDotSpecimen } from '../../core/src/StatusDot/StatusDot.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

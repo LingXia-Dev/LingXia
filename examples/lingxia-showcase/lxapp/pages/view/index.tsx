@@ -1,8 +1,8 @@
 import '../../theme/index.css';
-import { Index, LabPage, useSay } from '../../shared/view-lab/demo';
-import { Group } from '../../shared/view-lab/groups';
-import { SpecVideo } from '../../shared/view-lab/spec-video';
-import { groups, type GroupId } from '../../shared/view-lab/text';
+import { Index, LabPage, useSay } from '../../components/view-lab/demo';
+import { Group } from '../../components/view-lab/groups';
+import { SpecVideo } from '../../components/view-lab/spec-video';
+import { groups, type GroupId } from '../../components/view-lab/text';
 import type { View } from './$types';
 
 // The index of the catalogue. Opened with `group`, it shows that group in place, under the tab

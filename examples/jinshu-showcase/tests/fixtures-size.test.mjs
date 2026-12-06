@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkDocument } from '@liulidesign/jinshu/schema';
-import { demoRegistry, longDoc, meetingDoc } from '../shared/fixtures.ts';
+import { demoRegistry, longDoc, meetingDoc } from '../logic/fixtures.ts';
 
 test('the long document has 800 top-level blocks and no errors; the meeting notes are valid', () => {
   const long = longDoc();

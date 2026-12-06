@@ -1,7 +1,7 @@
 import { cx, t, List, useVideo, useView } from '@lingxia/view';
 import { VideoControls } from '@liulidesign/core/VideoControls';
 import '../../theme/index.css';
-import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../../shared/public-video';
+import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../../components/public-video';
 import type { View } from './$types';
 
 const clips = ['public/video/pattern.mp4', 'public/video/fractal.mp4'];

@@ -3,7 +3,7 @@ import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { ProgressBar, Spinner } from '@liulidesign/core/ProgressBar';
-import { PageSection } from '../shared/Layout';
+import { PageSection } from '../components/Layout';
 
 const file: VectorPath[] = [{ d: 'M7 3.5h6.5L18 8v12.5H7zM13.5 3.5V8H18', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinejoin: 'round' }];
 

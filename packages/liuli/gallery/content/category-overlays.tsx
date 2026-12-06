@@ -11,7 +11,7 @@ import { Specimen as HoverCardSpecimen } from '../../core/src/HoverCard/HoverCar
 import { Specimen as ContextMenuSpecimen } from '../../core/src/ContextMenu/ContextMenu.examples';
 import { Specimen as CommandPaletteSpecimen } from '../../core/src/CommandPalette/CommandPalette.examples';
 import { Specimen as TourSpecimen } from '../../core/src/Tour/Tour.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

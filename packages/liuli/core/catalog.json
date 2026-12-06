@@ -1937,7 +1937,7 @@
         {
           "name": "Pages",
           "title": "Levels that are pages, with `to`",
-          "source": "import { Breadcrumb } from '@liulidesign/core/Breadcrumb';\n\n/** Levels that are pages of the app: each is a link with `to`. */\nexport function Pages() {\n  return (\n    <Breadcrumb\n      label=\"Breadcrumb\"\n      items={[\n        { key: 'home', label: 'Home', to: { page: 'index' } },\n        { key: 'settings', label: 'Settings', to: { page: 'settings' } },\n        { key: 'privacy', label: 'Privacy' },\n      ]}\n      data-testid=\"pages\"\n    />\n  );\n}"
+          "source": "import { Breadcrumb } from '@liulidesign/core/Breadcrumb';\n\n/** Levels that are pages of the app: each is a link with `to`. */\nexport function Pages() {\n  return (\n    <Breadcrumb\n      label=\"Breadcrumb\"\n      items={[\n        { key: 'home', label: 'Home', to: { page: 'home' } },\n        { key: 'settings', label: 'Settings', to: { page: 'settings' } },\n        { key: 'privacy', label: 'Privacy' },\n      ]}\n      data-testid=\"pages\"\n    />\n  );\n}"
         }
       ],
       "gaps": [

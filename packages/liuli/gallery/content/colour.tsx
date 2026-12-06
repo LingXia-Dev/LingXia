@@ -1,4 +1,4 @@
-import { PageSection } from '../shared/Layout';
+import { PageSection } from '../components/Layout';
 
 // Colours are theme roles, so each sample follows the appearance; no value is written here.
 

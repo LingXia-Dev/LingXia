@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Filters, Icons, Toolbar, Sizes, StateOff, StateOn, StateDisabled, StateDisabledOn, WordWrap } from '../../core/src/ToggleButton/ToggleButton.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

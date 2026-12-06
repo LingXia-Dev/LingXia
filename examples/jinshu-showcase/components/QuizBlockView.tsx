@@ -1,7 +1,7 @@
 import { cx, useLocal } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import type { BlockProps } from '@liulidesign/jinshu/schema';
-import type { quizBlock } from './fixtures';
+import type { quizBlock } from '../shared/quiz-block';
 
 /** Interactive custom extension block rendered via `<JinshuView customBlocks={{ 'x-demo-quiz': QuizBlockView }}>`. */
 export function QuizBlockView({ block, emit }: BlockProps<typeof quizBlock>) {

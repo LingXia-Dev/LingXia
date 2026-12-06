@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Basic, Shortcuts, ShortcutsRtl, More, Value, Checkable, Grouped, Submenu, Repeatable, Data, Sizes, StateEnabled, StateDisabled, StateMixed, InList, InSentence } from '../../core/src/DropdownMenu/DropdownMenu.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

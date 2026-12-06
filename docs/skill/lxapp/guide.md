@@ -23,7 +23,9 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 
 `lingxia new` writes the layout ([Step 0](../SKILL.md#0c-scaffold-and-read-the-result)). A page is
 `pages/<name>/`: `index.ts` (Logic), `index.tsx` (View; `index.html` for an HTML page) and an optional
-`index.json` (page config). `lxapp.ts` holds [`defineApp`](#defineapp); `shared/` holds modules both sides import.
+`index.json` (page config). `lxapp.ts` holds [`defineApp`](#defineapp). Modules go in `logic/` (Logic only),
+`components/` (View only) or `shared/` (types and pure functions both sides import); `lingxia check` reports an
+import across them, since the imported code would ship in the wrong bundle.
 
 - `lxapp.json` — `appId`, `appName`, `version`, `minRuntime`, `pages`, and
   optional `languages` ([Product settings](./core.md#product-settings)). `appName`
@@ -35,7 +37,7 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
   raises it. The CLI builds only for lines from its supported floor up to
   its own, and names the CLI to use otherwise. A host below that line refuses the
   package with `reason: 'hostUpgradeRequired'`; ask the user to update the host app.
-- `lxapp.config.ts` — build config (view tooling, aliases, `staticDirs`).
+- `lxapp.config.ts` — optional build config (view tooling, aliases, `staticDirs`); omit it when empty.
 
 ### Static assets
 
@@ -185,7 +187,7 @@ default-exporting `defineApp(...)` from `@lingxia/logic`, created once at boot
 and shared by every page:
 
 ```ts
-// shared/session.ts — app state is a store the App and pages import
+// logic/session.ts — app state is a store the App and pages import
 import { defineStore } from '@lingxia/logic';
 export const session = defineStore(
   { userId: '', theme: 'light' as 'light' | 'dark' },
@@ -196,7 +198,7 @@ export const session = defineStore(
 ```ts
 // lxapp.ts
 import { defineApp } from '@lingxia/logic';
-import { session } from './shared/session';
+import { session } from './logic/session';
 
 export default defineApp({
   async onLaunch() {
@@ -210,7 +212,7 @@ export default defineApp({
 
 ```ts
 // pages/profile/index.ts
-import { session } from '../../shared/session';
+import { session } from '../../logic/session';
 
 export default definePage({
   follow: { userId: session.pick(s => s.userId) },  // data.userId, read-only, current until unload

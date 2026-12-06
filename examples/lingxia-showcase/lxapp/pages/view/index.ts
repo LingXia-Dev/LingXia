@@ -1,6 +1,7 @@
 import { definePage, type } from '@lingxia/logic';
-import { liveSeries } from '../../shared/lib/live-series';
-import { heldSnap, holdPage, holdPanel, type HeldChoice } from '../../shared/lib/held-snap';
+import { liveSeries } from '../../logic/live-series';
+import { holdPage, holdPanel } from '../../logic/held-snap';
+import { heldSnap, type HeldChoice } from '../../shared/held-snap';
 
 export default definePage({
   // Specs show one group in place with `group`.

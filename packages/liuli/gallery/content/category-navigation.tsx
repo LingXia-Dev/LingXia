@@ -8,7 +8,7 @@ import { Specimen as LinkSpecimen } from '../../core/src/Link/Link.examples';
 import { Specimen as PageControlSpecimen } from '../../core/src/PageControl/PageControl.examples';
 import { Specimen as TreeListSpecimen } from '../../core/src/TreeList/TreeList.examples';
 import { Specimen as TopBarSpecimen } from '../../core/src/TopBar/TopBar.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

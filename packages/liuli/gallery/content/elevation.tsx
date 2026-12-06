@@ -1,4 +1,4 @@
-import { PageSection } from '../shared/Layout';
+import { PageSection } from '../components/Layout';
 
 // Each level drawn as Liuli's components use it: a lifted surface keeps its hairline in both
 // themes, since a shadow alone barely shows on a dark page.

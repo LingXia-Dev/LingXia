@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Content } from '../../content/tokenizer';
-import { GalleryPage } from '../../shared/Layout';
+import { GalleryPage } from '../../components/Layout';
 
 export function render() {
   return (

@@ -1,5 +1,5 @@
 import { hostOf, localDateTime, originOf } from '../../shared/format';
-import { siteIconCache } from '../../shared/siteIcons';
+import { siteIconCache } from '../../logic/siteIcons';
 import { definePage, lx } from '@lingxia/logic';
 import type { ClearBrowsingDataInput, HistoryEntry, HistoryWatchEvent } from '@lingxia/native';
 

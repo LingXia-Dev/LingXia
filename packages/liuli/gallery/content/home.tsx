@@ -1,12 +1,13 @@
+import type { ConfiguredPageName } from '@lingxia/logic';
 import { useLocal } from '@lingxia/view';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { TextInput } from '@liulidesign/core/TextInput';
-import { entries, galleryCategories, packageStatus, version, type GalleryCategory, type GalleryEntry } from '../shared/catalog.generated';
-import { Masthead } from '../shared/Layout';
+import { entries, galleryCategories, packageStatus, version, type GalleryCategory, type GalleryEntry } from '../components/catalog.generated';
+import { Masthead } from '../components/Layout';
 
 // A table of contents: search, then the system in three groups, one row a category. Everything it
-// lists comes from shared/catalog.generated.ts, so a new component needs no edit here.
+// lists comes from components/catalog.generated.ts, so a new component needs no edit here.
 
 const byId = new Map(galleryCategories.map(category => [category.id, category]));
 const guides = new Set(['foundations', 'patterns']);
@@ -35,7 +36,7 @@ function matches(query: string): GalleryEntry[] {
 export function Content({ onSelect, hasMasthead = true }: { onSelect?: (page: string) => void; hasMasthead?: boolean }) {
   const query = useLocal('');
   const found = query.value.trim() ? matches(query.value) : null;
-  const open = (page: string) => onSelect === undefined ? { to: { page } } : { onClick: () => onSelect(page) };
+  const open = (page: ConfiguredPageName) => onSelect === undefined ? { to: { page } } : { onClick: () => onSelect(page) };
   return (
     // A column a line of text can be read across, however wide the window.
     <view className="w-full max-w-[640px] gap-6">

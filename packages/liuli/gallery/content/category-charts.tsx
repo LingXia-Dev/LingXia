@@ -5,7 +5,7 @@ import { Specimen as BarChartSpecimen } from '../../charts/src/BarChart/BarChart
 import { Specimen as LineChartSpecimen } from '../../charts/src/LineChart/LineChart.examples';
 import { Specimen as PieChartSpecimen } from '../../charts/src/PieChart/PieChart.examples';
 import { Specimen as ChartSpecimen } from '../../charts/src/Chart/Chart.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

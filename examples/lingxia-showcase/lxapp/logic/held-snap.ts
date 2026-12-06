@@ -1,8 +1,4 @@
-/** Snap positions the page decides: a pager and a panel whose index lives in page data. */
-export interface HeldSnap { page: number; panel: number }
-export interface HeldChoice { index: number; slow: boolean }
-
-export const heldSnap = (): HeldSnap => ({ page: 0, panel: 1 });
+import type { HeldChoice, HeldSnap } from '../shared/held-snap';
 
 // Long enough to see the wait on a fast phone; well under the element's 400 ms wait.
 const SLOW_MS = 250;

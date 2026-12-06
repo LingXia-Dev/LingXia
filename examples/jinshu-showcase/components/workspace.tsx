@@ -17,7 +17,7 @@ import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
 import { JinshuOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuOutline';
 import { JinshuView, type JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
 import type { RunLog, ScenarioId, ShownFile } from '../shared/agent';
-import { QuizBlockView } from '../shared/QuizBlockView';
+import { QuizBlockView } from './QuizBlockView';
 import { AgentDrill, RunStrip } from './agentDrill';
 
 export type DocMode = 'read' | 'edit' | 'changes';

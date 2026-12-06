@@ -1,4 +1,4 @@
-import { demos, groups, type GroupId } from '../shared/view-lab/text';
+import { demos, groups, type GroupId } from '../components/view-lab/text';
 
 type DemoName = { [G in GroupId]: keyof (typeof demos)[G] }[GroupId];
 

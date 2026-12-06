@@ -480,7 +480,6 @@ mod native_main_scaffold_tests {
             }"#,
         )
         .unwrap();
-        std::fs::write(settings_dir.join("lxapp.config.ts"), "export default {};\n").unwrap();
         std::fs::write(
             settings_dir.join("pages/settings/index.html"),
             "<!doctype html><title>Settings</title>\n",

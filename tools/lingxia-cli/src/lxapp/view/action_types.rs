@@ -205,17 +205,15 @@ fn unprojected_problem(root: &Path, pages: &[&Composed<'_>]) -> String {
     if pages.len() > LISTED {
         lines.push(format!("  and {} more", pages.len() - LISTED));
     }
-    lines.push(if page_types::has_logic_tsconfig(root) {
+    lines.push(if page_types::references_generated_projects(root) {
         format!(
-            "Add {} to the Logic tsconfig's `include`.",
+            "Move {} under pages/ or logic/: the Logic project includes those.",
             if pages.len() == 1 { "it" } else { "them" }
         )
     } else {
         format!(
-            "This project has no Logic tsconfig: create `tsconfig.logic.json` with \
-             `{{ \"extends\": \"./{}\" }}` and add `{{ \"path\": \"./tsconfig.logic.json\" }}` \
-             to the `references` of `tsconfig.json`.",
-            page_types::LOGIC_BASE
+            "tsconfig.json does not reference the projects LingXia generates. Make it:\n{}",
+            page_types::ROOT_TSCONFIG.trim_end()
         )
     });
     lines.join("\n")
@@ -279,24 +277,18 @@ mod tests {
         );
         assert_eq!(lines[6], "  and 2 more");
         assert!(
-            lines[7].starts_with("This project has no Logic tsconfig"),
+            lines[7].starts_with("tsconfig.json does not reference the projects"),
             "{problem}"
         );
 
-        std::fs::write(
-            dir.path().join("tsconfig.logic.json"),
-            r#"{ "extends": "./.lingxia/tsconfig.logic.json" }"#,
-        )
-        .unwrap();
-        std::fs::create_dir_all(dir.path().join(".lingxia")).unwrap();
-        std::fs::write(dir.path().join(page_types::LOGIC_BASE), "{}").unwrap();
+        std::fs::write(dir.path().join("tsconfig.json"), page_types::ROOT_TSCONFIG).unwrap();
         let problem = unprojected_problem(dir.path(), &refs[..1]);
         assert!(
             problem.starts_with("A page composes its actions"),
             "{problem}"
         );
         assert!(
-            problem.ends_with("Add it to the Logic tsconfig's `include`."),
+            problem.ends_with("Move it under pages/ or logic/: the Logic project includes those."),
             "{problem}"
         );
     }

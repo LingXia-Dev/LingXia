@@ -1,6 +1,6 @@
 import '../../theme/index.css';
-import { GroupPage } from '../../shared/view-lab/demo';
-import { scrollingDemos } from '../../shared/view-lab/scrolling';
+import { GroupPage } from '../../components/view-lab/demo';
+import { scrollingDemos } from '../../components/view-lab/scrolling';
 import type { View } from './$types';
 
 export function render(view: View) {

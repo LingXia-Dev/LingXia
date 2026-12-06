@@ -1,4 +1,4 @@
-import { publish, pushEntryWhenNarrow, rememberEntry, rememberedEntry, signIn, takeHandedOff } from '../../shared/pages';
+import { publish, pushEntryWhenNarrow, rememberEntry, rememberedEntry, signIn, takeHandedOff } from '../../logic/pages';
 import { definePage } from '@lingxia/logic';
 
 export default definePage({

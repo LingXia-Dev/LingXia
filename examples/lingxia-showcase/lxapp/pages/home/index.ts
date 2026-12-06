@@ -1,5 +1,5 @@
 import { definePage, lx, type AppearancePreference } from '@lingxia/logic';
-import { appState, publicIp } from '../../shared/lib/app';
+import { appState, publicIp } from '../../logic/app';
 
 export default definePage({
   data: {

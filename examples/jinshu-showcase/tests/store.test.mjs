@@ -23,8 +23,8 @@ setLx(
     nav: { go: target => (went.push(target), { opened: Promise.resolve() }), back: async () => {} },
   }),
 );
-const store = await import('../shared/store.ts');
-const { FIELD_NOTES_MD } = await import('../shared/fieldNotes.ts');
+const store = await import('../logic/store.ts');
+const { FIELD_NOTES_MD } = await import('../logic/fieldNotes.ts');
 const { default: homePage } = await import('../pages/home/index.ts');
 const { default: docPage } = await import('../pages/doc/index.ts');
 

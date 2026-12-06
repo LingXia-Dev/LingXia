@@ -1,6 +1,6 @@
 import type { View } from '@lingxia/view';
 import type { JinshuDocument } from '@liulidesign/jinshu/schema';
-import { Library } from '../../content/library';
+import { Library } from '../../components/library';
 import type { DocRow } from '../../shared/agent';
 
 type Actions = { open(args: { doc: string; mode?: 'read' | 'edit' }): Promise<void>; importClipboard(): Promise<void> };

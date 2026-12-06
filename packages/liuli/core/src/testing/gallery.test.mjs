@@ -42,7 +42,7 @@ test('gallery categories: every page sits in exactly one category', async () => 
 // Every component in the catalog is listed once in the generated index the home page searches.
 test('gallery index: every catalog component appears exactly once', () => {
   const catalog = JSON.parse(readFileSync(resolve(gallery, '../core/catalog.json'), 'utf8')).components.map(entry => entry.name);
-  const index = readFileSync(resolve(gallery, 'shared/catalog.generated.ts'), 'utf8');
+  const index = readFileSync(resolve(gallery, 'components/catalog.generated.ts'), 'utf8');
   const listed = [...index.matchAll(/"name": "([^"]+)"/g)].map(match => match[1]);
   for (const name of catalog) assert.equal(listed.filter(each => each === name).length, 1, name);
 });
@@ -86,7 +86,7 @@ test('gallery home: a table of contents in three groups, each row with its icon,
   assert.match(count.children[0].text, /^\d+$/);
   assert.equal(chevron.tag, 'vector');
   assert.equal(screen.queryAll(node => /^new-/.test(node.testId ?? '') || node.text === 'New').length, 0);
-  const catalog = readFileSync(resolve(gallery, 'shared/catalog.generated.ts'), 'utf8');
+  const catalog = readFileSync(resolve(gallery, 'components/catalog.generated.ts'), 'utf8');
   assert.equal(/export const newest|"(since|status)":/.test(catalog), false, 'the catalog carries no dates or statuses');
 });
 

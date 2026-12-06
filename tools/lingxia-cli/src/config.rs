@@ -8,7 +8,6 @@ use std::fs;
 use std::path::Path;
 
 pub const HOST_CONFIG_FILE: &str = "lingxia.yaml";
-pub const LXAPP_BUILD_CONFIG_FILE: &str = "lxapp.config.ts";
 const AUTHORING_PLATFORMS: &[&str] = &["macos", "windows", "ios", "android", "harmony"];
 const DESKTOP_SURFACE_PLATFORMS: &[&str] = &["macos", "windows"];
 const CONTENT_AGNOSTIC_MAIN_PLATFORMS: &[&str] = &["macos", "windows"];

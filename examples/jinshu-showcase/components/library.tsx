@@ -8,7 +8,7 @@ import type { IconName } from '@liulidesign/core/Icon';
 import type { JinshuDocument } from '@liulidesign/jinshu/schema';
 import { JinshuView } from '@liulidesign/jinshu/JinshuView';
 import type { DocRow } from '../shared/agent';
-import { QuizBlockView } from '../shared/QuizBlockView';
+import { QuizBlockView } from './QuizBlockView';
 
 const CUSTOM_BLOCKS = { 'x-demo-quiz': QuizBlockView };
 

@@ -84,7 +84,7 @@ export default {
   matching key fails the same way, naming the key to add; nothing falls
   through to real. A selected native route with no key fails `E_NOT_FOUND`.
 - **Never shipped.** Any build fails when product code imports `mocks/`.
-- Add `"mocks/**/*.ts"` to `tsconfig.logic.json` (`lingxia new` does).
+- A GPU lxapp's Logic project includes `mocks/`; a WebView one lists `"mocks/**/*.ts"` in `tsconfig.logic.json` (`lingxia new` does).
 
 ## `mocks/config.json`: the project default
 

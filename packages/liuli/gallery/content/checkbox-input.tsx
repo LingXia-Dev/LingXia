@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Basic, Sizes, StateOff, StateOn, StateInvalid, StateDisabled, StateMixed, Controlled, Saved } from '../../core/src/CheckboxInput/CheckboxInput.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

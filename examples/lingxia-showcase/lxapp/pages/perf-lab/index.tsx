@@ -2,7 +2,7 @@ import { t, List, measureFrames, useLocal, useView, type FrameStats, type Messag
 import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
-import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../shared/perf-judge';
+import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../components/perf-judge';
 import type { View } from './$types';
 
 type PerfScene = Exclude<View['data']['running'], ''>;

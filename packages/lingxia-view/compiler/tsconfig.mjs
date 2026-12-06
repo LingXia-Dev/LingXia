@@ -1,23 +1,23 @@
 import ts from 'typescript';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 // Options from the lxapp's tsconfig that change how esbuild emits or resolves View code.
 const carried = ['experimentalDecorators', 'useDefineForClassFields', 'verbatimModuleSyntax', 'preserveValueImports'];
 
 /**
- * The one tsconfig every bundled file compiles under: the lxapp's View tsconfig (`tsconfig.view.json`
- * where the root `tsconfig.json` only lists projects; `extends` resolved), with
+ * The one tsconfig every bundled file compiles under: the lxapp's View project (the generated
+ * `.lingxia/tsconfig.view.json`, which carries the root `tsconfig.json`'s options), with
  * JSX pinned to `h`. Without it esbuild reads the nearest tsconfig per file, so a dependency's
  * `"jsx": "react-jsx"` would switch its components to a JSX runtime the View does not have.
  */
 export function viewTsconfig(root) {
   const compilerOptions = { jsx: 'react', jsxFactory: 'h', jsxFragmentFactory: 'Fragment' };
-  const path = ['tsconfig.view.json', 'tsconfig.json'].map(name => join(root, name)).find(existsSync);
+  const path = ['.lingxia/tsconfig.view.json', 'tsconfig.json'].map(name => join(root, name)).find(existsSync);
   if (!path) return { compilerOptions };
   const { config, error } = ts.readConfigFile(path, ts.sys.readFile);
   if (error) throw Error(`${path}: ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`);
-  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root, undefined, path);
+  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, dirname(path), undefined, path);
   // Paths without a baseUrl resolve from the tsconfig that declared them.
   if (options.paths) compilerOptions.paths = options.paths;
   const base = options.baseUrl ?? (options.paths ? options.pathsBasePath : undefined);

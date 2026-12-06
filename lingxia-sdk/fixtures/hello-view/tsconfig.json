@@ -1,13 +1,11 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "jsx": "preserve",
-    "strict": true,
-    "noEmit": true,
-    "types": [],
     "paths": { "@lingxia/view": ["../../../packages/lingxia-view/src/index.d.ts"] }
   },
-  "include": ["pages/**/*.tsx", "../../../packages/lingxia-view/src/index.d.ts"]
+  "files": [],
+  "references": [
+    { "path": "./.lingxia/tsconfig.logic.json" },
+    { "path": "./.lingxia/tsconfig.view.json" },
+    { "path": "./.lingxia/tsconfig.tests.json" }
+  ]
 }

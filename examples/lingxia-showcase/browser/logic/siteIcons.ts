@@ -1,5 +1,5 @@
 import type { NativeClient } from '@lingxia/native';
-import { originOf } from './format';
+import { originOf } from '../shared/format';
 
 // The route takes at most this many URLs per call.
 const BATCH = 400;

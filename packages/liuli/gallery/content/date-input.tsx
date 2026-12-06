@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { DueDate, Clearable, Sizes, StateEmpty, StateFilled, StateInvalid, StateDisabled, Trip, Meeting } from '../../core/src/DateInput/DateInput.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

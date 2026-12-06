@@ -1,13 +1,13 @@
 import { expect, test, type Fixture, type TestMetrics } from '@lingxia/test';
 import type perfLab from '../pages/perf-lab/index';
 import type { DriveRequest, PerfScene } from '../pages/perf-lab/index';
-import { judgeFrames, judgeInput, judgeReveal, REVEAL_P95_MS, TICK_SHARE } from '../shared/perf-judge';
+import { judgeFrames, judgeInput, judgeReveal, REVEAL_P95_MS, TICK_SHARE } from '../components/perf-judge';
 import { skipWhenCovered } from './covered.js';
 
 type PerfLab = typeof perfLab;
 
 // Perf lab: one workload per pipeline stage, judged with the bar the page's "Run budget" uses
-// (shared/perf-judge.ts). A scene that misses it fails here too; each spec attaches what it
+// (components/perf-judge.ts). A scene that misses it fails here too; each spec attaches what it
 // measured before it judges, so a red run still reports its numbers.
 
 test.configure({ start: { page: 'perf-lab' }, timeout: 90_000 });

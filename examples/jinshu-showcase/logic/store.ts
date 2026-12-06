@@ -24,12 +24,12 @@ import {
   type SaveFile,
   formatProblemWords,
 } from '@liulidesign/jinshu/source';
-import { SCENARIOS, type CallLog, type DocRow, type RunLog, type ScenarioId } from './agent';
+import { SCENARIOS, type CallLog, type DocRow, type RunLog, type ScenarioId } from '../shared/agent';
 import { FIELD_NOTES_MD } from './fieldNotes';
 import { demoRegistry, draftDoc, lessonDoc, longDoc, meetingDoc } from './fixtures';
 
-export type { DocRow, RunLog, ScenarioId, SourceFile } from './agent';
-import type { SourceFile } from './agent';
+export type { DocRow, RunLog, ScenarioId, SourceFile } from '../shared/agent';
+import type { SourceFile } from '../shared/agent';
 
 export const LESSON_KEY = 'light-lesson';
 const LONG_KEY = 'photo-handbook';

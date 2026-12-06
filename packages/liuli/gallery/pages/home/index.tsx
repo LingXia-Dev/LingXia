@@ -1,7 +1,7 @@
 import type { View } from '@lingxia/view';
 import { Content } from '../../content/home';
-import { GalleryPage } from '../../shared/Layout';
-import { Workspace } from '../../shared/Workspace';
+import { GalleryPage } from '../../components/Layout';
+import { Workspace } from '../../components/Workspace';
 
 type Actions = {
   select(target: { page: string }): Promise<void>;

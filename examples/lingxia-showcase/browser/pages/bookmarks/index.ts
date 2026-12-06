@@ -1,6 +1,6 @@
 import { definePage, lx } from '@lingxia/logic';
 import type { BookmarkEntry, BookmarkGroup, BookmarksView } from '@lingxia/native';
-import { siteIconCache } from '../../shared/siteIcons';
+import { siteIconCache } from '../../logic/siteIcons';
 
 interface BookmarksData {
   groups: BookmarkGroup[];

@@ -87,8 +87,16 @@ pub(super) fn create_lxapp_from_template(
                 ));
             }
             process_template_dir(&gpu_template_dir, target_dir, &vars)?;
-            // A GPU View has no CSS.
-            remove_if_exists(&target_dir.join("app.css"))?;
+            // A GPU View has no CSS; its TypeScript projects are generated into `.lingxia/`.
+            for generated in [
+                "app.css",
+                "global.d.ts",
+                "tsconfig.logic.json",
+                "tsconfig.view.json",
+                "tsconfig.tests.json",
+            ] {
+                remove_if_exists(&target_dir.join(generated))?;
+            }
         }
         if !app_service.enabled() {
             configure_native_logic_shell(target_dir, framework, &vars)?;
@@ -160,7 +168,6 @@ pub(super) fn create_lxplugin_from_template(
         )?;
         remove_if_exists(&lxapp_json_path)?;
         remove_if_exists(&target_dir.join("lxapp.ts"))?;
-        remove_if_exists(&target_dir.join("lxapp.config.ts"))?;
 
         let vars = build_framework_vars(
             framework,
@@ -318,7 +325,7 @@ pub(super) fn build_framework_vars(
         }
     };
 
-    // The GPU tsconfig files extend bases the CLI writes into `.lingxia/`, which `check` writes.
+    // The GPU tsconfig lists projects the CLI writes into `.lingxia/`, which `check` writes.
     let fw_scripts = if fw == "gpu" {
         "\"typecheck\": \"lingxia check\",\n    "
     } else {
@@ -535,14 +542,23 @@ mod tests {
                 let config: serde_json::Value =
                     serde_json::from_str(&fs::read_to_string(app.join("tsconfig.json")).unwrap())
                         .unwrap();
+                // A GPU project's tests project is generated; WebView ones keep their own file.
+                let tests_project = if framework == "gpu" {
+                    "./.lingxia/tsconfig.tests.json"
+                } else {
+                    "./tsconfig.tests.json"
+                };
                 assert!(
                     config["references"]
                         .as_array()
                         .unwrap()
                         .iter()
-                        .any(|reference| reference["path"] == "./tsconfig.tests.json")
+                        .any(|reference| reference["path"] == tests_project)
                 );
-                assert!(app.join("tsconfig.tests.json").is_file());
+                assert_eq!(
+                    app.join("tsconfig.tests.json").is_file(),
+                    framework != "gpu"
+                );
                 let package: serde_json::Value =
                     serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap())
                         .unwrap();
@@ -576,11 +592,9 @@ mod tests {
                     assert_eq!(config["mock"], "none");
                     let bundle = crate::lxapp::build_mocks(&app).unwrap().unwrap();
                     assert_eq!(bundle.keys, ["GET https://api.example.com/greeting"]);
-                    let logic = fs::read_to_string(app.join("tsconfig.logic.json")).unwrap();
-                    // A GPU project inherits its include list, mocks/ among them, from the base.
-                    if framework == "gpu" {
-                        assert!(logic.contains("./.lingxia/tsconfig.logic.json"), "{logic}");
-                    } else {
+                    // A GPU project's Logic project, mocks/ among its files, is generated.
+                    if framework != "gpu" {
+                        let logic = fs::read_to_string(app.join("tsconfig.logic.json")).unwrap();
                         assert!(logic.contains("\"mocks/**/*.ts\""), "{logic}");
                     }
                 }
@@ -611,29 +625,19 @@ mod tests {
         );
         assert!(!app.join("pages/home/contract.ts").exists());
         assert!(!app.join("gpu").exists());
-        let config = fs::read_to_string(app.join("tsconfig.view.json")).unwrap();
-        assert!(
-            config.contains(r#""path": "./tsconfig.logic.json""#),
-            "{config}"
+        // One tsconfig, listing the projects `lingxia check` generates.
+        assert_eq!(
+            fs::read_to_string(app.join("tsconfig.json")).unwrap(),
+            crate::lxapp::ROOT_TSCONFIG
         );
-        assert!(
-            config.contains(r#""extends": "./.lingxia/tsconfig.view.json""#),
-            "{config}"
-        );
-        let logic = fs::read_to_string(app.join("tsconfig.logic.json")).unwrap();
-        assert!(
-            logic.contains(r#""extends": "./.lingxia/tsconfig.logic.json""#),
-            "{logic}"
-        );
-        // Without the base, these alone keep `tsc -b` from writing JS beside the sources.
-        assert!(logic.contains(r#""emitDeclarationOnly": true"#), "{logic}");
-        assert!(config.contains(r#""noEmit": true"#), "{config}");
-        for project in [&logic, &config] {
-            assert!(
-                project.contains(r#""files": ["./.lingxia/run-lingxia-gen-types.d.ts"]"#),
-                "{project}"
-            );
+        for generated in [
+            "tsconfig.logic.json",
+            "tsconfig.view.json",
+            "tsconfig.tests.json",
+        ] {
+            assert!(!app.join(generated).exists(), "{generated}");
         }
+        assert!(!app.join("lxapp.config.ts").exists());
         let package: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap()).unwrap();
         assert_eq!(package["scripts"]["typecheck"], "lingxia check");
@@ -734,7 +738,6 @@ mod tests {
         )
         .unwrap();
         fs::write(lxapp.join("lxapp.ts"), "export default defineApp({});").unwrap();
-        fs::write(lxapp.join("lxapp.config.ts"), "export default {};").unwrap();
         fs::write(lxapp.join("gitignore"), "node_modules/").unwrap();
         fs::write(
             pages_home.join("index.json"),
@@ -1126,7 +1129,6 @@ mod tests {
         let (_tmpl, out) = scaffold("react");
         let app = out.path().join("myapp");
         assert!(app.join("lxapp.ts").exists());
-        assert!(app.join("lxapp.config.ts").exists());
         assert!(app.join("pages/home/index.ts").exists());
         assert!(app.join("pages/home/index.json").exists());
     }

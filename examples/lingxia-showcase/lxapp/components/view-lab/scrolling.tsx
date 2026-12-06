@@ -4,7 +4,7 @@ import { Pager } from './kit';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
-import type { HeldChoice, HeldSnap } from '../lib/held-snap';
+import type { HeldChoice, HeldSnap } from '../../shared/held-snap';
 
 export function JumpDemo() {
   return (

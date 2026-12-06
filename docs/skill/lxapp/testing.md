@@ -41,8 +41,8 @@ lxdev test tests/pages/notes.test.ts
   an alias, rename or re-export is refused, since reports read test calls from
   the source.
 - The test context has `console`, timers and `fetch`; no app `lx.*`, DOM,
-  filesystem, Node built-ins or dynamic `import()`. `lingxia new` writes
-  `tsconfig.tests.json`.
+  filesystem, Node built-ins or dynamic `import()`. A GPU lxapp type-checks
+  `tests/` in a generated project; a WebView one in `tsconfig.tests.json`.
 
 ## Running
 

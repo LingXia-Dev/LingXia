@@ -1,5 +1,5 @@
 import { cx, useLocal, type ColorRole, type Color, type ReadonlyData } from '@lingxia/view';
-import type { ChartData } from './stream-types';
+import type { ChartData } from '../shared/stream-types';
 import { chartScale } from './chart-scale';
 import { chartPercentages } from './chart-percent';
 

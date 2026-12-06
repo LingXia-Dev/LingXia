@@ -3,7 +3,7 @@ import { Held, Said } from '@liulidesign/core/internal/example';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { Select } from '@liulidesign/core/Select';
 import { TextInput } from '@liulidesign/core/TextInput';
-import { PageSection, Stage, StageGrid } from '../shared/Layout';
+import { PageSection, Stage, StageGrid } from '../components/Layout';
 
 // Every number on this page is a token from tokens.css or Tailwind's 4-point step.
 

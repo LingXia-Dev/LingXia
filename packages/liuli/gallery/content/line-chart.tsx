@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Weight, Area, Smooth, Series, Gaps, Goal, Sizes, StateSingle, StateLoading, StateEmpty, StateError, Selected } from '../../charts/src/LineChart/LineChart.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

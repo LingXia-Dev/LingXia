@@ -1,5 +1,6 @@
 import { definePage } from '@lingxia/logic';
-import { heldSnap, holdPage, holdPanel, type HeldChoice } from '../../shared/lib/held-snap';
+import { holdPage, holdPanel } from '../../logic/held-snap';
+import { heldSnap, type HeldChoice } from '../../shared/held-snap';
 
 export default definePage({
   data: { held: heldSnap() },

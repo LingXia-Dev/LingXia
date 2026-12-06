@@ -1,4 +1,4 @@
-import { PageSection, Stage } from '../shared/Layout';
+import { PageSection, Stage } from '../components/Layout';
 
 const scale = [
   { name: 'Display', spec: '28/34 · Semibold', className: 'text-display font-semibold tracking-tight', sample: 'Good morning' },

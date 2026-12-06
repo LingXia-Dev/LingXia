@@ -16,7 +16,7 @@ import { Specimen as ComposerSpecimen } from '../../core/src/Composer/Composer.e
 import { Specimen as ListInputSpecimen } from '../../core/src/ListInput/ListInput.examples';
 import { Specimen as InputGroupSpecimen } from '../../core/src/InputGroup/InputGroup.examples';
 import { Specimen as TokenizerSpecimen } from '../../core/src/Tokenizer/Tokenizer.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

@@ -1,5 +1,5 @@
 import { definePage } from '@lingxia/logic';
-import { liveSeries } from '../../shared/lib/live-series';
+import { liveSeries } from '../../logic/live-series';
 export default definePage({
   data: {},
   setup() {

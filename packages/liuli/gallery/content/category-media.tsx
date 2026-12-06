@@ -5,7 +5,7 @@ import { Specimen as CarouselSpecimen } from '../../core/src/Carousel/Carousel.e
 import { Specimen as ThumbnailSpecimen } from '../../core/src/Thumbnail/Thumbnail.examples';
 import { Specimen as LightboxSpecimen } from '../../core/src/Lightbox/Lightbox.examples';
 import { Specimen as WebViewSpecimen } from '../../core/src/WebView/WebView.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

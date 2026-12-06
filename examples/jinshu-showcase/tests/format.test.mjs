@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyOps, checkDocument, normalizeDocument, parseAgentMarkup, toAgentView } from '@liulidesign/jinshu/schema';
-import { demoRegistry, draftDoc, lessonDoc, meetingDoc } from '../shared/fixtures.ts';
+import { demoRegistry, draftDoc, lessonDoc, meetingDoc } from '../logic/fixtures.ts';
 
 const fixtures = { lessonDoc, draftDoc, meetingDoc };
 const errors = problems => problems.filter(p => p.severity === 'error');

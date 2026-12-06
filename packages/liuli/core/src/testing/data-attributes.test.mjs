@@ -5,7 +5,7 @@ import { renderPage } from './harness.mjs';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
-const playground = fileURLToPath(new URL('../../../gallery/shared/playground.generated.tsx', import.meta.url));
+const playground = fileURLToPath(new URL('../../../gallery/components/playground.generated.tsx', import.meta.url));
 const core = fileURLToPath(new URL('..', import.meta.url));
 
 // Overlays draw nothing while closed, so they are rendered open.

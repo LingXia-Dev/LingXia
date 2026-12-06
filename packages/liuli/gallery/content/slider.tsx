@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Volume, Stepped, Range, InList, Marks, SaveOnRelease, Sizes, StateDefault, StateDisabled, DisabledWithReason, Position } from '../../core/src/Slider/Slider.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Invoices, Pressable, Sortable, SortControlled, SortStacked, Selectable, SelectableStacked, Loading, LoadingStacked, Scrolling, Members, MembersColumns, StateEmpty } from '../../core/src/Table/Table.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

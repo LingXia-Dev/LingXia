@@ -4,7 +4,7 @@ import { Specimen as ToggleButtonSpecimen } from '../../core/src/ToggleButton/To
 import { Specimen as IconButtonSpecimen } from '../../core/src/IconButton/IconButton.examples';
 import { Specimen as ButtonGroupSpecimen } from '../../core/src/ButtonGroup/ButtonGroup.examples';
 import { Specimen as ToggleButtonGroupSpecimen } from '../../core/src/ToggleButtonGroup/ToggleButtonGroup.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

@@ -347,7 +347,7 @@ function galleryContent(doc) {
   const lines = [
     `// ${generated}`,
     `import { ${galleryNames(doc).join(', ')} } from '../../${folder}/src/${doc.name}/${doc.name}.examples';`,
-    `import { ${page ? 'Lead, ' : ''}PageSection, Stage${page?.states ? ', StageGrid' : ''} } from '../shared/Layout';`,
+    `import { ${page ? 'Lead, ' : ''}PageSection, Stage${page?.states ? ', StageGrid' : ''} } from '../components/Layout';`,
     '',
     'export function Content() {',
     '  return (',
@@ -388,7 +388,7 @@ function galleryContent(doc) {
 const pageLogic = page => [
   `// ${generated}`,
   "import { definePage } from '@lingxia/logic';",
-  "import { publish, returnToWorkspaceWhenWide, signIn } from '../../shared/pages';",
+  "import { publish, returnToWorkspaceWhenWide, signIn } from '../../logic/pages';",
   '',
   'export default definePage({',
   '  setup(thisPage) {',
@@ -414,7 +414,7 @@ function pageWrapper(page, { isFilled = false } = {}) {
   return [
     `// ${generated}`,
     `import { Content } from '../../content/${page}';`,
-    "import { GalleryPage } from '../../shared/Layout';",
+    "import { GalleryPage } from '../../components/Layout';",
     '',
     'export function render() {',
     '  return (',
@@ -445,7 +445,7 @@ const categoryTitles = Object.fromEntries(categories.filter(category => !guideCa
 const categoryPage = id => `category-${id}`;
 
 // Foundations and Patterns are hand-written gallery pages listed in gallery/guides.json; each has a
-// tile specimen in gallery/shared/Specimens.tsx named after its page.
+// tile specimen in gallery/components/Specimens.tsx named after its page.
 const inCategory = (entries, category) => entries.filter(entry => entry.category === category).sort((a, b) => a.gallery.order - b.gallery.order);
 const pascal = page => page.replace(/(^|-)([a-z])/g, (_, __, letter) => letter.toUpperCase());
 const guideSpecimen = guide => `${pascal(guide.page)}Specimen`;
@@ -471,7 +471,7 @@ function categoryContent(category, tiles, imports) {
   return [
     `// ${generated}`,
     ...imports,
-    "import { Category, Tile } from '../shared/Layout';",
+    "import { Category, Tile } from '../components/Layout';",
     '',
     'export function Content({ onSelect }: { onSelect?: (page: string) => void }) {',
     '  return (',
@@ -496,10 +496,11 @@ function indexModule(entries, guides) {
   return [
     `// ${generated}`,
     '',
+    "import type { ConfiguredPageName } from '@lingxia/logic';",
     "import type { IconName } from '@liulidesign/core/Icon';",
     '',
-    'export interface GalleryEntry { name: string; page: string; category: string; summary: string; keywords: string[] }',
-    'export interface GalleryCategory { id: string; title: string; icon: IconName; description: string; page: string; count: number }',
+    'export interface GalleryEntry { name: string; page: ConfiguredPageName; category: string; summary: string; keywords: string[] }',
+    'export interface GalleryCategory { id: string; title: string; icon: IconName; description: string; page: ConfiguredPageName; count: number }',
     '',
     `export const entries: GalleryEntry[] = ${JSON.stringify(all, null, 2)};`,
     '',
@@ -673,7 +674,7 @@ if (isCore) {
   // A gallery without guide pages has neither file.
   const guidesPath = join(gallery, 'guides.json');
   const guides = existsSync(guidesPath) ? JSON.parse(readFileSync(guidesPath, 'utf8')) : { foundations: [], patterns: [] };
-  const specimensPath = join(gallery, 'shared', 'Specimens.tsx');
+  const specimensPath = join(gallery, 'components', 'Specimens.tsx');
   const specimens = existsSync(specimensPath) ? readFileSync(specimensPath, 'utf8') : '';
   const componentPages = new Set(shown.map(entry => kebab(entry.name)));
   for (const guide of [...guides.foundations, ...guides.patterns]) {
@@ -686,11 +687,11 @@ if (isCore) {
     if (!existsSync(content) || !/export function Content\b/.test(readFileSync(content, 'utf8'))) problems.push(`${where}: content/${guide.page}.tsx does not export Content`);
     outputs.set(join(gallery, 'pages', guide.page, 'index.tsx'), pageWrapper(guide.page, { isFilled: guide.layout === 'fill' }));
     outputs.set(join(gallery, 'pages', guide.page, 'index.ts'), pageLogic(guide.page));
-    if (!new RegExp(`export function ${guideSpecimen(guide)}\\b`).test(specimens)) problems.push(`${where}: shared/Specimens.tsx does not export ${guideSpecimen(guide)}`);
+    if (!new RegExp(`export function ${guideSpecimen(guide)}\\b`).test(specimens)) problems.push(`${where}: components/Specimens.tsx does not export ${guideSpecimen(guide)}`);
   }
-  outputs.set(join(gallery, 'shared', 'playground.generated.tsx'), playgroundModule(shown));
-  outputs.set(join(gallery, 'shared', 'catalog.generated.ts'), indexModule(shown, guides));
-  outputs.set(join(gallery, 'shared', 'contents.generated.ts'), contentsModule(shown, guides));
+  outputs.set(join(gallery, 'components', 'playground.generated.tsx'), playgroundModule(shown));
+  outputs.set(join(gallery, 'components', 'catalog.generated.ts'), indexModule(shown, guides));
+  outputs.set(join(gallery, 'components', 'contents.generated.ts'), contentsModule(shown, guides));
   for (const category of categories) {
     const isGuide = guideCategories.has(category.id);
     const members = isGuide ? guides[category.id] : inCategory(shown, category.id);
@@ -700,7 +701,7 @@ if (isCore) {
       ? members.map(guide => ({ name: guide.title, tagline: guide.tagline, page: guide.page, specimen: guideSpecimen(guide) }))
       : members.map(entry => ({ name: entry.name, tagline: entry.gallery.tagline, page: kebab(entry.name), specimen: `${entry.name}Specimen` }));
     const imports = isGuide
-      ? [`import { ${members.map(guideSpecimen).join(', ')} } from '../shared/Specimens';`]
+      ? [`import { ${members.map(guideSpecimen).join(', ')} } from '../components/Specimens';`]
       : members.map(entry => `import { ${entry.gallery.specimen} as ${entry.name}Specimen } from '../../${folderOf.get(entry)}/src/${entry.name}/${entry.name}.examples';`);
     const dir = join(gallery, 'pages', categoryPage(category.id));
     outputs.set(join(gallery, 'content', `${categoryPage(category.id)}.tsx`), categoryContent(category, tiles, imports));

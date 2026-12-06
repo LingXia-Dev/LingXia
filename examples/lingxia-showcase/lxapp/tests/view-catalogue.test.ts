@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import { demos, groups, missing } from '../shared/view-lab/text';
+import { demos, groups, missing } from '../components/view-lab/text';
 import { inLanguage } from './language';
 
 // The catalogue of View: an index of groups, each a pushed page of demos in one shape.

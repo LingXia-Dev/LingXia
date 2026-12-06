@@ -19,7 +19,7 @@ import {
   type RunLog,
   type ScenarioId,
   type SourceFile,
-} from '../../shared/store';
+} from '../../logic/store';
 import { headOf, type ShownFile } from '../../shared/agent';
 
 export type DocMode = 'read' | 'edit' | 'changes';

@@ -1,7 +1,5 @@
 use crate::commands::rust::resolve_build_profile;
-use crate::config::{
-    HOST_CONFIG_FILE, LXAPP_BUILD_CONFIG_FILE, LingXiaConfig, append_native_features,
-};
+use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, append_native_features};
 use crate::host_assets::prepare_configured_host_assets;
 use crate::lxapp;
 use crate::platform::detector::PlatformType;
@@ -173,10 +171,9 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
                     "No config file found in {}.\n\
                      Expected one of:\n\
                      - {} (native host project)\n\
-                     - lxapp.json + {} (LxApp project)",
+                     - lxapp.json (LxApp project)",
                     current_dir.display(),
-                    HOST_CONFIG_FILE,
-                    LXAPP_BUILD_CONFIG_FILE
+                    HOST_CONFIG_FILE
                 ));
             }
         } else {
@@ -203,11 +200,10 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
                     "No config file found in {}.\n\
                      Expected one of:\n\
                      - {} (native host project)\n\
-                     - lxapp.json + {} (LxApp project)\n\
+                     - lxapp.json (LxApp project)\n\
                      Tip: run from a host project, one of its platform subdirectories, or a standalone Apple Swift Package.",
                     current_dir.display(),
-                    HOST_CONFIG_FILE,
-                    LXAPP_BUILD_CONFIG_FILE
+                    HOST_CONFIG_FILE
                 ));
             }
         }

@@ -1,5 +1,5 @@
 //! The project type-check: `tsc -b` at the lxapp root, through the project's own TypeScript,
-//! or TypeScript 7's native `tsgo` binary when installed.
+//! or TypeScript 7's native `tsgo` binary when installed, after the Logic/View import boundary.
 
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
@@ -24,6 +24,12 @@ pub(crate) fn applies(root: &Path) -> bool {
 
 /// Every type error as `file:line:col: TSnnnn: message`; empty when the project checks clean.
 pub(crate) fn run(root: &Path) -> Result<Vec<String>> {
+    let mut problems = super::boundary::problems(root);
+    problems.extend(run_checker(root)?);
+    Ok(problems)
+}
+
+fn run_checker(root: &Path) -> Result<Vec<String>> {
     if let Some(tsgo) = resolve_tsgo(root) {
         announce(&tsgo, "tsgo", || {
             Command::new(&tsgo)

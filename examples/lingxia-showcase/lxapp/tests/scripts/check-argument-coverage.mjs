@@ -16,7 +16,7 @@ const EXEMPT = {
 };
 
 // The `lx` type as an lxapp sees it, from a file the Logic project would hold.
-const configPath = path.join(root, 'tsconfig.logic.json');
+const configPath = path.join(root, '.lingxia/tsconfig.logic.json');
 const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, {
   ...ts.sys,
   onUnRecoverableConfigFileDiagnostic(diagnostic) {

@@ -13,13 +13,13 @@ page instance. They advance independently.
   read what an `async onLaunch` set up:
 
   ```ts
-  // shared/session.ts
+  // logic/session.ts
   import { defineStore } from '@lingxia/logic';
   export const session = defineStore({ userId: '' }, { persist: { key: 'session' } });
 
   // lxapp.ts
   import { defineApp } from '@lingxia/logic';
-  import { session } from './shared/session';
+  import { session } from './logic/session';
 
   export default defineApp({
     async onLaunch() {
@@ -29,7 +29,7 @@ page instance. They advance independently.
 
   // pages/home/index.ts
   import { definePage } from '@lingxia/logic';
-  import { session } from '../../shared/session';
+  import { session } from '../../logic/session';
 
   export default definePage({
     follow: { userId: session.pick(s => s.userId) },

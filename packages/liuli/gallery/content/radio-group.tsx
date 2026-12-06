@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Delivery, Plans, Plain, Inline, Sizes, StateDefault, StateInvalid, StateDisabledOption, StateDisabled, Required } from '../../core/src/RadioGroup/RadioGroup.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

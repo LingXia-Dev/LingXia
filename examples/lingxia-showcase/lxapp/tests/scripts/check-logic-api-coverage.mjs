@@ -25,7 +25,7 @@ function program(configPath) {
 
 // The Logic project holds the page sources; the tests project holds the specs.
 const programs = [
-  program(path.join(root, 'tsconfig.logic.json')),
+  program(path.join(root, '.lingxia/tsconfig.logic.json')),
   program(path.join(root, 'tests/tsconfig.json')),
 ];
 

@@ -8,7 +8,7 @@ import { Specimen as ComboboxSpecimen } from '../../core/src/Combobox/Combobox.e
 import { Specimen as CheckboxListSpecimen } from '../../core/src/CheckboxList/CheckboxList.examples';
 import { Specimen as TokenSpecimen } from '../../core/src/Token/Token.examples';
 import { Specimen as MultiSelectSpecimen } from '../../core/src/MultiSelect/MultiSelect.examples';
-import { Category, Tile } from '../shared/Layout';
+import { Category, Tile } from '../components/Layout';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (

@@ -1,7 +1,7 @@
 // Run after cargo build -p lingxia-cli and building packages/:
 // node tools/lingxia-cli/tests/gpu_typecheck.mjs <lingxia> [<lxapp> ...]
 // Scaffolds a GPU lxapp and checks its type-check wiring and `lingxia check` / `build` reporting;
-// each extra <lxapp> gets the missing-base check.
+// each extra <lxapp> gets the missing-projects check.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,8 +33,8 @@ function ok(command, args, cwd) {
 
 const status = dir => ok('git', ['status', '--porcelain', '--untracked-files=all', '--', '.'], dir);
 
-// Before `lingxia gen types`, `tsc -b` fails, names the fix, and writes nothing beside the sources.
-function missingBase(dir) {
+// Before `lingxia gen types`, `tsc -b` fails, names the generated project, and writes nothing beside the sources.
+function missingProjects(dir) {
   const generated = path.join(dir, '.lingxia');
   const aside = path.join(root, `lingxia-${path.basename(dir)}-${Date.now()}`);
   const before = status(dir);
@@ -43,8 +43,8 @@ function missingBase(dir) {
   try {
     const result = run(process.execPath, [tsc, '-b'], dir);
     assert.notEqual(result.status, 0, result.output);
-    assert.match(result.output.split('\n').slice(0, 4).join('\n'), /run-lingxia-gen-types/, result.output);
-    assert.equal(status(dir), before, `tsc -b wrote files without the base:\n${result.output}`);
+    assert.match(result.output.split('\n').slice(0, 4).join('\n'), /\.lingxia[\\/]tsconfig\.(logic|view|tests)\.json/, result.output);
+    assert.equal(status(dir), before, `tsc -b wrote files without the projects:\n${result.output}`);
   } finally {
     fs.rmSync(generated, { recursive: true, force: true });
     if (hadBase) fs.renameSync(aside, generated);
@@ -67,7 +67,7 @@ if (!fs.existsSync(path.join(app, '.git'))) {
 ok('git', ['add', '-A'], app);
 ok('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'scaffold'], app);
 
-missingBase(app);
+missingProjects(app);
 
 ok(cli, ['gen', 'types'], app);
 ok(process.execPath, [tsc, '-b'], app);
@@ -122,11 +122,10 @@ function tree(dir, base = dir, seen = new Map()) {
 }
 const rootConfig = path.join(app, 'tsconfig.json');
 const solution = fs.readFileSync(rootConfig, 'utf8');
-// Plain: not composite, no tsBuildInfoFile, emitting; `tsc -b` alone would write beside the sources.
+// Emit options in the root are the projects' own and stay ignored; `tsc -b` alone would otherwise write beside the sources.
 fs.writeFileSync(rootConfig, JSON.stringify({
-  compilerOptions: { target: 'ES2020', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true,
-    types: ['@lingxia/logic', '@lingxia/logic/globals'] },
-  include: ['lxapp.ts', 'pages/**/index.ts'],
+  ...JSON.parse(solution),
+  compilerOptions: { noEmit: false, outDir: 'out', declaration: true, noUncheckedIndexedAccess: true },
 }));
 try {
   for (const config of [rootConfig, null]) {
@@ -142,27 +141,45 @@ try {
   fs.writeFileSync(rootConfig, solution);
 }
 
-// Sources from outside the project, linked in (a source-distributed package) or path-mapped for its
-// types (as the Liuli gallery maps `@lingxia/view`), type-check and build: no `rootDir` narrowing.
+// The View type-checks and builds sources from outside the project, linked in (a source-distributed
+// package) or path-mapped from the root `tsconfig.json` (as the Liuli gallery maps `@lingxia/view`).
+// A root `paths` alias also reaches the Logic bundle.
 const shared = path.join(work, 'shared');
 fs.mkdirSync(shared);
 fs.writeFileSync(path.join(shared, 'format.ts'), 'export type Label = string;\nexport const label = (n: number): Label => `#${n}`;\n');
 const linked = path.join(app, 'linked');
 fs.symlinkSync(shared, linked, 'dir');
+const own = path.join(app, 'logic');
+fs.mkdirSync(own, { recursive: true });
+fs.writeFileSync(path.join(own, 'count.ts'), 'export const count = (n: number) => n + 1;\n');
 fs.writeFileSync(rootConfig, JSON.stringify({
-  compilerOptions: { target: 'ES2020', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true,
-    noEmit: true, paths: { '@shared/*': ['../shared/*'] }, types: ['@lingxia/logic', '@lingxia/logic/globals'] },
-  include: ['lxapp.ts', 'pages/**/index.ts'],
+  ...JSON.parse(solution),
+  compilerOptions: { paths: { '@shared/*': ['../shared/*'], '@own/*': ['./logic/*'] } },
 }));
-// A value imported through the `paths` alias reaches the Logic bundle, not only its type.
-fs.writeFileSync(logic, `import { label as linkedLabel } from '../../linked/format';\nimport { label as aliasedLabel, type Label } from '@shared/format';\n${logicSource}\nexport const labels: Label[] = [linkedLabel(1), aliasedLabel(2)];\n`);
+fs.writeFileSync(view, `import { label as linkedLabel } from '../../linked/format';\nimport { label as aliasedLabel, type Label } from '@shared/format';\n${source}\nexport const labels: Label[] = [linkedLabel(1), aliasedLabel(2)];\n`);
+fs.writeFileSync(logic, `import { count } from '@own/count';\n${logicSource}\nexport const counted = count(1);\n`);
 try {
   assert.match(ok(cli, ['check'], app), /no problems/);
   ok(cli, ['build', '--release'], app);
 } finally {
   fs.writeFileSync(rootConfig, solution);
+  fs.writeFileSync(view, source);
   fs.writeFileSync(logic, logicSource);
   fs.rmSync(linked);
+  fs.rmSync(own, { recursive: true, force: true });
+}
+
+// Each side imports only its own directory and shared/: a View that reaches into logic/ is named.
+fs.mkdirSync(own, { recursive: true });
+fs.writeFileSync(path.join(own, 'secret.ts'), 'export type Secret = string;\n');
+fs.writeFileSync(view, `import type { Secret } from '../../logic/secret';\n${source}\nexport type Leak = Secret;\n`);
+try {
+  const crossed = run(cli, ['check'], app);
+  assert.notEqual(crossed.status, 0, crossed.output);
+  assert.match(crossed.output, /pages\/home\/index\.tsx:1:\d+: `\.\.\/\.\.\/logic\/secret` is only available in Logic/, crossed.output);
+} finally {
+  fs.writeFileSync(view, source);
+  fs.rmSync(own, { recursive: true, force: true });
 }
 
 // Composed actions are read from their type: a spread and a helper's return build with every name
@@ -245,42 +262,32 @@ pub fn rename(input: Rename) -> lingxia::Result<String> { Ok(input.title) }
   ok(cli, ['gen', 'types'], app);
 }
 
-// Composed pages no tsconfig project reaches are named together, with the fix for the project's wiring.
+// Composed pages no tsconfig project reaches are named together, with the root tsconfig.json that fixes it.
 const manifest = path.join(app, 'lxapp.json');
 const manifestSource = fs.readFileSync(manifest, 'utf8');
 const second = path.join(app, 'pages/second');
-const logicConfig = path.join(app, 'tsconfig.logic.json');
-const logicConfigSource = fs.readFileSync(logicConfig, 'utf8');
 const spread = `import { definePage } from '@lingxia/logic';\nconst shared = { async ping() { return 1; } };\nexport default definePage({ data: { greetCount: 0 }, actions: () => ({ ...shared }) });\n`;
 try {
   fs.cpSync(path.join(app, 'pages/home'), second, { recursive: true });
   for (const file of [logic, path.join(second, 'index.ts')]) fs.writeFileSync(file, spread);
+  for (const file of [view, path.join(second, 'index.tsx')]) {
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/import type \{ View \} from '\.\/\$types';\n/, '').replace(/: View\b/g, ': any'));
+  }
   const pages = JSON.parse(manifestSource);
   pages.pages.push({ name: 'second', path: 'pages/second/index' });
   fs.writeFileSync(manifest, JSON.stringify(pages, null, 2));
-  const unreached = output => {
-    assert.match(output, /2 pages compose their actions, which the build reads with TypeScript, but no tsconfig project includes their Logic modules:/, output);
-    assert.match(output, /  pages\/home\/index \(pages[\\/]home[\\/]index\.ts\)\n  pages\/second\/index \(pages[\\/]second[\\/]index\.ts\)/, output);
-    assert.doesNotMatch(output, /\.\.\.shared/, output);
-  };
-  // A Logic tsconfig that includes neither page: add them to its `include`.
-  fs.writeFileSync(logicConfig, JSON.stringify({ ...JSON.parse(logicConfigSource), include: [] }));
-  let refused = run(cli, ['build', '--release', '--no-typecheck'], app);
+  fs.writeFileSync(rootConfig, '{ "files": [] }');
+  const refused = run(cli, ['build', '--release', '--no-typecheck'], app);
   assert.notEqual(refused.status, 0, refused.output);
-  unreached(refused.output);
-  assert.match(refused.output, /Add them to the Logic tsconfig's `include`\./, refused.output);
-  // No Logic tsconfig at all: create one; `lingxia check` says so before a build does.
-  fs.rmSync(logicConfig);
-  for (const command of [['build', '--release', '--no-typecheck'], ['check']]) {
-    refused = run(cli, command, app);
-    assert.notEqual(refused.status, 0, refused.output);
-    unreached(refused.output);
-    assert.match(refused.output, /This project has no Logic tsconfig: create `tsconfig\.logic\.json` with `\{ "extends": "\.\/\.lingxia\/tsconfig\.logic\.json" \}` and add `\{ "path": "\.\/tsconfig\.logic\.json" \}` to the `references` of `tsconfig\.json`\./, refused.output);
-  }
+  assert.match(refused.output, /2 pages compose their actions, which the build reads with TypeScript, but no tsconfig project includes their Logic modules:/, refused.output);
+  assert.match(refused.output, /  pages\/home\/index \(pages[\\/]home[\\/]index\.ts\)\n  pages\/second\/index \(pages[\\/]second[\\/]index\.ts\)/, refused.output);
+  assert.doesNotMatch(refused.output, /\.\.\.shared/, refused.output);
+  assert.match(refused.output, /tsconfig\.json does not reference the projects LingXia generates\. Make it:\n\{\n  "files": \[\],/, refused.output);
 } finally {
-  fs.writeFileSync(logicConfig, logicConfigSource);
+  fs.writeFileSync(rootConfig, solution);
   fs.writeFileSync(manifest, manifestSource);
   fs.writeFileSync(logic, logicSource);
+  fs.writeFileSync(view, source);
   fs.rmSync(second, { recursive: true, force: true });
 }
 
@@ -324,7 +331,7 @@ try {
 ok(cli, ['gen', 'types'], app);
 assert(!fs.existsSync(path.join(app, '.lingxia/native.logic.ts')), 'a client without a crate must be removed');
 
-for (const dir of lxapps) missingBase(path.resolve(dir));
+for (const dir of lxapps) missingProjects(path.resolve(dir));
 
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`GPU type-check wiring: scaffold and ${lxapps.length} lxapp(s) pass`);

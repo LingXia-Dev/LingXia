@@ -1,6 +1,6 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Trend, Variants, Smooth, Tones, Sizes, StateMarked, StateFlat, StateSingle, StateEmpty, Gaps, InRows } from '../../charts/src/Sparkline/Sparkline.examples';
-import { Lead, PageSection, Stage, StageGrid } from '../shared/Layout';
+import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 
 export function Content() {
   return (

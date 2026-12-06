@@ -1,3 +1,4 @@
+mod boundary;
 mod build;
 mod bundle;
 mod framework;
@@ -22,6 +23,8 @@ pub(crate) use bundle::is_built_bundle_dir;
 pub(crate) use framework::ProjectFramework;
 pub(crate) use framework::VIEW_MODULE_HEADER;
 pub(crate) use logic::{MocksBundle, build_mocks};
+#[cfg(test)]
+pub(crate) use page_types::ROOT_TSCONFIG;
 pub(crate) use project::Project;
 pub(crate) use view::load_local_plugin_overrides;
 pub(crate) use view::stamp_output_html;

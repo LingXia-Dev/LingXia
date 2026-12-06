@@ -28,7 +28,7 @@ export function Pages() {
     <Breadcrumb
       label="Breadcrumb"
       items={[
-        { key: 'home', label: 'Home', to: { page: 'index' } },
+        { key: 'home', label: 'Home', to: { page: 'home' } },
         { key: 'settings', label: 'Settings', to: { page: 'settings' } },
         { key: 'privacy', label: 'Privacy' },
       ]}

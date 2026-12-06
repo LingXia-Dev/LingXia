@@ -11,9 +11,8 @@
 //! - `.lingxia/types/<page directory>/$types.ts`, per GPU page: the tsconfig's
 //!   `rootDirs` lays it beside the page, so `import type { View } from './$types'`
 //!   types the View from the page's Logic.
-//! - `.lingxia/tsconfig.logic.json` / `.lingxia/tsconfig.view.json`, for a GPU
-//!   lxapp or one whose tsconfig already extends them: the bases the project's own
-//!   tsconfig files extend.
+//! - `.lingxia/tsconfig.{logic,view,tests}.json`, for a GPU lxapp or one whose
+//!   `tsconfig.json` references them: the projects that `tsconfig.json` lists.
 
 use crate::lxapp::framework::{is_gpu_page, page_base};
 use crate::lxapp::project::{Project, ProjectKind};
@@ -23,6 +22,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+
+mod projects;
 
 // Not a `.d.ts`: `skipLibCheck` would hide an unbuilt Logic reference and leave every type `unknown`.
 const VIEW_TYPES_FILE: &str = "$types.ts";
@@ -80,133 +81,49 @@ pub fn generate(project: &Project) -> Result<()> {
     )?;
     let gpu = !view_types.is_empty();
     write_view_types(&project.root.join(".lingxia/types"), &view_types)?;
-    if gpu || extends_a_base(&project.root) {
-        write_if_changed(
-            &project.root.join(LOGIC_BASE),
-            &render_logic_base_for(project.kind),
-        )?;
-        write_if_changed(
-            &project.root.join(VIEW_BASE),
-            &render_view_base_for(project.kind),
-        )?;
-        write_if_changed(&project.root.join(GEN_MARKER), HEADER)?;
+    let referenced = references_generated_projects(&project.root);
+    if gpu || referenced {
+        refuse_split_tsconfigs(&project.root)?;
+        let projects = projects::render(&project.root, project.kind)?;
+        for (path, content) in [
+            (LOGIC_PROJECT, &projects.logic),
+            (VIEW_PROJECT, &projects.view),
+            (TESTS_PROJECT, &projects.tests),
+        ] {
+            write_if_changed(&project.root.join(path), content)?;
+        }
+        // A project with its own hand-written tsconfig.json does not use the generated ones.
+        for key in projects.ignored.iter().filter(|_| referenced) {
+            eprintln!(
+                "{} tsconfig.json compilerOptions.{key} is set by LingXia and ignored; remove it",
+                console::style("warning:").yellow()
+            );
+        }
     }
     if gpu {
-        check_view_tsconfig(&project.root, &project.pages)?;
+        check_root_tsconfig(&project.root, &project.pages)?;
     }
     Ok(())
 }
 
-pub(crate) const LOGIC_BASE: &str = ".lingxia/tsconfig.logic.json";
-const VIEW_BASE: &str = ".lingxia/tsconfig.view.json";
-/// Listed in the project's tsconfig `files`, so a `tsc -b` before generation names the fix.
-/// The emit options stay in the project's own files: a missing base must not emit JS beside the sources.
-const GEN_MARKER: &str = ".lingxia/run-lingxia-gen-types.d.ts";
+pub(crate) const LOGIC_PROJECT: &str = ".lingxia/tsconfig.logic.json";
+pub(crate) const VIEW_PROJECT: &str = ".lingxia/tsconfig.view.json";
+pub(crate) const TESTS_PROJECT: &str = ".lingxia/tsconfig.tests.json";
 
-fn json_header() -> String {
-    HEADER.replace(
-        "// Regenerated",
-        "// Extend it from the project's tsconfig; regenerated",
-    )
+/// The whole of a GPU lxapp's `tsconfig.json`, apart from `compilerOptions` the user adds.
+pub(crate) const ROOT_TSCONFIG: &str = r#"{
+  "files": [],
+  "references": [
+    { "path": "./.lingxia/tsconfig.logic.json" },
+    { "path": "./.lingxia/tsconfig.view.json" },
+    { "path": "./.lingxia/tsconfig.tests.json" }
+  ]
 }
+"#;
 
-/// The project's file makes Logic emit only declarations, so a View that references it reads its
-/// pages' types without their bodies: Logic globals (timers, `fetch`, `App`)
-/// never enter the View program.
-#[cfg(test)]
-fn render_logic_base() -> String {
-    render_logic_base_for(ProjectKind::LxApp)
-}
-
-fn render_logic_base_for(kind: ProjectKind) -> String {
-    let entry_include = match kind {
-        ProjectKind::LxApp => "../lxapp.ts",
-        ProjectKind::LxPlugin => "../lxplugin.ts",
-    };
-    let out_exclude = match kind {
-        ProjectKind::LxApp => "../dist",
-        ProjectKind::LxPlugin => "../dist-plugin",
-    };
-    format!(
-        r#"{}{{
-  "compilerOptions": {{
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ES2020"],
-    "types": ["@lingxia/logic", "@lingxia/logic/globals"],
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "allowSyntheticDefaultImports": true,
-    "paths": {{
-      "@lingxia/page-types/*": ["./types/*"],
-      "@lingxia/native": ["./native.logic.ts"]
-    }}
-  }},
-  "include": [
-    "{entry_include}",
-    "../lxapp.config.ts",
-    "../pages/**/*.ts",
-    "../shared/**/*.ts",
-    "../mocks/**/*.ts",
-    "./types/**/*.d.ts",
-    "./logic-types/**/*.d.ts",
-    "./native.logic.ts"
-  ],
-  "exclude": ["../node_modules", "{out_exclude}", "../pages/**/entry.ts"]
-}}
-"#,
-        json_header()
-    )
-}
-
-/// The View has no DOM and no Logic globals; `rootDirs` lays `./$types` beside each page.
-/// `@lingxia/native` resolves so the native types in a page's Logic declarations stay typed.
-#[cfg(test)]
-fn render_view_base() -> String {
-    render_view_base_for(ProjectKind::LxApp)
-}
-
-fn render_view_base_for(kind: ProjectKind) -> String {
-    let out_exclude = match kind {
-        ProjectKind::LxApp => "../dist",
-        ProjectKind::LxPlugin => "../dist-plugin",
-    };
-    format!(
-        r#"{}{{
-  "compilerOptions": {{
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ES2020"],
-    "types": [],
-    "jsx": "preserve",
-    "strict": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "rootDirs": ["..", "./types"],
-    "paths": {{
-      "@lingxia/native": ["./native.logic.ts"]
-    }}
-  }},
-  "include": ["../pages/**/*.tsx", "../shared/**/*.tsx", "./types/**/*.d.ts", "./types/**/$types.ts"],
-  "exclude": ["../node_modules", "{out_exclude}"]
-}}
-"#,
-        json_header()
-    )
-}
-
-/// A page that imports `./$types` pulls its Logic into the View program unless
-/// the View's tsconfig extends the generated base and references the Logic
-/// project; typing then fails on Logic globals, far from the cause.
-fn check_view_tsconfig(root: &Path, pages: &[String]) -> Result<()> {
+/// A page that imports `./$types` pulls its Logic into the View program unless the View
+/// project references the Logic one; typing then fails on Logic globals, far from the cause.
+fn check_root_tsconfig(root: &Path, pages: &[String]) -> Result<()> {
     let importer = pages.iter().find_map(|page| {
         let view = root.join(page_base(page)).with_extension("tsx");
         fs::read_to_string(&view)
@@ -217,36 +134,63 @@ fn check_view_tsconfig(root: &Path, pages: &[String]) -> Result<()> {
     let Some(importer) = importer else {
         return Ok(());
     };
-    let base = root.join(VIEW_BASE);
-    for config in &root_configs(root) {
-        if extends_chain_reaches(config, &base, 8) {
-            return Ok(());
-        }
+    if references_generated_projects(root) {
+        return Ok(());
     }
     bail!(
-        "{importer} imports `./$types`, but no tsconfig here extends `{VIEW_BASE}`.\n\
-         Copy `tsconfig.view.json` and `tsconfig.logic.json` from a new `lingxia new` GPU project: they extend\n\
-         `{VIEW_BASE}` and `{LOGIC_BASE}`, and the View references the Logic. Otherwise the View type-checks the Logic's source."
+        "{importer} imports `./$types`, but tsconfig.json does not reference the projects LingXia generates.\n\
+         Make tsconfig.json:\n{ROOT_TSCONFIG}"
     )
 }
 
-/// A project set up for GPU pages before its first one exists still type-checks.
-fn extends_a_base(root: &Path) -> bool {
-    let configs = root_configs(root);
-    [LOGIC_BASE, VIEW_BASE].iter().any(|base| {
-        let base = root.join(base);
-        configs
-            .iter()
-            .any(|config| extends_chain_reaches(config, &base, 8))
-    })
+/// The Logic and View projects are generated now; a project file that still extends them
+/// would type-check every file twice under different options.
+fn refuse_split_tsconfigs(root: &Path) -> Result<()> {
+    let split: Vec<String> = root_configs(root)
+        .into_iter()
+        .filter(|config| {
+            config
+                .file_name()
+                .is_some_and(|name| name != "tsconfig.json")
+        })
+        .filter(|config| {
+            [LOGIC_PROJECT, VIEW_PROJECT]
+                .iter()
+                .any(|base| extends_chain_reaches(config, &root.join(base), 8))
+        })
+        .filter_map(|config| {
+            config
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .collect();
+    if split.is_empty() {
+        return Ok(());
+    }
+    bail!(
+        "{} {} generated now: delete {} and make tsconfig.json:\n{ROOT_TSCONFIG}\
+         Options you set there go in its `compilerOptions`; LingXia carries them into each project.",
+        split.join(" and "),
+        if split.len() == 1 { "is" } else { "are" },
+        if split.len() == 1 { "it" } else { "them" },
+    )
 }
 
-/// Whether a tsconfig at the lxapp root extends the generated Logic base.
-pub(crate) fn has_logic_tsconfig(root: &Path) -> bool {
-    let base = root.join(LOGIC_BASE);
-    root_configs(root)
-        .iter()
-        .any(|config| extends_chain_reaches(config, &base, 8))
+/// Whether the root `tsconfig.json` lists the generated Logic project.
+pub(crate) fn references_generated_projects(root: &Path) -> bool {
+    let Some(config) = fs::read_to_string(root.join("tsconfig.json"))
+        .ok()
+        .and_then(|source| json5::from_str::<Value>(&source).ok())
+    else {
+        return false;
+    };
+    config
+        .get("references")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|reference| reference.get("path").and_then(Value::as_str))
+        .any(|path| same_file(&root.join(path), &root.join(LOGIC_PROJECT)))
 }
 
 fn root_configs(root: &Path) -> Vec<PathBuf> {
@@ -294,12 +238,12 @@ fn extends_chain_reaches(config: &Path, target: &Path, depth: usize) -> bool {
 fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
-        // A base not generated yet is still the one a config names.
+        // A project not generated yet is still the one a config names.
         _ => lexical(a) == lexical(b),
     }
 }
 
-fn lexical(path: &Path) -> PathBuf {
+pub(crate) fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {
@@ -643,77 +587,73 @@ mod tests {
         );
     }
 
-    fn typed_view_project(view_config: &str) -> tempfile::TempDir {
+    fn typed_view_project(root_config: &str) -> tempfile::TempDir {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         fs::create_dir_all(root.join("pages/home")).unwrap();
-        fs::create_dir_all(root.join(".lingxia")).unwrap();
         fs::write(
             root.join("pages/home/index.tsx"),
             "import type { View } from './$types';\n",
         )
         .unwrap();
-        fs::write(root.join(VIEW_BASE), render_view_base()).unwrap();
-        fs::write(root.join("tsconfig.view.json"), view_config).unwrap();
+        fs::write(root.join("tsconfig.json"), root_config).unwrap();
         temp
     }
 
     #[test]
-    fn a_typed_view_whose_tsconfig_extends_the_base_builds() {
-        let temp = typed_view_project(
-            "// the View\n{ \"extends\": \"./.lingxia/tsconfig.view.json\", \"references\": [] }",
-        );
-        check_view_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap();
+    fn a_typed_view_under_the_root_tsconfig_builds() {
+        let temp = typed_view_project(&format!("// the projects\n{ROOT_TSCONFIG}"));
+        check_root_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap();
     }
 
     #[test]
-    fn a_typed_view_whose_tsconfig_skips_the_base_fails_the_build() {
+    fn a_typed_view_whose_root_skips_the_projects_fails_the_build() {
         let temp = typed_view_project(r#"{ "compilerOptions": { "jsx": "preserve" } }"#);
-        let error = check_view_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("extends `.lingxia/tsconfig.view.json`"),
-            "{error}"
-        );
+        let error = check_root_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap_err();
+        assert!(error.to_string().contains(ROOT_TSCONFIG), "{error}");
     }
 
     #[test]
-    fn a_view_typed_by_hand_needs_no_base() {
+    fn a_view_typed_by_hand_needs_no_projects() {
         let temp = typed_view_project("{}");
         fs::write(
             temp.path().join("pages/home/index.tsx"),
             "export function render() {}\n",
         )
         .unwrap();
-        check_view_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap();
+        check_root_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap();
     }
 
     #[test]
-    fn a_tsconfig_extending_a_base_not_yet_generated_asks_for_the_bases() {
+    fn a_split_tsconfig_names_the_one_file_that_replaces_it() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        assert!(!extends_a_base(root));
-        fs::write(root.join("tsconfig.json"), r#"{ "files": [] }"#).unwrap();
-        assert!(!extends_a_base(root));
+        refuse_split_tsconfigs(root).unwrap();
+        fs::write(root.join("tsconfig.json"), ROOT_TSCONFIG).unwrap();
+        refuse_split_tsconfigs(root).unwrap();
         fs::write(
             root.join("tsconfig.view.json"),
             r#"{ "extends": "./.lingxia/tsconfig.view.json" }"#,
         )
         .unwrap();
-        assert!(!root.join(VIEW_BASE).exists());
-        assert!(extends_a_base(root));
+        let error = refuse_split_tsconfigs(root).unwrap_err().to_string();
+        assert!(
+            error.starts_with("tsconfig.view.json is generated now: delete it"),
+            "{error}"
+        );
     }
 
     #[test]
-    fn the_bases_parse_as_tsconfig() {
-        for base in [render_logic_base(), render_view_base()] {
-            let config: Value = json5::from_str(&base).unwrap();
-            assert!(config["compilerOptions"]["lib"] == serde_json::json!(["ES2020"]));
+    fn the_root_tsconfig_references_every_generated_project() {
+        let temp = tempfile::tempdir().unwrap();
+        assert!(!references_generated_projects(temp.path()));
+        fs::write(temp.path().join("tsconfig.json"), ROOT_TSCONFIG).unwrap();
+        assert!(references_generated_projects(temp.path()));
+        for project in [LOGIC_PROJECT, VIEW_PROJECT, TESTS_PROJECT] {
+            assert!(
+                ROOT_TSCONFIG.contains(&format!("\"./{project}\"")),
+                "{project}"
+            );
         }
-        assert!(!render_logic_base().contains("emit"));
-        assert!(!render_view_base().contains("noEmit"));
-        assert!(render_logic_base().contains(r#""../mocks/**/*.ts""#));
-        assert!(render_view_base().contains(r#""types": []"#));
     }
 }

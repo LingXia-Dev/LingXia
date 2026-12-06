@@ -1,7 +1,7 @@
 import type { View } from '@lingxia/view';
 import type { JinshuDocument, JinshuProgress, Observation, OutlineItem } from '@liulidesign/jinshu/schema';
 import type { JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
-import { Workspace, type DocMode } from '../../content/workspace';
+import { Workspace, type DocMode } from '../../components/workspace';
 import type { RunLog, ScenarioId, ShownFile } from '../../shared/agent';
 
 type Actions = {

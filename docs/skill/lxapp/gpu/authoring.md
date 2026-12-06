@@ -27,7 +27,18 @@ export function render({ data, actions }: View) {
 ## Types and build
 
 - `./$types` types `data` and `actions` from the page's Logic (`index.ts`); a page without Logic gets empty ones. `lingxia dev`, `build` and `check` write it under `.lingxia/types` (run `lingxia check` on a fresh checkout or in CI).
-- `tsconfig.logic.json` / `tsconfig.view.json` extend the CLI's `./.lingxia/tsconfig.logic.json` / `.view.json`, the View referencing the Logic project. Type-check with `lingxia check` (or `tsc -b` at the project root); `tsc -p` alone cannot build the Logic types the View reads. `lingxia build` fails a `./$types` page whose View tsconfig skips the base.
+- The one `tsconfig.json` lists the Logic, View and tests projects the CLI writes into `.lingxia/`; add your own options under its `compilerOptions` and every project gets them (options that define a project, such as `jsx`, `lib` or `types`, stay the CLI's and are reported). Type-check with `lingxia check` (or `tsc -b` at the project root); `tsc -p` alone cannot build the Logic types the View reads. A `tests/tsconfig.json` makes `tests/` its own project.
+
+  ```json
+  {
+    "files": [],
+    "references": [
+      { "path": "./.lingxia/tsconfig.logic.json" },
+      { "path": "./.lingxia/tsconfig.view.json" },
+      { "path": "./.lingxia/tsconfig.tests.json" }
+    ]
+  }
+  ```
 - In `lingxia dev`, saving View code of GPU pages swaps those pages in place, keeping `useLocal`, scroll
   and focus; Logic or config edits rebuild and reopen. Dev builds' runtime errors name `file:line:col`.
 - `console.log`/`info`/`warn`/`error`/`debug` in View code go to the app log tagged with the page (`lxdev logs`); arguments join as text and a call never throws.

@@ -1,3 +1,4 @@
+import type { ConfiguredPageName } from '@lingxia/logic';
 import { cardRecipe } from '@liulidesign/core/Card/recipe';
 import { createContext, cx, useBox, useContext, useLocal, useView, type Child } from '@lingxia/view';
 
@@ -148,9 +149,9 @@ export interface TileProps {
   /** The last tile of an odd row spans both columns of the phone grid. */
   isWide?: boolean;
   /** The page the tile opens. */
-  page: string;
+  page: ConfiguredPageName;
   /** The workspace shows the page beside its list instead; without it, the tile is a link that pushes the page. */
-  onSelect?: (page: string) => void;
+  onSelect?: (page: ConfiguredPageName) => void;
   testId: string;
   /** The live specimen, drawn on the tile's stage and hidden from assistive tech. */
   children: Child;
