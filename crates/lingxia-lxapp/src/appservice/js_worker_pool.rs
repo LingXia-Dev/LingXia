@@ -47,6 +47,29 @@ fn tolerates_missing_worker(message: &ServiceMessage) -> bool {
     )
 }
 
+/// The message's lxapp closed or is closing: whatever it carried (a late page
+/// creation, a page's bridge call) arrived after its worker was released.
+fn app_torn_down(message: &ServiceMessage) -> bool {
+    let lxapp = match message {
+        ServiceMessage::CreateAppSvc { lxapp, .. }
+        | ServiceMessage::TerminateAppSvc { lxapp, .. }
+        | ServiceMessage::TerminatePage { lxapp, .. }
+        | ServiceMessage::CallAppSvcEvent { lxapp, .. }
+        | ServiceMessage::CallPageSvc { lxapp, .. }
+        | ServiceMessage::CreatePage { lxapp, .. }
+        | ServiceMessage::CallPageSvcEvent { lxapp, .. }
+        | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
+        | ServiceMessage::Eval { lxapp, .. } => lxapp,
+        #[cfg(feature = "automation")]
+        ServiceMessage::RunInLogic { lxapp, .. } => lxapp,
+    };
+    lxapp.session.is_cancelled()
+        || matches!(
+            lxapp.status(),
+            crate::lxapp::LxAppSessionStatus::Closed | crate::lxapp::LxAppSessionStatus::Closing
+        )
+}
+
 impl LxAppWorkers {
     /// Lets lifecycle tests control when the worker acknowledges queued messages.
     #[cfg(test)]
@@ -327,14 +350,14 @@ impl LxAppWorkers {
             // No instance mapping: the message is dropped either way, to avoid
             // misrouting it to another instance's worker. Whether that is an
             // anomaly depends on the message.
-            if tolerates_missing_worker(&message) {
+            if tolerates_missing_worker(&message) || app_torn_down(&message) {
                 // Closing an lxapp unmaps its worker while a fan-out or a
                 // teardown message can still be in flight — a bus event
                 // reaching an app that just went away is the normal end of its
                 // life, not a fault, and logging it as one made the Windows
                 // "no error logs" gate fail at random.
                 debug!(
-                    "Dropping a fan-out or teardown message for a torn-down LxApp instance (appid: {})",
+                    "Dropping a message for a torn-down LxApp instance (appid: {})",
                     appid
                 );
             } else {

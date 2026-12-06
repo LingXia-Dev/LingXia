@@ -245,6 +245,46 @@ pub enum LxAppOpenMode {
     #[default]
     Normal = 0,
     Panel = 1,
+    /// Mobile-only bottom sheet presentation (default 70% viewport height).
+    Sheet = 2,
+}
+
+/// Configuration for [`LxAppOpenMode::Sheet`] on mobile hosts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SheetPresentation {
+    /// Initial sheet height as a fraction of viewport height (`0.4..=0.9`, default `0.7`).
+    pub height_ratio: f32,
+    /// Whether the user can drag or tap to expand the sheet to full screen.
+    pub expandable: bool,
+    /// Whether the user can dismiss the sheet by dragging it down or tapping above it.
+    pub dismissible: bool,
+}
+
+impl SheetPresentation {
+    pub const DEFAULT_HEIGHT_RATIO: f32 = 0.7;
+    pub const MIN_HEIGHT_RATIO: f32 = 0.4;
+    pub const MAX_HEIGHT_RATIO: f32 = 0.9;
+
+    /// Compact JSON payload carried in the FFI mode-payload string slot for `Sheet` mode.
+    pub fn to_wire_json(self) -> String {
+        format!(
+            r#"{{"heightRatio":{:.4},"expandable":{},"dismissible":{}}}"#,
+            self.height_ratio
+                .clamp(Self::MIN_HEIGHT_RATIO, Self::MAX_HEIGHT_RATIO),
+            self.expandable,
+            self.dismissible
+        )
+    }
+}
+
+impl Default for SheetPresentation {
+    fn default() -> Self {
+        Self {
+            height_ratio: Self::DEFAULT_HEIGHT_RATIO,
+            expandable: true,
+            dismissible: true,
+        }
+    }
 }
 
 /// One lxapp to put on screen, and the page instance to present in it.
@@ -259,6 +299,8 @@ pub struct ShowLxApp {
     pub open_mode: LxAppOpenMode,
     /// Target panel when `open_mode` is [`LxAppOpenMode::Panel`], else empty.
     pub panel_id: String,
+    /// Sheet configuration when `open_mode` is [`LxAppOpenMode::Sheet`].
+    pub sheet: Option<SheetPresentation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

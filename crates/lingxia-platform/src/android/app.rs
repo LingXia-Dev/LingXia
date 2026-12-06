@@ -463,14 +463,20 @@ impl AppRuntime for Platform {
             session_id,
             open_mode,
             panel_id,
+            sheet,
             ..
         } = request;
+        let mode_payload = if open_mode == crate::traits::app_runtime::LxAppOpenMode::Sheet {
+            sheet.unwrap_or_default().to_wire_json()
+        } else {
+            panel_id
+        };
         let bridge_class: &JClass = super::get_cached_class(super::CachedClass::LxApp)
             .map_err(|e| Error::internal(e.to_string()))?;
         with_env(|env| -> Result<(), Error> {
             let appid_jstring = env.new_string(&appid)?;
             let webtag_jstring = env.new_string(&webtag)?;
-            let panel_jstring = env.new_string(&panel_id)?;
+            let panel_jstring = env.new_string(&mode_payload)?;
 
             env.call_static_method(
                 bridge_class,

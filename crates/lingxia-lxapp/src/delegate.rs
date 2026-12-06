@@ -41,7 +41,8 @@ pub trait LxAppDelegate {
     fn on_lxapp_event(self: &Arc<Self>, event_type: LxAppUiEventType, data: String) -> bool;
 }
 
-fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64) -> bool {
+/// `reason` reaches the opener's handle when the app was a sheet.
+fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool {
     if session_id != app.session_id() || app.status() == LxAppSessionStatus::Closed {
         return false;
     }
@@ -52,7 +53,18 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64) -> bool {
     if let Err(error) = app.clear_page_stack() {
         error!("Failed to clear page stack: {}", error).with_appid(app.appid.clone());
     }
+    let was_sheet = app.current_open_region() == Some(lxapp::LxAppOpenRegion::Sheet);
     app.clear_open_region();
+    if was_sheet {
+        lxapp::notify_sheet_closed(&app.appid, reason);
+    }
+    if let Some(sheet) = lxapp::release_active_sheet(&app.appid) {
+        // A sheet never outlives the main it was opened above.
+        lxapp::notify_sheet_closed(&sheet, "owner_closed");
+        std::mem::drop(crate::executor::spawn(async move {
+            let _ = lxapp::close_lxapp(&sheet);
+        }));
+    }
     app.clear_transient_files();
     app.runtime.clear_lxapp_appearance(&app.appid);
     app.state
@@ -102,7 +114,7 @@ impl LxApp {
 
     /// Finish close bookkeeping after AppService shutdown has already begun.
     pub(crate) fn complete_programmatic_close(self: &Arc<Self>, session_id: u64) {
-        if finalize_lxapp_close(self, session_id) {
+        if finalize_lxapp_close(self, session_id, "programmatic") {
             self.sync_host_ui();
         }
     }
@@ -138,17 +150,18 @@ impl LxAppDelegate for LxApp {
         let resolved_path = resolved.internal_path();
         let was_already_opened = self.is_opened();
 
-        // An aside (panel) opens BESIDE the main: it neither hides the
-        // previously active app nor becomes the current one on the
+        // An aside opens beside the main and a sheet over it: neither hides
+        // the previously active app nor becomes the current one on the
         // navigation stack — the main keeps selection, and app-targeted
         // APIs (tabbar, eval) keep resolving to the main.
-        let opened_as_panel = matches!(
+        let keeps_main = matches!(
             self.state.lock().unwrap().startup_options.open_mode,
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
+                | lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
         );
 
         // When switching to this app, hide the previously active app (if any).
-        if !opened_as_panel
+        if !keeps_main
             && !previous_appid.is_empty()
             && previous_appid != self.appid
             && let Some(previous) = lxapp::try_get(&previous_appid)
@@ -162,7 +175,7 @@ impl LxAppDelegate for LxApp {
         }
 
         // Move this app to the top of the navigation stack.
-        if !opened_as_panel && let Some(manager) = lxapp::get_lxapps_manager() {
+        if !keeps_main && let Some(manager) = lxapp::get_lxapps_manager() {
             manager.remove_from_stack(&self.appid);
             manager.push_lxapp_stack(self.appid.clone());
         }
@@ -290,7 +303,15 @@ impl LxAppDelegate for LxApp {
     }
 
     fn on_lxapp_closed(self: &Arc<Self>, session_id: u64) {
-        if !finalize_lxapp_close(self, session_id) {
+        // A reopened instance keeps its session id (and its launched Logic), so the
+        // host's report of the hide before a quick reopen can land while the reopen
+        // is `Opening`: no user closed it. A first open the host could not present
+        // still releases. `Closing` is our own close, which finalizes itself.
+        let stale_echo = self.status() == LxAppSessionStatus::Opening && self.logic_launched();
+        if stale_echo || self.status() == LxAppSessionStatus::Closing {
+            return;
+        }
+        if !finalize_lxapp_close(self, session_id, "user") {
             return;
         }
 

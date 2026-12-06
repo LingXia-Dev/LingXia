@@ -1444,7 +1444,7 @@ pub fn register_surface_visibility_observer(observer: fn(&str, bool) -> bool) {
     let _ = SURFACE_VISIBILITY_OBSERVER.set(observer);
 }
 
-fn notify_surface_close_observer(id: &str, reason: &str) {
+pub(super) fn notify_surface_close_observer(id: &str, reason: &str) {
     if let Some(observer) = SURFACE_CLOSE_OBSERVER.get() {
         let _ = observer(id, reason);
     }
@@ -2669,7 +2669,7 @@ impl LxApp {
     pub fn owns_shell_surface(&self) -> bool {
         let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
         match self.current_open_region() {
-            None => false,
+            None | Some(LxAppOpenRegion::Sheet) => false,
             Some(LxAppOpenRegion::Aside) => true,
             Some(LxAppOpenRegion::Main) => {
                 controller.managed_surface_role(&self.appid) == Some(SurfaceRole::Main)
@@ -2749,6 +2749,11 @@ impl LxApp {
                     ));
                 }
             }
+            LxAppOpenRegion::Sheet => {
+                return Err(lingxia_error::Error::not_supported(
+                    "this host cannot move a live lxapp into a sheet",
+                ));
+            }
         }
         let edge = edge.unwrap_or("").trim();
         match moves {
@@ -2770,6 +2775,7 @@ impl LxApp {
             _ => match region {
                 LxAppOpenRegion::Main => self.promote_aside_to_main_guarded(),
                 LxAppOpenRegion::Aside => self.demote_main_to_aside_guarded(edge),
+                LxAppOpenRegion::Sheet => unreachable!("sheet move rejected above"),
             },
         }
     }
