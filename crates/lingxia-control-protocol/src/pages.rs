@@ -2,13 +2,15 @@
 //!
 //! Every directory under `pages/` with an `index.tsx`, `index.jsx` or `index.html` is a page,
 //! named by the directory; a directory without one only groups pages. The entry page comes first:
-//! the manifest's `entry`, else its first tab, else `home`, else the only page.
+//! the manifest's `entry`, else the first tab every form shows, else `home`, else the only page.
+//! `@lingxia/view/compiler`'s `lxappPages` implements the same rule; `tests/page-cases.json` holds both.
 
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 
 const VIEW_FILES: [&str; 3] = ["index.tsx", "index.jsx", "index.html"];
+const PAGE_FILES: [&str; 2] = ["index.ts", "index.json"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
@@ -52,7 +54,11 @@ pub fn discover(root: &Path, manifest: &Value, manifest_name: &str) -> Result<Ve
     collect(root, Path::new("pages"), &mut pages)?;
     pages.sort_by(|a, b| a.path.cmp(&b.path));
     for (index, page) in pages.iter().enumerate() {
-        if let Some(other) = pages[..index].iter().find(|other| other.name == page.name) {
+        // `Home` and `home` are one directory on a case-insensitive disk.
+        if let Some(other) = pages[..index]
+            .iter()
+            .find(|other| other.name.eq_ignore_ascii_case(&page.name))
+        {
             return Err(format!(
                 "{} and {} are both named {:?}: a page is named by its directory, so rename one",
                 dir_of(&other.path),
@@ -94,8 +100,12 @@ fn entry_name<'a>(
         }
         return Ok(Some(entry));
     }
+    // A tab some forms hide cannot be where every form starts.
     let first_tab = manifest
-        .pointer("/tabBar/items/0/page")
+        .pointer("/tabBar/items")
+        .and_then(Value::as_array)
+        .and_then(|items| items.iter().find(|item| item.get("showOn").is_none()))
+        .and_then(|item| item.get("page"))
         .and_then(Value::as_str);
     if let Some(tab) = first_tab.filter(|tab| named(tab)) {
         return Ok(Some(tab));
@@ -133,6 +143,7 @@ fn collect(root: &Path, dir: &Path, pages: &mut Vec<Page>) -> Result<(), String>
                 ));
             }
             // A page's own subdirectories hold its files, never other pages.
+            nested(root, &relative, &relative)?;
             pages.push(Page {
                 name: name.to_string(),
                 path: format!("{}/index", slash(&relative)),
@@ -145,6 +156,38 @@ fn collect(root: &Path, dir: &Path, pages: &mut Vec<Page>) -> Result<(), String>
         } else {
             collect(root, &relative, pages)?;
         }
+    }
+    Ok(())
+}
+
+/// A directory inside the page `page` that looks like a page of its own is an error, not silence.
+fn nested(root: &Path, page: &Path, dir: &Path) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(root.join(dir)) else {
+        return Ok(());
+    };
+    let mut entries: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
+    entries.sort();
+    for path in entries.into_iter().filter(|path| path.is_dir()) {
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') || name == "node_modules" {
+            continue;
+        }
+        let relative = dir.join(name);
+        let has = |files: &[&str]| files.iter().any(|file| path.join(file).is_file());
+        if has(&PAGE_FILES) && has(&VIEW_FILES) {
+            let view = VIEW_FILES
+                .iter()
+                .find(|file| root.join(page).join(file).is_file())
+                .unwrap_or(&VIEW_FILES[0]);
+            let page = slash(page);
+            return Err(format!(
+                "{} looks like a page inside the page {page}; move it beside it, or remove {page}/{view} so {page} only groups",
+                slash(&relative)
+            ));
+        }
+        nested(root, page, &relative)?;
     }
     Ok(())
 }
@@ -169,85 +212,34 @@ fn slash(path: &Path) -> String {
 mod tests {
     use super::*;
 
-    fn app(files: &[&str], manifest: Value) -> (tempfile::TempDir, Result<Vec<Page>, String>) {
-        let temp = tempfile::tempdir().unwrap();
-        for file in files {
-            let path = temp.path().join(file);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, "").unwrap();
+    #[test]
+    fn the_shared_case_table() {
+        let table: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/page-cases.json")).unwrap();
+        for case in table {
+            let name = case["case"].as_str().unwrap();
+            let temp = tempfile::tempdir().unwrap();
+            for file in case["files"].as_array().unwrap() {
+                let path = temp.path().join(file.as_str().unwrap());
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, "").unwrap();
+            }
+            let manifest_name = case["manifestName"].as_str().unwrap_or("lxapp.json");
+            let found = discover(temp.path(), &case["manifest"], manifest_name);
+            match case.get("error").and_then(Value::as_str) {
+                Some(error) => assert_eq!(found.unwrap_err(), error, "{name}"),
+                None => {
+                    let pages: Vec<(String, String)> = found
+                        .unwrap_or_else(|err| panic!("{name}: {err}"))
+                        .into_iter()
+                        .map(|page| (page.name, page.path))
+                        .collect();
+                    let expected: Vec<(String, String)> =
+                        serde_json::from_value(case["pages"].clone()).unwrap();
+                    assert_eq!(pages, expected, "{name}");
+                }
+            }
         }
-        let pages = discover(temp.path(), &manifest, "lxapp.json");
-        (temp, pages)
-    }
-
-    fn names(pages: &[Page]) -> Vec<&str> {
-        pages.iter().map(|page| page.name.as_str()).collect()
-    }
-
-    #[test]
-    fn each_directory_with_a_view_is_a_page_named_by_it_and_home_leads() {
-        let (_temp, pages) = app(
-            &[
-                "pages/about/index.tsx",
-                "pages/home/index.tsx",
-                "pages/home/index.ts",
-                "pages/home/parts/index.tsx",
-                "pages/spec/flex/index.tsx",
-                "pages/legacy/index.html",
-                "pages/notes/README.md",
-            ],
-            json!({}),
-        );
-        let pages = pages.unwrap();
-        assert_eq!(names(&pages), ["home", "about", "legacy", "flex"]);
-        assert_eq!(pages[3].path, "pages/spec/flex/index");
-    }
-
-    #[test]
-    fn the_entry_is_named_by_entry_then_the_first_tab() {
-        let files = [
-            "pages/a/index.tsx",
-            "pages/b/index.tsx",
-            "pages/home/index.tsx",
-        ];
-        let (_temp, pages) = app(&files, json!({ "entry": "b" }));
-        assert_eq!(names(&pages.unwrap())[0], "b");
-        let (_temp, pages) = app(&files, json!({ "tabBar": { "items": [{ "page": "a" }] } }));
-        assert_eq!(names(&pages.unwrap())[0], "a");
-        let (_temp, pages) = app(&files[..2], json!({}));
-        assert!(pages.unwrap_err().contains("\"entry\""));
-        let (_temp, pages) = app(&files, json!({ "entry": "gone" }));
-        assert!(pages.unwrap_err().contains("\"gone\" is not a page"));
-    }
-
-    #[test]
-    fn a_declared_list_two_pages_of_one_name_and_a_logic_only_page_are_refused() {
-        let (_temp, pages) = app(&["pages/home/index.tsx"], json!({ "pages": [] }));
-        assert!(
-            pages
-                .unwrap_err()
-                .starts_with("lxapp.json pages: remove it")
-        );
-        let (_temp, pages) = app(
-            &["pages/home/index.tsx", "pages/spec/home/index.tsx"],
-            json!({}),
-        );
-        assert_eq!(
-            pages.unwrap_err(),
-            "pages/home and pages/spec/home are both named \"home\": a page is named by its directory, so rename one"
-        );
-        let (_temp, pages) = app(&["pages/home/index.tsx", "pages/cart/index.ts"], json!({}));
-        assert!(
-            pages
-                .unwrap_err()
-                .starts_with("pages/cart: index.ts is a page's Logic")
-        );
-        let (_temp, pages) = app(&["pages/my page/index.tsx"], json!({}));
-        assert!(
-            pages
-                .unwrap_err()
-                .starts_with("pages/my page: a page is named")
-        );
     }
 
     #[test]
