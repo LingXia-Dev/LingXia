@@ -590,13 +590,14 @@ test("failure forensics record the page's visibility", async () => {
   assert.match(report.failures[0].page.hidden, /no animation frame/);
 });
 
-test("locator reads are one-shot and traced: count, isVisible, textContent, inputValue, getAttribute, selection", async () => {
+test("locator reads are one-shot and traced: count, isVisible, isEnabled, textContent, inputValue, getAttribute, selection", async () => {
   const world = createWorld();
   world.add({ testId: "title", text: "  Hello\n  world ", attributes: { "aria-level": "1" } });
   world.add({ testId: "name", text: "", value: "Ada", selection: [1, 3] });
   world.add({ testId: "row", text: "a" });
   world.add({ testId: "row", text: "b" });
   world.add({ testId: "folded", visible: false, text: "x" });
+  world.add({ testId: "send", text: "Send", enabled: false });
   installFakeHost(world);
   const seen = {};
   const errors = {};
@@ -608,12 +609,14 @@ test("locator reads are one-shot and traced: count, isVisible, textContent, inpu
       const view = t.app.view;
       seen.counts = [await view.testId("row").count(), await view.testId("missing").count(), await view.testId("title").count()];
       seen.visible = [await view.testId("title").isVisible(), await view.testId("folded").isVisible(), await view.testId("missing").isVisible()];
+      seen.enabled = [await view.testId("title").isEnabled(), await view.testId("send").isEnabled()];
       seen.text = await view.testId("title").textContent();
       seen.value = await view.testId("name").inputValue();
       seen.attributes = [await view.testId("title").getAttribute("aria-level"), await view.testId("title").getAttribute("hidden")];
       seen.nth = await view.testId("row").nth(1).textContent();
       seen.selection = [await view.testId("name").selection(), await view.testId("title").selection()];
       await failure("isVisibleMany", () => view.testId("row").isVisible());
+      await failure("enabledMany", () => view.testId("row").isEnabled());
       await failure("textMany", () => view.testId("row").textContent());
       await failure("textNone", () => view.testId("missing").textContent());
       await failure("valueNone", () => view.testId("title").inputValue());
@@ -629,6 +632,7 @@ test("locator reads are one-shot and traced: count, isVisible, textContent, inpu
   assert.equal(result.status, "passed", JSON.stringify(result.error));
   assert.deepEqual(seen.counts, [2, 0, 1]);
   assert.deepEqual(seen.visible, [true, false, false]);
+  assert.deepEqual(seen.enabled, [true, false]);
   assert.equal(seen.text, "Hello world");
   assert.equal(seen.value, "Ada");
   assert.deepEqual(seen.attributes, ["1", null]);
@@ -637,13 +641,14 @@ test("locator reads are one-shot and traced: count, isVisible, textContent, inpu
   assert.equal(seen.late, 0);
   assert.equal(seen.query, "undefined");
   assert.match(errors.isVisibleMany, /^isVisible\(\): locator .* resolved to 2 matches; narrow it with nth\(\)/);
+  assert.match(errors.enabledMany, /^isEnabled\(\): locator .* resolved to 2 matches/);
   assert.match(errors.textMany, /^textContent\(\): locator .* resolved to 2 matches; narrow it/);
   assert.match(errors.textNone, /^textContent\(\): locator .* resolved to nothing$/);
   assert.match(errors.valueNone, /^inputValue\(\): \[data-testid="title"\] has no value/);
   assert.match(errors.attributeMany, /^getAttribute\(\): locator .* resolved to 2 matches/);
   assert.match(errors.attributeName, /getAttribute\(name\) takes an attribute name/);
   const traced = new Set(result.steps.map((step) => step.name));
-  for (const verb of ["count", "isVisible", "textContent", "inputValue", "getAttribute", "selection"]) assert.ok(traced.has(`page.${verb}`), verb);
+  for (const verb of ["count", "isVisible", "isEnabled", "textContent", "inputValue", "getAttribute", "selection"]) assert.ok(traced.has(`page.${verb}`), verb);
 });
 
 test("a read that finds nothing on a GPU page names the test ids on screen", async () => {

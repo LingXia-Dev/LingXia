@@ -1983,7 +1983,7 @@ function strayAssertionSink(host: ResolvedHost, abandoned: () => string | undefi
 }
 
 /** Locator actions and one-shot reads, as the trace names them: `page.<verb> [#instance] selector`. */
-const LOCATOR_ACTION = /^page\.(?:click|fill|type|press|waitFor|count|isVisible|textContent|inputValue|getAttribute)(?: #(\S+))?/;
+const LOCATOR_ACTION = /^page\.(?:click|fill|type|press|waitFor|count|isVisible|isEnabled|textContent|inputValue|getAttribute)(?: #(\S+))?/;
 
 /**
  * Whether the page looked hidden explains a failure only when a locator

@@ -345,6 +345,8 @@ export interface Locator {
   count(): Promise<number>;
   /** Whether exactly one match is rendered now; several matches reject. */
   isVisible(): Promise<boolean>;
+  /** Whether the single match is enabled now, as `toBeEnabled()` checks it once; rejects unless exactly one matches. */
+  isEnabled(): Promise<boolean>;
   /** The single match's text as the user sees it, whitespace-collapsed; rejects unless exactly one matches. */
   textContent(): Promise<string>;
   /** The single match's accessible description (`aria-describedby`), or `null` when absent. */

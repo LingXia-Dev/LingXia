@@ -451,6 +451,10 @@ export class PageLocator implements Locator {
     });
   }
 
+  isEnabled(): Promise<boolean> {
+    return this.read("isEnabled", async () => (await this.single("isEnabled")).enabled !== false);
+  }
+
   textContent(): Promise<string> {
     return this.read("textContent", async () => (await this.single("textContent")).text);
   }
