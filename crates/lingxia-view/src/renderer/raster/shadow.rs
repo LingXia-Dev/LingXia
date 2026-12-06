@@ -136,7 +136,23 @@ struct Shared {
     /// Upright, the levels across the box's middle row, from `bounds.x0`: between the
     /// corners, a pixel beside the flat middle has its column's level whatever its row.
     profile: std::sync::OnceLock<Vec<u8>>,
+    /// Upright, the rows above and below the band between the corners, across the bounds,
+    /// held by [`CORNERS`]: gone once evicted, and then each frame works them out again.
+    corners: std::sync::OnceLock<std::sync::Weak<CornerRows>>,
 }
+
+/// An upright shadow's rows through its corners, each worked out by the first band that
+/// draws it; `None` for a row of the band between them.
+struct CornerRows {
+    rows: Vec<Option<std::sync::OnceLock<Box<[u8]>>>>,
+}
+
+/// Bytes of corner rows kept at once, the oldest shadow's first out: a page's corners at
+/// 1080p, where a large card's are about 0.4 MB.
+const CORNER_BYTES: usize = 4 << 20;
+
+static CORNERS: std::sync::Mutex<std::collections::VecDeque<(usize, std::sync::Arc<CornerRows>)>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
 
 /// The box, corner radius and deviation, the inverse transform and the bounds, by bits.
 type SharedKey = ([u32; 6], [u64; 6], [i32; 4]);
@@ -173,6 +189,7 @@ static LEVELS: std::sync::Mutex<Vec<std::sync::Arc<Levels>>> = std::sync::Mutex:
 pub(crate) fn release() {
     LEVELS.lock().unwrap_or_else(|p| p.into_inner()).clear();
     *SHARED.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    CORNERS.lock().unwrap_or_else(|p| p.into_inner()).clear();
 }
 
 impl Levels {
@@ -229,6 +246,7 @@ impl ShadowCov {
                         shape: BlurredBox::new(rect, radius, sigma),
                         levels: Default::default(),
                         profile: Default::default(),
+                        corners: Default::default(),
                     })
                 })
                 .clone()
@@ -295,12 +313,73 @@ impl BlurredBox {
     }
 }
 
+impl ShadowCov {
+    /// Upright, the corner rows kept for this shadow, made when first asked; `None` when
+    /// they were evicted or there are none.
+    fn corners(&self) -> Option<std::sync::Arc<CornerRows>> {
+        self.shared
+            .corners
+            .get_or_init(|| {
+                let [a, b, c, d, _, f] = self.inverse.as_coeffs();
+                if b != 0.0 || c != 0.0 || a <= 0.0 {
+                    return std::sync::Weak::new();
+                }
+                let rows: Vec<_> = (self.bounds.y0..self.bounds.y1)
+                    .map(|y| {
+                        let by = (d * (f64::from(y) + 0.5) + f) as f32;
+                        (self.shape().reach_y(by) > 0.0).then(std::sync::OnceLock::new)
+                    })
+                    .collect();
+                let width = self.bounds.width();
+                let bytes = rows.iter().flatten().count() * width;
+                if bytes == 0 || bytes > CORNER_BYTES / 2 {
+                    return std::sync::Weak::new();
+                }
+                let corners = std::sync::Arc::new(CornerRows { rows });
+                let mut kept = CORNERS.lock().unwrap_or_else(|p| p.into_inner());
+                let mut held: usize = kept.iter().map(|(bytes, _)| bytes).sum();
+                while held + bytes > CORNER_BYTES {
+                    let Some((gone, _)) = kept.pop_front() else {
+                        break;
+                    };
+                    held -= gone;
+                }
+                kept.push_back((bytes, corners.clone()));
+                std::sync::Arc::downgrade(&corners)
+            })
+            .upgrade()
+    }
+}
+
 impl Coverage for ShadowCov {
     fn bounds(&self) -> IRect {
         self.bounds
     }
 
-    fn row(&self, y: i32, x0: i32, _x1: i32, out: &mut [u8]) -> Row {
+    fn row(&self, y: i32, x0: i32, x1: i32, out: &mut [u8]) -> Row {
+        // A corner row is worked out pixel by pixel: once across the bounds, then read.
+        if x0 >= self.bounds.x0
+            && x1 <= self.bounds.x1
+            && let Some(corners) = self.corners()
+            && let Some(Some(row)) = usize::try_from(y - self.bounds.y0)
+                .ok()
+                .and_then(|i| corners.rows.get(i))
+        {
+            let row = row.get_or_init(|| {
+                let mut row = vec![0; self.bounds.width()];
+                self.evaluate(y, self.bounds.x0, &mut row);
+                row.into_boxed_slice()
+            });
+            let from = (x0 - self.bounds.x0) as usize;
+            out.copy_from_slice(&row[from..from + out.len()]);
+            return Row::Partial;
+        }
+        self.evaluate(y, x0, out)
+    }
+}
+
+impl ShadowCov {
+    fn evaluate(&self, y: i32, x0: i32, out: &mut [u8]) -> Row {
         let [a, b, ..] = self.inverse.as_coeffs();
         let start = self.inverse * Point::new(f64::from(x0) + 0.5, f64::from(y) + 0.5);
         let level = |p: Point| self.level([p.x as f32, p.y as f32]);
@@ -398,6 +477,39 @@ mod tests {
         assert_eq!(first, second);
         let other = made(IRect::new(-20, -20, 121, 90));
         assert!(!std::sync::Arc::ptr_eq(&a.shared, &other.shared));
+    }
+
+    #[test]
+    fn a_kept_corner_row_read_whole_or_in_pieces_matches_one_worked_out_alone() {
+        let bounds = IRect::new(-40, -40, 300, 220);
+        let cov = ShadowCov::new(
+            [10.25, 12.5, 250.75, 180.0],
+            18.0,
+            11.0,
+            Affine::translate((-3.0, 2.0)),
+            bounds,
+        );
+        let corners = cov
+            .corners()
+            .expect("an upright shadow keeps its corner rows");
+        let kept = corners.rows.iter().flatten().count();
+        assert!(
+            kept > 0 && kept < corners.rows.len(),
+            "only the corner rows"
+        );
+        for y in bounds.y0..bounds.y1 {
+            let mut alone = vec![0u8; bounds.width()];
+            cov.evaluate(y, bounds.x0, &mut alone);
+            for _ in 0..2 {
+                let mut whole = vec![0u8; bounds.width()];
+                cov.row(y, bounds.x0, bounds.x1, &mut whole);
+                assert_eq!(whole, alone, "row {y}");
+            }
+            // Across the left corner, where neighbours differ.
+            let mut piece = vec![0u8; 50];
+            cov.row(y, -20, 30, &mut piece);
+            assert_eq!(piece[..], alone[20..70], "row {y} from -20");
+        }
     }
 
     #[test]

@@ -180,7 +180,9 @@ string. Transforms (`uppercase` etc.) are paint-only.
 - Outer shadows follow CSS spread geometry, knock out the owner and never
   change layout, hit bounds or scroll extent. Up to eight layers. A blurred
   mask past 4096 px a side, 4 Mpx or the frame's remaining `shadowMaskBytes`
-  rasterises at a coarser scale and is stretched over the whole shadow.
+  rasterises at a coarser scale and is stretched over the whole shadow. The CPU raster
+  keeps an upright shadow's rows through its corners, worked out once, within 4 MB
+  for every shadow, oldest first out.
 - Gradients (linear, radial, conic) paint through one brush and paint transform on all backends.
 - Backdrop blur/saturation is bounded (blur ≤ 64, saturation ≤ 16).
 - Vector paths may carry an SVG transform and url(#id) gradient paint. ≤32 paths,
