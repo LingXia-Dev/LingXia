@@ -326,7 +326,7 @@ fn a_moved_web_view_stays_live_and_a_faded_one_or_a_capture_draws_its_picture() 
     let mut after = page.layout(140, 120, 1.0).unwrap();
     after.web_pictures = true;
     assert_ne!(
-        after.damage_since(&before),
+        after.damage_since(&before, false),
         Some(Vec::new()),
         "a new picture left the frame unchanged"
     );

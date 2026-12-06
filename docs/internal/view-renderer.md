@@ -279,6 +279,16 @@ or blur a box touches (they read pixels around them), and gives up past 60% of t
 frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
 locks the whole window buffer and, by the frame each buffer last held, copies only
 the union of what changed since.
+The CPU raster keeps each page's filtered backdrops (`BackdropKey`, at most a quarter
+of the frame's bytes), so for it `damage_since` leaves out a backdrop whose push lies
+among the unchanged leading paints: nothing beneath changed and the kept one is placed.
+`Transform` paints are no steps of the diff, and a key's `beneath` holds a transform only
+where a paint is placed by it: an animating node sets and restores its own, which moves
+nothing. A key covers the commands before the backdrop's own paint (`Layer::Backdrop::paint`)
+and only the images drawn there. A backdrop no damage box reaches keeps its image under
+its new key; images of keys the frame no longer uses are dropped. A kept backdrop gone
+by then cannot be filtered inside a box, whose outside holds the earlier frame: that
+frame is drawn whole.
 On the GPU each target slot keeps the list it last drew, into its target or its
 composited output, and the next frame in that slot diffs against it: each box is
 filled with the page background and drawn clipped, paints outside every box are not

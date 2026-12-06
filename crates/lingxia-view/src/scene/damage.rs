@@ -4,7 +4,9 @@
 //! The lists are matched from both ends, paint by paint, each with the device box it reaches;
 //! what is left in the middle of either is the damage. A group whose pixels depend on more
 //! than the pixels under them (a backdrop reads what lies beneath it, a blur its neighbours)
-//! is redrawn whole once the damage touches it, so no redrawn pixel reads a stale one.
+//! is redrawn whole once the damage touches it, so no redrawn pixel reads a stale one. A
+//! renderer that keeps filtered backdrops is spared that for a backdrop nothing beneath
+//! changed: it places the kept one.
 use super::display::DisplayList;
 use super::paint::{Paint, checked_paint_transform, transformed_clip};
 use kurbo::Affine;
@@ -55,8 +57,11 @@ struct Step<'a> {
     transform: Affine,
 }
 
-/// The steps of `list`, and the boxes of its groups that are redrawn whole when touched.
-fn steps(list: &DisplayList) -> Result<(Vec<Step<'_>>, Vec<Box4>), String> {
+/// A group redrawn whole when touched: its box, and for a backdrop the step that opens it.
+type Whole = (Box4, Option<usize>);
+
+/// The steps of `list`, and its groups that are redrawn whole when touched.
+fn steps(list: &DisplayList) -> Result<(Vec<Step<'_>>, Vec<Whole>), String> {
     let frame = [0.0, 0.0, f32::from(list.width), f32::from(list.height)];
     let device = |b: [f32; 4]| -> Box4 {
         let [x, y, w, h] = b.map(|v| v * list.scale);
@@ -81,9 +86,11 @@ fn steps(list: &DisplayList) -> Result<(Vec<Step<'_>>, Vec<Box4>), String> {
     for paint in &list.commands {
         let clip = clip_of(&open);
         let reach = match paint {
+            // Sets what places the steps after it, which each carry it: an animated node's
+            // transform, present only while it animates, shifts no step.
             Paint::Transform(matrix) => {
                 transform = checked_paint_transform(*matrix)?;
-                EMPTY
+                continue;
             }
             Paint::Clip(_)
             | Paint::Opacity { .. }
@@ -153,7 +160,8 @@ fn steps(list: &DisplayList) -> Result<(Vec<Step<'_>>, Vec<Box4>), String> {
                     intersect(group.hold, clip_of(&open))
                 };
                 if group.whole && !is_empty(read) {
-                    whole.push(read);
+                    let backdrop = (!is_empty(group.hold)).then_some(group.step);
+                    whole.push((read, backdrop));
                 }
                 // A clip's own box bounds everything inside it; a changed clip redraws it all.
                 let opened = match steps[group.step].paint {
@@ -221,8 +229,13 @@ impl Region {
 impl DisplayList {
     /// The device boxes `[x0, y0, x1, y1]`, disjoint, that differ from `previous`'s frame,
     /// which a renderer keeping that frame redraws: none when nothing does, `None` when the
-    /// whole frame must be.
-    pub(crate) fn damage_since(&self, previous: &DisplayList) -> Option<Vec<[u16; 4]>> {
+    /// whole frame must be. With `kept_backdrops`, a backdrop nothing beneath changed is not
+    /// redrawn whole: the renderer places the one it filtered for `previous`.
+    pub(crate) fn damage_since(
+        &self,
+        previous: &DisplayList,
+        kept_backdrops: bool,
+    ) -> Option<Vec<[u16; 4]>> {
         if (self.width, self.height, self.scale)
             != (previous.width, previous.height, previous.scale)
             || self.see_through != previous.see_through
@@ -283,11 +296,19 @@ impl DisplayList {
                 region.add(step.reach);
             }
         }
+        // Opened among the unchanged leading steps, a backdrop reads what it read before.
+        let steady =
+            |&(_, backdrop): &&Whole| kept_backdrops && backdrop.is_some_and(|i| i < prefix);
+        let read: Vec<Box4> = new_whole
+            .iter()
+            .chain(&old_whole)
+            .filter(|group| !steady(group))
+            .map(|&(read, _)| read)
+            .collect();
         // What reads the pixels around it is redrawn whole, until nothing more is pulled in.
         loop {
-            let pulled: Vec<Box4> = new_whole
+            let pulled: Vec<Box4> = read
                 .iter()
-                .chain(&old_whole)
                 .filter(|group| {
                     region
                         .0

@@ -924,6 +924,7 @@ impl DisplayList {
                             max_luma,
                         )?,
                         opacity: *opacity,
+                        paint: index,
                     })))
                 }
                 Paint::Mask { mask, .. } => {

@@ -12,6 +12,8 @@ pub struct Scratch {
     pixmap: Option<Pixmap>,
     /// The list `pixmap` was last drawn from: what the next frame diffs against.
     pub(crate) previous: Option<crate::scene::display::DisplayList>,
+    /// Backdrops filtered for earlier frames, reused while what lies beneath them holds.
+    pub(crate) backdrops: crate::renderer::backdrop_cache::BackdropCache<Arc<Pixmap>>,
 }
 
 impl Scratch {
@@ -20,9 +22,11 @@ impl Scratch {
         self.pixmap = Some(pixels);
     }
 
-    /// Has the next frame draw every pixel again, still over the recycled pixels.
+    /// Has the next frame draw every pixel and filter every backdrop again, still over the
+    /// recycled pixels.
     pub fn forget_previous(&mut self) {
         self.previous = None;
+        self.backdrops = Default::default();
     }
 
     /// The previous frame's pixels and the boxes of them `list` changes; `None` for the
@@ -37,7 +41,7 @@ impl Scratch {
             (Some(pixels), Some(previous))
                 if (pixels.width(), pixels.height()) == (list.width, list.height) =>
             {
-                list.damage_since(previous)
+                list.damage_since(previous, true)
             }
             _ => None,
         };
@@ -48,7 +52,7 @@ impl Scratch {
     pub fn unchanged(&self, list: &crate::scene::display::DisplayList) -> bool {
         self.previous
             .as_ref()
-            .and_then(|previous| list.damage_since(previous))
+            .and_then(|previous| list.damage_since(previous, true))
             .is_some_and(|boxes| boxes.is_empty())
     }
 }

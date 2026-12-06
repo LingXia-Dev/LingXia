@@ -540,3 +540,182 @@ fn a_page_its_own_opaque_fill_covers_draws_no_background_and_no_pixel_shows_thro
         }
     }
 }
+
+#[test]
+fn a_backdrop_kept_from_an_earlier_frame_draws_what_a_fresh_one_does() {
+    // Frames drawn in turn over one scratch: the glass's own label changes (its backdrop is
+    // reused and only the label redrawn), the kept backdrop is dropped (the frame is drawn
+    // whole), then the stripe beneath it changes (filtered anew). Each equals a fresh draw.
+    let page = |stripe: &str, label: &str| {
+        format!(
+            "h('view',{{style:{{width:'100%',height:'100%',backgroundColor:'#ffffff'}}}},\
+            h('view',{{style:{{position:'absolute',left:0,top:30,width:'100%',height:20,backgroundColor:'{stripe}'}}}}),\
+            h('view',{{style:{{position:'absolute',left:10.3,top:20.6,width:70,height:40,borderRadius:8,backgroundColor:'#ffffff40',backdropFilter:'blur(6px)'}}}},\
+                h('text',{{style:{{fontSize:11,color:'#000000'}}}},'{label}')))"
+        )
+    };
+    for scale in [1.0, 2.75] {
+        let side = (120.0 * scale) as u16;
+        let list = |body: &str| {
+            let module =
+                crate::session::tests::source(&format!("function render(){{return {body}}}"));
+            ViewSession::new(&module)
+                .unwrap()
+                .layout(side, side, scale)
+                .unwrap()
+        };
+        let mut scratch = crate::renderer::cpu::Scratch::default();
+        // The glass and its blur margin, in device pixels.
+        let glass = (100.0 * scale) as u16;
+        for (stripe, label, drop, narrow) in [
+            ("#3366cc", "a", false, false),
+            ("#3366cc", "b", false, true),
+            ("#3366cc", "b", false, true),
+            ("#3366cc", "c", true, false),
+            ("#cc3366", "c", false, false),
+            ("#3366cc", "d", false, false),
+        ] {
+            if drop {
+                scratch.backdrops = Default::default();
+            }
+            let body = page(stripe, label);
+            let frame = list(&body).rasterize_with(&mut scratch).unwrap();
+            let width = frame.damage.map(|[x0, _, x1, _]| x1 - x0);
+            assert_eq!(
+                width.is_some_and(|w| w < glass),
+                narrow,
+                "@{scale}x {stripe} {label}: damage {:?}",
+                frame.damage
+            );
+            let kept = frame.pixels;
+            let fresh = list(&body).rasterize().unwrap().pixels;
+            assert!(
+                kept.data_as_u8_slice() == fresh.data_as_u8_slice(),
+                "@{scale}x {stripe} {label}: a kept backdrop differs from a fresh one"
+            );
+            scratch.recycle(kept);
+        }
+        assert_eq!(
+            scratch.backdrops.len(),
+            1,
+            "only the last frame's @{scale}x"
+        );
+    }
+}
+
+#[test]
+fn transforms_an_animating_node_adds_shift_neither_the_damage_nor_a_kept_backdrop() {
+    // The second frame changes the label and sets the transform in effect between its paints,
+    // as an animating node does: only the label is redrawn, over the kept backdrop.
+    let page = |label: &str| {
+        format!(
+            "h('view',{{style:{{width:'100%',height:'100%',backgroundColor:'#ffffff'}}}},\
+            h('view',{{style:{{position:'absolute',left:0,top:30,width:'100%',height:20,backgroundColor:'#3366cc'}}}}),\
+            h('view',{{style:{{position:'absolute',left:10.3,top:20.6,width:70,height:40,borderRadius:8,backgroundColor:'#ffffff40',backdropFilter:'blur(6px)'}}}},\
+                h('text',{{style:{{fontSize:11,color:'#000000'}}}},'{label}')))"
+        )
+    };
+    let scale = 2.75;
+    let side = (120.0 * scale) as u16;
+    let list = |body: &str| {
+        let module = crate::session::tests::source(&format!("function render(){{return {body}}}"));
+        ViewSession::new(&module)
+            .unwrap()
+            .layout(side, side, scale)
+            .unwrap()
+    };
+    use crate::scene::paint::Paint;
+    let identity = Paint::Transform(kurbo::Affine::IDENTITY);
+    // Throughout, or only just before the backdrop, where it splits the plan's draws.
+    let throughout = |commands: &mut Vec<Paint>| {
+        for at in (0..=commands.len()).rev().step_by(3) {
+            commands.insert(at, identity.clone());
+        }
+    };
+    let before_backdrop = |commands: &mut Vec<Paint>| {
+        let at = commands
+            .iter()
+            .position(|paint| matches!(paint, Paint::Backdrop { .. }))
+            .expect("a backdrop");
+        commands.insert(at, identity.clone());
+    };
+    for (index, insert) in [&throughout as &dyn Fn(&mut Vec<Paint>), &before_backdrop]
+        .into_iter()
+        .enumerate()
+    {
+        let mut scratch = crate::renderer::cpu::Scratch::default();
+        let first = list(&page("a")).rasterize_with(&mut scratch).unwrap();
+        scratch.recycle(first.pixels);
+        let mut second = list(&page("b"));
+        insert(&mut second.commands);
+        let fresh = list(&page("b")).rasterize().unwrap().pixels;
+        let frame = second.rasterize_with(&mut scratch).unwrap();
+        let [x0, _, x1, _] = frame.damage.expect("a partial frame");
+        assert!(
+            x1 - x0 < (60.0 * scale) as u16,
+            "#{index} damage {:?}",
+            frame.damage
+        );
+        assert!(
+            frame.pixels.data_as_u8_slice() == fresh.data_as_u8_slice(),
+            "#{index}"
+        );
+        assert_eq!(
+            scratch.backdrops.len(),
+            1,
+            "#{index}: the kept backdrop is reused"
+        );
+    }
+}
+
+#[test]
+fn a_change_beneath_but_away_from_a_backdrop_keeps_it_for_the_next_frame() {
+    // A box far below the glass, painted before it, changes colour: the glass's key changes,
+    // its pixels do not. The next frame, changing only a dot on the glass, redraws only that.
+    let page = |far: &str, label: &str| {
+        format!(
+            "h('view',{{style:{{width:'100%',height:'100%',backgroundColor:'#ffffff'}}}},\
+            h('view',{{style:{{position:'absolute',left:0,top:30,width:'100%',height:20,backgroundColor:'#3366cc'}}}}),\
+            h('view',{{style:{{position:'absolute',left:10,top:100,width:30,height:12,backgroundColor:'{far}'}}}}),\
+            h('view',{{style:{{position:'absolute',left:10.3,top:20.6,width:70,height:40,borderRadius:8,backgroundColor:'#ffffff40',backdropFilter:'blur(6px)'}}}},\
+                h('view',{{style:{{width:8,height:8,backgroundColor:'{label}'}}}})))"
+        )
+    };
+    for scale in [1.0, 2.75] {
+        let side = (120.0 * scale) as u16;
+        let list = |body: &str| {
+            let module =
+                crate::session::tests::source(&format!("function render(){{return {body}}}"));
+            ViewSession::new(&module)
+                .unwrap()
+                .layout(side, side, scale)
+                .unwrap()
+        };
+        let mut scratch = crate::renderer::cpu::Scratch::default();
+        for (far, label, partial) in [
+            ("#00aa00", "#000000", false),
+            ("#aa0000", "#000000", true),
+            ("#aa0000", "#ffffff", true),
+            ("#0000aa", "#ffffff", true),
+        ] {
+            let body = page(far, label);
+            let frame = list(&body).rasterize_with(&mut scratch).unwrap();
+            // A partial frame here is narrow: the far box, then the dot.
+            let narrow = frame
+                .damage
+                .is_some_and(|[x0, _, x1, _]| x1 - x0 < (60.0 * scale) as u16);
+            assert_eq!(
+                narrow, partial,
+                "@{scale}x {far} {label}: {:?}",
+                frame.damage
+            );
+            let fresh = list(&body).rasterize().unwrap().pixels;
+            assert!(
+                frame.pixels.data_as_u8_slice() == fresh.data_as_u8_slice(),
+                "@{scale}x {far} {label}"
+            );
+            scratch.recycle(frame.pixels);
+        }
+        assert_eq!(scratch.backdrops.len(), 1, "@{scale}x");
+    }
+}

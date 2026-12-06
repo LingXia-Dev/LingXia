@@ -72,7 +72,7 @@ pub struct Compositor {
     glyph_cache: glifo::GlyphPrepCache,
     budget_warned: bool,
     /// Filtered backdrop images reused while what lies beneath them stays the same.
-    backdrops: crate::renderer::gpu::backdrop_cache::BackdropCache<Surface>,
+    backdrops: crate::renderer::backdrop_cache::BackdropCache<Surface>,
     /// Backdrops captured and filtered, as opposed to taken from the cache.
     backdrop_filters: u64,
     /// The last rendered plan's work.
@@ -145,7 +145,7 @@ impl Compositor {
         for (index, surface) in surfaces.into_iter().enumerate() {
             let size = surface.size();
             let bytes = u64::from(size.width) * u64::from(size.height) * 4;
-            let key = crate::renderer::gpu::backdrop_cache::test_key(index as u16);
+            let key = crate::renderer::backdrop_cache::test_key(index as u16);
             self.backdrops.insert(key, surface, bytes, u64::MAX);
         }
     }
@@ -233,7 +233,7 @@ impl Compositor {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         draw: F,
-        backdrops: std::collections::VecDeque<crate::renderer::gpu::backdrop_cache::BackdropKey>,
+        backdrops: std::collections::VecDeque<crate::renderer::backdrop_cache::BackdropKey>,
         kept: Option<Kept>,
     ) -> Result<Surface, String>
     where
@@ -304,7 +304,7 @@ impl Compositor {
         let started = std::time::Instant::now();
         let cull = kept.as_ref().map(|kept| kept.bounds());
         let (plan, flattened) = self.fit(display.composition_plan()?);
-        let backdrops = crate::renderer::gpu::backdrop_cache::keys(&plan, display);
+        let backdrops = crate::renderer::backdrop_cache::keys(&plan, display);
         let plan_us = crate::renderer::micros(started);
         // Move caches out for the callback's lifetime; restore them on errors too.
         let mut images = std::mem::take(&mut self.images);
@@ -382,7 +382,7 @@ struct Gpu<'a, F> {
     resources: &'a mut Compositor,
     draw: F,
     /// The key of each backdrop still to filter, in plan order; empty when nothing is cached.
-    backdrops: std::collections::VecDeque<crate::renderer::gpu::backdrop_cache::BackdropKey>,
+    backdrops: std::collections::VecDeque<crate::renderer::backdrop_cache::BackdropKey>,
     /// Blank surfaces not yet cleared: the first draw into one clears it in the same pass.
     uncleared: Vec<Surface>,
     /// Work recorded for a surface and not drawn yet: one pass draws it when the surface is read.

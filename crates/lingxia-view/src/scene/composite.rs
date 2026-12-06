@@ -13,6 +13,8 @@ pub enum Layer {
         blur: f32,
         saturation: Saturation,
         opacity: f32,
+        /// Its paint's index in the display list: every command before it lies beneath.
+        paint: usize,
     },
     /// `mask-image` fades, in device coordinates: the group is drawn through them.
     Mask(std::sync::Arc<DeviceMask>),

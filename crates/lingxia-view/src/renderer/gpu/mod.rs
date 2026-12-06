@@ -1,4 +1,3 @@
-pub(crate) mod backdrop_cache;
 pub(crate) mod blur;
 pub mod color_filter;
 pub mod composite;
@@ -294,7 +293,7 @@ impl PrepareJob {
             });
             let kept = match (held, recycled) {
                 (Some(held), Some(surface)) if held.composed && in_place => display
-                    .damage_since(&held.list)
+                    .damage_since(&held.list, false)
                     .map(|boxes| crate::renderer::gpu::composite::Kept { surface, boxes }),
                 _ => None,
             };
@@ -342,7 +341,7 @@ impl PrepareJob {
         });
         let boxes = held
             .filter(|held| !held.composed && in_place)
-            .and_then(|held| display.damage_since(&held.list));
+            .and_then(|held| display.damage_since(&held.list, false));
         if boxes.as_ref().is_some_and(Vec::is_empty) {
             self.drawn = None;
             self.pass_us.clear();
@@ -1843,7 +1842,7 @@ mod tests {
     #[test]
     fn a_frame_drawn_over_the_last_where_it_changed_matches_it_drawn_whole() {
         let (before, after) = (labelled("Count 1"), labelled("Count 22"));
-        let boxes = after.damage_since(&before).expect("a small change");
+        let boxes = after.damage_since(&before, false).expect("a small change");
         assert!(!boxes.is_empty() && redraws_in_place(&after, false, false));
         let mut presenter = Presenter::headless(Context::default()).expect("GPU adapter required");
         let read = |job: &PrepareJob| {

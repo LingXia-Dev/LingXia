@@ -28,6 +28,10 @@ use kurbo::Affine;
 /// The page background under every opaque frame.
 const BACKGROUND: canvas::Px = [246, 247, 251, 255];
 
+/// A partial frame met a backdrop to filter whose source lies past its limit: it is drawn
+/// whole instead.
+const STALE_BACKDROP: &str = "VIEW_RASTER: a spared backdrop is no longer kept";
+
 /// The fewest rows a band has: below it, a thread costs more than it draws.
 const MIN_BAND: usize = 32;
 
@@ -239,42 +243,12 @@ impl DisplayList {
     /// only what changed since that frame is drawn again.
     pub fn rasterize_with(self, scratch: &mut Scratch) -> Result<Frame, String> {
         let (recycled, damage) = scratch.redraw(&self);
-        let limits: Option<Vec<IRect>> = damage.as_ref().map(|boxes| {
-            boxes
-                .iter()
-                .map(|&[x0, y0, x1, y1]| {
-                    IRect::new(i32::from(x0), i32::from(y0), i32::from(x1), i32::from(y1))
-                })
-                .collect()
-        });
-        let composited = self.requires_composition();
-        let mut pixels = recycled;
-        let mut cleared = false;
-        // Each box is drawn over what the others left: they are disjoint.
-        let passes: Vec<Option<IRect>> = match &limits {
-            Some(limits) => limits.iter().copied().map(Some).collect(),
-            None => vec![None],
-        };
-        for limit in passes {
-            let (drawn, wiped) = if composited {
-                let (buffers, workers) = (&mut scratch.raster, &mut scratch.workers);
-                self.composited(buffers, workers, pixels.take(), limit)?
-            } else {
-                self.flat(scratch, pixels.take(), limit)?
-            };
-            cleared |= wiped;
-            pixels = Some(drawn);
-        }
-        let mut pixels = pixels.ok_or("UI_RENDER: no pixels for a partial frame")?;
-        match &limits {
-            // Drawn over an opaque background, only a cleared pixel shows through.
-            None => pixels.set_may_have_transparency(self.see_through || cleared),
-            // Pixels outside the boxes kept what was known of them.
-            Some(_) => {
-                let kept = pixels.may_have_transparency();
-                pixels.set_may_have_transparency(self.see_through || kept || cleared);
+        let (pixels, damage) = match self.redrawn(scratch, recycled, damage.as_deref()) {
+            Err(e) if e == STALE_BACKDROP && damage.is_some() => {
+                (self.redrawn(scratch, None, None)?, None)
             }
-        }
+            drawn => (drawn?, damage),
+        };
         // What the window is told changed: one box around them all.
         let damage = damage.map(|boxes| {
             boxes
@@ -297,6 +271,59 @@ impl DisplayList {
             nodes,
             damage,
         })
+    }
+
+    /// The frame drawn over `recycled` inside `damage`'s boxes, or whole without them.
+    fn redrawn(
+        &self,
+        scratch: &mut Scratch,
+        recycled: Option<Pixmap>,
+        damage: Option<&[[u16; 4]]>,
+    ) -> Result<Pixmap, String> {
+        let limits: Option<Vec<IRect>> = damage.map(|boxes| {
+            boxes
+                .iter()
+                .map(|&[x0, y0, x1, y1]| {
+                    IRect::new(i32::from(x0), i32::from(y0), i32::from(x1), i32::from(y1))
+                })
+                .collect()
+        });
+        let composited = self.requires_composition();
+        let mut pixels = recycled;
+        let mut cleared = false;
+        // Each box is drawn over what the others left: they are disjoint.
+        let passes: Vec<Option<IRect>> = match &limits {
+            Some(limits) => limits.iter().copied().map(Some).collect(),
+            None => vec![None],
+        };
+        for limit in passes {
+            let (drawn, wiped) = if composited {
+                let (buffers, workers) = (&mut scratch.raster, &mut scratch.workers);
+                self.composited(
+                    buffers,
+                    workers,
+                    Some(&mut scratch.backdrops),
+                    pixels.take(),
+                    limits.as_deref(),
+                    limit,
+                )?
+            } else {
+                self.flat(scratch, pixels.take(), limit)?
+            };
+            cleared |= wiped;
+            pixels = Some(drawn);
+        }
+        let mut pixels = pixels.ok_or("UI_RENDER: no pixels for a partial frame")?;
+        match &limits {
+            // Drawn over an opaque background, only a cleared pixel shows through.
+            None => pixels.set_may_have_transparency(self.see_through || cleared),
+            // Pixels outside the boxes kept what was known of them.
+            Some(_) => {
+                let kept = pixels.may_have_transparency();
+                pixels.set_may_have_transparency(self.see_through || kept || cleared);
+            }
+        }
+        Ok(pixels)
     }
 
     /// The frame drawn straight into one surface, inside `limit` when set; whether a draw
@@ -351,8 +378,14 @@ impl DisplayList {
     /// The frame drawn group by group through the shared composition plan, as frames with
     /// backdrops are; for any frame, to hold the two paths to each other.
     pub fn rasterize_composited(self) -> Result<Frame, String> {
-        let (mut pixels, _) =
-            self.composited(&mut Buffers::default(), &mut Vec::new(), None, None)?;
+        let (mut pixels, _) = self.composited(
+            &mut Buffers::default(),
+            &mut Vec::new(),
+            None,
+            None,
+            None,
+            None,
+        )?;
         pixels.recompute_may_have_transparency();
         Ok(Frame {
             pixels,
@@ -390,7 +423,11 @@ impl DisplayList {
         &self,
         buffers: &mut Buffers,
         workers: &mut Vec<Buffers>,
+        mut backdrops: Option<
+            &mut crate::renderer::backdrop_cache::BackdropCache<std::sync::Arc<Pixmap>>,
+        >,
         recycled: Option<Pixmap>,
+        boxes: Option<&[IRect]>,
         limit: Option<IRect>,
     ) -> Result<(Pixmap, bool), String> {
         if let (Some(limit), Some(pixels)) = (limit, &recycled)
@@ -400,10 +437,46 @@ impl DisplayList {
             return Ok((recycled.unwrap(), false));
         }
         let plan = self.composition_plan()?;
-        let mut backend = backend::RasterBackend::new(self, buffers, workers, recycled, limit);
+        let keys = match &mut backdrops {
+            Some(cache) => {
+                let keys = crate::renderer::backdrop_cache::keys(&plan, self);
+                if let Some(boxes) = boxes {
+                    cache.carry(&keys, |key| spared(key, boxes));
+                }
+                // An earlier frame's key does not return; dropping them keeps one this frame
+                // spares from being evicted by backdrops that do change.
+                cache.retain(|key| keys.contains(key));
+                keys
+            }
+            None => Default::default(),
+        };
+        let mut backend =
+            backend::RasterBackend::new(self, buffers, workers, backdrops, keys, recycled, limit);
         let pixels = plan.render(&mut backend)?;
         Ok((pixels, backend.cleared))
     }
+}
+
+/// No damage box of a partial frame reaches what the backdrop of `key` reads: what lies
+/// beneath it there is the earlier frame's.
+fn spared(key: &crate::renderer::backdrop_cache::BackdropKey, boxes: &[IRect]) -> bool {
+    let [width, height] = key.size;
+    let Ok(Some(region)) =
+        crate::scene::backdrop_region::Region::new(key.clip, width, height, key.blur)
+    else {
+        return false;
+    };
+    // The filter samples up to a reduction past the box, as the damage's hold does.
+    let b = region.bounds().inflate(
+        f64::from(crate::scene::backdrop_region::MAX_SCALE + 1.0),
+        f64::from(crate::scene::backdrop_region::MAX_SCALE + 1.0),
+    );
+    boxes.iter().all(|l| {
+        b.x1 <= f64::from(l.x0)
+            || b.x0 >= f64::from(l.x1)
+            || b.y1 <= f64::from(l.y0)
+            || b.y0 >= f64::from(l.y1)
+    })
 }
 
 /// A box shadow with its own corner radii, `color` (unpremultiplied) blurred and outside its

@@ -478,6 +478,7 @@ fn shared_composite_plan_draws_each_range_once_for_nested_roots_clips_and_siblin
         transform: None,
     };
     let glass = |saturation| Layer::Backdrop {
+        paint: 0,
         clip: clip(0.0, 96.0),
         blur: 4.0,
         saturation: Saturation::new(saturation).unwrap(),
@@ -578,6 +579,7 @@ fn compositor_pool_reuses_submitted_work_without_overwriting_live_outputs() {
         vec![
             Step::Draw(0..1),
             Step::Push(Layer::Backdrop {
+                paint: 0,
                 clip: ClipSnapshot {
                     bounds: [16.0, 16.0, 64.0, 64.0],
                     radius: 0.0,
@@ -682,6 +684,7 @@ fn mirrored_backdrop_crop_preserves_gpu_card_edges() {
             vec![
                 Step::Draw(0..1),
                 Step::Push(Layer::Backdrop {
+                    paint: 0,
                     clip: ClipSnapshot {
                         bounds: [16.0, 16.0, 64.0, 64.0],
                         radius: 0.0,
@@ -744,6 +747,7 @@ fn mirrored_backdrop_crop_preserves_gpu_card_edges() {
         vec![
             Step::Draw(0..1),
             Step::Push(Layer::Backdrop {
+                paint: 0,
                 clip: ClipSnapshot {
                     bounds: [16.0, 16.0, 64.0, 64.0],
                     radius: 0.0,

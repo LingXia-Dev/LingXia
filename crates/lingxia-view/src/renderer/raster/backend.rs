@@ -4,17 +4,24 @@ use super::coverage::{Coverage, RectCov};
 use super::painter::{Buffers, MaskFade, Painter, Source, apply_mask};
 use super::shader::{GradientShader, ImageShader, SurfaceShader};
 use crate::pixmap::Pixmap;
+use crate::renderer::backdrop_cache::{BackdropCache, BackdropKey};
 use crate::scene::composite::{Backend, Extent, Layer};
 use crate::scene::display::DisplayList;
 use crate::scene::node::ClipSnapshot;
 use kurbo::Affine;
+use std::collections::VecDeque;
 use std::ops::Range;
+use std::sync::Arc;
 
 pub(crate) struct RasterBackend<'a> {
     list: &'a DisplayList,
     buffers: &'a mut Buffers,
     /// Buffers of the threads that draw other bands of a surface.
     workers: &'a mut Vec<Buffers>,
+    /// The page's filtered backdrops, kept between frames.
+    backdrops: Option<&'a mut BackdropCache<Arc<Pixmap>>>,
+    /// Each backdrop's cache key, in the order the frame filters them.
+    keys: VecDeque<BackdropKey>,
     /// The previous frame's pixels, taken for this frame's root surface.
     recycled: Option<Pixmap>,
     /// The root surface starts as the frame's background: its first span skips drawing it.
@@ -30,6 +37,8 @@ impl<'a> RasterBackend<'a> {
         list: &'a DisplayList,
         buffers: &'a mut Buffers,
         workers: &'a mut Vec<Buffers>,
+        backdrops: Option<&'a mut BackdropCache<Arc<Pixmap>>>,
+        keys: VecDeque<BackdropKey>,
         recycled: Option<Pixmap>,
         limit: Option<IRect>,
     ) -> Self {
@@ -37,6 +46,8 @@ impl<'a> RasterBackend<'a> {
             list,
             buffers,
             workers,
+            backdrops,
+            keys,
             recycled,
             filled: false,
             limit,
@@ -338,14 +349,16 @@ impl Backend for RasterBackend<'_> {
 }
 
 impl RasterBackend<'_> {
-    /// The backdrop of `clip` in `source`, blurred and saturated, with where it goes.
+    /// The backdrop of `clip` in `source`, blurred and saturated, with where it goes: from the
+    /// cache while what lies beneath it holds. Consumes the backdrop's cache key.
     fn filtered(
         &mut self,
         source: &Pixmap,
         clip: ClipSnapshot,
         blur: f32,
         saturation: &crate::scene::color_filter::Saturation,
-    ) -> Result<Option<(Pixmap, crate::scene::backdrop_region::Region)>, String> {
+    ) -> Result<Option<(Arc<Pixmap>, crate::scene::backdrop_region::Region)>, String> {
+        let key = self.keys.pop_front();
         let Some(region) = crate::scene::backdrop_region::Region::new(
             clip,
             source.width(),
@@ -366,6 +379,23 @@ impl RasterBackend<'_> {
                 return Ok(None);
             }
         }
+        if let (Some(key), Some(cache)) = (&key, self.backdrops.as_deref_mut())
+            && let Some(kept) = cache.get(key)
+        {
+            return Ok(Some((kept, region)));
+        }
+        // The damage spared a backdrop the cache no longer holds: pixels past the limit are
+        // the earlier frame's, not what lies beneath.
+        if let Some(limit) = self.limit {
+            let b = region.bounds();
+            let within = b.x0 >= f64::from(limit.x0)
+                && b.y0 >= f64::from(limit.y0)
+                && b.x1 <= f64::from(limit.x1)
+                && b.y1 <= f64::from(limit.y1);
+            if !within {
+                return Err(super::STALE_BACKDROP.into());
+            }
+        }
         let mut filtered = backdrop(source, &region, blur, &mut self.buffers.blur);
         // Filtered from an opaque capture it is opaque, and placing it needs no blend.
         let see_through = std::sync::atomic::AtomicBool::new(false);
@@ -382,6 +412,13 @@ impl RasterBackend<'_> {
             }
         });
         filtered.set_may_have_transparency(see_through.into_inner());
+        let filtered = Arc::new(filtered);
+        if let (Some(key), Some(cache)) = (key, self.backdrops.as_deref_mut()) {
+            let bytes = u64::from(filtered.width()) * u64::from(filtered.height()) * 4;
+            // At most a quarter of the surface's bytes.
+            let budget = u64::from(source.width()) * u64::from(source.height());
+            cache.insert(key, filtered.clone(), bytes, budget);
+        }
         Ok(Some((filtered, region)))
     }
 }
@@ -628,13 +665,22 @@ mod tests {
             .unwrap();
         let mut buffers = Buffers::default();
         let mut workers = Vec::new();
-        let mut backend = RasterBackend::new(&list, &mut buffers, &mut workers, None, None);
+        let mut backend = RasterBackend::new(
+            &list,
+            &mut buffers,
+            &mut workers,
+            None,
+            Default::default(),
+            None,
+            None,
+        );
         for blur in [4.0, 20.0] {
             let output = backend
                 .filter(
                     &source,
                     [0, 0, 96, 96],
                     &Layer::Backdrop {
+                        paint: 0,
                         clip: ClipSnapshot {
                             bounds: [16.0, 16.0, 64.0, 64.0],
                             radius: 0.0,

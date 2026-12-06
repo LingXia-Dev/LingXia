@@ -1,4 +1,5 @@
 //! Backends that rasterize a shared scene.
+pub(crate) mod backdrop_cache;
 pub(crate) mod canvas_raster;
 pub mod cpu;
 #[cfg(feature = "gpu")]

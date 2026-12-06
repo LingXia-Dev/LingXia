@@ -543,7 +543,7 @@ fn a_composited_frame_drawn_over_the_last_where_it_changed_matches_it_drawn_whol
             .take()
             .and_then(|(list, surface): (DisplayList, _)| {
                 display
-                    .damage_since(&list)
+                    .damage_since(&list, false)
                     .map(|boxes| Kept { surface, boxes })
             });
         if over.is_some() {
