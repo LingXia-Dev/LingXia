@@ -50,34 +50,85 @@ impl Saturation {
     /// Mutates a caller-owned intermediate; never mutate a shared image cache entry.
     pub fn apply(self, pixels: &mut crate::pixmap::Pixmap) {
         let clamp_luma = self.min_luma > 0.0 || self.max_luma < 1.0;
-        for pixel in pixels.data_as_u8_slice_mut().chunks_exact_mut(4) {
-            let luminance = 0.213 * f32::from(pixel[0])
-                + 0.715 * f32::from(pixel[1])
-                + 0.072 * f32::from(pixel[2]);
-            let alpha = f32::from(pixel[3]);
-            let mut rgb = [
-                luminance + self.amount * (f32::from(pixel[0]) - luminance),
-                luminance + self.amount * (f32::from(pixel[1]) - luminance),
-                luminance + self.amount * (f32::from(pixel[2]) - luminance),
-            ];
-            if clamp_luma {
-                let lo = self.min_luma * alpha;
-                let hi = self.max_luma * alpha;
-                let l = 0.213 * rgb[0] + 0.715 * rgb[1] + 0.072 * rgb[2];
-                if l > hi && l > 0.0 {
-                    let scale = hi / l;
-                    for c in &mut rgb {
-                        *c *= scale;
-                    }
-                } else if l < lo {
-                    let lift = lo - l;
-                    for c in &mut rgb {
-                        *c += lift;
-                    }
+        let bytes = pixels.data_as_u8_slice_mut();
+        #[cfg(target_arch = "aarch64")]
+        let bytes = if clamp_luma {
+            bytes
+        } else {
+            let (eights, rest) = bytes.as_chunks_mut::<32>();
+            // SAFETY: NEON is part of the aarch64 baseline.
+            unsafe { neon::saturate(eights, self.amount) };
+            rest
+        };
+        for pixel in bytes.chunks_exact_mut(4) {
+            self.pixel(pixel, clamp_luma);
+        }
+    }
+
+    fn pixel(self, pixel: &mut [u8], clamp_luma: bool) {
+        let luminance =
+            0.213 * f32::from(pixel[0]) + 0.715 * f32::from(pixel[1]) + 0.072 * f32::from(pixel[2]);
+        let alpha = f32::from(pixel[3]);
+        let mut rgb = [
+            luminance + self.amount * (f32::from(pixel[0]) - luminance),
+            luminance + self.amount * (f32::from(pixel[1]) - luminance),
+            luminance + self.amount * (f32::from(pixel[2]) - luminance),
+        ];
+        if clamp_luma {
+            let lo = self.min_luma * alpha;
+            let hi = self.max_luma * alpha;
+            let l = 0.213 * rgb[0] + 0.715 * rgb[1] + 0.072 * rgb[2];
+            if l > hi && l > 0.0 {
+                let scale = hi / l;
+                for c in &mut rgb {
+                    *c *= scale;
+                }
+            } else if l < lo {
+                let lift = lo - l;
+                for c in &mut rgb {
+                    *c += lift;
                 }
             }
-            for (channel, value) in pixel[..3].iter_mut().zip(rgb) {
-                *channel = value.clamp(0.0, alpha).round() as u8;
+        }
+        for (channel, value) in pixel[..3].iter_mut().zip(rgb) {
+            *channel = value.clamp(0.0, alpha).round() as u8;
+        }
+    }
+}
+
+/// [`Saturation::apply`] without a luma clamp, eight pixels a step with the same `f32`
+/// operations in the same order, so the same bytes.
+#[cfg(target_arch = "aarch64")]
+mod neon {
+    use std::arch::aarch64::*;
+
+    pub(super) unsafe fn saturate(eights: &mut [[u8; 32]], amount: f32) {
+        unsafe {
+            for eight in eights {
+                let p = vld4_u8(eight.as_ptr());
+                let wide = |c: uint8x8_t| {
+                    let c = vmovl_u8(c);
+                    [
+                        vcvtq_f32_u32(vmovl_u16(vget_low_u16(c))),
+                        vcvtq_f32_u32(vmovl_high_u16(c)),
+                    ]
+                };
+                let (r, g, b, a) = (wide(p.0), wide(p.1), wide(p.2), wide(p.3));
+                let mut out = [[vdup_n_u16(0); 2]; 3];
+                for half in 0..2 {
+                    let luminance = vaddq_f32(
+                        vaddq_f32(vmulq_n_f32(r[half], 0.213), vmulq_n_f32(g[half], 0.715)),
+                        vmulq_n_f32(b[half], 0.072),
+                    );
+                    for (o, c) in out.iter_mut().zip([r[half], g[half], b[half]]) {
+                        let v = vaddq_f32(luminance, vmulq_n_f32(vsubq_f32(c, luminance), amount));
+                        let v = vminq_f32(vmaxq_f32(v, vdupq_n_f32(0.0)), a[half]);
+                        o[half] = vmovn_u32(vcvtaq_u32_f32(v));
+                    }
+                }
+                let narrow = |o: [uint16x4_t; 2]| vmovn_u16(vcombine_u16(o[0], o[1]));
+                let p = uint8x8x4_t(narrow(out[0]), narrow(out[1]), narrow(out[2]), p.3);
+                vst4_u8(eight.as_mut_ptr(), p);
             }
         }
     }
@@ -86,6 +137,34 @@ impl Saturation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_frame_saturated_whole_matches_each_pixel_saturated_alone() {
+        let mut pixels = crate::pixmap::Pixmap::new(37, 11);
+        let mut seed = 0x9e37_79b9u32;
+        for p in pixels.data_as_u8_slice_mut().chunks_exact_mut(4) {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let a = (seed >> 24) as u8;
+            p[3] = a;
+            for (k, c) in p[..3].iter_mut().enumerate() {
+                *c = ((seed >> (8 * k)) as u8).min(a);
+            }
+        }
+        for amount in [0.0, 0.5, 1.8, 3.0] {
+            let saturation = Saturation::new(amount).unwrap();
+            let mut whole = pixels.clone();
+            saturation.apply(&mut whole);
+            let mut alone = pixels.clone();
+            for p in alone.data_as_u8_slice_mut().chunks_exact_mut(4) {
+                saturation.pixel(p, false);
+            }
+            assert_eq!(
+                whole.data_as_u8_slice(),
+                alone.data_as_u8_slice(),
+                "{amount}"
+            );
+        }
+    }
 
     #[test]
     fn saturation_preserves_alpha_and_clamps_premultiplied_colors() {

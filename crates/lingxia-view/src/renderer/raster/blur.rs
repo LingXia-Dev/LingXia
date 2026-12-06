@@ -60,30 +60,25 @@ fn inverse(radius: usize) -> u32 {
 
 fn horizontal(src: &[Px], dst: &mut [Px], w: usize, h: usize, r: usize) {
     let inv = inverse(r);
-    for y in 0..h {
-        let row = &src[y * w..(y + 1) * w];
-        let out = &mut dst[y * w..(y + 1) * w];
+    for (row, out) in src.chunks_exact(w).zip(dst.chunks_exact_mut(w)).take(h) {
+        #[cfg(target_arch = "aarch64")]
+        {
+            // SAFETY: NEON is part of the aarch64 baseline.
+            unsafe { neon::horizontal(row, out, r, inv) };
+            continue;
+        }
+        #[allow(unreachable_code)]
         let mut sum = [0u32; 4];
         for p in row.iter().take(r.min(w)) {
-            for c in 0..4 {
-                sum[c] += u32::from(p[c]);
-            }
+            add(&mut sum, p);
         }
         for (x, o) in out.iter_mut().enumerate() {
-            if x + r < w {
-                let p = row[x + r];
-                for c in 0..4 {
-                    sum[c] += u32::from(p[c]);
-                }
+            if let Some(p) = row.get(x + r) {
+                add(&mut sum, p);
             }
-            for c in 0..4 {
-                o[c] = ((sum[c] * inv + (1 << 23)) >> 24) as u8;
-            }
+            *o = mean(&sum, inv);
             if x >= r {
-                let p = row[x - r];
-                for c in 0..4 {
-                    sum[c] -= u32::from(p[c]);
-                }
+                sub(&mut sum, &row[x - r]);
             }
         }
     }
@@ -92,32 +87,74 @@ fn horizontal(src: &[Px], dst: &mut [Px], w: usize, h: usize, r: usize) {
 fn vertical(src: &[Px], dst: &mut [Px], w: usize, h: usize, r: usize) {
     let inv = inverse(r);
     let mut sums = vec![[0u32; 4]; w];
+    let row = |y: usize| &src[y * w..(y + 1) * w];
     for y in 0..r.min(h) {
-        for (s, p) in sums.iter_mut().zip(&src[y * w..(y + 1) * w]) {
-            for c in 0..4 {
-                s[c] += u32::from(p[c]);
-            }
+        rows::add(&mut sums, row(y));
+    }
+    for (y, out) in dst.chunks_exact_mut(w).take(h).enumerate() {
+        if y + r < h {
+            rows::add(&mut sums, row(y + r));
+        }
+        rows::mean(&sums, out, inv);
+        if y >= r {
+            rows::sub(&mut sums, row(y - r));
         }
     }
-    for y in 0..h {
-        if y + r < h {
-            for (s, p) in sums.iter_mut().zip(&src[(y + r) * w..(y + r + 1) * w]) {
-                for c in 0..4 {
-                    s[c] += u32::from(p[c]);
-                }
-            }
+}
+
+fn add(sum: &mut [u32; 4], p: &Px) {
+    for c in 0..4 {
+        sum[c] += u32::from(p[c]);
+    }
+}
+
+fn sub(sum: &mut [u32; 4], p: &Px) {
+    for c in 0..4 {
+        sum[c] -= u32::from(p[c]);
+    }
+}
+
+fn mean(sum: &[u32; 4], inv: u32) -> Px {
+    sum.map(|s| ((s * inv + (1 << 23)) >> 24) as u8)
+}
+
+/// The vertical pass's per-row steps over a row of running sums, four pixels a step on NEON.
+mod rows {
+    use super::Px;
+
+    pub(super) fn add(sums: &mut [[u32; 4]], row: &[Px]) {
+        #[cfg(target_arch = "aarch64")]
+        let (sums, row) = {
+            // SAFETY: NEON is part of the aarch64 baseline.
+            let done = unsafe { super::neon::step(sums, row, false) };
+            (&mut sums[done..], &row[done..])
+        };
+        for (s, p) in sums.iter_mut().zip(row) {
+            super::add(s, p);
         }
-        for (o, s) in dst[y * w..(y + 1) * w].iter_mut().zip(&sums) {
-            for c in 0..4 {
-                o[c] = ((s[c] * inv + (1 << 23)) >> 24) as u8;
-            }
+    }
+
+    pub(super) fn sub(sums: &mut [[u32; 4]], row: &[Px]) {
+        #[cfg(target_arch = "aarch64")]
+        let (sums, row) = {
+            // SAFETY: NEON is part of the aarch64 baseline.
+            let done = unsafe { super::neon::step(sums, row, true) };
+            (&mut sums[done..], &row[done..])
+        };
+        for (s, p) in sums.iter_mut().zip(row) {
+            super::sub(s, p);
         }
-        if y >= r {
-            for (s, p) in sums.iter_mut().zip(&src[(y - r) * w..(y - r + 1) * w]) {
-                for c in 0..4 {
-                    s[c] -= u32::from(p[c]);
-                }
-            }
+    }
+
+    pub(super) fn mean(sums: &[[u32; 4]], out: &mut [Px], inv: u32) {
+        #[cfg(target_arch = "aarch64")]
+        let (sums, out) = {
+            // SAFETY: NEON is part of the aarch64 baseline.
+            let done = unsafe { super::neon::mean(sums, out, inv) };
+            (&sums[done..], &mut out[done..])
+        };
+        for (o, s) in out.iter_mut().zip(sums) {
+            *o = super::mean(s, inv);
         }
     }
 }
@@ -189,26 +226,233 @@ pub(crate) fn upsample_window(
         )
     };
     let columns: Vec<_> = (ox..ox + w).map(|x| taps(x, sw)).collect();
+    // Bilinear is separable and the products are the same either way, so every pixel is too:
+    // each source row is blended across once, and output rows blend two of those, which are
+    // contiguous. A blended channel is at most 255 × 256 and fits 16 bits.
+    let across = |t: usize, line: &mut [[u16; 4]]| {
+        let source = &small[t * sw..(t + 1) * sw];
+        for (o, &(x0, x1, wx)) in line.iter_mut().zip(&columns) {
+            let (l, r, wx) = (source[x0], source[x1], wx as u16);
+            *o = std::array::from_fn(|c| u16::from(l[c]) * (256 - wx) + u16::from(r[c]) * wx);
+        }
+    };
+    let mut lines = [vec![[0u16; 4]; w], vec![[0u16; 4]; w]];
+    let mut held = [usize::MAX; 2];
     for (y, row) in out.chunks_exact_mut(w).take(h).enumerate() {
         let (t0, t1, wy) = taps(oy + y, sh);
-        let (top, bottom) = (
-            &small[t0 * sw..(t0 + 1) * sw],
-            &small[t1 * sw..(t1 + 1) * sw],
-        );
-        for (o, &(x0, x1, wx)) in row.iter_mut().zip(&columns) {
-            let (p00, p10, p01, p11) = (top[x0], top[x1], bottom[x0], bottom[x1]);
-            for c in 0..4 {
-                let top = u32::from(p00[c]) * (256 - wx) + u32::from(p10[c]) * wx;
-                let bottom = u32::from(p01[c]) * (256 - wx) + u32::from(p11[c]) * wx;
-                o[c] = ((top * (256 - wy) + bottom * wy + (1 << 15)) >> 16) as u8;
+        // Rows only move down: the lower line usually becomes the upper.
+        if held[0] != t0 {
+            if held[1] == t0 {
+                lines.swap(0, 1);
+                held.swap(0, 1);
+            } else {
+                across(t0, &mut lines[0]);
+                held[0] = t0;
             }
         }
+        if held[1] != t1 {
+            across(t1, &mut lines[1]);
+            held[1] = t1;
+        }
+        down(&lines[0], &lines[1], wy as u16, row);
+    }
+}
+
+/// Each pixel of `row` between the blended lines `top` and `bottom`, `wy` of the way down.
+fn down(top: &[[u16; 4]], bottom: &[[u16; 4]], wy: u16, row: &mut [Px]) {
+    #[cfg(target_arch = "aarch64")]
+    let (top, bottom, row) = {
+        // SAFETY: NEON is part of the aarch64 baseline.
+        let done = unsafe { neon::down(top, bottom, wy, row) };
+        (&top[done..], &bottom[done..], &mut row[done..])
+    };
+    let wy = u32::from(wy);
+    for ((o, t), b) in row.iter_mut().zip(top).zip(bottom) {
+        *o = std::array::from_fn(|c| {
+            ((u32::from(t[c]) * (256 - wy) + u32::from(b[c]) * wy + (1 << 15)) >> 16) as u8
+        });
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+mod neon {
+    use super::Px;
+    use std::arch::aarch64::*;
+
+    /// A pixel's channels widened to 32 bits.
+    #[inline(always)]
+    unsafe fn wide(p: &Px) -> uint32x4_t {
+        unsafe {
+            vmovl_u16(vget_low_u16(vmovl_u8(vcreate_u8(u64::from(
+                u32::from_le_bytes(*p),
+            )))))
+        }
+    }
+
+    /// `(sum * inv + 2^23) >> 24` per channel: the rounding shift is the same sum, kept from
+    /// overflowing, which it never does for these sums.
+    #[inline(always)]
+    unsafe fn mean4(sum: uint32x4_t, inv: u32) -> uint16x4_t {
+        unsafe { vmovn_u32(vrshrq_n_u32::<24>(vmulq_n_u32(sum, inv))) }
+    }
+
+    /// [`super::horizontal`] for one row, the running sum held in one register.
+    pub(super) unsafe fn horizontal(row: &[Px], out: &mut [Px], r: usize, inv: u32) {
+        unsafe {
+            let mut sum = vdupq_n_u32(0);
+            for p in row.iter().take(r) {
+                sum = vaddq_u32(sum, wide(p));
+            }
+            for (x, o) in out.iter_mut().enumerate() {
+                if let Some(p) = row.get(x + r) {
+                    sum = vaddq_u32(sum, wide(p));
+                }
+                let m = mean4(sum, inv);
+                let bytes = vmovn_u16(vcombine_u16(m, m));
+                *o = vget_lane_u32::<0>(vreinterpret_u32_u8(bytes)).to_le_bytes();
+                if x >= r {
+                    sum = vsubq_u32(sum, wide(&row[x - r]));
+                }
+            }
+        }
+    }
+
+    /// `row` added to (or taken from) `sums`, four pixels a step; returns the pixels done.
+    pub(super) unsafe fn step(sums: &mut [[u32; 4]], row: &[Px], take: bool) -> usize {
+        let fours = sums.len().min(row.len()) / 4;
+        unsafe {
+            for i in 0..fours {
+                let p = vld1q_u8(row.as_ptr().add(4 * i).cast());
+                let (lo, hi) = (vmovl_u8(vget_low_u8(p)), vmovl_high_u8(p));
+                let px = [
+                    vmovl_u16(vget_low_u16(lo)),
+                    vmovl_high_u16(lo),
+                    vmovl_u16(vget_low_u16(hi)),
+                    vmovl_high_u16(hi),
+                ];
+                let at: *mut u32 = sums.as_mut_ptr().add(4 * i).cast();
+                for (k, v) in px.into_iter().enumerate() {
+                    let s = vld1q_u32(at.add(4 * k));
+                    let s = if take {
+                        vsubq_u32(s, v)
+                    } else {
+                        vaddq_u32(s, v)
+                    };
+                    vst1q_u32(at.add(4 * k), s);
+                }
+            }
+        }
+        fours * 4
+    }
+
+    /// Each pixel's mean from `sums`, four pixels a step; returns the pixels done.
+    pub(super) unsafe fn mean(sums: &[[u32; 4]], out: &mut [Px], inv: u32) -> usize {
+        let fours = sums.len().min(out.len()) / 4;
+        unsafe {
+            for i in 0..fours {
+                let at: *const u32 = sums.as_ptr().add(4 * i).cast();
+                let m = |k: usize| mean4(vld1q_u32(at.add(4 * k)), inv);
+                let lo = vmovn_u16(vcombine_u16(m(0), m(1)));
+                let hi = vmovn_u16(vcombine_u16(m(2), m(3)));
+                vst1q_u8(out.as_mut_ptr().add(4 * i).cast(), vcombine_u8(lo, hi));
+            }
+        }
+        fours * 4
+    }
+
+    /// [`super::down`] two pixels a step, with the same arithmetic; returns the pixels done.
+    pub(super) unsafe fn down(
+        top: &[[u16; 4]],
+        bottom: &[[u16; 4]],
+        wy: u16,
+        row: &mut [Px],
+    ) -> usize {
+        let pairs = top.len().min(bottom.len()).min(row.len()) / 2;
+        unsafe {
+            for i in 0..pairs {
+                let t = vld1q_u16(top.as_ptr().add(2 * i).cast());
+                let b = vld1q_u16(bottom.as_ptr().add(2 * i).cast());
+                let lo = vmlal_n_u16(vmull_n_u16(vget_low_u16(t), 256 - wy), vget_low_u16(b), wy);
+                let hi = vmlal_high_n_u16(vmull_high_n_u16(t, 256 - wy), b, wy);
+                let v = vcombine_u16(vrshrn_n_u32::<16>(lo), vrshrn_n_u32::<16>(hi));
+                vst1_u8(row.as_mut_ptr().add(2 * i).cast(), vmovn_u16(v));
+            }
+        }
+        pairs * 2
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn noise(len: usize) -> Vec<Px> {
+        let mut seed = 0x2545_f491u32;
+        (0..len)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                seed.to_le_bytes()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn box_passes_match_each_pixel_summed_over_its_window() {
+        let (w, h, r) = (23, 9, 3);
+        let src = noise(w * h);
+        let inv = inverse(r);
+        let at = |x: isize, y: isize| -> Option<Px> {
+            ((0..w as isize).contains(&x) && (0..h as isize).contains(&y))
+                .then(|| src[y as usize * w + x as usize])
+        };
+        let mut across = vec![[0; 4]; w * h];
+        horizontal(&src, &mut across, w, h, r);
+        let mut down = vec![[0; 4]; w * h];
+        vertical(&src, &mut down, w, h, r);
+        for y in 0..h as isize {
+            for x in 0..w as isize {
+                let window = |step: &dyn Fn(isize) -> Option<Px>| {
+                    let mut sum = [0u32; 4];
+                    for p in (-(r as isize)..=r as isize).filter_map(step) {
+                        add(&mut sum, &p);
+                    }
+                    mean(&sum, inv)
+                };
+                let i = y as usize * w + x as usize;
+                assert_eq!(across[i], window(&|d| at(x + d, y)), "across {x},{y}");
+                assert_eq!(down[i], window(&|d| at(x, y + d)), "down {x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_upsampled_window_matches_each_pixel_filtered_alone() {
+        let (sw, sh, factor) = (9, 7, 5);
+        let small = noise(sw * sh);
+        let [ox, oy, w, h] = [3, 4, 33, 25];
+        let mut out = vec![[0; 4]; w * h];
+        upsample_window(&small, sw, sh, factor, &mut out, [ox, oy, w, h]);
+        let taps = |i: usize, n: usize| {
+            let s = (i as f32 + 0.5) / factor as f32 - 0.5;
+            let t = s.floor() as i32;
+            let clamp = |t: i32| t.clamp(0, n as i32 - 1) as usize;
+            (clamp(t), clamp(t + 1), ((s - s.floor()) * 256.0) as u32)
+        };
+        for y in 0..h {
+            let (t0, t1, wy) = taps(oy + y, sh);
+            for x in 0..w {
+                let (x0, x1, wx) = taps(ox + x, sw);
+                let p = |x: usize, y: usize| small[y * sw + x];
+                let expected: Px = std::array::from_fn(|c| {
+                    let top = u32::from(p(x0, t0)[c]) * (256 - wx) + u32::from(p(x1, t0)[c]) * wx;
+                    let bottom =
+                        u32::from(p(x0, t1)[c]) * (256 - wx) + u32::from(p(x1, t1)[c]) * wx;
+                    ((top * (256 - wy) + bottom * wy + (1 << 15)) >> 16) as u8
+                });
+                assert_eq!(out[y * w + x], expected, "{x},{y}");
+            }
+        }
+    }
 
     #[test]
     fn box_widths_add_up_to_the_gaussian_variance() {

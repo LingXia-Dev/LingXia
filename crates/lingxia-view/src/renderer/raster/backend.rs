@@ -406,6 +406,18 @@ fn place(
     })
 }
 
+/// A hint to bring `p` into cache; nothing else.
+#[inline(always)]
+fn prefetch(p: &Px) {
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: a prefetch reads nothing architecturally and `p` is a live reference.
+    unsafe {
+        std::arch::asm!("prfm pldl1keep, [{0}]", in(reg) p, options(nostack, readonly, preserves_flags));
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    let _ = p;
+}
+
 /// The capture under `region`, reduced by its scale, mirrored past its edges and blurred.
 fn backdrop(
     source: &Pixmap,
@@ -475,22 +487,37 @@ fn backdrop(
     // pixels are scaled back up.
     let (sw, sh) = (pw.div_ceil(factor), ph.div_ceil(factor));
     let mut small = vec![[0u8; 4]; sw * sh];
-    for (sy, out) in small.chunks_exact_mut(sw).enumerate() {
-        let block_rows = &rows[sy * factor..((sy + 1) * factor).min(ph)];
-        for (sx, o) in out.iter_mut().enumerate() {
-            let block_columns = &columns[sx * factor..((sx + 1) * factor).min(pw)];
-            let mut sum = [0u32; 4];
-            for &y in block_rows {
-                let row = &texels[y * stride..(y + 1) * stride];
-                for &x in block_columns {
-                    let p = row[x];
-                    for c in 0..4 {
-                        sum[c] += u32::from(p[c]);
-                    }
+    // Each block's channels summed two to a word, 16 bits apiece: at most 8 × 8 samples
+    // of 255 fit.
+    let mut sums = vec![[0u32; 2]; sw];
+    let blocks = columns.chunks(factor);
+    for (sy, (out, block_rows)) in small
+        .chunks_exact_mut(sw)
+        .zip(rows.chunks(factor))
+        .enumerate()
+    {
+        sums.fill([0; 2]);
+        for (k, &y) in block_rows.iter().enumerate() {
+            let row = &texels[y * stride..(y + 1) * stride];
+            let next = rows.get(sy * factor + k + 1).map_or(y, |&next| next);
+            let next = &texels[next * stride..];
+            for (sum, block) in sums.iter_mut().zip(blocks.clone()) {
+                // The rows are a few apart and each read sparsely, which the hardware
+                // prefetcher does not follow: ask for the next row's block while on this one.
+                prefetch(&next[block[0]]);
+                for &x in block {
+                    let p = u32::from_le_bytes(row[x]);
+                    sum[0] += p & 0x00ff_00ff;
+                    sum[1] += (p >> 8) & 0x00ff_00ff;
                 }
             }
-            let n = (block_rows.len() * block_columns.len()) as u32;
-            *o = sum.map(|s| ((s + n / 2) / n) as u8);
+        }
+        for ((o, &[even, odd]), block) in out.iter_mut().zip(&sums).zip(blocks.clone()) {
+            let n = (block_rows.len() * block.len()) as u64;
+            // `(s + n/2) / n` by a reciprocal: exact for sums under 2^16.
+            let m = (1u64 << 32).div_ceil(n);
+            let mean = |s: u32| (((u64::from(s & 0xffff) + n / 2) * m) >> 32) as u8;
+            *o = [mean(even), mean(odd), mean(even >> 16), mean(odd >> 16)];
         }
     }
     super::blur::box_blur(&mut small, sw, sh, sigma / factor as f32, scratch);
