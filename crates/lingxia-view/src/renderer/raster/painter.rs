@@ -388,11 +388,7 @@ pub(super) fn apply_mask(
                     continue;
                 }
                 Row::Full => {}
-                Row::Partial => {
-                    for (p, c) in pixels.iter_mut().zip(&row) {
-                        *p = canvas::scale(*p, *c);
-                    }
-                }
+                Row::Partial => canvas::scale_each(pixels, &row),
             }
         }
         for (fade, (taken, [along, down])) in fades.iter().zip(&mut alphas) {
@@ -404,11 +400,7 @@ pub(super) fn apply_mask(
                     taken.resize(rect.width(), fade.alpha(rect.x0, y));
                 }
             }
-            for (p, a) in pixels.iter_mut().zip(taken.iter()) {
-                if p[3] != 0 {
-                    *p = canvas::scale(*p, *a);
-                }
-            }
+            canvas::scale_each(pixels, taken);
         }
     }
 }

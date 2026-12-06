@@ -110,6 +110,23 @@ pub(crate) fn scale(pixel: Px, amount: u8) -> Px {
     ]
 }
 
+/// Each pixel scaled by its amount: [`scale`] across a row.
+pub(crate) fn scale_each(pixels: &mut [Px], amounts: &[u8]) {
+    let len = pixels.len().min(amounts.len());
+    let (pixels, amounts) = (&mut pixels[..len], &amounts[..len]);
+    #[cfg(target_arch = "aarch64")]
+    let (pixels, amounts) = {
+        let (fours, rest) = pixels.as_chunks_mut::<4>();
+        let (by, left) = amounts.split_at(fours.len() * 4);
+        // SAFETY: NEON is part of the aarch64 baseline.
+        unsafe { neon::scale_each(fours, by.as_chunks::<4>().0) };
+        (rest, left)
+    };
+    for (p, &a) in pixels.iter_mut().zip(amounts) {
+        *p = scale(*p, a);
+    }
+}
+
 /// `src` over `dst`.
 #[inline(always)]
 pub(crate) fn over(src: Px, dst: Px) -> Px {
@@ -175,6 +192,24 @@ mod neon {
     #[inline(always)]
     unsafe fn div255(x: uint16x8_t) -> uint8x8_t {
         unsafe { vraddhn_u16(x, vrshrq_n_u16::<8>(x)) }
+    }
+
+    /// Each pixel scaled by its amount, four pixels a step.
+    pub(super) unsafe fn scale_each(pixels: &mut [[Px; 4]], amounts: &[[u8; 4]]) {
+        unsafe {
+            let spread = vld1q_u8([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3].as_ptr());
+            for (four, by) in pixels.iter_mut().zip(amounts) {
+                let p = four.as_mut_ptr().cast::<u8>();
+                let v = vld1q_u8(p);
+                let a = vqtbl1q_u8(
+                    vreinterpretq_u8_u32(vdupq_n_u32(u32::from_ne_bytes(*by))),
+                    spread,
+                );
+                let lo = div255(vmull_u8(vget_low_u8(v), vget_low_u8(a)));
+                let hi = div255(vmull_u8(vget_high_u8(v), vget_high_u8(a)));
+                vst1q_u8(p, vcombine_u8(lo, hi));
+            }
+        }
     }
 
     /// `color` scaled by each pixel's coverage, over it: four pixels a step, a step none of
@@ -407,6 +442,23 @@ pub(crate) fn premultiply([r, g, b, a]: [u8; 4]) -> Px {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_scaled_at_once_is_each_pixel_scaled() {
+        // Premultiplied pixels and amounts of every kind, over a length no step divides.
+        let pixels: Vec<Px> = (0..259u32)
+            .map(|i| {
+                let a = (i * 97 % 256) as u8;
+                [a / 3, a / 2, (i % 2) as u8 * a, a]
+            })
+            .collect();
+        let amounts: Vec<u8> = (0..259u32).map(|i| (i * 53 % 256) as u8).collect();
+        let mut row = pixels.clone();
+        scale_each(&mut row, &amounts);
+        for ((got, p), a) in row.iter().zip(&pixels).zip(&amounts) {
+            assert_eq!(*got, scale(*p, *a));
+        }
+    }
 
     #[test]
     fn division_by_255_rounds_exactly_over_the_whole_range() {
