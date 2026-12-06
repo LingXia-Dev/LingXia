@@ -11,6 +11,7 @@ mod fill;
 mod glyph;
 mod paint;
 mod painter;
+mod pool;
 mod shader;
 mod shadow;
 
@@ -72,6 +73,44 @@ fn in_bands(
             cleared |= paint(band, rect, buffers)?;
         }
     };
+    let pool = pool::Pool::get(threads - 1);
+    if pool.size() == threads - 1 {
+        // The pool's threads keep their own buffers; the caller's are `own`.
+        let own = std::sync::Mutex::new(Some(own));
+        let outcome = std::sync::Mutex::new(Ok(false));
+        let job = || {
+            let taken = own.lock().unwrap_or_else(|p| p.into_inner()).take();
+            let result = match taken {
+                Some(buffers) => work(buffers),
+                None => POOL_BUFFERS.with(|buffers| work(&mut buffers.borrow_mut())),
+            };
+            let mut outcome = outcome.lock().unwrap_or_else(|p| p.into_inner());
+            *outcome = match (std::mem::replace(&mut *outcome, Ok(false)), result) {
+                (Err(error), _) | (_, Err(error)) => Err(error),
+                (Ok(a), Ok(b)) => Ok(a | b),
+            };
+        };
+        match pool.run(&job) {
+            Some(true) => outcome.into_inner().unwrap_or_else(|p| p.into_inner()),
+            Some(false) => Err("UI_RENDER: a raster band panicked".to_string()),
+            None => scoped(own.into_inner().unwrap().unwrap(), workers, &work),
+        }
+    } else {
+        scoped(own, workers, &work)
+    }
+}
+
+thread_local! {
+    /// A pool thread's band buffers, kept between frames.
+    static POOL_BUFFERS: std::cell::RefCell<Buffers> = Default::default();
+}
+
+/// Runs `work` on the caller and on a thread per worker's buffers, spawned for this call.
+fn scoped(
+    own: &mut Buffers,
+    workers: &mut [Buffers],
+    work: &(dyn Fn(&mut Buffers) -> Result<bool, String> + Sync),
+) -> Result<bool, String> {
     std::thread::scope(|scope| {
         let others: Vec<_> = workers
             .iter_mut()
