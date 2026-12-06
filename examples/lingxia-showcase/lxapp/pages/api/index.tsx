@@ -1,4 +1,4 @@
-import { errorText, t, useAction, useLocal, useView, type Child, type LinkTarget, type MessageKey } from '@lingxia/view';
+import { errorText, t, useAction, useLocal, type Child, type LinkTarget, type MessageKey } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Card } from '@liulidesign/core/Card';
 import { Icon, type IconName } from '@liulidesign/core/Icon';
@@ -133,9 +133,6 @@ export function render({ data, actions }: View) {
   const failure = open.error ? errorText(open.error, t('api.openAppFailed'))
     : website.error ? errorText(website.error, t('api.openPageFailed'))
       : errorText(exit.error);
-  const { insets, safeArea, keyboard } = useView().env;
-  // A see-through tab bar sits over the page's bottom edge: its labels need a plate to read on while rows pass under them.
-  const bar = keyboard.height > 0 ? 0 : insets.bottom - safeArea.bottom;
   return (
     <page title={t('title.api')} data-testid="api-page" className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
@@ -192,7 +189,6 @@ export function render({ data, actions }: View) {
           </Card>
         </view>
       </scroll>
-      {bar > 0 ? <view aria-hidden data-testid="page-bar-plate" style={{ height: insets.bottom }} className="absolute left-0 right-0 bottom-0 bg-surface/95 border-t border-line" /> : null}
     </page>
   );
 }

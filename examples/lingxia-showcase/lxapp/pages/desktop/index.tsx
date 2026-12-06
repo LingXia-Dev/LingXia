@@ -31,9 +31,6 @@ function Demo({ id, title, line, button, onClick, said }: {
 }
 
 export function render({ data, actions, env }: View) {
-  const { insets, safeArea, keyboard } = env;
-  // A see-through tab bar sits over the page's bottom edge: its labels need a plate to read on.
-  const bar = keyboard.height > 0 ? 0 : insets.bottom - safeArea.bottom;
   return (
     <page title={t('title.desktop')} data-testid="desktop-page" className="bg-canvas text-text">
       <scroll data-testid="desktop-scroll" className="grow basis-0">
@@ -60,10 +57,6 @@ export function render({ data, actions, env }: View) {
             onClick={actions.switchAppearance} />
         </view>
       </scroll>
-      {bar > 0 ? (
-        <view aria-hidden data-testid="page-bar-plate" style={{ height: insets.bottom }}
-          className="absolute left-0 right-0 bottom-0 bg-surface/95 border-t border-line" />
-      ) : null}
     </page>
   );
 }

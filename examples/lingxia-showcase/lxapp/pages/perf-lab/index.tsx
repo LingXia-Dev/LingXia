@@ -63,8 +63,6 @@ function judge(spec: SceneSpec, stats: FrameStats): Verdict {
 
 export function render({ data, actions }: View) {
   const { env } = useView();
-  // A tab under a see-through bar: the page ends on a plate the tab labels read on.
-  const bar = env.keyboard.height > 0 ? 0 : env.insets.bottom - env.safeArea.bottom;
   const scene = useLocal<PerfScene>('list');
   const counts = useLocal<Record<string, number>>({});
   const result = useLocal('');
@@ -120,10 +118,6 @@ export function render({ data, actions }: View) {
           </Section>
         </view>
       </scroll>
-      {bar > 0 ? (
-        <view aria-hidden data-testid="page-bar-plate" style={{ height: env.insets.bottom }}
-          className="absolute left-0 right-0 bottom-0 bg-surface/95 border-t border-line" />
-      ) : null}
     </page>
   );
 }

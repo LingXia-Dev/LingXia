@@ -22,22 +22,13 @@ function useInsets() {
   } as const;
 }
 
-/**
- * The lab's scrolling page. `view` is a tab: under its see-through bar the page ends on a plate,
- * so the tab labels have something to read on while rows pass under them.
- */
+/** The lab's scrolling page. */
 export function LabPage({ title, testId, children }: { title: string; testId: string; children?: Child }) {
-  const { insets, safeArea, keyboard } = useView().env;
-  const bar = keyboard.height > 0 ? 0 : insets.bottom - safeArea.bottom;
   return (
     <page title={title} data-testid={testId} {...useInsets()} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">{children}</view>
       </scroll>
-      {bar > 0 ? (
-        <view aria-hidden data-testid="page-bar-plate" style={{ height: insets.bottom }}
-          className="absolute left-0 right-0 bottom-0 bg-surface/95 border-t border-line" />
-      ) : null}
     </page>
   );
 }
