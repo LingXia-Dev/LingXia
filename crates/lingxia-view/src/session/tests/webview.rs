@@ -313,6 +313,24 @@ fn a_moved_web_view_stays_live_and_a_faded_one_or_a_capture_draws_its_picture() 
         pixel(&capture.rasterize().unwrap(), 50, 50),
         [0, 255, 0, 255]
     );
+
+    // A page drawn from pictures redraws the box when a new picture comes under the same key.
+    crate::scene::webview::set_ready(wv.scope, &wv.web_id, true);
+    let mut before = page.layout(140, 120, 1.0).unwrap();
+    before.web_pictures = true;
+    let mut red = crate::pixmap::Pixmap::new(50, 50);
+    for pixel in red.data_as_u8_slice_mut().chunks_exact_mut(4) {
+        pixel.copy_from_slice(&[255, 0, 0, 255]);
+    }
+    assert!(page.bind_web_picture(&key, crate::scene::image::Bitmap::from_pixels(red)));
+    let mut after = page.layout(140, 120, 1.0).unwrap();
+    after.web_pictures = true;
+    assert_ne!(
+        after.damage_since(&before),
+        Some(Vec::new()),
+        "a new picture left the frame unchanged"
+    );
+    assert_eq!(pixel(&after.rasterize().unwrap(), 50, 50), [255, 0, 0, 255]);
 }
 
 #[test]

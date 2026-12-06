@@ -232,8 +232,8 @@ impl DisplayList {
         }
         let (new, new_whole) = steps(self).ok()?;
         let (old, old_whole) = steps(previous).ok()?;
-        // An image whose pixels changed under the same source, and a player's frames, are not
-        // in the paints.
+        // An image or web view picture whose pixels changed under the same key, and a player's
+        // frames, are not in the paints.
         let unchanged = |step: &Step, other: &Step| -> bool {
             if step.reach != other.reach
                 || step.transform != other.transform
@@ -241,14 +241,15 @@ impl DisplayList {
             {
                 return false;
             }
+            let same = |key: &String| match (self.images.get(key), previous.images.get(key)) {
+                (Some(a), Some(b)) => a.same_pixels(b),
+                (None, None) => true,
+                _ => false,
+            };
             match step.paint {
-                Paint::Image { src, .. } => {
-                    match (self.images.get(src), previous.images.get(src)) {
-                        (Some(a), Some(b)) => a.same_pixels(b),
-                        (None, None) => true,
-                        _ => false,
-                    }
-                }
+                Paint::Image { src: key, .. } | Paint::WebHole { picture: key, .. } => same(key),
+                // A canvas resolves the images it names when it is drawn.
+                Paint::Canvas { drawing, .. } => drawing.0.image_sources().iter().all(same),
                 Paint::Video { .. } => false,
                 _ => true,
             }
