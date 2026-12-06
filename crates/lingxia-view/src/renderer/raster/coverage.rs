@@ -225,16 +225,60 @@ impl Coverage for RRectCov {
         {
             return Row::Full;
         }
+        let columns = self.arc_columns(yf);
         for (i, c) in out.iter_mut().enumerate() {
-            let x = (x0 + i as i32) as f32;
+            let xi = x0 + i as i32;
+            let x = xi as f32;
             let edge = vertical * overlap(x, self.rect.x0, self.rect.x1);
             *c = if edge <= 0.0 {
                 0
             } else {
-                to_u8(edge * self.corner(x, yf))
+                let corner = match columns {
+                    Some([outside, _, _, beyond]) if xi <= outside || xi >= beyond => 0.0,
+                    Some([_, from, to, _]) if from <= xi && xi <= to => 1.0,
+                    _ => self.corner(x, yf),
+                };
+                to_u8(edge * corner)
             };
         }
         Row::Partial
+    }
+}
+
+impl RRectCov {
+    /// For four equal round corners that do not meet, the columns of row `y` that
+    /// [`Self::corner`] gives 0 (up to the first, from the last on) and 1 (the middle two and
+    /// between), each a pixel short of the arcs: only the columns near an arc evaluate it.
+    fn arc_columns(&self, y: f32) -> Option<[i32; 4]> {
+        let [rx, ry] = self.radii[0];
+        let rect = &self.rect;
+        if rx != ry
+            || self.radii.iter().any(|&r| r != [rx, ry])
+            || 2.0 * rx > rect.x1 - rect.x0
+            || 2.0 * rx > rect.y1 - rect.y0
+        {
+            return None;
+        }
+        let r = f64::from(rx);
+        let cy = f64::from(y) + 0.5;
+        let (top, bottom) = (f64::from(rect.y0) + r, f64::from(rect.y1) - r);
+        let dy = if cy < top {
+            top - cy
+        } else if cy > bottom {
+            cy - bottom
+        } else {
+            return Some([i32::MIN, i32::MIN, i32::MAX, i32::MAX]);
+        };
+        // Half-widths of the row's chords of the circles a centre is wholly in or out past.
+        let chord = |radius: f64| (radius * radius - dy * dy).max(0.0).sqrt();
+        let (out, full) = (chord(r + 0.5), chord(r - 0.5));
+        let (left, right) = (f64::from(rect.x0) + r, f64::from(rect.x1) - r);
+        Some([
+            (left - out - 0.5).floor() as i32 - 1,
+            (left - full - 0.5).ceil() as i32 + 1,
+            (right + full - 0.5).floor() as i32 - 1,
+            (right + out - 0.5).ceil() as i32 + 1,
+        ])
     }
 }
 
@@ -409,6 +453,35 @@ mod tests {
         assert_eq!(top, bottom);
         assert!(shape.full_span(0).is_none_or(|(l, r)| l >= 2 && r <= 18));
         assert_eq!(shape.full_span(10), Some((0, 20)));
+    }
+
+    #[test]
+    fn a_round_corner_row_matches_each_pixel_evaluated_alone() {
+        for radius in [0.6, 1.0, 3.3, 8.0, 21.75, 44.0, 55.25] {
+            for (x0, y0) in [(0.0, 0.0), (3.4, 1.7), (12.5, 7.25)] {
+                for extra in [0.0, 0.3, 17.6] {
+                    let (x1, y1) = (x0 + 2.0 * radius + extra, y0 + 2.0 * radius + extra * 0.5);
+                    let shape = RRectCov::new(RectCov::new(x0, y0, x1, y1), [[radius; 2]; 4]);
+                    let (from, to) = (x0.floor() as i32 - 2, x1.ceil() as i32 + 2);
+                    for y in y0.floor() as i32 - 1..y1.ceil() as i32 + 1 {
+                        let row = coverage(&shape, y, from, to);
+                        let vertical = overlap(y as f32, y0, y1);
+                        let alone: Vec<u8> = (from..to)
+                            .map(|x| {
+                                let x = x as f32;
+                                let edge = vertical * overlap(x, x0, x1);
+                                if edge <= 0.0 {
+                                    0
+                                } else {
+                                    to_u8(edge * shape.corner(x, y as f32))
+                                }
+                            })
+                            .collect();
+                        assert_eq!(row, alone, "r{radius} at ({x0}, {y0}) +{extra}, row {y}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
