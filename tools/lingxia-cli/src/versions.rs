@@ -227,7 +227,7 @@ mod tests {
                 parts.next().unwrap().to_string(),
             )
         };
-        let mut checked = 0;
+        let mut checked = Vec::new();
         for entry in std::fs::read_dir(packages).expect("packages dir exists") {
             let manifest = entry.expect("dir entry").path().join("package.json");
             let Ok(content) = std::fs::read_to_string(&manifest) else {
@@ -254,9 +254,20 @@ mod tests {
                 "{name} is on {version}, off the workspace {}.{} line",
                 line.0, line.1
             );
-            checked += 1;
+            checked.push(name.to_string());
         }
-        assert!(checked >= 5, "expected to check the @lingxia packages");
+        checked.sort();
+        for core in [
+            "@lingxia/logic",
+            "@lingxia/test",
+            "@lingxia/view",
+            "@lingxia/webview",
+        ] {
+            assert!(
+                checked.iter().any(|name| name == core),
+                "{core} not checked: {checked:?}"
+            );
+        }
     }
 
     #[test]

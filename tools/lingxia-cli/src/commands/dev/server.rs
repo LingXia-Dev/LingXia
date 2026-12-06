@@ -3472,7 +3472,7 @@ mod tests {
         assert!(message.ends_with("Rebuild and reinstall the app with `lingxia dev`."));
         let message = super::view_mismatch("demo", wire(1, 300), wire(2, 10));
         assert!(
-            message.contains("UI ABI 1, but demo was compiled for UI ABI 2"),
+            message.contains("View ABI 1, but demo was compiled for View ABI 2"),
             "{message}"
         );
     }

@@ -884,7 +884,7 @@ mod tests {
     fn literal_keys_are_those_t_and_lx_app_t_are_called_with() {
         let code = "import { t, useView } from '@lingxia/view';
 t('cart.title'); lx.app.t(\"cart.items\", { count }); format('not.this'); x.t('nor.this'); t(`a.${b}`); t('Not a key')";
-        assert_eq!(literal_keys(code), ["cart.title", "cart.items"]);
+        assert_eq!(literal_keys(code), ["cart.items", "cart.title"]);
         assert_eq!(
             literal_keys("const t = (key) => key; t('own.key'); lx.app.t('app.key')"),
             ["app.key"]

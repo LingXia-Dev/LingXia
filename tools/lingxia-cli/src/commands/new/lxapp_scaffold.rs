@@ -402,10 +402,10 @@ fn configure_native_logic_shell(
     let pkg_path = target_dir.join("package.json");
     if pkg_path.is_file() {
         let mut pkg: serde_json::Value = serde_json::from_str(&fs::read_to_string(&pkg_path)?)?;
-        if let Some(scripts) = pkg.get_mut("scripts").and_then(|s| s.as_object_mut()) {
-            if let Some(device) = scripts.remove("test:device") {
-                scripts.insert("test".to_string(), device);
-            }
+        if let Some(scripts) = pkg.get_mut("scripts").and_then(|s| s.as_object_mut())
+            && let Some(device) = scripts.remove("test:device")
+        {
+            scripts.insert("test".to_string(), device);
         }
         fs::write(
             &pkg_path,
