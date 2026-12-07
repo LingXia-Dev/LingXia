@@ -122,14 +122,19 @@ final class LxAppCore {
         let presentedPageId = pageInstanceId ?? created.page_instance_id.toString()
         appSessions[appId] = sessionId
         let isPanel = (presentation == 1)
+        let isSheet = (presentation == 2)
 
         // Check for custom handler first (e.g., Runner's Capsule mode)
-        if let handler = openLxAppHandler, handler(appId, finalPath) {
+        if !isSheet, let handler = openLxAppHandler, handler(appId, finalPath) {
             return presentedPageId
         }
 
         // Panel presentation bypasses normal tab routing on macOS.
         #if os(macOS)
+        if isSheet {
+            LXLog.error("presentation: 'sheet' is not supported on macOS", category: "LxAppCore")
+            return nil
+        }
         if isPanel,
            macOSLxApp.handlePanelLxAppOpened(
             appId: appId,
@@ -144,6 +149,15 @@ final class LxAppCore {
 
         // Direct platform calls instead of using renderer protocol
         #if os(iOS)
+        if isSheet {
+            return iOSLxApp.openLxAppSheetDirect(
+                appId: appId,
+                path: finalPath,
+                pageInstanceId: presentedPageId,
+                sessionId: sessionId,
+                sheetPayload: panelId
+            ) ? presentedPageId : nil
+        }
         return iOSLxApp.openLxAppDirect(
             appId: appId,
             path: finalPath,

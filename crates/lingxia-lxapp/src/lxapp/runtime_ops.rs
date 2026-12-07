@@ -101,6 +101,13 @@ pub fn open_lxapp_in_region(
             shell.register_host_aside(appid, edge.unwrap_or_else(|| shell.side_panel_edge()));
             Ok(app)
         }
+        LxAppOpenRegion::Sheet => {
+            options.open_mode = lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet;
+            if options.sheet.is_none() {
+                options.sheet = Some(Default::default());
+            }
+            open_lxapp(appid, options)
+        }
     }
 }
 
@@ -134,6 +141,7 @@ pub async fn show_lxapp_in_region(
             }
             open_lxapp_in_region(shell, appid, region, edge, LxAppStartupOptions::new(""))
         }
+        LxAppOpenRegion::Sheet => Ok(app),
     }
 }
 
@@ -245,6 +253,11 @@ pub fn close_lxapp(appid: &str) -> Result<(), lingxia_error::Error> {
     let session_id = app.session_id();
     if !app.begin_programmatic_close(session_id) {
         return Ok(());
+    }
+    // A sheet above this app goes first, so the host never hides a main under a sheet.
+    if let Some(sheet) = super::release_active_sheet(appid).filter(|sheet| sheet != appid) {
+        super::notify_sheet_closed(&sheet, "owner_closed");
+        let _ = close_lxapp(&sheet);
     }
     // Leave the navigation stack before the shutdown hides the webview, so
     // the host's hide path restores the previous lxapp (not the closing one)

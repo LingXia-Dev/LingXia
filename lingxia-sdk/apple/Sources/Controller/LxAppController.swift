@@ -432,6 +432,7 @@ private extension LxAppOpenPresentation {
         switch self {
         case .normal: return 0
         case .panel:  return 1
+        case .sheet:  return 2
         }
     }
 }

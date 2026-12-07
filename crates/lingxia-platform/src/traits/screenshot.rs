@@ -105,7 +105,12 @@ pub trait AppScreenshot: Send + Sync {
     }
 }
 
-#[cfg(any(target_os = "android", target_env = "ohos", test))]
+#[cfg(any(
+    target_os = "android",
+    target_os = "windows",
+    target_env = "ohos",
+    test
+))]
 use image::ImageEncoder as _;
 use lingxia_error::Error;
 
@@ -131,6 +136,28 @@ static SURFACE_FRAMES: std::sync::OnceLock<SurfaceFrames> = std::sync::OnceLock:
 /// Installed by the host runtime, which owns the GPU presenters.
 pub fn set_surface_frames(source: SurfaceFrames) {
     let _ = SURFACE_FRAMES.set(source);
+}
+
+/// `png` re-encoded with no row filters, so a test runtime without a JIT reads it with a
+/// copy per row instead of a script loop per byte. Returns `png` unchanged if it does not decode.
+#[cfg(any(target_os = "android", target_os = "windows"))]
+pub fn unfiltered_png(png: Vec<u8>) -> Vec<u8> {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let Ok(image) = image::load_from_memory_with_format(&png, image::ImageFormat::Png) else {
+        return png;
+    };
+    let image = image.into_rgba8();
+    let mut out = Vec::new();
+    match PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
+        .write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            image::ExtendedColorType::Rgba8,
+        ) {
+        Ok(()) => out,
+        Err(_) => png,
+    }
 }
 
 /// `capture` (PNG) with each surface's newest frame drawn beneath it.

@@ -64,8 +64,9 @@ public final class GpuPage extends FrameLayout {
                 public void onChromeSnapshot(long generation) {
                     if (chromeSnapshotListener != null) chromeSnapshotListener.accept(GpuPage.this, generation);
                 }
+                // A View that fails shows recovery (Retry, Back): the page exists and stays.
                 public void onError(Throwable error) {
-                    if (!reported) { reported = true; created(token, null, error.toString()); }
+                    if (!reported) { reported = true; created(token, GpuPage.this, null); }
                 }
             }, logic);
             candidate.setWebViewResolver(webId -> embeddedWebView(token, webId));

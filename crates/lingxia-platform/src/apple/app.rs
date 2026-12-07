@@ -160,12 +160,18 @@ impl AppRuntime for Platform {
     }
 
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {
+        let mode_payload = if request.open_mode == crate::traits::app_runtime::LxAppOpenMode::Sheet
+        {
+            request.sheet.unwrap_or_default().to_wire_json()
+        } else {
+            request.panel_id.clone()
+        };
         if ffi::open_lxapp(
             &request.appid,
             &request.webtag,
             request.session_id,
             request.open_mode as i32,
-            &request.panel_id,
+            &mode_payload,
         ) {
             Ok(())
         } else {

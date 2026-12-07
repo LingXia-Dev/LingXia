@@ -908,6 +908,10 @@ async fn handle_service_message(
                     // Iterate through the list and initialize each extension.
                     for (index, user_extension) in user_extensions.iter().enumerate() {
                         if let Err(e) = user_extension.init(&ctx) {
+                            // Closed while starting: the extension's abort is not a fault.
+                            if lxapp.session.is_cancelled() {
+                                break;
+                            }
                             error!(
                                 "[Worker {}] Failed to initialize user extension #{}: {}",
                                 worker_id, index, e

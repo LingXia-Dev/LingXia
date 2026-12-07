@@ -115,7 +115,12 @@ extension LxApp {
             }
             let pathString = page.path
             if let controller = LxAppActiveHost.activeController {
-                let openPresentation: LxAppOpenPresentation = presentation == 1 ? .panel : .normal
+                let openPresentation: LxAppOpenPresentation
+                switch presentation {
+                case 1: openPresentation = .panel
+                case 2: openPresentation = .sheet
+                default: openPresentation = .normal
+                }
                 let request = LxAppOpenRequest(
                     appId: appIdString,
                     path: pathString,

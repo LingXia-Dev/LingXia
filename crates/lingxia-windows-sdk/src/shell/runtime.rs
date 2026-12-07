@@ -6743,7 +6743,9 @@ enum LxappShortcutAction {
 fn lxapp_shortcut_action(current: Option<lxapp::LxAppOpenRegion>) -> LxappShortcutAction {
     match current {
         None => LxappShortcutAction::Open,
-        Some(lxapp::LxAppOpenRegion::Main) => LxappShortcutAction::Focus,
+        Some(lxapp::LxAppOpenRegion::Main | lxapp::LxAppOpenRegion::Sheet) => {
+            LxappShortcutAction::Focus
+        }
         Some(lxapp::LxAppOpenRegion::Aside) => LxappShortcutAction::PromoteAside,
     }
 }

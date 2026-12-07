@@ -652,7 +652,10 @@ async function relaunchHome(app: LxAppDriver, start?: TestStart): Promise<void> 
   } catch (error) {
     // The home page may hand off to another page itself (a gate, a login
     // redirect); that is the app's own start, not a failed relaunch.
-    if (!/was disposed before runtime became ready/.test(String((error as Error)?.message ?? error))) throw error;
+    if (/was disposed before runtime became ready/.test(String((error as Error)?.message ?? error))) return;
+    // A start page on its recovery panel has landed: page health grades the failure.
+    if ((error as { code?: unknown })?.code === "E_PAGE_FAILED") return;
+    throw error;
   }
 }
 

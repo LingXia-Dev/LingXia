@@ -98,6 +98,20 @@ final class HostChrome: NSObject {
         }
         return false
     }
+
+    /// A tap on the dimmed area around an app sheet: the user dismisses it, unless the
+    /// sheet is not dismissible. False when no app sheet is settled on screen.
+    @objc static func pressOutsideSheet() -> Bool {
+        iOSLxApp.activeSheetController?.dismissByUser() ?? false
+    }
+
+    /// An app sheet waiting to rise, rising or sliding out: the screen under a tap is not
+    /// what it is about to be.
+    @objc static func sheetIsMoving() -> Bool {
+        guard let sheet = iOSLxApp.activeSheetController else { return false }
+        return sheet.presentingViewController == nil || sheet.isBeingPresented
+            || sheet.isBeingDismissed
+    }
 }
 #else
 import SwiftUI

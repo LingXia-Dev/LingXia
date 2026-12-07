@@ -183,9 +183,9 @@
     "defaultMessage": "Unable to open the page. Please try again.",
     "description": "Toast when opening a website fails."
   },
-  "api.otherApp": {
-    "defaultMessage": "Open another app",
-    "description": "API list entry (api-other-app)."
+  "api.showcaseWebSheet": {
+    "defaultMessage": "Open Showcase Web Chat as a sheet",
+    "description": "API list entry (api-showcase-web-sheet): opens the WebView showcase's chat page as a 70% bottom sheet on phones, full screen elsewhere."
   },
   "api.refresh": {
     "defaultMessage": "Pull to refresh",
@@ -5130,6 +5130,10 @@
   "title.specTimers": {
     "defaultMessage": "Timer fixture",
     "description": "Navigation bar title of the spec-timers page."
+  },
+  "title.specUnloadable": {
+    "defaultMessage": "Load fault fixture",
+    "description": "Navigation bar title of the spec-unloadable page."
   },
   "title.specFault": {
     "defaultMessage": "Fault fixture",

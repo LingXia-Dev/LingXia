@@ -244,7 +244,9 @@ export function createWorld(options = {}) {
     },
     async viewport() { return { left: 0, top: 0, width: 400, height: 800 }; },
     async chrome({ scope } = {}) {
-      return (gestureHost.chrome ?? []).filter((e) => !scope || e.scope === scope);
+      // A function stands for chrome that changes between reads (a sheet sliding in).
+      const chrome = typeof gestureHost.chrome === "function" ? gestureHost.chrome() : gestureHost.chrome;
+      return (chrome ?? []).filter((e) => !scope || e.scope === scope);
     },
     async refreshIndicator() {
       if (!gestureHost.indicator) throw Object.assign(new Error("E_UNSUPPORTED: no indicator"), { code: "E_UNSUPPORTED" });

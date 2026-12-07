@@ -216,9 +216,12 @@ impl<A: PlatformAdapter> Inner<A> {
         if self.main().disposed || !self.lifecycle.connect(connection) {
             return;
         }
-        // A module this host cannot run stays refused: a new connection does not change it.
+        // A module this host cannot run, or one that failed to load, stays failed: a new
+        // connection has nothing to draw from; only a reload clears it.
+        let loaded = self.lifecycle.module_loaded();
         if self.main().failure.as_ref().is_some_and(|failure| {
             failure.recovery.kind == crate::session::lifecycle::FailureKind::Compatibility
+                || !loaded
         }) {
             return;
         }

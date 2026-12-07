@@ -23,6 +23,9 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
     private var activeGpuView: NSView?
     /// A dialog of the GPU page is open: the window controller hides the bars it draws.
     var onTopLayer: ((Bool) -> Void)?
+    /// Set in a bottom sheet: the grabber strip's height in device points. The page then
+    /// lays out in the sheet, below the strip, rather than in the whole phone screen.
+    var sheetTopInset: CGFloat?
     private var topLayerOpen = false
     internal var tabBarView: NSView?
     internal var tabBarConfig: RunnerTabBarConfig?
@@ -60,6 +63,11 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         tabBarObserver.map(NotificationCenter.default.removeObserver)
     }
     
+    /// The page on screen here: its GPU view or its WebView.
+    var pageView: NSView? {
+        activeGpuView ?? RunnerSupport.WebView.page(appId: appId, pageInstanceId: currentPageInstanceId)
+    }
+
     // MARK: - Layout
 
     private var webViewTopConstraint: NSLayoutConstraint?
@@ -406,8 +414,12 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         guard let page = activeGpuView, view.bounds.width > 0 else { return }
         let device = simulatedDevice
         let safe = device.safeArea
+        let top = sheetTopInset ?? safe.top
+        let viewport = sheetTopInset == nil
+            ? device.size
+            : LingxiaRunnerSPI.SurfaceViewport.devicePoints(view.bounds.size, displayScale: displayScale)
         // The host's navigation bar sits below the safe-area top.
-        let chromeTop = currentTopMargin > 0 ? safe.top + device.navigationBarHeight : 0
+        let chromeTop = currentTopMargin > 0 ? top + device.navigationBarHeight : 0
         var chromeBottom: CGFloat = 0
         // A dialog hides the bar but the page keeps its padding, as an iOS page raised over its bars does.
         if tabBarView != nil, let config = tabBarConfig,
@@ -416,8 +428,8 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         }
         LingxiaRunnerSPI.GpuPage.simulate(
             page,
-            viewport: device.size,
-            safeArea: NSEdgeInsets(top: safe.top, left: safe.left, bottom: safe.bottom, right: safe.right),
+            viewport: viewport,
+            safeArea: NSEdgeInsets(top: top, left: safe.left, bottom: safe.bottom, right: safe.right),
             chromeTop: chromeTop,
             chromeBottom: chromeBottom
         )

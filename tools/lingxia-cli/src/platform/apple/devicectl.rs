@@ -358,14 +358,16 @@ pub fn launch_app(bundle_id: &str, device_id: Option<&str>, restart: bool) -> Re
     } else {
         DeviceCtl::wait_for_device(30)?.identifier
     };
-    let installed_id =
-        resolve_installed_bundle_id(bundle_id, &device_identifier)?.ok_or_else(|| {
-            anyhow!(
-                "No installed app matching {bundle_id} (or {bundle_id}.<env>) on device. \
-                 Run `lingxia device install` first."
-            )
-        })?;
-    DeviceCtl::launch_app(&installed_id, &device_identifier, restart)
+    if let Some(installed_id) = resolve_installed_bundle_id(bundle_id, &device_identifier)? {
+        return DeviceCtl::launch_app(&installed_id, &device_identifier, restart);
+    }
+    // Some iOS releases report no apps at all to devicectl: try the id itself.
+    DeviceCtl::launch_app(bundle_id, &device_identifier, restart).map_err(|_| {
+        anyhow!(
+            "No installed app matching {bundle_id} (or {bundle_id}.<env>) on device. \
+             Run `lingxia device install` first."
+        )
+    })
 }
 
 /// Whether exactly `bundle_id` (env suffix included) is installed on the device.
@@ -376,9 +378,16 @@ pub fn app_installed(bundle_id: &str, device_id: Option<&str>) -> Result<bool> {
     } else {
         DeviceCtl::wait_for_device(30)?.identifier
     };
-    Ok(installed_bundle_ids(&device_identifier)?
-        .iter()
-        .any(|installed| installed == bundle_id))
+    let installed = installed_bundle_ids(&device_identifier)?;
+    if installed.is_empty() {
+        // Some iOS releases report no apps at all to devicectl; an empty list proves nothing.
+        eprintln!(
+            "{} the device reports no installed apps; assuming {bundle_id} is installed",
+            "warn:".yellow()
+        );
+        return Ok(true);
+    }
+    Ok(installed.iter().any(|id| id == bundle_id))
 }
 
 /// Pick the installed bundle id matching `base_id` (canonical) or

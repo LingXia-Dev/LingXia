@@ -81,6 +81,14 @@ pub fn set_host_class(class: HostClass) {
     }
 }
 
+/// Whether another lxapp can rise as a bottom sheet here: every mobile host but the
+/// runner's tablet and unfolded-fold frames, which simulate the desktop-like shell.
+/// The Windows runner has no sheet presentation, so its phone frames open the app as usual.
+pub fn presents_sheets() -> bool {
+    let simulated = OVERRIDE.load(Ordering::Relaxed) != UNSET;
+    !cfg!(target_os = "windows") && host_class() == HostClass::Mobile && !(simulated && is_pad())
+}
+
 /// Whether this host is a tablet / pad.
 ///
 /// Orthogonal to [`HostClass`]: an iPad build is still `mobile` for `showOn`,

@@ -689,6 +689,7 @@ mod switching {
         path: String,
         open_mode: lingxia_platform::traits::app_runtime::LxAppOpenMode,
         panel_id: String,
+        sheet: Option<lingxia_platform::traits::app_runtime::SheetPresentation>,
     }
 
     fn manager() -> Result<Arc<LxApps>, lingxia_error::Error> {
@@ -824,6 +825,7 @@ mod switching {
                 path: app.config().get_initial_route(),
                 open_mode: state.startup_options.open_mode,
                 panel_id: state.startup_options.panel_id.clone(),
+                sheet: state.startup_options.sheet,
             }
         });
         let mut contexts = app.logic_contexts.subscribe();
@@ -861,7 +863,8 @@ mod switching {
                 LxAppStartupOptions::new(&reopen.path)
                     .set_release_type(reopen.release_type)
                     .set_open_mode(reopen.open_mode)
-                    .set_panel_id(reopen.panel_id.clone()),
+                    .set_panel_id(reopen.panel_id.clone())
+                    .set_sheet(reopen.sheet),
             )?;
             Ok(app)
         })

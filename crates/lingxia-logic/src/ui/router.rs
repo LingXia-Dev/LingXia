@@ -3,6 +3,7 @@ use crate::message_port;
 use crate::navigator::{self, NavigateToAppOptions};
 use crate::open_gate::{OpenGate, canceled_open_error, canceled_result};
 use futures::channel::oneshot;
+use lingxia_platform::traits::app_runtime::SheetPresentation;
 use lxapp::nav_queue::{Admission, NavTicket};
 use lxapp::{LxApp, NavigationType, PageSvc, startup};
 use rong::{
@@ -36,6 +37,94 @@ const TARGET_KEYS: &[&str] = &["page", "tab", "app", "url", "params", "channel",
 struct GoOptions {
     replace: Option<bool>,
     reuse: Option<bool>,
+}
+
+/// Options a `placement: 'sheet'` open of another lxapp takes.
+const APP_SHEET_KEYS: &[&str] = &["placement", "size", "expandable", "dismissible"];
+
+/// `Some` when `placement` asks for a sheet.
+fn app_sheet_request(
+    options: &JSObject,
+) -> Result<Option<SheetPresentation>, lingxia_error::Error> {
+    let placement = options
+        .get::<_, JSValue>("placement")
+        .map_err(|e| invalid(e.to_string()))?;
+    if placement.to_rust::<String>().ok().as_deref() != Some("sheet") {
+        return Ok(None);
+    }
+    if let Some(key) = options
+        .keys_as::<String>()
+        .map_err(|e| invalid(e.to_string()))?
+        .into_iter()
+        .find(|key| !APP_SHEET_KEYS.contains(&key.as_str()))
+    {
+        return Err(invalid(format!(
+            "a sheet takes size, expandable and dismissible; got '{key}'"
+        )));
+    }
+    // An option left out reads as undefined, which no typed getter accepts.
+    let given = |key: &str| {
+        options
+            .get::<_, JSValue>(key)
+            .ok()
+            .filter(|value| !value.is_undefined() && !value.is_null())
+    };
+    let height = match given("size") {
+        Some(size) => {
+            let size = size
+                .into_object()
+                .filter(|obj| !obj.is_array())
+                .ok_or_else(|| invalid("size must be an object such as { height: '70%' }"))?;
+            if let Some(key) = size
+                .keys_as::<String>()
+                .map_err(|e| invalid(e.to_string()))?
+                .into_iter()
+                .find(|key| key != "height")
+            {
+                return Err(invalid(format!(
+                    "a sheet's size takes only height; got '{key}'"
+                )));
+            }
+            size.get::<_, JSValue>("height")
+                .ok()
+                .filter(|value| !value.is_undefined() && !value.is_null())
+        }
+        None => None,
+    };
+    let height_ratio = match height
+        .map(|value| value.to_rust::<String>())
+        .transpose()
+        .map_err(|_| invalid("size.height must be a percentage such as '70%'"))?
+    {
+        Some(height) => {
+            let percent = height
+                .trim()
+                .strip_suffix('%')
+                .and_then(|value| value.trim().parse::<f32>().ok())
+                .filter(|value| value.is_finite())
+                .ok_or_else(|| invalid("size.height must be a percentage such as '70%'"))?;
+            let ratio = percent / 100.0;
+            if !(SheetPresentation::MIN_HEIGHT_RATIO..=SheetPresentation::MAX_HEIGHT_RATIO)
+                .contains(&ratio)
+            {
+                return Err(invalid("size.height must be between '40%' and '90%'"));
+            }
+            ratio
+        }
+        None => SheetPresentation::DEFAULT_HEIGHT_RATIO,
+    };
+    let flag = |key: &str| -> Result<bool, lingxia_error::Error> {
+        given(key)
+            .map(|value| value.to_rust::<bool>())
+            .transpose()
+            .map(|value| value.unwrap_or(true))
+            .map_err(|_| invalid(format!("{key} must be a boolean")))
+    };
+    Ok(Some(SheetPresentation {
+        height_ratio,
+        expandable: flag("expandable")?,
+        dismissible: flag("dismissible")?,
+    }))
 }
 
 enum NavTarget {
@@ -119,6 +208,7 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
             query: input.params,
             channel: input.channel,
             target_version: input.version,
+            sheet: None,
         }));
     }
     if let Some(name) = input.page {
@@ -702,12 +792,16 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
         NavTarget::App(_) => {
             if !given.is_empty() && !has("placement") {
                 return Err(js_invalid(
-                    "lx.nav.go({ app }) options need placement: 'main' | 'aside'",
+                    "lx.nav.go({ app }) options need a placement: 'sheet', or 'main' | 'aside' from the control app",
                 ));
             }
         }
         NavTarget::Url(_) => {}
     }
+    let sheet_request = match (&target, options_obj.as_ref()) {
+        (NavTarget::App(_), Some(obj)) => app_sheet_request(obj).map_err(js_error)?,
+        _ => None,
+    };
     let task_ctx = ctx.clone();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let promise = match target {
@@ -743,8 +837,14 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
                 switch_tab(&task_ctx, name, params).await
             });
         }
+        // Any lxapp may open another as a sheet over itself, and gets its handle.
+        NavTarget::App(options) if let Some(sheet) = sheet_request => {
+            Promise::from_future(&ctx, None, async move {
+                navigator::open_app_sheet(task_ctx, options, sheet).await
+            })?
+        }
         // With a placement another app opens as a shell surface, and resolves to its handle.
-        NavTarget::App(_) if !given.is_empty() => {
+        NavTarget::App(_) if has("placement") => {
             let target_obj = target_val
                 .into_object()
                 .ok_or_else(|| js_invalid("target must be an object"))?;

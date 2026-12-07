@@ -26,5 +26,6 @@
   {"key":"audio.proximity","requires":["audio"],"predicate":"AudioProximity"},
   {"key":"surface.tab","requires":["app.browser"],"predicate":"Always"},
   {"key":"surface.window","predicate":"Window"},
-  {"key":"surface.window.fullChrome","requires":["surface.window"],"predicate":"FullChrome"}
+  {"key":"surface.window.fullChrome","requires":["surface.window"],"predicate":"FullChrome"},
+  {"key":"nav.appSheet","predicate":"AppSheet"}
 ]

@@ -594,6 +594,10 @@ impl Platform for AndroidPlatform {
             &res_overlay,
             sdk_maven_repo.as_deref(),
         )?;
+        verify_packaged_assets(
+            &android_root.join(super::detector::ANDROID_ASSETS_REL_PATH),
+            &gradle_artifact,
+        )?;
         let apk_path = project_named_artifact(
             &gradle_artifact,
             config.lingxia_config.as_ref(),
@@ -756,6 +760,76 @@ struct ResOverlay {
 struct LauncherIconNames {
     icon_resource_name: String,
     has_round_icon: bool,
+}
+
+/// Files Gradle leaves out of the package by design: VCS and OS clutter.
+fn ignored_asset(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        ".svn" | ".git" | ".ds_store" | "cvs" | "thumbs.db" | "picasa.ini"
+    ) || lower.ends_with(".scc")
+        || lower.ends_with('~')
+}
+
+/// Every file staged under `assets_dir` must be in the built APK or AAB. Gradle's asset
+/// filter drops paths by name without a word, and an lxapp missing a file fails only on
+/// the device, so a host project with a narrower filter fails here instead.
+fn verify_packaged_assets(assets_dir: &Path, artifact: &Path) -> Result<()> {
+    if !assets_dir.is_dir() {
+        return Ok(());
+    }
+    let mut staged = Vec::new();
+    collect_asset_files(assets_dir, assets_dir, &mut staged)?;
+    if staged.is_empty() {
+        return Ok(());
+    }
+    let prefix = if artifact.extension().is_some_and(|ext| ext == "aab") {
+        "base/assets/"
+    } else {
+        "assets/"
+    };
+    let file = fs::File::open(artifact)
+        .with_context(|| format!("Failed to open {}", artifact.display()))?;
+    let archive = zip::ZipArchive::new(file)
+        .with_context(|| format!("Failed to read {}", artifact.display()))?;
+    let packaged: std::collections::HashSet<String> = archive
+        .file_names()
+        .filter_map(|name| Some(name.ok()?.strip_prefix(prefix)?.to_owned()))
+        .collect();
+    let missing: Vec<&String> = staged
+        .iter()
+        .filter(|path| !packaged.contains(*path))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let shown: Vec<&str> = missing.iter().take(5).map(|path| path.as_str()).collect();
+    Err(anyhow!(
+        "{} staged asset file(s) are missing from {}, e.g. {}. The host app's asset filter dropped them \
+         (Android's default skips `_`-prefixed directories and dotfiles); set \
+         `androidResources.ignoreAssetsPatterns` in app/build.gradle.kts as `lingxia new` generates it",
+        missing.len(),
+        artifact.display(),
+        shown.join(", ")
+    ))
+}
+
+fn collect_asset_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()> {
+    for entry in fs::read_dir(dir).with_context(|| format!("Failed to read {}", dir.display()))? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if ignored_asset(&name.to_string_lossy()) {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_asset_files(root, &path, out)?;
+        } else if let Ok(relative) = path.strip_prefix(root) {
+            out.push(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    Ok(())
 }
 
 /// Convert an lxapp page path to its adjacent JSON config path using the same
@@ -1593,6 +1667,53 @@ fn resolve_android_assets_dir(project_root: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    fn package(path: &std::path::Path, entries: &[&str]) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for entry in entries {
+            zip.start_file(*entry, zip::write::SimpleFileOptions::default())
+                .unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn a_staged_asset_the_package_left_out_fails_the_build() {
+        let temp = tempfile::tempdir().unwrap();
+        let assets = temp.path().join("assets");
+        for file in [
+            "home/_view/chunk.js",
+            "home/pages/index.js",
+            "home/.DS_Store",
+        ] {
+            let path = assets.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"x").unwrap();
+        }
+        let apk = temp.path().join("app.apk");
+
+        package(&apk, &["assets/home/pages/index.js"]);
+        let error = super::verify_packaged_assets(&assets, &apk)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("home/_view/chunk.js"), "{error}");
+
+        package(
+            &apk,
+            &["assets/home/pages/index.js", "assets/home/_view/chunk.js"],
+        );
+        super::verify_packaged_assets(&assets, &apk).unwrap();
+
+        let aab = temp.path().join("app.aab");
+        package(
+            &aab,
+            &[
+                "base/assets/home/pages/index.js",
+                "base/assets/home/_view/chunk.js",
+            ],
+        );
+        super::verify_packaged_assets(&assets, &aab).unwrap();
+    }
+
     #[test]
     fn launch_picks_the_variant_just_installed() {
         let packages = "package:com.example.app\npackage:com.example.app.dev\npackage:com.example.app.dev.extra\n";

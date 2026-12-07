@@ -93,12 +93,18 @@ pub struct ResolvedCapsuleStyle {
 impl ResolvedCapsuleStyle {
     /// The capsule is product chrome: it takes the host theme's roles.
     pub fn from_palette(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> Self {
-        let role = |role| chrome_color(looks.role(role, dark, high_contrast));
+        let raw = |role| looks.role(role, dark, high_contrast);
+        let role = |role| chrome_color(raw(role));
         Self {
             background_color: role(Role::Surface),
             foreground_color: role(Role::Text),
             divider_color: role(Role::Line),
-            interaction_color: role(Role::NeutralSoft),
+            // A translucent tint: hosts take opaque colours, so lay it over the capsule
+            // rather than drop its alpha, which turned the press solid black or white.
+            interaction_color: chrome_color(lingxia_theme::over(
+                raw(Role::NeutralSoft),
+                raw(Role::Surface),
+            )),
         }
     }
 }
@@ -294,5 +300,21 @@ mod tests {
             capsule.foreground_color,
             chrome_color(looks.role(Role::Text, true, false))
         );
+    }
+
+    #[test]
+    fn the_capsule_press_tint_stays_close_to_its_surface() {
+        let looks = lingxia_theme::looks(None);
+        for dark in [false, true] {
+            let capsule = ResolvedCapsuleStyle::from_palette(&looks, dark, false);
+            let [_, sr, sg, sb] = capsule.background_color.argb().to_be_bytes();
+            let [_, ir, ig, ib] = capsule.interaction_color.argb().to_be_bytes();
+            let gap = |a: u8, b: u8| a.abs_diff(b);
+            // A tint of the surface, never the solid foreground ink.
+            assert!(
+                gap(sr, ir).max(gap(sg, ig)).max(gap(sb, ib)) < 64,
+                "dark={dark}"
+            );
+        }
     }
 }

@@ -333,6 +333,11 @@ impl Lifecycle {
         })
     }
 
+    /// The current module instance evaluated.
+    pub fn module_loaded(&self) -> bool {
+        self.with(|state| state.loaded)
+    }
+
     /// The current connection delivered ready and its first state.
     pub fn bridge_ready(&self) -> bool {
         self.with(|state| state.bridge_ready)

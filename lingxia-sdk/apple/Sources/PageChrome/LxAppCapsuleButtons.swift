@@ -285,6 +285,7 @@ struct LxAppUnifiedCapsuleView: View {
             Button(action: onMoreTapped) {
                 CapsuleIcon(name: "icon_capsule_menu", foregroundColor: foregroundColor)
             }
+            .accessibilityLabel(L10n.string("lx_capsule_more"))
             .frame(width: CapsuleMetrics.buttonWidth, height: CapsuleMetrics.height)
             .contentShape(Rectangle())
             .buttonStyle(CapsuleInteractionButtonStyle(interactionColor: interactionColor))
@@ -299,6 +300,7 @@ struct LxAppUnifiedCapsuleView: View {
             Button(action: onCloseTapped) {
                 CapsuleIcon(name: "icon_capsule_close", foregroundColor: foregroundColor)
             }
+            .accessibilityLabel(L10n.string("lx_common_close"))
             .frame(width: CapsuleMetrics.buttonWidth, height: CapsuleMetrics.height)
             .contentShape(Rectangle())
             .buttonStyle(CapsuleInteractionButtonStyle(interactionColor: interactionColor))

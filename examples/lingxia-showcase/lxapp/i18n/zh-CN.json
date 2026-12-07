@@ -137,8 +137,8 @@
   "api.openPageFailed": {
     "defaultMessage": "无法打开该页面，请重试。"
   },
-  "api.otherApp": {
-    "defaultMessage": "打开另一个应用"
+  "api.showcaseWebSheet": {
+    "defaultMessage": "以底部面板打开 Showcase Web 聊天"
   },
   "api.refresh": {
     "defaultMessage": "下拉刷新"
@@ -3847,6 +3847,9 @@
   },
   "title.specTimers": {
     "defaultMessage": "计时器测试页"
+  },
+  "title.specUnloadable": {
+    "defaultMessage": "加载故障测试页"
   },
   "title.specFault": {
     "defaultMessage": "故障测试页"

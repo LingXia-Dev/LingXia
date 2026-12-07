@@ -781,6 +781,28 @@ fn a_module_refused_at_load_asks_for_an_update_and_a_connection_keeps_it() {
 }
 
 #[test]
+fn a_module_that_throws_while_it_loads_keeps_recovery_when_logic_connects() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source("throw Error('fails to load');function render(){return h('text',{},'hi')}");
+    let host = platform.host(&worker, &page, true);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert!(host.failure().is_some(), "the load failed");
+    host.connect(ConnectionTicket::new(1));
+    platform.settle(&[&host]);
+    let failure = host
+        .failure()
+        .expect("a connection does not clear a failed load");
+    assert!(failure.error.contains("fails to load"), "{}", failure.error);
+    let shown = host.adapter().log.lock().unwrap().recovery.clone();
+    assert!(
+        shown.last().is_some_and(|last| last.is_some()),
+        "the recovery panel stays shown: {shown:?}"
+    );
+}
+
+#[test]
 fn removed_images_cancel_their_transport_and_failures_stop_input() {
     crate::session::tests::hard_deadline(|| {
         let worker = ViewWorker::spawn("test-view").unwrap();

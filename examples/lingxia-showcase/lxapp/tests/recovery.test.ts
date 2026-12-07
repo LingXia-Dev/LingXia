@@ -32,6 +32,12 @@ async function openFailing(t: Fixture, button = 'lab-recovery-open', page = 'spe
   return before;
 }
 
+/** How many times a `spec-fault` page has failed this run. */
+async function faultFailures(t: Fixture) {
+  const { events } = await t.automation.pageEvents.read();
+  return events.filter((e) => e.kind === 'page_failed' && !!e.page?.includes('spec-fault')).length;
+}
+
 /** Pixels across the middle of the window: inside the page on every host, clear of a sidebar. */
 async function pageArea(t: Fixture) {
   const shot = await decodePng((await t.automation.lxapps.screenshot()).base64);
@@ -73,12 +79,26 @@ test('a pushed page whose View throws shows the recovery panel; Retry fails agai
   const before = await openFailing(t);
   const elements = await panel(t);
   labelOf(elements, words.back);
+  const failures = await faultFailures(t);
   await t.app.chrome.tap(labelOf(elements, words.retry));
-  // The View throws again: the panel returns, and the page stays on the stack.
+  // The View throws again: a second failure, with the panel still up; the page stays on the stack.
+  // The panel may never leave on a fast retry, so the failure is what shows the retry ran.
+  await t.waitFor(() => faultFailures(t), { until: (count) => count > failures, timeout: 8_000 });
   await panel(t);
   const failure = await t.app.view.testId('anything').boundingBox().then(() => '', (error: unknown) => String(error));
   expect(failure).toContain('spec-fault: this page fails on purpose');
   expect((await t.app.nav.stack()).length).toBe(before.length + 1);
+});
+
+test('a first page whose View fails to load still opens, on the recovery panel', {
+  expectPageFailure: { page: /spec-unloadable/ },
+  covers: ['view:recovery'], start: { page: 'spec-unloadable' }, requires: { chrome: true },
+}, async (t) => {
+  // The module throws before any render, as a page whose View chunk is missing does; a retry
+  // would run the same module, so the panel offers none, and a first page has no Back.
+  const labels = (await panel(t)).map((e) => e.label);
+  expect(labels.filter((label) => [...words.retry, ...words.back].includes(label))).toEqual([]);
+  expect((await t.app.nav.current()).path).toContain('spec-unloadable');
 });
 
 test('Go back on the recovery panel leaves only the failed page', {

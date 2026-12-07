@@ -118,6 +118,13 @@ android {
     namespace = "com.lingxia.example.lxapp"
     compileSdk = 35
 
+    // The default filter drops `_`-prefixed directories and dotfiles; lxapp bundles
+    // (e.g. `_view/` View chunks) must ship verbatim. Only VCS/OS clutter is skipped.
+    androidResources {
+        ignoreAssetsPatterns.clear()
+        ignoreAssetsPatterns += listOf("!.svn", "!.git", "!.ds_store", "!*.scc", "!CVS", "!thumbs.db", "!picasa.ini", "!*~")
+    }
+
     defaultConfig {
         applicationId = lingxiaApplicationId
         if (lingxiaApplicationIdSuffix.isNotEmpty()) {

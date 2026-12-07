@@ -12,6 +12,10 @@ export default definePage({
       openApp(target: { app: 'liuli-gallery' } | { app: 'lingxia-showcase-web'; page?: 'chat' }) {
         return lx.nav.go(target);
       },
+      /** Showcase Web's chat as a bottom sheet over this app; the main area where hosts have no sheets. */
+      async openChatSheet() {
+        await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'sheet' });
+      },
       async openWebsite() {
         const choice = await lx.ui.actionSheet({
           items: [{ id: 'self', label: lx.app.t('api.openIn.self') }, { id: 'aside', label: lx.app.t('api.openIn.aside') }, { id: 'external', label: lx.app.t('api.openIn.external') }],

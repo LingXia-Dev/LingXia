@@ -2,17 +2,14 @@ use crate::authorization;
 use crate::authorization::LogicRoute;
 use crate::i18n::js_error;
 use crate::update;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::app_runtime::{AppRuntime, LxAppOpenMode, SheetPresentation};
 use lxapp::host::HostInvocationContext;
 use lxapp::{self, Channel, LxApp, LxAppStartupOptions};
-use rong::{FromJSObject, JSContext, JSObject, JSResult};
+use rong::{JSContext, JSObject, JSResult};
 use serde_json::Value;
 use std::sync::Arc;
 
-#[derive(FromJSObject)]
-#[ts_skip]
 pub(crate) struct NavigateToAppOptions {
-    #[js_name = "appId"]
     pub(crate) appid: String,
     // Kept only so the forward-only API rejects legacy route input instead of
     // silently ignoring an unknown object field.
@@ -20,8 +17,8 @@ pub(crate) struct NavigateToAppOptions {
     pub(crate) page: Option<String>,
     pub(crate) query: Option<JSObject>,
     pub(crate) channel: Option<String>,
-    #[js_name = "version"]
     pub(crate) target_version: Option<String>,
+    pub(crate) sheet: Option<SheetPresentation>,
 }
 
 pub(crate) fn build_startup_options(
@@ -35,6 +32,12 @@ pub(crate) fn build_startup_options(
 
     if options.channel.is_some() {
         startup_options = startup_options.set_release_type(channel);
+    }
+
+    if let Some(sheet) = options.sheet {
+        startup_options = startup_options
+            .set_open_mode(LxAppOpenMode::Sheet)
+            .set_sheet(Some(sheet));
     }
 
     Ok((startup_options, channel))
@@ -252,6 +255,21 @@ fn do_navigate_back_lxapp(lxapp: &LxApp) -> Result<(), lingxia_error::Error> {
     Ok(())
 }
 
+/// `lx.nav.go({ app }, { placement: 'sheet' })`: open the app as a bottom sheet over
+/// the caller. A host without sheets (desktop) opens it as usual: the option is ignored.
+pub(crate) async fn open_app_sheet(
+    ctx: JSContext,
+    mut options: NavigateToAppOptions,
+    sheet: SheetPresentation,
+) -> JSResult<JSObject> {
+    if crate::capability::exposes(&ctx, "nav.appSheet") {
+        options.sheet = Some(sheet);
+    }
+    let app_id = options.appid.clone();
+    navigate_to_app(ctx.clone(), options).await?;
+    crate::surface::opened_app_handle(&ctx, app_id)
+}
+
 /// Open another lxapp, optionally at one of its pages.
 ///
 /// Navigating to the lxapp already running is a no-op. Rejects with
@@ -267,18 +285,40 @@ pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOption
         return Ok(());
     }
 
-    // One lxapp, one region: navigating (main) to an lxapp that is currently
-    // docked as an aside must not silently move it — the caller closes the
-    // aside first.
-    if lxapp::open_region(&options.appid) == Some(lxapp::LxAppOpenRegion::Aside) {
-        return Err(rong::HostError::new(
-            "E_SURFACE_CONFLICT",
-            format!(
-                "lxapp '{}' is already open as an aside; close it before navigating to it as a main",
-                options.appid
-            ),
-        )
-        .into());
+    // One lxapp, one region: opening an lxapp in a conflicting region must not
+    // silently move it — the caller closes the existing presentation first.
+    match (options.sheet.is_some(), lxapp::open_region(&options.appid)) {
+        (false, Some(lxapp::LxAppOpenRegion::Aside)) => {
+            return Err(rong::HostError::new(
+                "E_SURFACE_CONFLICT",
+                format!(
+                    "lxapp '{}' is already open as an aside; close it before navigating to it as a main",
+                    options.appid
+                ),
+            )
+            .into());
+        }
+        (false, Some(lxapp::LxAppOpenRegion::Sheet)) => {
+            return Err(rong::HostError::new(
+                "E_SURFACE_CONFLICT",
+                format!(
+                    "lxapp '{}' is already open as a sheet; close it before navigating to it as a main",
+                    options.appid
+                ),
+            )
+            .into());
+        }
+        (true, Some(lxapp::LxAppOpenRegion::Main | lxapp::LxAppOpenRegion::Aside)) => {
+            return Err(rong::HostError::new(
+                "E_SURFACE_CONFLICT",
+                format!(
+                    "lxapp '{}' is already open; close it before opening it as a sheet",
+                    options.appid
+                ),
+            )
+            .into());
+        }
+        _ => {}
     }
 
     do_navigate_to_app(invocation, options).await?;
@@ -304,6 +344,7 @@ mod tests {
             query: None,
             channel: None,
             target_version: None,
+            sheet: None,
         }
     }
 

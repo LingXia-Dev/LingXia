@@ -5,7 +5,7 @@ import { Icon, type IconName } from '@liulidesign/core/Icon';
 import '../../theme/index.css';
 import type { View } from './$types';
 
-type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; website(): unknown; exit(): unknown };
+type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; openChatSheet(): unknown; website(): unknown; exit(): unknown };
 // An entry either opens a page (`LinkTarget`) or runs an action that decides for itself.
 type Go = LinkTarget | ((runs: Runs) => unknown);
 type Entry = { id: string; label: MessageKey; go: Go; description?: MessageKey; desktopOnly?: boolean };
@@ -33,7 +33,7 @@ export const groups: Group[] = [
       entry('api-deepseek', 'api.deepseek', r => r.website()),
       entry('api-liuli-gallery', 'api.liuliGallery', r => r.open({ app: 'liuli-gallery' })),
       entry('api-showcase-web', 'api.showcaseWeb', r => r.open({ app: 'lingxia-showcase-web' })),
-      entry('api-other-app', 'api.otherApp', r => r.open({ app: 'lingxia-showcase-web', page: 'chat' })),
+      entry('api-showcase-web-sheet', 'api.showcaseWebSheet', r => r.openChatSheet()),
     ],
   },
   {
@@ -127,10 +127,12 @@ export function render({ data, actions }: View) {
   const expanded = useLocal<Record<string, boolean>>({});
   const toggle = (id: string) => expanded.set({ ...expanded.value, [id]: !expanded.value[id] });
   const open = useAction(actions.openApp);
+  const sheet = useAction(actions.openChatSheet);
   const website = useAction(actions.openWebsite);
   const exit = useAction(actions.exitApp);
-  const runs: Runs = { open: open.run, website: website.run, exit: exit.run };
-  const failure = open.error ? errorText(open.error, t('api.openAppFailed'))
+  const runs: Runs = { open: open.run, openChatSheet: sheet.run, website: website.run, exit: exit.run };
+  const openError = open.error ?? sheet.error;
+  const failure = openError ? errorText(openError, t('api.openAppFailed'))
     : website.error ? errorText(website.error, t('api.openPageFailed'))
       : errorText(exit.error);
   return (

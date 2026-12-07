@@ -1720,6 +1720,12 @@ mod ios {
         })
     }
 
+    /// Whether the host's app sheet is still animating; call on the main thread.
+    fn sheet_is_moving() -> bool {
+        objc2::runtime::AnyClass::get(c"LxHostChrome")
+            .is_some_and(|host| unsafe { msg_send![host, sheetIsMoving] })
+    }
+
     /// A window tap: iOS has no public touch injection into a window, so the host control
     /// under the point is pressed as a completed touch (`touchUpInside`), and GPU content
     /// takes it as a page touch.
@@ -1738,9 +1744,18 @@ mod ios {
         }
         let started = Instant::now();
         let (x, y) = (last.x, last.y);
+        // A press lands where a sheet comes to rest: wait out its spring's tail, which moves
+        // the sheet less than a point a frame long after its controls look still.
+        let settle_by = started + Duration::from_secs(2);
+        while on_main(|| Ok(sheet_is_moving())).await? && Instant::now() < settle_by {
+            tokio::time::sleep(Duration::from_millis(16)).await;
+        }
         let on_page = on_main(move || unsafe {
             let window = key_window().ok_or("no key window")?;
             let point = CGPoint { x, y };
+            if sheet_is_moving() {
+                return Err("an app sheet is still moving".to_string());
+            }
             // A system alert's action and SwiftUI chrome take no touches from code: the host
             // runs what their tap runs.
             match front_pressable(window, point) {
@@ -1761,6 +1776,16 @@ mod ios {
                         Ok(None)
                     } else {
                         Err(format!("no alert action {title} on screen"))
+                    };
+                }
+                Some(Pressable::SheetOutside) => {
+                    let host = objc2::runtime::AnyClass::get(c"LxHostChrome")
+                        .ok_or("the host registers no sheet presses")?;
+                    let pressed: bool = msg_send![host, pressOutsideSheet];
+                    return if pressed {
+                        Ok(None)
+                    } else {
+                        Err("no app sheet is settled over the dimmed area".to_string())
                     };
                 }
                 Some(Pressable::Control(control)) => {
@@ -1826,6 +1851,8 @@ mod ios {
         Probe(*mut AnyObject),
         AlertAction(String),
         Control(*mut AnyObject),
+        /// The dimmed area a sheet presentation lays over what is behind it.
+        SheetOutside,
     }
 
     /// The front-most SwiftUI chrome probe with a press, or system alert action, under window
@@ -1867,6 +1894,14 @@ mod ios {
                 }
                 let name = class_name(view);
                 if name.contains("WKWebView") {
+                    return;
+                }
+                // UIKit's own dimming view takes no press from code; the sheet over it is
+                // walked after it, so a tap on the sheet still lands there.
+                if name.contains("DimmingView") {
+                    if inside {
+                        *found = Some(Pressable::SheetOutside);
+                    }
                     return;
                 }
                 // UIKit's hit test passes over a control that is still animating in (a sheet

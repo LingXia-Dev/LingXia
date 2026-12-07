@@ -1,6 +1,6 @@
 use crate::LxApp;
 use crate::lxapp::Channel;
-use lingxia_platform::traits::app_runtime::LxAppOpenMode;
+use lingxia_platform::traits::app_runtime::{LxAppOpenMode, SheetPresentation};
 use lingxia_update::default_channel;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
@@ -44,6 +44,8 @@ pub struct LxAppStartupOptions {
     pub open_mode: LxAppOpenMode,
     #[serde(skip)]
     pub panel_id: String,
+    #[serde(skip)]
+    pub sheet: Option<SheetPresentation>,
 }
 
 impl serde::Serialize for LxAppStartupOptions {
@@ -285,6 +287,12 @@ impl LxAppStartupOptions {
     /// Sets panel slot id (only used when open_mode is panel).
     pub fn set_panel_id(mut self, panel_id: String) -> Self {
         self.panel_id = panel_id;
+        self
+    }
+
+    /// Sets mobile sheet presentation options (only used when open_mode is sheet).
+    pub fn set_sheet(mut self, sheet: Option<SheetPresentation>) -> Self {
+        self.sheet = sheet;
         self
     }
 }

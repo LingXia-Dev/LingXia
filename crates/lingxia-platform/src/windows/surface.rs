@@ -328,6 +328,7 @@ fn show_webview_handler_for_mode(
             present_webview_in_active_group(&handler.webtag())
         }
         LxAppOpenMode::Normal => show_webview_window(&handler.webtag(), host_title, activate),
+        LxAppOpenMode::Sheet => Err("presentation: 'sheet' is not supported on Windows".into()),
     };
     if let Err(err) = result {
         log::warn!(
@@ -412,6 +413,7 @@ fn show_request_key(webtag: &WebTag, open_mode: LxAppOpenMode, panel_id: &str) -
             )
         }
         LxAppOpenMode::Panel => format!("panel:{panel_id}"),
+        LxAppOpenMode::Sheet => format!("sheet:{}", webtag.extract_appid()),
     }
 }
 
@@ -440,7 +442,7 @@ fn invalidate_show_request(key: &str) {
 fn close_action_for_mode(open_mode: LxAppOpenMode) -> WindowsCloseAction {
     match open_mode {
         LxAppOpenMode::Normal => WindowsCloseAction::ExitApp,
-        LxAppOpenMode::Panel => WindowsCloseAction::HideWindow,
+        LxAppOpenMode::Panel | LxAppOpenMode::Sheet => WindowsCloseAction::HideWindow,
     }
 }
 

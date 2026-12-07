@@ -520,6 +520,11 @@ impl AppRuntime for Platform {
             panel_id,
             ..
         } = request;
+        if open_mode == LxAppOpenMode::Sheet {
+            return Err(Error::not_supported(
+                "presentation: 'sheet' is only supported on mobile hosts".to_string(),
+            ));
+        }
         // Page webtags are per-instance; the runtime hands us the exact tag
         // instead of a route to reconstruct.
         let webtag = WebTag::from(webtag.as_str());

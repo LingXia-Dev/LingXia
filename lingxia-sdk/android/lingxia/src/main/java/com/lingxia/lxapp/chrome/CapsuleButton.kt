@@ -7,6 +7,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import com.lingxia.app.Lingxia
+import com.lingxia.lxapp.R
 
 /**
  * Capsule button component with menu and close buttons.
@@ -39,10 +41,14 @@ internal class CapsuleButton(
             0
         )
 
-        menuButton = createButton()
+        menuButton = createButton().apply {
+            contentDescription = Lingxia.localizedString(context, R.string.lx_capsule_more)
+        }
         divider = createDivider()
 
-        closeButton = createButton()
+        closeButton = createButton().apply {
+            contentDescription = Lingxia.localizedString(context, R.string.lx_common_close)
+        }
 
         addView(menuButton)
         addView(divider)

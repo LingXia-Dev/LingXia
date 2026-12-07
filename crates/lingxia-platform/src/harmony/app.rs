@@ -542,9 +542,22 @@ impl AppRuntime for Platform {
 
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {
         let session = request.session_id.to_string();
+        let open_mode = (request.open_mode as i32).to_string();
+        let mode_payload = if request.open_mode == crate::traits::app_runtime::LxAppOpenMode::Sheet
+        {
+            request.sheet.unwrap_or_default().to_wire_json()
+        } else {
+            request.panel_id.clone()
+        };
         lingxia_webview::platform::harmony::tsfn::call_arkts(
             "openLxApp",
-            &[&request.appid, &request.webtag, &session],
+            &[
+                &request.appid,
+                &request.webtag,
+                &session,
+                &open_mode,
+                &mode_payload,
+            ],
         )
         .map_err(|e| Error::internal(format!("Failed to show lxapp: {}", e)))
     }

@@ -341,8 +341,6 @@ declare global {
      * @throws {E_NOT_FOUND} An undeclared tab.
      */
     go<T extends TabName>(target: TabTarget<T>): Promise<void>;
-    /** Open another lxapp in the main area. */
-    go(target: AppTarget): Promise<void>;
     /**
      * Open or move another lxapp into the main area or an aside, and resolve to its handle.
      * Control app only.
@@ -352,6 +350,24 @@ declare global {
      * @throws {E_SURFACE_CONFLICT} The lxapp is already open in the other role; `reason` is `'appOpenInOtherRole'`.
      */
     go(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
+    /** Open another lxapp in the main area. */
+    go(target: AppTarget): Promise<void>;
+    /**
+     * Open another lxapp as a bottom sheet over this one, and resolve to its handle;
+     * `onClose` fires however it closes. One sheet shows at a time: opening another
+     * lxapp, as a sheet or full screen, closes this one with `replaced`. Opening the same lxapp again returns
+     * the same handle and applies the new options. Without sheets (desktop) the app
+     * opens as usual and the handle's `placement` is `'main'`.
+     * @example
+     * ```ts
+     * const cart = await lx.nav.go({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
+     * cart.onClose(() => refreshTotals());
+     * ```
+     * @supports nav.appSheet
+     * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
+     * @throws {E_SURFACE_CONFLICT} On a host with sheets, the lxapp is already open in the main area or an aside; close it first.
+     */
+    go(target: AppTarget, options: OpenAppSheetOptions): Promise<SheetSurface>;
     /** Open a URL in the in-app browser, as a main tab or docked beside the main area. */
     go(target: UrlTarget, options?: OpenUrlOptions): Promise<TabSurface>;
     /**

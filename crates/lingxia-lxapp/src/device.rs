@@ -394,6 +394,19 @@ async fn resume_apps(apps: &[std::sync::Arc<crate::LxApp>]) -> Vec<String> {
     .collect()
 }
 
+async fn quiesce_apps(apps: &[std::sync::Arc<crate::LxApp>]) -> Vec<String> {
+    futures::future::join_all(apps.iter().map(|app| async move {
+        app.quiesce_for_device_change()
+            .await
+            .err()
+            .map(|error| format!("{}: {error}", app.appid))
+    }))
+    .await
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 async fn change_device(change: DeviceChange) -> Result<DeviceState, String> {
     let _change = DEVICE_CHANGE.lock().await;
     let (previous, target_group) = tokio::task::spawn_blocking({
@@ -416,23 +429,32 @@ async fn change_device(change: DeviceChange) -> Result<DeviceState, String> {
     .await
     .map_err(|error| error.to_string())??;
     if (previous.group == "desktop") == (target_group == "desktop") {
-        return apply_device(change).await;
+        // Phone and pad share a host class, but only the phone frame shows sheets:
+        // Logic captured `nav.appSheet` at launch, so a flip relaunches it.
+        let sheets = crate::lxapp::host_class::presents_sheets();
+        let state = apply_device(change).await?;
+        if crate::lxapp::host_class::presents_sheets() == sheets {
+            return Ok(state);
+        }
+        let pause = CreationPause::begin();
+        let apps = crate::lxapp::get_lxapps_manager()
+            .map(|manager| manager.live_logic_instances())
+            .unwrap_or_default();
+        let mut failures = quiesce_apps(&apps).await;
+        drop(pause);
+        failures.extend(resume_apps(&apps).await);
+        return if failures.is_empty() {
+            Ok(state)
+        } else {
+            Err(failures.join("; "))
+        };
     }
 
     let pause = CreationPause::begin();
     let apps = crate::lxapp::get_lxapps_manager()
         .map(|manager| manager.live_logic_instances())
         .unwrap_or_default();
-    let mut failures: Vec<String> = futures::future::join_all(apps.iter().map(|app| async move {
-        app.quiesce_for_device_change()
-            .await
-            .err()
-            .map(|error| format!("{}: {error}", app.appid))
-    }))
-    .await
-    .into_iter()
-    .flatten()
-    .collect();
+    let mut failures = quiesce_apps(&apps).await;
     if !failures.is_empty() {
         // The old environment remains authoritative if shutdown was not proven.
         drop(pause);

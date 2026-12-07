@@ -2510,6 +2510,9 @@ impl LxApp {
         self.open_shown.store(false, Ordering::SeqCst);
         self.launch_settled.send_replace(false);
         self.launch_gate.reset();
+        if self.current_open_region() == Some(LxAppOpenRegion::Sheet) {
+            notify_sheet_closed(&self.appid, "programmatic");
+        }
         self.clear_open_region();
         termination
     }
@@ -4324,6 +4327,11 @@ impl LxApp {
     /// Dispatch `App.onLaunch` once for the current worker-backed app instance.
     /// The worker creation and event messages share one FIFO queue, so callers
     /// may invoke this immediately after `ensure_app_service_running`.
+    /// `App.onLaunch` went out for this instance's Logic; a user close keeps it.
+    pub(crate) fn logic_launched(&self) -> bool {
+        self.app_launch_dispatched.load(Ordering::SeqCst)
+    }
+
     pub fn ensure_app_launch_dispatched(&self) -> Result<(), lingxia_error::Error> {
         if self
             .app_launch_dispatched
@@ -4544,7 +4552,9 @@ impl LxApp {
 
     /// Recreate every retained PageSvc, including isolated surface pages.
     pub(crate) async fn resume_after_device_change(&self) -> Result<(), lingxia_error::Error> {
-        if self.session.is_cancelled() {
+        // The host can close an app mid-transition (the Runner drops a sheet on a desktop
+        // switch): its drained Logic stays down.
+        if self.session.is_cancelled() || self.status() == LxAppSessionStatus::Closed {
             return Ok(());
         }
         self.ensure_app_service_running()?;
@@ -4791,6 +4801,10 @@ impl LxApp {
     }
 
     fn reenter_from_link(&self, options: LxAppStartupOptions) -> Result<(), lingxia_error::Error> {
+        // A sheet opened again while it shows still goes to the host, which applies
+        // the new call's presentation.
+        let sheet_update =
+            options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet;
         let current_path = self
             .peek_current_page_path()
             .unwrap_or_else(|| self.initial_route());
@@ -4799,19 +4813,25 @@ impl LxApp {
             state.startup_options.query = options.query;
             state.startup_options.scene = options.scene;
             state.startup_options.link_url = options.link_url;
+            if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet {
+                // A sheet opened again takes the presentation this call asked for.
+                state.startup_options.sheet = options.sheet;
+            }
             if state.startup_options.path.is_empty() {
                 state.startup_options.path = current_path.clone();
             }
         }
 
         let (current_appid, _, _) = get_current_lxapp();
-        if reentry_presents(
-            &self.appid,
-            &current_appid,
-            self.desktop_active_main_appid()
-                .as_ref()
-                .map(Option::as_deref),
-        ) {
+        if sheet_update
+            || reentry_presents(
+                &self.appid,
+                &current_appid,
+                self.desktop_active_main_appid()
+                    .as_ref()
+                    .map(Option::as_deref),
+            )
+        {
             let page = self.get_or_create_page(&current_path);
             let title = self.listing_name();
             let stored = self
@@ -4856,6 +4876,7 @@ impl LxApp {
                 session_id: self.session.id,
                 open_mode: stored.open_mode,
                 panel_id: stored.panel_id,
+                sheet: stored.sheet,
             })?;
         } else {
             self.runtime.request_lxapp_main_activation(&self.appid);
@@ -4991,8 +5012,13 @@ impl LxApp {
         self.executor.create_app_svc(self.clone_arc())?;
 
         // A cold open shows no page until Logic picks the first one: `onLaunch` may return it,
-        // else a cold link's `onOpen` may. The start page is made meanwhile.
-        if cold && self.logic_enabled() && crate::js_appservice_supported() {
+        // else a cold link's `onOpen` may. The start page is made meanwhile. Reopening an
+        // instance the user closed keeps its Logic, which already launched: nothing decides.
+        if cold
+            && self.logic_enabled()
+            && crate::js_appservice_supported()
+            && !self.app_launch_dispatched.load(Ordering::SeqCst)
+        {
             let (deadline_ms, give_up) = launch::launch_deadline();
             *self
                 .launch_deadline_ms
@@ -5060,14 +5086,46 @@ impl LxApp {
             self.set_active_main_in_graph();
         }
 
-        self.runtime.show_lxapp(ShowLxApp {
+        if matches!(
+            startup_options.open_mode,
+            lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
+                | lingxia_platform::traits::app_runtime::LxAppOpenMode::Normal
+        ) {
+            // At most one mobile sheet lxapp may be open at a time; opening a new
+            // sheet or a full-screen lxapp dismisses any currently active sheet.
+            let next_is_sheet = startup_options.open_mode
+                == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet;
+            let next = next_is_sheet.then(|| ActiveSheet {
+                appid: self.appid.clone(),
+                opener: runtime_ops::get_current_lxapp().0,
+            });
+            let prev = {
+                let mut slot = active_sheet_slot()
+                    .lock()
+                    .unwrap_or_else(|err| err.into_inner());
+                std::mem::replace(&mut *slot, next)
+            };
+            if let Some(other) = prev.filter(|sheet| sheet.appid != self.appid) {
+                // Another sheet or a full-screen open takes its place.
+                notify_sheet_closed(&other.appid, "replaced");
+                let _ = runtime_ops::close_lxapp(&other.appid);
+            }
+        }
+
+        let shown = self.runtime.show_lxapp(ShowLxApp {
             appid: self.appid.clone(),
             title,
             webtag: page.webtag().key().to_string(),
             session_id: self.session.id,
             open_mode: startup_options.open_mode,
             panel_id: startup_options.panel_id.clone(),
-        })?;
+            sheet: startup_options.sheet,
+        });
+        if shown.is_err() {
+            // A sheet that never showed must not stay claimed for its opener's close.
+            let _ = release_active_sheet(&self.appid);
+        }
+        shown?;
 
         #[cfg(target_os = "windows")]
         if !is_panel {
@@ -5112,7 +5170,7 @@ impl LxApp {
             .open_region = None;
     }
 
-    fn current_open_region(&self) -> Option<LxAppOpenRegion> {
+    pub(crate) fn current_open_region(&self) -> Option<LxAppOpenRegion> {
         self.state
             .lock()
             .unwrap_or_else(|err| err.into_inner())
@@ -5224,11 +5282,12 @@ impl LxApp {
         // (aside/panel vs main) so applyUpdate does not promote a panel guest
         // into the main slot.
         let relaunch_path = self.config().get_initial_route();
-        let (open_mode, panel_id) = {
+        let (open_mode, panel_id, sheet) = {
             let state = self.state.lock().unwrap_or_else(|error| error.into_inner());
             (
                 state.startup_options.open_mode,
                 state.startup_options.panel_id.clone(),
+                state.startup_options.sheet,
             )
         };
         let appid = self.appid.clone();
@@ -5278,7 +5337,8 @@ impl LxApp {
                 let options = LxAppStartupOptions::new(&relaunch_path)
                     .set_release_type(release_type)
                     .set_open_mode(open_mode)
-                    .set_panel_id(panel_id);
+                    .set_panel_id(panel_id)
+                    .set_sheet(sheet);
                 if let Err(e) = new_app.open(options) {
                     error!("Failed to start lxapp after restart: {}", e);
                 }
@@ -5428,6 +5488,7 @@ impl Drop for LxApp {
 pub enum LxAppOpenRegion {
     Main,
     Aside,
+    Sheet,
 }
 
 impl LxAppOpenRegion {
@@ -5436,6 +5497,7 @@ impl LxAppOpenRegion {
         match self {
             Self::Main => "main",
             Self::Aside => "aside",
+            Self::Sheet => "sheet",
         }
     }
 }
@@ -5445,6 +5507,7 @@ impl From<lingxia_platform::traits::app_runtime::LxAppOpenMode> for LxAppOpenReg
         match mode {
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel => Self::Aside,
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Normal => Self::Main,
+            lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet => Self::Sheet,
         }
     }
 }
@@ -5501,6 +5564,40 @@ pub struct ShellPresence {
     pub size_class: lingxia_surface::SizeClass,
 }
 
+/// The single active mobile sheet and the main it was opened above.
+struct ActiveSheet {
+    appid: String,
+    opener: String,
+}
+
+/// Tracked here rather than by iterating `manager.lxapps` under nested lifecycle locks.
+fn active_sheet_slot() -> &'static std::sync::Mutex<Option<ActiveSheet>> {
+    static ACTIVE_SHEET: std::sync::OnceLock<std::sync::Mutex<Option<ActiveSheet>>> =
+        std::sync::OnceLock::new();
+    ACTIVE_SHEET.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Tell the opener's `AppSurface` handle that the sheet showing `appid` closed.
+pub(crate) fn notify_sheet_closed(appid: &str, reason: &str) {
+    surface::notify_surface_close_observer(appid, reason);
+}
+
+/// Forget `appid` as the active sheet; when `appid` is the sheet's opener,
+/// return the sheet so the caller closes it too.
+pub(crate) fn release_active_sheet(appid: &str) -> Option<String> {
+    let mut slot = active_sheet_slot()
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    match slot.as_ref() {
+        Some(sheet) if sheet.appid == appid => {
+            *slot = None;
+            None
+        }
+        Some(sheet) if sheet.opener == appid => slot.take().map(|sheet| sheet.appid),
+        _ => None,
+    }
+}
+
 /// The app's [`ShellPresence`], read from the window's surface graph at the
 /// moment of the call — the single source of truth the shells render — so it
 /// follows every move the user makes. `None` when the app owns no live shell
@@ -5508,11 +5605,13 @@ pub struct ShellPresence {
 pub fn shell_presence(appid: &str) -> Option<ShellPresence> {
     let app = runtime_registry::try_get(appid)?;
     let region = app.current_open_region()?;
-    let plan = app.surface_derived_layout()?;
+    // A sheet floats above the shell's surface graph.
     let surface_id = match region {
         LxAppOpenRegion::Main => appid.to_string(),
         LxAppOpenRegion::Aside => app.open_panel_id().unwrap_or_else(|| appid.to_string()),
+        LxAppOpenRegion::Sheet => return None,
     };
+    let plan = app.surface_derived_layout()?;
     let presentation = match region {
         LxAppOpenRegion::Main if plan.active_main_id.as_deref() == Some(appid) => {
             ShellPresentation::Main
@@ -5534,6 +5633,7 @@ pub fn shell_presence(appid: &str) -> Option<ShellPresence> {
                 }
             })
             .unwrap_or(ShellPresentation::Hidden),
+        LxAppOpenRegion::Sheet => return None,
     };
     Some(ShellPresence {
         region,
@@ -5814,6 +5914,34 @@ mod delayed_destroy_tests {
         assert_eq!(app.open_panel_id().as_deref(), Some(appid.as_str()));
 
         app.state.lock().unwrap().open_region = None;
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_host_close_landing_on_a_quick_reopen_is_ignored_but_a_failed_first_open_releases() {
+        #[cfg(target_vendor = "apple")]
+        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let appid = format!("app.lingxia.close-echo.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        // A first open the host could not present releases it.
+        app.set_status(LxAppSessionStatus::Opening);
+        crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Closed);
+
+        // The reopen keeps the session id; the host has not shown it yet.
+        app.app_launch_dispatched.store(true, Ordering::SeqCst);
+        app.set_status(LxAppSessionStatus::Opening);
+        crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Opening);
+
+        app.set_status(LxAppSessionStatus::Opened);
+        crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Closed);
         manager.retire_lxapp(&appid).unwrap();
     }
 

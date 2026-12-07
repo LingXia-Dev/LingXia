@@ -6,9 +6,9 @@ public class GpuApiProbe {
  static void check(boolean ok,String s){if(!ok)throw new AssertionError(s);}
  static String sectionFor(String id){
   if(!id.startsWith("api-")||id.endsWith("-section")||id.equals("api-location"))return null;
-  if(id.startsWith("api-cloud-")||id.equals("api-other-app"))return "cloud";
+  if(id.startsWith("api-cloud-"))return "cloud";
   if(id.equals("api-stream")||id.equals("api-channel")||id.equals("api-bridge"))return "bridge";
-  if(id.equals("api-deepseek"))return "navigation";
+  if(id.equals("api-deepseek")||id.equals("api-showcase-web-sheet"))return "navigation";
   if(id.startsWith("api-ui-")||id.equals("api-refresh")||id.equals("api-surface"))return "interface";
   if(id.startsWith("api-system-")||id.equals("api-exit"))return "system";
   if(id.startsWith("api-media-"))return "media";

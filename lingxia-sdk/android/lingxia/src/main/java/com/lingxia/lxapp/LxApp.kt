@@ -185,11 +185,31 @@ object LxApp {
             else Handler(Looper.getMainLooper()).post(openAside)
             return
         }
+        if (openMode == OPEN_MODE_SHEET) {
+            val openSheet = Runnable {
+                if (sessionId <= 0L) return@Runnable
+                val activity = getCurrentActivity()
+                if (activity == null) {
+                    // No screen to present on: release the sheet the core already claimed.
+                    LxLog.w(TAG, "openSheet: no current activity", appId = appId)
+                    NativeApi.onLxAppClosed(appId, sessionId)
+                    return@Runnable
+                }
+                if (NativeApi.onLxAppPageOpened(appId, webtag, sessionId).isBlank()) return@Runnable
+                activity.openSheet(appId, sessionId, panelId)
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) openSheet.run()
+            else Handler(Looper.getMainLooper()).post(openSheet)
+            return
+        }
         openInCurrentActivity(LxAppActivityStartGate.Open(appId, "", sessionId, webtag))
     }
 
     /** `LxAppOpenMode::Panel`: the side panel. */
     private const val OPEN_MODE_PANEL = 1
+
+    /** `LxAppOpenMode::Sheet`: mobile 70% bottom sheet. */
+    private const val OPEN_MODE_SHEET = 2
 
     @JvmStatic
     internal fun openHome() {
@@ -218,12 +238,18 @@ object LxApp {
             return
         }
         Log.d(TAG, "Closing LxApp with appId: $appId")
-        val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
-        if (activity != null) {
-            activity.runOnUiThread { activity.closeLxApp(appId, sessionId) }
-        } else {
-            Log.w(TAG, "No matching activity for appId: $appId")
+        // Resolved on the main thread, behind any open still queued there: a sheet whose
+        // open has not run yet would otherwise miss this close and show after it.
+        val close = Runnable {
+            val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
+            if (activity != null) {
+                activity.closeLxApp(appId, sessionId)
+            } else {
+                Log.w(TAG, "No matching activity for appId: $appId")
+            }
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) close.run()
+        else Handler(Looper.getMainLooper()).post(close)
     }
 
     @JvmStatic
