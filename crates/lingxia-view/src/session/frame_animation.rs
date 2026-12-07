@@ -119,6 +119,8 @@ impl FrameAnimations<'_> {
 
 /// What a frame's animation composes from: the layout at rest already composed at the
 /// frame's offsets, or only its retained layout.
+// Built once per animated frame and moved into `compose`; boxing would only add an allocation.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum Base<'d> {
     Composed(Cow<'d, DisplayList>),
     Retained(&'d Arc<crate::scene::retained::RetainedLayout>),

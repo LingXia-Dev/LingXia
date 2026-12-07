@@ -3,9 +3,9 @@ use crate::ViewSession;
 
 fn module(label: &str) -> String {
     super::source(
-        &(String::from(format!(
+        &(format!(
             "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'{label} '+n.value),h('scroll',{{'data-testid':'s',style:{{height:50}}}},h('view',{{style:{{height:300}}}})))}}"
-        )) + "\nenableHotSwap();"),
+        ) + "\nenableHotSwap();"),
     )
 }
 
@@ -60,11 +60,11 @@ fn a_swapped_module_drives_the_pages_own_players() {
 fn component_locals_survive_a_swap_whatever_order_components_first_rendered_in() {
     // Two tab components; the page shows Paint first, then Inputs, whose local is set.
     let module = |label: &str| {
-        super::source(&(String::from(format!(
+        super::source(&(format!(
             "function Paint(){{const p=useLocal('paint');return h('text',{{}},p.value)}}
              function Inputs(){{const plan=useLocal('initial');return h('button',{{'data-testid':'plan',onClick(){{plan.set('yearly')}}}},'{label} '+plan.value)}}
              function render(){{const tab=useLocal('paint');return h('view',{{}},h('button',{{'data-testid':'tab',onClick(){{tab.set('inputs')}}}},'tab'),tab.value==='paint'?h(Paint,{{}}):h(Inputs,{{}}))}}"
-        )) + "\nenableHotSwap();"))
+        ) + "\nenableHotSwap();"))
     };
     let mut page = ViewSession::new(&module("Plan")).unwrap();
     let press = |page: &mut ViewSession, id: &str| {
@@ -340,11 +340,11 @@ fn a_showcase_select_keeps_a_chosen_plan_across_a_swap() {
 /// A page whose `Card` component, declared as `name`, carries the compile-time id `id`.
 fn identified(name: &str, id: &str) -> String {
     super::source(
-        &(String::from(format!(
+        &(format!(
             "function {name}(){{const n=useLocal(0);return h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'Card '+n.value)}}\n\
          {name}.__lxid={id:?};\n\
          function render(){{return h('view',{{}},h({name},{{}}))}}"
-        )) + "\nenableHotSwap();"),
+        ) + "\nenableHotSwap();"),
     )
 }
 
@@ -391,9 +391,9 @@ fn a_page_with_keyframe_animations_swaps_in_place() {
     let payload = fixture["chart-in"].to_string();
     let module = |label: &str| {
         super::source(
-            &(String::from(format!(
+            &(format!(
                 "function render(){{return h('view',{{}},h('view',{{style:{{width:40,height:40,animation:{payload}}}}}),h('text',{{'data-testid':'t'}},'{label}'))}}"
-            )) + "\nenableHotSwap();"),
+            ) + "\nenableHotSwap();"),
         )
     };
     let mut page = ViewSession::new(&module("before")).unwrap();

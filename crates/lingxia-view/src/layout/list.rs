@@ -600,7 +600,7 @@ mod tests {
                 }
                 4 | 5 => {
                     // Mostly appends, as a chat grows; sometimes a cut.
-                    let count = if (random >> 12) % 4 == 0 {
+                    let count = if (random >> 12).is_multiple_of(4) {
                         (random >> 16) as usize % (heights.len() + 1)
                     } else {
                         heights.len() + 1 + (random >> 16) as usize % 3

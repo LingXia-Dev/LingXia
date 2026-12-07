@@ -2745,7 +2745,18 @@ mod tests {
         // Each shape fits, the whole does not: the limit counts across the drawing.
         let mut many = Vec::new();
         for _ in 0..10_000 {
-            many.extend([11., 16., 0., 0., 1e4, 0., 6.28, 0., 20., 0.]);
+            many.extend([
+                11.,
+                16.,
+                0.,
+                0.,
+                1e4,
+                0.,
+                std::f64::consts::TAU,
+                0.,
+                20.,
+                0.,
+            ]);
         }
         let error = parse(&many).unwrap_err();
         assert!(error.contains("flattened segments"), "{error}");
@@ -2803,17 +2814,14 @@ mod tests {
 
     #[test]
     fn a_stroke_starts_with_butt_caps_a_miter_join_at_ten_and_a_bad_limit_is_refused() {
-        let stroke_of = |drawing: Drawing| {
-            let limit = match drawing.items().next() {
-                Some(Item::Stroke { stroke, .. }) => {
-                    assert_eq!(stroke.start_cap, Cap::Butt);
-                    assert_eq!(stroke.end_cap, Cap::Butt);
-                    assert_eq!(stroke.join, Join::Miter);
-                    stroke.miter_limit
-                }
-                _ => panic!("expected a stroke"),
-            };
-            limit
+        let stroke_of = |drawing: Drawing| match drawing.items().next() {
+            Some(Item::Stroke { stroke, .. }) => {
+                assert_eq!(stroke.start_cap, Cap::Butt);
+                assert_eq!(stroke.end_cap, Cap::Butt);
+                assert_eq!(stroke.join, Join::Miter);
+                stroke.miter_limit
+            }
+            _ => panic!("expected a stroke"),
         };
         assert_eq!(stroke_of(parse(&[24., 0., 0., 1., 1.]).unwrap()), 10.0);
         assert_eq!(

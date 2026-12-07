@@ -812,7 +812,8 @@ fn an_append_chain_flattens_so_limits_bound_one_append_not_the_history() {
 #[test]
 fn to_image_writes_the_picture_once_its_images_load_and_rejects_when_one_fails() {
     use std::sync::{Arc, Mutex};
-    let written: Arc<Mutex<Vec<(Vec<u8>, String)>>> = Arc::default();
+    type Written = Vec<(Vec<u8>, String)>;
+    let written: Arc<Mutex<Written>> = Arc::default();
     let mut page = pad_page();
     let sink = Arc::clone(&written);
     page.set_picture_writer(Arc::new(move |bytes: &[u8], extension: &str| {

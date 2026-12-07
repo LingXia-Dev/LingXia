@@ -458,7 +458,7 @@ fn a_refused_value_fails_a_strict_decode_and_is_left_off_by_the_wire() {
         field::HEIGHT,
         20
     ]);
-    let strict = wire(buffer.clone()).err().expect("strict decode refuses");
+    let strict = wire(buffer.clone()).expect_err("strict decode refuses");
     assert!(
         strict.contains("data-testid=\"card\"") && strict.contains("field width"),
         "{strict}"
@@ -500,7 +500,7 @@ fn a_canvas_names_its_drawing_by_id_and_a_bad_id_is_placed_and_left_off() {
         ])
     };
     let bad = canvas(json!({"ops": [23, 0, 0, 4, 4], "styles": []}));
-    let strict = wire(bad.clone()).err().expect("strict decode refuses");
+    let strict = wire(bad.clone()).expect_err("strict decode refuses");
     assert!(
         strict.starts_with("VIEW_CANVAS") && strict.contains("data-testid=\"pad\""),
         "{strict}"

@@ -976,7 +976,7 @@ mod tests {
                         scene,
                         &bindings,
                         pass::Target {
-                            size: size.clone(),
+                            size,
                             view: &view,
                             depth: Some(&depth),
                             init: if index == 0 {
@@ -1125,7 +1125,7 @@ mod tests {
                     &entry.scene,
                     &bindings,
                     pass::Target {
-                        size: size.clone(),
+                        size,
                         view: &view,
                         depth: Some(&depth),
                         init: vello_gpu::TargetInit::Clear(Default::default()),
@@ -1363,7 +1363,7 @@ mod tests {
                         scene,
                         &bindings,
                         pass::Target {
-                            size: size.clone(),
+                            size,
                             view: &view,
                             depth: Some(&depth),
                             init: if index == 0 && clear {
