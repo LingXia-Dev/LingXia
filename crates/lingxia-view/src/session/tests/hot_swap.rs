@@ -106,7 +106,7 @@ pub(crate) fn showcase_page_module(page: &str) -> String {
 /// to a copy, as a save in an editor would.
 /// A save that adds a line to `ControlsDemo`, the component above the plan select on `view-controls`.
 pub(crate) const SIBLING_EDIT: (&str, &str, &str) = (
-    "shared/view-lab/elements.tsx",
+    "components/view-lab/elements.tsx",
     "<Readout testId=\"lab-controls-values\"",
     "<text className=\"text-xs\">Edited</text>\n      <Readout testId=\"lab-controls-values\"",
 );
@@ -127,7 +127,13 @@ pub(crate) fn showcase_page_module_edited(page: &str, edit: Option<(&str, &str, 
     let mut source_root = lab.clone();
     if let Some((file, from, to)) = edit {
         let copy = out.join("src");
-        for dir in [format!("pages/{page}"), "shared".into(), "theme".into()] {
+        for dir in [
+            format!("pages/{page}"),
+            "components".into(),
+            "logic".into(),
+            "shared".into(),
+            "theme".into(),
+        ] {
             copy_tree(&lab.join(&dir), &copy.join(&dir));
         }
         std::fs::copy(lab.join("lxapp.json"), copy.join("lxapp.json")).unwrap();
