@@ -53,6 +53,7 @@ pub use super::input_protocol::MAX_PASTE_REQUEST_BYTES;
 pub use super::input_protocol::MAX_REQUEST_BYTES as MAX_INPUT_REQUEST_BYTES;
 pub use bridge::BridgeUpdate;
 pub(crate) use frame_stats::SPARK as HUD_SPARK;
+pub use pump::REFUSED_PRESENTS;
 pub use reveal::{BLANK_TOLERANCE, BUSY_HOLD, FIRST_FRAME_WATCHDOG, REVEAL_DEADLINE};
 pub use telemetry::TransitionEvent;
 pub use text_menu::{MenuAction, MenuTarget, TextMenu};
@@ -538,6 +539,9 @@ struct Main<F> {
     stale_declines: u32,
     /// Consecutive declines retried on their own; a presented frame resets it.
     declined_retries: u32,
+    /// Consecutive frames the target refused to show. Past [`pump::REFUSED_PRESENTS`] the host
+    /// stops retrying on its own: a suspended surface refuses every frame until it returns.
+    refused_presents: u32,
     /// The presenter keeps only its newest frame; nothing is prepared ahead any more.
     single_target: bool,
     /// A pointer is pressed on the page.
@@ -804,6 +808,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     declined: false,
                     stale_declines: 0,
                     declined_retries: 0,
+                    refused_presents: 0,
                     single_target: false,
                     pointer_down: false,
                     last_build: Duration::ZERO,
@@ -900,6 +905,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     }
 
     pub fn set_visible(&self, visible: bool) {
+        self.inner.main().refused_presents = 0;
         if !visible {
             self.inner.main().hover_point = None;
             self.inner.main().cursor_point = None;
@@ -935,6 +941,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// The presentation target was replaced or resized. A frame being built for the same size,
     /// scale and environment still presents; one built for other inputs is rebuilt.
     pub fn surface_changed(&self) {
+        self.inner.main().refused_presents = 0;
         // Back on screen: a visible page's videos play again where they held.
         let visible = self.inner.main().visible && !self.inner.window_stopped();
         self.inner.hide_videos(!visible);
@@ -1071,6 +1078,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// Present again without rerunning the View.
     pub fn redraw(&self) {
+        self.inner.main().refused_presents = 0;
         self.inner.schedule();
     }
 

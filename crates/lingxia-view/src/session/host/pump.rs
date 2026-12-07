@@ -97,6 +97,10 @@ use crate::session::FRAME_DECLINED as DECLINED;
 /// Declined frames retried at the next vsync with nothing else pending.
 const DECLINED_RETRIES: u32 = 4;
 
+/// Refused presents retried on their own; after them the host waits for the platform (a
+/// redraw, a changed or returning surface).
+pub const REFUSED_PRESENTS: u32 = 4;
+
 /// How long a shown page may owe a frame before a running test hears of it.
 pub const FRAME_GAP: Duration = Duration::from_secs(1);
 
@@ -1040,6 +1044,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.pending = true;
         }
         let mut retry = false;
+        let mut refused = false;
         if current {
             let Prepared {
                 frame,
@@ -1098,7 +1103,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     )
                 }
                 Ok(false) => {
-                    retry = true;
+                    refused = true;
+                    retry = self.refused_present();
                     self.covered_refusal();
                     self.main().release_input(pacing.input);
                     if newer {
@@ -1108,14 +1114,14 @@ impl<A: PlatformAdapter> Inner<A> {
                 Err(error) => self.fail(error),
             }
         }
-        if retry {
+        if refused {
             // Frames built on the refused one cannot present either.
-            {
-                let mut main = self.main();
-                main.drop_prepared();
-                main.drop_ahead();
-                main.dirty = true;
-            }
+            let mut main = self.main();
+            main.drop_prepared();
+            main.drop_ahead();
+            main.dirty = true;
+        }
+        if retry {
             // The target refused a frame; try again on a later display frame.
             let host = self.clone();
             self.adapter
@@ -1124,11 +1130,24 @@ impl<A: PlatformAdapter> Inner<A> {
         let wanted = {
             let mut main = self.main();
             let declined = std::mem::take(&mut main.declined);
-            !main.disposed && (main.pending || declined || (main.animating && !retry))
+            !main.disposed && (main.pending || declined || (main.animating && !refused))
         };
         if wanted {
             self.schedule();
         }
+    }
+
+    /// Count a frame the target refused to show; false once the host should stop retrying.
+    fn refused_present(&self) -> bool {
+        let mut main = self.main();
+        main.refused_presents += 1;
+        if main.refused_presents == REFUSED_PRESENTS + 1 {
+            log::warn!(
+                target: "lingxia_view",
+                "the surface refused {REFUSED_PRESENTS} frames in a row; frames wait for it to return"
+            );
+        }
+        main.refused_presents <= REFUSED_PRESENTS
     }
 
     /// A presenter that keeps only the newest prepared frame refuses every frame with one
@@ -1195,6 +1214,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 snapshot, surface, page, revision, offsets, timing, vsync, pacing, flight,
             );
         } else {
+            let retry = shown || self.refused_present();
             if !shown {
                 self.covered_refusal();
             }
@@ -1204,7 +1224,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.drop_prepared();
             main.drop_ahead();
             main.dirty = true;
-            main.pending = true;
+            main.pending |= retry;
         }
         if self.main().prepared.is_some() {
             self.request_frame();
@@ -1284,6 +1304,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.snapshot = Some(snapshot.clone());
             main.presented_flight = flight;
             main.declined_retries = 0;
+            main.refused_presents = 0;
             // Repainting an old frame (caret, scroll) is not recovery, nor is a frame started
             // before the failure.
             let failed = main.failure.is_some();

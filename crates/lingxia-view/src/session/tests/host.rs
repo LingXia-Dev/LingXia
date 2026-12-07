@@ -4913,6 +4913,45 @@ fn a_deferred_present_holds_the_next_frame_until_it_reaches_the_screen() {
     );
 }
 
+/// A surface that refuses every frame (suspended, never bound again) stops the frame loop after
+/// a few retries; the platform's redraw for a returning surface tries again.
+#[test]
+fn a_surface_refusing_every_frame_stops_the_frame_loop_until_the_platform_redraws() {
+    let worker = ViewWorker::spawn("test-refused-loop").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',{},'R')}"),
+        false,
+    );
+    host.adapter()
+        .defer
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let handed = || *host.adapter().log.lock().unwrap().handed.last().unwrap();
+    let mut retried = 0;
+    loop {
+        let refused = handed();
+        host.deferred_presented(refused, false);
+        run_frames(&platform, &host, 3);
+        if handed() == refused {
+            break;
+        }
+        retried += 1;
+        assert!(
+            retried < 20,
+            "frames keep coming for a surface that refuses them"
+        );
+    }
+    assert_eq!(retried, crate::session::host::REFUSED_PRESENTS);
+    host.redraw();
+    run_frames(&platform, &host, 3);
+    host.deferred_presented(handed(), true);
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["R"]);
+}
+
 fn dark_notice() -> u32 {
     let dark = crate::theme::Palette::builtin(true);
     crate::interaction::chrome::FeedbackStyle::for_palette(&dark, true).notice_text
