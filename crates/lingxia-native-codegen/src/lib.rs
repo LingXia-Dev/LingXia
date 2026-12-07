@@ -10,6 +10,7 @@
 //! - `native.js` — the View client as a browser global, for plain HTML pages
 //! - `.rs` — Rust registry (`mod __lingxia_native { pub fn install() }`)
 
+pub mod extension;
 mod external;
 pub mod native_error;
 pub mod syntax;
@@ -251,6 +252,27 @@ pub fn build() {
     let out = Path::new(&out_dir).join("lingxia_native_handlers.rs");
     if let Err(err) = generate_rust_registry(&src, &out) {
         panic!("LingXia native routes: {err:#}");
+    }
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    let cargo_toml = Path::new(&manifest_dir).join("Cargo.toml");
+    let extension = fs::read_to_string(&cargo_toml)
+        .map_err(anyhow::Error::from)
+        .and_then(|text| extension::read_manifest(&text));
+    match extension {
+        Ok(Some(manifest)) => {
+            if !declares_routes(&src.join("lib.rs")).unwrap_or(false) {
+                panic!(
+                    "LingXia native extension `{}`: add `lingxia::routes!();` to src/lib.rs",
+                    manifest.id
+                );
+            }
+            let version = std::env::var("CARGO_PKG_VERSION").expect("run from a build script");
+            for line in extension::metadata_lines(&manifest, &version) {
+                println!("{line}");
+            }
+        }
+        Ok(None) => {}
+        Err(err) => panic!("LingXia native extension: {err:#}"),
     }
     // Apple apps link the staticlib with the Swift host; the macOS cdylib `cargo test` also
     // builds is never loaded, so only it may leave the host's symbols unresolved.
