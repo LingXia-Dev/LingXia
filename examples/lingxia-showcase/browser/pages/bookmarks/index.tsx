@@ -262,7 +262,7 @@ function Bookmarks({ data, actions }: View) {
         }
       >
         <view className="gap-4">
-          <TextInput label={t('bookmarks.url')} bind={formUrl} type="text" inputMode="text" autoCapitalize="none" placeholder="https://" hasAutoFocus isRequired />
+          <TextInput label={t('bookmarks.url')} bind={formUrl} type="text" inputMode="text" autoCapitalize="none" placeholder="https://" translate="no" hasAutoFocus isRequired />
           <TextInput label={t('bookmarks.name')} bind={formTitle} optionalLabel={t('common.optional')} />
           {problemLine}
         </view>
