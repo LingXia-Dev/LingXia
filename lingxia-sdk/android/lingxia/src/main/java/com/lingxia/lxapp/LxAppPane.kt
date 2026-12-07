@@ -66,6 +66,8 @@ internal class LxAppPane(
     val root: FrameLayout,
     /** The main region's pane owns the window: its bars, orientation and background. */
     val isMain: Boolean = true,
+    /** A sheet carries its own capsule; an aside's chrome belongs to the browser. */
+    val hasCapsule: Boolean = isMain,
 ) {
     companion object {
         private const val TAG = "LingXia.WebView"
@@ -306,11 +308,13 @@ internal class LxAppPane(
 
 
     internal fun shouldShowCapsuleButton(targetAppId: String, targetSessionId: Long): Boolean {
-        if (!isMain || activity.isMediaFullscreen) return false
+        if (!hasCapsule || activity.isMediaFullscreen) return false
         if (targetAppId.isBlank() || targetSessionId <= 0L) return false
 
         val homeAppId = LxApp.homeAppId ?: return false
         if (targetAppId == homeAppId) return false
+        // The opener stays current under its sheet; a sheet pane holds only its own session.
+        if (!isMain) return targetAppId == appId && targetSessionId == currentSessionId
 
         val current = NativeApi.getCurrentLxApp() ?: return false
         if (!current.isValid()) return false

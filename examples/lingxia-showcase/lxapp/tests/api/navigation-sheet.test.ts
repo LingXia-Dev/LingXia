@@ -299,6 +299,20 @@ test('a user dismisses a sheet by tapping outside it, unless it is not dismissib
     await tapOutside(t, outside);
     await expect.poll(() => reasons(t, CHAT)).toEqual(['user']);
   });
+
+  await t.step('the sheet carries a capsule, and its close button closes it as the user', async () => {
+    const earlier = (await reasons(t, GALLERY)).length;
+    await open(t, GALLERY, { placement: 'sheet', size: { height: '70%' } });
+    // The capsule's buttons in reading order: more, then close.
+    const capsule = await t.waitFor(() => t.app.chrome.elements({ scope: 'capsule' }), {
+      until: (buttons) => buttons.length === 2 && buttons.every((button) => button.label !== ''),
+      timeout: 10_000,
+    });
+    const [, close] = [...capsule].sort((a, b) => a.bounds[0] - b.bounds[0]);
+    expect(close.bounds[1], 'the capsule sits inside the sheet, under its top edge').toBeGreaterThan(window.height * 0.3);
+    await t.app.chrome.tap({ label: close.label, scope: 'capsule' });
+    await expect.poll(async () => (await reasons(t, GALLERY)).slice(earlier)).toEqual(['user']);
+  });
 });
 
 test('a host without sheets opens the app as usual', {

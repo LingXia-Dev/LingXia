@@ -165,7 +165,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         activeSessionId = sessionId
 
         val root = FrameLayout(activity)
-        val pane = LxAppPane(activity, root, isMain = false)
+        val pane = LxAppPane(activity, root, isMain = false, hasCapsule = true)
         pane.appId = appId
         pane.currentSessionId = sessionId
         pane.setupWebViewContainer()
