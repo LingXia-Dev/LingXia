@@ -158,7 +158,7 @@ impl NavigationBarState {
             None => self
                 .manifest
                 .title
-                .resolve(&super::display_language())
+                .resolve(&super::display_language_preferences())
                 .to_string(),
         }
     }

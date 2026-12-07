@@ -6,6 +6,10 @@ description = "LingXia message catalogues: ICU MessageFormat messages in FormatJ
 license = "MIT"
 repository.workspace = true
 
+[features]
+# Embed the Chinese and Japanese word dictionary for `Intl.Segmenter` (2 MB; `data/intl.toml`).
+cjdict = []
+
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde_json = { workspace = true }

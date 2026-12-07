@@ -181,6 +181,9 @@ impl Parser {
                     }
                     self.expect('>')?;
                     let children = self.parts(in_plural, Some(&name))?;
+                    if children.is_empty() {
+                        return Err(self.error(format!("`<{name}></{name}>` wraps nothing")));
+                    }
                     parts.push(Part::Tag { name, children });
                 }
                 _ => {
@@ -459,6 +462,14 @@ impl Message {
     pub fn signature(&self) -> Result<Signature, String> {
         let mut signature = Signature::new();
         collect(&self.parts, &mut signature)?;
+        // A call passes arguments and tag functions in one object.
+        if let Some(name) = signature
+            .keys()
+            .filter_map(|name| name.strip_prefix('<')?.strip_suffix('>'))
+            .find(|name| signature.contains_key(*name))
+        {
+            return Err(format!("`{name}` names both a tag and an argument"));
+        }
         Ok(signature)
     }
 }
@@ -603,6 +614,7 @@ mod tests {
             "{n, number, ::currency/EUR}",
             "{d, date, full}",
             "<br/>",
+            "<b></b>",
             "<b>open",
             "a</b>",
             "{n",
@@ -625,7 +637,7 @@ mod tests {
                 .signature()
                 .is_err()
         );
-        assert!(parse("<n>x</n> {n}").unwrap().signature().is_ok());
+        assert!(parse("<n>x</n> {n}").unwrap().signature().is_err());
         assert_eq!(signature("{d} {d, date}")["d"], Use::Date);
         let both = signature("{s, select, a {A} other {}} {s, select, b {B} other {}}");
         assert_eq!(both["s"], Use::Select(["a".into(), "b".into()].into()));

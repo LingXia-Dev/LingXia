@@ -47,30 +47,23 @@ impl From<String> for LocalizedText {
 }
 
 impl LocalizedText {
-    /// The text to show for `language` (a BCP-47 tag), narrowed to the declared languages as a
-    /// page narrows it: the exact tag, then the closest of the same language, then the source.
-    /// An unbound key shows as itself.
-    pub fn resolve(&self, language: &str) -> &str {
+    /// The text to show a reader of `preferred` (BCP-47 tags, most preferred first), narrowed as
+    /// [`narrow`] does. An unbound key shows as itself.
+    pub fn resolve<S: AsRef<str>>(&self, preferred: &[S]) -> &str {
         let entries = match self {
             Self::Plain(text) | Self::Message(text) => return text,
             Self::Bound { entries, .. } => entries,
         };
-        let wanted = Tag::parse(language);
-        let mut best: Option<(i32, &str)> = None;
-        for (tag, text) in entries {
-            let candidate = Tag::parse(tag);
-            if candidate == wanted {
-                return text;
-            }
-            let Some(score) = wanted.affinity(&candidate) else {
-                continue;
-            };
-            if best.is_none_or(|(top, _)| score > top) {
-                best = Some((score, text));
-            }
-        }
-        best.map(|(_, text)| text)
-            .or_else(|| entries.first().map(|(_, text)| text.as_str()))
+        preferred
+            .iter()
+            .find_map(|language| {
+                best(
+                    language.as_ref(),
+                    entries.iter().map(|(tag, text)| (tag.as_str(), text)),
+                )
+            })
+            .or_else(|| entries.first().map(|(_, text)| text))
+            .map(String::as_str)
             .unwrap_or_default()
     }
 
@@ -104,24 +97,38 @@ impl LocalizedText {
     }
 }
 
-/// The entry of `languages` a reader of `language` reads best: the exact tag,
-/// then the closest of the same language, then the first. `None` for an empty list.
-pub fn narrow<'a>(language: &str, languages: &'a [String]) -> Option<&'a str> {
+/// The entry of `languages` for a reader of `preferred` (most preferred first): the first
+/// preferred tag any entry serves picks its best entry; else the first entry. `None` for an
+/// empty list.
+pub fn narrow<'a, S: AsRef<str>>(preferred: &[S], languages: &'a [String]) -> Option<&'a str> {
+    preferred
+        .iter()
+        .find_map(|language| {
+            best(
+                language.as_ref(),
+                languages.iter().map(|tag| (tag.as_str(), tag.as_str())),
+            )
+        })
+        .or_else(|| languages.first().map(String::as_str))
+}
+
+/// The value of the candidate that serves a reader of `language` best: the exact tag, else
+/// the same language in the same script, the closest region first.
+fn best<'a, T>(language: &str, candidates: impl Iterator<Item = (&'a str, T)>) -> Option<T> {
     let wanted = Tag::parse(language);
-    let mut best: Option<(i32, &str)> = None;
-    for tag in languages {
+    let mut best: Option<(i32, T)> = None;
+    for (tag, value) in candidates {
         let candidate = Tag::parse(tag);
         if candidate == wanted {
-            return Some(tag);
+            return Some(value);
         }
         if let Some(score) = wanted.affinity(&candidate)
-            && best.is_none_or(|(top, _)| score > top)
+            && best.as_ref().is_none_or(|(top, _)| score > *top)
         {
-            best = Some((score, tag));
+            best = Some((score, value));
         }
     }
-    best.map(|(_, tag)| tag)
-        .or_else(|| languages.first().map(String::as_str))
+    best.map(|(_, value)| value)
 }
 
 /// The parts of a tag that decide which text a reader can read.
@@ -171,9 +178,8 @@ impl Tag {
         }
     }
 
-    /// How well `candidate` serves a reader of `self`; `None` for another
-    /// language. A script both sides name decides first: the same one is
-    /// best, the other one is worse than none at all.
+    /// How well `candidate` serves a reader of `self`; `None` for another language or another
+    /// script.
     fn affinity(&self, candidate: &Tag) -> Option<i32> {
         if self.language != candidate.language {
             return None;
@@ -181,7 +187,6 @@ impl Tag {
         let mut score = 1;
         match (self.effective_script(), candidate.effective_script()) {
             (Some(a), Some(b)) if a == b => score += 4,
-            // Never fall across scripts (e.g. zh-Hant must not fall back to zh-Hans).
             (Some(_), Some(_)) => return None,
             _ => {}
         }
@@ -253,15 +258,50 @@ mod tests {
     #[test]
     fn narrows_the_display_language_to_the_languages_an_app_is_written_in() {
         let languages: Vec<String> = ["en", "zh-Hans", "zh-Hant"].map(String::from).into();
-        assert_eq!(narrow("EN_us", &languages), Some("en"));
-        assert_eq!(narrow("zh-CN", &languages), Some("zh-Hans"));
-        assert_eq!(narrow("zh-TW", &languages), Some("zh-Hant"));
+        assert_eq!(narrow(&["EN_us"], &languages), Some("en"));
+        assert_eq!(narrow(&["zh-CN"], &languages), Some("zh-Hans"));
+        assert_eq!(narrow(&["zh-TW"], &languages), Some("zh-Hant"));
         assert_eq!(
-            narrow("ja-JP", &languages),
+            narrow(&["ja-JP"], &languages),
             Some("en"),
             "the first is the fallback"
         );
-        assert_eq!(narrow("ja-JP", &[]), None);
+        assert_eq!(narrow(&["ja-JP"], &[]), None);
+    }
+
+    #[test]
+    fn never_falls_back_across_scripts() {
+        let simplified: Vec<String> = ["en-US", "zh-CN"].map(String::from).into();
+        assert_eq!(narrow(&["zh-TW"], &simplified), Some("en-US"));
+        assert_eq!(narrow(&["zh-Hant-HK"], &simplified), Some("en-US"));
+        let traditional: Vec<String> = ["en-US", "zh-TW"].map(String::from).into();
+        assert_eq!(narrow(&["zh-CN"], &traditional), Some("en-US"));
+        assert_eq!(narrow(&["zh-Hans"], &traditional), Some("en-US"));
+    }
+
+    #[test]
+    fn falls_back_to_another_region_of_the_same_script() {
+        let languages: Vec<String> = ["en-US", "zh-CN", "zh-TW"].map(String::from).into();
+        assert_eq!(narrow(&["zh-HK"], &languages), Some("zh-TW"));
+        assert_eq!(narrow(&["zh-MO"], &languages), Some("zh-TW"));
+        assert_eq!(narrow(&["zh-SG"], &languages), Some("zh-CN"));
+        assert_eq!(narrow(&["zh-MY"], &languages), Some("zh-CN"));
+        let english: Vec<String> = ["zh-CN", "en-US"].map(String::from).into();
+        assert_eq!(narrow(&["en-GB"], &english), Some("en-US"));
+        let regions: Vec<String> = ["en-US", "en-GB"].map(String::from).into();
+        assert_eq!(narrow(&["en-GB"], &regions), Some("en-GB"));
+        assert_eq!(narrow(&["en-AU"], &regions), Some("en-US"));
+    }
+
+    #[test]
+    fn walks_the_preferred_list_before_the_fallback() {
+        let simplified: Vec<String> = ["en-US", "zh-CN"].map(String::from).into();
+        assert_eq!(narrow(&["zh-TW", "zh-CN"], &simplified), Some("zh-CN"));
+        let languages: Vec<String> = ["en", "de"].map(String::from).into();
+        assert_eq!(narrow(&["fr", "de"], &languages), Some("de"));
+        assert_eq!(narrow(&["fr-FR", "de-AT", "en-GB"], &languages), Some("de"));
+        assert_eq!(narrow(&["fr", "it"], &languages), Some("en"));
+        assert_eq!(narrow::<&str>(&[], &languages), Some("en"));
     }
 
     #[test]
@@ -280,19 +320,20 @@ mod tests {
             )
         });
         assert_eq!(
-            text.resolve("zh-Hant-HK"),
+            text.resolve(&["zh-Hant-HK"]),
             "節點",
             "a region implies the script"
         );
-        assert_eq!(text.resolve("zh-Hans-SG"), "节点");
-        assert_eq!(text.resolve("ja-JP"), "Nodes", "else the source");
+        assert_eq!(text.resolve(&["zh-Hans-SG"]), "节点");
+        assert_eq!(text.resolve(&["ja-JP"]), "Nodes", "else the source");
+        assert_eq!(text.resolve(&["ja-JP", "zh-HK"]), "節點");
 
         let mut text: LocalizedText =
             serde_json::from_value(serde_json::json!({ "message": "tab.nodes" })).unwrap();
         let languages: Vec<String> = ["en-US", "zh-CN", "en-XA"].map(String::from).into();
         text.bind(&languages, |tag| Some(format!("{tag} text")));
         assert_eq!(
-            text.resolve("en-US"),
+            text.resolve(&["en-US"]),
             "en-US text",
             "the source matches exactly, ahead of another English"
         );

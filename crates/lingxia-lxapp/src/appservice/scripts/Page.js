@@ -13,16 +13,18 @@
     }
     realTimers = { set, clear };
   }
+  // The `lx` a page's View requests run against: a plugin page's own scope.
+  function lxOf(svc) {
+    const pluginId = svc && svc._pluginId;
+    const scopes = globalThis.__LX_PLUGIN_SCOPES__;
+    return pluginId && scopes && scopes[pluginId] ? scopes[pluginId] : lx;
+  }
   // A View `<link to>`: `{ back: n }` or a target of `lx.nav.go`, settled
   // once the destination is on screen. A link to where its page already is does nothing,
   // unless it replaces: a replace reloads the page.
   Object.defineProperty(globalThis, "__lxNavForView", {
     value: async (target, svc) => {
-      const pluginId = svc && svc._pluginId;
-      const scopedLx =
-        pluginId && globalThis.__LX_PLUGIN_SCOPES__ && globalThis.__LX_PLUGIN_SCOPES__[pluginId]
-          ? globalThis.__LX_PLUGIN_SCOPES__[pluginId]
-          : lx;
+      const scopedLx = lxOf(svc);
       if (target.back !== undefined) return scopedLx.nav.back(target.back);
       const here = svc && svc.page;
       if (here && target.app === undefined && target.replace !== true && (target.tab !== undefined
@@ -32,6 +34,11 @@
       const went = replace === true ? scopedLx.nav.go(to, { replace: true }) : scopedLx.nav.go(to);
       await (went && went.opened ? went.opened : went);
     },
+    configurable: true,
+  });
+  // A View `copy(text)`: the same write as `lx.clipboard.writeText`, so Logic's mocks see it.
+  Object.defineProperty(globalThis, "__lxCopyForView", {
+    value: (params, svc) => lxOf(svc).clipboard.writeText(params.text),
     configurable: true,
   });
   Object.defineProperty(globalThis, "__lxCaptureTimers", {

@@ -19,6 +19,8 @@ automation = []
 dev-bundles = []
 # Test-only constructors for exercising native caller matrices across crates.
 test-utils = []
+# Chinese and Japanese words for `Intl.Segmenter` where rong supplies `Intl` (2 MB of data).
+intl-cjdict = ["lingxia-i18n/cjdict"]
 # Rust route tests: a real session per test. Turned on only by `lingxia/testing`.
 testing = []
 # Attribute Logic and transfer traffic to its lxapp in Rong's network

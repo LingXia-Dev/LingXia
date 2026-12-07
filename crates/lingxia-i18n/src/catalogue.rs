@@ -5,7 +5,7 @@
 //!                   "description": "Under the list; count = items in the cart." } }
 //! ```
 
-use crate::message::{self, Message, Signature};
+use crate::message::{self, Message, Part, Signature};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -121,12 +121,26 @@ fn entry(key: &str, value: &serde_json::Value, is_source: bool) -> Result<Entry,
     }
     let message = message::parse(source).map_err(|error| format!("{error}"))?;
     let signature = message.signature()?;
+    if is_source && wraps_everything(&message) {
+        return Err(
+            "a tag wraps the whole message; style the `<text>` instead and drop the tag".into(),
+        );
+    }
     Ok(Entry {
         source: source.to_string(),
         message,
         signature,
         description,
     })
+}
+
+/// One tag around all of a message, give or take spaces: styling, not part of the sentence.
+fn wraps_everything(message: &Message) -> bool {
+    let mut parts = message
+        .parts
+        .iter()
+        .filter(|part| !matches!(part, Part::Text(text) if text.trim().is_empty()));
+    matches!((parts.next(), parts.next()), (Some(Part::Tag { .. }), None))
 }
 
 /// What a translation gets wrong against its source, and the source keys it has yet to translate.
@@ -206,5 +220,59 @@ mod tests {
             ]
         );
         assert_eq!(missing, ["a.left"]);
+    }
+
+    #[test]
+    fn a_tag_belongs_inside_a_sentence() {
+        let whole =
+            r#"{ "a.terms": { "defaultMessage": " <link>Terms</link> ", "description": "d" } }"#;
+        let problems = Catalogue::parse(whole, true).unwrap_err();
+        assert!(
+            problems[0].reason.contains("wraps the whole message"),
+            "{problems:?}"
+        );
+        assert!(Catalogue::parse(whole, false).is_ok());
+        assert!(
+            Catalogue::parse(
+                r#"{ "a.terms": { "defaultMessage": "Read the <link>terms</link>", "description": "d" } }"#,
+                true
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn drift_names_the_tags_a_translation_drops_adds_or_renames() {
+        let source = Catalogue::parse(
+            r#"{ "a.terms": { "defaultMessage": "Read the <link>terms</link> and <b>sign</b>", "description": "d" } }"#,
+            true,
+        )
+        .unwrap();
+        let reasons = |translated: &str| {
+            let translation = Catalogue::parse(
+                &format!(r#"{{ "a.terms": {{ "defaultMessage": "{translated}" }} }}"#),
+                false,
+            )
+            .unwrap();
+            check(&source, &translation)
+                .0
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        // Reordered and nested tags are the translator's to choose.
+        assert!(reasons("<b>签署</b>前请阅读<link>条款</link>").is_empty());
+        assert!(reasons("<link>阅读<b>条款</b></link>后签署").is_empty());
+        assert_eq!(
+            reasons("阅读<link>条款</link>后签署"),
+            ["a.terms: drops `<b>`"]
+        );
+        assert_eq!(
+            reasons("阅读<link>条款</link>后<i>签署</i>"),
+            [
+                "a.terms: drops `<b>`",
+                "a.terms: adds `<i>`, which the source does not take"
+            ]
+        );
     }
 }

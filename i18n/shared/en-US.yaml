@@ -166,9 +166,32 @@ gpu:
   a11y_level: "Level {level}"
   # A partly checked GPU page control (aria-checked="mixed"), where the platform has no such state.
   a11y_mixed: "Partially checked"
+  # A GPU page control's own checked or on state, spoken first when the platform's state text is
+  # replaced by one that adds a phrase below.
+  a11y_checked: "Checked"
+  a11y_not_checked: "Not checked"
+  a11y_on: "On"
+  a11y_off: "Off"
+  # A GPU page disclosure's state, where the platform reader has none of its own.
+  a11y_expanded: "Expanded"
+  a11y_collapsed: "Collapsed"
+  # A GPU page table header's sort order (aria-sort).
+  a11y_sorted_ascending: "Sorted ascending"
+  a11y_sorted_descending: "Sorted descending"
+  # The current item of a GPU page set (aria-current), by kind.
+  a11y_current_page: "Current page"
+  a11y_current_step: "Current step"
+  a11y_current_location: "Current location"
+  a11y_current_date: "Current date"
+  a11y_current: "Current"
+  # A GPU page control that shows its state but does not change (readOnly).
+  a11y_read_only: "Read only"
   # A screen reader action on a GPU page element that zooms (onPinch).
   a11y_zoom_in: "Zoom in"
   a11y_zoom_out: "Zoom out"
+  # A screen reader action on a GPU page reorder handle: its item one place earlier, or later.
+  a11y_move_backward: "Move earlier"
+  a11y_move_forward: "Move later"
   # The Return key of a GPU page's number pad, on the bar above it (iOS has none on the pad).
   key_go: "Go"
   key_next: "Next"

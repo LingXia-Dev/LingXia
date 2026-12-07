@@ -7,7 +7,7 @@
 //! - `f.p(value, offset, ordinal, cases)` calls the case for `=value`, else for the plural
 //!   category of `value - offset`, else `other`, passing it `value - offset` for `#`;
 //! - `f.s(value, cases)` calls `cases[value]`, else `cases.other`;
-//! - `f.tag(fn, contents)` hands a tag's joined contents to the caller's function;
+//! - `f.tag(fn, contents, name)` hands a tag's joined contents to the caller's function;
 //! - `f.i(value)` is a text argument as parts, in FSI…PDI when it needs isolating (`format::format`);
 //!   `f.n`, `f.d` and `f.t` isolate their own output in LRI…PDI.
 
@@ -200,7 +200,12 @@ fn expression(part: &Part, pound: Option<&str>) -> String {
             format!("f.s({}, {{ {} }})", arg(name), cases.join(", "))
         }
         Part::Tag { name, children } => {
-            format!("f.tag({}, f.j({}))", arg(name), list(children, pound))
+            format!(
+                "f.tag({}, f.j({}), {})",
+                arg(name),
+                list(children, pound),
+                string(name)
+            )
         }
     }
 }
@@ -318,7 +323,8 @@ if (failures.length) { console.error(failures.join('\n')); process.exit(1); }
             r#"{ "a.price": { "defaultMessage": "{price}/חודש", "description": "d" },
                  "a.hello": { "defaultMessage": "Hello, {name}! You have {n, number} new.", "description": "d" },
                  "a.files": { "defaultMessage": "{n, plural, one {# ملف} other {# ملفات}}", "description": "d" },
-                 "a.pick": { "defaultMessage": "{kind, select, a {أ} other {ب}}", "description": "d" } }"#,
+                 "a.pick": { "defaultMessage": "{kind, select, a {أ} other {ب}}", "description": "d" },
+                 "a.terms": { "defaultMessage": "Read the <link>terms of <b>{name}</b></link>.", "description": "d" } }"#,
             true,
         )
         .unwrap();
@@ -329,6 +335,8 @@ if (failures.length) { console.error(failures.join('\n')); process.exit(1); }
             ["a.hello", "ar", { "name": "Ann", "n": 3 }],
             ["a.files", "ar", { "n": 5 }],
             ["a.pick", "ar", { "kind": "a" }],
+            // With no tag functions (WebView `t`, View `t.plain`) a tag keeps its text, as in Logic.
+            ["a.terms", "en-US", { "name": "Ann" }],
         ]);
         let rust: Vec<String> = cases
             .as_array()
@@ -437,7 +445,7 @@ if (failures.length) { console.error(failures.join('\n')); process.exit(1); }
         .unwrap();
         assert_eq!(
             module(&catalogue),
-            "export default {\n  \"a.others\": (a, f) => f.j([f.p(a[\"n\"], 1, false, { \"=0\": (h) => f.j([\"nobody\"]), \"other\": (h) => f.j([f.tag(a[\"b\"], f.j([f.n(h, \"\")])), \" more\"]) })]),\n};\n"
+            "export default {\n  \"a.others\": (a, f) => f.j([f.p(a[\"n\"], 1, false, { \"=0\": (h) => f.j([\"nobody\"]), \"other\": (h) => f.j([f.tag(a[\"b\"], f.j([f.n(h, \"\")]), \"b\"), \" more\"]) })]),\n};\n"
         );
     }
 }

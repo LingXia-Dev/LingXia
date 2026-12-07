@@ -112,9 +112,9 @@ pub use lxapp::{
     bundled_lxapp_asset_available, clear_active_display_language_session_override,
     clear_display_language_session_override, close_lxapp,
     config::LxAppInfo,
-    create_page_instance, display_language, display_language_state, display_language_state_update,
-    dispose_page_instance, dispose_page_instance_by_id, drain_lxapps,
-    end_display_language_test_run, ensure_builtin_lxapp, ensure_control_lxapp,
+    create_page_instance, display_language, display_language_preferences, display_language_state,
+    display_language_state_update, dispose_page_instance, dispose_page_instance_by_id,
+    drain_lxapps, end_display_language_test_run, ensure_builtin_lxapp, ensure_control_lxapp,
     ensure_control_surface_lxapp, ensure_host_surface_owner, ensure_lxapp, ensure_lxapp_ready,
     find_page_by_instance_id, find_page_by_webtag, get_current_lxapp, get_platform,
     host_appearance_dark, host_appearance_state, host_appearance_update, host_class, init,
@@ -160,10 +160,10 @@ pub use page::embedded_document::{
 };
 pub use page::show_dev_problems;
 pub use page::{
-    GpuBridgeError, GpuChunkReader, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp,
-    GpuStateSignal, GpuStateWrite, GpuVideoCommand, GpuVideoRequest, GpuViewCreation, GpuViewEvent,
-    GpuViewGeneration, GpuViewMessage, GpuViewRequest, PageViewEnvironment,
-    register_gpu_page_view_factory,
+    GpuBridgeError, GpuChunkReader, GpuFileSource, GpuHandlerFailure, GpuPageView,
+    GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuVideoCommand,
+    GpuVideoRequest, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
+    GpuViewRequest, PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub use page::{
     LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,
