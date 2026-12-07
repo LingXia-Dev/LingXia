@@ -8,40 +8,27 @@ Code as it was written, in a sentence or as a block. Status: preview.
 import { Code, CodeBlock } from '@liulidesign/core/Code';
 ```
 
-Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `isWrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.
+Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `isWrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.
 
 ## Examples
 
 ### A command to copy
 
 ```tsx
-import { useLocal } from '@lingxia/view';
 import { CodeBlock } from '@liulidesign/core/Code';
 
 const install = `npm install @liulidesign/core
 npx lingxia dev --platform ios`;
 
-/** A command to copy: the title says what it is, and the block's copy button hands the code to the app's clipboard call. */
+/** A command to copy: the title says what it is, and the copy button puts the code on the clipboard. */
 export function Command() {
-  // Stands in for the app's clipboard call.
-  const clipboard = useLocal('');
-  return (
-    <CodeBlock
-      code={install}
-      language="bash"
-      label="Install commands"
-      title="Terminal"
-      onCopy={code => clipboard.set(code)}
-      data-testid="install"
-    />
-  );
+  return <CodeBlock code={install} language="bash" label="Install commands" title="Terminal" data-testid="install" />;
 }
 ```
 
 ### A long file under a height cap
 
 ```tsx
-import { useLocal } from '@lingxia/view';
 import { CodeBlock } from '@liulidesign/core/Code';
 
 const config = `export default {
@@ -58,8 +45,36 @@ const config = `export default {
 
 /** A long file in a short box: past `maxHeight` the code scrolls up and down under the title's line. */
 export function Capped() {
-  const clipboard = useLocal('');
-  return <CodeBlock code={config} language="ts" label="lxapp.config.ts" title="lxapp.config.ts" maxHeight={160} onCopy={code => clipboard.set(code)} data-testid="capped" />;
+  return <CodeBlock code={config} language="ts" label="lxapp.config.ts" title="lxapp.config.ts" maxHeight={160} data-testid="capped" />;
+}
+```
+
+### A long file folded to its first lines
+
+```tsx
+import { CodeBlock } from '@liulidesign/core/Code';
+
+const handler = `import { lx } from '@lingxia/logic';
+
+export async function sync(notes: readonly Note[]) {
+  const changed = notes.filter(note => note.isDirty);
+  if (changed.length === 0) return { sent: 0 };
+  const response = await fetch('https://api.example.com/notes', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(changed),
+  });
+  if (!response.ok) {
+    lx.log.warn('sync failed', response.status);
+    return { sent: 0, status: response.status };
+  }
+  for (const note of changed) note.isDirty = false;
+  return { sent: changed.length };
+}`;
+
+/** A whole file in a chat answer: its first lines, and a button for the rest. Copying gets the whole file. */
+export function Folded() {
+  return <CodeBlock code={handler} language="ts" label="sync.ts" title="sync.ts" hasLineNumbers collapsedLines={6} data-testid="folded" />;
 }
 ```
 
@@ -88,9 +103,9 @@ const response = `{
   "sharedWith": ["ana@example.com", "kai@example.com"]
 }`;
 
-/** Without a header: an example response whose long line scrolls sideways. */
+/** Without a header: an example response to read, not to copy, whose long line scrolls sideways. */
 export function Plain() {
-  return <CodeBlock code={response} language="json" label="Example response" data-testid="response" />;
+  return <CodeBlock code={response} language="json" label="Example response" isCopyable={false} data-testid="response" />;
 }
 ```
 
@@ -131,6 +146,78 @@ export function Diff() {
 }
 ```
 
+### A whole file's diff, unchanged runs folded
+
+```tsx
+import { CodeBlock } from '@liulidesign/core/Code';
+
+const change = `--- a/cart.ts
++++ b/cart.ts
+@@ -42,4 +42,4 @@
+   let sum = 0;
+   for (const item of items)
+-    sum += item.price;
++    sum += item.price * item.count;
+   return Math.round(sum * 100) / 100;`;
+const wholeFile = `@@ -1,18 +1,18 @@
+ export interface Item {
+-  price: number;
++  price: number; // in cents
+   count: number;
+ }
+ 
+ export function total(items: readonly Item[]) {
+   let sum = 0;
+   for (const item of items) sum += item.price * item.count;
+   return sum;
+ }
+ 
+ export function isEmpty(items: readonly Item[]) {
+   return items.length === 0;
+ }
+ 
+ export function label(items: readonly Item[]) {
+-  return \`\${items.length} items\`;
++  return items.length === 1 ? '1 item' : \`\${items.length} items\`;
+ }`;
+
+/** A whole file's diff: unchanged lines far from a change fold into a row that shows them. */
+export function DiffFolded() {
+  return <CodeBlock code={wholeFile} language="ts" label="Change to cart.ts" title="cart.ts" isDiff data-testid="whole-diff" />;
+}
+```
+
+### The old file beside the new
+
+```tsx
+import { CodeBlock } from '@liulidesign/core/Code';
+
+const reworked = `--- a/cart.ts
++++ b/cart.ts
+@@ -40,7 +40,9 @@
+ export function total(items: readonly Item[]) {
+   let sum = 0;
+-  for (const item of items)
+-    sum += item.price;
++  for (const item of items) {
++    if (item.count <= 0) continue;
++    sum += item.price * item.count;
++  }
+   return Math.round(sum * 100) / 100;
+ }
+ 
+@@ -60,4 +62,3 @@
+ export function isEmpty(items: readonly Item[]) {
+-  // An empty cart has no items.
+   return items.length === 0;
+ }`;
+
+/** The old file beside the new on a wide screen, each numbered from the hunk headers; a phone shows the unified diff. */
+export function DiffSplit() {
+  return <CodeBlock code={reworked} language="ts" label="Change to cart.ts" title="cart.ts" isDiff diffLayout="split" data-testid="split" />;
+}
+```
+
 ### In a sentence
 
 ```tsx
@@ -153,15 +240,19 @@ export function InSentence() {
 | `hasLineNumbers` | `boolean` | `false` | Numbers each line in a gutter before the code. |
 | `startLineNumber` | `number` | `1` | The first line's number, so an excerpt shows its lines' numbers in the file. Below 1 reads as 1. |
 | `highlightLines` | `readonly number[]` |  | Lines to mark, by the numbers the gutter shows (see `startLineNumber`). A number outside the code marks nothing; in a diff an added or removed line keeps its own tint. |
-| `isDiff` | `boolean` | `false` | Reads the code as a unified diff: a line starting `+` is added and `-` removed, `@@` starts a hunk, and a `--- `/`+++ ` pair just before one names the files. The sign sits in its own column; `onCopy` and the app's action still get the whole text, signs included. |
+| `isDiff` | `boolean` | `false` | Reads the code as a unified diff: a line starting `+` is added and `-` removed, `@@` starts a hunk, and a `--- `/`+++ ` pair just before one names the files. The sign sits in its own column; a copy and the app's action still get the whole text, signs included. |
+| `contextLines` | `number` | `3` | In a diff, the unchanged lines kept beside each change; a longer unchanged run folds into a row that shows it when pressed. A run is folded only when that hides at least three lines. |
+| `diffLayout` | `"split" \| "unified"` | `'unified'` | A diff as one column of changes, or `split`: the old file beside the new, each numbered from the hunk headers, a removed line facing the line that replaced it. Split is drawn on a wide screen; a phone shows the unified diff. |
 | `isWrapped` | `boolean` | `false` | Long lines wrap at the block's width instead of scrolling sideways. |
 | `code` (required) | `string` |  | The code, with its own line breaks and indentation. |
 | `label` (required) | `string` |  | Names the block for assistive tech: "Shell command", "Example response". |
 | `title` | `string` |  | Shown over the code: a file name, a language. |
 | `language` | `string` |  | Colours the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`, `rust`, `kotlin`, `swift`, `java`, `go`, `c`, `cpp` or `sql`, by name or file extension. Any other stays plain. |
-| `onCopy` | `((code: string) => void \| Promise<unknown>)` |  | Draws a copy button at the end of the title's line and runs with the code when it is pressed. Liuli has no clipboard: pass the call that puts text on it. When that call returns (a promise, once it resolves) the button says "Copied" for a moment. |
+| `isCopyable` | `boolean` | `true` | A copy button at the end of the title's line that puts the code on the clipboard, signs and all in a diff. |
+| `onCopy` | `((code: string) => void)` |  | Runs after a copy, with the code: to count copies, not to copy. |
 | `action` | `Child` |  | At the end of the title's line, before the copy button: a Button or IconButton the app draws. |
 | `maxHeight` | `number` |  | The code area's tallest height, in points; longer code scrolls inside it, under the title's line. |
+| `collapsedLines` | `number` |  | Shows only the first lines of longer code, with a button under them that shows the rest and folds it again. Code at most two lines longer is shown whole: a button would hide less than it takes. Copying gets the whole code. |
 | `isSelectable` | `boolean` | `true` | Lets the code be selected. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -173,12 +264,12 @@ export function InSentence() {
 | inline | `<span>` | no | Code: a fixed-width run on a tint, inside a `<text>`. |
 | block | `<view>` | no | CodeBlock: a tinted box, a group named by `label`. |
 | header | `<view>` | no | The title, the action and the copy button, over a hairline. |
-| copy | `<view>` | no | With `onCopy`: the copy button, which shows a tick and is named "Copied" for a moment after a copy. |
-| copied | `<view>` | no | "Copied", in a bubble above the copy button, off the code, read as a status; it closes by itself. |
+| copy | `<?>` | no | A CopyButton at the end of the header, unless `isCopyable` is false: it puts the code on the clipboard and says "Copied". |
 | title | `<text>` | no | A file name or a language. |
 | scroll | `<scroll>` | no | The sideways scroll around the code. |
 | wrap | `<view>` | no | With `isWrapped`: the box the wrapped code fills, in place of the sideways scroll. |
 | capped | `<scroll>` | no | With `maxHeight`: the scroll up and down around the code, under the header. |
+| fold | `<view>` | no | With `collapsedLines`, under longer code: a hairline and the button that shows the rest or folds it again. |
 | tint | `<view>` | no | A row behind one line: marked, added, removed, or a diff's header. In a diff a mark tints only an unchanged line. |
 | gutter | `<text>` | no | The line numbers, before a hairline. |
 | signs | `<text>` | no | In a diff, each line's `+`, `-` or space, in its own column. |
@@ -189,8 +280,8 @@ export function InSentence() {
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `codeRecipe` from `@liulidesign/core/Code/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--shadow-raised`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-4`, `chart-5`, `chart-7`, `danger`, `danger-soft`, `line`, `success`, `success-soft`, `surface`, `text`, `text-muted`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-control`.
+- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-4`, `chart-5`, `chart-7`, `danger`, `danger-soft`, `focus`, `line`, `success`, `success-soft`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -227,8 +318,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Use Code for what must be typed exactly; use plain emphasis for a term.
-- Do: Give a block `onCopy` when people will paste it somewhere.
-- Do: Cap a long file with `maxHeight` so the page around it stays in reach.
+- Do: Turn the copy button off (`isCopyable={false}`) only for code people read and do not paste: an example response.
+- Do: Cap a long file with `maxHeight` so the page around it stays in reach; in a feed of answers, fold it with `collapsedLines` so each one is short until asked.
 - Don't: Put prose in a block to set it apart; that is a Card or a Banner.
 - Don't: Break a long line by hand to make it fit; it scrolls, or use `isWrapped` for prose-like text such as a prompt.
 - Don't: Wrap code whose line breaks carry meaning; a wrapped line reads as two.
@@ -237,7 +328,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Colouring reads tokens, not meaning: a name is coloured as a type by its capital, and a regular expression in JavaScript is not told from division.
 - With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `isWrapped` does not go with them.
-- Copying is the app's: Liuli has no clipboard, so `onCopy` makes the call that puts the text on it.
 - Code past 64 KiB or about 800 coloured runs is several texts, one under another; a selection stays inside one of them.
 
 Related: Markdown, Kbd.

@@ -37,14 +37,13 @@ export const doc: ComponentDoc = {
     notes: [
       'The trail is a list, so a screen reader says how many levels there are and where each stands.',
       'The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its colour.',
-      'Folded levels are in a menu named by `moreLabel`; they stay reachable, in order.',
+      'Folded levels are in a menu, "More levels" unless `moreLabel` says otherwise; they stay reachable, in order.',
       'A level is 32 px tall, below the touch minimum: on a phone the page\'s own back button is the main way up, and the trail is for seeing where one is.',
     ],
   },
   guidance: {
     do: [
       'Start at the top of the hierarchy and end on the current page.',
-      'Pass `moreLabel` wherever a trail can be deep, so it folds instead of wrapping to three lines.',
       'Use it on wide screens and for deep hierarchies; a two-level app needs only a back button.',
     ],
     dont: [
@@ -56,13 +55,14 @@ export const doc: ComponentDoc = {
     { name: 'Path', title: 'A path of three levels' },
     { name: 'Deep', title: 'A deep trail, folded' },
     { name: 'Pages', title: 'Levels that are pages, with `to`' },
+    { name: 'Narrow', title: 'Folded by the room, with icons' },
+    { name: 'Siblings', title: 'Levels that switch to a sibling, with `menu`' },
   ],
   gaps: [
-    { missing: 'Folding by the room there is, not by a count.', needs: 'nothing from the View', today: 'Folds past `maxItems`; otherwise the trail wraps.' },
     { missing: 'The current page announced as current.', needs: 'a current-page state for assistive tech', today: 'The current page is the last item of the list and not a button.' },
   ],
   playground: { props: { label: 'Breadcrumb' }, fixture: true },
-  related: ['Tabs', 'NavList', 'DropdownMenu'],
+  related: ['Tabs', 'NavList', 'Menu'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'The way back up',
@@ -70,7 +70,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a breadcrumb to show where a page sits in a hierarchy and to go back up it.',
       hero: 'Path',
-      variants: [{ name: 'Deep', title: 'Six levels: the middle three fold into a menu' }, { name: 'Pages', title: 'Levels that are pages of the app, as links' }],
+      variants: [{ name: 'Deep', title: 'Six levels: the middle three fold into a menu' }, { name: 'Pages', title: 'Levels that are pages of the app, as links' }, { name: 'Narrow', title: 'Too wide for its column: the middle levels fold, and open out given the room' }, { name: 'Siblings', title: 'A workspace and a branch, each switched from a menu after its name, the current one checked' }],
     },
   },
 };

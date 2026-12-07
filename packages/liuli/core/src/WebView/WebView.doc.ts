@@ -45,7 +45,7 @@ export const doc: ComponentDoc = {
     ],
     dont: [
       'Nest `WebView` inside a pressable control (`Button`, `Item` with `onClick`).',
-      'Mount two separate `WebView` components without sharing a `useWebView` handle when moving the same document into a custom `BottomSheet` or `Dialog`.',
+      'Mount two separate `WebView` components without sharing a `useWebView` handle when moving the same document into a custom `Dialog`.',
     ],
   },
   examples: [
@@ -53,7 +53,7 @@ export const doc: ComponentDoc = {
     { name: 'FullScreenWithActions', title: 'Full-screen expansion with a footer action' },
   ],
   gaps: [],
-  related: ['BottomSheet', 'Dialog', 'VideoPlayer'],
+  related: ['Dialog', 'VideoPlayer'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Embed a web page',

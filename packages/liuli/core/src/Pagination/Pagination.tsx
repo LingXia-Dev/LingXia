@@ -1,4 +1,5 @@
-import { cx, useBox, useView, type Local } from '@lingxia/view';
+import { cx, useBox, useLocal, useView, type Local } from '@lingxia/view';
+import { textInputRecipe as t } from '../TextInput/TextInput.recipe';
 import { liuliText } from '../i18n/text';
 import { IconButton } from '../IconButton/IconButton';
 import { Select } from '../Select/Select';
@@ -36,8 +37,12 @@ export type PaginationProps = PaginationBinding & {
   nextLabel?: string;
   /** How many pages to show on each side of the current one. @default 1 */
   siblings?: number;
-  /** `compact` shows the two arrows around "3 / 12"; `auto` uses it where the pointer is a finger. Page numbers that do not fit their row give way to it. @default 'auto' */
-  variant?: 'auto' | 'pages' | 'compact';
+  /**
+   * `compact` shows the two arrows around "3 / 12"; `auto` uses it where the pointer is a finger. Page numbers that do not fit
+   * their row give way to it. `input` makes the page a box to type into, for a long set read out of order; it needs a count.
+   * @default 'auto'
+   */
+  variant?: 'auto' | 'pages' | 'compact' | 'input';
   /** The text between the arrows, read as the position: with `compact`, and wherever the count is unknown. By default "3 / 12", or "3". */
   positionLabel?: (page: number, pageCount: number | undefined) => string;
   /** Items to a page, with `totalItems` and the page-size choice. @default 20 */
@@ -97,11 +102,39 @@ export function Pagination({
       data-testid={testId && `${testId}-${direction < 0 ? 'previous' : 'next'}`}
     />
   );
+  // The page as typed, until Return or leaving the box goes there; a number out of range goes to the nearer end.
+  const draft = useLocal('');
+  const go = () => {
+    const typed = Number.parseInt(draft.value, 10);
+    draft.set('');
+    if (pageCount === undefined || Number.isNaN(typed)) return;
+    const next = Math.min(Math.max(1, typed), pageCount);
+    if (next !== current) onChange(next);
+  };
+  const isInput = variant === 'input' && pageCount !== undefined;
   const position = positionLabel ? positionLabel(current, pageCount) : pageCount === undefined ? `${current}` : `${current} / ${pageCount}`;
   const controls = (
     <>
       {arrow(-1)}
-      {isCompact
+      {isInput ? (
+        <view className={r.jump.base}>
+          <view className={cx(t.box.base, t.box.size.md, r.jumpBox.base)}>
+            <input
+              dir="ltr"
+              value={draft.value === '' ? String(current) : draft.value}
+              onInput={draft.set}
+              onSubmit={go}
+              onBlur={go}
+              inputMode="numeric"
+              enterKeyHint="go"
+              aria-label={liuliText('@liuli.pageOf', { count: pageCount })}
+              data-testid={testId && `${testId}-page`}
+              className={cx(t.input.base, t.input.size.md, r.jumpInput.base)}
+            />
+          </view>
+          <text aria-hidden className={r.jumpCount.base}>{`/ ${pageCount}`}</text>
+        </view>
+      ) : isCompact
         ? <text role="status" className={r.position.base}>{position}</text>
         : (
           <view className={r.pages.base}>

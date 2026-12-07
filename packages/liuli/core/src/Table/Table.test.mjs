@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
+import { runInContext } from 'node:vm';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 // A wire prop as text, to match against: a structured one is its JSON.
 const text = value => typeof value === 'string' ? value : JSON.stringify(value);
@@ -58,11 +59,23 @@ test('Scrolling: the rows scroll under a heading that stays outside the scroll; 
   assert.match(text(header.props.gridTemplateColumns), /72px$/, 'a width in points is a fixed track');
 });
 
-test('StateEmpty: the headings stay and the empty line stands in for the rows', async () => {
+test('StateEmpty: the headings stay and the empty line, with its hint under it, stands in for the rows', async () => {
   const screen = await renderExample('Table/Table', 'StateEmpty');
   assert.equal(rows(screen).length, 0);
   const [header, empty, measure] = screen.getByTestId('empty').children;
-  assert.deepEqual([textOf(header), textOf(empty), measure.props.width, measure.props.height, measure.props.opacity], ['CustomerDueAmount', 'No invoices yet', 0, 0, undefined]);
+  assert.deepEqual(empty.children.map(textOf), ['No invoices yet', 'Invoices you send appear here.']);
+  assert.deepEqual([textOf(header), measure.props.width, measure.props.height, measure.props.opacity], ['CustomerDueAmount', 0, 0, undefined]);
+});
+
+test('StateFailed: the error stands in for the rows and is announced; the retry button tries again', async () => {
+  const screen = await renderExample('Table/Table', 'StateFailed');
+  assert.equal(rows(screen).length, 0);
+  const alert = screen.queryAll(node => node.props.role === 'alert');
+  assert.deepEqual(alert.map(textOf), ['The invoices could not load.']);
+  const retry = screen.getByTestId('failed-retry');
+  assert.equal(retry.props.ariaLabel ?? textOf(retry), 'Try again');
+  screen.press(retry);
+  assert.ok(screen.getByTestId('failed'), 'the table stays, its error in place until the app clears it');
 });
 
 test('Members: where a text column is too narrow the records stack; measured wide, they are columns again', async () => {
@@ -124,31 +137,54 @@ test('At large text: measured wider type stacks the records; a number is never c
 
 const order = (screen, id) => rows(screen).map(row => row.testId ?? row.children[0]?.testId).map(key => key.slice(id.length + 1));
 
-test('Sortable: a heading is a button named by its order; a press sorts ascending, a second descending; the row without an amount stays last', async () => {
+test('Sortable: a heading is a column header button named by its column, its order in aria-sort; a press sorts ascending, a second descending; the row without an amount stays last', async () => {
   const screen = await renderExample('Table/Table', 'Sortable');
   const heading = field => screen.getByTestId(`sortable-sort-${field}`);
+  // The order is the header's state, said by the reader; the name stays the column's.
+  const read = field => [heading(field).props.role, heading(field).props.ariaLabel, heading(field).props.ariaSort];
   const header = screen.getByTestId('sortable').children[0];
   assert.notEqual(header.props.ariaHidden, 1, 'the headings that sort are reached');
   assert.equal(heading('amount').tag, 'button');
-  assert.equal(heading('amount').props.ariaLabel, 'Sort by Amount');
+  assert.deepEqual(read('amount'), ['columnheader', 'Amount', undefined]);
   assert.deepEqual(order(screen, 'sortable'), ['INV-1042', 'INV-1043', 'INV-1044', 'INV-1045', 'INV-1046'], 'as given until a heading is pressed');
   screen.press(heading('amount'));
-  assert.equal(heading('amount').props.ariaLabel, 'Amount, sorted ascending');
+  assert.deepEqual(read('amount'), ['columnheader', 'Amount', 'ascending']);
   assert.deepEqual(order(screen, 'sortable'), ['INV-1044', 'INV-1043', 'INV-1042', 'INV-1045', 'INV-1046']);
   screen.press(heading('amount'));
-  assert.equal(heading('amount').props.ariaLabel, 'Amount, sorted descending');
+  assert.deepEqual(read('amount'), ['columnheader', 'Amount', 'descending']);
   assert.deepEqual(order(screen, 'sortable'), ['INV-1045', 'INV-1042', 'INV-1043', 'INV-1044', 'INV-1046'], 'empty last both ways');
   screen.press(heading('customer'));
-  assert.equal(heading('amount').props.ariaLabel, 'Sort by Amount', 'one column orders the rows');
+  assert.deepEqual([read('amount'), read('customer')], [['columnheader', 'Amount', undefined], ['columnheader', 'Customer', 'ascending']], 'one column orders the rows');
   assert.deepEqual(order(screen, 'sortable'), ['INV-1046', 'INV-1043', 'INV-1044', 'INV-1045', 'INV-1042']);
+  screen.press(heading('customer'));
+  screen.press(heading('customer'));
+  assert.deepEqual(read('customer'), ['columnheader', 'Customer', undefined], 'a third press goes back to the rows as given');
+  assert.deepEqual(order(screen, 'sortable'), ['INV-1042', 'INV-1043', 'INV-1044', 'INV-1045', 'INV-1046']);
 });
 
 test('SortControlled: the page holds the order; the table sorts by it and asks for the next', async () => {
   const screen = await renderExample('Table/Table', 'SortControlled');
   assert.deepEqual(order(screen, 'sort-controlled'), ['INV-1045', 'INV-1046', 'INV-1043', 'INV-1042', 'INV-1044'], 'latest due first');
-  assert.equal(screen.getByTestId('sort-controlled-sort-dueOn').props.ariaLabel, 'Due, sorted descending');
+  assert.deepEqual([screen.getByTestId('sort-controlled-sort-dueOn').props.ariaLabel, screen.getByTestId('sort-controlled-sort-dueOn').props.ariaSort], ['Due', 'descending']);
+  screen.press(screen.getByTestId('sort-controlled-sort-dueOn'));
+  assert.deepEqual(order(screen, 'sort-controlled'), ['INV-1042', 'INV-1043', 'INV-1044', 'INV-1045', 'INV-1046'], 'after descending, the rows as given');
   screen.press(screen.getByTestId('sort-controlled-sort-dueOn'));
   assert.deepEqual(order(screen, 'sort-controlled'), ['INV-1044', 'INV-1042', 'INV-1043', 'INV-1046', 'INV-1045']);
+});
+
+test('defaultSort starts the headings\' order; isPresorted shows the order and keeps the rows as given', async () => {
+  const page = props => `
+    import { Table } from '@liulidesign/core/Table';
+    const rows = [{ id: 'b', n: 2 }, { id: 'a', n: 1 }, { id: 'c', n: 3 }];
+    export function render() {
+      return <page><Table label="T" data-testid="t" layout="columns" keyField="id" rows={rows} columns={[{ field: 'n', header: 'N', isSortable: true }]} ${props} /></page>;
+    }`;
+  const own = await renderPage(page(`defaultSort={{ field: 'n', direction: 'descending' }}`));
+  assert.deepEqual(order(own, 't'), ['c', 'b', 'a']);
+  assert.equal(own.getByTestId('t-sort-n').props.ariaSort, 'descending');
+  const server = await renderPage(page(`sort={{ field: 'n', direction: 'ascending' }} isPresorted`));
+  assert.deepEqual(order(server, 't'), ['b', 'a', 'c'], 'the server\'s order, untouched');
+  assert.equal(server.getByTestId('t-sort-n').props.ariaSort, 'ascending');
 });
 
 test('text sorts as the language does: case aside and numbers inside it by value; a column compare wins', async () => {
@@ -211,13 +247,16 @@ test('SelectableStacked: the checkbox for all leads the bar, beside the sort men
   assert.equal(all().props.mixed, 1);
 });
 
-test('Stacked at accessibility text sizes: the figure goes under the name, start-aligned', async () => {
-  const screen = await renderExample('Table/Table', 'SortStacked', { env: { textScale: 2 } });
-  const lead = screen.getByTestId('sort-stacked-INV-1044').children[0];
-  assert.notEqual(lead.props.flexDirection, 'row');
-  assert.deepEqual(lead.children.map(textOf), ['Kestrel & Co', '$96.00']);
-  const small = (await renderExample('Table/Table', 'SortStacked')).getByTestId('sort-stacked-INV-1044').children[0];
-  assert.equal(small.props.flexDirection, 'row');
+test('Stacked: the name and its figure share a wrapping line; the name keeps whole words, so its longest one wraps the figure under it', async () => {
+  for (const textScale of [1, 2]) {
+    const screen = await renderExample('Table/Table', 'SortStacked', { env: { textScale } });
+    const lead = screen.getByTestId('sort-stacked-INV-1044').children[0];
+    assert.deepEqual([lead.props.flexDirection, lead.props.flexWrap], ['row', 'wrap'], `at text scale ${textScale}`);
+    assert.deepEqual(lead.children.map(textOf), ['Kestrel & Co', '$96.00']);
+    const [name] = lead.children;
+    assert.deepEqual([name.props.grow, name.props.minWidth], [1, undefined], 'no zero minimum: the longest word holds the line');
+    assert.equal(name.children[0].props.overflowWrap, 'break-word', 'not anywhere, which would let the name shrink to a letter');
+  }
 });
 
 test('Loading: the grid is busy, placeholder rows say what loads, and the empty label waits', async () => {
@@ -264,4 +303,647 @@ test('Long: two thousand rows under a cap build only those near the screen', asy
   const built = rows(screen);
   assert.ok(built.length > 0 && built.length < 100, `${built.length} rows built`);
   assert.equal(screen.getByTestId('orders').children[1].tag, 'list');
+});
+
+// The width of the slot the button sits in: its nearest ancestor that has one.
+const slotWidth = node => { let at = node.parent; while (at && at.props.width === undefined) at = at.parent; return at?.props.width; };
+const statusText = screen => screen.queryAll(node => node.props.role === 'status').map(textOf).join('');
+
+test('RowMenu: with a mouse each row still ends in a tighter button for its actions, and a secondary click on the row opens the same menu', async () => {
+  const screen = await renderExample('Table/Table', 'RowMenu', { env: { pointer: 'fine' } });
+  assert.equal(screen.queryAll(node => node.props.ariaLabel?.startsWith?.('Actions for')).length, 4, 'a keyboard and a screen reader reach each menu');
+  assert.equal(slotWidth(screen.getByTestId('row-menu-INV-1042-more')), 36, 'its room is tighter with a mouse');
+  screen.fire(screen.getByTestId('row-menu-INV-1043-menu'), 'onContextMenu', JSON.stringify({ x: 120, y: 200, pointer: 'mouse' }));
+  await new Promise(resolve => setImmediate(resolve));
+  const download = screen.queryAll(node => node.props.role === 'menuitem' && node.props.ariaLabel === 'Download PDF')[0];
+  screen.press(download);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(statusText(screen), 'Downloaded INV-1043');
+});
+
+test('RowMenu: on touch each row ends in a button named for its actions, the headings keep its room, and a row\'s own entries are its own', async () => {
+  const screen = await renderExample('Table/Table', 'RowMenu', { env: { pointer: 'coarse', viewport: { width: 1024, height: 768 }, sizeClass: 'regular' } });
+  const more = screen.getByTestId('row-menu-INV-1042-more');
+  assert.equal(slotWidth(more), 44);
+  assert.equal(more.props.ariaLabel, 'Actions for Northwind');
+  screen.press(more);
+  const remind = () => screen.queryAll(node => node.props.role === 'menuitem' && node.props.ariaLabel === 'Send reminder')[0];
+  assert.equal(remind().props.enabled, 0, 'a paid invoice has no reminder to send');
+  screen.press(screen.getByTestId('row-menu-INV-1044-more'));
+  screen.press(remind());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(statusText(screen), 'Reminded Kestrel & Co');
+});
+
+test('Totals: a summary line under the headings, in the heading\'s edge, each read with its column; stacked, a line of pairs', async () => {
+  const wide = { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } };
+  const screen = await renderExample('Table/Table', 'Totals', wide);
+  const line = screen.queryAll(node => node.props.role === 'row' && node.props.ariaLabel === 'Summary')[0];
+  const read = line.children.flatMap(function cellsOf(node) { return [...(node.props.role === 'gridcell' ? [node.props.ariaLabel] : []), ...(node.children ?? []).flatMap(cellsOf)]; });
+  assert.deepEqual(read, ['Customer: 4 invoices', 'Amount: $4,946.50']);
+  assert.equal(line.parent.props.borderBottomWidth, 1, 'the headings and the summary share one rule under them');
+  const narrow = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    const rows = [{ id: 'a', name: 'Ana', team: 'Design', since: '2021', hours: 32 }, { id: 'b', name: 'Kai', team: 'Ops', since: '2019', hours: 40 }];
+    export function render() {
+      return <page><Table label="Members" layout="stacked" keyField="id" rows={rows} columns={[
+        { field: 'name', header: 'Name' }, { field: 'team', header: 'Team' },
+        { field: 'hours', header: 'Hours', align: 'end', summary: list => String(list.reduce((sum, row) => sum + row.hours, 0)) },
+      ]} /></page>;
+    }
+  `);
+  const stacked = narrow.queryAll(node => node.props.role === 'row' && node.props.ariaLabel === 'Summary')[0];
+  assert.deepEqual(stacked.children.filter(Boolean).map(cell => cell.props.ariaLabel), ['Hours: 72']);
+});
+
+const listOf = screen => screen.queryAll(node => node.tag === 'list')[0];
+// The set a load makes when it settles renders on the next frame, as the host renders pending state.
+const settle = async screen => { for (let i = 0; i < 8; i++) await Promise.resolve(); screen.rerender(); };
+// The list at its end, as the engine reports it on mount and again after a commit that changes its
+// extent: a report for the end it is still at is a layout one.
+const lastAt = new WeakMap();
+const atEnd = async (screen, at = true) => {
+  const reason = at && lastAt.get(screen) === true ? 'layout' : 'scroll';
+  lastAt.set(screen, at);
+  screen.fire(listOf(screen), 'onScrollEdge', JSON.stringify({ edge: 'end', at, reason }));
+  await settle(screen);
+};
+// A loader the test holds: `loads` collects each call's signal and how to settle it.
+const loader = (hasMore = 'true') => `
+  import { useLocal } from '@lingxia/view';
+  import { Table } from '@liulidesign/core/Table';
+  export function render({ actions }) {
+    const count = useLocal(5), shown = useLocal(true);
+    const rows = Array.from({ length: count.value }, (_, i) => ({ id: 'r' + i, n: i }));
+    const load = ({ signal }) => new Promise((resolve, reject) => {
+      actions.track({ signal, add: n => { count.set(count.value + n); resolve(); }, fail: error => reject(error) });
+    });
+    return <page>
+      <button data-testid="hide" onClick={() => shown.set(false)}>Hide</button>
+      {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', isSortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
+        hasMore={${hasMore}} onLoadMore={load} data-testid="t" />}
+    </page>;
+  }`;
+// The page runs in its own context: each load reaches the test's list through an action.
+const start = async (hasMore) => { globalThis.loads = []; return renderPage(loader(hasMore), { actions: { track: load => { loads.push(load); } } }); };
+
+test('LoadMore: reaching the end loads the next rows, until there are none', async () => {
+  const screen = await renderExample('Table/Table', 'LoadMore');
+  assert.equal(listOf(screen).props.listCount, 31, 'thirty rows and the end row');
+  await atEnd(screen);
+  assert.equal(listOf(screen).props.listCount, 61);
+  await atEnd(screen);
+  assert.equal(listOf(screen).props.listCount, 90, 'the last page: no end row');
+  assert.throws(() => screen.getByTestId('activity-more'));
+});
+
+test('rows that do not fill the box keep loading: each commit that adds rows reports the end again, until the box fills', async () => {
+  const screen = await start();
+  await atEnd(screen);
+  assert.equal(loads.length, 1, 'five rows fit, so the end is reached on mount');
+  assert.equal(screen.getByTestId('t').props.ariaBusy, 1);
+  loads[0].add(5);
+  await atEnd(screen);
+  assert.equal(loads.length, 2, 'the rows arrived and the list is still at its end');
+  loads[1].add(5);
+  await atEnd(screen, false);
+  assert.equal(loads.length, 2, 'the box filled: the end is left, nothing more is asked');
+  assert.equal(screen.getByTestId('t').props.ariaBusy, undefined);
+  await atEnd(screen);
+  assert.equal(loads.length, 3, 'scrolled to the end again');
+});
+
+test('rows that do not fill the box stop asking once hasMore goes false', async () => {
+  const screen = await start('count.value < 10');
+  await atEnd(screen);
+  loads[0].add(5);
+  await settle(screen);
+  assert.equal(listOf(screen).props.listCount, 10, 'ten rows and no end row');
+  await atEnd(screen);
+  assert.equal(loads.length, 1, 'nothing left to ask for');
+});
+
+test('hasMore turning true again at the end asks once: the end row comes back and the end is reported again', async () => {
+  globalThis.loads = [];
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Table } from '@liulidesign/core/Table';
+    export function render({ actions }) {
+      const more = useLocal(false);
+      const rows = Array.from({ length: 5 }, (_, i) => ({ id: 'r' + i, n: i }));
+      return <page>
+        <button data-testid="more" onClick={() => more.set(true)}>More</button>
+        <Table label="Rows" columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
+          hasMore={more.value} onLoadMore={({ signal }) => new Promise(() => { actions.track({ signal }); })} data-testid="t" />
+      </page>;
+    }`, { actions: { track: load => { loads.push(load); } } });
+  await atEnd(screen);
+  assert.equal(loads.length, 0, 'at the end with nothing more');
+  screen.press(screen.getByTestId('more'));
+  assert.equal(listOf(screen).props.listCount, 6, 'the end row is back');
+  await atEnd(screen);
+  assert.equal(loads.length, 1);
+  await atEnd(screen);
+  assert.equal(loads.length, 1, 'one load at a time');
+});
+
+test('a failed load waits for its retry, not a scroll; a new order clears it', async () => {
+  const screen = await start();
+  await atEnd(screen);
+  loads[0].fail(Object.assign(Error('offline'), { name: 'LxError', code: 'E_NETWORK' }));
+  await settle(screen);
+  assert.equal(screen.getByTestId('t').props.ariaBusy, undefined, 'failed, no longer busy');
+  await atEnd(screen);
+  assert.equal(loads.length, 1, 'a failure is retried by its button, not by scrolling');
+  screen.press(screen.getByTestId('t-sort-id'));
+  await atEnd(screen);
+  assert.equal(loads.length, 2, 'a new order clears the failure and asks again');
+});
+
+test('a new order aborts the load in flight, ignores its result and asks again', async () => {
+  const screen = await start();
+  await atEnd(screen);
+  await atEnd(screen);
+  assert.equal(loads.length, 1, 'one request at a time');
+  screen.press(screen.getByTestId('t-sort-id'));
+  assert.equal(loads[0].signal.aborted, true);
+  assert.equal(screen.getByTestId('t').props.ariaBusy, undefined, 'the request in flight is dropped');
+  loads[0].fail(Object.assign(Error('aborted'), { name: 'LxError', code: 'E_ABORT' }));
+  await settle(screen);
+  await atEnd(screen);
+  assert.equal(loads.length, 2, 'an abort is not a failure: the new order asks again');
+});
+
+test('a loader that cancels itself is not a failure: no failure row, and the end asks again', async () => {
+  const screen = await start();
+  await atEnd(screen);
+  loads[0].fail(Object.assign(Error('canceled'), { name: 'LxError', code: 'E_ABORT' }));
+  await settle(screen);
+  assert.equal(loads[0].signal.aborted, false);
+  assert.equal(screen.getByTestId('t').props.ariaBusy, undefined);
+  await atEnd(screen);
+  assert.equal(loads.length, 2, 'idle again, not failed');
+});
+
+test('leaving the page aborts the load in flight, and its late result is ignored', async () => {
+  const screen = await start();
+  await atEnd(screen);
+  screen.press(screen.getByTestId('hide'));
+  assert.equal(loads[0].signal.aborted, true);
+  loads[0].add(5);
+  await settle(screen);
+  assert.throws(() => screen.getByTestId('t'));
+});
+
+test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is a failure that waits for its retry', async () => {
+  // `page` is served as a channel so it is a real catalog action; its calls wait in takeRequests.
+  const screen = await renderPage(`
+    import { useAction } from '@lingxia/view';
+    import { Table } from '@liulidesign/core/Table';
+    export function render({ actions }) {
+      const more = useAction(actions.page);
+      const rows = Array.from({ length: 5 }, (_, i) => ({ id: 'r' + i, n: i }));
+      return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
+        hasMore onLoadMore={() => more.run()} data-testid="t" /></page>;
+    }`, { channels: { page() {} } });
+  const fail = async () => {
+    const calls = screen.takeRequests().filter(request => request.kind === 'req' && request.method === 'page');
+    for (const { id } of calls) {
+      screen.host.__lingxiaFrame = JSON.stringify({ v: 2, kind: 'res', id, ok: false, error: { code: 'E_NETWORK', message: 'offline' } });
+      runInContext('__lingxiaReceiveActionResponse(JSON.parse(__lingxiaFrame))', screen.host);
+    }
+    await settle(screen);
+    return calls.length;
+  };
+  await atEnd(screen);
+  assert.equal(await fail(), 1);
+  assert.equal(screen.getByTestId('t').props.ariaBusy, undefined, 'failed, no longer busy');
+  await atEnd(screen);
+  assert.equal(await fail(), 0, 'read as a failure, it waits for its retry: an idle table would ask again');
+});
+
+test('onLoadMore without maxHeight is refused, pointing at Pagination', async () => {
+  await assert.rejects(renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore onLoadMore={() => Promise.resolve()} /></page>; }`), /needs maxHeight.*Pagination/);
+});
+
+test('rowMenu: a closed row menu costs its row a few components; opening one rebuilds only that row and the panel', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render() {
+      const rows = Array.from({ length: 50 }, (_, i) => ({ id: 'r' + i, name: 'Row ' + i, n: i }));
+      return <page><Table keyField="name" label="Rows" columns={[{ field: 'name', header: 'Name' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows}
+        rowMenu={row => [{ label: 'Open', onClick: () => {} }, { label: 'Rename', onClick: () => {} }, { type: 'divider' }, { label: 'Delete', variant: 'destructive', onClick: () => {} }]}
+        data-testid="t" /></page>;
+    }`, { env: { pointer: 'coarse', viewport: { width: 1024, height: 768 }, sizeClass: 'regular' } });
+  // Per row: the row, its context menu and "…" menu, their inner forms, the IconButton, its hint and its Button.
+  const closed = screen.lastRender();
+  assert.ok(closed.components <= 50 * 10 + 10, `closed: ${closed.components} components for 50 rows`);
+  screen.rerender({});
+  assert.equal(screen.lastRender().components, 0, 'the inline rowMenu leaves every row reusable');
+  screen.press(screen.getByTestId('t-Row 7-more'));
+  const open = screen.lastRender();
+  assert.equal(screen.queryAll(node => node.props.role === 'menuitem').length, 3);
+  // The table, that row and the panel with its three rows; the other 49 stand.
+  assert.ok(open.components <= 25, `open: ${open.components} components`);
+  assert.equal(open.nodes, closed.nodes + 14, 'the panel and nothing else');
+  screen.escape();
+  assert.ok(screen.lastRender().components <= 12, `closed again: ${screen.lastRender().components} components`);
+});
+
+test('Invoices: uncapped, the headings stick to the top of the page\'s scroll while the rows pass under them', async () => {
+  const screen = await renderExample('Table/Table', 'Invoices');
+  const [header] = screen.getByTestId('invoices').children;
+  assert.equal(header.props.position, 'sticky');
+  assert.equal(header.props.insetTop, 0);
+  assert.equal(header.props.background, 'surface', 'opaque, so the rows do not show through');
+});
+
+test('Wide: the columns keep their floors and scroll sideways; the checkbox and the first column stay, opaque, where they rest', async () => {
+  const screen = await renderExample('Table/Table', 'Wide');
+  const [scroll] = screen.getByTestId('plans').children;
+  assert.equal(scroll.tag, 'scroll');
+  assert.equal(scroll.props.scrollAxis, 'horizontal');
+  const [content] = scroll.children;
+  assert.ok(content.props.width > 328, 'wider than a phone, so it scrolls');
+  const [header] = content.children;
+  assert.equal(header.props.position, 'sticky', 'the headings still stick to the page above');
+  const [select, grid] = header.children;
+  assert.match(grid.props.gridTemplateColumns, /^minmax\(80px,1fr\) minmax\(\d+px,1fr\)/, 'an fr column shares what is left over its floor');
+  assert.match(grid.props.gridTemplateColumns, /minmax\(88px,2fr\)/, 'a share keeps its weight');
+  assert.ok(!/minmax\(0px/.test(grid.props.gridTemplateColumns), 'a figure not yet measured floors at its text');
+  for (const box of [select, rows(screen)[0].children[0]]) {
+    assert.equal(box.props.position, 'sticky');
+    assert.equal(box.props.insetInlineStart, 0);
+    assert.equal(box.props.background, 'surface');
+  }
+  const [first, second] = [grid.children[0], grid.children[1]];
+  assert.equal(first.props.insetInlineStart, undefined, 'unmeasured, the checkbox cell gives no place to hold at');
+  // A finger's target makes the checkbox cell wider than its box: the column is held at the width drawn.
+  // The box is its content's: 36 inside the cell's 16-point start inset.
+  screen.layout(select, { width: 36, height: 44 });
+  const [, heldGrid] = screen.getByTestId('plans').children[0].children[0].children[0].children;
+  assert.equal(heldGrid.children[0].props.insetInlineStart, 52, 'held where it rests, after the checkbox cell as drawn');
+  assert.equal(rows(screen)[0].children[1].children[0].props.insetInlineStart, 52);
+  assert.equal(first.children[0].props.role, 'columnheader', 'a sort heading is held in a box of its own, whose background its hover tint cannot thin');
+  assert.equal(first.props.marginInlineStart, -12, 'reaching back over the gap, so nothing scrolls by beside it');
+  assert.equal(first.props.paddingInlineStart, 12);
+  assert.equal(first.props.alignSelf, 'stretch');
+  assert.equal(second.props.position, undefined, 'the other columns scroll');
+  const cell = () => rows(screen)[0].children[1].children[0];
+  assert.equal(cell().props.position, 'sticky');
+  assert.equal(cell().props.background, 'surface');
+  assert.equal(rows(screen)[0].children[1].children[1].props.position, undefined);
+  await screen.toggle(screen.queryAll(node => node.tag === 'checkbox')[1]);
+  assert.equal(cell().props.background, 'accent-soft', 'a checked row\'s held cell keeps the row\'s tint');
+});
+
+test('Selectable: in columns nothing is held; only layout="scroll" pins', async () => {
+  const screen = await renderExample('Table/Table', 'Selectable');
+  assert.ok(screen.queryAll(node => node.props.insetInlineStart !== undefined).length === 0);
+  assert.ok(screen.queryAll(node => node.tag === 'scroll').length === 0);
+});
+
+test('Reorder: a grip ends each row and the headings keep its room; a drop moves the row by its key and is announced', async () => {
+  const screen = await renderExample('Table/Table', 'Reorder');
+  const grip = screen.getByTestId('escalation-Ben Okafor-grip');
+  assert.deepEqual([grip.props.reorderHandle, grip.props.ariaLabel], [1, 'Move Ben Okafor']);
+  const [header] = screen.queryAll(node => node.children.some(child => child.props.gridTemplateColumns !== undefined) && node.props.role !== 'row');
+  assert.equal(header.children.at(-1).props.width, grip.props.width, 'the headings keep the grip\'s room');
+  const [body] = screen.queryAll(node => node.props.onReorder !== undefined);
+  assert.equal(body.children.length, 3, 'the rows, and only they, move');
+  screen.reorder(body, 2, 0);
+  const grips = screen.queryAll(node => node.props.reorderHandle === 1).map(node => node.testId);
+  assert.deepEqual(grips, ['escalation-Chloé Martin-grip', 'escalation-Alexandra Papadopoulou-Vandersteen-grip', 'escalation-Ben Okafor-grip']);
+  const [status] = screen.queryAll(node => node.tag === 'text' && node.props.role === 'status');
+  assert.equal(textOf(status), 'Moved to place 1 of 3');
+});
+
+test('a sorted Table draws no grips', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render() {
+      return <page><Table label="T" columns={[{ field: 'a', header: 'A', isSortable: true }]} rows={[{ a: 'x' }, { a: 'y' }]} onReorder={() => {}} sort={{ field: "a", direction: "ascending" }} /></page>;
+    }`);
+  assert.equal(screen.queryAll(node => node.props.reorderHandle).length, 0);
+});
+
+test('Reorder under maxHeight: the rows\' list takes the drop by row index', async () => {
+  globalThis.moves = [];
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Table } from '@liulidesign/core/Table';
+    import { reorder } from '@liulidesign/core/reorder';
+    export function render({ actions }) {
+      const rows = useLocal(Array.from({ length: 30 }, (_, i) => ({ id: 'r' + i })));
+      return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={rows.value} keyField="id" maxHeight={200} data-testid="t"
+        hasMore onLoadMore={() => new Promise(() => {})}
+        onReorder={event => { actions.track(event); rows.set(reorder(rows.value, event)); }} /></page>;
+    }`, { actions: { track: event => { moves.push([event.from, event.to]); } } });
+  const list = screen.queryAll(node => node.tag === 'list')[0];
+  assert.ok(list.props.onReorder, 'the list the rows scroll in reorders');
+  const grip = screen.getByTestId('t-r0-grip');
+  assert.deepEqual([grip.props.reorderHandle, grip.props.ariaLabel], [1, 'Reorder item 1']);
+  screen.reorder(list, 1, 25);
+  assert.deepEqual(moves, [[1, 25]]);
+  const [status] = screen.queryAll(node => node.tag === 'text' && node.props.role === 'status');
+  assert.match(textOf(status), /^Moved to place 26 of 30/);
+});
+
+const expandOf = (screen, id) => screen.getByTestId(`${id}-expand`);
+// The records in the order shown, by key: each row's own test id, past its checkbox, disclosure and details.
+const keysOf = (screen, id) => rows(screen).map(function find(node) {
+  const own = node.testId?.startsWith(`${id}-`) && !/-(select|expand|detail|more|menu|grip|group-.*)$/.test(node.testId) ? node.testId.slice(id.length + 1) : undefined;
+  return own ?? node.children.map(find).find(Boolean);
+}).filter(Boolean);
+// A value made in the page's own context, compared by its content.
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('Expandable: a row with details starts with a disclosure named for it; a press shows the details under the row, inside its divider', async () => {
+  const screen = await renderExample('Table/Table', 'Expandable');
+  const toggle = () => expandOf(screen, 'expandable-INV-1042');
+  assert.equal(toggle().tag, 'button');
+  assert.deepEqual([toggle().props.ariaLabel, toggle().props.ariaExpanded], ['Details for Northwind', 0]);
+  assert.equal(screen.queryAll(node => node.testId === 'expandable-INV-1044-expand').length, 0, 'an invoice without lines has nothing to open');
+  assert.throws(() => screen.getByTestId('expandable-INV-1042-detail'));
+  const [header] = screen.getByTestId('expandable').children;
+  assert.equal(header.children.length, 2, 'the headings keep the disclosure\'s room');
+  screen.press(toggle());
+  assert.equal(toggle().props.ariaExpanded, 1);
+  const detail = screen.getByTestId('expandable-INV-1042-detail');
+  assert.equal(detail.props.role, 'gridcell');
+  assert.deepEqual(detail.children[0].children.map(textOf), ['Brand workshop, 2 days', 'Travel']);
+  const body = screen.getByTestId('expandable').children[1];
+  assert.equal(detail.parent.parent.parent, body, 'the row and its details are one child of the body, so no divider falls between them');
+  screen.press(toggle());
+  assert.throws(() => screen.getByTestId('expandable-INV-1042-detail'));
+});
+
+test('openRows: held by the page, a press asks for the next set, in the rows\' order', async () => {
+  globalThis.asked = [];
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Table } from '@liulidesign/core/Table';
+    export function render({ actions }) {
+      const open = useLocal(['b']);
+      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }, { id: 'b' }, { id: 'c' }]}
+        rowDetail={row => <text>{'About ' + row.id}</text>} openRows={open.value} onOpenRowsChange={keys => { actions.ask(keys); open.set(keys); }} /></page>;
+    }`, { actions: { ask: keys => { asked.push(keys); } } });
+  assert.equal(textOf(screen.getByTestId('t-b-detail')), 'About b');
+  screen.press(screen.getByTestId('t-c-expand'));
+  screen.press(screen.getByTestId('t-a-expand'));
+  assert.deepEqual(plain(asked), [['b', 'c'], ['a', 'b', 'c']]);
+});
+
+test('Tree: branches start collapsed; a press shows a level in, its rows read at their level and their first field set in', async () => {
+  const screen = await renderExample('Table/Table', 'Tree', { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
+  assert.deepEqual(keysOf(screen, 'tree'), ['Engineering', 'Design', 'Support']);
+  assert.deepEqual([expandOf(screen, 'tree-Engineering').props.ariaLabel, expandOf(screen, 'tree-Engineering').props.ariaExpanded], ['Rows under Engineering', 0]);
+  assert.equal(screen.queryAll(node => node.testId === 'tree-Support-expand').length, 0, 'a leaf has no disclosure');
+  assert.equal(rows(screen)[0].props.ariaLevel, 1);
+  screen.press(expandOf(screen, 'tree-Engineering'));
+  assert.deepEqual(keysOf(screen, 'tree'), ['Engineering', 'Platform', 'Apps', 'Design', 'Support']);
+  const platform = rows(screen)[1];
+  assert.equal(platform.props.ariaLevel, 2);
+  const name = screen.getByTestId('tree-Platform').children[0].children[0];
+  assert.deepEqual([textOf(name), name.props.paddingInlineStart], ['Platform', 20]);
+  assert.equal(screen.getByTestId('tree-Platform').children[1].children[0].props.paddingInlineStart, undefined, 'the other columns keep their place');
+  screen.press(expandOf(screen, 'tree-Platform'));
+  assert.equal(rows(screen)[2].props.ariaLevel, 3);
+  screen.press(screen.getByTestId('tree-sort-spend'));
+  assert.deepEqual(keysOf(screen, 'tree'), ['Support', 'Design', 'Engineering', 'Apps', 'Platform', 'Build tools', 'Runtime'], 'each level sorted on its own, under its parent');
+  screen.press(expandOf(screen, 'tree-Engineering'));
+  assert.deepEqual(keysOf(screen, 'tree'), ['Support', 'Design', 'Engineering']);
+});
+
+test('defaultOpenRows: the rows open at first, and the disclosures own them after', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render() {
+      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }, { id: 'b' }]}
+        rowDetail={row => <text>{'About ' + row.id}</text>} defaultOpenRows={['b']} /></page>;
+    }`);
+  assert.equal(textOf(screen.getByTestId('t-b-detail')), 'About b');
+  screen.press(screen.getByTestId('t-b-expand'));
+  assert.throws(() => screen.getByTestId('t-b-detail'));
+});
+
+test('Tree stacked: a record\'s lines are set in by its level, once', async () => {
+  const screen = await renderExample('Table/Table', 'Tree', { env: { sizeClass: 'compact' } });
+  screen.press(expandOf(screen, 'tree-Engineering'));
+  const [first, pairs] = screen.getByTestId('tree-Platform').children;
+  assert.deepEqual([first.props.paddingInlineStart, pairs.props.paddingInlineStart, first.children[0].children[0].props.paddingInlineStart], [20, 20, undefined]);
+});
+
+test('rowChildren with checkboxes: checking every row checks the collapsed ones too', async () => {
+  globalThis.asked = [];
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    const rows = [{ id: 'a', kids: [{ id: 'a1' }, { id: 'a2' }] }, { id: 'b' }];
+    export function render({ actions }) {
+      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} rowChildren={row => row.kids}
+        checkedRows={[]} onCheckedRowsChange={keys => actions.ask(keys)} /></page>;
+    }`, { actions: { ask: keys => { asked.push(keys); } } });
+  screen.fire(screen.getByTestId('t-select-all'), 'onCheckedChange');
+  assert.deepEqual(plain(asked), [['a', 'a1', 'a2', 'b']]);
+  const lead = screen.getByTestId('t-a-select').parent.parent;
+  assert.deepEqual([lead.children[0].tag, lead.children[0].props.ariaLabel], ['button', 'Rows under a'], 'the disclosure, then the checkbox');
+});
+
+test('checkedRows: checks on rows not shown survive a row toggle and select-all, and bulk actions get them all', async () => {
+  globalThis.asked = [];
+  globalThis.bulk = [];
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render({ actions }) {
+      return <page><Table label="T" data-testid="t" keyField="id" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'c' }, { id: 'd' }]}
+        checkedRows={['a', 'c']} onCheckedRowsChange={keys => actions.ask(keys)}
+        bulkActions={[{ label: 'Go', onClick: keys => actions.go(keys) }]} /></page>;
+    }`, { actions: { ask: keys => { asked.push(keys); }, go: keys => { bulk.push(keys); } } });
+  assert.equal(screen.getByTestId('t-select-all').props.mixed, 1, 'one of the two shown rows');
+  // checkedRows is fixed, so each change is heard against a, c.
+  screen.fire(screen.getByTestId('t-d-select'), 'onCheckedChange');
+  screen.fire(screen.getByTestId('t-c-select'), 'onCheckedChange');
+  screen.fire(screen.getByTestId('t-select-all'), 'onCheckedChange');
+  assert.deepEqual(plain(asked), [['a', 'c', 'd'], ['a'], ['a', 'c', 'd']]);
+  assert.equal(textOf(screen.getByTestId('t-bulk').children[0]), '2 selected', 'a, from another page, counts');
+  screen.press(screen.getByTestId('t-bulk-Go'));
+  assert.deepEqual(plain(bulk), [['a', 'c']]);
+});
+
+test('rowChildren loading: a closed row asks nothing; open, a loading line asks once, a failure retries, the rows replace it', async () => {
+  globalThis.asked = [];
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Table } from '@liulidesign/core/Table';
+    const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    export function render({ actions }) {
+      const kids = useLocal({ a: 'loading', c: [] });
+      return <page>
+        <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} rowChildren={row => (kids.value[row.id] === 'failed' ? { error: 'Offline', onRetry: () => kids.set({ ...kids.value, a: 'loading' }) } : kids.value[row.id])}
+          onRowChildrenNeeded={row => actions.ask(row.id)} />
+        <button aria-label="Fail" translate="no" data-testid="fail" onClick={() => kids.set({ ...kids.value, a: 'failed' })} />
+        <button aria-label="Arrive" translate="no" data-testid="arrive" onClick={() => kids.set({ ...kids.value, a: [{ id: 'a1' }] })} />
+      </page>;
+    }`, { actions: { ask: id => { asked.push(id); } } });
+  const none = id => screen.queryAll(node => node.testId === id).length === 0;
+  const rowOf = id => expandOf(screen, id).parent.parent;
+  assert.ok(none('t-a-loading'), 'closed: no loading line');
+  assert.ok(none('t-b-expand'), 'undefined is a leaf');
+  assert.ok(!none('t-c-expand'), '[] is a branch with no rows');
+  screen.press(expandOf(screen, 't-a'));
+  const line = () => screen.getByTestId('t-a-loading');
+  assert.equal(textOf(line()), 'Loading rows');
+  assert.equal(rowOf('t-a').props.ariaBusy, 1);
+  screen.layout(line().children[0], { width: 300, height: 36 });
+  screen.layout(line().children[0], { width: 280, height: 36 });
+  assert.deepEqual(plain(asked), ['a'], 'once while it stays up');
+  screen.press(screen.getByTestId('fail'));
+  assert.ok(none('t-a-loading'));
+  assert.equal(textOf(screen.getByTestId('t-a-failed')).startsWith('Offline'), true);
+  assert.equal(rowOf('t-a').props.ariaBusy, undefined);
+  screen.press(screen.getByTestId('t-a-failed-retry'));
+  screen.layout(line().children[0], { width: 300, height: 36 });
+  assert.deepEqual(plain(asked), ['a', 'a'], 'shown again, it asks again');
+  screen.press(screen.getByTestId('arrive'));
+  assert.ok(none('t-a-loading'));
+  assert.ok(!none('t-a1'), 'the rows take its place');
+  assert.equal(rowOf('t-a').props.ariaBusy, undefined);
+});
+
+test('rowDetail and rowChildren together are refused', async () => {
+  await assert.rejects(renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} rowDetail={() => null} rowChildren={() => []} /></page>; }`), /rowDetail and rowChildren/);
+});
+
+test('Grouped: a heading row per group, read with its count, in the order the groups first come; a sort orders inside each', async () => {
+  const screen = await renderExample('Table/Table', 'Grouped');
+  const heads = () => screen.queryAll(node => node.props.role === 'rowheader').map(node => node.props.ariaLabel);
+  assert.deepEqual(heads(), ['Paid, 1 row', 'Due, 2 rows', 'Overdue, 1 row', 'Draft, 1 row']);
+  assert.equal(screen.getByTestId('grouped-group-Due').props.role, 'row');
+  const lines = () => screen.getByTestId('grouped').children[1].children.map(child => child.testId?.replace('grouped-', '') ?? child.children[0]?.testId?.replace('grouped-', ''));
+  assert.deepEqual(lines(), ['group-Paid', 'INV-1042', 'group-Due', 'INV-1043', 'INV-1045', 'group-Overdue', 'INV-1044', 'group-Draft', 'INV-1046']);
+  screen.press(screen.getByTestId('grouped-sort-amount'));
+  screen.press(screen.getByTestId('grouped-sort-amount'));
+  assert.deepEqual(lines(), ['group-Paid', 'INV-1042', 'group-Due', 'INV-1045', 'INV-1043', 'group-Overdue', 'INV-1044', 'group-Draft', 'INV-1046'], 'the groups stay; Due is ordered by amount, descending');
+});
+
+test('Grouped under maxHeight: the headings are rows of the list too', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    const rows = [{ id: 'a', g: 'X' }, { id: 'b', g: 'Y' }, { id: 'c', g: 'X' }];
+    export function render() { return <page><Table label="T" data-testid="t" maxHeight={300} columns={[{ field: 'id', header: 'Id' }]} rows={rows} groupBy={row => row.g} /></page>; }`);
+  assert.equal(listOf(screen).props.listCount, 5);
+});
+
+test('ColumnVisibility: the Columns menu lists the columns that can go; unchecking one hides it, and the last one shown stays', async () => {
+  const screen = await renderExample('Table/Table', 'ColumnVisibility', { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
+  const headings = () => textOf(screen.getByTestId('column-visibility').children[0].children[1]);
+  assert.equal(headings(), 'PlanPer seatStorageUptime', 'History starts hidden');
+  assert.equal(screen.getByTestId('column-visibility-Team').children.length, 4);
+  screen.press(screen.getByTestId('column-visibility-columns'));
+  const item = field => screen.getByTestId(`column-visibility-column-${field}`);
+  assert.deepEqual(['price', 'storage', 'uptime', 'history'].map(field => item(field).props.ariaChecked), [1, 1, 1, 0], 'Plan cannot go, so it is not listed');
+  assert.equal(screen.queryAll(node => node.testId === 'column-visibility-column-plan').length, 0);
+  screen.press(item('storage'));
+  assert.equal(headings(), 'PlanPer seatUptime');
+  screen.press(item('history'));
+  assert.equal(headings(), 'PlanPer seatUptimeHistory');
+  assert.equal(screen.getByTestId('column-visibility-Team').children[3].props.ariaLabel, 'History: 1 year');
+});
+
+test('hiddenColumns: the last column shown cannot be hidden; a row keeps its key when its key column is hidden', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render() {
+      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id', isHideable: true }, { field: 'n', header: 'N', isHideable: true }]} rows={[{ id: 'a', n: 1 }]} /></page>;
+    }`);
+  screen.press(screen.getByTestId('t-columns'));
+  screen.press(screen.getByTestId('t-column-id'));
+  assert.ok(screen.getByTestId('t-a'), 'keyed by id still');
+  assert.equal(screen.getByTestId('t-column-n').props.enabled, 0, 'N is the last column shown');
+});
+
+test('BulkActions: no bar until a row is checked; then a toolbar counts them and its actions get the keys; clear unchecks them all', async () => {
+  const screen = await renderExample('Table/Table', 'BulkActions');
+  assert.equal(screen.queryAll(node => node.testId === 'bulk-bulk').length, 0);
+  screen.toggle(screen.getByTestId('bulk-INV-1042-select'), true);
+  screen.toggle(screen.getByTestId('bulk-INV-1044-select'), true);
+  const bar = screen.getByTestId('bulk-bulk');
+  assert.deepEqual([bar.props.role, bar.props.ariaLabel], ['toolbar', 'Selected rows']);
+  assert.equal(textOf(bar.children[0]), '2 selected');
+  assert.equal(bar.children[0].props.role, 'status');
+  screen.press(screen.getByTestId('bulk-bulk-Send reminders'));
+  assert.equal(textOf(screen.getByText('Reminded 2')), 'Reminded 2');
+  screen.press(screen.getByTestId('bulk-bulk-Delete'));
+  assert.deepEqual(keysOf(screen, 'bulk'), ['INV-1043', 'INV-1045', 'INV-1046']);
+  assert.equal(screen.queryAll(node => node.testId === 'bulk-bulk').length, 0, 'nothing checked: the bar goes');
+  screen.toggle(screen.getByTestId('bulk-INV-1043-select'), true);
+  screen.press(screen.getByTestId('bulk-bulk-clear'));
+  assert.equal(screen.getByTestId('bulk-INV-1043-select').props.checked, 0);
+});
+
+test('Resizable: each resizable heading ends in an edge a keyboard steps and a pointer drags; a share becomes points and the width is reported', async () => {
+  const screen = await renderExample('Table/Table', 'Resizable', { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
+  const table = () => screen.getByTestId('resizable');
+  screen.layout(table(), { width: 700, height: 300 });
+  const edge = field => screen.getByTestId(`resizable-resize-${field}`);
+  const template = () => text(table().children[0].props.gridTemplateColumns);
+  assert.notEqual(table().children[0].props.ariaHidden, 1, 'the edges are reached');
+  assert.deepEqual([edge('joined').props.ariaLabel, edge('joined').props.ariaValueNow, edge('joined').props.ariaValueMin], ['Resize Joined', 112, 48]);
+  assert.equal(edge('joined').props.cursor, 'col-resize', 'a mouse over the edge shows the resize arrows');
+  screen.adjust(edge('joined'), 'increment');
+  assert.match(template(), /128px$/);
+  assert.equal(textOf(screen.getByText('joined: 128 pt')), 'joined: 128 pt');
+  // A share drags from its width as drawn.
+  screen.layout(edge('name').parent, { width: 200, height: 20 });
+  screen.pointer(edge('name'), { phase: 'down', x: 0, y: 0 });
+  screen.pointer(edge('name'), { phase: 'move', x: 40, y: 0 });
+  assert.match(template(), /^240px minmax\(0,1fr\) 128px$/);
+  assert.throws(() => screen.getByText('name: 240 pt'), 'reported when the drag ends');
+  screen.pointer(edge('name'), { phase: 'up', x: 60, y: 0 });
+  assert.match(template(), /^260px /);
+  assert.ok(screen.getByText('name: 260 pt'));
+  assert.equal(screen.getByTestId('resizable-Ben Okafor').props.gridTemplateColumns, table().children[0].props.gridTemplateColumns, 'the rows follow the headings');
+  screen.pointer(edge('role'), { phase: 'down', x: 0, y: 0 });
+  screen.pointer(edge('role'), { phase: 'move', x: -900, y: 0 });
+  assert.match(template(), /^260px 48px /, 'no narrower than 48 points');
+});
+
+test('a dragged width holds until the page gives the column a new width', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    import { useLocal } from '@lingxia/view';
+    export function render() {
+      const width = useLocal(112);
+      return <page>
+        <Table label="T" data-testid="t" layout="columns" keyField="id" rows={[{ id: 'a', n: 1 }]}
+          columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', width: width.value, isResizable: true }]} />
+        <button data-testid="reset" onClick={() => width.set(width.value === 112 ? 96 : 112)}><text>Reset</text></button>
+      </page>;
+    }`, { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
+  screen.layout(screen.getByTestId('t'), { width: 700, height: 300 });
+  const template = () => text(screen.getByTestId('t').children[0].props.gridTemplateColumns);
+  screen.adjust(screen.getByTestId('t-resize-n'), 'increment');
+  assert.match(template(), /128px$/);
+  screen.press(screen.getByTestId('reset'));
+  assert.match(template(), /96px$/, 'the page\'s new width replaces the drag');
+});
+
+test('layout="scroll" with details: the disclosure is held at the start with the checkbox, and the details keep the table\'s width, held too', async () => {
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    const rows = [{ id: 'a', b: 'x', c: 'y', d: 'z' }];
+    export function render() {
+      return <page><Table keyField="id" label="T" data-testid="t" layout="scroll" columns={['id', 'b', 'c', 'd'].map(field => ({ field, header: field, minWidth: 160 }))} rows={rows}
+        rowDetail={() => <text>More</text>} checkedRows={[]} onCheckedRowsChange={() => {}} /></page>;
+    }`);
+  screen.layout(screen.getByTestId('t'), { width: 328, height: 400 });
+  const lead = () => screen.getByTestId('t-a-expand').parent;
+  assert.deepEqual([lead().props.position, lead().props.insetInlineStart, lead().props.background], ['sticky', 0, 'surface']);
+  screen.press(screen.getByTestId('t-a-expand'));
+  const detailRow = screen.getByTestId('t-a-detail').parent;
+  assert.deepEqual([detailRow.props.position, detailRow.props.width], ['sticky', 326]);
 });

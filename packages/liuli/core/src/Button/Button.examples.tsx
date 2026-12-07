@@ -171,7 +171,7 @@ export function Floating() {
             </view>
           </scroll>
           <view className="absolute bottom-4 end-4">
-            <Button label="New note" variant="primary" size="lg" startIcon="add" isFloating onClick={() => say('Created a note')} data-testid="floating" />
+            <Button label="New note" variant="primary" size="lg" startIcon="add" className="shadow-raised" onClick={() => say('Created a note')} data-testid="floating" />
           </view>
         </view>
       )}

@@ -1,20 +1,73 @@
 import { cx, useLocal, type Child } from '@lingxia/view';
 import { Button } from '../Button/Button';
+import { CopyButton } from '../CopyButton/CopyButton';
+import { IconButton } from '../IconButton/IconButton';
+import { Popover } from '../Popover/Popover';
+import { ToggleButton } from '../ToggleButton/ToggleButton';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { SpinnerMark } from '../internal/spinner';
 import { messageBubbleRecipe as r } from './MessageBubble.recipe';
 import { dataOf } from '../internal/data';
+import { scanBareLink } from '../internal/autolink';
 
 /** `end` is the user\'s own message; `start` is someone else\'s. */
 export type MessageSide = 'start' | 'end';
 export type MessageStatus = 'sending' | 'sent' | 'failed';
+
+/** A kind of word drawn as a token in the message: `@` people, `#` topics, `/` commands. */
+export interface MessageToken {
+  /** The character that starts the word, as in Composer's `triggers`. */
+  char: string;
+  /** Makes each such word a link: runs with the word, its character included. */
+  onClick?: (word: string) => void;
+}
+
+type Run = { text: string; token?: MessageToken; href?: string };
+
+/** Bare addresses in a stretch of text, as link runs. */
+function linksOf(text: string): Run[] {
+  const runs: Run[] = [];
+  let plain = '';
+  for (let at = 0; at < text.length;) {
+    const found = scanBareLink(text, at);
+    if (found) {
+      if (plain) runs.push({ text: plain });
+      plain = '';
+      runs.push({ text: found.text, href: found.href });
+      at += found.text.length;
+    } else plain += text[at++];
+  }
+  if (plain) runs.push({ text: plain });
+  return runs;
+}
+
+/** A token's word: its character after a space, a line's start or a bracket, then letters, digits, `_`, `.` or `-`, not ending in `.` or `-`. */
+function runsOf(text: string, tokens: readonly MessageToken[]): Run[] {
+  if (tokens.length === 0) return [{ text }];
+  const escape = (char: string) => char.replace(/[\\^$.*+?()[\]{}|-]/g, '\\$&');
+  const pattern = new RegExp(`(^|[\\s(\\[])([${tokens.map(each => escape(each.char)).join('')}][\\p{L}\\p{N}_](?:[\\p{L}\\p{N}_.-]*[\\p{L}\\p{N}_])?)`, 'gu');
+  const runs: Run[] = [];
+  let from = 0;
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index + match[1].length;
+    if (start > from) runs.push({ text: text.slice(from, start) });
+    runs.push({ text: match[2], token: tokens.find(each => each.char === match[2][0]) });
+    from = start + match[2].length;
+  }
+  if (from < text.length) runs.push({ text: text.slice(from) });
+  return runs;
+}
 
 export interface MessageBubbleProps {
   /** The message. Long words and addresses break to fit. */
   text?: string;
   /** In place of `text`: a Markdown, a Thumbnail, a file row. */
   children?: Child;
+  /** Words in `text` drawn as tokens, by the character that starts them: `[{ char: '@', onClick: openProfile }, { char: '#' }]`. @default [] */
+  tokens?: readonly MessageToken[];
+  /** Makes web and e-mail addresses in `text` links, opened with their address (`https://…`, `mailto:…`); check it is one to open. Without it they are text. */
+  onLinkClick?: (href: string) => void;
   /** @default 'start' */
   side?: MessageSide;
   /** Who wrote it, shown over the first bubble of their run. */
@@ -39,7 +92,7 @@ export interface MessageBubbleProps {
 
 /** One message of a conversation. */
 export function MessageBubble({
-  text, children, side = 'start', author, avatar, hasAvatarSpace = false, meta, status, action,
+  text, children, tokens = [], onLinkClick, side = 'start', author, avatar, hasAvatarSpace = false, meta, status, action,
   isJoinedBefore = false, isJoinedAfter = false, className, 'data-testid': testId, ...attributes
 }: MessageBubbleProps) {
   const isFailed = status === 'failed';
@@ -51,7 +104,24 @@ export function MessageBubble({
         <view className={cx(r.column.base, r.column.side[side])}>
           {author !== undefined && <text className={r.author.base}>{author}</text>}
           <view className={cx(r.bubble.base, r.bubble.side[side], isJoinedBefore && r.bubble.joinBefore[side], isJoinedAfter && r.bubble.joinAfter[side])}>
-            {children ?? <text className={r.text.base}>{text}</text>}
+            {children ?? (
+              <text className={r.text.base}>
+                {text === undefined || (tokens.length === 0 && onLinkClick === undefined) ? text : runsOf(text, tokens).flatMap(run => (run.token === undefined && onLinkClick ? linksOf(run.text) : [run])).map((run, index, runs) => {
+                  if (run.href !== undefined && onLinkClick) {
+                    const href = run.href;
+                    const ordinal = runs.slice(0, index).filter(each => each.href !== undefined).length;
+                    return <link key={`link-${index}`} onClick={() => onLinkClick(href)} data-testid={testId && `${testId}-link-${ordinal}`} className={cx(r.link.base, r.link.side[side])}>{run.text}</link>;
+                  }
+                  if (run.token === undefined) return run.text;
+                  const ordinal = runs.slice(0, index).filter(each => each.token !== undefined).length;
+                  const { onClick } = run.token;
+                  const className = cx(r.token.base, r.token.side[side]);
+                  return onClick === undefined
+                    ? <span key={`token-${index}`} className={className}>{run.text}</span>
+                    : <link key={`token-${index}`} onClick={() => onClick(run.text)} data-testid={testId && `${testId}-token-${ordinal}`} className={className}>{run.text}</link>;
+                })}
+              </text>
+            )}
           </view>
         </view>
       </view>
@@ -197,6 +267,154 @@ export function MessageToolCall(props: MessageToolCallProps) {
           <Button size="sm" variant={approval.isDestructive ? 'destructive' : 'primary'} label={approval.allowLabel ?? liuliText('@liuli.toolCall.allow')} onClick={approval.onAllow} data-testid={testId && `${testId}-allow`} />
         </view>
       )}
+    </view>
+  );
+}
+
+export interface MessageNoteProps {
+  /** What happened, as the app words it: "Today", "Kai joined", "Switched to the fast model". */
+  text: string;
+  className?: string;
+  'data-testid'?: string;
+}
+
+/** A line of the conversation's own between the messages: a day, someone joining, a change of model. */
+export function MessageNote({ text, className, 'data-testid': testId, ...attributes }: MessageNoteProps) {
+  return <text data-testid={testId} {...dataOf(attributes)} className={cx(r.note.base, className)}>{text}</text>;
+}
+
+export interface MessageTypingProps {
+  /** Who is writing, read by a screen reader: "Kai is typing". Defaults to "Typing" in the page's language. */
+  label?: string;
+  /** Their Avatar, at the start, as on their bubbles. */
+  avatar?: Child;
+  /** Keeps the avatar's width empty. @default false */
+  hasAvatarSpace?: boolean;
+  className?: string;
+  'data-testid'?: string;
+}
+
+/** The other side is writing: three dots in a bubble of theirs, until their message comes. */
+export function MessageTyping({ label = liuliText('@liuli.message.typing'), avatar, hasAvatarSpace = false, className, 'data-testid': testId, ...attributes }: MessageTypingProps) {
+  const hasAvatar = avatar !== undefined || hasAvatarSpace;
+  return (
+    <view role="status" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.line.base, r.line.side.start, className)}>
+      {hasAvatar && <view className={r.avatar.base}>{avatar}</view>}
+      <view aria-hidden className={cx(r.typing.base, r.bubble.side.start)}>
+        {(['one', 'two', 'three'] as const).map(dot => <view key={dot} className={cx(r.typingDot.base, r.typingDot.phase[dot])} />)}
+      </view>
+    </view>
+  );
+}
+
+export interface MessageDividerProps {
+  /** Its words. Defaults to "New messages" in the page's language. */
+  label?: string;
+  className?: string;
+  'data-testid'?: string;
+}
+
+/** Over the first message not yet read: a hairline with its words, in the accent. */
+export function MessageDivider({ label = liuliText('@liuli.message.unread'), className, 'data-testid': testId, ...attributes }: MessageDividerProps) {
+  return (
+    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.divider.base, className)}>
+      <view aria-hidden className={r.dividerLine.base} />
+      <text className={r.dividerLabel.base}>{label}</text>
+      <view aria-hidden className={r.dividerLine.base} />
+    </view>
+  );
+}
+
+/** What the person thought of an answer. */
+export type MessageFeedback = 'good' | 'bad' | null;
+
+export interface MessageActionsProps {
+  /** The answer's text: a copy button puts it on the clipboard. */
+  copyText?: string;
+  /** Writes the answer again. */
+  onRetry?: () => void;
+  /** What the person said of it; with `onFeedbackChange`, thumbs up and down, pressed again to take back. @default null */
+  feedback?: MessageFeedback;
+  onFeedbackChange?: (feedback: MessageFeedback) => void;
+  /** The emoji people answered with, each with how many and whether the person is among them. @default [] */
+  reactions?: readonly MessageReaction[];
+  /** Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. */
+  onReact?: (reaction: { emoji: string; isMine: boolean }) => void;
+  /** The emoji the add button offers. @default ['👍', '❤️', '😂', '😮', '😢', '🙏'] */
+  reactionChoices?: readonly string[];
+  /** Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. @default false */
+  hasAvatarSpace?: boolean;
+  className?: string;
+  /** On the row; the buttons get `<testid>-copy`, `-retry`, `-good`, `-bad`, `-react`, each reaction `-reaction-<emoji>`. */
+  'data-testid'?: string;
+}
+
+/** One emoji people answered a message with. */
+export interface MessageReaction {
+  emoji: string;
+  /** How many reacted with it, the person included. */
+  count: number;
+  /** The person is among them: drawn pressed, and a press takes theirs back. @default false */
+  isMine?: boolean;
+}
+
+/** Quiet buttons under a message: its reactions, copy it, write it again, say whether it helped. */
+export function MessageActions({
+  copyText, onRetry, feedback = null, onFeedbackChange, reactions = [], onReact, reactionChoices = ['👍', '❤️', '😂', '😮', '😢', '🙏'], hasAvatarSpace = false, className, 'data-testid': testId, ...attributes
+}: MessageActionsProps) {
+  const isPicking = useLocal(false);
+  const shown = reactions.filter(each => each.count > 0);
+  const chips = shown.map(each => {
+    const name = liuliText('@liuli.message.reaction', { emoji: each.emoji, count: each.count });
+    const id = testId && `${testId}-reaction-${each.emoji}`;
+    return onReact
+      ? <ToggleButton key={each.emoji} label={`${each.emoji} ${each.count}`} size="sm" value={each.isMine === true} onChange={isOn => onReact({ emoji: each.emoji, isMine: isOn })} className={r.reaction.base} data-testid={id} />
+      : <text key={each.emoji} aria-label={name} className={cx(r.reaction.base, r.reaction.still)} data-testid={id}>{`${each.emoji} ${each.count}`}</text>;
+  });
+  // Choosing one the person already has leaves it as it is.
+  const choose = (emoji: string) => {
+    isPicking.set(false);
+    if (!shown.some(each => each.emoji === emoji && each.isMine)) onReact?.({ emoji, isMine: true });
+  };
+  const add = onReact && (
+    <Popover
+      label={liuliText('@liuli.message.reactions')}
+      isOpen={isPicking.value}
+      onOpenChange={isPicking.set}
+      content={(
+        <view className={r.choices.base}>
+          {reactionChoices.map(emoji => (
+            <button key={emoji} aria-label={emoji} onClick={() => choose(emoji)} className={r.choice.base} data-testid={testId && `${testId}-choose-${emoji}`}>
+              <text className={r.choice.emoji}>{emoji}</text>
+            </button>
+          ))}
+        </view>
+      )}
+    >
+      <IconButton label={liuliText('@liuli.message.addReaction')} icon="add-reaction" variant="ghost" size="sm" data-testid={testId && `${testId}-react`} />
+    </Popover>
+  );
+  const thumb = (kind: 'good' | 'bad') => onFeedbackChange !== undefined && (
+    <ToggleButton
+      label={liuliText(kind === 'good' ? '@liuli.message.good' : '@liuli.message.bad')}
+      icon="like"
+      isLabelHidden
+      variant="ghost"
+      size="sm"
+      value={feedback === kind}
+      onChange={isPressed => onFeedbackChange(isPressed ? kind : null)}
+      className={kind === 'bad' ? r.actionsBad.base : undefined}
+      data-testid={testId && `${testId}-${kind}`}
+    />
+  );
+  return (
+    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.actions.base, hasAvatarSpace && r.actions.afterAvatar, className)}>
+      {chips.length > 0 && <view role={onReact ? undefined : 'list'} className={r.reactions.base}>{onReact ? chips : chips.map((chip, at) => <view key={shown[at].emoji} role="listitem">{chip}</view>)}</view>}
+      {add}
+      {copyText !== undefined && <CopyButton text={copyText} data-testid={testId && `${testId}-copy`} />}
+      {onRetry !== undefined && <IconButton label={liuliText('@liuli.tryAgain')} icon="refresh" variant="ghost" size="sm" onClick={onRetry} data-testid={testId && `${testId}-retry`} />}
+      {thumb('good')}
+      {thumb('bad')}
     </view>
   );
 }

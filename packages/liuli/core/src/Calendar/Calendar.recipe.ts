@@ -8,6 +8,7 @@ export const calendarParts = {
   grid: 'view',
   week: 'view',
   weekday: 'text',
+  weekNumber: 'text',
   slot: 'view',
   band: 'view',
   day: 'button',
@@ -52,6 +53,10 @@ export const calendarRecipe = {
     base: 'grow basis-0 py-1 text-caption font-medium text-muted text-center',
   },
   // A day's seventh of the row: the band of a span fills it, so the band runs unbroken along a week.
+  /** A narrow column before the days, quieter than the weekday names. */
+  weekNumber: {
+    base: 'w-7 shrink-0 self-center text-caption text-faint text-center tabular-nums',
+  },
   slot: {
     base: 'grow basis-0 min-w-0 min-h-10 items-center justify-center',
     between: 'bg-accent-soft',

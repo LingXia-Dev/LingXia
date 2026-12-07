@@ -9,15 +9,14 @@ const playground = fileURLToPath(new URL('../../../gallery/components/playground
 const core = fileURLToPath(new URL('..', import.meta.url));
 
 // Overlays draw nothing while closed, so they are rendered open.
-const opened = ['ActionSheet', 'BottomSheet', 'CommandPalette', 'Dialog', 'Drawer', 'DropdownMenu', 'Lightbox', 'Popover', 'Tooltip'];
+const opened = ['ActionSheet', 'CommandPalette', 'Dialog', 'Lightbox', 'Menu', 'Popover', 'Tooltip'];
 // Entries that still put no test id on screen, each with why. Keep it short.
 const unseen = {};
 // Components with no playground entry, given here directly.
 const direct = {
   Link: `import { Link } from ${JSON.stringify(`${core}Link/Link`)};\nconst subject = (props: any) => <Link label="Terms" onClick={() => {}} {...props} />;`,
-  Tour: `import { Tour } from ${JSON.stringify(`${core}Tour/Tour`)};\nconst subject = (props: any) => <view><view data-testid="target"><text>New</text></view><Tour steps={[{ target: 'target', targetLabel: 'The New button', title: 'New', text: 'Starts a note.' }]} value={0} onChange={() => {}} {...props} /></view>;`,
-  VideoControls: `import { useVideo } from '@lingxia/view';\nimport { VideoControls } from ${JSON.stringify(`${core}VideoControls/VideoControls`)};\nconst subject = (props: any) => { const player = useVideo(); return <view><video player={player} src="clip.mp4" aria-label="Clip" /><VideoControls player={player} {...props} /></view>; };`,
-  VideoPlayer: `import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from ${JSON.stringify(`${core}VideoPlayer/VideoPlayer`)};\nconst subject = (props: any) => <VideoPlayer player={useVideo()} label="Clip" src="clip.mp4" {...props} />;`,
+  Tour: `import { Tour } from ${JSON.stringify(`${core}Tour/Tour`)};\nconst subject = (props: any) => <view><view data-testid="target"><text>New</text></view><Tour steps={[{ target: 'target', targetLabel: 'The New button', title: 'New', description: 'Starts a note.' }]} value={0} onChange={() => {}} {...props} /></view>;`,
+  VideoPlayer: `import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from ${JSON.stringify(`${core}VideoPlayer/VideoPlayer`)};\nconst subject = (props: any) => <VideoPlayer ref={useVideo()} label="Clip" src="clip.mp4" {...props} />;`,
   WebView: `import { WebView } from ${JSON.stringify(`${core}WebView/WebView`)};\nconst subject = (props: any) => <WebView src="public/web/map.html" label="Map" {...props} />;`,
 };
 

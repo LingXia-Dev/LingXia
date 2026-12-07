@@ -1,7 +1,10 @@
 import type { DialogSize } from './Dialog';
 
+type Edge = 'start' | 'end';
+
 export const dialogParts = {
   panel: 'dialog',
+  grabber: 'view',
   media: 'view',
   mediaClose: 'button',
   header: 'view',
@@ -11,6 +14,7 @@ export const dialogParts = {
   closeIcon: 'vector',
   description: 'text',
   body: 'scroll',
+  content: 'view',
   footer: 'view',
   failed: 'view',
   failedIcon: 'vector',
@@ -18,16 +22,33 @@ export const dialogParts = {
 } as const;
 
 /**
- * A centred modal panel. It enters and leaves by fading and scaling from 95%; under reduced motion
- * it only fades. The backdrop is the primitive's `bg-scrim`.
+ * A modal panel. Centred, it fades and scales from 95%; on a side edge it slides in from that edge, rounded
+ * on its inner side; on the bottom edge it slides up, rounded at the top, and follows the finger between its
+ * detents, keeping to 640 px centred on a wide screen. Under reduced motion each only fades. The backdrop is
+ * the primitive's `bg-scrim`.
  */
 export const dialogRecipe = {
   panel: {
-    base: 'p-5 gap-4 transition duration-base ease-standard starting:opacity-0 exit:opacity-0',
+    base: 'gap-4',
+    center: 'p-5 transition duration-base ease-standard starting:opacity-0 exit:opacity-0',
     /** A floating panel sits on the overlay surface and rises 8 px into place; it holds a scroll, which the View never scales. */
     floating: 'w-[90%] max-h-[85vh] rounded-dialog border border-line bg-surface-overlay shadow-modal motion-safe:starting:translate-y-2 motion-safe:exit:translate-y-2',
     /** `full` has nothing behind it to float over: it is a page, on the page's canvas, and only fades. */
     size: { sm: 'max-w-90', md: 'max-w-120', lg: 'max-w-160', full: 'w-full h-full rounded-none bg-canvas' } satisfies Record<DialogSize, string>,
+    side: 'h-full w-[88%] p-5 border-line bg-surface-overlay shadow-modal transition duration-slow ease-standard starting:opacity-0 exit:opacity-0',
+    edge: {
+      end: 'ms-auto me-0 rounded-s-dialog border-s motion-safe:starting:translate-x-full motion-safe:exit:translate-x-full rtl:motion-safe:starting:-translate-x-full rtl:motion-safe:exit:-translate-x-full',
+      start: 'me-auto ms-0 rounded-e-dialog border-e motion-safe:starting:-translate-x-full motion-safe:exit:-translate-x-full rtl:motion-safe:starting:translate-x-full rtl:motion-safe:exit:translate-x-full',
+    } satisfies Record<Edge, string>,
+    sideSize: { sm: 'max-w-80', md: 'max-w-105', lg: 'max-w-140' } satisfies Record<Exclude<DialogSize, 'full'>, string>,
+    bottom: 'mt-auto mb-0 w-full max-w-160 px-5 pt-2 pb-5 rounded-t-dialog border border-b-0 border-line bg-surface-overlay shadow-modal transition duration-slow ease-spring motion-safe:starting:translate-y-full motion-safe:exit:translate-y-full motion-reduce:starting:opacity-0 motion-reduce:exit:opacity-0',
+    detents: { fit: 'max-h-[90vh]', expandable: 'h-[90vh]' },
+    /** With content that scrolls itself, a panel sized by its content stands at its tallest instead. */
+    tall: { center: 'h-[85vh]', sheet: 'h-[90vh]' },
+  },
+  /** At the bottom, the handle that says the sheet moves; decoration, as the sheet itself is the adjustable. */
+  grabber: {
+    base: 'self-center w-9 h-1 rounded-full bg-text/20 contrast-more:bg-line-strong',
   },
   /** The picture above the title: it undoes the panel's padding to reach three edges, and takes the top corners. */
   media: {
@@ -42,29 +63,42 @@ export const dialogRecipe = {
   header: {
     base: 'flex-row items-start gap-3',
 
+    sheet: 'min-h-8',
     /** No title drawn: the close button and any header action keep to the end. */
     bare: 'justify-end',
   },
   title: {
     base: 'grow basis-0 text-title font-semibold tracking-tight text-text',
+    sheet: 'pt-1',
   },
   /** One small control beside the title, on the close button's line. */
   headerAction: {
     base: 'shrink-0 flex-row items-center gap-1 min-h-8 -mt-1',
+    sheet: 'mt-0',
   },
   close: {
     base: 'size-8 -me-1.5 -mt-1 items-center justify-center rounded-full text-muted hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    sheet: 'mt-0',
   },
   closeIcon: {
     base: 'size-5',
   },
   description: {
     base: 'text-body text-muted whitespace-pre-line',
+    sheet: '-mt-2',
   },
   body: {
     base: 'shrink min-h-0 gap-3 -mx-5 px-5',
-    /** In a full dialog the body takes the height the header and footer leave. */
-    full: 'grow',
+    /** Full screen, on a side or at the bottom, the body takes the height the header and footer leave. */
+    fill: 'grow',
+    sheet: 'overscroll-contain',
+  },
+  /**
+   * With `hasScrollingContent`, the body's place without its scroll: one cell that takes the height the header and
+   * footer leave, which its child fills on both axes.
+   */
+  content: {
+    base: 'grow shrink basis-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]',
   },
   footer: {
     base: 'flex-row flex-wrap justify-end gap-2',

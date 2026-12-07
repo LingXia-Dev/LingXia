@@ -1,5 +1,6 @@
 import type { Layer } from '../internal/layer';
-import type { ItemDensity, ItemSwipeVariant, ItemVariant } from './Item';
+import type { Density } from '../density';
+import type { ItemSwipeVariant, ItemVariant } from './Item';
 
 export const itemParts = {
   group: 'view',
@@ -7,6 +8,7 @@ export const itemParts = {
   note: 'text',
   list: 'view',
   listitem: 'view',
+  reorderRow: 'view',
   root: 'view',
   iconTile: 'view',
   start: 'view',
@@ -47,10 +49,16 @@ export const itemRecipe = {
   },
   listitem: {
     base: 'self-stretch',
+    /** The row and its grip side by side. */
+    reorderable: 'flex-row items-stretch',
+  },
+  /** A reorderable row, taking the width its grip leaves. */
+  reorderRow: {
+    base: 'flex-1 min-w-0',
   },
   root: {
     base: 'flex-row items-center gap-3 px-4 self-stretch text-start',
-    density: { comfortable: 'py-2.5 min-h-control-lg', compact: 'py-1.5 min-h-control-md' } satisfies Record<ItemDensity, string>,
+    density: { comfortable: 'py-2.5 min-h-control-lg', compact: 'py-1.5 min-h-control-md' } satisfies Record<Density, string>,
     pressable: 'transition-colors duration-fast ease-standard disabled:opacity-40',
     idle: 'hover:bg-text/4 active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     /** The current choice: ToggleButton's on wash, deepening on hover, press and focus. */

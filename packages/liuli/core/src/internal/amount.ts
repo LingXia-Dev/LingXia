@@ -1,4 +1,4 @@
-import type { TransferProgress } from '../ProgressBar/ProgressBar';
+import type { TransferProgress } from '../Progress/Progress';
 
 /** The amount a progress control draws and reports: `now` out of `max`, or `now` undefined while it is unknown. */
 export function amount(value: number | undefined, max: number, progress: TransferProgress | null | undefined): { now: number | undefined; max: number } {

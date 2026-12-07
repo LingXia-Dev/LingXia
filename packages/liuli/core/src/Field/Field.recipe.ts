@@ -2,6 +2,9 @@ import type { FieldSize, FieldStatusType } from './Field';
 
 export const fieldParts = {
   root: 'view',
+  beside: 'view',
+  besideLabel: 'view',
+  besideControl: 'view',
   labelRow: 'view',
   info: 'InfoTip',
   label: 'text',
@@ -24,6 +27,17 @@ export const fieldRecipe = {
   root: {
     base: 'gap-1.5',
   },
+  /** Labels beside: a third of the row for the label, at most 192 pt so a wide form keeps label and control together, centred on a one-line control's height; the rest for the control, its help and status. */
+  beside: {
+    base: 'flex-row items-start gap-4',
+  },
+  besideLabel: {
+    base: 'basis-1/3 max-w-48 shrink-0 justify-center',
+    size: { sm: 'min-h-control-sm', md: 'min-h-control-md', lg: 'min-h-control-lg' } satisfies Record<FieldSize, string>,
+  },
+  besideControl: {
+    base: 'grow basis-0 min-w-0 gap-1.5',
+  },
   label: {
     base: 'pb-0.5 font-medium text-text',
     size: { sm: 'text-caption', md: 'text-footnote', lg: 'text-body' } satisfies Record<FieldSize, string>,
@@ -31,6 +45,8 @@ export const fieldRecipe = {
   },
   labelRow: {
     base: 'flex-row items-baseline gap-1.5',
+    /** Beside, the optional word goes under the label rather than squeezing it. */
+    beside: 'flex-col items-start gap-0',
   },
   /** The 32 px info button, centred on the label's first line and no taller than it, so a wrapped label keeps it at its start. */
   info: {

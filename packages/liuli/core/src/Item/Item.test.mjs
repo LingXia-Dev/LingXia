@@ -353,3 +353,30 @@ test('At large text a trailing detail goes under the name; a control stays at th
     assert.equal(textOf(control.getByTestId('account').children.at(-1)), textOf(control.getByTestId('account-action')), `the control at ${textScale}`);
   }
 });
+
+test('Swipe: the row ticks as it comes to rest open or shut', async () => {
+  const screen = await renderExample('Item/Item', 'Swipe');
+  screen.drag(screen.getByTestId('mail-m2-swipe'), { phase: 'settle', index: 1 });
+  assert.equal(screen.haptic(), true);
+  assert.equal(JSON.parse(JSON.stringify(screen.getByTestId('mail-m2-swipe').props.drag)).index, 1);
+});
+
+test('Reorder: each row ends in a named grip, a drop moves the row with its key, and the move is announced', async () => {
+  const screen = await renderExample('Item/Item', 'Reorder');
+  const grip = screen.getByTestId('stops-grip-bakery');
+  assert.equal(grip.props.reorderHandle, 1);
+  assert.equal(grip.props.ariaLabel, 'Move Bakery');
+  const list = screen.queryAll(node => node.props.role === 'list')[0];
+  screen.reorder(list, 1, 3);
+  const labels = screen.queryAll(node => node.props.role === 'listitem').map(item => textOf(item));
+  assert.deepEqual(labels, ['Home', 'Library', 'Station', 'Bakery']);
+  assert.ok(screen.getByTestId('stops-grip-bakery'), 'the grip keeps its row\'s key');
+  const [status] = screen.queryAll(node => node.props.role === 'status');
+  assert.equal(textOf(status), 'Moved to place 4 of 4');
+});
+
+test('an ItemList without onReorder has no grips and no status', async () => {
+  const screen = await renderExample('Item/Item', 'Navigation');
+  assert.equal(screen.queryAll(node => node.props.reorderHandle).length, 0);
+  assert.equal(screen.queryAll(node => node.props.role === 'status').length, 0);
+});

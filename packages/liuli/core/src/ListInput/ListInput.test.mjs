@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderExample } from '../testing/harness.mjs';
+import { textOf } from '@lingxia/view/testing';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
@@ -50,4 +51,56 @@ test('with no rows the field still carries its test id and data-* props', async 
     export function render() { return <page><ListInput label="Guests" rowKeys={[]} renderRow={() => null} onAdd={() => {}} onRemove={() => {}} data-testid="guests" data-field="guests" /></page>; }`);
   assert.deepEqual(wire(screen.getByTestId('guests').props.dataAttributes), { field: 'guests' });
   assert.equal(screen.getByTestId('guests-add').tag, 'button');
+});
+
+test('LineItems: a heading row built as each row is, so every heading sits over its column; unread', async () => {
+  const screen = await renderExample('ListInput/ListInput', 'LineItems');
+  const list = screen.getByTestId('lines');
+  const headings = list.children[0];
+  assert.equal(headings.props.ariaHidden, 1);
+  const [row] = screen.queryAll(node => node.props.role === 'listitem');
+  // The harness has no flex layout, so it compares what decides one: the same boxes, shares and gaps in both.
+  const box = node => {
+    const { grow, shrink, flexBasis, minWidth, gap, columnGap, flexDirection, paddingLeft, paddingRight, paddingInlineStart, paddingInlineEnd, width, widthPercent } = node.props;
+    return JSON.stringify({ grow, shrink, flexBasis, minWidth, gap, columnGap, flexDirection, paddingLeft, paddingRight, paddingInlineStart, paddingInlineEnd, width, widthPercent });
+  };
+  const [headingCells, rowCells] = [headings.children[0], row.children[0]];
+  assert.equal(box(headings.children[0]), box(row.children[0]), 'the headings take the row\'s width for the fields');
+  assert.equal(box(headings), box(row), 'the same gap before the end');
+  assert.deepEqual(headingCells.children.map(box), rowCells.children.map(box), 'each heading cell the same share as its field');
+  assert.deepEqual(rowCells.children.map(cell => cell.props.grow), [3, 1, 1.5]);
+  assert.equal(headings.children[1].props.inert, 1, 'its space is unseen and out of reach');
+  assert.deepEqual([headings.children[1].props.height, headings.children[1].props.overflow], [0, 'hidden'], 'its width only: the headings keep the height of their text');
+  assert.equal(headings.props.marginBottom, undefined, 'the list\'s gap below them');
+  assert.equal(box(headings.children[1].children[0]), box(row.children[1]), 'a space the remove button\'s own size');
+  assert.deepEqual(headingCells.children.map(cell => textOf(cell)), ['Item', 'Qty', 'Price']);
+  screen.press(screen.getByTestId('lines-add'));
+  assert.equal(screen.queryAll(node => node.props.role === 'listitem').length, 3);
+});
+
+test('with columns, a row that is not one control per column is refused', async () => {
+  await assert.rejects(renderPage(`
+    import { ListInput } from '@liulidesign/core/ListInput';
+    export function render() { return <page><ListInput label="Rows" columns={[{ label: 'A' }, { label: 'B' }]} rowKeys={['r']} renderRow={() => <view />} onAdd={() => {}} onRemove={() => {}} /></page>; }`), /one control per column/);
+});
+
+test('Ordered: a grip ends each row, a drop moves the row with what was typed, and the move is announced', async () => {
+  const screen = await renderExample('ListInput/ListInput', 'Ordered');
+  const grip = screen.getByTestId('stops-grip-s1');
+  assert.deepEqual([grip.props.reorderHandle, grip.props.ariaLabel], [1, 'Move stop 1']);
+  const [rows] = screen.queryAll(node => node.props.onReorder !== undefined);
+  assert.equal(rows.children.length, 3, 'only the rows move');
+  screen.reorder(rows, 0, 2);
+  const places = screen.queryAll(node => node.props.role === 'listitem').map(row => row.children.at(-1).testId);
+  assert.deepEqual(places, ['stops-grip-s2', 'stops-grip-s3', 'stops-grip-s1']);
+  assert.ok(JSON.stringify(screen.getByTestId('stop-s1').props).includes('Depot'), 'the moved row keeps its text');
+  // The fields' own status regions are views.
+  const [status] = screen.queryAll(node => node.tag === 'text' && node.props.role === 'status');
+  assert.equal(textOf(status), 'Moved to place 3 of 3');
+});
+
+test('a ListInput without onReorder has no grips', async () => {
+  const screen = await renderExample('ListInput/ListInput', 'Phones');
+  assert.equal(screen.queryAll(node => node.props.reorderHandle).length, 0);
+  assert.equal(screen.getByTestId('phones').children.length, 2);
 });

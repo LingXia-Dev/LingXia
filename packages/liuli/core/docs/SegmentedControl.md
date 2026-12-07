@@ -8,7 +8,7 @@ One value from a few, as a row of segments with a thumb on the chosen one. Statu
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 ```
 
-SegmentedControl sets one value from two to five short choices that fit a row: a unit, a theme, a sort order. It is a radio group drawn as equal segments, with a raised thumb that slides to the chosen one. A label is never cut: a long one widens its segment, and when the row cannot hold them the segments stack. It sets a value; to switch what a panel shows, use Tabs.
+SegmentedControl sets one value from two to five short choices that fit a row: a unit, a theme, a sort order. It is a radio group drawn as equal segments, with a raised thumb that slides to the chosen one. A label is never cut: a long one widens its segment, and when the row cannot hold them the segments stack. It sets a value or switches one view between modes, such as a filter over a list; to switch between sections of a page, use Tabs.
 
 ## Examples
 
@@ -115,6 +115,38 @@ export function Sizes() {
 }
 ```
 
+### A filter over a list
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Item, ItemList } from '@liulidesign/core/Item';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
+
+const notes = {
+  all: ['Q3 plan', 'Reading list', 'Interview notes'],
+  pinned: ['Q3 plan'],
+  shared: ['Interview notes'],
+};
+
+/** Modes of one view: the control filters the list under it. */
+export function Filter() {
+  const filter = useLocal('all');
+  return (
+    <view className="gap-3">
+      <SegmentedControl
+        label="Show"
+        items={[{ value: 'all', label: 'All' }, { value: 'pinned', label: 'Pinned' }, { value: 'shared', label: 'Shared' }]}
+        bind={filter}
+        data-testid="filter"
+      />
+      <ItemList label="Notes">
+        {notes[filter.value as keyof typeof notes].map(note => <Item key={note} label={note} />)}
+      </ItemList>
+    </view>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -123,8 +155,9 @@ export function Sizes() {
 | `value` | `V` |  | The chosen segment's value. |
 | `onChange` | `((value: V) => void)` |  | Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values. |
 | `label` (required) | `string` |  | Names the group for assistive tech: "Units", "Sort". |
-| `items` (required) | `readonly SegmentedOption<V>[]` |  | Two to five choices, in order; they share the row equally, and stack when it cannot hold them. |
+| `items` (required) | `readonly SegmentedOption<V>[]` |  | Two to five choices, in order; they stack when the row cannot hold them. |
 | `size` | `SegmentedControlSize` | `'md'` |  |
+| `layout` | `SegmentedControlLayout` | `'fill'` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; each segment gets `<testid>-<value>`. |
 
@@ -173,7 +206,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Keep to two to five labels short enough to fit their share of the row.
 - Do: At large text, let it stack: a column of segments keeps every choice in view, where a scrolling row would hide some.
 - Do: Apply the choice at once, where people can see what it changed.
-- Don't: Use it to switch between panels of content; that is Tabs.
+- Don't: Use it to switch between sections of a page; that is Tabs.
 - Don't: Use it for more than five choices or long labels; use a Select or a RadioGroup.
 - Don't: Use it for an action; each segment is a value, not a command.
 

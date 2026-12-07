@@ -8,7 +8,7 @@ The main content and a companion beside it: side by side on a wide screen, one a
 import { Split } from '@liulidesign/core/Split';
 ```
 
-Split pairs the main content (a video, a document, a basket) with a companion `aside` (a live chat, comments, an inspector, a summary). On a wide screen the aside sits at the end, `asideWidth` wide, and at a fold that crosses the page it takes the end leaf. On a foldable stood half open like a laptop, the main content takes the upper half and the aside the lower. On a phone, `compact="stack"` puts the aside under the main content, and `compact="sheet"` puts it in a bottom sheet the page opens.
+Split pairs the main content (a video, a document, a basket) with a companion `aside` (a live chat, comments, an inspector, a summary). On a wide screen the aside sits at the end, `paneWidth` wide, and at a fold that crosses the page it takes the end leaf. On a foldable stood half open like a laptop, the main content takes the upper half and the aside the lower. On a phone, `compact="stack"` puts the aside under the main content, and `compact="sheet"` puts it in a bottom sheet the page opens.
 
 ## Examples
 
@@ -38,12 +38,12 @@ export function Resizable() {
         <view className="h-100 overflow-hidden rounded-container border border-line">
           <Split
             isResizable
-            asideWidth={300}
+            paneWidth={300}
             asideLabel="Comments"
-            onAsideWidthChange={width => say(`Comments kept at ${width} pt`)}
+            onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}
             aside={
               <view className="grow min-h-0">
-                <text role="heading" headingLevel={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
+                <text role="heading" aria-level={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
                 <scroll className="grow min-h-0">
                   <view className="px-4 pb-3 gap-3">
                     {notes.map(each => (
@@ -63,7 +63,7 @@ export function Resizable() {
           >
             <scroll className="grow min-h-0">
               <view className="px-6 py-5 gap-3">
-                <text role="heading" headingLevel={1} className="text-title font-semibold text-text">Harbour ferries return for the summer</text>
+                <text role="heading" aria-level={1} className="text-title font-semibold text-text">Harbour ferries return for the summer</text>
                 <text className="text-body text-text">The north pier reopens on Monday, with boats leaving every half hour from seven until dusk.</text>
                 <text className="text-body text-text">Crossings to the island take twenty minutes; the last boat back leaves at nine.</text>
               </view>
@@ -105,12 +105,12 @@ export function LiveStreamSplit() {
   return (
     <view className={cx('overflow-hidden rounded-container border border-line', env.sizeClass === 'regular' ? 'h-100' : 'h-150')}>
       <Split
-        asideWidth={300}
+        paneWidth={300}
         asideLabel="Live chat"
         aside={
           <view className="grow min-h-0">
             <view className="flex-row items-center justify-between px-4 pt-3 pb-2">
-              <text role="heading" headingLevel={2} className="text-callout font-semibold text-text">Live chat</text>
+              <text role="heading" aria-level={2} className="text-callout font-semibold text-text">Live chat</text>
               <text className="text-caption text-muted tabular-nums">1,284 watching</text>
             </view>
             <scroll className="grow min-h-0">
@@ -177,10 +177,10 @@ export function DocumentSheetSplit() {
         compact="sheet"
         bind={commentsOpen}
         asideLabel="Comments"
-        asideWidth={300}
+        paneWidth={300}
         aside={
           <view className="h-full min-h-0">
-            <text role="heading" headingLevel={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
+            <text role="heading" aria-level={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
             <scroll className="grow min-h-0">
               <view className="px-4 pb-3 gap-4">
                 {comments.map(comment => (
@@ -207,7 +207,7 @@ export function DocumentSheetSplit() {
         <scroll className="grow min-h-0">
           <view className="p-4 gap-3">
             <view className="gap-1">
-              <text role="heading" headingLevel={2} className="text-title font-semibold tracking-tight text-text">Trail map redesign</text>
+              <text role="heading" aria-level={2} className="text-title font-semibold tracking-tight text-text">Trail map redesign</text>
               <text className="text-caption text-muted">Draft · edited 2 hours ago</text>
             </view>
             {isCompact && (
@@ -220,9 +220,9 @@ export function DocumentSheetSplit() {
                 data-testid="doc-open-comments"
               />
             )}
-            <text role="heading" headingLevel={3} className="text-callout font-semibold text-text">Goals</text>
+            <text role="heading" aria-level={3} className="text-callout font-semibold text-text">Goals</text>
             <text className="text-body text-text">Walkers should find the loop that suits the time they have, and see where a path is closed before they reach it.</text>
-            <text role="heading" headingLevel={3} className="text-callout font-semibold text-text">What changes</text>
+            <text role="heading" aria-level={3} className="text-callout font-semibold text-text">What changes</text>
             <text className="text-body text-text">The map keeps the coast at the top. Each loop gets one colour and a pattern, its length in kilometres and its climb in metres beside the name.</text>
             <text className="text-body text-text">Closed paths are drawn dashed with a short reason, such as a fallen tree or a nesting season.</text>
           </view>
@@ -244,11 +244,11 @@ export function DocumentSheetSplit() {
 | `children` | `Child` |  | The main content: a video, a document, a canvas. |
 | `aside` (required) | `Child` |  | The companion beside it: a live chat, comments, an inspector. |
 | `asideLabel` (required) | `string` |  | Names the companion for a screen reader in every form, beside, below or in a sheet: "Live chat", "Comments". Not drawn; start `aside` with its own heading. |
-| `asideWidth` | `number` | `320` | The aside's width in pt beside the main content, when no fold crosses the page; with `isResizable`, where it starts. |
+| `paneWidth` | `number` | `320` | The aside's width in pt beside the main content, when no fold crosses the page; with `isResizable`, where it starts. |
 | `isResizable` | `boolean` | `false` | The aside's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the main content, which keeps at least 320 pt. Not on a phone or at a fold. |
-| `minAsideWidth` | `number` | `240` | The narrowest the aside is dragged to. |
-| `maxAsideWidth` | `number` | `480` | The widest the aside is dragged to. |
-| `onAsideWidthChange` | `((width: number) => void)` |  | Runs with the aside's width when a drag or a key step ends: to keep it for the next visit. |
+| `minPaneWidth` | `number` | `240` | The narrowest the aside is dragged to. |
+| `maxPaneWidth` | `number` | `480` | The widest the aside is dragged to. |
+| `onPaneWidthChange` | `((width: number) => void)` |  | Runs with the aside's width when a drag or a key step ends: to keep it for the next visit. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the root; the panes get `<testid>-primary` and `<testid>-aside`, the sheet `<testid>-sheet`. |
 
@@ -290,6 +290,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Start the companion with its own heading; `asideLabel` names it for a screen reader and the opening button, and is not drawn.
 - Do: For an aside that ends in a field, such as a chat or comments with a reply: the list grows and scrolls, and the field is pinned last (`h-full` on the aside, a `grow min-h-0` scroll, then the field).
 - Do: Let it fill the page to its bottom edge and across its width: the seam is placed from those edges, so it meets the crease whatever sits above.
+- Do: For three panes, put a ListDetail (or another Split) as the main content: each pair keeps its own edge, drag and phone form.
 - Don't: Read the fold or the platform in page code to move the video and the chat; Split does that.
 
-Related: ListDetail, BottomSheet, Drawer.
+Related: ListDetail, Dialog.

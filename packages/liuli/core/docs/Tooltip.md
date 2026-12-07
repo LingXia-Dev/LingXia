@@ -8,27 +8,9 @@ A short hint naming its trigger, shown on hover, focus or a long press. Status: 
 import { Tooltip } from '@liulidesign/core/Tooltip';
 ```
 
-Tooltip wraps a trigger, usually an IconButton, and shows its name in words while a pointer rests on it or keyboard focus is on it. On a phone it shows on a long press and hides 1.5 s after release, never on a tap, so the tap still presses the trigger. For a note someone opens on purpose, use InfoTip.
+Tooltip wraps a trigger and shows its name in words while a pointer rests on it or keyboard focus is on it. An IconButton already shows its label this way; wrap one only to open the hint on another side or show it from code. On a phone it shows on a long press and hides 1.5 s after release, never on a tap, so the tap still presses the trigger. For a note someone opens on purpose, use InfoTip.
 
 ## Examples
-
-### On icon buttons
-
-```tsx
-import { IconButton } from '@liulidesign/core/IconButton';
-import { Tooltip } from '@liulidesign/core/Tooltip';
-
-/** A toolbar of icon buttons: each hint says the button's name in words. */
-export function Toolbar() {
-  return (
-    <view className="flex-row items-center gap-1">
-      <Tooltip content="Undo" data-testid="undo"><IconButton label="Undo" icon="undo" data-testid="undo" /></Tooltip>
-      <Tooltip content="Redo"><IconButton label="Redo" icon="redo" /></Tooltip>
-      <Tooltip content="Share"><IconButton label="Share" icon="share" /></Tooltip>
-    </view>
-  );
-}
-```
 
 ### Opening below
 
@@ -41,6 +23,42 @@ export function Below() {
   return (
     <view className="flex-row">
       <Tooltip content="Print" placement="bottom" data-testid="print"><IconButton label="Print" icon="print" data-testid="print" /></Tooltip>
+    </view>
+  );
+}
+```
+
+### Off while the labels are drawn
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { IconButton } from '@liulidesign/core/IconButton';
+import { Switch } from '@liulidesign/core/Switch';
+import { Said } from '../example';
+import { Tooltip } from '@liulidesign/core/Tooltip';
+
+const tools = [{ name: 'Undo', icon: 'undo' }, { name: 'Redo', icon: 'redo' }, { name: 'Share', icon: 'share' }] as const;
+
+/** Buttons that draw their labels only sometimes: with the labels drawn the hints would say them again, so they are off. */
+export function Labelled() {
+  const labels = useLocal(false);
+  return (
+    <view className="gap-3">
+      <Switch label="Show labels" bind={labels} data-testid="labels" />
+      <Said>
+        {say => (
+          <view className="flex-row items-center gap-1">
+            {tools.map(tool => (
+              <Tooltip key={tool.name} content={tool.name} isDisabled={labels.value} data-testid={`tool-${tool.icon}`}>
+                {labels.value
+                  ? <Button label={tool.name} startIcon={tool.icon} variant="ghost" size="sm" onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />
+                  : <IconButton label={tool.name} icon={tool.icon} onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />}
+              </Tooltip>
+            ))}
+          </view>
+        )}
+      </Said>
     </view>
   );
 }
@@ -85,10 +103,15 @@ export function InSentence() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `children` (required) | `Child` |  | The trigger, usually an IconButton; any other element is wrapped in a plain button. |
+| `children` (required) | `Child` |  | The trigger; any element but a Liuli button is wrapped in a plain button. An IconButton shows its label as a hint by itself. |
 | `content` (required) | `string` |  | The hint: the trigger's own name in words, a few at most. It never says what the trigger's label lacks. |
 | `placement` | `TooltipPlacement` | `'top'` | Which side of the trigger the hint opens on. |
-| `data-testid` | `string` |  | On the trigger: the wrapper, or a Button or Link child without a test id of its own. The hint gets `<testid>-content`. |
+| `isOpen` | `boolean` |  | Shows the hint from code; with `onOpenChange` to follow interest coming and going. |
+| `onOpenChange` | `((isOpen: boolean) => void)` |  | Runs when interest shows or hides the hint. |
+| `isDisabled` | `boolean` | `false` | Leaves the trigger as it is, with no hint: a hint that says nothing new in this state. |
+| `openDelay` | `number` |  | Milliseconds interest must rest before the hint opens; 500 unless set. |
+| `closeDelay` | `number` |  | Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. |
+| `data-testid` | `string` |  | On the trigger: the wrapper, or a Button or Link child without a test id of its own. The hint gets `<testid>-panel`. |
 
 ## Anatomy
 
@@ -123,7 +146,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Use a `Link` as the trigger for words in a sentence: put the overlay in the `<text>`, around the Link, and the panel opens from the linked words.
-- Do: Give every icon-only button in a toolbar a tooltip with its name.
+- Do: Leave an IconButton to its own hint; wrap it only for `placement` or `isOpen`.
 - Do: Keep it to a few words: "Undo", "Share".
 - Do: On a phone a tooltip does not show: what someone needs to read there goes in an `InfoTip`, which opens on a tap.
 - Don't: Put anything in a tooltip that is not already the trigger's name; it is not read on a tap, and many never see it.
@@ -133,6 +156,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| Showing on a long press on a phone and hiding 1.5 s after release, never on a tap; where a ContextMenu shares the trigger, the long press opens the menu instead. | a hint popover that interest shows on a long press on touch | Shown by the View's interest: a pointer resting or keyboard focus. |
+| Showing on a long press on a phone and hiding 1.5 s after release, never on a tap; where a context Menu shares the trigger, the long press opens the menu instead. | a hint popover that interest shows on a long press on touch | Shown by the View's interest: a pointer resting or keyboard focus. |
 
-Related: InfoTip, IconButton, HoverCard.
+Related: InfoTip, IconButton, Popover.

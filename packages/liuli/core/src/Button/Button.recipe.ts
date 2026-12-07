@@ -10,7 +10,7 @@ export const buttonParts = { root: 'button', glyph: 'vector', icon: 'view', spin
 export const buttonRecipe = {
   root: {
     // Neighbours never squeeze a button into wrapping its label; only a button wider than its whole row wraps it.
-    base: 'flex-row items-center justify-center-safe shrink-0 rounded-control transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    base: 'flex-row items-center shrink-0 rounded-control transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     variant: {
       primary: 'bg-accent-solid text-on-accent-solid border border-transparent shadow-control-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
       secondary: 'bg-surface text-text border border-line shadow-control hover:bg-text/5 active:bg-text/8',
@@ -45,8 +45,6 @@ export const buttonRecipe = {
       md: 'size-control-md px-0',
       lg: 'size-control-lg px-0',
     } satisfies Record<ButtonSize, string>,
-    /** Over scrolling content: the raised elevation in place of the variant's hairline shadow. */
-    floating: 'shadow-raised',
     /** In a modal footer at compact width: an equal share of the row. */
     share: 'grow basis-0',
     width: {
@@ -79,6 +77,10 @@ export const buttonRecipe = {
      * ring is drawn inside the button, where the next button cannot cover it.
      */
     attached: 'rounded-none first:rounded-s-control last:rounded-e-control -ms-px first:ms-0 focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+    /** The same, stacked: neighbours share a top and bottom edge. */
+    /** Centred; in a stacked group the labels start together, so their icons line up. */
+    justify: { center: 'justify-center-safe', start: 'justify-start' },
+    attachedVertical: 'rounded-none first:rounded-t-control last:rounded-b-control -mt-px first:mt-0 focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     /** Joined to a field: its edge and no lift, so the button reads as the row's end. */
     fieldEdge: 'border-line-strong shadow-none',
   },

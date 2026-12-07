@@ -75,11 +75,39 @@ export function SelectAll() {
     <CheckboxList
       bind={chosen}
       label="Folders to export"
+      hasSelectAll
       selectAllLabel="All folders"
       items={[{ value: 'travel', label: 'Travel' }, { value: 'work', label: 'Work' }, { value: 'recipes', label: 'Recipes' }, { value: 'garden', label: 'Garden' }]}
       data-testid="export"
     />
   );
+}
+
+/** A longer list in a settings page: rows ruled apart, the box for all first. */
+export function Divided() {
+  const chosen = useLocal<readonly string[]>(['sign-in', 'payments']);
+  return (
+    <CheckboxList
+      bind={chosen}
+      label="Security alerts"
+      hasSelectAll
+      selectAllLabel="All alerts"
+      variant="divided"
+      items={[
+        { value: 'sign-in', label: 'New sign-in', description: 'A device you have not used before.' },
+        { value: 'password', label: 'Password changed' },
+        { value: 'payments', label: 'Payments over €100' },
+        { value: 'sharing', label: 'Sharing changed', description: 'Someone gains or loses access to a notebook.' },
+      ]}
+      data-testid="alerts"
+    />
+  );
+}
+
+/** Two or three short options side by side. */
+export function Inline() {
+  const chosen = useLocal<readonly string[]>(['m']);
+  return <CheckboxList bind={chosen} label="Sizes in stock" orientation="horizontal" items={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} data-testid="sizes" />;
 }
 
 /** A size at the end of each option's line, read after its name. */

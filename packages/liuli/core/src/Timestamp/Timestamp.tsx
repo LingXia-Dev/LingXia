@@ -1,7 +1,8 @@
-import { cx, dateParts, useNow, useView } from '@lingxia/view';
+import { cx, dateParts, useId, useNow, useView } from '@lingxia/view';
 import { liuliText, monthName } from '../i18n/text';
 import { timestampRecipe as r } from './Timestamp.recipe';
 import { dataOf } from '../internal/data';
+import { HoverHint } from '../internal/HoverHint';
 
 /** A moment in the user's own time: `2026-11-14T09:42`. The app converts from its clock and zone. */
 export type LocalDateTime = string;
@@ -39,8 +40,26 @@ function dayNumber({ year, month, day }: Parts): number {
 
 const two = (n: number) => String(n).padStart(2, '0');
 
+// Words are a pure function of the moment, the present, the form, the clock and the language, and
+// a list repeats them: every row asks for its full form too, and a minute tick asks again for each.
+const said = new Map<string, string>();
+const maxSaid = 512;
+
 /** The words for `value` seen from `now`, in the page's language. During render only. */
 export function formatTimestamp(value: LocalDateTime, now: LocalDateTime, format: TimestampFormat, isTwelveHour: boolean): string {
+  // Other forms read only the present's year, so they outlast a minute tick.
+  const at = format === 'relative' ? now : now.slice(0, 4);
+  const key = `${useView().env.language}\u0000${isTwelveHour ? 12 : 24}\u0000${format}\u0000${at}\u0000${value}`;
+  let words = said.get(key);
+  if (words === undefined) {
+    words = wordsFor(value, now, format, isTwelveHour);
+    if (said.size >= maxSaid) said.delete(said.keys().next().value as string);
+    said.set(key, words);
+  }
+  return words;
+}
+
+function wordsFor(value: LocalDateTime, now: LocalDateTime, format: TimestampFormat, isTwelveHour: boolean): string {
   const [then, present] = [parse(value), parse(now)];
   const time = isTwelveHour
     ? liuliText('@liuli.timestamp.time12', { hour: String(then.hour % 12 || 12), minute: two(then.minute), period: then.hour < 12 ? 'am' : 'pm' })
@@ -61,19 +80,32 @@ export function formatTimestamp(value: LocalDateTime, now: LocalDateTime, format
   return date;
 }
 
+// The minute every Timestamp on the page shares, in the page's zone: read once a tick, not once a row.
+let present = { at: NaN, timeZone: '', text: '' };
+function presentIn(at: number, timeZone: string): LocalDateTime {
+  if (at !== present.at || timeZone !== present.timeZone) {
+    const p = dateParts(at, { timeZone });
+    present = { at, timeZone, text: `${String(p.year).padStart(4, '0')}-${two(p.month)}-${two(p.day)}T${two(p.hour)}:${two(p.minute)}` };
+  }
+  return present.text;
+}
+
 /** When something happened, in the words people use for it. Read in full: the date and the time. */
 export function Timestamp({ value, now, format = 'relative', className, 'data-testid': testId, ...attributes }: TimestampProps) {
   const { env } = useView();
+  const hint = `${useId()}-full`;
   const isTwelveHour = env.hourCycle === 'h12';
-  const effectiveNow = now ?? (() => {
-    const p = dateParts(useNow('minute'), { timeZone: env.timeZone || 'UTC' });
-    return `${String(p.year).padStart(4, '0')}-${two(p.month)}-${two(p.day)}T${two(p.hour)}:${two(p.minute)}`;
-  })();
+  const effectiveNow = now ?? presentIn(useNow('minute'), env.timeZone || 'UTC');
   const shown = formatTimestamp(value, effectiveNow, format, isTwelveHour);
   const full = formatTimestamp(value, effectiveNow, 'date-time', isTwelveHour);
+  const isShort = shown !== full;
+  // Shortened, the full moment is its name, and a hint under a resting pointer or a long press.
   return (
-    <text data-testid={testId} {...dataOf(attributes)} aria-label={shown === full ? undefined : full} className={cx(r.root.base, className)}>
-      {shown}
-    </text>
+    <>
+      <text data-testid={testId} {...dataOf(attributes)} aria-label={isShort ? full : undefined} interestFor={isShort ? hint : undefined} className={cx(r.root.base, className)}>
+        {shown}
+      </text>
+      {isShort && <HoverHint id={hint} text={full} />}
+    </>
   );
 }

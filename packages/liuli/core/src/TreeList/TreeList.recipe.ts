@@ -1,9 +1,12 @@
+import type { Density } from '../density';
+
 export const treeListParts = {
   root: 'view',
   row: 'button',
   chevron: 'vector',
   spacer: 'view',
   icon: 'vector',
+  startContent: 'view',
   label: 'text',
   words: 'view',
   description: 'text',
@@ -16,15 +19,17 @@ export const treeListParts = {
 /** Rows like NavList's, set in by their depth; a branch carries a chevron that turns when it opens. */
 export const treeListRecipe = {
   root: {
-    base: 'gap-0.5',
+    base: '',
+    density: { comfortable: 'gap-0.5', compact: 'gap-px' } satisfies Record<Density, string>,
   },
   row: {
-    base: 'flex-row items-center gap-1.5 min-h-9 pe-3 rounded-control text-start transition-colors duration-fast ease-standard focus-visible:inset-ring-2 focus-visible:inset-ring-focus disabled:opacity-40',
+    base: 'flex-row items-center gap-1.5 pe-3 rounded-control text-start transition-colors duration-fast ease-standard focus-visible:inset-ring-2 focus-visible:inset-ring-focus disabled:opacity-40',
     idle: 'hover:bg-text/4 active:bg-text/7 focus-visible:bg-text/7',
     selected: 'bg-accent-soft hover:bg-accent/16 active:bg-accent/20 focus-visible:bg-accent/20',
     /** Inside a row with its own end content, which carries the fill. */
     inItem: 'grow basis-0 min-w-0 active:bg-text/7',
-    described: 'py-1.5',
+    density: { comfortable: 'min-h-9', compact: 'min-h-7' } satisfies Record<Density, string>,
+    described: { comfortable: 'py-1.5', compact: 'py-1' } satisfies Record<Density, string>,
     guided: 'relative',
     /** 22 px a level (chevron 16 px + gap 6 px), to six levels; deeper rows stay at the sixth. */
     level: { 1: 'ps-2', 2: 'ps-7.5', 3: 'ps-13', 4: 'ps-18.5', 5: 'ps-24', 6: 'ps-29.5' } satisfies Record<1 | 2 | 3 | 4 | 5 | 6, string>,
@@ -40,6 +45,9 @@ export const treeListRecipe = {
   },
   icon: {
     base: 'size-4 shrink-0 text-muted',
+  },
+  startContent: {
+    base: 'shrink-0 flex-row items-center',
   },
   label: {
     base: 'grow shrink basis-0 truncate text-body text-text',

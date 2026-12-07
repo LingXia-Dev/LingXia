@@ -1,6 +1,6 @@
-import { cx, useId, useLocal, type Child } from '@lingxia/view';
+import { cx, useContext, useId, useLocal, useView, type Child } from '@lingxia/view';
 import { Button } from '../Button/Button';
-import { reportFailure, settleFlag } from '../internal/settle';
+import { reportFailure } from '../internal/report';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { warnOnce } from '../internal/warn';
@@ -8,14 +8,23 @@ import { LayerContext } from '../internal/layer';
 import { dialogRecipe as r } from './Dialog.recipe';
 import { dataOf } from '../internal/data';
 import { Footer, useBodyEdges } from '../internal/footer';
+import { AlertHostContext, type AlertDialogHost } from '../internal/alertHost';
 
+export type { AlertDialogHost, ConfirmOptions } from '../internal/alertHost';
+
+export type DialogPlacement = 'center' | 'start' | 'end' | 'bottom';
 export type DialogSize = 'sm' | 'md' | 'lg' | 'full';
 export type DialogDismissOn = 'any' | 'closeRequest' | 'none';
+/**
+ * `fit` is as tall as its content; `expandable` opens halfway and drags up to nearly full height;
+ * a list of shares of the screen's height, such as `[0.3, 0.6, 0.9]`, gives the heights it rests at.
+ */
+export type DialogDetents = 'fit' | 'expandable' | readonly number[];
 
-export interface DialogProps {
+interface DialogOwnProps {
   /** Whether it is shown. A closed dialog renders nothing, so local state inside starts over. */
   isOpen: boolean;
-  /** Called with `false` on a close request: Escape, back, the backdrop per `dismissOn`, the close button. */
+  /** Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button. */
   onOpenChange: (isOpen: boolean) => void;
   /** The title, and the dialog's accessible name. */
   label: string;
@@ -23,75 +32,207 @@ export interface DialogProps {
   isLabelHidden?: boolean;
   /** One or two sentences under the title, read as the dialog's description. */
   description?: string;
-  /**
-   * Interrupts with something to confirm or acknowledge; screen readers announce it as an alert
-   * dialog. A backdrop tap does not close it; Escape and back still do, as its cancel. @default false
-   */
-  isAlert?: boolean;
-  /**
-   * A picture or an illustration above the title, edge to edge under the panel's top corners: for a
-   * dialog that introduces something. Give it its own height or aspect ratio. The close button, if
-   * any, sits over it.
-   */
-  media?: Child;
-  /** The body; it scrolls when the panel reaches its maximum height. */
+  /** The body; it scrolls when the panel reaches its height, unless `hasScrollingContent`. */
   children?: Child;
+  /**
+   * The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls
+   * itself, such as a `<List>` that pages in with its own `onScrollEdge`. The panel stands at its tallest, since
+   * the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. @default false
+   */
+  hasScrollingContent?: boolean;
   /** The footer, typically Buttons, the main action last. */
   actions?: Child;
   /** Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. */
   headerAction?: Child;
-  /** Shows a close button in the header. An alert has none unless you ask for one; any other dialog has one unless you turn it off. */
+  /**
+   * Shows a close button in the header. @default true, except at the bottom, where Escape, a tap outside,
+   * Back or a drag already close it
+   */
   hasCloseButton?: boolean;
   /** Names the close button. Defaults to "Close" in the page's language. */
   closeLabel?: string;
-  /**
-   * Which requests close it: `any` adds a backdrop tap to `closeRequest` (Escape, back); `none`
-   * leaves closing to your code, for a step that must finish. An alert takes `closeRequest` unless you
-   * say otherwise; any other dialog takes `any`.
-   */
+  /** Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closeRequest` (Escape, back); `none` leaves closing to your code, for a step that must finish. @default 'any' */
   dismissOn?: DialogDismissOn;
-  /** Maximum width: 360, 480 or 640. `full` covers the screen, for a task with its own scrolling content: an editor, a long form on a phone. @default 'md' */
-  size?: DialogSize;
   /** Classes for the panel. */
   className?: string;
   'data-testid'?: string;
 }
 
+export type DialogProps = DialogOwnProps & (
+  | {
+      /**
+       * Where the panel sits. `center` floats over the page, for a decision or a short task. `end` and `start` are
+       * the screen's height on a side edge, for details, filters or an app's places beside the page; on a compact
+       * window they come up from the bottom instead. `bottom` is in reach of a thumb and follows a drag between
+       * its `detents`. @default 'center'
+       */
+      placement?: 'center';
+      /** Maximum width: 360, 480 or 640. `full` covers the screen, for a task with its own scrolling content: an editor, a long form on a phone. @default 'md' */
+      size?: DialogSize;
+      /**
+       * A picture or an illustration above the title, edge to edge under the panel's top corners: for a dialog that
+       * introduces something. Give it its own height or aspect ratio. The close button, if any, sits over it.
+       */
+      media?: Child;
+      detents?: never;
+      initialDetent?: never;
+    }
+  | {
+      placement: 'start' | 'end';
+      /** Maximum width: 320, 420 or 560; never more than most of the screen. @default 'md' */
+      size?: Exclude<DialogSize, 'full'>;
+      media?: never;
+      detents?: never;
+      initialDetent?: never;
+    }
+  | {
+      placement: 'bottom';
+      /** The heights the sheet rests at. @default 'fit' */
+      detents?: DialogDetents;
+      /**
+       * Where an `expandable` sheet opens: `full` when its working field sits at its bottom (a composer, a form), which `half`
+       * would hide. With a list of detents, one of them; the lowest by default. @default 'half'
+       */
+      initialDetent?: 'full' | 'half' | number;
+      /**
+       * `false` leaves the page in use around the sheet: no scrim, taps outside reach the page, and Escape and back
+       * do not close it. For results over a map, or a player under the page. It still drags between its detents, and
+       * off screen per `dismissOn`. @default true
+       */
+      isModal?: boolean;
+      size?: never;
+      media?: never;
+    }
+);
+
 const closedBy = { any: 'any', closeRequest: 'closerequest', none: 'none' } as const satisfies Record<DialogDismissOn, string>;
 
+type Offset = number | `${number}%`;
+interface Shape { stay: readonly Offset[]; leave: readonly Offset[]; open: number; key: string; height?: `${number}vh` }
+
+// Offsets down from where the sheet sits, as a share of its height; the last is off screen.
+const points: Record<'fit' | 'expandable', Shape> = {
+  fit: { stay: [0], leave: [0, '100%'], open: 0, key: 'fit' },
+  expandable: { stay: [0, '45%'], leave: [0, '45%', '100%'], open: 1, key: 'expandable' },
+};
+
+/** The sheet is as tall as its highest detent; each lower one is an offset down from there. */
+function shapeOf(detents: DialogDetents, initial: 'full' | 'half' | number): Shape {
+  if (typeof detents === 'string') {
+    const shape = points[detents];
+    return detents === 'expandable' && initial === 'full' ? { ...shape, open: 0 } : shape;
+  }
+  if (detents.length === 0 || detents.some(share => !(share > 0 && share <= 0.9))) {
+    throw Error('Dialog: detents are shares of the screen height, each above 0 and at most 0.9: [0.4, 0.9]');
+  }
+  const heights = [...new Set(detents)].sort((a, b) => b - a);
+  const top = heights[0];
+  const stay = heights.map((share): Offset => (share === top ? 0 : `${Math.round((1 - share / top) * 1000) / 10}%`));
+  const open = typeof initial === 'number' ? heights.indexOf(initial) : heights.length - 1;
+  if (open < 0) throw Error(`Dialog: initialDetent ${initial} is not one of its detents`);
+  return { stay, leave: [...stay, '100%'], open, key: heights.join(','), height: `${Math.round(top * 1000) / 10}vh` };
+}
+
 /**
- * A modal panel over the page. Focus moves in when it is opened from a keyboard and returns on
- * close; assistive tech reads only the dialog while it is open.
+ * A modal panel over the page: centred, on a side edge, or on the bottom edge. Focus moves in when it is
+ * opened from a keyboard and returns on close; assistive tech reads only the dialog while it is open.
  */
-export function Dialog({
-  isOpen,
-  onOpenChange,
-  label,
-  isLabelHidden = false,
-  description,
-  isAlert = false,
-  media,
-  children,
-  actions,
-  headerAction,
-  hasCloseButton = !isAlert,
-  closeLabel = liuliText('@liuli.close'),
-  dismissOn: ownDismissOn,
-  size = 'md',
-  className,
-  'data-testid': testId, ...attributes
-}: DialogProps) {
-  const bodyEdges = useBodyEdges();
-  const descriptionId = `${useId()}-description`;
-  const close = () => {
-    bodyEdges.reset();
-    onOpenChange(false);
-  };
-  const dismissOn = ownDismissOn ?? (isAlert ? 'closeRequest' : 'any');
+export function Dialog(props: DialogProps) {
+  return panel(props, false);
+}
+
+function panel(props: DialogProps, isAlert: boolean) {
+  const {
+    isOpen, onOpenChange, label, isLabelHidden = false, description, children, hasScrollingContent = false, actions, headerAction,
+    closeLabel = liuliText('@liuli.close'), dismissOn = isAlert ? 'closeRequest' : 'any', className, 'data-testid': testId,
+    placement: asked = 'center', size, media, detents = 'fit', initialDetent = 'half', isModal = true, hasCloseButton: ownClose, ...attributes
+  } = props as DialogOwnProps & { placement?: DialogPlacement; size?: DialogSize; media?: Child; detents?: DialogDetents; initialDetent?: 'full' | 'half' | number; isModal?: boolean };
+  const { sizeClass } = useView().env;
+  // A side panel on a compact window would leave a strip of page too narrow to use: it comes up from the bottom.
+  const placement = (asked === 'start' || asked === 'end') && sizeClass !== 'regular' ? 'bottom' : asked;
+  const isSheet = placement === 'bottom';
+  // A side panel that comes up from the bottom on a compact window stays modal, as it is on a wide one.
+  const isPanel = isSheet && asked === 'bottom' && !isModal;
+  const panelId = useId();
+  // A sheet beside the page closes on no tap outside, Escape or back: its button is the keyboard's way out.
+  const hasCloseButton = ownClose ?? (isAlert ? false : asked !== 'bottom' || isPanel);
   if (!hasCloseButton && dismissOn !== 'any' && actions === undefined) {
     warnOnce(`Dialog "${label}" has no way out: no close button, no tap outside, no actions. Set hasCloseButton, or dismissOn="any", or give it an action that closes it.`);
   }
-
+  const bodyEdges = useBodyEdges();
+  const descriptionId = `${useId()}-description`;
+  const shape = shapeOf(detents, initialDetent);
+  const detent = useLocal(shape.open);
+  const close = () => {
+    // The next open starts at the opening detent and fresh scroll edges, however this one ended.
+    detent.set(shape.open);
+    bodyEdges.reset();
+    onOpenChange(false);
+  };
+  const dragPoints = dismissOn === 'none' ? shape.stay : shape.leave;
+  const dragProps: { drag: 'y'; dragSnapPoints: readonly Offset[]; snapBind: typeof detent } | { drag?: undefined } = isSheet
+    ? { drag: 'y', dragSnapPoints: dragPoints, snapBind: detent }
+    : {};
+  // Nothing closes a page's own panel for it, so coming to rest off screen is heard here.
+  const panelDrag = {
+    drag: 'y', dragSnapPoints: dragPoints, snapIndex: detent.value,
+    onSnapChange: (index: number) => (dismissOn !== 'none' && index === dragPoints.length - 1 ? close() : detent.set(index)),
+  } as const;
+  const isFull = placement === 'center' && size === 'full';
+  const hasMedia = placement === 'center' && media !== undefined;
+  const closeButton = (className: string) => (
+    <button aria-label={closeLabel} onClick={close} data-testid={testId && `${testId}-close`} className={className}>
+      <Glyph name="close" className={r.closeIcon.base} />
+    </button>
+  );
+  const panelClass = placement === 'center'
+    ? cx(r.panel.base, r.panel.center, !isFull && r.panel.floating, r.panel.size[size ?? 'md'], hasScrollingContent && !isFull && r.panel.tall.center)
+    : placement === 'bottom'
+      ? cx(r.panel.base, r.panel.bottom, typeof detents === 'string' && r.panel.detents[detents], hasScrollingContent && detents === 'fit' && r.panel.tall.sheet)
+      : cx(r.panel.base, r.panel.side, r.panel.edge[placement], r.panel.sideSize[size === 'full' || size === undefined ? 'md' : size]);
+  const content = (
+    <>
+      {isSheet && <view aria-hidden className={r.grabber.base} />}
+      {hasMedia && (
+        <view className={cx(r.media.base, !isFull && r.media.floating)}>
+          <view aria-hidden className={r.media.picture}>{media}</view>
+          {hasCloseButton && closeButton(r.mediaClose.base)}
+        </view>
+      )}
+      {(!isLabelHidden || headerAction !== undefined || (hasCloseButton && !hasMedia)) && (
+        <view className={cx(r.header.base, isSheet && r.header.sheet, isLabelHidden && r.header.bare)}>
+          {!isLabelHidden && <text role="heading" aria-level={2} className={cx(r.title.base, isSheet && r.title.sheet)}>{label}</text>}
+          {headerAction !== undefined && <view className={cx(r.headerAction.base, isSheet && r.headerAction.sheet)}>{headerAction}</view>}
+          {hasCloseButton && !hasMedia && closeButton(cx(r.close.base, isSheet && r.close.sheet))}
+        </view>
+      )}
+      {description !== undefined && <text id={descriptionId} className={cx(r.description.base, isSheet && r.description.sheet)}>{description}</text>}
+      {children !== undefined && (
+        <LayerContext.Provider value="overlay">
+          {hasScrollingContent ? <view className={r.content.base}>{children}</view> : <scroll className={cx(r.body.base, (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} onScrollEdge={bodyEdges.onScrollEdge}>{children}</scroll>}
+        </LayerContext.Provider>
+      )}
+      {actions !== undefined && <Footer className={r.footer.base}>{actions}</Footer>}
+    </>
+  );
+  const style = isSheet && shape.height !== undefined ? { height: shape.height } : undefined;
+  if (isPanel) {
+    return (
+      <popover
+        id={panelId} mode="manual"
+        open={isOpen}
+        role="dialog"
+        aria-label={label}
+        aria-describedby={description !== undefined ? descriptionId : undefined}
+        {...panelDrag}
+        data-testid={testId} {...dataOf(attributes)}
+        style={style}
+        className={cx(panelClass, className)}
+      >
+        {content}
+      </popover>
+    );
+  }
   return (
     <dialog
       open={isOpen}
@@ -100,33 +241,12 @@ export function Dialog({
       role={isAlert ? 'alertdialog' : undefined}
       aria-label={label}
       aria-describedby={description !== undefined ? descriptionId : undefined}
+      {...dragProps}
       data-testid={testId} {...dataOf(attributes)}
-      className={cx(r.panel.base, size !== 'full' && r.panel.floating, r.panel.size[size], className)}
+      style={style}
+      className={cx(panelClass, className)}
     >
-      {media !== undefined && (
-        <view className={cx(r.media.base, size !== 'full' && r.media.floating)}>
-          <view aria-hidden className={r.media.picture}>{media}</view>
-          {hasCloseButton && (
-            <button aria-label={closeLabel} onClick={close} data-testid={testId && `${testId}-close`} className={r.mediaClose.base}>
-              <Glyph name="close" className={r.closeIcon.base} />
-            </button>
-          )}
-        </view>
-      )}
-      {(!isLabelHidden || headerAction !== undefined || (hasCloseButton && media === undefined)) && (
-        <view className={cx(r.header.base, isLabelHidden && r.header.bare)}>
-          {!isLabelHidden && <text role="heading" headingLevel={2} className={r.title.base}>{label}</text>}
-          {headerAction !== undefined && <view className={r.headerAction.base}>{headerAction}</view>}
-          {hasCloseButton && media === undefined && (
-            <button aria-label={closeLabel} onClick={close} data-testid={testId && `${testId}-close`} className={r.close.base}>
-              <Glyph name="close" className={r.closeIcon.base} />
-            </button>
-          )}
-        </view>
-      )}
-      {description !== undefined && <text id={descriptionId} className={r.description.base}>{description}</text>}
-      {children !== undefined && <LayerContext.Provider value="overlay"><scroll className={cx(r.body.base, size === 'full' && r.body.full, bodyEdges.className)} onScrollEdge={bodyEdges.onScrollEdge}>{children}</scroll></LayerContext.Provider>}
-      {actions !== undefined && <Footer className={r.footer.base}>{actions}</Footer>}
+      {content}
     </dialog>
   );
 }
@@ -148,10 +268,15 @@ export interface AlertDialogProps {
   isDestructive?: boolean;
   /** Names the cancel button. Defaults to "Cancel" in the page's language. */
   cancelLabel?: string;
+  /** Offers Cancel beside the action. Without it the alert is acknowledged with its one button; Escape and back still close it. @default true */
+  hasCancel?: boolean;
   /** Shown in the dialog when `confirmAction` fails; the person can try again or cancel. Defaults to "That didn't work. Try again." in the page's language. */
   failedMessage?: string;
   'data-testid'?: string;
 }
+
+// Answers that say yes without saying to what.
+const vague = new Set(['ok', 'okay', 'yes', 'confirm', 'sure', '确定', '确认', '好', '好的', '是', '是的', 'はい']);
 
 /**
  * A confirmation with two answers. Cancel comes first and takes focus from a keyboard; Escape and
@@ -166,10 +291,16 @@ export function AlertDialog({
   confirmAction,
   isDestructive = false,
   cancelLabel = liuliText('@liuli.cancel'),
+  hasCancel = true,
   failedMessage = liuliText('@liuli.actionFailed'),
   'data-testid': testId,
   ...attributes
 }: AlertDialogProps) {
+  if (isOpen && hasCancel) {
+    if (vague.has(confirmLabel.trim().toLowerCase().replace(/[.!。！]$/, ''))) warnOnce(`AlertDialog "${label}": confirmLabel "${confirmLabel}" names no outcome; name the action, as in "Delete" or "Send".`);
+    if (confirmLabel.trim() === cancelLabel.trim()) warnOnce(`AlertDialog "${label}": confirm and cancel both read "${confirmLabel}".`);
+    if (isDestructive && !description) warnOnce(`AlertDialog "${label}" is destructive with no description; say what cannot be undone.`);
+  }
   const pending = useLocal(false);
   const failed = useLocal(false);
   const change = (next: boolean) => {
@@ -183,36 +314,39 @@ export function AlertDialog({
     failed.set(false);
     try {
       await confirmAction();
-      settleFlag(pending, false);
+      pending.set(false);
       onOpenChange(false);
     } catch (error) {
       reportFailure('AlertDialog', label, error);
-      settleFlag(failed, true);
-      settleFlag(pending, false);
+      failed.set(true);
+      pending.set(false);
     }
   };
-  return (
-    <Dialog
-      isOpen={isOpen}
-      onOpenChange={change}
-      label={label}
-      description={description}
-      isAlert
-      dismissOn={pending.value ? 'none' : 'closeRequest'}
-      size="sm"
-      data-testid={testId} {...dataOf(attributes)}
-      actions={
-        <>
-          <Button label={cancelLabel} isDisabled={pending.value} onClick={() => change(false)} data-testid={testId && `${testId}-cancel`} />
-          <Button label={confirmLabel} variant={isDestructive ? 'destructive' : 'primary'} isLoading={pending.value} onClick={confirm} data-testid={testId && `${testId}-confirm`} />
-        </>
-      }
-      children={failed.value ? (
-        <view role="alert" className={r.failed.base} data-testid={testId && `${testId}-failed`}>
-          <Glyph name="error" className={r.failedIcon.base} />
-          <text className={r.failedText.base}>{failedMessage}</text>
-        </view>
-      ) : undefined}
-    />
-  );
+  return panel({
+    isOpen,
+    onOpenChange: change,
+    label,
+    description,
+    dismissOn: pending.value ? 'none' : 'closeRequest',
+    size: 'sm',
+    'data-testid': testId,
+    ...attributes,
+    actions: (
+      <>
+        {hasCancel && <Button label={cancelLabel} isDisabled={pending.value} onClick={() => change(false)} data-testid={testId && `${testId}-cancel`} />}
+        <Button label={confirmLabel} variant={isDestructive ? 'destructive' : 'primary'} isLoading={pending.value} onClick={confirm} data-testid={testId && `${testId}-confirm`} />
+      </>
+    ),
+    children: failed.value ? (
+      <view role="alert" className={r.failed.base} data-testid={testId && `${testId}-failed`}>
+        <Glyph name="error" className={r.failedIcon.base} />
+        <text className={r.failedText.base}>{failedMessage}</text>
+      </view>
+    ) : undefined,
+  }, true);
+}
+
+/** A one-line confirmation from a handler: `if (await alert.confirm({ … })) …`. Shown by the nearest ToastRegion. */
+export function useAlertDialog(): AlertDialogHost {
+  return useContext(AlertHostContext);
 }

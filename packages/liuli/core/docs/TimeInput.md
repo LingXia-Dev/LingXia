@@ -20,7 +20,7 @@ import { TimeInput } from '@liulidesign/core/TimeInput';
 
 /** A daily reminder, bound to a View-local cell. */
 export function Reminder() {
-  const at = useLocal('09:00');
+  const at = useLocal<string | null>('09:00');
   return (
     <view className="gap-2">
       <TimeInput bind={at} label="Remind me at" description="Every weekday." data-testid="remind" />
@@ -38,7 +38,7 @@ import { TimeInput } from '@liulidesign/core/TimeInput';
 
 /** A time that can be taken back: the clear button empties the field. */
 export function Clearable() {
-  const at = useLocal('09:30');
+  const at = useLocal<string | null>('09:30');
   return <TimeInput bind={at} label="Remind me at" placeholder="No reminder" hasClear data-testid="clearable" />;
 }
 ```
@@ -51,7 +51,7 @@ import { TimeInput } from '@liulidesign/core/TimeInput';
 
 /** Quiet hours: every 15 minutes, within the evening. */
 export function QuietHours() {
-  const from = useLocal('22:00');
+  const from = useLocal<string | null>('22:00');
   return <TimeInput bind={from} label="Quiet from" step={900} min="18:00" max="23:45" data-testid="quiet" />;
 }
 ```
@@ -65,9 +65,9 @@ import { TimeInput } from '@liulidesign/core/TimeInput';
 export function Sizes() {
   return (
     <view className="gap-3">
-      <Held value="09:30">{(time, set) => <TimeInput label="Small" size="sm" value={time} onChange={set} />}</Held>
-      <Held value="09:30">{(time, set) => <TimeInput label="Medium" value={time} onChange={set} />}</Held>
-      <Held value="09:30">{(time, set) => <TimeInput label="Large" size="lg" value={time} onChange={set} />}</Held>
+      <Held value={'09:30' as string | null}>{(time, set) => <TimeInput label="Small" size="sm" value={time} onChange={set} />}</Held>
+      <Held value={'09:30' as string | null}>{(time, set) => <TimeInput label="Medium" value={time} onChange={set} />}</Held>
+      <Held value={'09:30' as string | null}>{(time, set) => <TimeInput label="Large" size="lg" value={time} onChange={set} />}</Held>
     </view>
   );
 }
@@ -82,20 +82,21 @@ export function Sizes() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string>` |  | A View-local cell the field reads and writes; use it or `value` with `onChange`. |
-| `value` | `string` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: string) => void)` |  | Runs with the value picked; the app passes it back as `value`. |
+| `bind` | `Local<string \| null>` |  | A View-local cell the field reads and writes; use it or `value` with `onChange`. |
+| `value` | `string \| null` |  | The app's value; pass `onChange` with it. |
+| `onChange` | `((value: string \| null) => void)` |  | Runs with the value picked, or `null` when emptied; the app passes it back as `value`. |
 | `placeholder` | `string` |  | Shown while empty, such as "Choose a time"; never a substitute for `label`. |
 | `min` | `string` |  | The earliest time offered, `HH:MM`. |
 | `max` | `string` |  | The latest time offered, `HH:MM`. |
 | `step` | `number` | `60` | Seconds between the times offered: 300 offers every 5 minutes. |
-| `onSubmit` | `((value: string) => void)` |  | Runs with the time picked, after `onChange`. |
+| `onFocus` | `(() => void)` |  | Runs when the field takes focus. |
+| `onBlur` | `(() => void)` |  | Runs when the field loses focus: the moment to check a time the person has finished with. |
 | `hasClear` | `boolean` | `false` | A button at the end that empties the field, shown while it holds a time and is enabled. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
 | `className` | `string` |  | Classes for the field column. |
@@ -128,7 +129,7 @@ export function Sizes() {
 - States: disabled (from isDisabled); invalid (from status.type === 'error'); required (from isRequired).
 - Enter, Space: Opens the picker..
 - Escape: Closes the picker without a change..
-- Return: In the picker, picks; then onSubmit runs..
+- Return: In the picker, picks..
 - Digits: In the picker, fill HH:MM..
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - The picker is the View's own, drawn in the theme's roles: a popover under the field with a pointer, a sheet with Cancel and Done on touch.

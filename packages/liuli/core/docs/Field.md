@@ -87,8 +87,8 @@ export function Info() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
@@ -107,7 +107,7 @@ export function Info() {
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `fieldRecipe` from `@liulidesign/core/Field/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`.
 - Colour roles it paints with, set by the theme pack: `danger`, `success`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
@@ -143,4 +143,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | Validation when the user leaves a field, for editors other than TextInput. | focus and blur events passed through by every editor | TextInput takes `onBlur`; validate the others on change or on submit. |
 
-Related: TextInput, CheckboxInput.
+Related: TextInput, Checkbox.

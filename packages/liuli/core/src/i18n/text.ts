@@ -31,7 +31,8 @@ function calendarNames(language: string | undefined): CalendarLocaleNames {
   const months = Array.from({ length: 12 }, (_, m) => {
     const parts = monthFmt.formatToParts(Date.UTC(2026, m, 15));
     const index = parts.findIndex(p => p.type === 'month');
-    const suffix = index >= 0 && parts[index + 1]?.type === 'literal' ? parts[index + 1].value.trim() : '';
+    const next = index >= 0 ? parts[index + 1] : undefined;
+    const suffix = next?.type === 'literal' ? next.value.trim() : '';
     return (parts[index]?.value ?? '') + (suffix && !/^[,.\-/]$/.test(suffix) ? suffix : '');
   });
   // 2026-03-01 is a Sunday.

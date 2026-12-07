@@ -1,6 +1,6 @@
 import { useLocal } from '@lingxia/view';
 import { unused } from '../example';
-import { Calendar, calendarWeekday, type CalendarRange } from './Calendar';
+import { Calendar, type CalendarRange } from './Calendar';
 
 const today = '2026-11-15';
 
@@ -21,12 +21,21 @@ export function Stay() {
   );
 }
 
-const closed = (date: string) => calendarWeekday(date) >= 6;
+/** A booking of two to seven days, planned by week number: once a start is chosen, days too near or too far are out. */
+export function Booking() {
+  const booking = useLocal<CalendarRange>({ start: null, end: null });
+  return (
+    <view className="gap-2">
+      <Calendar label="Booking" isRange bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid="booking" />
+      <text role="status" className="px-2 text-footnote text-muted">Two to seven days.</text>
+    </view>
+  );
+}
 
-/** Days the app rules out stay in the grid, dimmed: here the weekends. */
+/** Days the app rules out stay in the grid, dimmed: here the weekends and a holiday. */
 export function Weekdays() {
   const day = useLocal<string | null>(null);
-  return <Calendar label="Appointment" bind={day} isDateDisabled={closed} today={today} month="2026-12" data-testid="appointment" />;
+  return <Calendar label="Appointment" bind={day} disabledDays={{ weekdays: [6, 7], dates: ['2026-12-25'] }} today={today} month="2026-12" data-testid="appointment" />;
 }
 
 /** A school timetable: its week runs Monday to Sunday wherever the user lives. */

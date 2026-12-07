@@ -1,8 +1,11 @@
-import { cx, useLocal, type Local } from '@lingxia/view';
+import { cx, reveal, useBox, useElement, useId, useLocal, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import { Token } from '../Token/Token';
+import { ClearButton } from '../internal/ClearButton';
+import { LayerContext } from '../internal/layer';
+import { SpinnerMark } from '../internal/spinner';
 import { tokenizerRecipe as r } from './Tokenizer.recipe';
 import { dataOf } from '../internal/data';
 
@@ -29,26 +32,52 @@ export type TokenizerProps = FieldOwnProps & TokenizerBinding & {
    * error, and the text stays in the editor to be corrected: `text => text.includes('@') ? undefined : 'Not an email address'`.
    */
   validate?: (text: string) => string | undefined;
+  /**
+   * Entries offered under the editor while typing, narrowed to those holding the text; the arrow keys
+   * move through them and Return takes one. Text that is none of them is offered as a new entry.
+   */
+  suggestions?: readonly string[];
+  /** Runs as the text changes, for suggestions looked up elsewhere; `suggestions` are then shown as given. */
+  onQueryChange?: (query: string) => void;
+  /** Shows a spinner in place of the suggestions while they are looked up. @default false */
+  isLoading?: boolean;
+  /** The most entries it takes; one more is refused with the reason as the field's error. */
+  maxEntries?: number;
+  /** A button that removes every entry, shown while there is one. @default false */
+  hasClear?: boolean;
+  /** Names the clear button. Defaults to "Clear" and the field's label, in the page's language. */
+  clearLabel?: string;
   /** Each token's remove button, named with what it removes. Defaults to "Remove <entry>" in the page's language. */
   removeLabel?: (entry: string) => string;
   className?: string;
-  /** On the editor; the box gets `<testid>-box`, each token `<testid>-token-<index>`. */
+  /** On the editor; the box gets `<testid>-box`, each token `<testid>-token-<value>`, the list `<testid>-panel`, each suggestion `<testid>-suggestion-<value>`, the new entry `<testid>-create`. */
   'data-testid'?: string;
 };
 
 // A comma, a semicolon or a line break ends an entry, so a pasted list splits into tokens.
 const separator = /[,;\n]/;
+const maxShown = 50;
+// The field box's side padding and borders, in points: what its measured content width leaves out.
+const boxEdges = 12;
 
 /** Free text turned into tokens as it is typed or pasted: addresses, tags, keywords. */
 export function Tokenizer(props: TokenizerProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    placeholder, validate, removeLabel = (entry: string) => liuliText('@liuli.removeNamed', { name: entry }), className, 'data-testid': testId,
+    placeholder, validate, suggestions, onQueryChange, isLoading = false, maxEntries, hasClear = false, clearLabel,
+    removeLabel = (entry: string) => liuliText('@liuli.removeNamed', { name: entry }), className, 'data-testid': testId,
   } = props;
+  const id = useId();
+  const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
+  const box = useBox();
+  const editor = useElement();
+  const open = useLocal(false);
+  const active = useLocal(-1);
   const size = useControlSize(ownSize);
   const entries = props.bind ? props.bind.value : props.value;
   const draft = useLocal('');
   const refused = useLocal<string | null>(null);
+  const tooMany = maxEntries === undefined ? '' : liuliText('@liuli.tokenizer.max', { count: maxEntries });
   const set = (next: readonly string[]) => (props.bind ? props.bind.set(next) : props.onChange(next));
 
   // Adds each finished piece; a refused or unfinished piece stays in the editor.
@@ -60,7 +89,7 @@ export function Tokenizer(props: TokenizerProps) {
     let reason: string | undefined;
     for (const piece of pieces.map(each => each.trim()).filter(each => each !== '')) {
       if (entries.includes(piece) || added.includes(piece)) continue;
-      const why = validate?.(piece);
+      const why = maxEntries !== undefined && entries.length + added.length >= maxEntries ? tooMany : validate?.(piece);
       if (why === undefined) added.push(piece);
       else {
         kept.push(piece);
@@ -70,6 +99,34 @@ export function Tokenizer(props: TokenizerProps) {
     if (added.length > 0) set([...entries, ...added]);
     draft.set([...kept, tail.trimStart()].filter(each => each !== '').join(', '));
     refused.set(reason ?? null);
+    active.set(-1);
+  };
+
+  const typed = draft.value.trim();
+  const lower = typed.toLowerCase();
+  const isFull = maxEntries !== undefined && entries.length >= maxEntries;
+  const offered = (suggestions === undefined || typed === '' ? [] : onQueryChange ? suggestions : suggestions.filter(each => each.toLowerCase().includes(lower)))
+    .filter(each => !entries.includes(each)).slice(0, maxShown);
+  const canCreate = suggestions !== undefined && typed !== '' && !offered.some(each => each.toLowerCase() === lower) && !entries.includes(typed);
+  // The rows the arrow keys move through: the suggestions, then the new entry.
+  const rows = [...offered, ...(canCreate ? [typed] : [])];
+  const isShowing = open.value && !isDisabled && !isFull && (isLoading || rows.length > 0);
+  const close = () => { open.set(false); active.set(-1); };
+  const show = (index: number) => { open.set(true); active.set(index); if (index >= 0) reveal(`${listId}-${index}`); };
+  const take = (text: string) => { commit(text, true); close(); onQueryChange?.(''); };
+  const keys = {
+    ...(isShowing && rows.length > 0 ? {
+      ArrowDown: () => show(Math.min(active.value + 1, rows.length - 1)),
+      ArrowUp: () => show(Math.max(active.value - 1, 0)),
+      Escape: close,
+    } : {}),
+    Enter: () => { take(isShowing && active.value >= 0 ? rows[active.value] : draft.value); return true; },
+    // With nothing typed, Backspace takes the last token back; otherwise it edits the text.
+    Backspace: () => {
+      if (draft.value !== '' || entries.length === 0 || isDisabled) return false;
+      set(entries.slice(0, -1));
+      return true;
+    },
   };
 
   const shown = refused.value !== null ? { type: 'error' as const, message: refused.value } : status;
@@ -89,7 +146,10 @@ export function Tokenizer(props: TokenizerProps) {
       className={className}
     >
       {control => (
+        <>
         <view
+          id={boxId}
+          box={box}
           role="group"
           aria-label={control['aria-label']}
           data-testid={testId && `${testId}-box`}
@@ -103,10 +163,15 @@ export function Tokenizer(props: TokenizerProps) {
               isDisabled={isDisabled}
               removeLabel={removeLabel(entry)}
               onRemove={() => set(entries.filter(each => each !== entry))}
-              data-testid={testId && `${testId}-token-${index}`}
+              data-testid={testId && `${testId}-token-${entry}`}
             />
           ))}
           <input
+            role={suggestions !== undefined ? 'combobox' : undefined}
+            aria-autocomplete={suggestions !== undefined ? 'list' : undefined}
+            aria-expanded={suggestions !== undefined ? isShowing : undefined}
+            aria-controls={suggestions !== undefined ? listId : undefined}
+            aria-activedescendant={isShowing && active.value >= 0 ? `${listId}-${active.value}` : undefined}
             aria-label={control['aria-label']}
             aria-describedby={control['aria-describedby']}
             aria-invalid={control['aria-invalid']}
@@ -117,14 +182,60 @@ export function Tokenizer(props: TokenizerProps) {
               if (refused.value !== null) refused.set(null);
               if (separator.test(text)) commit(text, false);
               else draft.set(text);
+              open.set(true);
+              active.set(-1);
+              onQueryChange?.(text);
             }}
-            onKeyDown={{ Enter: () => { commit(draft.value, true); return true; } }}
-            onBlur={() => { if (draft.value.trim() !== '') commit(draft.value, true); }}
+            keys={keys}
+            onBlur={() => { if (draft.value.trim() !== '') commit(draft.value, true); close(); }}
             disabled={control.disabled}
+            ref={editor}
             data-testid={testId} {...dataOf(props)}
             className={cx(r.editor.base, r.editor.size[size])}
           />
+          {hasClear && entries.length > 0 && !isDisabled && (
+            <ClearButton label={label} clearLabel={clearLabel} onClear={() => { set([]); draft.set(''); refused.set(null); }} field={editor} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+          )}
         </view>
+        {suggestions !== undefined && (
+          // A manual popover takes no focus, so the text keeps the keys while the list is open.
+          <popover
+            id={panelId}
+            mode="manual"
+            anchor={boxId}
+            open={isShowing}
+            onToggle={value => { if (!value) close(); }}
+            data-testid={testId && `${testId}-panel`}
+            className={r.popover.base}
+            style={box.value ? { width: box.value.width + boxEdges } : undefined}
+          >
+            <LayerContext.Provider value="overlay">
+              <scroll className={r.list.base}>
+                {isLoading ? <SpinnerMark className={r.spinner.base} /> : (
+                  <view id={listId} role="listbox" aria-label={label} className={r.list.box}>
+                    {rows.map((row, index) => {
+                      const isCreate = canCreate && index === rows.length - 1;
+                      return (
+                        <button
+                          key={isCreate ? '\u0000create' : row}
+                          id={`${listId}-${index}`}
+                          role="option"
+                          aria-selected={false}
+                          onClick={() => { take(row); editor.focus(); }}
+                          data-testid={testId && (isCreate ? `${testId}-create` : `${testId}-suggestion-${row}`)}
+                          className={cx(r.option.base, r.option.size[size], index === active.value && r.option.active)}
+                        >
+                          <text className={cx(r.optionLabel.base, isCreate && r.optionLabel.create)}>{isCreate ? liuliText('@liuli.tokenizer.create', { name: row }) : row}</text>
+                        </button>
+                      );
+                    })}
+                  </view>
+                )}
+              </scroll>
+            </LayerContext.Provider>
+          </popover>
+        )}
+        </>
       )}
     </Field>
   );

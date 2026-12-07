@@ -8,7 +8,7 @@ test('Answer: each mark reads its number and is described by its source\'s card;
   const mark = screen.getByTestId('answer-mark-forecast');
   assert.equal(textOf(mark).trim(), '2');
   screen.press(mark);
-  const card = screen.getByTestId('answer-card-forecast');
+  const card = screen.getByTestId('answer-panel-forecast');
   assert.equal(textOf(card.children[0]), 'Coast forecast for Saturday');
   const pill = screen.getByTestId('answer-source-ferry');
   assert.equal(pill.props.ariaLabel, 'Source 1: Ferry timetable, summer, ferries.example.com');

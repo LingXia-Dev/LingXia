@@ -5,6 +5,7 @@ import { renderExample } from '../testing/harness.mjs';
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const shown = (screen, id) => screen.queryAll(node => node.testId === id).length;
+const dialogs = screen => screen.queryAll(node => node.tag === 'dialog');
 
 test('FromGrid: closed renders nothing; a thumbnail opens it at its picture, named and counted', async () => {
   const screen = await renderExample('Lightbox/Lightbox', 'FromGrid');
@@ -140,4 +141,25 @@ test('FromGrid: when the page moves to another picture while zoomed, that pictur
   assert.deepEqual(transform(screen).scale ?? [1, 1], [1, 1]);
   assert.equal(screen.getByTestId('viewer-zoom').props.ariaLabel, 'Zoom in');
   assert.equal(stage(screen).props.pointerAxis, 'y');
+});
+
+test('WithVideo: a video item plays in its controls, has no zoom, and pauses when a dot moves on or the lightbox closes', async () => {
+  const screen = await renderExample('Lightbox/Lightbox', 'WithVideo');
+  const sent = [];
+  screen.host.__lingxiaVideoCommand = (player, op) => { sent.push([player, op]); return ''; };
+  screen.press(screen.getByTestId('trip-open'));
+  assert.equal(screen.queryAll(node => node.tag === 'video').length, 0, 'a video page shows its poster until it is in view');
+  assert.ok(screen.getByTestId('trip-zoom'), 'a picture can be enlarged');
+  screen.press(screen.getByTestId('trip-dots-1'));
+  screen.getByText('A walk on the shore');
+  assert.equal(screen.queryAll(node => node.tag === 'video').length, 1);
+  assert.equal(screen.queryAll(node => node.testId === 'trip-zoom').length, 0, 'a video cannot');
+  assert.deepEqual(sent, [], 'nothing plays by itself');
+  screen.press(screen.getByTestId('trip-dots-2'));
+  assert.deepEqual(sent.map(([, op]) => op), ['pause']);
+  screen.press(screen.getByTestId('trip-dots-1'));
+  screen.press(screen.getByTestId('trip-close'));
+  assert.deepEqual(sent.map(([, op]) => op), ['pause', 'pause']);
+  assert.equal(new Set(sent.map(([player]) => player)).size, 1, 'the one video\'s player');
+  assert.equal(dialogs(screen).length, 0);
 });

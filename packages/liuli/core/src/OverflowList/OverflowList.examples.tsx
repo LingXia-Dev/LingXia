@@ -1,6 +1,6 @@
 import { Said } from '../example';
 import { Button } from '../Button/Button';
-import { DropdownMenu } from '../DropdownMenu/DropdownMenu';
+import { Menu } from '../Menu/Menu';
 import { IconButton } from '../IconButton/IconButton';
 import { Token } from '../Token/Token';
 import { OverflowList, type OverflowListProps } from './OverflowList';
@@ -40,9 +40,9 @@ export function Actions() {
           keyOf={action => action.id}
           renderItem={action => <Button label={action.label} startIcon={action.icon} size="sm" variant="secondary" onClick={() => say(action.label)} data-testid={`action-${action.id}`} />}
           renderOverflow={hidden => (
-            <DropdownMenu label="More actions" size="sm" items={hidden.map(action => ({ id: action.id, label: action.label, icon: action.icon, onClick: () => say(action.label) }))}>
+            <Menu label="More actions" size="sm" items={hidden.map(action => ({ id: action.id, label: action.label, icon: action.icon, onClick: () => say(action.label) }))}>
               <IconButton label="More actions" icon="more" size="sm" data-testid="actions-more" />
-            </DropdownMenu>
+            </Menu>
           )}
           data-testid="actions"
         />

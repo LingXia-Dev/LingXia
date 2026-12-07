@@ -29,7 +29,7 @@ export function WithActions() {
     <Said>
       {say => (
         <Card>
-          <text role="heading" headingLevel={3} className="text-callout font-semibold text-text">Back up your notes</text>
+          <text role="heading" aria-level={3} className="text-callout font-semibold text-text">Back up your notes</text>
           <text className="text-footnote text-muted">Keep a copy on another device in case this one is lost.</text>
           <view className="flex-row justify-end gap-2">
             <Button label="Not now" variant="ghost" size="sm" onClick={() => say('Put off the backup')} />
@@ -150,7 +150,7 @@ export function Floating() {
 export function playground() {
   return {
     children: [
-      <text key="title" role="heading" headingLevel={3} className="text-callout font-semibold text-text">Back up your notes</text>,
+      <text key="title" role="heading" aria-level={3} className="text-callout font-semibold text-text">Back up your notes</text>,
       <text key="body" className="text-footnote text-muted">Keep a copy on another device in case this one is lost.</text>,
     ],
   } satisfies Partial<CardProps>;

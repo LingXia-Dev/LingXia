@@ -31,11 +31,11 @@ export function Documents() {
   return (
     <FileInput
       label="Documents"
-      description="We keep them until the request is closed."
+      description="PDF or image, up to 25 MB each. We keep them until the request is closed."
       files={files.value}
       onPick={() => { if (!files.value.some(file => file.id === more.id)) files.set([...files.value, more]); }}
-      hint="PDF or image, up to 25 MB each"
       onRemove={id => files.set(files.value.filter(file => file.id !== id))}
+      onAttach={({ files: dropped }) => files.set([...files.value, ...dropped.map(file => ({ id: file.path, name: file.name ?? 'Untitled', detail: `${Math.ceil(file.size / 1024)} KB` }))])}
       data-testid="documents"
     />
   );
@@ -77,29 +77,27 @@ export function Empty() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `files` (required) | `readonly FileInputFile[]` |  | The chosen files, in order. The app owns the list. |
 | `onPick` (required) | `() => void` |  | Opens the app\'s own picker, in Logic. Liuli cannot read files. |
-| `pickLabel` | `string` |  | The words on the button: "Choose files", "Add a photo". Defaults to "Choose files", or "Choose a file" without `isMultiple`, in the page's language. |
-| `isMultiple` | `boolean` | `true` | Whether the app's picker takes several files; words the default button. |
-| `hint` | `string` |  | A line under them: what may be chosen. "PDF or image, up to 25 MB each". |
+| `pickLabel` | `string` |  | The words on the button: "Choose files", "Add a photo". Defaults to "Choose files" in the page's language. |
 | `onRemove` (required) | `(id: string) => void` |  | Takes a file out of the list. |
+| `onAttach` | `((event: AttachEvent) => void)` |  | Files dragged in from the desktop, as copies in the app's temp storage (`lx://temp/…`); the button lights while a drag is over the field. The app adds them to `files`, and says so when `omitted` has `"files"`. |
 | `removeLabel` | `((name: string) => string)` |  | Each remove button, named with what it removes: `name => \`Remove ${name}\``. Defaults to "Remove <name>" in the page's language. |
 | `progressLabel` | `((name: string) => string)` |  | Each ring, named with what is sending: `name => \`Uploading ${name}\``. Defaults to "Uploading <name>" in the page's language. |
 | `className` | `string` |  |  |
-| `data-testid` | `string` |  | On the button; the list gets `<testid>-files`. |
+| `data-testid` | `string` |  | On the button; the list gets `<testid>-files`, each file's remove button `<testid>-remove-<id>`. |
 
 ## Anatomy
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| pick | `<button>` | yes | The button that opens the app's picker: an icon, `pickLabel` and the hint. |
-| hint | `<text>` | no | What may be chosen. |
+| pick | `<button>` | yes | The button that opens the app's picker: an icon and `pickLabel`. |
 | list | `<view>` | no | The chosen files: a list named by the label. |
 | file | `<view>` | no | One file: its name, a line from the app, a ring while sending, a remove button. |
 
@@ -108,7 +106,7 @@ export function Empty() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `fileInputRecipe` from `@liulidesign/core/FileInput/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-muted`, `warning`.
+- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-muted`, `warning`.
 
 ## Accessibility
 
@@ -133,7 +131,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: Say what may be chosen in `hint`: kinds and sizes.
+- Do: Say what may be chosen in `description`: kinds and sizes.
 - Do: Write each file's line as it stands: its size, "Uploading, 64%", why it failed.
 - Don't: Check kinds and sizes only after sending; say the limits first.
 - Don't: Use it to show files that are already stored; that is an ItemList.
@@ -143,4 +141,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Nothing can be dropped onto it: the View has no drop target.
 - It shows no previews; pair it with Thumbnail for pictures.
 
-Related: Field, CircularProgress, Thumbnail.
+Related: Field, Progress, Thumbnail.

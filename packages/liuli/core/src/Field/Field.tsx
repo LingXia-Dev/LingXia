@@ -1,13 +1,21 @@
-import { cx, useId, type Child } from '@lingxia/view';
+import { createContext, cx, useContext, useId, type Child } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { describedBy } from '../internal/describedBy';
 import { hasMessage, StatusRegion } from '../internal/StatusRegion';
 import { InfoTip } from '../InfoTip/InfoTip';
 import { fieldRecipe as r } from './Field.recipe';
 import { dataOf } from '../internal/data';
+import { liuliText } from '../i18n/text';
 
 export type FieldSize = 'sm' | 'md' | 'lg';
 export type FieldStatusType = 'error' | 'warning' | 'success';
+/** Where a field's label sits: over the control, or in a column beside it. */
+export type FieldLabelPosition = 'above' | 'beside';
+/** Which fields a label marks: required ones with an asterisk, or the others with the word "optional". */
+export type FieldMarks = 'required' | 'optional';
+
+/** What a FormLayout sets for its fields: labels beside where it has the room, and one kind of mark. */
+export const FormFields = createContext<{ labels: FieldLabelPosition; marks: FieldMarks }>({ labels: 'above', marks: 'required' });
 /** A validation result. `message` is the app's own copy. */
 export interface FieldStatus {
   type: FieldStatusType;
@@ -34,9 +42,9 @@ export interface FieldOwnProps {
   status?: FieldStatus;
   /** Marks the label with an asterisk and the control as required. Validation is the app's. @default false */
   isRequired?: boolean;
-  /** Draws the asterisk on a required label; turn it off on a form where every field is required. @default true */
+  /** Draws the asterisk on a required label. In a FormLayout, its `marks` decides. @default true */
   hasRequiredMark?: boolean;
-  /** A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. */
+  /** A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. */
   optionalLabel?: string;
   /** An info button after the label that opens a note. For what most people need, use `description`: it is always in view. */
   info?: FieldInfo;
@@ -74,8 +82,8 @@ export function Field({
   description,
   status,
   isRequired = false,
-  hasRequiredMark = true,
-  optionalLabel,
+  hasRequiredMark: ownRequiredMark,
+  optionalLabel: ownOptionalLabel,
   info,
   isDisabled = false,
   disabledMessage,
@@ -85,6 +93,10 @@ export function Field({
   'data-testid': testId, ...attributes
 }: FieldProps) {
   const size = useControlSize(ownSize);
+  const form = useContext(FormFields);
+  const isBeside = form.labels === 'beside';
+  const hasRequiredMark = ownRequiredMark ?? form.marks === 'required';
+  const optionalLabel = ownOptionalLabel ?? (form.marks === 'optional' ? liuliText('@liuli.optional') : undefined);
   const id = useId();
   const helpId = `${id}-help`;
   const statusId = `${id}-status`;
@@ -106,19 +118,38 @@ export function Field({
       {isRequired && hasRequiredMark && <span className={r.required.base}>{' *'}</span>}
     </text>
   );
-  return (
-    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
+  const labels = (
+    <>
       {!isLabelHidden && !hasOptional && !hasInfo && visibleLabel}
       {(hasOptional || hasInfo) && (
-        <view className={r.labelRow.base}>
+        <view className={cx(r.labelRow.base, isBeside && r.labelRow.beside)}>
           {visibleLabel}
           {hasOptional && <text id={optionalId} className={cx(r.optional.base, r.optional.size[size])}>{optionalLabel}</text>}
           {hasInfo && <InfoTip label={info.label} content={info.content} size="sm" className={cx(r.info.base, r.info.size[size])} />}
         </view>
       )}
+    </>
+  );
+  const rest = (
+    <>
       {children(control)}
       {help !== undefined && <text id={helpId} className={r.description.base}>{help}</text>}
       <StatusRegion id={statusId} status={status} />
+    </>
+  );
+  if (isBeside) {
+    // The label column keeps its width with the label hidden, so the controls of a form line up.
+    return (
+      <view data-testid={testId} {...dataOf(attributes)} className={cx(r.beside.base, className)}>
+        <view className={cx(r.besideLabel.base, r.besideLabel.size[size])}>{labels}</view>
+        <view className={r.besideControl.base}>{rest}</view>
+      </view>
+    );
+  }
+  return (
+    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
+      {labels}
+      {rest}
     </view>
   );
 }

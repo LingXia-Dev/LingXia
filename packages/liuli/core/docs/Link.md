@@ -8,7 +8,7 @@ A link among the words of a sentence. Status: preview.
 import { Link } from '@liulidesign/core/Link';
 ```
 
-Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. It calls `onClick`, where the app opens the page or the address, or goes to a page of the app itself with `to`. A link that stands alone, outside a sentence, is a Button with `variant="link"`.
+Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant="link"`.
 
 ## Examples
 
@@ -84,6 +84,20 @@ export function ToPage() {
 }
 ```
 
+### Going to a website
+
+```tsx
+import { Link } from '@liulidesign/core/Link';
+
+export function ToWebsite() {
+  return (
+    <text className="text-body text-text">
+      Read the full <Link label="terms of service" to={{ url: 'https://example.com/terms' }} data-testid="to-terms" /> before you sign.
+    </text>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -122,6 +136,7 @@ export function ToPage() {
 - The underline tells it from the text around it without colour.
 - A link in a line of text is as tall as the line; a finger press that misses goes to the nearest link within reach.
 - A disabled link is read as unavailable and takes no press.
+- A link to a web address is read as "terms of service, opens a website"; its arrow is not read.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -132,7 +147,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: To open a Popover, DropdownMenu, HoverCard or Tooltip from words in a sentence, wrap the Link in it, inside the `<text>`.
+- Do: To open a Popover, Menu or Tooltip from words in a sentence, wrap the Link in it, inside the `<text>`.
 - Do: Link the words that name the destination: "terms of service".
 - Do: Keep a link to a few words; a whole sentence underlined is hard to read.
 - Don't: Link "here" or "click here".

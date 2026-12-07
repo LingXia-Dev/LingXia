@@ -10,6 +10,9 @@ export const stepperParts = {
   line: 'view',
   label: 'text',
   description: 'text',
+  optional: 'text',
+  end: 'view',
+  compact: 'view',
 } as const;
 
 /**
@@ -24,10 +27,12 @@ export const stepperRecipe = {
   item: {
     grow: 'grow basis-0',
     row: 'min-w-0',
+    withEnd: 'flex-row items-start gap-3',
   },
   step: {
     base: 'self-stretch text-start',
     orientation: { horizontal: 'gap-1.5', vertical: 'flex-row items-stretch gap-3' } satisfies Record<StepperOrientation, string>,
+    beforeEnd: 'grow basis-0 min-w-0',
     pressable: 'rounded-control transition-colors duration-fast ease-standard hover:bg-text/4 active:bg-text/7 focus-visible:ring-2 focus-visible:ring-focus',
   },
   rail: {
@@ -69,5 +74,21 @@ export const stepperRecipe = {
   },
   description: {
     base: 'text-footnote text-muted whitespace-pre-line',
+  },
+  optional: {
+    base: 'text-caption text-muted',
+  },
+  end: {
+    base: 'shrink-0 min-h-6 justify-center',
+  },
+  // A narrow horizontal stepper: the step in progress, how far along, and a segment a step.
+  compact: {
+    base: 'self-stretch gap-2',
+    row: 'flex-row items-baseline gap-2',
+    label: 'shrink min-w-0 truncate',
+    count: 'ms-auto shrink-0 text-caption text-muted tabular-nums',
+    bar: 'flex-row gap-1',
+    segment: 'grow basis-0 h-1 rounded-full',
+    error: 'bg-danger-solid',
   },
 } as const;

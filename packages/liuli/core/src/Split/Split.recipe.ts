@@ -28,7 +28,7 @@ export const splitRecipe = {
   },
   /** A strip over the aside's edge, wider than the rule it lights, so a pointer finds it. */
   handle: {
-    base: 'absolute inset-y-0 start-0 w-3 -ms-2 items-center',
+    base: 'absolute inset-y-0 start-0 w-3 -ms-2 items-center cursor-col-resize',
   },
   /** The edge lights while a pointer is over it, and takes the accent while held. */
   handleLine: {

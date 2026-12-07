@@ -28,7 +28,7 @@ test('Split tabletop fold: places primary on upper leaf and aside on lower leaf'
   assert.equal(screen.getByTestId('live-split-aside').props.height, 784 - 380 - 24);
 });
 
-test('Split compact="sheet": hides inline aside and opens BottomSheet on trigger press', async () => {
+test('Split compact="sheet": hides inline aside and opens a bottom sheet on trigger press', async () => {
   const screen = await renderExample('Split/Split', 'DocumentSheetSplit', compact);
   assert.equal(screen.queryAll(n => n.testId === 'doc-split-aside').length, 0);
   screen.press(screen.getByTestId('doc-open-comments'));
@@ -71,6 +71,7 @@ test("Resizable: the aside's edge drags its width between its bounds, steps with
   const aside = () => screen.getByTestId('resizable-aside');
   assert.equal(aside().props.width, 300);
   assert.equal(handle().props.ariaLabel, 'Resize Comments');
+  assert.equal(handle().props.cursor, 'col-resize', 'a mouse over the edge shows the resize arrows');
   const at = { width: 12, height: 400, y: 100 };
   screen.pointer(handle(), { ...at, phase: 'down', x: 6, pointer: 'mouse' });
   screen.pointer(handle(), { ...at, phase: 'move', x: -54, pointer: 'mouse' });
@@ -79,6 +80,6 @@ test("Resizable: the aside's edge drags its width between its bounds, steps with
   assert.equal(aside().props.width, 480, 'no wider than its bound');
   screen.pointer(handle(), { ...at, phase: 'up', x: 206, pointer: 'mouse' });
   assert.ok(screen.getByText('Comments kept at 240 pt'), 'no narrower than its bound, reported on release');
-  screen.pointer(handle(), { ...at, phase: 'increment', x: 0, pointer: 'keyboard' });
+  screen.adjust(handle(), 'increment');
   assert.equal(aside().props.width, 256, 'a key steps it by 16 pt');
 });

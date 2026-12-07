@@ -8,9 +8,10 @@ export const doc: ComponentDoc = {
   summary: 'A list and the detail of the row chosen in it: side by side on a wide screen, one over the other on a phone',
   description:
     'ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row\'s id. ' +
-    'On a wide screen the list sits at the start, `listWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. ' +
+    'On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. ' +
     'On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. ' +
-    'Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly.',
+    'Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly. ' +
+    'With `isResizable` the list\'s edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.',
   keywords: ['list detail', 'master detail', 'two pane', 'split view', 'sidebar layout', 'workspace', 'adaptive', 'foldable'],
   propsType: 'ListDetailProps',
   otherPropsTypes: ['ListDetailListProps', 'ListDetailDetailProps'],
@@ -25,13 +26,17 @@ export const doc: ComponentDoc = {
     { part: 'detailInner', required: true, description: 'The detail\'s padding and cap, held to the start of its pane.' },
     { part: 'placeholder', required: false, description: 'Wide screen, nothing chosen: what choosing a row will show.' },
     { part: 'actions', required: false, description: 'With `actions`: a row under the detail\'s scroll, behind a hairline, that stays in view.' },
+    { part: 'handle', required: false, description: 'With `isResizable`: a strip over the list\'s hairline, named "Resize" and the list, that a drag or the arrow keys move.' },
+    { part: 'handleLine', required: false, description: 'The edge drawn while a pointer is over the strip, in the accent while held.' },
   ],
   accessibility: {
     pattern: null,
     name: 'listLabel',
     description: [],
     states: [],
-    keyboard: [],
+    keyboard: [
+      { keys: 'Arrow keys on the edge', effect: 'Widen or narrow the list by 16 pt' },
+    ],
     contrast: [],
     notes: [
       'Each pane is a group named by its label, so a screen reader can move between them; the detail\'s name follows the chosen record.',
@@ -57,9 +62,7 @@ export const doc: ComponentDoc = {
     { name: 'Orders', title: 'Orders, with an action on the chosen one' },
     { name: 'Workspace', title: 'A mail workspace held by the caller' },
   ],
-  gaps: [
-    { missing: 'Dragging the hairline to resize the list', needs: 'Pointer coordinates on an element (`onPointer`)', today: 'A fixed `listWidth`' },
-  ],
+  gaps: [],
   limits: [
     'At a fold, a start leaf narrower than 200 pt still gets a 200 pt list, which then reaches past the crease.',
   ],

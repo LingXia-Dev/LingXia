@@ -3,12 +3,13 @@ import { describedBy } from '../internal/describedBy';
 import { StatusRegion } from '../internal/StatusRegion';
 import { Glyph } from '../internal/Glyph';
 import { ItemStatusContext } from '../internal/itemStatus';
-import { SpinnerMark } from '../internal/spinner';
 import { switchRecipe as r } from './Switch.recipe';
 import { dataOf } from '../internal/data';
 import { useChangeAction } from '../internal/changeAction';
 import { registerControl } from '../internal/trigger';
 import { useControlSize } from '../density';
+import { InfoTip } from '../InfoTip/InfoTip';
+import type { FieldInfo } from '../Field/Field';
 
 export type SwitchVariant = 'standalone' | 'row';
 
@@ -34,14 +35,20 @@ export type SwitchProps = SwitchBinding & {
   label: string;
   /** Help text under the label, read as the switch's description. */
   description?: string;
+  /**
+   * An info button after the label that opens a note. The words then sit beside the track as their
+   * own part: the track alone flips the switch, so the button can be pressed. A `row` keeps its padding
+   * but neither lights nor rings as one target. Ignored with `isLabelHidden`.
+   */
+  info?: FieldInfo;
   /** Keeps `label` as the name and draws only the track, for a switch whose row already says what it sets. Help text is not drawn either. @default false */
   isLabelHidden?: boolean;
   /** @default false */
   isDisabled?: boolean;
   /** Why it is disabled: shown in place of `description` while disabled, and read as the description. */
   disabledMessage?: string;
-  /** A spinner before the track while the app applies the change; the switch reports busy and takes no press until it settles. @default false */
-  isLoading?: boolean;
+  /** Shows its state and takes focus, but a press does not change it: a setting the person may see but not change here. @default false */
+  isReadOnly?: boolean;
   /**
    * An async change, such as a Logic action. The switch flips at once and reports busy to assistive tech while it runs, with no spinner;
    * if it fails, the switch flips back and says so under its label. A rejection is logged with the label.
@@ -60,7 +67,7 @@ export type SwitchProps = SwitchBinding & {
 
 /** A setting that takes effect at once: on or off, label at the start, track at the end. */
 export function Switch(props: SwitchProps) {
-  const { label, description: own, isLabelHidden = false, isDisabled = false, disabledMessage, isLoading = false, changeAction, failedMessage, size: ownSize, variant = 'standalone', className, 'data-testid': testId } = props;
+  const { label, description: own, info, isLabelHidden = false, isDisabled = false, disabledMessage, isReadOnly = false, changeAction, failedMessage, size: ownSize, variant = 'standalone', className, 'data-testid': testId } = props;
   const size = useControlSize(ownSize);
   const description = isDisabled && disabledMessage !== undefined ? disabledMessage : own;
   const id = useId();
@@ -72,35 +79,40 @@ export function Switch(props: SwitchProps) {
   const toRow = useContext(ItemStatusContext);
   const inRow = isLabelHidden && toRow !== undefined;
   const { isPending, failure, change } = useChangeAction('Switch', label, apply, changeAction, failedMessage, inRow ? toRow : undefined);
+  // With an info button the label is drawn beside the switch, which carries it as its name.
+  const hasInfo = info !== undefined && !isLabelHidden;
   const semantics = {
     'aria-label': label,
     'aria-describedby': describedBy(description !== undefined && !isLabelHidden && helpId, failure !== undefined && failedId),
-    disabled: isDisabled || isLoading,
+    disabled: isDisabled,
+    readOnly: isReadOnly || undefined,
     // An action's wait is silent, like the platform switches: busy to assistive tech, no spinner, no reflow.
-    'aria-busy': isLoading || isPending || undefined,
+    'aria-busy': isPending || undefined,
     'data-testid': testId, ...dataOf(props),
     'data-state': value ? 'on' : 'off',
-    className: cx(r.control.base, r.control.size[size], r.control.variant[variant], isLoading && r.control.loading, isLabelHidden && r.control.bare),
+    className: cx(r.control.base, r.control.size[size], r.control.variant[hasInfo ? 'standalone' : variant], variant === 'row' && !hasInfo && !isReadOnly && r.control.pressableRow, isLabelHidden && r.control.bare, hasInfo && r.control.beside),
   };
   const words = (
-    <view className={r.text.base}>
-      <text className={cx(r.label.base, isDisabled && r.label.disabled)}>{label}</text>
-      {description !== undefined && <text id={helpId} className={r.description.base}>{description}</text>}
+    <view className={cx(r.text.base, hasInfo && r.text.beside)}>
+      {hasInfo ? (
+        <view className={r.labelRow.base}>
+          <text aria-hidden className={cx(r.label.base, isDisabled && r.label.disabled)}>{label}</text>
+          <InfoTip label={info.label} content={info.content} size="sm" />
+        </view>
+      ) : <text className={cx(r.label.base, isDisabled && r.label.disabled)}>{label}</text>}
+      {description !== undefined && <text id={helpId} aria-hidden={hasInfo || undefined} className={r.description.base}>{description}</text>}
       {changeAction && <StatusRegion id={failedId} status={failure === undefined ? undefined : { type: 'error', message: failure }} className={r.failed.base} />}
     </view>
   );
-  const spinnerOnly = <SpinnerMark className={r.spinner.base} />;
-  const content = isLabelHidden ? (isLoading ? spinnerOnly : undefined) : isLoading ? (
-    <view className={r.loading.base}>
-      <view className={r.loading.words}>{words}</view>
-      <SpinnerMark className={r.spinner.base} />
-    </view>
-  ) : words;
+  const content = isLabelHidden || hasInfo ? undefined : words;
   const control = props.bind && !changeAction ? (
     <switch key="control" bind={props.bind} {...semantics}>{content}</switch>
   ) : (
     <switch key="control" value={value} onChange={next => void change(next)} {...semantics}>{content}</switch>
   );
+  if (hasInfo) {
+    return <view className={cx(r.root.base, r.root.variant[variant], r.root.beside, className)}>{words}{control}</view>;
+  }
   if (!isLabelHidden || !changeAction) {
     // With an action the switch goes through `change`, which holds off a second flip while one runs.
     return <view className={cx(r.root.base, r.root.variant[variant], className)}>{control}</view>;

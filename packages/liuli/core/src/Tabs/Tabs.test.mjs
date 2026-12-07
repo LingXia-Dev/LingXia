@@ -22,13 +22,12 @@ test('Sections: one named tab list; the chosen tab is selected and names the pan
   screen.getByText('Ana edited "Q3 plan" and two others today.');
 });
 
-test('Segmented: the indicator is one tab wide and moves by its own width per tab', async () => {
-  const screen = await renderExample('Tabs/Tabs', 'Segmented');
+test('Sections: the indicator is one tab wide and moves by its own width per tab', async () => {
+  const screen = await renderExample('Tabs/Tabs', 'Sections');
   assert.equal(Math.round(indicator(screen).props.widthPercent), 33);
-  assert.deepEqual(wire(indicator(screen).props.transform).translate, ['100%', 0]);
-  screen.press(screen.getByTestId('range-month'));
+  assert.deepEqual(wire(indicator(screen).props.transform).translate, ['0%', 0]);
+  screen.press(screen.getByTestId('project-members'));
   assert.deepEqual(wire(indicator(screen).props.transform).translate, ['200%', 0]);
-  screen.getByText('21 hours');
 });
 
 test('StateDisabled: a disabled tab stays in the row but cannot be chosen', async () => {
@@ -112,4 +111,13 @@ test('with no tabs there is no indicator to draw', async () => {
     export function render() { return <page><Tabs label="Sections" value="" onChange={() => {}} items={[]} data-testid="tabs" /></page>; }
   `);
   assert.equal(indicator(screen), undefined);
+});
+
+test('Icons: a tab with a selectedIcon draws it while chosen, its icon otherwise', async () => {
+  const screen = await renderExample('Tabs/Tabs', 'Icons');
+  const fills = () => screen.queryAll(node => node.tag === 'vector')
+    .filter(node => /"fill":"currentColor"/.test(JSON.stringify(node.props.vectorSource))).length;
+  assert.equal(fills(), 0);
+  screen.press(screen.queryAll(node => node.props.role === 'tab' && node.props.ariaLabel === 'Starred')[0]);
+  assert.equal(fills(), 1, 'the star is filled while Starred is chosen');
 });

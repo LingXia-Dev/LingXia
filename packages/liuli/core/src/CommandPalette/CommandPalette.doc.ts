@@ -18,7 +18,8 @@ export const doc: ComponentDoc = {
     { part: 'list', required: false, description: 'The results: a listbox that scrolls.' },
     { part: 'group', required: false, description: 'A named group with its quiet heading.' },
     { part: 'option', required: false, description: 'One result: icon, label, a second line, and quiet text at the end.' },
-    { part: 'note', required: false, description: '`emptyLabel`, when nothing matches.' },
+    { part: 'note', required: false, description: '`noMatchesLabel` when what is typed matches nothing; `promptLabel` before anything is typed.' },
+    { part: 'footer', required: false, description: 'Under the results: the keys that move, choose and close, on a wide screen; or the app\'s `footer`.' },
   ],
   accessibility: {
     pattern: 'dialog',
@@ -31,8 +32,9 @@ export const doc: ComponentDoc = {
     keyboard: [
       { keys: 'Up and Down', effect: 'Move the highlight; rows that cannot be chosen are passed over' },
       { keys: 'Home and End', effect: 'To the first and the last row' },
-      { keys: 'Return', effect: 'Runs the highlighted row and closes' },
+      { keys: 'Enter', effect: 'Runs the highlighted row and closes' },
       { keys: 'Escape', effect: 'Closes' },
+      { keys: 'A row\'s `shortcut`', effect: 'Runs that row, open or closed; a disabled row\'s does nothing' },
     ],
     target: { lg: 48 },
     contrast: [
@@ -41,8 +43,8 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'Focus stays in the search line, a combobox that names the highlighted row as it moves.',
-      'The results are a listbox in named groups; a row with `endText` or a `shortcut` is read as "label, end text, shortcut".',
-      'A `shortcut` is drawn as key caps on a wide screen only; a phone has no keyboard to press it on.',
+      'The results are a listbox in named groups; a row with `endContent` or a `shortcut` is read as "label, end text, shortcut".',
+      'A `shortcut` is drawn as key caps on a wide screen only; a phone has no keyboard to press it on. It is bound on every screen, so a hardware keyboard runs it.',
       'When nothing matches, the note is a status and is read.',
       'A long list is cut by the bottom edge of the panel on purpose: a row cut in half says there is more to scroll.',
       'Closing returns focus to what had it.',
@@ -59,14 +61,14 @@ export const doc: ComponentDoc = {
       'Put more than a few dozen rows in it unfiltered; hand filtering to the app and fetch.',
     ],
   },
-  examples: [{ name: 'Commands', title: 'Commands and places' }],
+  examples: [{ name: 'Commands', title: 'Commands and places' }, { name: 'Inline', title: 'In the page, as a people finder' }],
   gaps: [],
   limits: [
-    'It binds no shortcut of its own: the app opens it.',
+    'It binds no shortcut to open itself: the app binds one with `useKeyCommand`.',
     'A row does not lead to a second page of rows.',
   ],
-  playground: { props: { isOpen: false, label: 'Search commands', placeholder: 'Type a command or a place', emptyLabel: 'No commands match' }, fixture: true, opener: 'Open commands' },
-  related: ['Combobox', 'SearchField', 'DropdownMenu', 'Kbd'],
+  playground: { props: { isOpen: false, label: 'Search commands', placeholder: 'Type a command or a place', noMatchesLabel: 'No commands match' }, fixture: true, opener: 'Open commands' },
+  related: ['Combobox', 'SearchField', 'Menu', 'Kbd'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Find and run',
@@ -74,6 +76,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a command palette to reach any command or place by typing.',
       hero: 'Commands',
+      variants: [{ name: 'Inline', title: 'In the page: faces, a status, words before anything is typed' }],
     },
   },
 };

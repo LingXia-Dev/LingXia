@@ -2,7 +2,7 @@ import { useLocal } from '@lingxia/view';
 import { Said, unused } from '../example';
 import { Button } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
-import { ButtonGroup, type ButtonGroupProps } from './ButtonGroup';
+import { ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer, type ButtonGroupProps } from './ButtonGroup';
 
 /** Actions on one thing sit together, the main one last. */
 export function Actions() {
@@ -16,6 +16,21 @@ export function Actions() {
       </ButtonGroup>
       <text role="status" data-testid="outcome" className="text-footnote text-muted">{outcome.value}</text>
     </view>
+  );
+}
+
+/** Stacked: a column of actions, each as wide as the widest, attached as one shape. */
+export function Vertical() {
+  return (
+    <Said>
+      {say => (
+        <ButtonGroup label="Arrange" orientation="vertical" isAttached data-testid="arrange">
+          <Button label="Bring to front" startIcon="arrow-up" onClick={() => say('Brought to front')} data-testid="front" />
+          <Button label="Send back" startIcon="arrow-down" onClick={() => say('Sent back')} data-testid="back" />
+          <Button label="Group" onClick={() => say('Grouped')} data-testid="group" />
+        </ButtonGroup>
+      )}
+    </Said>
   );
 }
 
@@ -78,19 +93,37 @@ export function StateDisabled() {
   );
 }
 
-/** A toolbar over content: icon buttons in a quiet group, a labelled action apart from it. */
+/** A toolbar over a message: clusters split by a hairline, the labelled action in the end lane, all one stop for the keyboard. */
 export function Toolbar() {
   return (
     <Said>
       {say => (
-        <view className="flex-row flex-wrap items-center justify-between gap-3">
-          <ButtonGroup label="Message actions" size="sm" data-testid="message">
-            <IconButton label="Reply" icon="message" onClick={() => say('Replied')} />
-            <IconButton label="Forward" icon="send" onClick={() => say('Forwarded')} />
-            <IconButton label="Delete" icon="delete" onClick={() => say('Deleted the message')} />
-          </ButtonGroup>
-          <Button label="Archive" size="sm" startIcon="folder" onClick={() => say('Archived the message')} />
-        </view>
+        <ButtonGroup label="Message actions" size="sm" data-testid="message">
+          <IconButton label="Reply" icon="message" onClick={() => say('Replied')} data-testid="reply" />
+          <IconButton label="Forward" icon="send" onClick={() => say('Forwarded')} />
+          <ButtonGroupDivider />
+          <IconButton label="Delete" icon="delete" onClick={() => say('Deleted the message')} />
+          <ButtonGroupSpacer />
+          <Button label="Archive" startIcon="folder" onClick={() => say('Archived the message')} data-testid="archive" />
+        </ButtonGroup>
+      )}
+    </Said>
+  );
+}
+
+/** A formatting bar kept to one line: what does not fit moves, from the end, into a More menu. Narrow the window to see it. */
+export function Overflow() {
+  return (
+    <Said>
+      {say => (
+        <ButtonGroup label="Text style" isAttached overflow="menu" data-testid="style">
+          <Button label="Bold" startIcon="bold" onClick={() => say('Bold')} data-testid="bold" />
+          <Button label="Italic" startIcon="italic" onClick={() => say('Italic')} />
+          <Button label="Underline" startIcon="underline" onClick={() => say('Underline')} />
+          <Button label="Strikethrough" startIcon="strikethrough" onClick={() => say('Strikethrough')} />
+          <Button label="Code" startIcon="code" onClick={() => say('Code')} />
+          <Button label="Clear formatting" onClick={() => say('Cleared formatting')} data-testid="clear" />
+        </ButtonGroup>
       )}
     </Said>
   );

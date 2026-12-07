@@ -34,7 +34,7 @@ export function Welcome() {
         <text className="text-callout font-semibold text-text">{title}</text>
         <text className="text-footnote text-muted">{body}</text>
       </view>
-      <PageControl label="Welcome steps" count={steps.length} bind={page} pageLabel={at => `Step ${at + 1} of ${steps.length}`} data-testid="welcome" />
+      <PageControl label="Welcome steps" pageCount={steps.length} bind={page} pageLabel={at => `Step ${at + 1} of ${steps.length}`} data-testid="welcome" />
     </view>
   );
 }
@@ -54,7 +54,7 @@ export function OnMedia() {
   return (
     <view className="relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1">
       <image src={photo(page.value + 1)} alt="" className="absolute inset-0 size-full object-cover" />
-      <PageControl label="Photos" count={5} bind={page} tone="on-media" pageLabel={at => `Photo ${at + 1} of 5`} data-testid="photos" />
+      <PageControl label="Photos" pageCount={5} bind={page} tone="on-media" pageLabel={at => `Photo ${at + 1} of 5`} data-testid="photos" />
     </view>
   );
 }
@@ -68,7 +68,7 @@ export function OnMedia() {
 | `value` | `number` |  | The current page, from 0. |
 | `onChange` | `((page: number) => void)` |  | Runs with the page of the dot that was pressed. |
 | `label` (required) | `string` |  | Names the dots for assistive tech: "Photos". |
-| `count` (required) | `number` |  | How many pages there are. Past ten or so, show a count in words. |
+| `pageCount` (required) | `number` |  | How many pages there are. Past ten or so, show a count in words. |
 | `pageLabel` | `((page: number) => string)` |  | Each dot's accessible name, written by the app: `page => \`Photo ${page + 1}\``. Defaults to "Page 2" in the page's language. |
 | `tone` | `PageControlTone` | `'accent'` |  |
 | `className` | `string` |  |  |

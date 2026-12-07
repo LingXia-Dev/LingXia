@@ -1,4 +1,6 @@
-import { cx, type Child } from '@lingxia/view';
+import { cx, useLocal, type Child } from '@lingxia/view';
+import { Glyph } from '../internal/Glyph';
+import { liuliText } from '../i18n/text';
 import { metadataListRecipe as r } from './MetadataList.recipe';
 import { dataOf } from '../internal/data';
 import { dataDirection } from '../internal/direction';
@@ -6,8 +8,8 @@ import { dataDirection } from '../internal/direction';
 export type MetadataListLayout = 'rows' | 'stacked';
 
 export interface MetadataItem {
-  /** Identifies the pair; its value carries the test id `<id>-<key>`. */
-  key: string;
+  /** Identifies the pair; its value carries the test id `<testid>-<id>`. */
+  id: string;
   /** What the value is: "Owner", "Created". */
   label: string;
   /**
@@ -25,20 +27,26 @@ export interface MetadataListProps {
   layout?: MetadataListLayout;
   /** With `stacked`: how many pairs share a line. @default 2 */
   columns?: 1 | 2 | 3;
+  /** Shows this many pairs and a "Show all" for the rest; never hides a single pair. Unset shows all. */
+  maxItems?: number;
   className?: string;
   'data-testid'?: string;
 }
 
 /** What is known about one thing, as labels and their values. */
-export function MetadataList({ label, items, layout = 'rows', columns = 2, className, 'data-testid': testId, ...attributes }: MetadataListProps) {
-  return (
+export function MetadataList({ label, items, layout = 'rows', columns = 2, maxItems, className, 'data-testid': testId, ...attributes }: MetadataListProps) {
+  const isOpen = useLocal(false);
+  // Hiding one pair saves no room: the button would take its line.
+  const isFoldable = maxItems !== undefined && items.length > maxItems + 1;
+  const shown = isFoldable && !isOpen.value ? items.slice(0, maxItems) : items;
+  const list = (
     <view role="list" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.layout[layout], layout === 'stacked' && r.root.columns[columns], className)}>
-      {items.map(item => {
-        const id = testId && `${testId}-${item.key}`;
+      {shown.map(item => {
+        const id = testId && `${testId}-${item.id}`;
         // Text reads as one pair, "Owner: Ana Lima"; a drawn value keeps its own semantics.
         const isText = typeof item.value === 'string' || typeof item.value === 'number';
         return (
-          <view key={item.key} role="listitem" aria-label={isText ? `${item.label}: ${item.value}` : undefined} className={r.item.layout[layout]}>
+          <view key={item.id} role="listitem" aria-label={isText ? `${item.label}: ${item.value}` : undefined} className={r.item.layout[layout]}>
             <text aria-hidden={isText} className={cx(r.label.base, r.label.layout[layout])}>{item.label}</text>
             {isText
               ? <text aria-hidden dir={dataDirection(String(item.value))} data-testid={id} className={cx(r.value.base, r.value.layout[layout])}>{item.value}</text>
@@ -46,6 +54,21 @@ export function MetadataList({ label, items, layout = 'rows', columns = 2, class
           </view>
         );
       })}
+    </view>
+  );
+  if (!isFoldable) return list;
+  return (
+    <view className={r.fold.base}>
+      {list}
+      <button
+        aria-expanded={isOpen.value}
+        onClick={() => isOpen.set(!isOpen.value)}
+        data-testid={testId && `${testId}-more`}
+        className={r.more.base}
+      >
+        <text className={r.moreLabel.base}>{isOpen.value ? liuliText('@liuli.showFewer') : liuliText('@liuli.showAll', { count: items.length })}</text>
+        <Glyph name={isOpen.value ? 'chevron-up' : 'chevron-down'} side={16} className={r.moreIcon.base} />
+      </button>
     </view>
   );
 }

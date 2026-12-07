@@ -15,9 +15,7 @@ export const doc: ComponentDoc = {
   recipe: { map: 'checkboxListRecipe', parts: 'checkboxListParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The group, named by `label`.' },
-    { part: 'label', required: true, description: 'The question; hidden from assistive tech, since the group carries it as its name.' },
-    { part: 'description', required: false, description: 'Help text under the question, read as the group\'s description.' },
-    { part: 'options', required: true, description: 'The checkboxes, one CheckboxInput each.' },
+    { part: 'options', required: true, description: 'The checkboxes, one Checkbox each.' },
   ],
   accessibility: {
     pattern: null,
@@ -48,7 +46,7 @@ export const doc: ComponentDoc = {
     ],
     dont: [
       'Use it when only one answer is allowed; that is a RadioGroup.',
-      'Use it for a single on/off setting; that is a CheckboxInput or a Switch.',
+      'Use it for a single on/off setting; that is a Checkbox or a Switch.',
       'Reorder options when they are chosen.',
     ],
   },
@@ -59,6 +57,8 @@ export const doc: ComponentDoc = {
     { name: 'Sizes', title: 'Sizes' },
     { name: 'SelectAll', title: 'With a box for all' },
     { name: 'WithEndContent', title: 'With a size on each line' },
+    { name: 'Divided', title: 'Rows ruled apart' },
+    { name: 'Inline', title: 'Side by side' },
   ],
   gaps: [
     {
@@ -73,7 +73,7 @@ export const doc: ComponentDoc = {
     },
   ],
   playground: { props: { label: 'Notify me about' }, fixture: true },
-  related: ['CheckboxInput', 'RadioGroup', 'Switch'],
+  related: ['Checkbox', 'RadioGroup', 'Switch'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Choose any number',
@@ -86,6 +86,8 @@ export const doc: ComponentDoc = {
         { name: 'WithUnavailable', title: 'An option that cannot be chosen stays in the list, with its reason' },
         { name: 'SelectAll', title: 'A box that chooses all, with a dash while some are chosen' },
         { name: 'WithEndContent', title: 'Something at the end of each option: a size, a price' },
+        { name: 'Divided', title: 'Rows ruled apart, for a longer list in settings' },
+        { name: 'Inline', title: 'Horizontal, for two or three short options' },
       ],
       sizes: [{ name: 'Sizes', title: 'Small and large' }],
       states: [{ name: 'StateDisabled', title: 'Disabled' }],

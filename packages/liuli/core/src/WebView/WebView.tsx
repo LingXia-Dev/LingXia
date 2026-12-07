@@ -5,10 +5,10 @@ import {
   useWebView,
   type Child,
   type WebView as WebSession,
-  type WebViewBlocked,
+  type WebViewBlockedEvent,
   type WebViewError,
-  type WebViewLoad,
-  type WebViewMessage,
+  type WebViewLoadEvent,
+  type WebViewMessageEvent,
 } from '@lingxia/view';
 import type { DialogDismissOn } from '../Dialog/Dialog';
 import { Glyph } from '../internal/Glyph';
@@ -43,18 +43,18 @@ export type WebViewExpansion =
     };
 
 export type WebViewProps = WebViewExpansion & {
-  /** Address or packaged path of the document. Optional when another `<webview>` already gave `web` a source. */
+  /** Address or packaged path of the document. Optional when another `<webview>` already gave the same `ref` a source. */
   src?: string;
   /** Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document. */
-  web?: WebSession;
+  ref?: WebSession;
   /** What the embedded page shows, its accessible name and expanded heading. */
   label: string;
   /** Runs when a top-level document finishes loading. */
-  onLoad?: (event: WebViewLoad) => void;
+  onLoad?: (event: WebViewLoadEvent) => void;
   /** Runs when the page calls `window.lingxia.postMessage`. */
-  onMessage?: (message: WebViewMessage) => void;
+  onMessage?: (message: WebViewMessageEvent) => void;
   /** Runs when the host blocks an off-origin or disallowed navigation. */
-  onBlocked?: (event: WebViewBlocked) => void;
+  onBlocked?: (event: WebViewBlockedEvent) => void;
   /** Runs when loading fails or a queued message is dropped. */
   onError?: (error: WebViewError) => void;
   /** Classes for the inline frame, such as its height or aspect ratio. */
@@ -71,7 +71,7 @@ const closedBy = { any: 'any', closeRequest: 'closerequest', none: 'none' } as c
  */
 export function WebView({
   src,
-  web,
+  ref: web,
   label,
   expand = 'none',
   expandLabel,
@@ -102,7 +102,7 @@ export function WebView({
   return (
     <view className={cx(r.root.base, className)}>
       <webview
-        web={session}
+        ref={session}
         src={src}
         aria-label={label}
         onLoad={onLoad}
@@ -132,7 +132,7 @@ export function WebView({
           className={cx(r.panel.base, r.panel.mode[panelMode])}
         >
           <view className={r.header.base}>
-            <text role="heading" headingLevel={2} className={r.title.base}>{session.title || label}</text>
+            <text role="heading" aria-level={2} className={r.title.base}>{session.title || label}</text>
             <button
               aria-label={closeLabel}
               onClick={() => setOpen(false)}
@@ -143,7 +143,7 @@ export function WebView({
             </button>
           </view>
           <webview
-            web={session}
+            ref={session}
             aria-label={label}
             data-testid={testId && `${testId}-expanded`}
             className={r.stage.base}

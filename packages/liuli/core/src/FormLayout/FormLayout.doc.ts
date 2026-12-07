@@ -37,7 +37,7 @@ export const doc: ComponentDoc = {
       'Write the fields in the order people fill them in; pair only fields that belong together, such as first and last name.',
       'Give long fields a whole line with FormSpan: an address line, a note.',
       'Put the primary action last, at the end edge.',
-      'Mark the fewer kind: where most fields are needed, label the optional ones; where most are optional, star the required ones.',
+      'Mark the fewer kind: where most fields are needed, set `marks="optional"` and the others say optional by themselves; where most are optional, keep the default and the required ones are starred.',
     ],
     dont: [
       'Use two columns for a long form of unrelated fields; one column is filled in faster.',
@@ -62,7 +62,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a form layout to set a form\'s fields at one rhythm and put its buttons after them.',
       hero: 'Address',
-      variants: [{ name: 'Profile', title: 'Where most fields are optional, the required one is starred' }],
+      variants: [{ name: 'Profile', title: 'Where most fields are optional, the required one is starred' }, { name: 'Settings', title: 'Labels beside their controls, where there is room' }],
     },
   },
 };

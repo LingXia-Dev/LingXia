@@ -50,10 +50,11 @@ export const doc: ComponentDoc = {
     do: [
       'Label the option, not the action: "Unread", not "Show unread".',
       'Put it next to what it changes, and apply the change at once.',
+      'Put several that belong together in a ButtonGroup: one keyboard stop, and the group sets their size and disabled state.',
     ],
     dont: [
       'Change the label with the state; the pressed state already says which.',
-      'Line up loose toggle buttons where only one may be on; that is a ToggleButtonGroup with `selectionMode="single"`, or a SegmentedControl for a setting.',
+      'Line up toggle buttons where only one may be on; that is a SegmentedControl.',
       'Use it for a setting saved with a form; that is a Switch or a Checkbox.',
     ],
   },
@@ -61,11 +62,12 @@ export const doc: ComponentDoc = {
     { name: 'Filters', title: 'Filters over a list' },
     { name: 'WordWrap', title: 'A view option' },
     { name: 'Icons', title: 'With icons, and icon-only' },
+    { name: 'Group', title: 'Several in a ButtonGroup' },
     { name: 'Sizes', title: 'Sizes' },
   ],
   gaps: [],
   playground: { props: { label: 'Unread', value: false } },
-  related: ['ToggleButtonGroup', 'Button', 'SegmentedControl', 'Switch'],
+  related: ['ButtonGroup', 'SegmentedControl', 'Button', 'Switch'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Stays down while on',
@@ -83,6 +85,7 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Icons', title: 'An icon beside the label, an icon that changes when on, and icon-only' },
         { name: 'Toolbar', title: 'Ghost, in a toolbar beside icon buttons' },
+        { name: 'Group', title: 'Attached in a ButtonGroup, sized by it' },
       ],
       inContext: [{ name: 'WordWrap', title: 'A view option beside what it changes' }],
     },

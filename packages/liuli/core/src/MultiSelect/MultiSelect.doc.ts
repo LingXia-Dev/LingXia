@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'box', required: true, description: 'The field box: a group named by the label, holding the tokens.' },
     { part: 'placeholder', required: false, description: 'Shown while nothing is chosen.' },
-    { part: 'add', required: true, description: 'A DropdownMenu at the end of the box, named by `addLabel`, with a checkbox item per option.' },
+    { part: 'add', required: true, description: 'A Menu at the end of the box, named by `addLabel`, with a checkbox row per option.' },
   ],
   accessibility: {
     pattern: null,
@@ -54,10 +54,10 @@ export const doc: ComponentDoc = {
     { name: 'Labels', title: 'Labels for a note' },
     { name: 'Empty', title: 'Nothing chosen, with an error' },
     { name: 'WithIconsAndDescriptions', title: 'Options with an icon and a second line' },
+    { name: 'Team', title: 'Searched, with select all, and a count past three' },
   ],
   gaps: [],
   limits: [
-    'The list is not searched by typing, and new values cannot be typed in: it chooses from the options given.',
     'The error state colours the boundary but is not reported as invalid on the group.',
   ],
   playground: { props: { label: 'Labels', addLabel: 'Add a label' }, fixture: true },
@@ -73,6 +73,7 @@ export const doc: ComponentDoc = {
         { name: 'Empty', title: 'Empty and required, with an error' },
         { name: 'WithIconsAndDescriptions', title: 'An icon and a second line in the list; the token keeps the name' },
         { name: 'StateDisabled', title: 'Disabled, with the reason' },
+        { name: 'Team', title: 'A long list: search it, choose all; past three, the rest are counted' },
       ],
     },
   },

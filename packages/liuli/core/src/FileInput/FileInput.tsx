@@ -1,11 +1,15 @@
-import { cx } from '@lingxia/view';
+import { cx, useId, useLocal, type DropEvent } from '@lingxia/view';
+import { attachOf, type AttachEvent } from '../internal/attach';
+
+export type { AttachEvent };
 import { liuliText } from '../i18n/text';
-import { CircularProgress } from '../CircularProgress/CircularProgress';
+import { Progress } from '../Progress/Progress';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import { IconButton } from '../IconButton/IconButton';
 import { Glyph } from '../internal/Glyph';
+import { HoverHint } from '../internal/HoverHint';
 import { fileInputRecipe as r } from './FileInput.recipe';
-import type { TransferProgress } from '../ProgressBar/ProgressBar';
+import type { TransferProgress } from '../Progress/Progress';
 import { dataOf } from '../internal/data';
 
 export interface FileInputFile {
@@ -25,56 +29,64 @@ export type FileInputProps = FieldOwnProps & {
   files: readonly FileInputFile[];
   /** Opens the app\'s own picker, in Logic. Liuli cannot read files. */
   onPick: () => void;
-  /** The words on the button: "Choose files", "Add a photo". Defaults to "Choose files", or "Choose a file" without `isMultiple`, in the page's language. */
+  /** The words on the button: "Choose files", "Add a photo". Defaults to "Choose files" in the page's language. */
   pickLabel?: string;
-  /** Whether the app's picker takes several files; words the default button. @default true */
-  isMultiple?: boolean;
-  /** A line under them: what may be chosen. "PDF or image, up to 25 MB each". */
-  hint?: string;
   /** Takes a file out of the list. */
   onRemove: (id: string) => void;
+  /** Files dragged in from the desktop, as copies in the app's temp storage (`lx://temp/…`); the button lights while a drag is over the field. The app adds them to `files`, and says so when `omitted` has `"files"`. */
+  onAttach?: (event: AttachEvent) => void;
   /** Each remove button, named with what it removes: `name => \`Remove ${name}\``. Defaults to "Remove <name>" in the page's language. */
   removeLabel?: (name: string) => string;
   /** Each ring, named with what is sending: `name => \`Uploading ${name}\``. Defaults to "Uploading <name>" in the page's language. */
   progressLabel?: (name: string) => string;
   className?: string;
-  /** On the button; the list gets `<testid>-files`. */
+  /** On the button; the list gets `<testid>-files`, each file's remove button `<testid>-remove-<id>`. */
   'data-testid'?: string;
 };
 
 /** Files the user chose, with a button that opens the app\'s picker. */
 export function FileInput(props: FileInputProps) {
-  const { files, onPick, isMultiple = true, pickLabel = liuliText('@liuli.chooseFiles', { multiple: isMultiple ? 'yes' : 'no' }), hint, onRemove, removeLabel = (name: string) => liuliText('@liuli.removeNamed', { name }), progressLabel = (name: string) => liuliText('@liuli.uploadingNamed', { name }), className, 'data-testid': testId, ...field } = props;
+  const { files, onPick, pickLabel = liuliText('@liuli.chooseFiles'), onRemove, onAttach, removeLabel = (name: string) => liuliText('@liuli.removeNamed', { name }), progressLabel = (name: string) => liuliText('@liuli.uploadingNamed', { name }), className, 'data-testid': testId, ...field } = props;
+  const hintBase = `${useId()}-name`;
   const { status, isDisabled = false } = field;
+  const over = useLocal(false);
+  const drops = onAttach !== undefined && !isDisabled;
   return (
     <Field {...field} className={className}>
       {control => (
-        <view className={r.root.base}>
+        <view
+          className={r.root.base}
+          {...(drops ? {
+            onDropOver: (event: { over: boolean }) => over.set(event.over),
+            onDrop: (event: DropEvent) => { over.set(false); onAttach(attachOf(event, 'drop')); },
+          } : {})}
+        >
           <button
             aria-label={`${control['aria-label']}: ${pickLabel}`}
             aria-describedby={control['aria-describedby']}
             disabled={control.disabled}
             onClick={onPick}
             data-testid={testId} {...dataOf(field)}
-            className={cx(r.pick.base, status && r.pick.status[status.type])}
+            className={cx(r.pick.base, status && r.pick.status[status.type], drops && over.value && r.pick.over)}
           >
             <Glyph name="upload" side={20} className={r.pickIcon.base} />
             <text className={r.pickLabel.base}>{pickLabel}</text>
-            {hint !== undefined && <text className={r.hint.base}>{hint}</text>}
           </button>
           {files.length > 0 && (
             <view role="list" aria-label={control['aria-label']} data-testid={testId && `${testId}-files`} className={r.list.base}>
-              {files.map(file => (
+              {files.map((file, index) => (
                 <view key={file.id} role="listitem" data-testid={testId && `${testId}-${file.id}`} className={cx(r.file.base, file.isFailed && r.file.failed)}>
                   <Glyph name={file.isFailed ? 'error' : 'file'} side={20} className={r.fileIcon.base} />
                   <view className={r.fileText.base}>
-                    <text className={r.name.base}>{file.name}</text>
+                    {/* A name long enough to be cut can be read whole under a resting pointer or a long press. */}
+                    <text aria-label={file.name} interestFor={file.name.length > 24 ? `${hintBase}-${index}` : undefined} className={r.name.base}>{file.name}</text>
+                    {file.name.length > 24 && <HoverHint id={`${hintBase}-${index}`} text={file.name} />}
                     {file.detail !== undefined && <text className={cx(r.detail.base, file.isFailed && r.detail.failed)}>{file.detail}</text>}
                   </view>
                   {file.progress !== undefined && (
-                    <CircularProgress label={progressLabel(file.name)} {...(typeof file.progress === 'number' ? { value: file.progress } : { progress: file.progress === true ? null : file.progress })} size="sm" />
+                    <Progress shape="ring" label={progressLabel(file.name)} {...(typeof file.progress === 'number' ? { value: file.progress } : { progress: file.progress === true ? null : file.progress })} size="sm" />
                   )}
-                  <IconButton label={removeLabel(file.name)} icon="close" size="sm" isDisabled={isDisabled} onClick={() => onRemove(file.id)} data-testid={testId && `${testId}-${file.id}-remove`} />
+                  <IconButton label={removeLabel(file.name)} icon="close" size="sm" isDisabled={isDisabled} onClick={() => onRemove(file.id)} data-testid={testId && `${testId}-remove-${file.id}`} />
                 </view>
               ))}
             </view>

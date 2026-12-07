@@ -1,6 +1,6 @@
 import { useLocal } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
-import { reportFailure, settleFlag } from './settle';
+import { reportFailure } from './report';
 
 /**
  * An on/off control's async change, applied at once: the new value shows while the action runs, the
@@ -31,10 +31,10 @@ export function useChangeAction(
     } catch (error) {
       reportFailure(owner, label, error);
       apply(!next);
-      settleFlag(failed, true);
+      failed.set(true);
       report?.(message);
     } finally {
-      settleFlag(pending, false);
+      pending.set(false);
     }
   };
   return {

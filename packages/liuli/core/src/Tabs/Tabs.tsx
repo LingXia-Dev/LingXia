@@ -1,12 +1,10 @@
 import { cx, reveal, useBox, useId, useLocal, type Child, type Local } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
-import { segmentedControlRecipe as s } from '../SegmentedControl/SegmentedControl.recipe';
 import { tabsRecipe as r } from './Tabs.recipe';
 import { dataOf } from '../internal/data';
 import { useBoxes } from '../internal/boxes';
 
-export type TabsVariant = 'underline' | 'segmented';
 /** `equal` shares the row; `content` makes each tab as wide as its label. Either row scrolls when the labels do not fit. */
 export type TabsWidth = 'equal' | 'content';
 
@@ -19,6 +17,8 @@ export type TabItem = {
   badge?: string;
   /** @default false */
   isDisabled?: boolean;
+  /** Drawn in place of `icon` while the tab is chosen: the same shape filled, `star-filled`. */
+  selectedIcon?: IconRef;
 } & (
   | {
       /** An icon by name from the set, or a definition, before the label. */
@@ -52,9 +52,7 @@ export type TabsProps = TabsBinding & {
   label: string;
   /** The tabs, in order. */
   items: readonly TabItem[];
-  /** `underline` switches between sections of a page; `segmented` switches one view between modes. @default 'underline' */
-  variant?: TabsVariant;
-  /** How wide a tab is. `content` suits many tabs or long labels; underline tabs only. @default 'equal' */
+  /** How wide a tab is. `content` suits many tabs or long labels. @default 'equal' */
   tabWidth?: TabsWidth;
   /** The chosen tab's panel. */
   children?: Child;
@@ -64,14 +62,12 @@ export type TabsProps = TabsBinding & {
 };
 
 /** Tabs over one panel: one Tab stop for the row, arrows move between tabs and choose on arrival. */
-export function Tabs({ label, items, bind, value: own, onChange: ownChange, variant = 'underline', tabWidth = 'equal', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
+export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabWidth: width = 'equal', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();
   const index = Math.max(0, items.findIndex(item => item.value === value));
   const chosen = items[index];
-  const segmented = variant === 'segmented';
-  const width: TabsWidth = segmented ? 'equal' : tabWidth;
   // Each tab is measured: a tab never narrower than its label leaves equal shares once one is long.
   const frame = useBox();
   const boxes = useBoxes();
@@ -92,15 +88,15 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, vari
       : undefined;
   return (
     <view className={cx(r.root.base, className)}>
-      <view box={frame} className={cx(r.frame.base, segmented && cx(s.root.base, s.root.row))}>
+      <view box={frame} className={r.frame.base}>
         <scroll className={cx(r.scroller.base, overflows && under && r.scroller.more[under])} onScrollEdge={({ edge, at }) => edges.set({ ...edges.value, [edge]: at })}>
-          <view role="tablist" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, !segmented && r.list.underline)}>
+          <view role="tablist" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, r.list.underline)}>
             {/* One box a tab wide, moved along the row. It moves in a left-to-right box that
                 right-to-left mirrors, so the same translate slides it toward the end either way. */}
             {place && items.length > 0 && (
               <view aria-hidden className={r.track.base}>
                 <view dir="ltr" className={r.track.inner}>
-                  <view className={cx(r.indicator.base, segmented ? cx(s.thumb.base, s.thumb.row, items.some(item => item.isLabelHidden) && s.thumb.edged) : r.indicator.underline)} style={place} />
+                  <view className={cx(r.indicator.base, r.indicator.underline)} style={place} />
                 </view>
               </view>
             )}
@@ -114,18 +110,18 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, vari
                   id={tabId}
                   aria-label={item.badge === undefined ? item.label : `${item.label}, ${item.badge}`}
                   aria-selected={isSelected}
-                  data-state={isSelected ? 'active' : 'inactive'}
+                  data-state={isSelected ? 'on' : 'off'}
                   disabled={item.isDisabled}
                   data-testid={testId && `${testId}-${item.value}`}
                   // A tab chosen at the row's edge is brought fully into view.
                   onClick={() => { if (!isSelected) { onChange(item.value); reveal(tabId); } }}
                   // Its content box is the whole tab: the padding sits on the content inside.
                   onLayout={boxes.of(at).report}
-                  className={cx(r.tab.base, segmented ? cx(s.segment.base, s.segment.size.md, s.segment.row) : cx(r.tab[width], r.tab.underline))}
+                  className={cx(r.tab.base, r.tab[width], r.tab.underline)}
                 >
-                  <view aria-hidden className={cx(r.content.base, segmented ? s.content.pad.md : r.content.pad[width])}>
-                    {item.icon !== undefined && <Glyph name={item.icon} side={20} className={cx(r.icon.base, isSelected ? r.icon.selected : r.icon.unselected)} />}
-                    {!item.isLabelHidden && <text className={cx(r.label.base, segmented ? s.label.size.md : r.label.underline, isSelected ? r.label.selected : r.label.unselected)}>{item.label}</text>}
+                  <view aria-hidden className={cx(r.content.base, r.content.pad[width])}>
+                    {item.icon !== undefined && <Glyph name={isSelected ? item.selectedIcon ?? item.icon : item.icon} side={20} className={cx(r.icon.base, isSelected ? r.icon.selected : r.icon.unselected)} />}
+                    {!item.isLabelHidden && <text className={cx(r.label.base, r.label.underline, isSelected ? r.label.selected : r.label.unselected)}>{item.label}</text>}
                     {item.badge !== undefined && (
                       <view className={r.badge.base}>
                         <text className={cx(r.badge.label, isSelected ? r.label.selected : r.label.unselected)}>{item.badge}</text>

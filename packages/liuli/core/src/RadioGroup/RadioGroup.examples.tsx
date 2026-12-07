@@ -1,5 +1,6 @@
 import { useLocal } from '@lingxia/view';
 import { Held, unused } from '../example';
+import { Icon } from '../Icon/Icon';
 import { RadioGroup, type RadioGroupProps } from './RadioGroup';
 
 const deliveries = [
@@ -25,6 +26,17 @@ export function Plans() {
     { value: 'team', label: 'Team', description: 'Shared notebooks, admin controls', endContent: price('€8 a person') },
   ];
   return <RadioGroup bind={plan} label="Plan" items={plans} variant="card" data-testid="plan" />;
+}
+
+/** Rows ruled apart, each led by an icon that the label already names. */
+export function Divided() {
+  const channel = useLocal<string | null>('mail');
+  const channels = [
+    { value: 'mail', label: 'Email', description: 'r•••@example.com', startContent: <Icon name="mail" /> },
+    { value: 'message', label: 'Text message', description: '+1 ••• ••• 0142', startContent: <Icon name="message" /> },
+    { value: 'phone', label: 'Phone call', description: 'We read the code out', startContent: <Icon name="phone" /> },
+  ];
+  return <RadioGroup bind={channel} label="Send the code by" items={channels} variant="divided" data-testid="channel" />;
 }
 
 /** Short options, no second line. */

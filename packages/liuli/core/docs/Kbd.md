@@ -113,4 +113,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - The keys are whatever the app passes; Liuli does not know the platform's modifier names.
 
-Related: Tooltip, DropdownMenu.
+Related: Tooltip, Menu.

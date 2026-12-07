@@ -94,3 +94,25 @@ export function Counted() {
   const bio = useLocal('Designer in Lisbon. I write about type, maps and small tools.');
   return <TextArea bind={bio} label="About you" description="Shown on your profile." maxLength={160} hasCount data-testid="bio" />;
 }
+
+/** Terms the reader can select and copy but not change. */
+export function ReadOnly() {
+  return <TextArea value={'Returns are free within 30 days.\nItems must be unused.'} onChange={unused} label="Return policy" rows={2} isReadOnly data-testid="policy" />;
+}
+
+/** The note is checked once the writer leaves it, not at every key. */
+export function CheckedOnLeave() {
+  const note = useLocal('');
+  const left = useLocal(false);
+  const isShort = left.value && note.value.trim().length < 10;
+  return (
+    <TextArea
+      bind={note}
+      label="What went wrong"
+      onBlur={() => left.set(true)}
+      onFocus={() => left.set(false)}
+      status={isShort ? { type: 'error', message: 'Write at least 10 characters.' } : undefined}
+      data-testid="wrong"
+    />
+  );
+}

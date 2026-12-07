@@ -1,16 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { transformSync } from 'esbuild';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildSync } from 'esbuild';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 
 const parser = (async () => {
   const dir = mkdtempSync(join(tmpdir(), 'liuli-markdown-'));
-  writeFileSync(join(dir, 'parse.mjs'), transformSync(readFileSync(new URL('./parse.ts', import.meta.url), 'utf8'), { loader: 'ts' }).code);
+  buildSync({ entryPoints: [fileURLToPath(new URL('./parse.ts', import.meta.url))], bundle: true, format: 'esm', outfile: join(dir, 'parse.mjs'), logLevel: 'silent' });
   return import(pathToFileURL(join(dir, 'parse.mjs')).href);
 })();
 
@@ -27,9 +27,22 @@ test('inline: marks nest, a link carries its runs, and what is not Markdown stay
   assert.deepEqual(parseInline('`a * b` and ![a photo](p.png)'), [{ text: 'a * b', isCode: true }, { text: ' and a photo' }], 'code is taken as written; an image is its alternative text');
 });
 
+test('inline: a bare address or e-mail links itself, without trailing punctuation; never in code or a link\'s own text', async () => {
+  const { parseInline } = await parser;
+  assert.deepEqual(parseInline('See https://example.com/a?b=1. Or www.example.org, or mail ana@example.com!'), [
+    { text: 'See ' }, { text: 'https://example.com/a?b=1', href: 'https://example.com/a?b=1' }, { text: '. Or ' },
+    { text: 'www.example.org', href: 'http://www.example.org' }, { text: ', or mail ' },
+    { text: 'ana@example.com', href: 'mailto:ana@example.com' }, { text: '!' },
+  ]);
+  assert.deepEqual(parseInline('`https://a.b` and [www.c.d](https://e.f)'), [
+    { text: 'https://a.b', isCode: true }, { text: ' and ' }, { text: 'www.c.d', href: 'https://e.f' },
+  ]);
+  assert.deepEqual(parseInline('(see https://x.org/wiki/A_(b))'), [{ text: '(see ' }, { text: 'https://x.org/wiki/A_(b)', href: 'https://x.org/wiki/A_(b)' }, { text: ')' }]);
+});
+
 test('blocks: headings, lists with tasks and nesting, quotes, code, rules and tables', async () => {
   const { parseMarkdown } = await parser;
-  const blocks = parseMarkdown('# Title\n\nPara one\nstill.\n\n- a\n- [x] done\n  more\n  - nested\n- [ ] todo\n\n3. three\n4. four\n\n> quote\n> more\n\n```ts\nconst a = 1;\n\nb();\n```\n\n---\n\n| A | B |\n|---|--:|\n| 1 | **2** |\n| x \\| y | 4 |\n');
+  const { blocks } = parseMarkdown('# Title\n\nPara one\nstill.\n\n- a\n- [x] done\n  more\n  - nested\n- [ ] todo\n\n3. three\n4. four\n\n> quote\n> more\n\n```ts\nconst a = 1;\n\nb();\n```\n\n---\n\n| A | B |\n|---|--:|\n| 1 | **2** |\n| x \\| y | 4 |\n');
   assert.deepEqual(blocks.map(block => block.type), ['heading', 'paragraph', 'list', 'list', 'quote', 'code', 'rule', 'table']);
   const [, paragraph, bullets, numbers, quote, code, , table] = blocks;
   assert.deepEqual(paragraph.runs, [{ text: 'Para one still.' }]);
@@ -40,17 +53,19 @@ test('blocks: headings, lists with tasks and nesting, quotes, code, rules and ta
   assert.deepEqual([code.language, code.text], ['ts', 'const a = 1;\n\nb();']);
   assert.deepEqual(table.align, ['start', 'end']);
   assert.deepEqual(table.rows[1][0], [{ text: 'x | y' }], 'an escaped bar stays in its cell');
-  assert.deepEqual(parseMarkdown('<b>raw</b> text'), [{ type: 'paragraph', runs: [{ text: '<b>raw</b> text' }] }], 'raw HTML is text');
+  assert.deepEqual(parseMarkdown('<b>raw</b> text').blocks, [{ type: 'paragraph', runs: [{ text: '<b>raw</b> text' }] }], 'raw HTML is text');
 });
 
 test('Note: headings at their levels, a link the app opens, tasks read by their labels, numbers in their list', async () => {
   const screen = await renderExample('Markdown/Markdown', 'Note');
   const headings = screen.queryAll(node => node.props.role === 'heading');
   assert.deepEqual(headings.map(node => [textOf(node), node.props.headingLevel]), [['Trip to the coast', 2], ['To pack', 3], ['On the way', 3]], '# starts at level 2');
-  const link = screen.queryAll(node => node.tag === 'link')[0];
-  assert.equal(textOf(link), 'ten minutes from the beach');
-  screen.press(link);
+  const links = screen.queryAll(node => node.tag === 'link');
+  assert.deepEqual(links.map(textOf), ['ten minutes from the beach', 'www.ferries.example/summer', 'desk@ferries.example'], 'bare addresses link themselves');
+  screen.press(links[0]);
   screen.getByText('Opened https://example.com/house');
+  screen.press(screen.queryAll(node => node.tag === 'link')[2]);
+  screen.getByText('Opened mailto:desk@ferries.example');
   const lists = screen.queryAll(node => node.props.role === 'list');
   assert.deepEqual(lists.map(list => list.children.length), [4, 3]);
   const marks = screen.queryAll(node => node.props.role === 'img');
@@ -67,6 +82,11 @@ test('Reference: code keeps its lines in a sideways scroll, coloured by its fenc
   assert.match(parts.map(([text]) => text).join(''), /^const reply = [^\n]+\nif \(reply\.status === 401\) await signIn\(\);$/);
   assert.deepEqual(parts.slice(0, 1), [['const', 'accent']], 'a keyword takes CodeBlock\'s keyword colour');
   assert.ok(parts.some(([text, colour]) => text === "'/api/notes'" && colour === 'chart-5'), 'a string takes the string colour');
+  const copy = screen.queryAll(node => node.props.ariaLabel === 'Copy');
+  assert.equal(copy.length, 1, 'the code block has a copy button');
+  screen.press(copy[0]);
+  await screen.settle();
+  assert.match(screen.clipboard[0], /^const reply = [^\n]+\nif \(reply\.status === 401\) await signIn\(\);$/, 'it copies the code as written');
   const grid = screen.queryAll(node => node.props.role === 'grid')[0];
   assert.equal(grid.props.ariaLabel, 'Status, Meaning, Retry');
   const cell = screen.queryAll(node => node.props.role === 'gridcell' && node.props.ariaLabel === 'Retry: after 30 s');
@@ -99,4 +119,59 @@ test('each block reads in its own direction: English stays left-to-right on a He
   assert.equal(screen.getByText('1. License').props.direction, 'ltr');
   assert.equal(screen.getByText('You are granted a licence.').props.direction, 'ltr');
   assert.equal(screen.getByText('שלום עולם.').props.direction, 'rtl');
+});
+
+test('Article: footnotes are numbered as first cited, raised in the text and listed at the end; an unknown one stays text', async () => {
+  const { parseMarkdown } = await parser;
+  const { blocks, notes } = parseMarkdown('B[^b] and A[^a], B again[^b], and [^none].\n\n[^a]: First.\n[^b]: Second,\n  on two lines.');
+  assert.deepEqual(blocks[0].runs.filter(run => run.note).map(run => run.note), [1, 2, 1]);
+  assert.equal(blocks[0].runs.at(-1).text, ', and [^none].');
+  assert.deepEqual(notes.map(note => [note.id, note.number, note.runs.map(run => run.text).join('')]), [['b', 1, 'Second, on two lines.'], ['a', 2, 'First.']]);
+  const screen = await renderExample('Markdown/Markdown', 'Article');
+  assert.ok(textOf(screen.getByTestId('article')).includes('six¹,'));
+  const list = screen.getByTestId('article-notes');
+  assert.equal(list.props.ariaLabel, 'Notes');
+  assert.deepEqual(list.children.map(textOf), ['1.Earlier in June, when it is light enough by half past four.', '2.Three with a stop for breakfast on the top.']);
+});
+
+test('an image alone in its paragraph is drawn at its own size within the text; inline, or once it fails, it reads as its alternative text', async () => {
+  const { parseMarkdown } = await parser;
+  assert.deepEqual(parseMarkdown('Intro.\n\n![A \\[map\\]](maps/route.png)\n\nSee ![x](x.png) here.').blocks.map(block => block.type), ['paragraph', 'image', 'paragraph']);
+  const screen = await renderPage(`
+    import { Markdown } from '@liulidesign/core/Markdown';
+    export function render() { return <page><Markdown source={'Intro.\\n\\n![The route](maps/route.png)'} /></page>; }
+  `);
+  const picture = screen.queryAll(node => node.tag === 'image')[0];
+  assert.deepEqual([picture.props.imageAlt, picture.props.maxWidthPercent, picture.props.heightAuto], ['The route', 100, 1]);
+  screen.image(picture, 'error', 'IMAGE_NOT_FOUND');
+  assert.equal(screen.queryAll(node => node.tag === 'image').length, 0);
+  screen.getByText('The route');
+});
+
+test('a failed image is tried again once its source changes; one without alternative text leaves no line behind', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Markdown } from '@liulidesign/core/Markdown';
+    export function render() {
+      const src = useLocal('a.png');
+      return <page><button data-testid="next" onClick={() => src.set('b.png')}><text>Next</text></button><Markdown data-testid="md" source={'![](' + src.value + ')'} /></page>;
+    }
+  `);
+  const picture = () => screen.queryAll(node => node.tag === 'image')[0];
+  screen.image(picture(), 'error', 'IMAGE_NOT_FOUND');
+  assert.equal(picture(), undefined);
+  assert.equal(screen.getByTestId('md').children.length, 0, 'nothing stands in for an image that says nothing');
+  await screen.press(screen.getByTestId('next'));
+  assert.equal(picture()?.props.src ?? picture()?.props.imageSrc, 'b.png');
+});
+
+test('a paragraph of 300 styled runs renders whole', async () => {
+  const source = Array.from({ length: 150 }, (_, i) => `**b${i}** _i${i}_`).join(' ');
+  const screen = await renderPage(`
+    import { Markdown } from '@liulidesign/core/Markdown';
+    export function render() { return <page><Markdown source={${JSON.stringify(source)}} data-testid="md" /></page>; }`);
+  const [paragraph, ...more] = screen.queryAll(node => node.tag === 'text' && textOf(node).includes('b149'));
+  assert.equal(more.length, 0, 'one paragraph');
+  assert.ok(textOf(paragraph).startsWith('b0 i0 b1') && textOf(paragraph).endsWith('b149 i149'), textOf(paragraph).slice(0, 40));
+  assert.equal(paragraph.children.length, 599, 'the 300 marks and the 299 spaces between, each its own run');
 });

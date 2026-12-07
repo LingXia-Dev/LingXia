@@ -48,12 +48,16 @@ test('the group gives its buttons a variant, a size and a disabled state; a butt
   assert.equal(actions.getByTestId('discard').props.background, '#00000000', 'its own ghost variant');
 });
 
-test('Toolbar: icon buttons in a quiet group, each named', async () => {
+test('Toolbar: quiet icon buttons, a hairline between clusters, and the labelled action in the end lane, all in one toolbar', async () => {
   const screen = await renderExample('ButtonGroup/ButtonGroup', 'Toolbar');
   const group = screen.getByTestId('message');
-  assert.deepEqual(group.children.map(button => [button.props.ariaLabel, button.props.width, button.props.background]), [
-    ['Reply', 32, '#00000000'], ['Forward', 32, '#00000000'], ['Delete', 32, '#00000000'],
-  ]);
+  const buttons = group.children.filter(child => child.props.ariaHidden !== 1);
+  assert.deepEqual(buttons.map(button => button.props.ariaLabel), ['Reply', 'Forward', 'Delete', 'Archive']);
+  assert.deepEqual(buttons.slice(0, 3).map(button => [button.props.width, button.props.background]), [[32, '#00000000'], [32, '#00000000'], [32, '#00000000']]);
+  const [divider, spacer] = group.children.filter(child => child.props.ariaHidden === 1);
+  assert.deepEqual([divider.props.width, group.children.indexOf(divider)], [1, 2], 'a hairline after Forward');
+  assert.equal(spacer.props.grow, 1, 'the spacer takes the free length');
+  assert.equal(group.props.alignSelf, 'stretch', 'so the group runs the length of its row');
 });
 
 test('An attached group too long for one line comes apart, each button rounded with a gap, and joins again once it fits', async () => {
@@ -82,5 +86,39 @@ test('At large text: a group wraps rather than run past its card, attached or ap
     assert.ok(group.children.every(button => button.props.shrink === 0), example);
   }
   const toolbar = await renderExample('ButtonGroup/ButtonGroup', 'Toolbar');
-  assert.equal(toolbar.queryAll(node => node.children.includes(toolbar.getByTestId('message')))[0].props.flexWrap, 'wrap', 'the group and the action beside it wrap too');
+  assert.equal(toolbar.getByTestId('message').props.flexWrap, 'wrap', 'a toolbar with lanes wraps too');
+});
+
+test('Vertical: a column whose attached buttons join top to bottom, rounded only at its two ends', async () => {
+  const screen = await renderExample('ButtonGroup/ButtonGroup', 'Vertical');
+  const group = screen.getByTestId('arrange');
+  assert.deepEqual([group.props.role, group.props.flexDirection, group.props.align], ['toolbar', 'column', 'stretch']);
+  const [front, back, last] = ['front', 'back', 'group'].map(id => screen.getByTestId(id).props);
+  assert.deepEqual([front.radiusTopLeft, front.radiusBottomLeft], [front.radiusTopLeft, 0]);
+  assert.ok(front.radiusTopLeft > 0);
+  assert.deepEqual([back.radiusTopLeft, back.radiusBottomLeft, back.marginTop], [0, 0, -1]);
+  assert.ok(last.radiusBottomLeft > 0 && last.radiusTopLeft === 0);
+});
+
+test('Overflow: too long for its line, buttons move from the end into a More menu one at a time, and come back once there is room', async () => {
+  const screen = await renderExample('ButtonGroup/ButtonGroup', 'Overflow');
+  const group = () => screen.getByTestId('style');
+  const inRow = () => group().children.map(node => node.props.ariaLabel);
+  const box = maxContentWidth => ({ width: 300, height: 40, minContentWidth: 60, maxContentWidth });
+  assert.deepEqual(inRow(), ['Bold', 'Italic', 'Underline', 'Strikethrough', 'Code', 'Clear formatting']);
+  // Each layout reads the line as the row now draws it.
+  for (const width of [520, 440, 360]) screen.layout(group(), box(width));
+  assert.deepEqual(inRow(), ['Bold', 'Italic', 'Underline', 'More: Text style']);
+  screen.layout(group(), box(290));
+  assert.deepEqual(inRow(), ['Bold', 'Italic', 'Underline', 'More: Text style'], 'fits: it stays');
+  screen.press(screen.getByTestId('style-more'));
+  const menu = screen.getByTestId('style-more-panel');
+  const rows = screen.queryAll(node => node.props.role === 'menuitem').filter(node => { for (let at = node; at; at = at.parent) if (at === menu) return true; return false; });
+  assert.deepEqual(rows.map(node => node.props.ariaLabel), ['Strikethrough', 'Code', 'Clear formatting']);
+  screen.press(screen.getByTestId('clear'));
+  assert.ok(screen.queryAll(node => textOf(node) === 'Cleared formatting').length > 0, 'a row runs its button\'s action');
+  // As wide as four buttons needed: the fourth comes back; five needed more, so it stops there.
+  screen.layout(group(), { ...box(290), width: 400 });
+  screen.layout(group(), { ...box(360), width: 400 });
+  assert.deepEqual(inRow(), ['Bold', 'Italic', 'Underline', 'Strikethrough', 'More: Text style']);
 });

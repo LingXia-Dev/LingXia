@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { described, renderExample } from '../testing/harness.mjs';
+import { described, renderExample, renderPage } from '../testing/harness.mjs';
 
 test('Delivery: a named radio group; each option is a radio named by its label and described by its second line', async () => {
   const screen = await renderExample('RadioGroup/RadioGroup', 'Delivery');
@@ -90,4 +90,28 @@ test('props are described by what they are, not by one product\'s use', async ()
   const radio = (catalog.components ?? catalog).find(part => part.name === 'RadioGroup');
   const variant = radio.props.find(prop => prop.name === 'variant');
   assert.doesNotMatch(variant.description, /plan/i);
+});
+
+test('Divided: the leading icon is not read; the label stays the name', async () => {
+  const screen = await renderExample('RadioGroup/RadioGroup', 'Divided');
+  const mail = screen.getByTestId('channel-mail');
+  assert.equal(mail.props.ariaLabel, 'Email');
+  const icon = mail.children[1];
+  assert.equal(icon.props.ariaHidden, 1);
+});
+
+test('isReadOnly: each radio is read-only, not disabled, and a press keeps the choice', async () => {
+  const screen = await renderPage(`
+    import { RadioGroup } from '@liulidesign/core/RadioGroup';
+    import { useLocal } from '@lingxia/view';
+    export function render() {
+      const plan = useLocal('a');
+      return <page><RadioGroup label="Plan" bind={plan} isReadOnly data-testid="g"
+        items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} /><text>{'plan:' + plan.value}</text></page>;
+    }`);
+  const b = screen.getByTestId('g-b');
+  assert.deepEqual([b.props.readOnly, b.props.enabled], [1, undefined]);
+  screen.press(b);
+  await screen.settle();
+  assert.ok(screen.getByText('plan:a'));
 });

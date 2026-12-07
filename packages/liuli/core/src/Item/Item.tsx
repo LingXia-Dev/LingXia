@@ -1,5 +1,5 @@
-import { childrenToArray, createContext, cx, useBox, useContext, useId, useLocal, type Child } from '@lingxia/view';
-import { useDensity } from '../density';
+import { childrenToArray, createContext, cx, haptic, useBox, useContext, useId, useLocal, type Child, type ReorderEvent } from '@lingxia/view';
+import { useDensity, type Density } from '../density';
 import type { IconRef } from '../Icon/Icon';
 import { describedBy } from '../internal/describedBy';
 import { Glyph, useTextGrowth } from '../internal/Glyph';
@@ -15,6 +15,8 @@ import { ItemStatusContext } from '../internal/itemStatus';
 import { StatusRegion } from '../internal/StatusRegion';
 import { warnOnce } from '../internal/warn';
 import type { Press } from '../internal/press';
+import { ReorderGrip, useReorder } from '../internal/reorder';
+import { liuliText } from '../i18n/text';
 
 /** What a pressable row does: an action, or a place to go. */
 export type ItemPress = Press<{
@@ -42,7 +44,6 @@ export type ItemAction =
 /** A row's kind: `destructive` for a row that deletes or ends something. */
 export type ItemVariant = 'default' | 'destructive';
 /** `compact` is for long lists read with a mouse: rows 40 px tall. */
-export type ItemDensity = 'comfortable' | 'compact';
 export type ItemSwipeVariant = 'default' | 'accent' | 'destructive';
 
 /**
@@ -75,7 +76,7 @@ export interface ItemSwipeAction {
 }
 
 /** The density an ItemList gives its rows. */
-export const ItemDensityContext = createContext<ItemDensity | undefined>(undefined);
+export const ItemDensityContext = createContext<Density | undefined>(undefined);
 
 export type ItemProps = ItemAction & {
   /** The row's main text, and its accessible name when it is pressable. */
@@ -100,7 +101,7 @@ export type ItemProps = ItemAction & {
   /** After the text: a value, a badge, or, on a row without `onClick`, a control such as a Button. On a pressable row its text is read after the second line, as the row's description. */
   endContent?: Child;
   /** The row's height and padding. By default the ItemList's, else `comfortable`. */
-  density?: ItemDensity;
+  density?: Density;
   /**
    * Up to three actions behind the row's end, shown by dragging the row toward its start. A
    * screen reader offers them as the row's actions; with a keyboard the arrow keys open the row.
@@ -128,13 +129,7 @@ export function Item(props: ItemProps) {
   const open = useLocal(0);
   // A label-hidden control's failure, drawn under the row's words; the control reads it itself.
   const status = useLocal<string | null>(null);
-  const report = (message: string | null) => {
-    try {
-      status.set(message);
-    } catch (error) {
-      if (!(error instanceof Error) || !error.message.startsWith('VIEW_LOCAL:')) throw error;
-    }
-  };
+  const report = (message: string | null) => status.set(message);
   const descriptionId = `${baseId}-description`;
   const valueId = `${baseId}-value`;
   const besideId = `${baseId}-beside`;
@@ -194,6 +189,8 @@ export function Item(props: ItemProps) {
           icon={endAction.icon}
           size="sm"
           edge="end"
+          // A hint cannot sit inside the row's press; the name is read with the action.
+          hasTooltip={false}
           {...(endAction.to !== undefined ? { to: endAction.to } : { onClick: endAction.onClick })}
           isDisabled={endAction.isDisabled}
           disabledMessage={endAction.disabledMessage}
@@ -253,7 +250,11 @@ export function Item(props: ItemProps) {
       <view
         drag="x"
         dragSnapPoints={[0, -swipeActionWidth * actions.length]}
-        snapBind={open}
+        snapIndex={open.value}
+        onSnapChange={index => {
+          haptic();
+          open.set(index);
+        }}
         aria-label={label}
         aria-actions={actions.map(actionId).join(' ')}
         data-testid={testId === undefined ? undefined : `${testId}-swipe`}
@@ -275,31 +276,57 @@ export interface ItemListProps {
   /** A line under the list that explains the group. */
   description?: string;
   /** The rows' height and padding; a row's own `density` wins. @default the screen's density, 'comfortable' unless a DensityProvider says otherwise */
-  density?: ItemDensity;
+  density?: Density;
   /** Rows on the pane's own surface, with no border, corners or fill of the list's: for a list that fills a bordered pane. @default false */
   isFlush?: boolean;
+  /**
+   * Makes the rows reorderable: a long press lifts a row on touch, its grip drags it with a mouse,
+   * and arrows on the grip or a reader's move actions move it one place. Apply the move to your data
+   * and render the rows in the new order, with `rowKeys` in that order too.
+   */
+  onReorder?: (event: ReorderEvent) => void;
+  /** Each row's key, in the rows' order: a reorderable list needs them, so a moved row keeps its state and focus. */
+  rowKeys?: readonly string[];
+  /** Names a row's grip for assistive input. @default "Reorder item n" */
+  reorderLabel?: (index: number) => string;
   className?: string;
   'data-testid'?: string;
 }
 
 /** Rows in one bordered list, read as a list: each row reports its position. */
-export function ItemList({ children, label, title, description, density, isFlush = false, className, 'data-testid': testId, ...attributes }: ItemListProps) {
+export function ItemList({ children, label, title, description, density, isFlush = false, onReorder: ownReorder, rowKeys, reorderLabel, className, 'data-testid': testId, ...attributes }: ItemListProps) {
   const layer = useContext(LayerContext);
   const hasFrame = title !== undefined || description !== undefined;
+  const all = childrenToArray(children);
+  if (ownReorder && rowKeys?.length !== all.length) warnOnce('ItemList onReorder needs one rowKeys entry per row, in order, or a moved row takes its neighbour\'s state.');
+  const { onReorder, status } = useReorder(all.length, ownReorder);
+  const isWrapped = hasFrame || status !== null;
+  const gripLabel = (index: number) => reorderLabel?.(index) ?? liuliText('@liuli.reorderItem', { number: index + 1 });
   // A button keeps its own role, so each row sits in a listitem that carries the position.
   const list = (
-    <view role="list" aria-label={label ?? title} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, !isFlush && cx(r.list.framed, r.list.layer[layer]), !hasFrame && className)}>
-      {childrenToArray(children).map((row, index) => <view key={String(index)} role="listitem" className={r.listitem.base}>{row}</view>)}
+    <view role="list" aria-label={label ?? title} onReorder={onReorder} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, !isFlush && cx(r.list.framed, r.list.layer[layer]), !isWrapped && className)}>
+      {all.map((row, index) => {
+        const key = rowKeys?.[index] ?? String(index);
+        return onReorder
+          ? (
+            <view key={key} role="listitem" className={cx(r.listitem.base, r.listitem.reorderable)}>
+              <view className={r.reorderRow.base}>{row}</view>
+              <ReorderGrip label={gripLabel(index)} data-testid={testId && `${testId}-grip-${key}`} />
+            </view>
+          )
+          : <view key={key} role="listitem" className={r.listitem.base}>{row}</view>;
+      })}
     </view>
   );
   const rows = density === undefined ? list : <ItemDensityContext.Provider value={density}>{list}</ItemDensityContext.Provider>;
-  if (!hasFrame) return rows;
+  if (!isWrapped) return rows;
   return (
     <view className={cx(r.group.base, className)}>
       {/* The list is named by the same words, so the heading is not read twice. */}
       {title !== undefined && <text aria-hidden={label === undefined || undefined} className={r.title.base}>{title}</text>}
       {rows}
       {description !== undefined && <text className={r.note.base}>{description}</text>}
+      {status}
     </view>
   );
 }

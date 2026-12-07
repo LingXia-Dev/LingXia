@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'The main content and a companion beside it: side by side on a wide screen, one above the other on a half-open fold, stacked or in a sheet on a phone',
   description:
     'Split pairs the main content (a video, a document, a basket) with a companion `aside` (a live chat, comments, an inspector, a summary). ' +
-    'On a wide screen the aside sits at the end, `asideWidth` wide, and at a fold that crosses the page it takes the end leaf. ' +
+    'On a wide screen the aside sits at the end, `paneWidth` wide, and at a fold that crosses the page it takes the end leaf. ' +
     'On a foldable stood half open like a laptop, the main content takes the upper half and the aside the lower. ' +
     'On a phone, `compact="stack"` puts the aside under the main content, and `compact="sheet"` puts it in a bottom sheet the page opens.',
   keywords: ['split', 'companion pane', 'supporting pane', 'aside', 'tabletop', 'foldable', 'bottom sheet', 'adaptive'],
@@ -39,6 +39,7 @@ export const doc: ComponentDoc = {
       'Start the companion with its own heading; `asideLabel` names it for a screen reader and the opening button, and is not drawn.',
       'For an aside that ends in a field, such as a chat or comments with a reply: the list grows and scrolls, and the field is pinned last (`h-full` on the aside, a `grow min-h-0` scroll, then the field).',
       'Let it fill the page to its bottom edge and across its width: the seam is placed from those edges, so it meets the crease whatever sits above.',
+      'For three panes, put a ListDetail (or another Split) as the main content: each pair keeps its own edge, drag and phone form.',
     ],
     dont: [
       'Read the fold or the platform in page code to move the video and the chat; Split does that.',
@@ -50,7 +51,7 @@ export const doc: ComponentDoc = {
     { name: 'DocumentSheetSplit', title: 'A document and its comments' },
   ],
   gaps: [],
-  related: ['ListDetail', 'BottomSheet', 'Drawer'],
+  related: ['ListDetail', 'Dialog'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Primary and aside',

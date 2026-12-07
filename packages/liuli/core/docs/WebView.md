@@ -61,7 +61,7 @@ export function FullScreenWithActions() {
   const open = useLocal(false);
   return (
     <WebView
-      web={web}
+      ref={web}
       src={`${map}#picker`}
       label="Pick a meeting point"
       expand="full"
@@ -87,12 +87,12 @@ export function FullScreenWithActions() {
 | `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
 | `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap). |
 | `actions` | `Child` |  | Footer inside the expanded sheet or dialog, such as a confirmation bar under a map. |
-| `src` | `string` |  | Address or packaged path of the document. Optional when another `<webview>` already gave `web` a source. |
-| `web` | `WebView` |  | Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document. |
+| `src` | `string` |  | Address or packaged path of the document. Optional when another `<webview>` already gave the same `ref` a source. |
+| `ref` | `WebView` |  | Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document. |
 | `label` (required) | `string` |  | What the embedded page shows, its accessible name and expanded heading. |
-| `onLoad` | `((event: WebViewLoad) => void)` |  | Runs when a top-level document finishes loading. |
-| `onMessage` | `((message: WebViewMessage) => void)` |  | Runs when the page calls `window.lingxia.postMessage`. |
-| `onBlocked` | `((event: WebViewBlocked) => void)` |  | Runs when the host blocks an off-origin or disallowed navigation. |
+| `onLoad` | `((event: WebViewLoadEvent) => void)` |  | Runs when a top-level document finishes loading. |
+| `onMessage` | `((message: WebViewMessageEvent) => void)` |  | Runs when the page calls `window.lingxia.postMessage`. |
+| `onBlocked` | `((event: WebViewBlockedEvent) => void)` |  | Runs when the host blocks an off-origin or disallowed navigation. |
 | `onError` | `((error: WebViewError) => void)` |  | Runs when loading fails or a queued message is dropped. |
 | `className` | `string` |  | Classes for the inline frame, such as its height or aspect ratio. |
 | `data-testid` | `string` |  | On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`. |
@@ -137,6 +137,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Pass `actions` to place native confirmation controls below an expanded map or picker.
 - Do: Update only the `#hash` of `src` when passing coordinates or state into an already-loaded document without reloading it.
 - Don't: Nest `WebView` inside a pressable control (`Button`, `Item` with `onClick`).
-- Don't: Mount two separate `WebView` components without sharing a `useWebView` handle when moving the same document into a custom `BottomSheet` or `Dialog`.
+- Don't: Mount two separate `WebView` components without sharing a `useWebView` handle when moving the same document into a custom `Dialog`.
 
-Related: BottomSheet, Dialog, VideoPlayer.
+Related: Dialog, VideoPlayer.

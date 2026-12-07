@@ -9,7 +9,8 @@ export const doc: ComponentDoc = {
   description:
     'NavList is the column of places beside a workspace: mailboxes, projects, the pages of a document. ' +
     'Rows sit in sections; a section with a title opens and closes from its heading and remembers it. ' +
-    'The current row sits on an accent wash and is read as selected.',
+    'The current row sits on an accent wash and is read as selected. ' +
+    'With `isRail` it folds to a rail of icons, each named by its label, which shows beside it on hover and keyboard focus; `header` and `footer` stay put while the rows scroll.',
   keywords: ['nav list', 'navigation list', 'sidebar', 'side bar', 'source list', 'outline', 'menu', 'table of contents', 'tree'],
   propsType: 'NavListProps',
   recipe: { map: 'navListRecipe', parts: 'navListParts' },
@@ -19,7 +20,7 @@ export const doc: ComponentDoc = {
     { part: 'groupLabel', required: false, description: 'The section title, small and muted.' },
     { part: 'groupChevron', required: false, description: 'Points down while open, along the line while closed; mirrors for right-to-left text.' },
     { part: 'item', required: true, description: 'One row per place: a treeitem, on the accent wash when current.' },
-    { part: 'label', required: true, description: 'The row\'s text; one line, cut with an ellipsis.' },
+    { part: 'label', required: true, description: 'The row\'s text; one line, cut with an ellipsis, and then shown whole in a hint beside the row on hover.' },
     { part: 'end', required: false, description: '`endText`: a count or short value, read as part of the row\'s name.' },
     { part: 'current', required: false, description: 'An unseen mark, one per current row: its layout is when the row is brought into view.' },
   ],
@@ -43,9 +44,10 @@ export const doc: ComponentDoc = {
       { what: 'section titles and counts', pair: ['text-muted', 'canvas'], minimum: '4.5:1' },
       { what: 'current row text', pair: ['text', 'accent-soft'], minimum: '4.5:1' },
       { what: 'current row count', pair: ['text-muted', 'accent-soft'], minimum: '4.5:1' },
+      { what: 'rail count', pair: ['on-accent', 'accent'], minimum: '4.5:1' },
     ],
     notes: [
-      'The current row is read as selected, the others as not selected; a page that is current is not yet announced as "current page".',
+      'The current row is read as selected and as the current page; the others as not selected.',
       'Rows are 36 px tall; on touch screens the View grows each press target to the platform minimum.',
       'A row with `endText` is named "Inbox, 12", so the count is read once.',
       'In a sidebar that scrolls, the current row is brought into view when the list first appears and whenever another row becomes current from outside the list; a row in a closed section stays where it is.',
@@ -67,9 +69,9 @@ export const doc: ComponentDoc = {
     { name: 'Sidebar', title: 'A sidebar' },
     { name: 'Closed', title: 'A section that starts closed' },
     { name: 'Icons', title: 'Rows with icons' },
+    { name: 'Rail', title: 'Folded to a rail, with a header and a footer' },
   ],
   gaps: [
-    { missing: 'The current row read as "current page"', needs: '`aria-current` in the View', today: 'Read as selected' },
     { missing: 'Typing a name to jump to its row', needs: 'Type-ahead in a View `tree`, as `menu` has', today: 'Arrows, Home and End' },
   ],
   playground: { props: { label: 'Workspace', value: 'inbox' }, fixture: true },
@@ -81,7 +83,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a nav list for the column of places beside a workspace.',
       hero: 'Sidebar',
-      variants: [{ name: 'Icons', title: 'Rows that lead with an icon' }, { name: 'Closed', title: 'A section that starts closed' }],
+      variants: [{ name: 'Icons', title: 'Rows that lead with an icon' }, { name: 'Closed', title: 'A section that starts closed' }, { name: 'Rail', title: 'A sidebar that folds to a rail of icons; its header and footer stay put' }],
     },
   },
 };

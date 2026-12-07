@@ -13,8 +13,7 @@ export const doc: ComponentDoc = {
   propsType: 'FileInputProps',
   recipe: { map: 'fileInputRecipe', parts: 'fileInputParts' },
   anatomy: [
-    { part: 'pick', required: true, description: 'The button that opens the app\'s picker: an icon, `pickLabel` and the hint.' },
-    { part: 'hint', required: false, description: 'What may be chosen.' },
+    { part: 'pick', required: true, description: 'The button that opens the app\'s picker: an icon and `pickLabel`.' },
     { part: 'list', required: false, description: 'The chosen files: a list named by the label.' },
     { part: 'file', required: false, description: 'One file: its name, a line from the app, a ring while sending, a remove button.' },
   ],
@@ -41,7 +40,7 @@ export const doc: ComponentDoc = {
   },
   guidance: {
     do: [
-      'Say what may be chosen in `hint`: kinds and sizes.',
+      'Say what may be chosen in `description`: kinds and sizes.',
       'Write each file\'s line as it stands: its size, "Uploading, 64%", why it failed.',
     ],
     dont: [
@@ -58,8 +57,8 @@ export const doc: ComponentDoc = {
     'Nothing can be dropped onto it: the View has no drop target.',
     'It shows no previews; pair it with Thumbnail for pictures.',
   ],
-  playground: { props: { label: 'Documents', pickLabel: 'Choose files', hint: 'PDF or image, up to 25 MB each' }, fixture: true },
-  related: ['Field', 'CircularProgress', 'Thumbnail'],
+  playground: { props: { label: 'Documents', pickLabel: 'Choose files', description: 'PDF or image, up to 25 MB each' }, fixture: true },
+  related: ['Field', 'Progress', 'Thumbnail'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Choose files',

@@ -43,7 +43,7 @@ export function Orders() {
         >
           {current && (
             <view className="gap-2" data-testid="order-detail">
-              <text role="heading" headingLevel={1} className="text-title font-semibold text-text">{current.title}</text>
+              <text role="heading" aria-level={1} className="text-title font-semibold text-text">{current.title}</text>
               <text className="text-body text-text">{current.summary}</text>
               <text className="text-footnote text-muted">Placed on 12 November, paid by card.</text>
             </view>
@@ -67,7 +67,7 @@ const sections = [
 ] as const;
 const titles: Record<string, string> = { inbox: 'Inbox', drafts: 'Drafts', sent: 'Sent', launch: 'Spring launch', research: 'User research' };
 
-/** A mail workspace held by the caller: the mailboxes beside the open one, its reading width capped for prose. */
+/** A mail workspace held by the caller: the mailboxes beside the open one, its reading width capped for prose; the sidebar button hides the mailboxes. */
 export function Workspace() {
   const current = useLocal<string | null>('inbox');
   const title = current.value === null ? undefined : titles[current.value];
@@ -76,12 +76,12 @@ export function Workspace() {
   return (
     // A window's worth of page: in an app it fills the page itself.
     <view className="h-90 overflow-hidden rounded-container border border-line">
-      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" listWidth={200} contentWidth="prose" data-testid="workspace">
+      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={200} isResizable minPaneWidth={160} maxPaneWidth={320} contentWidth="prose" isListCollapsible data-testid="workspace">
         <ListDetail.List>
           <NavList label="Mailboxes" sections={sections} value={current.value ?? ''} onChange={next => current.set(next)} data-testid="workspace-nav" />
         </ListDetail.List>
         <ListDetail.Detail title={title} actions={<Button label={isArchived ? 'Archived' : 'Archive all'} isDisabled={isArchived} onClick={() => current.value !== null && archived.set([...archived.value, current.value])} data-testid="archive" />}>
-          <text role="heading" headingLevel={1} className="text-title font-semibold text-text" data-testid="workspace-title">{title}</text>
+          <text role="heading" aria-level={1} className="text-title font-semibold text-text" data-testid="workspace-title">{title}</text>
           <text className="text-body text-muted">Each pane scrolls on its own. Beside the list the detail keeps a gutter from it; on a phone it takes the screen.</text>
         </ListDetail.Detail>
       </ListDetail>

@@ -5,7 +5,7 @@ export const bannerParts = {
   icon: 'vector',
   text: 'view',
   title: 'text',
-  message: 'text',
+  description: 'text',
   action: 'Button',
   dismiss: 'button',
 } as const;
@@ -37,11 +37,11 @@ export const bannerRecipe = {
   title: {
     base: 'text-body font-semibold text-text',
   },
-  message: {
+  description: {
     base: 'text-footnote text-text whitespace-pre-line',
   },
   action: {
-    /** The link's own padding moves out, so its text lines up with the message and the bottom
+    /** The link's own padding moves out, so its text lines up with the description and the bottom
      * inset matches the top. */
     base: 'mt-1 -ms-3 -mb-1.5',
   },

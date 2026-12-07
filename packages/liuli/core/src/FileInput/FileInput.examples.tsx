@@ -16,11 +16,11 @@ export function Documents() {
   return (
     <FileInput
       label="Documents"
-      description="We keep them until the request is closed."
+      description="PDF or image, up to 25 MB each. We keep them until the request is closed."
       files={files.value}
       onPick={() => { if (!files.value.some(file => file.id === more.id)) files.set([...files.value, more]); }}
-      hint="PDF or image, up to 25 MB each"
       onRemove={id => files.set(files.value.filter(file => file.id !== id))}
+      onAttach={({ files: dropped }) => files.set([...files.value, ...dropped.map(file => ({ id: file.path, name: file.name ?? 'Untitled', detail: `${Math.ceil(file.size / 1024)} KB` }))])}
       data-testid="documents"
     />
   );

@@ -60,3 +60,18 @@ test('Counted: the count against the limit sits in the box and is not read', asy
   const count = editor.parent.children[1];
   assert.deepEqual([count.text, count.props.ariaHidden, editor.props.maxLength], ['61 / 160', 1, 160]);
 });
+
+test('ReadOnly: read-only, still named by its label', async () => {
+  const policy = (await renderExample('TextArea/TextArea', 'ReadOnly')).getByTestId('policy');
+  assert.deepEqual([policy.props.readOnly, policy.props.ariaLabel], [1, 'Return policy']);
+});
+
+test('CheckedOnLeave: onBlur reaches the app, which checks the note once the writer leaves it', async () => {
+  const screen = await renderExample('TextArea/TextArea', 'CheckedOnLeave');
+  const wrong = () => screen.getByTestId('wrong');
+  screen.type(wrong(), 'Late');
+  assert.equal(wrong().props.ariaInvalid, undefined, 'not while typing');
+  screen.blur(wrong());
+  assert.equal(wrong().props.ariaInvalid, 1);
+  assert.deepEqual(described(screen, wrong()), ['Write at least 10 characters.']);
+});

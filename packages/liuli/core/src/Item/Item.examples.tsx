@@ -4,6 +4,7 @@ import { Avatar } from '../Avatar/Avatar';
 import { Badge } from '../Badge/Badge';
 import { Button } from '../Button/Button';
 import { Section } from '../Section/Section';
+import { reorder } from '../reorder';
 import { Item, ItemList } from './Item';
 
 const notes = [
@@ -356,5 +357,28 @@ export function TitledLists() {
         <Item label="Shared" description="Anyone on the team can close these" hasChevron onClick={unused} />
       </ItemList>
     </view>
+  );
+}
+
+const stops = [
+  { id: 'home', label: 'Home' },
+  { id: 'bakery', label: 'Bakery' },
+  { id: 'library', label: 'Library' },
+  { id: 'station', label: 'Station' },
+];
+
+/** Rows a person puts in order: long press a row, or drag its grip; on the grip, arrows move it a place. */
+export function Reorder() {
+  const order = useLocal(stops);
+  return (
+    <ItemList
+      title="Today's stops"
+      onReorder={event => order.set(reorder(order.value, event))}
+      rowKeys={order.value.map(stop => stop.id)}
+      reorderLabel={index => `Move ${order.value[index]?.label ?? ''}`}
+      data-testid="stops"
+    >
+      {order.value.map(stop => <Item key={stop.id} label={stop.label} data-testid={`stop-${stop.id}`} />)}
+    </ItemList>
   );
 }

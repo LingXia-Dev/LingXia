@@ -40,13 +40,13 @@ export function Bound() {
 }
 ```
 
-### Search with a clear button
+### Controlled, with an icon and a clear button
 
 ```tsx
 import { useLocal } from '@lingxia/view';
 import { TextInput } from '@liulidesign/core/TextInput';
 
-/** Controlled (`value` + `onChange`), as a search field with a clear button the app names. */
+/** Controlled (`value` + `onChange`), with a start icon and a clear button the app names. For a search, use SearchField. */
 export function Search() {
   const query = useLocal('');
   return (
@@ -56,7 +56,8 @@ export function Search() {
       label="Search notes"
       isLabelHidden
       placeholder="Search notes"
-      type="search"
+      startIcon="search"
+      enterKeyHint="search"
       hasClear
       clearLabel="Clear search"
       data-testid="search"
@@ -195,6 +196,43 @@ export function ShareLink() {
 }
 ```
 
+### Renaming in place, abandoned with Escape
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { TextInput } from '@liulidesign/core/TextInput';
+
+/** Renaming in place: Return or leaving the field keeps the new name, Escape keeps the old one. */
+export function Rename() {
+  const name = useLocal('Spring launch');
+  const draft = useLocal<string | null>(null);
+  const keep = () => { if (draft.value !== null && draft.value.trim() !== '') name.set(draft.value.trim()); draft.set(null); };
+  if (draft.value === null) {
+    return (
+      <view className="flex-row items-center gap-2">
+        <text className="text-body text-text" data-testid="rename-name">{name.value}</text>
+        <Button label="Rename" size="sm" width="content" onClick={() => draft.set(name.value)} data-testid="rename-start" />
+      </view>
+    );
+  }
+  return (
+    <TextInput
+      value={draft.value}
+      onChange={value => draft.set(value)}
+      label="Project name"
+      isLabelHidden
+      hasAutoFocus
+      enterKeyHint="done"
+      onSubmit={keep}
+      onBlur={keep}
+      onCancel={() => draft.set(null)}
+      data-testid="rename-field"
+    />
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -204,8 +242,8 @@ export function ShareLink() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
@@ -214,9 +252,9 @@ export function ShareLink() {
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. |
 | `hasClear` | `boolean` | `false` | A button that empties the text, shown while there is text. |
-| `clearLabel` | `string` |  | The clear button's accessible name. Defaults to "Clear" in the page's language. |
+| `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
-| `type` | `"email" \| "number" \| "password" \| "search" \| "tel" \| "text"` | `'text'` | `search` asks for the search keyboard, draws Liuli's magnifier and defaults `enterKeyHint` to `search`. `password` hides the text and adds a button that shows it. |
+| `type` | `"email" \| "number" \| "password" \| "tel" \| "text"` | `'text'` | `password` hides the text and adds a button that shows it. A search is a SearchField. |
 | `inputMode` | `"decimal" \| "email" \| "numeric" \| "tel" \| "text"` |  |  |
 | `autoComplete` | `AutoComplete` |  |  |
 | `enterKeyHint` | `"done" \| "enter" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key; `onSubmit` runs on it. |
@@ -225,15 +263,15 @@ export function ShareLink() {
 | `hasAutoFocus` | `boolean` | `false` | Focus it when it first appears. |
 | `maxLength` | `number` |  |  |
 | `isReadOnly` | `boolean` | `false` | Shows the value without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `isDisabled`. |
-| `isLoading` | `boolean` | `false` | A spinner at the end of the box while the app checks or fetches the value; the field reports busy and stays editable. |
-| `startIcon` | `IconRef` |  | An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted colour. Replaces the search magnifier. |
-| `startContent` | `Child` |  | A node in the icon's place, such as a spinner; wins over `startIcon`. |
+| `isLoading` | `boolean` | `false` | A spinner while the app checks or fetches the value, in `startIcon`'s place or else at the end of the box; the field reports busy and stays editable. |
+| `startIcon` | `IconRef` |  | An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted colour. |
 | `prefix` | `string` |  | Fixed text inside the box before the value, as the app writes it: "$", "https://". Read with the description. |
 | `suffix` | `string` |  | Fixed text inside the box after the value: a unit such as "kg" or "%". Read with the description. |
 | `endContent` | `Child` |  | A node inside the box after the value and any suffix, such as a small IconButton. The clear and show-password buttons come after it. |
 | `onSubmit` | `((value: string) => void)` |  | The keyboard's action key, or Enter. |
 | `onFocus` | `(() => void)` |  | Runs when the editor takes focus. |
 | `onBlur` | `(() => void)` |  | Runs when the editor loses focus: the moment to check a value the person has finished typing. |
+| `onCancel` | `(() => void)` |  | Runs on Escape while the editor has focus, to abandon an edit such as an inline rename; Escape then no longer closes an overlay around it. |
 | `className` | `string` |  | Classes for the field column. |
 | `controlClassName` | `string` |  | Classes for the bordered box. |
 | `data-testid` | `string` |  | On the editor. |
@@ -245,7 +283,7 @@ export function ShareLink() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | box | `<view>` | yes | The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise. |
-| icon | `<view>` | no | `startIcon` by name, or the magnifier when `type` is `search`, or `startContent` (a node such as a spinner); 16 px, muted, hidden from assistive tech. |
+| icon | `<view>` | no | `startIcon` by name, or the spinner in its place while `isLoading`; 16 px, muted, hidden from assistive tech. |
 | input | `<input>` | yes | The editor; it fills the box height so taps above and below the text land in it. |
 | clear | `<button>` | no | Empties the text; shown while there is text and `hasClear` is on. |
 
@@ -293,7 +331,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | Dirty tracking. | a record of the value the field started with | Keep the starting value beside the draft and compare. |
-| Read-only text that can still be selected and copied. | readOnly on editors | Show the value as selectable text instead. |
 | Moving focus to the next field from code when the app owns the value. | a focus handle for controlled editors | Bound fields chain with enterKeyHint="next" or cell.focus(). |
 
 Related: Field.

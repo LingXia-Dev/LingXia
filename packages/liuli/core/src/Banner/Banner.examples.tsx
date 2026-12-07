@@ -12,7 +12,7 @@ export function Payment() {
     <Banner
       tone="warning"
       title="Your card expires this month"
-      message="Update it before 30 June to keep syncing across devices."
+      description="Update it before 30 June to keep syncing across devices."
       action={{ label: updated.value ? 'Card updated' : 'Update card', onClick: () => updated.set(true) }}
       onDismiss={() => shown.set(false)}
       data-testid="payment"
@@ -23,11 +23,11 @@ export function Payment() {
 export function Tones() {
   return (
     <view className="gap-3">
-      <Banner tone="neutral" title="Read only" message="An admin locked this notebook." />
-      <Banner tone="info" title="Sharing is changing" message="From July, shared notebooks need a Team plan." />
+      <Banner tone="neutral" title="Read only" description="An admin locked this notebook." />
+      <Banner tone="info" title="Sharing is changing" description="From July, shared notebooks need a Team plan." />
       <Banner tone="success" title="All notes synced" />
-      <Banner tone="warning" title="Storage almost full" message="You have used 9.6 of 10 GB." />
-      <Banner tone="danger" title="Sync stopped" message="We could not reach the server. Your changes are kept on this device." />
+      <Banner tone="warning" title="Storage almost full" description="You have used 9.6 of 10 GB." />
+      <Banner tone="danger" title="Sync stopped" description="We could not reach the server. Your changes are kept on this device." />
     </view>
   );
 }
@@ -40,7 +40,7 @@ export function OverList() {
       <Banner
         tone="danger"
         title={retried.value ? 'Still offline' : 'Sync stopped'}
-        message="Changes are kept on this device until the connection returns."
+        description="Changes are kept on this device until the connection returns."
         action={{ label: 'Retry now', onClick: () => retried.set(true) }}
         data-testid="sync"
       />
@@ -72,7 +72,7 @@ export function StateTitleOnly() {
 }
 
 export function StateWithMessage() {
-  return <Banner tone="neutral" title="Locked" message="An admin locked it." />;
+  return <Banner tone="neutral" title="Locked" description="An admin locked it." />;
 }
 
 export function StateWithAction() {
@@ -96,7 +96,7 @@ export function Collapsible() {
         <Banner
           tone="warning"
           title="Scheduled maintenance on Sunday"
-          message="Sync pauses from 02:00 to 04:00 UTC. Notes you write then are kept on this device and sent when it ends."
+          description="Sync pauses from 02:00 to 04:00 UTC. Notes you write then are kept on this device and sent when it ends."
           action={{ label: 'See the schedule', onClick: () => say('Opened the schedule') }}
           isCollapsible
           isDefaultOpen={false}

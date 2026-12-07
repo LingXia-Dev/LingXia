@@ -1,7 +1,8 @@
-import { childrenToArray, createContext, cx, useContext, useEnv, useLocal, useView, type Child } from '@lingxia/view';
+import { childrenToArray, createContext, cx, useContext, useEnv, useId, useLocal, useView, type Child } from '@lingxia/view';
 import type { Hue } from '../hue';
 import { avatarRecipe as r } from './Avatar.recipe';
 import { dataOf } from '../internal/data';
+import { HoverHint } from '../internal/HoverHint';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
 /** `circle` for a person; `rounded` for a team, a workspace or an app. */
@@ -69,18 +70,25 @@ export function Avatar({ name, src, initials, hue, size, shape: ownShape, status
   const showImage = src !== undefined && !failed.value;
   const spoken = statusLabel === undefined ? name : `${name}, ${statusLabel}`;
   const scaled = useScaled(actual);
+  // Overlapped in a group, the name is a hint too; the avatar then carries the name itself.
+  const hint = `${useId()}-name`;
+  const isHinted = group !== null && !isDecorative;
   return (
     <view
       aria-hidden={isDecorative || undefined}
+      role={isHinted ? 'img' : undefined}
+      aria-label={isHinted ? spoken : undefined}
+      interestFor={isHinted ? hint : undefined}
       data-testid={testId} {...dataOf(attributes)}
       style={scaled.box}
       className={cx(r.root.base, r.root.shape[shape][actual], r.root.size[actual], hue !== undefined && r.root.hue[hue], highContrast && r.root.highContrast, group && r.root.inGroup[group.surface], className)}
     >
       {/* The initials stay under the photo, so a slow or failed load never shows an empty circle. */}
-      <text role={showImage ? undefined : 'img'} aria-label={showImage ? undefined : spoken} aria-hidden={showImage || undefined} style={scaled.letters} className={cx(r.initials.base, r.initials.size[actual])}>{letters}</text>
-      {showImage && <image src={src} alt={spoken} onError={() => failed.set(true)} className={cx(r.image.base, r.root.shape[shape][actual])} />}
+      <text role={showImage || isHinted ? undefined : 'img'} aria-label={showImage || isHinted ? undefined : spoken} aria-hidden={showImage || isHinted || undefined} style={scaled.letters} className={cx(r.initials.base, r.initials.size[actual])}>{letters}</text>
+      {showImage && <image src={src} alt={isHinted ? '' : spoken} onError={() => failed.set(true)} className={cx(r.image.base, r.root.shape[shape][actual])} />}
       {status !== undefined && <view aria-hidden className={cx(r.status.base, r.status.size[actual], r.status.edge[surface ?? group?.surface ?? 'surface'], r.status.tone[status])} />}
       {badge !== undefined && <view className={r.badge.base}>{badge}</view>}
+      {isHinted && <HoverHint id={hint} text={name} />}
     </view>
   );
 }

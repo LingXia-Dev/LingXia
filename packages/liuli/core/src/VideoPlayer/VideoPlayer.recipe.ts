@@ -7,18 +7,34 @@ export const videoPlayerParts = {
   controls: 'view',
   captions: 'view',
   captionText: 'text',
+  surface: 'button',
+  centre: 'view',
+  start: 'button',
+  chrome: 'view',
+  bar: 'view',
+  scrubber: 'slider',
+  button: 'button',
+  time: 'text',
+  live: 'text',
+  menu: 'view',
+  chip: 'button',
+  fullscreen: 'dialog',
 } as const;
 
-/** The picture fills its frame; the video backs itself in black where the picture leaves room. */
+/**
+ * The picture fills its frame; the video backs itself in black where the picture leaves room. Under
+ * the bar the video rounds itself, so the frame clips nothing and costs no layer.
+ */
 export const videoPlayerRecipe = {
   root: {
     variant: { overlay: 'relative overflow-hidden rounded-container', bar: 'gap-1' } satisfies Record<VideoPlayerVariant, string>,
   },
   frame: {
-    base: 'relative overflow-hidden rounded-container',
+    base: 'relative',
   },
   video: {
     base: 'w-full',
+    bar: 'rounded-container',
   },
   captions: {
     base: 'absolute inset-x-3 items-center',

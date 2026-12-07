@@ -8,28 +8,26 @@ import { dataOf } from '../internal/data';
 export type CarouselDots = 'below' | 'over' | 'none';
 
 /** Which page is in view: a View-local cell, or a value with its change handler, or neither (the carousel holds it). */
-export type CarouselIndex =
+export type CarouselBinding =
   | {
-      /** A View-local cell holding the page, from 0, to read or set it from outside. */
+      /** A View-local cell holding the page, from 0: to start on another, or to read or set it from outside. */
       bind?: Local<number>;
-      index?: never;
-      onIndexChange?: never;
+      value?: never;
+      onChange?: never;
     }
   | {
       bind?: never;
       /** The page in view, from 0, held by the caller: in Logic state, or to open at a deep link. */
-      index: number;
+      value: number;
       /** Runs with the page a swipe, a dot or a button moves to. */
-      onIndexChange: (index: number) => void;
+      onChange: (page: number) => void;
     };
 
-export type CarouselProps = CarouselIndex & {
+export type CarouselProps = CarouselBinding & {
   /** Names the pages for assistive tech: "Photos of the house". */
   label: string;
   /** The pages, one child each; every page is as wide as the carousel, or `itemWidth`. */
   children: Child;
-  /** The page it starts on when the carousel holds it. @default 0 */
-  defaultIndex?: number;
   /** Each dot's accessible name, written by the app: `(page, count) => \`Photo ${page + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
   pageLabel?: (page: number, count: number) => string;
   /** `over` lays the dots on the bottom edge of the pages, for pictures; `none` leaves paging to the swipe and the buttons. @default 'below' */
@@ -54,13 +52,13 @@ const railGap = 12;
 
 /** A few pages to swipe through, one at a time, with dots that follow; or a rail of cards. */
 export function Carousel({
-  label, children, bind, index, onIndexChange, defaultIndex = 0, pageLabel = (page: number, count: number) => liuliText('@liuli.itemOf', { page: page + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
+  label, children, bind, value, onChange, pageLabel = (page: number, count: number) => liuliText('@liuli.itemOf', { page: page + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
 }: CarouselProps) {
-  const local = useLocal(defaultIndex);
+  const local = useLocal(0);
   const cell = bind ?? local;
-  const page = onIndexChange !== undefined ? { value: index ?? 0, set: onIndexChange } : cell;
-  const follow = onIndexChange !== undefined ? { snapIndex: index ?? 0, onSnapChange: onIndexChange } : { snapBind: cell };
-  const dotsFollow = onIndexChange !== undefined ? { value: index ?? 0, onChange: onIndexChange } : { bind: cell };
+  const page = onChange !== undefined ? { value: value ?? 0, set: onChange } : cell;
+  const follow = onChange !== undefined ? { snapIndex: value ?? 0, onSnapChange: onChange } : { snapBind: cell };
+  const dotsFollow = onChange !== undefined ? { value: value ?? 0, onChange } : { bind: cell };
   const pages = childrenToArray(children);
   const box = useBox();
   const isRail = itemWidth !== undefined;
@@ -109,7 +107,7 @@ export function Carousel({
       {dots !== 'none' && last > 0 && (
         <PageControl
           label={label}
-          count={last + 1}
+          pageCount={last + 1}
           {...dotsFollow}
           pageLabel={index => pageLabel(index, last + 1)}
           tone={dots === 'over' ? 'on-media' : 'accent'}

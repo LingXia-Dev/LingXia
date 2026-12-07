@@ -60,12 +60,16 @@ export function Inline() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `seconds` (required) | `number` |  | The time to show, in seconds: what is left of a countdown, or what has passed. The app counts; Timer draws. |
+| `seconds` | `number` |  | The time to show, in seconds: what is left of a countdown, or what has passed. The app counts; Timer draws. |
+| `since` | `number` |  | Counts up from this moment, in epoch ms: a call, a recording. |
+| `until` | `number` |  | Counts down to this moment, in epoch ms, and stays at zero: a code that expires, an auction. |
 | `label` | `string` |  | How it is read: "2 minutes 5 seconds left". Without it the digits are read as written. |
 | `hasHours` | `boolean` | `false` | Always shows hours, as `0:02:05`. Otherwise hours appear from one hour on. |
 | `size` | `TimerSize` | `'md'` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
+
+- `seconds` | `since` | `until`: props from one side only.
 
 ## Anatomy
 
@@ -108,4 +112,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Timer has no clock of its own; the app passes the seconds.
 
-Related: Timestamp, ProgressBar.
+Related: Timestamp, Progress.

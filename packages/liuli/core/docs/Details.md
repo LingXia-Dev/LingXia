@@ -86,13 +86,13 @@ export function Sections() {
   const open = useLocal<string | null>('notifications');
   return (
     <DetailsGroup isExclusive label="Settings" bind={open} data-testid="sections">
-      <Details value="notifications" label="Notifications" description="Mentions and the weekly digest" startIcon="notifications" data-testid="section-notifications">
+      <Details value="notifications" label="Notifications" description="Mentions and the weekly digest" icon="notifications" data-testid="section-notifications">
         <text className="text-body text-muted">You are told about mentions at once and get a digest on Mondays.</text>
       </Details>
-      <Details value="privacy" label="Privacy" description="Who can see your profile" startIcon="lock" data-testid="section-privacy">
+      <Details value="privacy" label="Privacy" description="Who can see your profile" icon="lock" data-testid="section-privacy">
         <text className="text-body text-muted">Only members of your workspace can see your profile.</text>
       </Details>
-      <Details value="billing" label="Billing" description="Managed by your workspace owner" startIcon="payment" isDisabled data-testid="section-billing">
+      <Details value="billing" label="Billing" description="Managed by your workspace owner" icon="payment" isDisabled data-testid="section-billing">
         <text className="text-body text-muted">Ask the owner for an invoice.</text>
       </Details>
     </DetailsGroup>
@@ -124,7 +124,7 @@ export function WithForm() {
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The summary row's text; also what the toggle is named. |
 | `description` | `string` |  | A second, quieter line under the label: what is inside. |
-| `startIcon` | `IconRef` |  | An icon before the label, by name or as a definition; not read. |
+| `icon` | `IconRef` |  | An icon before the label, by name or as a definition; not read. |
 | `children` (required) | `Child` |  | The body, which exists only while open. |
 | `value` | `string` |  | Identifies the row in an exclusive `DetailsGroup`. |
 | `isDefaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
@@ -141,7 +141,7 @@ export function WithForm() {
 | --- | --- | --- | --- |
 | group | `<view>` | no | DetailsGroup: rows in one bordered list, divided by hairlines. |
 | summary | `<button>` | yes | The toggle: a button named by `label` that announces whether it is expanded. |
-| icon | `<vector>` | no | `startIcon`, before the label; not read. |
+| icon | `<vector>` | no | `icon`, before the label; not read. |
 | description | `<text>` | no | A second line under the label, read with it. |
 | chevron | `<vector>` | yes | Turns over as the row opens. |
 | box | `<view>` | no | The clip around the body; mounted only while open. |

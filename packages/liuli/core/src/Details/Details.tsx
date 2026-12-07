@@ -20,7 +20,7 @@ export interface DetailsProps {
   /** A second, quieter line under the label: what is inside. */
   description?: string;
   /** An icon before the label, by name or as a definition; not read. */
-  startIcon?: IconRef;
+  icon?: IconRef;
   /** The body, which exists only while open. */
   children: Child;
   /** Identifies the row in an exclusive `DetailsGroup`. */
@@ -40,7 +40,7 @@ export interface DetailsProps {
 }
 
 /** A summary row that shows and hides the content under it. */
-export function Details({ label, description, startIcon, children, value, isDefaultOpen = false, isOpen, onOpenChange, bind, isDisabled = false, className, 'data-testid': testId, ...attributes }: DetailsProps) {
+export function Details({ label, description, icon, children, value, isDefaultOpen = false, isOpen, onOpenChange, bind, isDisabled = false, className, 'data-testid': testId, ...attributes }: DetailsProps) {
   const group = useContext(Group);
   const local = useLocal(isDefaultOpen);
   const exclusive = group?.isExclusive && value !== undefined;
@@ -63,7 +63,7 @@ export function Details({ label, description, startIcon, children, value, isDefa
         data-testid={testId && `${testId}-summary`}
         className={cx(r.summary.base, inGroup ? r.summary.inGroup : r.summary.alone)}
       >
-        {startIcon !== undefined && <Glyph name={startIcon} className={r.icon.base} />}
+        {icon !== undefined && <Glyph name={icon} className={r.icon.base} />}
         <view className={r.text.base}>
           <text className={r.label.base}>{label}</text>
           {description !== undefined && <text className={r.description.base}>{description}</text>}

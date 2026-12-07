@@ -26,12 +26,12 @@ export function LiveStreamSplit() {
   return (
     <view className={cx('overflow-hidden rounded-container border border-line', env.sizeClass === 'regular' ? 'h-100' : 'h-150')}>
       <Split
-        asideWidth={300}
+        paneWidth={300}
         asideLabel="Live chat"
         aside={
           <view className="grow min-h-0">
             <view className="flex-row items-center justify-between px-4 pt-3 pb-2">
-              <text role="heading" headingLevel={2} className="text-callout font-semibold text-text">Live chat</text>
+              <text role="heading" aria-level={2} className="text-callout font-semibold text-text">Live chat</text>
               <text className="text-caption text-muted tabular-nums">1,284 watching</text>
             </view>
             <scroll className="grow min-h-0">
@@ -88,10 +88,10 @@ export function DocumentSheetSplit() {
         compact="sheet"
         bind={commentsOpen}
         asideLabel="Comments"
-        asideWidth={300}
+        paneWidth={300}
         aside={
           <view className="h-full min-h-0">
-            <text role="heading" headingLevel={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
+            <text role="heading" aria-level={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
             <scroll className="grow min-h-0">
               <view className="px-4 pb-3 gap-4">
                 {comments.map(comment => (
@@ -118,7 +118,7 @@ export function DocumentSheetSplit() {
         <scroll className="grow min-h-0">
           <view className="p-4 gap-3">
             <view className="gap-1">
-              <text role="heading" headingLevel={2} className="text-title font-semibold tracking-tight text-text">Trail map redesign</text>
+              <text role="heading" aria-level={2} className="text-title font-semibold tracking-tight text-text">Trail map redesign</text>
               <text className="text-caption text-muted">Draft · edited 2 hours ago</text>
             </view>
             {isCompact && (
@@ -131,9 +131,9 @@ export function DocumentSheetSplit() {
                 data-testid="doc-open-comments"
               />
             )}
-            <text role="heading" headingLevel={3} className="text-callout font-semibold text-text">Goals</text>
+            <text role="heading" aria-level={3} className="text-callout font-semibold text-text">Goals</text>
             <text className="text-body text-text">Walkers should find the loop that suits the time they have, and see where a path is closed before they reach it.</text>
-            <text role="heading" headingLevel={3} className="text-callout font-semibold text-text">What changes</text>
+            <text role="heading" aria-level={3} className="text-callout font-semibold text-text">What changes</text>
             <text className="text-body text-text">The map keeps the coast at the top. Each loop gets one colour and a pattern, its length in kilometres and its climb in metres beside the name.</text>
             <text className="text-body text-text">Closed paths are drawn dashed with a short reason, such as a fallen tree or a nesting season.</text>
           </view>
@@ -172,12 +172,12 @@ export function Resizable() {
         <view className="h-100 overflow-hidden rounded-container border border-line">
           <Split
             isResizable
-            asideWidth={300}
+            paneWidth={300}
             asideLabel="Comments"
-            onAsideWidthChange={width => say(`Comments kept at ${width} pt`)}
+            onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}
             aside={
               <view className="grow min-h-0">
-                <text role="heading" headingLevel={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
+                <text role="heading" aria-level={2} className="px-4 pt-3 pb-2 text-callout font-semibold text-text">Comments</text>
                 <scroll className="grow min-h-0">
                   <view className="px-4 pb-3 gap-3">
                     {notes.map(each => (
@@ -197,7 +197,7 @@ export function Resizable() {
           >
             <scroll className="grow min-h-0">
               <view className="px-6 py-5 gap-3">
-                <text role="heading" headingLevel={1} className="text-title font-semibold text-text">Harbour ferries return for the summer</text>
+                <text role="heading" aria-level={1} className="text-title font-semibold text-text">Harbour ferries return for the summer</text>
                 <text className="text-body text-text">The north pier reopens on Monday, with boats leaving every half hour from seven until dusk.</text>
                 <text className="text-body text-text">Crossings to the island take twenty minutes; the last boat back leaves at nine.</text>
               </view>

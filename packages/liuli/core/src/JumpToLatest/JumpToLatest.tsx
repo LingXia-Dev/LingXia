@@ -1,0 +1,74 @@
+import { cx, useLocal, type ScrollEdgeEvent } from '@lingxia/view';
+import { liuliText } from '../i18n/text';
+import { Glyph } from '../internal/Glyph';
+import { jumpToLatestRecipe as r } from './JumpToLatest.recipe';
+import { dataOf } from '../internal/data';
+
+/** A growing List's place: pass `anchor` and `onScrollEdge` to the List, the whole to a JumpToLatest. */
+export interface FollowLatest {
+  /** None while the List is empty. */
+  anchor: { index: number; align: 'end'; seq: number } | undefined;
+  onScrollEdge: (event: ScrollEdgeEvent) => void;
+  /** The newest message is in view. */
+  isAtEnd: boolean;
+  /** Messages that arrived while the reader was further up. */
+  unseen: number;
+  /** Scrolls to the newest message. */
+  jumpToLatest: () => void;
+}
+
+/**
+ * Keeps a List on its newest row, such as a conversation's last message or a log's last line, as rows
+ * arrive while the reader is there, and holds still while they read further up, counting what arrives
+ * meanwhile. `count` is the List's length.
+ */
+export function useFollowLatest(count: number): FollowLatest {
+  const atEnd = useLocal(true);
+  const seen = useLocal(count);
+  // Each jump is a new seq, so the List moves even when the anchor's index is unchanged.
+  const jumps = useLocal(0);
+  const isAtEnd = atEnd.value;
+  // Rows can shrink below what was seen (a conversation swapped or cleared): the anchor never passes the end.
+  const held = Math.min(count, isAtEnd ? count : seen.value);
+  return {
+    // At the end every new message moves the anchor, so the List follows; further up it stays put, index and all.
+    anchor: count === 0 ? undefined : { index: Math.max(0, held - 1), align: 'end', seq: jumps.value },
+    onScrollEdge: event => {
+      if (event.edge !== 'end') return;
+      atEnd.set(event.at);
+      seen.set(count);
+    },
+    isAtEnd,
+    unseen: isAtEnd ? 0 : Math.max(0, count - Math.min(count, seen.value)),
+    jumpToLatest: () => { seen.set(count); jumps.set(jumps.value + 1); },
+  };
+}
+
+export interface JumpToLatestProps {
+  /** The List's `useFollowLatest`. */
+  scroll: FollowLatest;
+  /** The button's name. Defaults to "Jump to the latest message" in the page's language, with the count of new ones. */
+  label?: string;
+  className?: string;
+  'data-testid'?: string;
+}
+
+/**
+ * Shown while the reader is up the List: a button at the end corner over its bottom that goes
+ * back to the newest message, with how many arrived meanwhile. Put it after the List in a box that holds both.
+ */
+export function JumpToLatest({ scroll, label, className, 'data-testid': testId, ...attributes }: JumpToLatestProps) {
+  if (scroll.isAtEnd) return null;
+  const { unseen } = scroll;
+  return (
+    <button
+      aria-label={label ?? liuliText('@liuli.conversation.latest', { count: unseen })}
+      onClick={scroll.jumpToLatest}
+      data-testid={testId} {...dataOf(attributes)}
+      className={cx(r.root.base, className)}
+    >
+      <Glyph name="arrow-down" className={r.icon.base} />
+      {unseen > 0 && <text aria-hidden className={r.count.base}>{unseen > 99 ? '99+' : unseen}</text>}
+    </button>
+  );
+}

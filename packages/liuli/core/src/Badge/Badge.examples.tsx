@@ -48,7 +48,7 @@ export function Sizes() {
   return (
     <view className="flex-row flex-wrap items-center gap-2">
       <Badge label="Small" size="sm" data-testid="small" />
-      <Badge label="Online" tone="success" startIcon="success" />
+      <Badge label="Online" tone="success" icon="success" />
     </view>
   );
 }

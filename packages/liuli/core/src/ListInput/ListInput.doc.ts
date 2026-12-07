@@ -14,8 +14,11 @@ export const doc: ComponentDoc = {
   recipe: { map: 'listInputRecipe', parts: 'listInputParts' },
   anatomy: [
     { part: 'list', required: false, description: 'The rows: a list named by the label; absent while there are none.' },
+    { part: 'rows', required: false, description: 'With `onReorder`: the rows that move, apart from the column headings.' },
     { part: 'row', required: false, description: 'One row: the app\'s controls, then its remove button.' },
     { part: 'controls', required: false, description: 'What `renderRow` returns; it takes the row\'s width.' },
+    { part: 'headings', required: false, description: 'With `columns`: each column\'s heading, once over the rows; not read, since each control names itself.' },
+    { part: 'cell', required: false, description: 'With `columns`: one control, its column\'s share of the row.' },
     { part: 'add', required: true, description: 'The button that adds a row, under the rows.' },
   ],
   accessibility: {
@@ -26,6 +29,7 @@ export const doc: ComponentDoc = {
     keyboard: [
       { keys: 'Tab', effect: 'Through each row\'s controls and its remove button, then to the add button' },
       { keys: 'Enter or Space', effect: 'Removes the row, or adds one' },
+      { keys: 'Arrow Up or Down, Home, End', effect: 'On a row\'s grip, with `onReorder`: moves the row a place, or to the first or last' },
     ],
     target: { md: 40 },
     contrast: [
@@ -35,6 +39,7 @@ export const doc: ComponentDoc = {
       'The rows are a list named by the label and described by the help text and status.',
       'Each control in a row needs its own name with the row\'s number, hidden: "Phone 2". The field\'s label names the list, not the controls.',
       'Each remove button says which row it removes.',
+      'With `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row\'s new place.',
     ],
   },
   guidance: {
@@ -50,11 +55,12 @@ export const doc: ComponentDoc = {
   },
   examples: [
     { name: 'Phones', title: 'Rows of two controls, between one and four' },
+    { name: 'LineItems', title: 'Rows of three fields in headed columns' },
     { name: 'Links', title: 'Empty and required' },
+    { name: 'Ordered', title: 'Rows a person puts in order' },
   ],
   gaps: [],
   limits: [
-    'Rows are not reordered by dragging.',
     'It does not move focus to a new row; the app\'s controls can ask for it.',
   ],
   playground: { props: { label: 'Phone numbers', addLabel: 'Add a phone number', min: 1, max: 4 }, fixture: true },
@@ -66,7 +72,11 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a list input when one field holds several values that are typed, not picked.',
       hero: 'Phones',
-      variants: [{ name: 'Links', title: 'Empty and required: the error says what to add' }],
+      variants: [
+        { name: 'LineItems', title: 'Columns: fields side by side, headed once and lined up down the rows' },
+        { name: 'Links', title: 'Empty and required: the error says what to add' },
+        { name: 'Ordered', title: 'Ordered: drag a row by its grip, or move it with the arrow keys' },
+      ],
       statesLayout: 'stack',
       states: [{ name: 'StateDisabled', title: 'Disabled, with the reason' }],
     },

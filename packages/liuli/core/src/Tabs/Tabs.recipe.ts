@@ -18,8 +18,7 @@ export const tabsParts = {
  * ever cut: a tab is never narrower than its label, and a row that cannot hold them scrolls. The
  * indicator is one box a tab wide that slides to the chosen tab; reduced motion lands it at once.
  * Keyboard focus rings an underline tab inside its edges, which the scroll would clip outside,
- * 4 px above the indicator by the list's padding. The segmented variant draws SegmentedControl's medium pieces (track, thumb, segment,
- * label), so the two never drift apart.
+ * 4 px above the indicator by the list's padding.
  */
 export const tabsRecipe = {
   root: {

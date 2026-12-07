@@ -1,16 +1,34 @@
+import { useLocal } from '@lingxia/view';
+import { Button } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
+import { Switch } from '../Switch/Switch';
+import { Said } from '../example';
 import { Glyph } from '../internal/Glyph';
 import { tooltipRecipe } from './Tooltip.recipe';
 import { Tooltip, type TooltipProps } from './Tooltip';
 import { Link } from '../Link/Link';
 
-/** A toolbar of icon buttons: each hint says the button's name in words. */
-export function Toolbar() {
+const tools = [{ name: 'Undo', icon: 'undo' }, { name: 'Redo', icon: 'redo' }, { name: 'Share', icon: 'share' }] as const;
+
+/** Buttons that draw their labels only sometimes: with the labels drawn the hints would say them again, so they are off. */
+export function Labelled() {
+  const labels = useLocal(false);
   return (
-    <view className="flex-row items-center gap-1">
-      <Tooltip content="Undo" data-testid="undo"><IconButton label="Undo" icon="undo" data-testid="undo" /></Tooltip>
-      <Tooltip content="Redo"><IconButton label="Redo" icon="redo" /></Tooltip>
-      <Tooltip content="Share"><IconButton label="Share" icon="share" /></Tooltip>
+    <view className="gap-3">
+      <Switch label="Show labels" bind={labels} data-testid="labels" />
+      <Said>
+        {say => (
+          <view className="flex-row items-center gap-1">
+            {tools.map(tool => (
+              <Tooltip key={tool.name} content={tool.name} isDisabled={labels.value} data-testid={`tool-${tool.icon}`}>
+                {labels.value
+                  ? <Button label={tool.name} startIcon={tool.icon} variant="ghost" size="sm" onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />
+                  : <IconButton label={tool.name} icon={tool.icon} onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />}
+              </Tooltip>
+            ))}
+          </view>
+        )}
+      </Said>
     </view>
   );
 }

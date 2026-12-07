@@ -5,45 +5,49 @@ import { radioGroupRecipe as r } from './RadioGroup.recipe';
 import { dataOf } from '../internal/data';
 import { describedBy } from '../internal/describedBy';
 
-export type RadioGroupVariant = 'list' | 'card';
+export type RadioGroupVariant = 'list' | 'divided' | 'card';
 
-export interface RadioOption {
+export interface RadioOption<V extends string = string> {
   /** What `value` and `onChange` carry. */
-  value: string;
+  value: V;
   /** The option's text and accessible name. */
   label: string;
   /** A second line, read as the option's description. */
   description?: string;
+  /** Before the label, after the mark: an icon, a logo, an avatar. Not read; the label names the option. */
+  startContent?: Child;
   /** Trailing content at the end of the label's line: a price, a size, a count. Never shrinks, and is read after the label. */
   endContent?: Child;
   /** @default false */
   isDisabled?: boolean;
 }
 
-export type RadioGroupBinding =
+export type RadioGroupBinding<V extends string = string> =
   | {
       /** A View-local cell the group reads and writes; use it or `value` with `onChange`. */
-      bind: Local<string | null>;
+      bind: Local<V | null>;
       value?: never;
       onChange?: never;
     }
   | {
       bind?: never;
       /** The chosen option's value; `null` while none is chosen. */
-      value: string | null;
+      value: NoInfer<V> | null;
       /** Runs with the option chosen by a tap or by arrowing onto it. */
-      onChange: (value: string) => void;
+      onChange: (value: V) => void;
     };
 
 export type RadioGroupOrientation = 'vertical' | 'horizontal';
 
-export type RadioGroupProps = FieldOwnProps & RadioGroupBinding & {
-  /** The choices, in order. */
-  items: readonly RadioOption[];
-  /** `list` stacks plain rows; `card` makes each option a bordered card, for choices with a second line or trailing content. @default 'list' */
+export type RadioGroupProps<V extends string = string> = FieldOwnProps & RadioGroupBinding<V> & {
+  /** The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. */
+  items: readonly RadioOption<NoInfer<V>>[];
+  /** `list` stacks plain rows; `divided` rules a hairline between rows, for longer lists such as settings; `card` makes each option a bordered card, for choices with a second line or trailing content. @default 'list' */
   variant?: RadioGroupVariant;
-  /** `horizontal` sets two or three short options side by side; they wrap when the line is full. @default 'vertical' */
+  /** `horizontal` sets two or three short options side by side; they wrap when the line is full. Not with `variant="divided"`. @default 'vertical' */
   orientation?: RadioGroupOrientation;
+  /** Shows the choice and takes focus, but neither a press nor an arrow changes it. @default false */
+  isReadOnly?: boolean;
   className?: string;
   /** On the group; each option gets `<testid>-<value>`. */
   'data-testid'?: string;
@@ -53,17 +57,19 @@ export type RadioGroupProps = FieldOwnProps & RadioGroupBinding & {
  * One choice from a short list, all in view. The Field label names the group; each option is a
  * radio named by its label. One Tab stop: arrows move between options and choose on arrival.
  */
-export function RadioGroup(props: RadioGroupProps) {
-  const { items, variant = 'list', size: ownSize, isDisabled = false, status, className, orientation = 'vertical', 'data-testid': testId } = props;
+export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>) {
+  const { items, variant = 'list', size: ownSize, isDisabled = false, isReadOnly = false, status, className, orientation = 'vertical', 'data-testid': testId } = props;
+  if (variant === 'divided' && orientation === 'horizontal') throw Error(`RadioGroup "${props.label}": divided rows stack; leave orientation vertical`);
   const size = useControlSize(ownSize);
   const id = useId();
   const chosen = props.bind ? props.bind.value : props.value;
-  const label = (option: RadioOption, off: boolean) => (
+  const label = (option: RadioOption<V>, off: boolean) => (
     <text aria-hidden className={cx(r.label.base, option.endContent !== undefined && r.label.beside, r.label.variant[variant], r.label.size[size], off && r.label.disabled)}>{option.label}</text>
   );
-  const choose = (value: string) => {
+  const choose = (value: V) => {
     if (value === chosen) return;
-    if (props.bind) props.bind.set(value);
+    // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
+    if (props.bind) (props.bind as Local<string | null>).set(value);
     else props.onChange(value);
   };
   return (
@@ -88,12 +94,13 @@ export function RadioGroup(props: RadioGroupProps) {
                 key={option.value}
                 role="radio"
                 aria-checked={isChecked}
-                data-state={isChecked ? 'checked' : 'unchecked'}
+                data-state={isChecked ? 'on' : 'off'}
                 aria-label={option.label}
                 aria-describedby={describedBy(option.endContent !== undefined && endId, option.description !== undefined && helpId)}
                 disabled={off}
+                readOnly={isReadOnly || undefined}
                 data-testid={testId && `${testId}-${option.value}`}
-                onClick={() => choose(option.value)}
+                onClick={() => { if (!isReadOnly) choose(option.value); }}
                 className={cx(r.option.base, r.option.variant[variant], variant === 'card' && r.option.card[isChecked && !off ? 'on' : 'off'])}
               >
                 <view aria-hidden className={r.line.base}>
@@ -102,6 +109,7 @@ export function RadioGroup(props: RadioGroupProps) {
                     {isChecked && <view className={cx(r.dot.base, off && r.dot.disabled)} />}
                   </view>
                 </view>
+                {option.startContent !== undefined && <view aria-hidden className={cx(r.start.base, off && r.start.disabled)}>{option.startContent}</view>}
                 <view className={r.text.base}>
                   {option.endContent === undefined ? label(option, off) : (
                     <view className={r.top.base}>

@@ -1,6 +1,9 @@
-import { cx, type Local } from '@lingxia/view';
+import { cx, useContext, type Local } from '@lingxia/view';
+import { ButtonGroupContext } from '../Button/Button';
+import { buttonRecipe as b } from '../Button/Button.recipe';
 import type { IconRef } from '../Icon/Icon';
 import { useToggleFace } from '../internal/toggleFace';
+import { CheckboxRow } from '../internal/menu';
 import { registerPressable, identityOf, useTrigger } from '../internal/trigger';
 
 export type ToggleButtonSize = 'sm' | 'md' | 'lg';
@@ -39,9 +42,9 @@ export type ToggleButtonLook =
 export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
   /** The text and the accessible name; it stays the same on and off ("Unread", not "Show unread"/"Hide unread"). */
   label: string;
-  /** @default 'md' */
+  /** In a ButtonGroup the group's size, unless set here. @default 'md' */
   size?: ToggleButtonSize;
-  /** `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. @default 'secondary' */
+  /** `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. @default 'secondary' */
   variant?: 'secondary' | 'ghost';
   /** A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. @default false */
   isFocusKept?: boolean;
@@ -52,11 +55,18 @@ export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
 };
 
 /** A button that turns one option on or off and shows which: a filter, a view option, a toolbar's bold. */
-export function ToggleButton({ label, bind, value: own, onChange: ownChange, size = 'md', variant, isFocusKept, isDisabled = false, icon, pressedIcon, isLabelHidden, className, 'data-testid': testId, ...attributes }: ToggleButtonProps) {
+export function ToggleButton({ label, bind, value: own, onChange: ownChange, size: ownSize, variant: ownVariant, isFocusKept, isDisabled: ownDisabled = false, icon, pressedIcon, isLabelHidden, className, 'data-testid': testId, ...attributes }: ToggleButtonProps) {
   const isPressed = bind ? bind.value : own;
   const onPressedChange = (next: boolean) => bind ? bind.set(next) : ownChange?.(next);
+  const group = useContext(ButtonGroupContext);
+  const isDisabled = ownDisabled || group?.isDisabled === true;
+  // A toggle never moves between a group's row and its menu: each place mounts its own.
+  if (group?.isInMenu) return <CheckboxRow type="checkbox" label={label} icon={icon} value={isPressed} onChange={onPressedChange} isDisabled={isDisabled} data-testid={testId} />;
   const trigger = useTrigger();
+  const size = ownSize ?? group?.size ?? 'md';
+  const variant = ownVariant ?? (group?.variant === 'ghost' ? 'ghost' : undefined);
   const face = useToggleFace({ label, size, variant, isOn: isPressed, icon, pressedIcon, isLabelHidden });
+  const attached = group?.isAttached && (group.isVertical ? b.root.attachedVertical : b.root.attached);
   return (
     <button
       aria-label={label}
@@ -66,11 +76,12 @@ export function ToggleButton({ label, bind, value: own, onChange: ownChange, siz
       interestFor={trigger?.interestFor}
       data-state={isPressed ? 'on' : 'off'}
       disabled={isDisabled}
-      keepsFocus={isFocusKept || undefined}
+      keepFocus={isFocusKept || undefined}
       {...identityOf(testId, attributes, trigger)}
+      id={trigger?.id}
       onClick={() => onPressedChange(!isPressed)}
       style={face.style}
-      className={cx(face.className, className)}
+      className={cx(face.className, attached, className)}
     >
       {face.content}
     </button>

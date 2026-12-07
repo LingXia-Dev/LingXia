@@ -52,7 +52,7 @@ test('Welcome: a page held by the caller drives the snap, and a dot reports its 
   assert.equal(scroller().props.snapIndex, 1, 'the caller\'s index reaches the scroll');
   const dots = screen.getByTestId('welcome-dots');
   screen.press(screen.queryAll(node => node.tag === 'button' && node.parent?.parent === dots || node.tag === 'button' && node.parent === dots)[2]);
-  assert.equal(scroller().props.snapIndex, 2, 'a dot goes through onIndexChange');
+  assert.equal(scroller().props.snapIndex, 2, 'a dot goes through onChange');
 });
 
 test('without previousLabel and nextLabel the buttons are named in the page\'s language, never blank', async () => {

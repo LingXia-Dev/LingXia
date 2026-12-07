@@ -41,7 +41,7 @@ export const doc: ComponentDoc = {
   limits: [
     'Timer has no clock of its own; the app passes the seconds.',
   ],
-  related: ['Timestamp', 'ProgressBar'],
+  related: ['Timestamp', 'Progress'],
   playground: { props: { seconds: 125, size: 'lg', hasHours: false } },
   gallery: {
     specimen: 'Specimen',
@@ -50,7 +50,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a timer to show a length of time that changes: a countdown, a recording.',
       hero: 'Countdown',
-      variants: [{ name: 'Inline', title: 'Small and medium, in a line of text; hours appear from an hour on' }],
+      variants: [{ name: 'Inline', title: 'Small and medium, in a line of text; hours appear from an hour on' }, { name: 'SelfCounting', title: 'Counting by itself, up from a start or down to a deadline' }],
     },
   },
 };

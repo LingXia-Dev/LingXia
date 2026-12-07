@@ -5,6 +5,10 @@ export const paginationParts = {
   pageLabel: 'text',
   gap: 'view',
   position: 'text',
+  jump: 'view',
+  jumpBox: 'view',
+  jumpInput: 'input',
+  jumpCount: 'text',
   sized: 'view',
   size: 'view',
   controls: 'view',
@@ -38,6 +42,19 @@ export const paginationRecipe = {
   },
   position: {
     base: 'min-w-16 px-2 text-center text-body text-text tabular-nums',
+  },
+  /** A field's box as wide as four digits, and the count after it: "[ 3 ] / 120". */
+  jump: {
+    base: 'flex-row items-center gap-2 px-1',
+  },
+  jumpBox: {
+    base: 'w-16 px-2',
+  },
+  jumpInput: {
+    base: 'text-center tabular-nums',
+  },
+  jumpCount: {
+    base: 'text-body text-muted tabular-nums',
   },
   /** With a page-size choice: the choice at the start, the arrows at the end, wrapping under it when narrow. */
   sized: {

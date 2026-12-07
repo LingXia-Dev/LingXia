@@ -5,7 +5,7 @@
 A month of days in the page, to choose one day or a span. Status: preview.
 
 ```ts
-import { calendarWeekday, Calendar } from '@liulidesign/core/Calendar';
+import { Calendar } from '@liulidesign/core/Calendar';
 ```
 
 Calendar draws a month in the page and lets people press a day, or two days for a span: a due date beside its task, the nights of a stay. Days are `YYYY-MM-DD` text. The chosen day is a filled circle, a span is a soft band between its ends, and today is ringed. Its words follow the page's language and its weeks start on the user's first weekday. For a date typed into a form, DateInput opens the platform's own picker.
@@ -51,15 +51,14 @@ export function Stay() {
 
 ```tsx
 import { useLocal } from '@lingxia/view';
-import { Calendar, calendarWeekday } from '@liulidesign/core/Calendar';
+import { Calendar } from '@liulidesign/core/Calendar';
 
 const today = '2026-11-15';
-const closed = (date: string) => calendarWeekday(date) >= 6;
 
-/** Days the app rules out stay in the grid, dimmed: here the weekends. */
+/** Days the app rules out stay in the grid, dimmed: here the weekends and a holiday. */
 export function Weekdays() {
   const day = useLocal<string | null>(null);
-  return <Calendar label="Appointment" bind={day} isDateDisabled={closed} today={today} month="2026-12" data-testid="appointment" />;
+  return <Calendar label="Appointment" bind={day} disabledDays={{ weekdays: [6, 7], dates: ['2026-12-25'] }} today={today} month="2026-12" data-testid="appointment" />;
 }
 ```
 
@@ -78,6 +77,26 @@ export function MondayFirst() {
 }
 ```
 
+### Week numbers and a span of two to seven days
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Calendar, type CalendarRange } from '@liulidesign/core/Calendar';
+
+const today = '2026-11-15';
+
+/** A booking of two to seven days, planned by week number: once a start is chosen, days too near or too far are out. */
+export function Booking() {
+  const booking = useLocal<CalendarRange>({ start: null, end: null });
+  return (
+    <view className="gap-2">
+      <Calendar label="Booking" isRange bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid="booking" />
+      <text role="status" className="px-2 text-footnote text-muted">Two to seven days.</text>
+    </view>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -91,10 +110,13 @@ export function MondayFirst() {
 | `onMonthChange` | `((month: string) => void)` |  |  |
 | `min` | `string` |  | The earliest and latest day that can be chosen. |
 | `max` | `string` |  |  |
-| `isDateDisabled` | `((date: string) => boolean)` |  | Days that cannot be chosen: closed days, taken days. |
-| `today` (required) | `string` |  | The day marked as today, and the month shown when nothing is chosen. A View takes the time from its page, not from a clock. |
+| `disabledDays` | `DisabledDays` |  | Days that cannot be chosen, besides those outside `min` and `max`: closed weekdays (1 = Monday … 7 = Sunday) and up to 366 taken dates, as on `DateInput`. For more, pass the shown months' dates, following `month` and `onMonthChange`. |
+| `today` | `string` |  | The day marked as today, and the month shown when nothing is chosen. By default the page's day, in its time zone. |
 | `monthButtons` | `"both" \| "next" \| "previous"` | `'both'` | Which month buttons it shows; paired months show previous on the first and next on the second, and both still page by keyboard. |
 | `firstWeekday` | `Weekday` | `the user's first weekday` | The week's first day, 1 is Monday to 7 is Sunday, for a week that is the app's own (a school timetable). |
+| `hasWeekNumbers` | `boolean` | `false` | Shows each week's ISO 8601 number before it, for plans counted in weeks. |
+| `minRangeSpan` | `number` |  | With `isRange`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen. |
+| `maxRangeSpan` | `number` |  | With `isRange`: the most days a span may cover, both ends counted. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the calendar; a day is `<id>-<YYYY-MM-DD>`, the month buttons `<id>-previous` and `<id>-next`, the title `<id>-title`; choosing a month, a month is `<id>-<YYYY-MM>`. |
 
@@ -131,14 +153,14 @@ export function MondayFirst() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `calendarRecipe` from `@liulidesign/core/Calendar/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `focus`, `line-strong`, `on-accent-solid`, `text`, `text-muted`.
+- Colour roles it paints with, set by the theme pack: `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `focus`, `line-strong`, `on-accent-solid`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: selected (from value or bind, a day or a span); disabled (from min, max, isDateDisabled).
+- States: selected (from value or bind, a day or a span); disabled (from min, max, disabledDays).
 - Tab: To the title, the month buttons, then into the days as one stop.
 - Enter or Space on the title: Opens the year's months; a month shows its days again.
 - Arrow keys: A day along the week, a week up and down; days that cannot be chosen are passed over.
@@ -165,8 +187,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Use it where the days themselves matter: seeing a span, weekdays against weekends, what is taken.
-- Do: Pass `today` from the page's Logic, which knows the time and the person's time zone; a View has no clock.
-- Do: Show the chosen span in words beside the calendar, as the app formats dates.
+- Do: Leave `today` to the clock, in the page's time zone; pass it only to show a day other than the real one.
+- Do: Show the chosen span in words beside the calendar.
 - Do: Set `firstWeekday` only when the week is the app's own, such as a school timetable that runs Monday to Sunday everywhere.
 - Do: At large text, a day's circle widens to hold two digits, up to its seventh of the row; give the calendar the full width.
 - Don't: Use it for a birth date or any date far from today; DateInput's picker reaches a year faster.
@@ -177,7 +199,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| A field that opens the calendar, for a span typed into a form. | nothing from the View | The calendar sits in the page; put it in a Popover or a BottomSheet. |
-| Jumping to a month or year, and two months side by side. | nothing from the View | One month, a month at a time. |
+| A field that opens the calendar, for a span typed into a form. | nothing from the View | The calendar sits in the page; put it in a Popover or a bottom Dialog. |
 
 Related: DateInput, TimeInput, Popover.

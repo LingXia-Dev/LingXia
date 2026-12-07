@@ -50,6 +50,25 @@ export function Plans() {
 }
 ```
 
+### Rows ruled apart, with icons
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Icon } from '@liulidesign/core/Icon';
+import { RadioGroup } from '@liulidesign/core/RadioGroup';
+
+/** Rows ruled apart, each led by an icon that the label already names. */
+export function Divided() {
+  const channel = useLocal<string | null>('mail');
+  const channels = [
+    { value: 'mail', label: 'Email', description: 'r•••@example.com', startContent: <Icon name="mail" /> },
+    { value: 'message', label: 'Text message', description: '+1 ••• ••• 0142', startContent: <Icon name="message" /> },
+    { value: 'phone', label: 'Phone call', description: 'We read the code out', startContent: <Icon name="phone" /> },
+  ];
+  return <RadioGroup bind={channel} label="Send the code by" items={channels} variant="divided" data-testid="channel" />;
+}
+```
+
 ### Short options with help text
 
 ```tsx
@@ -143,18 +162,19 @@ export function Inline() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string \| null>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
-| `value` | `string \| null` |  | The chosen option's value; `null` while none is chosen. |
-| `onChange` | `((value: string) => void)` |  | Runs with the option chosen by a tap or by arrowing onto it. |
-| `items` (required) | `readonly RadioOption[]` |  | The choices, in order. |
-| `variant` | `RadioGroupVariant` | `'list'` | `list` stacks plain rows; `card` makes each option a bordered card, for choices with a second line or trailing content. |
-| `orientation` | `RadioGroupOrientation` | `'vertical'` | `horizontal` sets two or three short options side by side; they wrap when the line is full. |
+| `bind` | `Local<V \| null>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
+| `value` | `V \| null` |  | The chosen option's value; `null` while none is chosen. |
+| `onChange` | `((value: V) => void)` |  | Runs with the option chosen by a tap or by arrowing onto it. |
+| `items` (required) | `readonly RadioOption<V>[]` |  | The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
+| `variant` | `RadioGroupVariant` | `'list'` | `list` stacks plain rows; `divided` rules a hairline between rows, for longer lists such as settings; `card` makes each option a bordered card, for choices with a second line or trailing content. |
+| `orientation` | `RadioGroupOrientation` | `'vertical'` | `horizontal` sets two or three short options side by side; they wrap when the line is full. Not with `variant="divided"`. |
+| `isReadOnly` | `boolean` | `false` | Shows the choice and takes focus, but neither a press nor an arrow changes it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; each option gets `<testid>-<value>`. |
 
@@ -205,6 +225,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use cards when each option needs a second line: plans, delivery, shipping speed.
 - Do: Put a value that compares the options, such as a price, in `endContent`, at the end of the label's line; keep the label to the option's name.
 - Don't: Use radios for more than about six options; use a Select.
-- Don't: Use radios for a choice that takes effect at once in a toolbar; use Tabs in the segmented variant.
+- Don't: Use radios for a choice that takes effect at once in a toolbar; use a SegmentedControl.
 
-Related: CheckboxInput, Field, Tabs.
+Related: Checkbox, Field, Tabs.

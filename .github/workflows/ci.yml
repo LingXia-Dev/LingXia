@@ -284,7 +284,7 @@ jobs:
         run: |
           node scripts/ci/check-skill-docs.mjs docs/skill
           # Liuli's skill ships in its package: every name it backticks must exist there.
-          node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts
+          node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts --package packages/liuli/jinshu
           # Every Logic API member the docs name exists; reads the checked-in catalogue only.
           node packages/lingxia-logic/scripts/check-doc-refs.mjs
       - id: compute

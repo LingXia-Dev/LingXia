@@ -105,8 +105,8 @@ export function Sizes() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
@@ -123,6 +123,9 @@ export function Sizes() {
 | `prefix` | `string` |  | Fixed text before the number: a currency sign. Read with the description. |
 | `suffix` | `string` |  | Fixed text after the number: a unit. Read with the description. |
 | `placeholder` | `string` |  |  |
+| `format` | `NumberFormatOptions` |  | How the number shows while it is not being edited, in the page's language: `{ minimumFractionDigits: 2 }` for money, `{ style: 'percent' }`. Editing shows the plain number; the formatted one is also what is read. |
+| `onFocus` | `(() => void)` |  |  |
+| `onBlur` | `(() => void)` |  | Runs on leaving the field, after it has settled its number into the range: the place to check it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the editor; the steppers are `<id>-decrement` and `<id>-increment`. |
 
@@ -136,7 +139,7 @@ export function Sizes() {
 | input | `<input>` | yes | The editor, in tabular figures; the element assistive tech names by `label`. |
 | adornment | `<text>` | no | `prefix` and `suffix`: fixed text beside the number, read with the description. |
 | steppers | `<view>` | no | Minus and plus at the end of the box, behind a hairline. |
-| stepper | `<button>` | no | One stepper: a square as tall as the box, named by `decrementLabel` or `incrementLabel`, disabled at its end of the range. |
+| stepper | `<button>` | no | One stepper: a square as tall as the box, named by `decrementLabel` or `incrementLabel`, disabled at its end of the range. Held, it keeps stepping until it lifts or reaches that end. |
 
 ## What an app may override
 
@@ -155,7 +158,7 @@ export function Sizes() {
 - Page Up and Page Down: In the number: ten steps.
 - Home and End: In the number: to `min` or `max`, where the range has that end.
 - Tab: Moves from the number to the minus stepper, then the plus stepper.
-- Enter or Space: On a stepper: one step down or up.
+- Enter or Space: On a stepper: one step down or up; held, it keeps stepping.
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - A spin button named by `label`. Its value is read with its unit, "71.5 kg", and reports `min` and `max`; a screen reader's increment and decrement step it. While it is empty the unit is read in its description, with the help text and status.
 - Each stepper is a button with its own name from the app, so a screen reader hears what a press changes: "More guests".

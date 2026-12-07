@@ -102,3 +102,24 @@ test('with no items there is no thumb to draw', async () => {
   `);
   assert.equal(thumb(screen), undefined);
 });
+
+test('Hug: segments as wide as their labels; the thumb takes the chosen segment\'s measured width and offset', async () => {
+  const screen = await renderExample('SegmentedControl/SegmentedControl', 'Hug');
+  const segment = value => screen.getByTestId(`sort-${value}`);
+  const box = () => screen.queryAll(node => node.props.background === 'surface-raised')[0];
+  screen.layout(screen.getByTestId('sort'), { width: 240, height: 28 });
+  for (const [value, width] of [['newest', 70], ['oldest', 64], ['liked', 102]]) {
+    screen.layout(segment(value).children[0], { width: width - 16, height: 20 });
+    screen.layout(segment(value), { width, height: 28 });
+  }
+  screen.press(segment('liked'));
+  assert.deepEqual([box().props.width, wire(box().props.transform).translate], [102, [134, 0]]);
+});
+
+test('Units: choosing another segment ticks; the chosen one again does not', async () => {
+  const screen = await renderExample('SegmentedControl/SegmentedControl', 'Units');
+  screen.press(screen.getByTestId('units-mi'));
+  assert.equal(screen.haptic(), true);
+  screen.press(screen.getByTestId('units-mi'));
+  assert.equal(screen.haptic(), false);
+});

@@ -40,7 +40,7 @@ export function Tags() {
 ```tsx
 import { Said } from '../example';
 import { Button } from '@liulidesign/core/Button';
-import { DropdownMenu } from '@liulidesign/core/DropdownMenu';
+import { Menu } from '@liulidesign/core/Menu';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { OverflowList } from '@liulidesign/core/OverflowList';
 
@@ -63,9 +63,9 @@ export function Actions() {
           keyOf={action => action.id}
           renderItem={action => <Button label={action.label} startIcon={action.icon} size="sm" variant="secondary" onClick={() => say(action.label)} data-testid={`action-${action.id}`} />}
           renderOverflow={hidden => (
-            <DropdownMenu label="More actions" size="sm" items={hidden.map(action => ({ id: action.id, label: action.label, icon: action.icon, onClick: () => say(action.label) }))}>
+            <Menu label="More actions" size="sm" items={hidden.map(action => ({ id: action.id, label: action.label, icon: action.icon, onClick: () => say(action.label) }))}>
               <IconButton label="More actions" icon="more" size="sm" data-testid="actions-more" />
-            </DropdownMenu>
+            </Menu>
           )}
           data-testid="actions"
         />
@@ -160,4 +160,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | Re-measuring an item whose width changes while it is folded away. | nothing from the View | Its width is the one last measured; a new key measures it again. |
 
-Related: ButtonGroup, Token, DropdownMenu, Breadcrumb.
+Related: ButtonGroup, Token, Menu, Breadcrumb.

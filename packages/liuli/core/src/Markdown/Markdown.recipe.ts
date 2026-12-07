@@ -4,6 +4,7 @@ export const markdownParts = {
   root: 'view',
   heading: 'text',
   paragraph: 'text',
+  image: 'image',
   run: 'span',
   link: 'link',
   list: 'view',
@@ -14,9 +15,11 @@ export const markdownParts = {
   taskGhost: 'text',
   task: 'view',
   quote: 'view',
-  code: 'scroll',
   rule: 'view',
   cell: 'text',
+  reference: 'span',
+  notes: 'view',
+  note: 'text',
 } as const;
 
 /**
@@ -33,6 +36,10 @@ export const markdownRecipe = {
   heading: {
     base: 'text-text font-semibold tracking-tight',
     level: { 1: 'text-title pt-1', 2: 'text-callout pt-1', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<1 | 2 | 3 | 4, string>,
+  },
+  /** At its picture's size, never wider than the text; its height follows its width. */
+  image: {
+    base: 'max-w-full h-auto self-start rounded-control',
   },
   paragraph: {
     base: 'text-text',
@@ -79,14 +86,21 @@ export const markdownRecipe = {
   quote: {
     base: 'self-stretch gap-2 ps-3 border-s-2 border-line-strong',
   },
-  code: {
-    base: 'self-stretch overflow-x-auto rounded-control bg-text/6 p-3',
-    text: 'self-start font-mono text-footnote text-text whitespace-pre',
-  },
   rule: {
     base: 'self-stretch h-px bg-line',
   },
   cell: {
     base: 'text-footnote',
+  },
+  reference: {
+    base: 'text-accent',
+  },
+  /** The footnotes, after a short hairline that ends the text above them. */
+  notes: {
+    base: 'self-stretch gap-1 pt-3 mt-1 border-t border-line',
+  },
+  note: {
+    base: 'text-footnote text-muted',
+    body: 'grow shrink basis-0 min-w-0',
   },
 } as const;

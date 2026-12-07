@@ -39,7 +39,7 @@ export function FeedPage({ onToggle, onSeek, onFast }: { onToggle: () => void; o
 | `onHold`, `onHoldMove`, `onHoldEnd` | A press resting for the system's long-press time, with a haptic; then moves (`dx`, `dy` from the hold) and the end, `cancelled` when the system took it. A button under it does not click |
 | `onPan` | `start`, `move` (`dx`, `dy` since the last; `totalX`, `totalY`), `end` with velocity, or `cancel`, once past 8 pt on a kept axis |
 | `onSwipe` | A release 24 pt long at 400 pt/s, or 96 pt long at any speed not against it, within about 27° of a kept axis. `direction` is on screen, `inline` along the reading direction |
-| `onStep` | +1 or -1 from the arrow keys on the axis and a screen reader's adjust; needs `aria-valuenow` on the element |
+| `onAdjust` | `increment` or `decrement` from the arrow keys on the axis and a screen reader's adjust; needs `aria-valuenow` on the element |
 | `enabled` | `false` returns no props |
 
 A hold never becomes a pan or a swipe, and a pan's release is never a tap. `g.holding` is true
@@ -85,7 +85,7 @@ fraction `at` of the view in place, for a chart's `onPinch`.
 - Every swipe has a visible control that does the same; a hold has a press-once toggle on the
   same `<button>` (`aria-pressed`); a double tap is a shortcut for a control.
 - A sequence a swipe steps through gives the element `aria-valuenow`, `aria-valuemin`,
-  `aria-valuemax` and `aria-valuetext`, and passes `onStep`.
+  `aria-valuemax` and `aria-valuetext`, and passes `onAdjust`.
 - A feed of full-screen pages is a `snap-y` scroll, not a swipe: content follows the finger.
 - Not on a `drag` element: its drag is native.
 - A trackpad's two-finger swipe is the wheel, never a swipe.

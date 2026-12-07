@@ -32,3 +32,37 @@ export function weeksOf(year: number, month: number, firstDay: number): (number 
   while (cells.length % 7) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
 }
+
+/** Days since 1970-01-01, by arithmetic: for the length of a span. */
+export function dayNumber(date: CalendarDate): number {
+  const [year, month, day] = parts(date);
+  const y = month < 3 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yearOfEra = y - era * 400;
+  const dayOfYear = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  return era * 146097 + yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear - 719468;
+}
+
+/**
+ * The ISO 8601 week of seven days whose Thursday is `thursday` (a `dayNumber`) and falls near `year`:
+ * counted from the first Thursday of the Thursday's own year.
+ */
+export function isoWeekOf(thursday: number, year: number): number {
+  const thursdayYear = year + (thursday < dayNumber(toDate(year, 1, 1)) ? -1 : thursday >= dayNumber(toDate(year + 1, 1, 1)) ? 1 : 0);
+  return Math.floor((thursday - dayNumber(toDate(thursdayYear, 1, 1))) / 7) + 1;
+}
+
+/** The day `dayNumber` counts to: its inverse. */
+export function fromDayNumber(count: number): CalendarDate {
+  const shifted = count + 719468;
+  const era = Math.floor(shifted / 146097);
+  const dayOfEra = shifted - era * 146097;
+  const yearOfEra = Math.floor((dayOfEra - Math.floor(dayOfEra / 1460) + Math.floor(dayOfEra / 36524) - Math.floor(dayOfEra / 146096)) / 365);
+  const dayOfYear = dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
+  const shiftedMonth = Math.floor((5 * dayOfYear + 2) / 153);
+  const month = shiftedMonth + (shiftedMonth < 10 ? 3 : -9);
+  return toDate(yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, dayOfYear - Math.floor((153 * shiftedMonth + 2) / 5) + 1);
+}
+
+/** The day `by` days on. */
+export const addDays = (date: CalendarDate, by: number): CalendarDate => fromDayNumber(dayNumber(date) + by);

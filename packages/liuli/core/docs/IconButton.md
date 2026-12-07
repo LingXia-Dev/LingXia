@@ -8,7 +8,7 @@ A button that shows only an icon, with a name that is always read. Status: previ
 import { IconButton } from '@liulidesign/core/IconButton';
 ```
 
-IconButton is a Button drawn as a square with its icon alone, for actions people know by sight: like, share, close, more. It has no visible text, so `label` is required and is what a screen reader says. It takes Button's variants, sizes, loading and disabled states, and is quiet by default.
+IconButton is a Button drawn as a square with its icon alone, for actions people know by sight: like, share, close, more. It has no visible text, so `label` is required and is what a screen reader says. It takes Button's variants, sizes, loading and disabled states, and is quiet by default. Its label shows as a hint while a pointer rests on it or keyboard focus is on it.
 
 ## Examples
 
@@ -116,12 +116,14 @@ export function InRows() {
 | `variant` | `ButtonVariant` | `'ghost'` | In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action. |
 | `size` | `ButtonSize` | `'md'` | 32, 40 or 48 points square. In a ButtonGroup the group's size, unless set here. |
 | `edge` | `ButtonEdge` |  | At the edge of a row: the square's inset hangs past that side, so the icon's drawing lines up with the content edge. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle attached to the button: to bring focus back to it after an action. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Why it is disabled: read as its description while disabled; not drawn. |
 | `isLoading` | `boolean` | `false` | Shows a spinner in place of the icon and ignores presses. |
+| `hasTooltip` | `boolean` | `true` | Shows `label` as a hint while a pointer rests on it or keyboard focus is on it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
-| `onClick` | `(() => void)` |  | Runs on press, before `clickAction`. |
+| `onClick` | `((event: PressEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
 | `clickAction` | `(() => Promise<unknown>)` |  | An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 
@@ -148,6 +150,7 @@ export function InRows() {
 - States: disabled (from isDisabled); busy (from isLoading, or a pending clickAction).
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - Role button, named by `label`; the icon is hidden. The name stays the same while loading.
+- The label shows as a Tooltip on hover and keyboard focus; `hasTooltip={false}` turns it off where the name is drawn beside it. A Tooltip around it, or a Menu it opens, keeps the one hint.
 - On touch, a finger reaches a 32 or 40 point button within 44 points around it, never over a neighbour; the drawn square stays its size.
 - The quiet variant has no edge at rest, so it relies on its place (a toolbar, the end of a row) to read as a control.
 

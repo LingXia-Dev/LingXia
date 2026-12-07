@@ -9,6 +9,20 @@ export function Basic() {
   return <Switch bind={sync} label="Sync over mobile data" description="Photos wait for Wi-Fi either way." data-testid="sync" />;
 }
 
+/** With a note behind an info button: the words sit beside the track, which alone flips it. */
+export function WithInfo() {
+  const backup = useLocal(false);
+  return (
+    <Switch
+      bind={backup}
+      label="Back up over mobile data"
+      description="Large videos still wait for Wi-Fi."
+      info={{ label: 'About mobile backups', content: 'Backups count toward your data plan. Most carriers charge past your monthly allowance.' }}
+      data-testid="backup"
+    />
+  );
+}
+
 /** Among list rows: the row's padding and height. The stage's own padding is undone so the rows meet its edges. */
 export function InList() {
   const alerts = useLocal(true);
@@ -53,6 +67,10 @@ export function StateOn() {
   return <Held value={true}>{(on, set) => <Switch value={on} onChange={set} label="Wi-Fi" />}</Held>;
 }
 
+export function StateReadOnlyOn() {
+  return <Switch value onChange={unused} label="Automatic updates" description="Set by your organisation" isReadOnly data-testid="read-only-on" />;
+}
+
 export function StateDisabledOff() {
   return <Switch value={false} onChange={unused} label="Wi-Fi" isDisabled />;
 }
@@ -64,11 +82,6 @@ export function StateDisabledOn() {
 /** The home tile. */
 export function Specimen() {
   return <Switch value onChange={unused} label="Wi-Fi" className="w-32" />;
-}
-
-/** While the app applies a change that takes a moment, the switch waits and says so. */
-export function Applying() {
-  return <Switch value onChange={unused} label="Back up over Wi-Fi" description="Turning on: checking your storage." isLoading data-testid="applying" />;
 }
 
 type Actions = { publish(): Promise<void> };

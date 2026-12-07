@@ -50,7 +50,7 @@ export const doc: ComponentDoc = {
     { name: 'CardLoading', title: 'A card loading' },
   ],
   gaps: [],
-  related: ['EmptyState', 'ProgressBar'],
+  related: ['EmptyState', 'Progress'],
   playground: { props: { shape: 'text', lines: 3 } },
   gallery: {
     specimen: 'Specimen',

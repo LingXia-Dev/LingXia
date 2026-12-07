@@ -1,4 +1,4 @@
-import type { ActionSheetItemVariant } from './ActionSheet';
+import type { MenuItemVariant } from '../Menu/Menu';
 
 export const actionSheetParts = {
   panel: 'dialog',
@@ -49,7 +49,7 @@ export const actionSheetRecipe = {
     variant: {
       default: 'text-text',
       destructive: 'text-danger',
-    } satisfies Record<ActionSheetItemVariant, string>,
+    } satisfies Record<MenuItemVariant, string>,
   },
   /** The icon and label, centred in the row as one, so the icon keeps to the label's first line. */
   itemContent: {

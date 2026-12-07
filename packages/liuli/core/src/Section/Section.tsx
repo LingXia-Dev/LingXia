@@ -1,5 +1,5 @@
 import { cx, type Child } from '@lingxia/view';
-import { useLargeText } from '../internal/largeText';
+import { useStackedAction } from '../internal/largeText';
 import { sectionRecipe as r } from './Section.recipe';
 import { dataOf } from '../internal/data';
 import { firstLineRecipe } from '../internal/firstLine.recipe';
@@ -21,20 +21,20 @@ export interface SectionProps {
 
 /** A titled part of a page: a heading, an optional line and action, then its content. */
 export function Section({ title, description, action, headingLevel = 2, children, className, 'data-testid': testId, ...attributes }: SectionProps) {
-  // At large text a side-by-side action squeezes the heading to a word a line: it goes under it instead.
-  const isLarge = useLargeText();
-  const isStacked = action !== undefined && isLarge;
+  // At large text, or with a long action label, a side-by-side action squeezes the heading to a word a line: it goes under it instead.
+  // Only a header with an action is measured.
+  const { row, action: actionBox, isStacked } = useStackedAction(action !== undefined);
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
-      <view className={isStacked ? r.header.stacked : r.header.base}>
+      <view box={action !== undefined ? row : undefined} className={isStacked ? r.header.stacked : r.header.base}>
         <view className={isStacked ? r.heading.stacked : r.heading.base}>
-          <text role="heading" headingLevel={headingLevel} className={cx(r.title.base, r.title.level[headingLevel])}>{title}</text>
+          <text role="heading" aria-level={headingLevel} className={cx(r.title.base, r.title.level[headingLevel])}>{title}</text>
           {description !== undefined && <text className={r.description.base}>{description}</text>}
         </view>
-        {isStacked ? <ActionEdge.Provider value="start"><view className={r.action.stacked}>{action}</view></ActionEdge.Provider> : action !== undefined && (
+        {isStacked ? <ActionEdge.Provider value="start"><view box={actionBox} className={r.action.stacked}>{action}</view></ActionEdge.Provider> : action !== undefined && (
           <view className={r.action.base}>
             <text aria-hidden className={cx(r.title.base, r.title.level[headingLevel], firstLineRecipe.strut)}>{'\u200B'}</text>
-            <view className={r.actionControls.base}>{action}</view>
+            <view box={actionBox} className={r.actionControls.base}>{action}</view>
           </view>
         )}
       </view>

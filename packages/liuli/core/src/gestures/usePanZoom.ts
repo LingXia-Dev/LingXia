@@ -1,4 +1,4 @@
-import { useLocal, useRef, type PinchEvent, type PointerEvent, type WheelEvent } from '@lingxia/view';
+import { useLocal, useRef, type PinchEvent, type PointerInputEvent, type WheelInputEvent } from '@lingxia/view';
 import { GLIDE, RUBBER_BAND } from './constants';
 import { useGesture, type GestureAxis, type GesturePoint, type PanEvent, type SwipeEvent } from './useGesture';
 
@@ -25,9 +25,9 @@ export interface PanZoomOptions {
 
 export interface PanZoomBindings {
   onPinch: (event: PinchEvent) => void;
-  onPointer?: (event: PointerEvent) => void;
+  onPointer?: (event: PointerInputEvent) => void;
   pointerAxis?: GestureAxis;
-  onWheel?: (event: WheelEvent) => void;
+  onWheel?: (event: WheelInputEvent) => void;
 }
 
 export interface PanZoom extends PanZoomState {
@@ -127,7 +127,7 @@ export function usePanZoom(options: PanZoomOptions = {}): PanZoom {
     settle(centre, event.phase === 'end' ? [event.velocityX ?? 0, event.velocityY ?? 0] : undefined);
   };
 
-  const onWheel = (event: WheelEvent) => {
+  const onWheel = (event: WheelInputEvent) => {
     measure(event);
     if (event.phase === 'end') return settled();
     const bound = limit(model.current.scale);

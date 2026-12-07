@@ -99,3 +99,20 @@ test('without pageSizeLabel the page-size choice is named in the page\'s languag
     export function render() { return <page><Pagination label="Pages" value={1} onChange={() => {}} totalItems={100} pageSizes={[10, 20]} pageSize={20} data-testid="pages" /></page>; }`);
   assert.equal(screen.getByTestId('pages-size').props.ariaLabel, 'Items per page');
 });
+
+test('Jump: a typed page is gone to on Return or on leaving the box; out of range goes to the nearer end, nonsense nowhere', async () => {
+  const screen = await renderExample('Pagination/Pagination', 'Jump');
+  const box = () => screen.getByTestId('jump-page');
+  assert.deepEqual([box().props.inputValue, box().props.ariaLabel], ['37', 'Page, of 120']);
+  screen.type(box(), '90');
+  screen.submit(box());
+  assert.equal(box().props.inputValue, '90');
+  screen.press(screen.getByTestId('jump-next'));
+  assert.equal(box().props.inputValue, '91', 'the box shows the page the arrows reach');
+  screen.type(box(), '500');
+  screen.blur(box());
+  assert.equal(box().props.inputValue, '120');
+  screen.type(box(), 'x');
+  screen.submit(box());
+  assert.equal(box().props.inputValue, '120');
+});

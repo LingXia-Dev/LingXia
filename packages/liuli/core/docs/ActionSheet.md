@@ -148,8 +148,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Name each row by what it does: "Delete", "Save draft".
 - Do: Put the destructive action last among the actions, in the `destructive` variant.
 - Do: Say the consequence in `description` when an action cannot be undone.
-- Don't: Use it for a long list or a choice of values; use `Select` or a `BottomSheet` with a list.
+- Don't: Use it for a long list or a choice of values; use `Select` or a bottom `Dialog` with a list.
 - Don't: Put the only way forward in it; an action sheet is always safe to cancel.
 - Don't: Repeat Cancel as an item; the sheet has one.
 
-Related: BottomSheet, DropdownMenu, AlertDialog.
+Related: Dialog, Menu, AlertDialog.

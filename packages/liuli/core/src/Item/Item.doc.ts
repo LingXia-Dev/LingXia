@@ -21,6 +21,7 @@ export const doc: ComponentDoc = {
     { part: 'note', required: false, description: 'ItemList\'s `description`, under the list.' },
     { part: 'list', required: false, description: 'ItemList: a bordered, divided list, read as a list.' },
     { part: 'listitem', required: false, description: 'Around each row in an ItemList, Item or Switch and Slider rows alike; it carries the row\'s position.' },
+    { part: 'reorderRow', required: false, description: 'ItemList with `onReorder`: the row beside its grip.' },
     { part: 'root', required: true, description: 'A `button` when `onClick` is set, otherwise a `view`; at least the large control height.' },
     { part: 'iconTile', required: false, description: '`startIcon`: an icon by name in a 32 px tinted square; not read.' },
     { part: 'start', required: false, description: '`startContent`: an icon or avatar.' },
@@ -40,6 +41,7 @@ export const doc: ComponentDoc = {
     states: [{ state: 'disabled', from: 'isDisabled' }, { state: 'selected', from: 'isSelected' }],
     keyboard: [
       { keys: 'Left and Right', effect: 'On a row with `swipeActions`: opens and closes the row; Tab then reaches the actions' },
+      { keys: 'Arrow Up or Down, Home, End', effect: 'On a row\'s grip in an ItemList with `onReorder`: moves the row a place, or to the first or last' },
     ],
     target: { md: 40, lg: 48 },
     contrast: [
@@ -62,6 +64,7 @@ export const doc: ComponentDoc = {
       'Every row is at least 48 px tall, above the 44 pt touch minimum; a `compact` row is 40 px, for lists read with a mouse.',
       'A row with `swipeActions` is read as an adjustable named by its label that offers each action by its label; while it is closed the action buttons are out of the reading order. The actions never depend on the drag: a screen reader runs them from the row, and a keyboard opens the row with the arrow keys.',
       'An ItemList\'s `title` names the list and is not read a second time; pass `label` as well to name the list differently.',
+      'In an ItemList with `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move earlier and move later actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row\'s new place.',
       'A row with `isSelected` is read as selected, and one with `isSelected={false}` as not selected; a row without the prop has no selected state.',
     ],
   },
@@ -76,6 +79,7 @@ export const doc: ComponentDoc = {
       'Group rows in an ItemList, so the rows are divided and read with their position.',
       'Keep swipe actions to the two or three a person repeats down a list, the destructive one last; offer the same actions on the page the row opens.',
       'Use `compact` where the list is long and read with a mouse; keep `comfortable` on a phone.',
+      'With `onReorder`, apply the move to your data and pass `rowKeys` in the new order; the list does not reorder its rows itself.',
       'Mark the current choice with `isSelected` and pass `isSelected={false}` on the other rows of the same list.',
     ],
     dont: [
@@ -102,6 +106,7 @@ export const doc: ComponentDoc = {
     { name: 'Destructive', title: 'A destructive row' },
     { name: 'Swipe', title: 'Actions behind a row, and a list with a heading' },
     { name: 'Compact', title: 'A compact list' },
+    { name: 'Reorder', title: 'Rows a person puts in order' },
   ],
   gaps: [
     {
@@ -111,7 +116,7 @@ export const doc: ComponentDoc = {
     },
   ],
   playground: { props: { label: 'Notifications', description: 'Mentions and replies', startIcon: 'notifications', hasChevron: true } },
-  related: ['DropdownMenu', 'Card'],
+  related: ['Menu', 'Card'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'One row of a list',
@@ -134,6 +139,7 @@ export const doc: ComponentDoc = {
         { name: 'Destructive', title: 'Destructive, for a row that deletes' },
         { name: 'Swipe', title: 'Drag a row aside for its actions; the list has a heading and a line under it' },
         { name: 'Compact', title: 'Compact rows under a heading' },
+        { name: 'Reorder', title: 'Long press a row, or drag its grip, to put it in order' },
       ],
       states: [
         { name: 'StatePressable', title: 'Pressable' },

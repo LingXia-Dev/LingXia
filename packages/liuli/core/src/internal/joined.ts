@@ -7,6 +7,10 @@ export interface Joined {
   edge: JoinedEdge;
   /** The group's size, for a control that sets none. */
   size: 'sm' | 'md' | 'lg';
+  /** The group's status, edging every control that has none of its own; the message is the group's. */
+  status?: 'error' | 'warning' | 'success';
+  /** The whole group is disabled; each control is too. */
+  isDisabled: boolean;
 }
 
 export const JoinedContext = createContext<Joined | null>(null);

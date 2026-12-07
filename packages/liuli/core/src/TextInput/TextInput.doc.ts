@@ -14,7 +14,7 @@ export const doc: ComponentDoc = {
   recipe: { map: 'textInputRecipe', parts: 'textInputParts' },
   anatomy: [
     { part: 'box', required: true, description: 'The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise.' },
-    { part: 'icon', required: false, description: '`startIcon` by name, or the magnifier when `type` is `search`, or `startContent` (a node such as a spinner); 16 px, muted, hidden from assistive tech.' },
+    { part: 'icon', required: false, description: '`startIcon` by name, or the spinner in its place while `isLoading`; 16 px, muted, hidden from assistive tech.' },
     { part: 'input', required: true, description: 'The editor; it fills the box height so taps above and below the text land in it.' },
     { part: 'clear', required: false, description: 'Empties the text; shown while there is text and `hasClear` is on.' },
   ],
@@ -56,24 +56,20 @@ export const doc: ComponentDoc = {
   },
   examples: [
     { name: 'Bound', title: 'Bound to local state, with validation' },
-    { name: 'Search', title: 'Search with a clear button' },
+    { name: 'Search', title: 'Controlled, with an icon and a clear button' },
     { name: 'Adornments', title: 'Fixed text before and after the value, and an optional field' },
     { name: 'Disabled', title: 'Disabled, with the reason' },
     { name: 'Checking', title: 'Checking what was typed' },
     { name: 'ReadOnly', title: 'Read-only' },
     { name: 'SignIn', title: 'A password, shown on request, and focus back on it after a failed sign-in' },
     { name: 'ShareLink', title: 'A button inside the box, after the value' },
+    { name: 'Rename', title: 'Renaming in place, abandoned with Escape' },
   ],
   gaps: [
     {
       missing: 'Dirty tracking.',
       needs: 'a record of the value the field started with',
       today: 'Keep the starting value beside the draft and compare.',
-    },
-    {
-      missing: 'Read-only text that can still be selected and copied.',
-      needs: 'readOnly on editors',
-      today: 'Show the value as selectable text instead.',
     },
     {
       missing: 'Moving focus to the next field from code when the app owns the value.',
@@ -92,10 +88,11 @@ export const doc: ComponentDoc = {
       hero: 'Bound',
       variants: [
         { name: 'Plain', title: 'Label and placeholder' },
-        { name: 'Search', title: 'Search, with a clear button' },
+        { name: 'Search', title: 'Controlled, with an icon and a clear button' },
         { name: 'Adornments', title: 'A currency sign, a web address start and a unit; the last field is marked optional' },
         { name: 'SignIn', title: 'Signing in: the password field shows its text on request' },
         { name: 'ShareLink', title: 'A copy button inside the box' },
+        { name: 'Rename', title: 'Renaming in place: Escape keeps the old name' },
       ],
       sizes: [{ name: 'Sizes', title: 'Small, medium and large' }],
       states: [

@@ -6,7 +6,7 @@ import { renderExample, renderPage } from '../testing/harness.mjs';
 const days = screen => screen.queryAll(node => node.props.role === 'gridcell');
 const selected = screen => days(screen).filter(day => day.props.ariaSelected === 1).map(textOf);
 
-test('Day: November 2026 from Monday, each day named in full, the chosen one selected and filled, today ringed', async () => {
+test('Day: November 2026 from Monday, each day named in full, the chosen one selected and filled, today ringed and the current date', async () => {
   const screen = await renderExample('Calendar/Calendar', 'Day', { env: { firstWeekday: 1 } });
   const calendar = screen.getByTestId('due');
   assert.deepEqual([calendar.props.role, calendar.props.ariaLabel], ['group', 'Due date']);
@@ -19,8 +19,9 @@ test('Day: November 2026 from Monday, each day named in full, the chosen one sel
   assert.deepEqual(weeks[0].children.map(slot => textOf(slot)), ['', '', '', '', '', '', '1'], '1 November 2026 is a Sunday');
   assert.equal(days(screen).length, 30);
   const day = date => screen.getByTestId(`due-${date}`);
-  assert.equal(day('2026-11-19').props.ariaLabel, 'Thursday 19 November 2026');
-  assert.equal(day('2026-11-15').props.ariaLabel, 'Today, Sunday 15 November 2026');
+  assert.deepEqual([day('2026-11-19').props.ariaLabel, day('2026-11-19').props.ariaCurrent], ['Thursday 19 November 2026', undefined]);
+  // Today is the current date, which a reader says itself, so the name does not.
+  assert.deepEqual([day('2026-11-15').props.ariaLabel, day('2026-11-15').props.ariaCurrent], ['Sunday 15 November 2026', 'date']);
   assert.deepEqual(selected(screen), ['19']);
   assert.deepEqual([day('2026-11-19').props.background, day('2026-11-19').children[0].props.color], ['accent-solid', 'on-accent-solid']);
   assert.ok(day('2026-11-15').props.ring, 'a ring on today');
@@ -73,11 +74,21 @@ test('Weekdays and Chinese: ruled-out days are disabled in place; the locale giv
   assert.notEqual(screen.getByTestId('appointment-2026-12-07').props.onClick, undefined, 'a Monday');
   assert.equal(screen.getByTestId('appointment-2026-12-06').props.onClick, undefined, 'a Sunday');
   assert.notEqual(screen.getByTestId('appointment-2026-12-04').props.onClick, undefined, 'a Friday');
+  assert.equal(screen.getByTestId('appointment-2026-12-25').props.onClick, undefined, 'a listed date');
   // The words follow the page's language; the week starts on the user's first weekday (1 = Monday).
   const zh = await renderExample('Calendar/Calendar', 'Day', { env: { language: 'zh-CN', firstWeekday: 1 } });
   assert.equal(textOf(zh.queryAll(node => node.props.role === 'status')[0]), '2026年11月');
   assert.equal(zh.getByTestId('due-2026-11-19').props.ariaLabel, '2026年11月19日星期四');
   assert.equal(textOf(zh.queryAll(node => node.props.role === 'grid')[0].children[0]), '一二三四五六日');
+});
+
+test('disabledDays takes up to 366 dates, as the View date picker does', async () => {
+  const page = count => renderPage(`
+    import { Calendar } from '@liulidesign/core/Calendar';
+    const dates = Array.from({ length: ${count} }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+    export function render() { return <page><Calendar label="Day" value={null} onChange={() => {}} disabledDays={{ dates }} today="2026-12-01" /></page>; }`);
+  await page(366);
+  await assert.rejects(page(367), /disabledDays takes up to 366 dates/);
 });
 
 test('Day: the days are one grid that turns the month on PageUp and PageDown', async () => {
@@ -137,4 +148,35 @@ test('the title opens a year of months: next year, a month, and its days; months
   screen.press(month('2027-03'));
   assert.equal(screen.queryAll(node => node.props.role === 'grid')[0].props.ariaLabel, 'March 2027');
   assert.equal(textOf(screen.getByTestId('stay-title')), 'March 2027');
+});
+
+test('Booking: each week leads with its ISO number, unread; a started span rules out days too near or too far', async () => {
+  const screen = await renderExample('Calendar/Calendar', 'Booking');
+  const rows = screen.queryAll(node => node.props.role === 'row');
+  // November 2026 from Monday: its first row holds Sunday the 1st, in week 44; its last runs to Monday the 30th, week 49.
+  assert.deepEqual(rows.map(row => textOf(row.children[0])), ['44', '45', '46', '47', '48', '49']);
+  assert.equal(rows[0].children[0].props.ariaHidden, 1);
+  // A day that cannot be chosen takes no press.
+  const off = () => days(screen).filter(day => day.props.onClick === undefined).map(textOf).filter(text => Number(text) >= 10);
+  screen.press(screen.getByTestId('booking-2026-11-20'));
+  assert.deepEqual(off(), ['10', '11', '12', '13', '20', '27', '28', '29', '30'], 'the start alone is one day, too short; more than a week either side is too long');
+  screen.press(screen.getByTestId('booking-2026-11-26'));
+  assert.deepEqual(selected(screen), ['20', '21', '22', '23', '24', '25', '26']);
+  assert.deepEqual(off(), [], 'a finished span rules nothing out');
+});
+
+test('without today, the day in the page\'s time zone is today, and a new day moves it', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Calendar } from '@liulidesign/core/Calendar';
+    export function render() {
+      const day = useLocal(null);
+      return <page><Calendar label="Day" bind={day} data-testid="day" /></page>;
+    }
+  `, { now: Date.UTC(2026, 10, 20, 15, 30), env: { timeZone: 'Asia/Shanghai' } });
+  const ringed = () => days(screen).filter(day => day.props.ring).map(day => day.props.ariaLabel);
+  const current = () => days(screen).filter(day => day.props.ariaCurrent === 'date').map(day => day.props.ariaLabel);
+  assert.deepEqual([ringed(), current()], [['Friday 20 November 2026'], ['Friday 20 November 2026']], 'half past eleven at night in Shanghai');
+  screen.advance(31 * 60_000);
+  assert.deepEqual([ringed(), current()], [['Saturday 21 November 2026'], ['Saturday 21 November 2026']]);
 });

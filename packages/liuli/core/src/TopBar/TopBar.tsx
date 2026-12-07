@@ -30,7 +30,7 @@ export function TopBar({ heading, startContent, centerContent, endContent, class
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)} style={capsuleClear}>
       <view className={r.start.base}>
         {startContent}
-        {typeof heading === 'string' ? <text role="heading" headingLevel={1} className={r.heading.base}>{heading}</text> : heading}
+        {typeof heading === 'string' ? <text role="heading" aria-level={1} className={r.heading.base}>{heading}</text> : heading}
       </view>
       {!isStacked && center}
       <view className={r.end.base}>{endContent}</view>

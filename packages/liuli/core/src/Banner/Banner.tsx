@@ -21,7 +21,7 @@ export type BannerDismiss =
 
 export type BannerCollapse =
   | {
-      /** Folds the message and the action under the title, behind a chevron button. @default false */
+      /** Folds the description and the action under the title, behind a chevron button. @default false */
       isCollapsible: true;
       /** The chevron button's name: "Details". Read with whether it is open. Defaults to "Details" in the page's language. */
       toggleLabel?: string;
@@ -50,7 +50,7 @@ export type BannerSubject =
 
 export type BannerProps = BannerDismiss & BannerCollapse & BannerSubject & {
   /** What it means or what to do, in a sentence. */
-  message?: string;
+  description?: string;
   /** `danger` when `error` is given. @default 'info' */
   tone?: BannerTone;
   /** One action that resolves it: "Update card", "Retry". */
@@ -64,7 +64,7 @@ export type BannerProps = BannerDismiss & BannerCollapse & BannerSubject & {
  * change that saved. It stays until resolved or dismissed; it is not a toast.
  */
 export function Banner(props: BannerProps) {
-  const { message, action, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), isCollapsible = false, toggleLabel = liuliText('@liuli.details'), isDefaultOpen = true, className, 'data-testid': testId, ...attributes } = props;
+  const { description, action, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), isCollapsible = false, toggleLabel = liuliText('@liuli.details'), isDefaultOpen = true, className, 'data-testid': testId, ...attributes } = props;
   const open = useLocal(isDefaultOpen);
   const isFailure = 'error' in props;
   const title = isFailure ? errorText(props.error, props.fallback) : props.title;
@@ -81,7 +81,7 @@ export function Banner(props: BannerProps) {
       <FirstLine strut={r.title.base}><Glyph name={toneGlyph[tone]} side={20} className={cx(r.icon.base, r.icon.tone[tone])} /></FirstLine>
       <view className={r.text.base}>
         <text className={r.title.base}>{title}</text>
-        {isOpen && message !== undefined && <text className={r.message.base}>{message}</text>}
+        {isOpen && description !== undefined && <text className={r.description.base}>{description}</text>}
         {isOpen && action !== undefined && (
           <Button label={action.label} onClick={action.onClick} variant="link" size="sm" className={r.action.base} data-testid={testId && `${testId}-action`} />
         )}

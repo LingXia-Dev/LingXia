@@ -2,13 +2,13 @@
 
 # Lightbox
 
-Pictures one at a time, over the whole screen. Status: preview.
+Pictures and videos one at a time, over the whole screen. Status: preview.
 
 ```ts
 import { Lightbox } from '@liulidesign/core/Lightbox';
 ```
 
-Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape, back or a swipe down. With `hasZoom`, a pinch, a double tap or the zoom button enlarges the picture up to four times, and a drag moves it around.
+Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape, back or a swipe down. With `hasZoom`, a pinch, a double tap or the zoom button enlarges the picture up to four times, and a drag moves it around. An item of `type: 'video'` plays with VideoPlayer's controls, and pauses when a swipe moves on or the lightbox closes.
 
 ## Examples
 
@@ -41,12 +41,44 @@ export function FromGrid() {
         isOpen={open.value}
         onOpenChange={next => open.set(next)}
         label="Photos of the house"
-        images={photos}
-        index={page.value}
-        onIndexChange={next => page.set(next)}
+        items={photos}
+        value={page.value}
+        onChange={next => page.set(next)}
         hasZoom
         data-testid="viewer"
       />
+    </view>
+  );
+}
+```
+
+### Pictures and a video
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Thumbnail } from '@liulidesign/core/Thumbnail';
+import { Lightbox } from '@liulidesign/core/Lightbox';
+
+const photo = (n: number) => `public/photos/photo-${n}.png`;
+const photos = [
+  { src: photo(1), alt: 'The bay at sunrise', caption: 'The bay at sunrise, from the terrace' },
+  { src: photo(2), alt: 'Fields behind the house', caption: 'Fields behind the house' },
+  { src: photo(3), alt: 'Dusk over the ridge', caption: 'Dusk over the ridge' },
+  { src: photo(4), alt: 'Morning fog in the valley' },
+] as const;
+
+/** Pictures and a video together: the video plays with its controls, and pauses when a swipe moves on. */
+export function WithVideo() {
+  const open = useLocal(false);
+  const items = [
+    photos[0],
+    { type: 'video', src: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4', alt: 'A walk on the shore', caption: 'A walk on the shore', poster: photo(2) },
+    photos[2],
+  ] as const;
+  return (
+    <view className="items-start">
+      <Thumbnail src={photo(1)} alt="The trip, three items" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="trip-open" />
+      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="The trip" items={items} hasZoom data-testid="trip" />
     </view>
   );
 }
@@ -67,7 +99,7 @@ export function Single() {
   return (
     <view className="items-start">
       <Thumbnail src={photo(5)} alt="Dunes at noon" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="one-open" />
-      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" images={[{ src: photo(5), alt: 'Dunes at noon' }]} pageLabel={() => ''} data-testid="one" />
+      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} pageLabel={() => ''} data-testid="one" />
     </view>
   );
 }
@@ -78,21 +110,21 @@ export function Single() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `bind` | `Local<number>` |  | A View-local cell holding which picture is in view, from 0. Set it before opening to start there. |
-| `index` | `number` |  | The picture in view, from 0, held by the caller: in Logic state, or to open at the one pressed. |
-| `onIndexChange` | `((index: number) => void)` |  | Runs with the picture a swipe or a dot moves to. |
+| `value` | `number` |  | The picture in view, from 0, held by the caller: in Logic state, or to open at the one pressed. |
+| `onChange` | `((picture: number) => void)` |  | Runs with the picture a swipe or a dot moves to. |
 | `isOpen` (required) | `boolean` |  | Whether it is shown. A closed lightbox renders nothing. |
 | `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on a close request: Escape, back, the close button, a swipe down. |
 | `label` (required) | `string` |  | The lightbox's accessible name: "Photos of the house". |
-| `images` (required) | `readonly LightboxImage[]` |  |  |
-| `defaultIndex` | `number` | `0` | The picture it opens on when the lightbox holds it. |
+| `items` (required) | `readonly LightboxItem[]` |  | Pictures and videos, one at a time. |
+| `isAutoPlay` | `boolean` | `false` | A video plays as it comes into view. Every video pauses when it leaves the view or the lightbox closes. |
 | `closeLabel` | `string` |  | The close button's name: "Close". Defaults to "Close" in the page's language. |
 | `pageLabel` | `((page: number, count: number) => string)` |  | Where the viewer is, written by the app: `(page, count) => \`${page + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. |
-| `hasZoom` | `boolean` | `false` | Pinch, a double tap or the bar's button enlarges the picture in view, up to four times, and a drag moves it around. Swiping between pictures waits until it is shown whole again. |
+| `hasZoom` | `boolean` | `false` | On a picture, pinch, a double tap or the bar's button enlarges it, up to four times, and a drag moves it around. Swiping between pictures waits until it is shown whole again. |
 | `zoomInLabel` | `string` |  | The zoom button's name while the picture is whole: "Zoom in". Defaults to "Zoom in" in the page's language. |
 | `zoomOutLabel` | `string` |  | The zoom button's name while it is enlarged: "Zoom out". Defaults to "Zoom out" in the page's language. |
 | `data-testid` | `string` |  |  |
 
-- `bind` | `index` + `onIndexChange`: props from one side only.
+- `bind` | `value` + `onChange`: props from one side only.
 
 ## Anatomy
 
@@ -103,6 +135,7 @@ export function Single() {
 | scroll | `<scroll>` | yes | The pictures side by side, stopping on each. |
 | stage | `<view>` | yes | Each picture's frame, named by its alt; the one in view zooms and pans inside it. |
 | image | `<image>` | yes | A picture, shown whole. |
+| video | `<view>` | no | A video item: a VideoPlayer as wide as the screen. |
 | caption | `<text>` | no | The caption of the picture in view. |
 
 ## What an app may override
@@ -138,7 +171,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Open it at the picture that was pressed: set the bound page, then open.
 - Do: Write a caption only where it adds to the picture.
-- Don't: Use it for a document or a video; it shows pictures.
+- Don't: Use it for a document; it shows pictures and videos.
 - Don't: Put actions that change the picture inside it; it is for looking.
 
 ## Limits

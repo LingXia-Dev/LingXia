@@ -62,7 +62,7 @@ export const doc: ComponentDoc = {
     'A swipe does not go round; only the buttons do.',
     'A rail\'s dots step one card, so most rails leave them out.',
   ],
-  playground: { props: { label: 'Photos of the house', dots: 'over' }, fixture: true },
+  playground: { props: { label: 'Photos of the house', dots: 'over', value: 0 }, fixture: true },
   related: ['PageControl', 'Lightbox', 'Thumbnail'],
   gallery: {
     specimen: 'Specimen',

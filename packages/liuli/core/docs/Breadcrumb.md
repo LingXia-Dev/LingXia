@@ -27,9 +27,9 @@ export function Path() {
       <Breadcrumb
         label="Breadcrumb"
         items={[
-          { key: 'home', label: 'Home', onClick: go('Home') },
-          { key: 'projects', label: 'Projects', onClick: go('Projects') },
-          { key: 'plan', label: 'Q3 plan' },
+          { id: 'home', label: 'Home', onClick: go('Home') },
+          { id: 'projects', label: 'Projects', onClick: go('Projects') },
+          { id: 'plan', label: 'Q3 plan' },
         ]}
         data-testid="path"
       />
@@ -52,14 +52,13 @@ export function Deep() {
       {say => (
         <Breadcrumb
           label="Breadcrumb"
-          moreLabel="More levels"
           items={[
-            { key: 'drive', label: 'Drive', onClick: () => say('Opened Drive') },
-            { key: 'clients', label: 'Clients', onClick: () => say('Opened Clients') },
-            { key: 'northwind', label: 'Northwind', onClick: () => say('Opened Northwind') },
-            { key: '2026', label: '2026', onClick: () => say('Opened 2026') },
-            { key: 'invoices', label: 'Invoices', onClick: () => say('Opened Invoices') },
-            { key: 'inv', label: 'INV-1043.pdf' },
+            { id: 'drive', label: 'Drive', onClick: () => say('Opened Drive') },
+            { id: 'clients', label: 'Clients', onClick: () => say('Opened Clients') },
+            { id: 'northwind', label: 'Northwind', onClick: () => say('Opened Northwind') },
+            { id: '2026', label: '2026', onClick: () => say('Opened 2026') },
+            { id: 'invoices', label: 'Invoices', onClick: () => say('Opened Invoices') },
+            { id: 'inv', label: 'INV-1043.pdf' },
           ]}
           data-testid="deep"
         />
@@ -80,12 +79,75 @@ export function Pages() {
     <Breadcrumb
       label="Breadcrumb"
       items={[
-        { key: 'home', label: 'Home', to: { page: 'home' } },
-        { key: 'settings', label: 'Settings', to: { page: 'settings' } },
-        { key: 'privacy', label: 'Privacy' },
+        { id: 'home', label: 'Home', to: { page: 'home' } },
+        { id: 'settings', label: 'Settings', to: { page: 'settings' } },
+        { id: 'privacy', label: 'Privacy' },
       ]}
       data-testid="pages"
     />
+  );
+}
+```
+
+### Folded by the room, with icons
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { unused } from '../example';
+import { Breadcrumb } from '@liulidesign/core/Breadcrumb';
+
+/** Four levels with icons in a narrow column: too wide for one line, the middle ones fold; given the room, they open out. */
+export function Narrow() {
+  const isWide = useLocal(false);
+  return (
+    <view className="gap-3 items-start">
+      <view className={isWide.value ? 'w-full' : 'w-72'}>
+        <Breadcrumb
+          label="Breadcrumb"
+          items={[
+            { id: 'home', label: 'Home', icon: 'home', onClick: unused },
+            { id: 'team', label: 'Team', icon: 'folder', onClick: unused },
+            { id: 'q3', label: 'Q3', icon: 'folder', onClick: unused },
+            { id: 'plan', label: 'Plan.md', icon: 'file' },
+          ]}
+          data-testid="narrow"
+        />
+      </view>
+      <button onClick={() => isWide.set(!isWide.value)} data-testid="narrow-room" className="px-3 py-1.5 rounded-control bg-text/6 active:bg-text/10">
+        <text className="text-footnote text-text">{isWide.value ? 'Narrow column' : 'Full width'}</text>
+      </button>
+    </view>
+  );
+}
+```
+
+### Levels that switch to a sibling, with `menu`
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Said } from '../example';
+import { Breadcrumb } from '@liulidesign/core/Breadcrumb';
+
+/** Levels with places beside them: the workspace and the branch each switch from a menu after their name, the current one checked. */
+export function Siblings() {
+  const workspace = useLocal('Acme');
+  const branch = useLocal('main');
+  const places = (names: readonly string[], current: { value: string; set: (next: string) => void }) =>
+    [{ type: 'radio' as const, value: current.value, onChange: current.set, options: names.map(name => ({ value: name, label: name })) }];
+  return (
+    <Said>
+      {say => (
+        <Breadcrumb
+          label="Breadcrumb"
+          items={[
+            { id: 'workspace', label: workspace.value, onClick: () => say(`Opened ${workspace.value}`), menu: places(['Acme', 'Globex'], workspace) },
+            { id: 'site', label: 'Website', onClick: () => say('Opened Website') },
+            { id: 'branch', label: branch.value, menu: places(['main', 'release-2.4'], branch) },
+          ]}
+          data-testid="siblings"
+        />
+      )}
+    </Said>
   );
 }
 ```
@@ -96,8 +158,8 @@ export function Pages() {
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | Names the trail for assistive tech: "Breadcrumb", "You are in". |
 | `items` (required) | `readonly BreadcrumbItem[]` |  | The levels from the top down; the last is the current page. |
-| `maxItems` | `number` | `4` | Past this many levels the middle ones fold into a menu; it needs `moreLabel`. |
-| `moreLabel` | `string` |  | Names the menu that holds the folded levels: "More levels". Without it nothing is folded. |
+| `maxItems` | `number` | `4` | Past this many levels, or once the trail is wider than its room, the middle ones fold into a menu. |
+| `moreLabel` | `string` |  | Names the menu that holds the folded levels. Defaults to "More levels", in the page's language. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -105,8 +167,10 @@ export function Pages() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `key` (required) | `string` |  | Identifies the level: its test id is `<id>-<key>`. |
+| `id` (required) | `string` |  | Identifies the level: its test id is `<testid>-<id>`. |
 | `label` (required) | `string` |  | The level's name. |
+| `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label: a home, a drive. Hidden from assistive tech. |
+| `menu` | `readonly MenuEntry[]` |  | Places beside this level to switch to: another project, another branch, as a radio set with the current one checked. A button after the level opens them; folded, the level is a submenu of them. |
 | `onClick` | `(() => void)` |  |  |
 | `to` | `LinkTarget` |  |  |
 
@@ -137,7 +201,7 @@ export function Pages() {
 - Press target: sm 32 px.
 - The trail is a list, so a screen reader says how many levels there are and where each stands.
 - The current page is the last item and plain text: it is told apart by not being a button, by its weight and by its colour.
-- Folded levels are in a menu named by `moreLabel`; they stay reachable, in order.
+- Folded levels are in a menu, "More levels" unless `moreLabel` says otherwise; they stay reachable, in order.
 - A level is 32 px tall, below the touch minimum: on a phone the page's own back button is the main way up, and the trail is for seeing where one is.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -150,7 +214,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Start at the top of the hierarchy and end on the current page.
-- Do: Pass `moreLabel` wherever a trail can be deep, so it folds instead of wrapping to three lines.
 - Do: Use it on wide screens and for deep hierarchies; a two-level app needs only a back button.
 - Don't: Use it for the steps of a task, or for history: it shows where a page is, not how the person got there.
 - Don't: Make the current page a link.
@@ -159,7 +222,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| Folding by the room there is, not by a count. | nothing from the View | Folds past `maxItems`; otherwise the trail wraps. |
 | The current page announced as current. | a current-page state for assistive tech | The current page is the last item of the list and not a button. |
 
-Related: Tabs, NavList, DropdownMenu.
+Related: Tabs, NavList, Menu.

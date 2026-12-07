@@ -1,5 +1,7 @@
 import { useLocal } from '@lingxia/view';
+import { Avatar } from '../Avatar/Avatar';
 import { Badge } from '../Badge/Badge';
+import { DensityProvider } from '../density';
 import { Said, unused } from '../example';
 import { IconButton } from '../IconButton/IconButton';
 import { TreeList, type TreeNode, type TreeListProps } from './TreeList';
@@ -84,6 +86,21 @@ export function Described() {
         );
       }}
     </Said>
+  );
+}
+
+/** A team sidebar on a desk: compact rows, each person's avatar before their name. Type a letter to jump to the next name with it. */
+export function People() {
+  const current = useLocal<string | null>('rui');
+  const person = (id: string, name: string, status?: 'online' | 'away') => ({ id, label: name, startContent: <Avatar name={name} size="xs" status={status} /> });
+  const teams: TreeNode[] = [
+    { id: 'design', label: 'Design', icon: 'users', endText: '3', children: [person('ana', 'Ana Lima', 'online'), person('bea', 'Beatriz Costa'), person('rui', 'Rui Sousa', 'away')] },
+    { id: 'support', label: 'Support', icon: 'users', endText: '2', children: [person('carla', 'Carla Dias', 'online'), person('duarte', 'Duarte Melo')] },
+  ];
+  return (
+    <DensityProvider value="compact">
+      <TreeList label="Teams" items={teams} bind={current} defaultOpenBranches={['design', 'support']} data-testid="people" />
+    </DensityProvider>
   );
 }
 

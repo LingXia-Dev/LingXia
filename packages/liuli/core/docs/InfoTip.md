@@ -107,7 +107,7 @@ export function Beside() {
 | `isOpen` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. |
 | `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
 | `className` | `string` |  |  |
-| `data-testid` | `string` |  | On the info button; the note gets `<testid>-content`. |
+| `data-testid` | `string` |  | On the info button; the note gets `<testid>-panel`. |
 
 ## Anatomy
 
@@ -135,7 +135,7 @@ export function Beside() {
 - Escape: Closes it..
 - Press target: sm 32 px, md 40 px.
 - A tap anywhere else closes the note, and that tap reaches nothing else.
-- Put only words in the note; anything to press belongs in a DropdownMenu or a Dialog.
+- Put only words in the note; anything to press belongs in a Menu or a Dialog.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -158,4 +158,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | A note beside its button, at the start or end side. | side values for a popover's `positionArea` (`inline-end`, `inline-start`) | Above or below the button. |
 | A live trigger shown pressed in the gallery. | a way to hold a view in a forced state (pressed, open) for display | The pressed and open pictures are still drawings. |
 
-Related: Tooltip, DropdownMenu, Dialog.
+Related: Tooltip, Menu, Dialog.

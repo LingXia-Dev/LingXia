@@ -40,7 +40,7 @@ export const citationRecipe = {
   sourceName: {
     base: 'shrink min-w-0 text-footnote text-muted truncate',
   },
-  /** HoverCard's card: the title, where it is from, and the words it was cited for. */
+  /** The preview card: the title, where it is from, and the words it was cited for. */
   card: {
     base: 'w-72 mt-1.5 p-4 gap-1 rounded-container border border-line bg-surface-overlay shadow-raised transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
   },

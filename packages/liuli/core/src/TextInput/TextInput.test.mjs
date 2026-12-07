@@ -55,11 +55,9 @@ test('a placeholder or an unfocused value too long for the box ends in an ellips
   assert.equal(editor.props.whiteSpace, 'nowrap');
 });
 
-test('Search: one muted 16 px magnifier and a search editor', async () => {
+test('Search: startIcon is one muted 16 px icon before a search editor', async () => {
   const screen = await renderExample('TextInput/TextInput', 'Search');
   const editor = screen.getByTestId('search');
-  assert.equal(editor.tag, 'input');
-  assert.equal(editor.props.keyboard, 'search');
   assert.equal(editor.props.enterKeyHint, 'search');
   const box = editor.parent;
   const icons = box.children.filter(node => node.props.ariaHidden && node !== editor);
@@ -143,5 +141,17 @@ test('the clear button carries <id>-clear, as the password button carries <id>-r
   const screen = await renderPage(`
     import { TextInput } from '@liulidesign/core/TextInput';
     export function render() { return <page><TextInput label="Name" value="Ana" onChange={() => {}} hasClear data-testid="name" /></page>; }`);
-  assert.equal(screen.getByTestId('name-clear').props.ariaLabel, 'Clear');
+  assert.equal(screen.getByTestId('name-clear').props.ariaLabel, 'Clear Name', 'named with the field, as every clear button is');
+});
+
+test('Rename: Escape abandons the edit and keeps the old name; Return keeps the new one', async () => {
+  const screen = await renderExample('TextInput/TextInput', 'Rename');
+  screen.press(screen.getByTestId('rename-start'));
+  screen.type(screen.getByTestId('rename-field'), 'Autumn launch');
+  screen.key(screen.getByTestId('rename-field'), 'Escape');
+  assert.equal(textOf(screen.getByTestId('rename-name')), 'Spring launch');
+  screen.press(screen.getByTestId('rename-start'));
+  screen.type(screen.getByTestId('rename-field'), 'Autumn launch');
+  screen.submit(screen.getByTestId('rename-field'));
+  assert.equal(textOf(screen.getByTestId('rename-name')), 'Autumn launch');
 });

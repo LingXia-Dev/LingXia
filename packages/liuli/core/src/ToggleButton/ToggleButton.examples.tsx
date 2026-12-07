@@ -1,5 +1,6 @@
 import { useLocal } from '@lingxia/view';
 import { Held, Said, unused } from '../example';
+import { ButtonGroup } from '../ButtonGroup/ButtonGroup';
 import { IconButton } from '../IconButton/IconButton';
 import { ToggleButton } from './ToggleButton';
 
@@ -58,6 +59,20 @@ export function Toolbar() {
 }
 
 /** One view option, beside the thing it changes. */
+/** Several toggles that belong together, attached in a ButtonGroup: one keyboard stop, the group's size and disabled state. */
+export function Group() {
+  const bold = useLocal(true);
+  const italic = useLocal(false);
+  const underline = useLocal(false);
+  return (
+    <ButtonGroup label="Text style" isAttached size="sm" data-testid="style">
+      <ToggleButton label="Bold" icon="bold" isLabelHidden bind={bold} data-testid="style-bold" />
+      <ToggleButton label="Italic" icon="italic" isLabelHidden bind={italic} data-testid="style-italic" />
+      <ToggleButton label="Underline" icon="underline" isLabelHidden bind={underline} data-testid="style-underline" />
+    </ButtonGroup>
+  );
+}
+
 export function WordWrap() {
   const wrap = useLocal(true);
   return (

@@ -9,7 +9,8 @@ export interface MeasuredBox {
 export interface Boxes { of(key: string | number): MeasuredBox }
 
 const same = (a: BoxSize | undefined, b: BoxSize) =>
-  a !== undefined && a.width === b.width && a.height === b.height && a.minContentWidth === b.minContentWidth && a.maxContentWidth === b.maxContentWidth;
+  a !== undefined && a.width === b.width && a.height === b.height && a.minContentWidth === b.minContentWidth && a.maxContentWidth === b.maxContentWidth &&
+  a.truncated === b.truncated;
 
 /**
  * The sizes of a varying number of elements, keyed by the caller: hooks cannot run per item, so

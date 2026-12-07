@@ -34,7 +34,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'selected', from: 'value or bind, a day or a span' }, { state: 'disabled', from: 'min, max, isDateDisabled' }],
+    states: [{ state: 'selected', from: 'value or bind, a day or a span' }, { state: 'disabled', from: 'min, max, disabledDays' }],
     keyboard: [
       { keys: 'Tab', effect: 'To the title, the month buttons, then into the days as one stop' },
       { keys: 'Enter or Space on the title', effect: 'Opens the year\'s months; a month shows its days again' },
@@ -62,8 +62,8 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Use it where the days themselves matter: seeing a span, weekdays against weekends, what is taken.',
-      'Pass `today` from the page\'s Logic, which knows the time and the person\'s time zone; a View has no clock.',
-      'Show the chosen span in words beside the calendar, as the app formats dates.',
+      'Leave `today` to the clock, in the page\'s time zone; pass it only to show a day other than the real one.',
+      'Show the chosen span in words beside the calendar.',
       'Set `firstWeekday` only when the week is the app\'s own, such as a school timetable that runs Monday to Sunday everywhere.',
       'At large text, a day\'s circle widens to hold two digits, up to its seventh of the row; give the calendar the full width.',
     ],
@@ -78,10 +78,10 @@ export const doc: ComponentDoc = {
     { name: 'Stay', title: 'A span of days' },
     { name: 'Weekdays', title: 'Days ruled out' },
     { name: 'MondayFirst', title: 'The app\'s own week' },
+    { name: 'Booking', title: 'Week numbers and a span of two to seven days' },
   ],
   gaps: [
-    { missing: 'A field that opens the calendar, for a span typed into a form.', needs: 'nothing from the View', today: 'The calendar sits in the page; put it in a Popover or a BottomSheet.' },
-    { missing: 'Jumping to a month or year, and two months side by side.', needs: 'nothing from the View', today: 'One month, a month at a time.' },
+    { missing: 'A field that opens the calendar, for a span typed into a form.', needs: 'nothing from the View', today: 'The calendar sits in the page; put it in a Popover or a bottom Dialog.' },
   ],
   playground: { props: { value: '2026-11-19', label: 'Due date', today: '2026-11-15' } },
   related: ['DateInput', 'TimeInput', 'Popover'],
@@ -96,6 +96,7 @@ export const doc: ComponentDoc = {
         { name: 'Stay', title: 'A span: the first press starts it, the second ends it; past days cannot be chosen' },
         { name: 'Weekdays', title: 'Days the app rules out are dimmed' },
         { name: 'MondayFirst', title: 'A timetable\'s week, Monday first for every user' },
+        { name: 'Booking', title: 'Week numbers, and a span of two to seven days: once it starts, days too near or too far are out' },
       ],
     },
   },

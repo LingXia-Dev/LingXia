@@ -4,7 +4,7 @@ import { renderExample } from './testing/harness.mjs';
 
 // Rows wash on hover as they do on focus; boxes firm their edge; a slider thumb grows.
 const cases = [
-  ['CheckboxInput/CheckboxInput', 'Basic', 'digest'],
+  ['Checkbox/Checkbox', 'Basic', 'digest'],
   ['RadioGroup/RadioGroup', 'Delivery', 'delivery-standard'],
   ['Switch/Switch', 'InList', 'mentions'],
   ['Tabs/Tabs', 'Sections', 'project-overview'],

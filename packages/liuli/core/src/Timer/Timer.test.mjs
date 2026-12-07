@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
 
 test('Countdown: minutes and two-digit seconds in steady digits, read in words, muted at zero', async () => {
@@ -25,4 +26,14 @@ test('At large text: the digits stay on one line, and the rows around them wrap'
     const timer = inline.getByTestId(id);
     assert.deepEqual([timer.props.whiteSpace, inline.queryAll(node => node.children.includes(timer))[0].props.flexWrap], ['nowrap', 'wrap'], id);
   }
+});
+
+test('SelfCounting: since counts up and until counts down, each second, and a countdown stops at zero', async () => {
+  const screen = await renderExample('Timer/Timer', 'SelfCounting', { now: Date.UTC(2026, 11, 2, 9, 0, 0) });
+  const shown = id => textOf(screen.getByTestId(id));
+  assert.deepEqual([shown('since'), shown('until')], ['0:00', '5:00']);
+  screen.advance(65_000);
+  assert.deepEqual([shown('since'), shown('until')], ['1:05', '3:55']);
+  screen.advance(10 * 60_000);
+  assert.deepEqual([shown('since'), shown('until')], ['11:05', '0:00']);
 });

@@ -8,7 +8,7 @@ A few callouts, one at a time, each pointing at something. Status: preview.
 import { Tour } from '@liulidesign/core/Tour';
 ```
 
-Tour shows one callout at a time beside an element of the page: a title, a sentence or two, where the tour is, and buttons to go on, go back or skip. Each step names its target by `id`; the callout sits under, over or beside it and flips for room. The app holds which step is in view, so it can start, end and remember the tour. The page is not dimmed and stays usable: the callout points, it does not block.
+Tour shows one callout at a time beside an element of the page: a title, a sentence or two, where the tour is, and buttons to go on, go back or skip. Each step names its target by `id`; the callout sits under, over or beside it and flips for room. The app holds which step is in view, so it can start, end and remember the tour. The page is not dimmed and stays usable: the callout points, it does not block. With `hasSpotlight` the page dims but a hole around the target, which follows it as it scrolls; the target still takes a press there, the dimmed rest takes none.
 
 ## Examples
 
@@ -23,9 +23,9 @@ import { SearchField } from '@liulidesign/core/SearchField';
 import { Tour, type TourStep } from '@liulidesign/core/Tour';
 
 const steps: TourStep[] = [
-  { target: 'tour-new', targetLabel: 'The New note button', title: 'Start a note', text: 'A note opens ready to type, and saves as you go.' },
-  { target: 'tour-search', targetLabel: 'The search field', title: 'Find anything', text: 'Search reads every note, list and photo.' },
-  { target: 'tour-share', targetLabel: 'The Share button', title: 'Share what you choose', text: 'A note is private until you invite someone.' },
+  { target: 'tour-new', targetLabel: 'The New note button', title: 'Start a note', description: 'A note opens ready to type, and saves as you go.' },
+  { target: 'tour-search', targetLabel: 'The search field', title: 'Find anything', description: 'Search reads every note, list and photo.' },
+  { target: 'tour-share', targetLabel: 'The Share button', title: 'Share what you choose', description: 'A note is private until you invite someone.' },
 ];
 
 /** Three things on a small screen, shown one at a time; the tour can be skipped or stepped back. */
@@ -62,6 +62,42 @@ export function Welcome() {
 }
 ```
 
+### Dimmed around the target
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Said } from '../example';
+import { Button } from '@liulidesign/core/Button';
+import { Tour, type TourStep } from '@liulidesign/core/Tour';
+
+const steps: TourStep[] = [
+  { target: 'tour-new', targetLabel: 'The New note button', title: 'Start a note', description: 'A note opens ready to type, and saves as you go.' },
+  { target: 'tour-search', targetLabel: 'The search field', title: 'Find anything', description: 'Search reads every note, list and photo.' },
+  { target: 'tour-share', targetLabel: 'The Share button', title: 'Share what you choose', description: 'A note is private until you invite someone.' },
+];
+
+/** One step that must be seen first: the page dims but a hole around its target, which still takes a press. */
+export function Spotlight() {
+  const step = useLocal<number | null>(null);
+  return (
+    <Said>
+      {say => (
+        <view className="gap-4">
+          <view id="tour-spot-new" className="self-start"><Button label="New note" variant="primary" startIcon="add" onClick={() => say('Created a note')} /></view>
+          <Button label="Show me around" width="content" onClick={() => step.set(0)} data-testid="tour-start" />
+          <Tour
+            steps={[{ target: 'tour-spot-new', targetLabel: 'The New note button', title: 'Start a note', description: 'A note opens ready to type, and saves as you go.' }]}
+            bind={step}
+            hasSpotlight
+            data-testid="tour"
+          />
+        </view>
+      )}
+    </Said>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -76,6 +112,7 @@ export function Welcome() {
 | `skipLabel` | `string` |  | "Skip": ends the tour from any step but the last. Defaults to "Skip" in the page's language. |
 | `doneLabel` | `string` |  | "Done": on the last step. Defaults to "Done" in the page's language. |
 | `stepLabel` | `((step: number, count: number) => string)` |  | Where the tour is, written by the app: `(step, count) => \`${step + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
+| `hasSpotlight` | `boolean` | `false` | Dims the page but a hole around the target, which follows it as it moves or scrolls; presses inside the hole still reach the target, presses on the dimmed rest do nothing. For a step that must be seen before anything else is touched. |
 | `data-testid` | `string` |  | On the callout. |
 
 - `bind` | `value` + `onChange`: props from one side only.
@@ -87,7 +124,7 @@ export function Welcome() {
 | callout | `<view>` | yes | A popover anchored to the target, on the inverted surface, clear of the target by its margin. |
 | caret | `<view>` | yes | A small point on the edge facing the target, on the target's centre line even when the callout is shifted to fit; it follows a flip. |
 | title | `<text>` | yes | The step's title, a heading. |
-| text | `<text>` | yes | One or two sentences. |
+| description | `<text>` | yes | One or two sentences under the title. |
 | count | `<text>` | yes | Where the tour is, from `stepLabel`. |
 | actions | `<view>` | yes | Skip, Back and Next; Done on the last step. |
 
@@ -107,7 +144,7 @@ export function Welcome() {
 - Enter or Space: Presses the button.
 - Press target: sm 32 px.
 - The callout is a group named for what it points at and its title: "The New note button: Start a note".
-- It has no backdrop, so the page under it keeps its taps and its focus.
+- Without `hasSpotlight` it has no backdrop, so the page under it keeps its taps and its focus. With it, the dimmed page takes no taps but keeps its focus and stays readable to assistive tech; the target keeps both.
 - When the tour ends the callout closes and focus stays where the user left it; if it was on a callout button, move it to the control the tour started from.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -126,7 +163,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- No dimmed backdrop with a cut-out around the target: the View has no mask.
 - A step does not wait for the user to do something; it moves on from its buttons.
 - Focus is not moved into the callout or back by the component.
 

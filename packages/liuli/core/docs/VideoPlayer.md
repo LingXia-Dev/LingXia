@@ -8,7 +8,7 @@ A video with its controls, over the picture or under it, and full screen. Status
 import { parseWebVTT, VideoPlayer } from '@liulidesign/core/VideoPlayer';
 ```
 
-VideoPlayer shows a `useVideo` player with VideoControls: play, seek, mute, speed and quality, and full screen as a dialog over the page. The page keeps the player, so Logic and the page drive the same video.
+VideoPlayer shows a `useVideo` player with its controls: over the picture as a quiet bar that hides on touch while it plays, or as a row under it. Play, seek, mute, speed and quality, captions, and full screen as a dialog over the page that shows the same player again. The page keeps the player, so Logic and the page drive the same video.
 
 ## Examples
 
@@ -27,7 +27,7 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 /** The picture with its controls over it; the qualities fill the settings menu. */
 export function Standard() {
   const player = useVideo();
-  return <VideoPlayer player={player} label="Big Buck Bunny" sources={sources} poster={poster} data-testid="standard" />;
+  return <VideoPlayer ref={player} label="Big Buck Bunny" sources={sources} poster={poster} data-testid="standard" />;
 }
 ```
 
@@ -46,7 +46,27 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 /** The controls in a row under the picture. */
 export function UnderThePicture() {
   const player = useVideo();
-  return <VideoPlayer player={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} variant="bar" data-testid="under" />;
+  return <VideoPlayer ref={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} variant="bar" data-testid="under" />;
+}
+```
+
+### With captions
+
+```tsx
+import { useVideo } from '@lingxia/view';
+import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
+
+const sources = [360, 720, 1080].map(height => ({
+  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,
+  label: `${height}p`,
+}));
+const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';
+const captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text: 'A big rabbit wakes up.' }, { start: 4, end: 10, text: 'Three rodents watch him.' }] }];
+
+/** Captions over the picture, kept above the bar, here and full screen. */
+export function Captions() {
+  const player = useVideo();
+  return <VideoPlayer ref={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} subtitles={captions} data-testid="captioned" />;
 }
 ```
 
@@ -54,23 +74,53 @@ export function UnderThePicture() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `player` (required) | `Video` |  | The `useVideo` player it shows; the page and Logic drive the same one. |
+| `ref` (required) | `Video` |  | The `useVideo` player it shows; the page and Logic drive the same one. |
 | `label` (required) | `string` |  | What the video shows, its accessible name. |
-| `labels` | `Partial<VideoControlsLabels>` |  | Words for the controls to use instead of Liuli's, which follow the page's language. |
+| `playLabel` | `string` |  | The play button. Defaults to "Play" in the page's language. |
+| `pauseLabel` | `string` |  | The pause button. Defaults to "Pause" in the page's language. |
+| `replayLabel` | `string` |  | The button that plays an ended video again. Defaults to "Replay" in the page's language. |
+| `muteLabel` | `string` |  | The mute button. Defaults to "Mute" in the page's language. |
+| `unmuteLabel` | `string` |  | The unmute button. Defaults to "Unmute" in the page's language. |
+| `seekLabel` | `string` |  | The scrubber. Defaults to "Seek" in the page's language. |
+| `fullscreenLabel` | `string` |  | The full-screen button. Defaults to "Full screen" in the page's language. |
+| `exitFullscreenLabel` | `string` |  | The button that leaves full screen. Defaults to "Exit full screen" in the page's language. |
+| `settingsLabel` | `string` |  | The settings button. Defaults to "Playback settings" in the page's language. |
+| `rateLabel` | `string` |  | The speed menu's heading. Defaults to "Playback speed" in the page's language. |
+| `qualityLabel` | `string` |  | The quality menu's heading. Defaults to "Quality" in the page's language. |
+| `autoLabel` | `string` |  | The quality choice that follows the connection. Defaults to "Auto" in the page's language. |
+| `liveLabel` | `string` |  | The badge on a live stream. Defaults to "Live" in the page's language. |
+| `loadingLabel` | `string` |  | Spoken while the video loads. Defaults to "Loading" in the page's language. |
+| `failedLabel` | `string` |  | Shown when the video cannot play. Defaults to "This video cannot play right now" in the page's language. |
+| `retryLabel` | `string` |  | The button that tries a failed video again. Defaults to "Retry" in the page's language. |
+| `showControlsLabel` | `string` |  | On touch, the picture's name while the bar is hidden. Defaults to "Show controls" in the page's language. |
+| `hideControlsLabel` | `string` |  | On touch, the picture's name while the bar shows. Defaults to "Hide controls" in the page's language. |
 | `poster` | `string` |  | Shown until the first frame, here and full screen. |
 | `variant` | `VideoPlayerVariant` | `'overlay'` | `overlay` lays the controls over the picture; `bar` puts them in a row under it. |
 | `isAutoPlay` | `boolean` | `false` | Starts playing once it can, muted where the platform requires it. |
 | `isLooping` | `boolean` | `false` | Starts again at the end. |
-| `onError` | `((error: VideoError) => void)` |  | Runs when the video fails; the controls already show the error and Retry. |
-| `seekMode` | `VideoSeekMode` | `'any'` | Controls scrubbing: `'any'`, `'played-only'`, or `'none'`. |
-| `maxSeekTime` | `number` |  | Optional upper bound in seconds for scrubbing. |
-| `maxRate` | `number` |  | Optional maximum playback rate offered in the speed menu. |
-| `subtitles` | `readonly VideoSubtitleTrack[]` |  | Optional WebVTT or pre-parsed subtitle tracks rendered over the video picture. |
-| `activeSubtitleId` | `string \| null` |  | Active subtitle track `id`; `null` hides captions; defaults to the first track when `subtitles` is given. |
+| `isMuted` | `boolean` | `false` | Starts without sound; the mute button turns it on. |
+| `seekMode` | `VideoSeekMode` | `'any'` | Scrubbing: anywhere, only back to where it has played, not at all, or up to a second, `{ upTo: 30 }`. |
+| `maxRate` | `number` |  | The fastest speed the settings offer, such as `1.5`. |
+| `subtitles` | `readonly VideoSubtitleTrack[]` |  | WebVTT or parsed caption tracks, shown over the picture here and full screen. |
+| `activeSubtitleId` | `string \| null` | `the first track` | The shown track's `id`; `null` hides captions. |
+| `id` | `string` |  | The `<video id>` Logic drives it by, with `page.video(id)`. |
 | `className` | `string` |  | Classes for the frame, such as its aspect ratio or width. |
-| `data-testid` | `string` |  | On the video; the controls take `<id>-controls`. |
+| `data-testid` | `string` |  | On the video; the controls take `<id>-controls`, full screen `<id>-controls-fullscreen-view`. |
 | `src` | `string` |  |  |
 | `sources` | `readonly VideoSource[]` |  |  |
+| `onLoadedMetadata` | `((event: VideoMetadata & TimeStamped) => void)` |  | Called when the duration and size are known. |
+| `onPlay` | `((event: TimeStamped) => void)` |  | Called when playback is asked to start. |
+| `onPlaying` | `((event: TimeStamped) => void)` |  | Called when frames start moving, after a start or a stall. |
+| `onPause` | `((event: VideoPauseEvent) => void)` |  | Called when playback pauses, with why. |
+| `onWaiting` | `((event: TimeStamped) => void)` |  | Called when playback stalls for data. |
+| `onSeeked` | `((event: { readonly currentTime: number; } & TimeStamped) => void)` |  | Called when a seek has finished, with the new time. |
+| `onTimeUpdate` | `((event: { readonly currentTime: number; } & TimeStamped) => void)` |  | Called as the playback time moves, a few times a second. |
+| `onEnded` | `((event: TimeStamped) => void)` |  | Called when playback reaches the end. |
+| `onError` | `((event: VideoError & TimeStamped) => void)` |  | Called when the video fails to load or play. |
+| `onRateChange` | `((event: { readonly playbackRate: number; } & TimeStamped) => void)` |  | Called when the playback speed changes. |
+| `onVolumeChange` | `((event: { readonly volume: number; readonly muted: boolean; } & TimeStamped) => void)` |  | Called when the volume or mute changes. |
+| `onQualityChange` | `((event: VideoQualityChangeEvent) => void)` |  | Called when a new quality is on screen. |
+| `onFullscreenChange` | `((event: { readonly fullscreen: boolean; } & TimeStamped) => void)` |  | Called when it enters or leaves full screen. |
 
 - `src` | `sources`: props from one side only.
 
@@ -79,7 +129,14 @@ export function UnderThePicture() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | video | `<video>` | yes | The picture, backed in black where it leaves room. |
-| controls | `<view>` | yes | VideoControls over the picture, or in a row under it. |
+| captions | `<view>` | no | The current caption on a dark plate, above the bar. |
+| surface | `<button>` | yes | The picture under the bar. On touch a tap shows or hides the bar, a double tap on the left or right half skips 10 s back or on, and a hold plays at 2x until release; with a mouse a click plays or pauses. |
+| boost | `<?>` | no | The fast rate, at the top while a hold lasts. |
+| bar | `<view>` | yes | Media glass at the bottom edge: the scrubber line, then play and the time, then settings, mute and full screen. Under the picture, one row: play, the slider, the time, settings, mute and full screen. |
+| scrubber | `<slider>` | no | A slider whose touch box grows up into the picture; it thickens and shows its thumb while pressed. Absent for live streams. |
+| centre | `<view>` | no | A large play before the first play, a ring from a play tap until the player answers and while loading, or the error with Retry. |
+| menu | `<view>` | no | Speed and quality, a row of chips each, in the bar's place while open. |
+| fullscreen | `<dialog>` | no | A dialog showing the player again, full window, with its captions, the same controls and a way out. |
 
 ## What an app may override
 
@@ -93,11 +150,23 @@ export function UnderThePicture() {
 - Pattern: none.
 - Name: label.
 - Description: none.
+- States: pressed (from mute and full screen); expanded (from the settings menu); busy (from play while the player loads).
+- Arrow keys on the scrubber: seek by 0.1 s steps.
+- Escape: leaves full screen.
 - The video is named by `label`; every control is named by `labels`.
+- The scrubber reads its position as "m:ss / m:ss" and runs left to right in every language.
+- Over the picture the accent is not used: progress, the chosen chip and LIVE paint in the media roles.
+- Faded controls stay in the tree, so a screen reader reaches every one of them.
+- On touch the picture is a button named "Show controls" or "Hide controls", for a keyboard; the double tap and the hold are shortcuts for the scrubber and the speed menu.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| controls | `on-media` on `media` | 4.5:1 | 7.94:1 | 7.94:1 |
+| icons and time | `on-media` on `media` | 4.5:1 | 7.94:1 | 7.94:1 |
+| progress line | `on-media` on `media` | 3:1 | 7.94:1 | 7.94:1 |
+| progress against the unplayed track | `on-media` on `on-media/20` over `media` | 3:1 | 4.68:1 | 4.68:1 |
+| chosen speed or quality | `media` on `on-media` | 4.5:1 | 7.94:1 | 7.94:1 |
+| speed or quality under the picture | `text` on `text/8` over `surface` | 4.5:1 | 13.91:1 | 11.29:1 |
+| chosen speed or quality under the picture | `on-accent-solid` on `accent-solid` | 4.5:1 | 5.62:1 | 4.80:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
 
@@ -105,6 +174,13 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Give it a poster, so the box is never blank before the first frame.
 - Do: Pass `sources` when the video comes at several qualities.
-- Don't: Start a video with sound on its own; use `isAutoPlay` only for muted or silent clips.
+- Do: Pass every label in the page's language.
+- Don't: Start a video with sound on its own; pair `isAutoPlay` with `isMuted`, or use it only for silent clips.
 
-Related: VideoControls.
+## Not yet
+
+| Missing | Needs | Meanwhile |
+| --- | --- | --- |
+| Hiding the bar when a mouse leaves the picture. | pointer enter and leave on components | with a mouse the bar stays up. |
+
+Related: Slider, Lightbox.

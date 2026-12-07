@@ -42,7 +42,7 @@
   --radius-checkbox: var(--radius-sm);
   --radius-segment: var(--radius-md);
 
-  /* An indeterminate ProgressBar: one period (a dash and half a dash), whatever its length, per 1.3 s, so a
+  /* An indeterminate Progress bar: one period (a dash and half a dash), whatever its length, per 1.3 s, so a
      longer dash on a wide track moves more calmly. Applied to a box one period wide. */
   --animate-progress-march: progress-march 1.3s linear infinite;
   @keyframes progress-march {
@@ -53,6 +53,23 @@
   @keyframes progress-march-rtl {
     from { transform: translateX(100%); }
     to { transform: translateX(0%); }
+  }
+
+  /* MessageTyping: three dots rise and brighten in turn, one cycle each third apart. */
+  --animate-typing-1: typing-1 1.2s ease-in-out infinite;
+  @keyframes typing-1 {
+    0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+    20% { opacity: 1; transform: translateY(-2px); }
+  }
+  --animate-typing-2: typing-2 1.2s ease-in-out infinite;
+  @keyframes typing-2 {
+    0%, 20%, 80%, 100% { opacity: 0.35; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(-2px); }
+  }
+  --animate-typing-3: typing-3 1.2s ease-in-out infinite;
+  @keyframes typing-3 {
+    0%, 40%, 100% { opacity: 0.35; transform: translateY(0); }
+    60% { opacity: 1; transform: translateY(-2px); }
   }
 
   /* Skeleton: a soft band crosses the box, then rests a moment before the next pass. */

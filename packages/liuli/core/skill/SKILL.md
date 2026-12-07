@@ -24,10 +24,10 @@ Liuli parts are TSX source compiled with your GPU pages: import each from its ow
 - Rows that belong together go in `ItemList` (each `Item` is read with its position); choices that
   belong together go in their group (`RadioGroup`, `ClickableCardGroup`).
 - Documents an agent writes or a person edits (notes, reports, lessons) come from
-  `@liulidesign/jinshu`: `JinshuView` to read, `JinshuEditor` to edit, `JinshuOutline`, `JinshuDiff`.
+  `@liulidesign/jinshu`: `JinshuView` to read, `JinshuEditor` to edit, `JinshuDiff`; core's `Outline` lists a document's headings.
   Short message text is core's `Markdown`.
-- A tap, double tap, hold or swipe on a surface is `useGesture`, and pinch-zoom-pan is `usePanZoom`
-  (`@liulidesign/core/gestures`); each swipe or hold still needs a visible control doing the same.
+- A tap, double tap, hold or swipe on a surface is useGesture, and pinch-zoom-pan is usePanZoom
+  (`import { useGesture, usePanZoom } from '@liulidesign/core/gestures'`); each swipe or hold still needs a visible control doing the same.
 
 ## 1a. One page for phone and desktop
 
@@ -41,7 +41,7 @@ Liuli parts are TSX source compiled with your GPU pages: import each from its ow
 - Colours are theme roles: `text-text`, `text-muted`, `text-accent`, `text-danger`, `bg-accent`,
   `bg-text/8`, `border-text/12`. Never hex, never `dark:` on a colour: roles follow appearance.
 - Type and spacing are steps: `text-footnote`, `text-body`, `text-title`, `gap-3`, `p-4`.
-- Fonts come only from the theme's type steps and weights (`font-medium`, `font-mono`), never a px size or a named family; canvas text is sized in `em` with a generic family (`0.875em sans-serif`).
+- Fonts come only from the theme's type steps and weights (`font-medium`, `font-mono`), never a px size or a named family; canvas text is sized in em with a generic family (`0.875em sans-serif`).
 - Restyle a part through its `className` with the same roles and steps; it is merged last and wins.
 
 ## 3. Look a part up, do not guess its props

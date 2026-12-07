@@ -17,8 +17,8 @@ export const doc: ComponentDoc = {
     { part: 'root', required: true, description: 'The pairs, a list named by `label`.' },
     { part: 'item', required: true, description: 'One pair; with a text value, read as "Label: value".' },
     { part: 'label', required: true, description: 'What the value is, in muted footnote type.' },
-    { part: 'value', required: true, description: 'A text value; it wraps rather than truncating. It carries the test id `<id>-<key>`.' },
-    { part: 'content', required: false, description: 'Holds a value that is not text: a Badge, an Avatar with a name. It carries the test id `<id>-<key>`.' },
+    { part: 'value', required: true, description: 'A text value; it wraps rather than truncating. It carries the test id `<testid>-<id>`.' },
+    { part: 'content', required: false, description: 'Holds a value that is not text: a Badge, an Avatar with a name. It carries the test id `<testid>-<id>`.' },
   ],
   accessibility: {
     pattern: null,
@@ -41,7 +41,7 @@ export const doc: ComponentDoc = {
       'Order the pairs by what people look for first, not by the record\'s fields.',
       'Use `rows` for a list that may have long values; `stacked` for a handful of short ones.',
       'Format dates and amounts as the rest of the app does.',
-      'At large text, a label word wider than its third widens the label column; keep labels to short words.',
+      'Keep labels short: the label column is as wide as the widest one, up to 40% of the list, where longer labels wrap.',
     ],
     dont: [
       'Use it for fields people edit; that is a form.',
@@ -53,7 +53,6 @@ export const doc: ComponentDoc = {
     { name: 'Stacked', title: 'Labels over their values' },
   ],
   gaps: [
-    { missing: 'A label column as wide as its longest label.', needs: 'text measurement before layout', today: 'A third of the row.' },
     { missing: 'A value that can be copied with a press.', needs: 'nothing from the View', today: 'The app puts an IconButton beside the text in `value`.' },
   ],
   playground: { props: { label: 'Invoice details' }, fixture: true },
@@ -65,7 +64,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a metadata list for the facts about one record.',
       hero: 'Invoice',
-      variants: [{ name: 'Stacked', title: 'Each label over its value, two to a line' }],
+      variants: [{ name: 'Stacked', title: 'Each label over its value, two to a line' }, { name: 'Shortened', title: 'The first facts, and the rest a press away' }],
     },
   },
 };

@@ -10,6 +10,7 @@ export const lightboxParts = {
   track: 'view',
   page: 'view',
   image: 'image',
+  video: 'view',
   caption: 'text',
 } as const;
 
@@ -51,6 +52,10 @@ export const lightboxRecipe = {
     base: 'size-full object-contain',
     /** After a release, a double tap or a button: glides and springs back to where the zoom settled. */
     settling: 'transition-transform duration-slow ease-standard',
+  },
+  /** As wide as the screen, at the video's own shape. */
+  video: {
+    base: 'w-full aspect-video rounded-none',
   },
   caption: {
     base: 'px-5 text-center text-footnote text-on-media',

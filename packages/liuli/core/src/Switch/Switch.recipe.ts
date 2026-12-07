@@ -4,8 +4,7 @@ export const switchParts = {
   root: 'view',
   control: 'switch',
   text: 'view',
-  loading: 'view',
-  spinner: 'view',
+  labelRow: 'view',
   label: 'text',
   description: 'text',
   failed: 'view',
@@ -24,13 +23,16 @@ export const switchRecipe = {
     variant: { standalone: '', row: 'self-stretch px-4 py-2.5 min-h-control-lg justify-center' } satisfies Record<SwitchVariant, string>,
     /** Label hidden, with an action: a failure's mark sits before the track. */
     hidden: 'flex-row items-center gap-2',
+    /** With an info button: the words, then the track, side by side. */
+    beside: 'flex-row items-center gap-3',
   },
   control: {
-    base: 'min-h-8 track:rounded-full track:bg-line-strong/45 contrast-more:track:bg-line-strong checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob thumb:border thumb:border-line thumb:shadow-contact disabled:track:bg-text/12 disabled:checked:track:bg-text/20',
-    /** With the label hidden: the track alone, as wide as it is, with a spinner before it while loading. */
+    /** Read-only, the knob lies flat: the state stays at full strength, only the lift that invites a press goes. */
+    base: 'min-h-8 track:rounded-full track:bg-line-strong/45 contrast-more:track:bg-line-strong checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob thumb:border thumb:border-line thumb:shadow-contact disabled:track:bg-text/12 disabled:checked:track:bg-text/20 read-only:thumb:shadow-none',
+    /** With the label hidden: the track alone, as wide as it is. */
     bare: 'self-start',
-    /** Busy, not unavailable: the track keeps its colour while presses are held off. */
-    loading: 'disabled:track:bg-line-strong/45 disabled:checked:track:bg-accent-solid',
+    /** Beside its words with an info button: the track, centred on them. */
+    beside: 'shrink-0',
     size: {
       sm: 'track:w-9 track:h-5 thumb:size-4',
       md: 'track:w-11 track:h-6.5 thumb:size-5.5',
@@ -38,20 +40,20 @@ export const switchRecipe = {
     /** Alone, keyboard focus rings the thumb; as a row it rings the row inside its edges, which run to the list's. */
     variant: {
       standalone: 'p-0 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus focus-visible:thumb:ring-offset-2',
-      row: '-mx-4 px-4 -my-2.5 py-2.5 transition-colors duration-fast ease-standard hover:bg-text/4 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+      row: '-mx-4 px-4 -my-2.5 py-2.5 transition-colors duration-fast ease-standard focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     } satisfies Record<SwitchVariant, string>,
+    /** A row a press would change lights under a pointer; a read-only one does not. */
+    pressableRow: 'hover:bg-text/4',
   },
   /** Centred against the track; the primitive lays it out beside the track. */
   text: {
     base: 'min-w-0 gap-0.5 self-stretch my-auto',
+    /** Beside the track rather than inside the switch: it takes the room the track leaves. */
+    beside: 'grow',
   },
-  /** While loading: the words, then the spinner beside the track. */
-  loading: {
-    base: 'flex-row items-center gap-3 self-stretch my-auto',
-    words: 'grow basis-0 min-w-0',
-  },
-  spinner: {
-    base: 'size-4 shrink-0 text-muted motion-safe:animate-spin',
+  /** The label and its info button. */
+  labelRow: {
+    base: 'flex-row items-center gap-1',
   },
   label: {
     base: 'text-body text-text',

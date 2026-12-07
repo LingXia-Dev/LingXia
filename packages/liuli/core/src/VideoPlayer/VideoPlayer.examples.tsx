@@ -11,17 +11,25 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 /** The picture with its controls over it; the qualities fill the settings menu. */
 export function Standard() {
   const player = useVideo();
-  return <VideoPlayer player={player} label="Big Buck Bunny" sources={sources} poster={poster} data-testid="standard" />;
+  return <VideoPlayer ref={player} label="Big Buck Bunny" sources={sources} poster={poster} data-testid="standard" />;
 }
 
 /** The controls in a row under the picture. */
 export function UnderThePicture() {
   const player = useVideo();
-  return <VideoPlayer player={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} variant="bar" data-testid="under" />;
+  return <VideoPlayer ref={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} variant="bar" data-testid="under" />;
+}
+
+const captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text: 'A big rabbit wakes up.' }, { start: 4, end: 10, text: 'Three rodents watch him.' }] }];
+
+/** Captions over the picture, kept above the bar, here and full screen. */
+export function Captions() {
+  const player = useVideo();
+  return <VideoPlayer ref={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} subtitles={captions} data-testid="captioned" />;
 }
 
 /** The home tile. */
 export function Specimen() {
   const player = useVideo();
-  return <VideoPlayer player={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} className="w-28" />;
+  return <VideoPlayer ref={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} className="w-28" />;
 }

@@ -48,7 +48,7 @@ export const doc: ComponentDoc = {
       'Say the consequence in `description` when an action cannot be undone.',
     ],
     dont: [
-      'Use it for a long list or a choice of values; use `Select` or a `BottomSheet` with a list.',
+      'Use it for a long list or a choice of values; use `Select` or a bottom `Dialog` with a list.',
       'Put the only way forward in it; an action sheet is always safe to cancel.',
       'Repeat Cancel as an item; the sheet has one.',
     ],
@@ -60,7 +60,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   playground: { props: { isOpen: false, label: 'This photo' }, fixture: true, opener: 'Photo options' },
-  related: ['BottomSheet', 'DropdownMenu', 'AlertDialog'],
+  related: ['Dialog', 'Menu', 'AlertDialog'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Pick what to do',

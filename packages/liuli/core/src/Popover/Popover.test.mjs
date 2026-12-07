@@ -83,3 +83,122 @@ test('anchored, with no trigger, the panel carries the popover\'s data-* props',
     export function render() { return <page><view id="spot" /><Popover label="Tip" anchor="spot" isOpen onOpenChange={() => {}} data-testid="tip" data-kind="hint" content={<text>Hi</text>} /></page>; }`);
   assert.deepEqual(wire(screen.getByTestId('tip-panel').props.dataAttributes), { kind: 'hint' });
 });
+
+test('Rename: a modal panel with a close button; the button closes a panel the app holds open, and the app hears it', async () => {
+  const screen = await renderExample('Popover/Popover', 'Rename');
+  screen.press(screen.getByTestId('rename'));
+  const panel = () => screen.queryAll(node => node.testId === 'rename-panel')[0];
+  assert.ok(panel().props.modal, 'focus and assistive tech stay inside');
+  const close = screen.getByTestId('rename-close');
+  assert.equal(close.props.ariaLabel, 'Close');
+  screen.press(close);
+  assert.equal(panel(), undefined);
+  screen.press(screen.getByTestId('rename'));
+  assert.ok(panel(), 'it opens again: the app followed the close');
+  screen.type(screen.getByTestId('rename-input'), 'Weekend shop');
+  screen.press(screen.getByTestId('rename-save'));
+  assert.equal(panel(), undefined);
+  assert.equal(textOf(screen.getByTestId('list-name')), 'Weekend shop');
+});
+
+test('TextSize: opening focuses the slider the panel is for, not the reset button before it', async () => {
+  const screen = await renderExample('Popover/Popover', 'TextSize');
+  const slider = () => screen.getByTestId('text-size-slider');
+  screen.press(screen.getByTestId('text-size'));
+  assert.equal(slider().props.focusRequest, 1, 'the slider asks for focus as the panel opens');
+  assert.equal(screen.getByTestId('text-size-reset').props.focusRequest, undefined);
+  screen.escape();
+  screen.press(screen.getByTestId('text-size'));
+  assert.equal(slider().props.focusRequest, 2, 'and again on each opening');
+});
+
+test('Person: openOn="interest" wraps the words in one button that shows a hint panel on interest and on a press', async () => {
+  const screen = await renderExample('Popover/Popover', 'Person');
+  const trigger = screen.getByTestId('ana');
+  assert.equal(trigger.tag, 'button');
+  assert.equal(trigger.children[0].tag, 'text', 'the words stay the author\'s own');
+  assert.equal(screen.queryAll(node => node.tag === 'button').length, 1, 'one focus stop');
+  assert.ok(trigger.props.interestFor, 'shown while a pointer or focus rests on it');
+  assert.ok(trigger.props.onClick, 'and by a press');
+  screen.press(trigger);
+  const panel = screen.getByTestId('ana-panel');
+  assert.equal(panel.props.ariaLabel, 'About Ana Lima');
+  assert.equal(panel.props.role, 'dialog');
+  assert.equal(panel.props.modal, undefined);
+});
+
+test('Term: on interest the panel opens at the side of its trigger, whose words are underlined, dotted', async () => {
+  const screen = await renderExample('Popover/Popover', 'Term');
+  const { textDecorationLine, textDecorationStyle } = screen.getByTestId('seat').props;
+  assert.deepEqual([textDecorationLine, textDecorationStyle], ['underline', 'dotted']);
+  screen.press(screen.getByTestId('seat'));
+  assert.ok(JSON.stringify(screen.getByTestId('seat-panel').props).includes('inline-end'));
+});
+
+test('openOn="interest" on a Link mid-sentence shows the panel on interest and on a press', async () => {
+  const screen = await renderPage(`
+    import { Popover } from '@liulidesign/core/Popover';
+    import { Link } from '@liulidesign/core/Link';
+    export function render() { return <page><text>Due <Popover openOn="interest" label="Due" data-testid="due" content={<text>Sunday 18:00</text>}><Link label="Sunday" data-testid="when" /></Popover>, at six.</text></page>; }
+  `);
+  const link = screen.getByTestId('when');
+  assert.equal(link.tag, 'link');
+  assert.ok(link.props.interestFor);
+  screen.press(link);
+  assert.equal(screen.getByTestId('when').props.ariaExpanded, 1);
+});
+
+test('openOn="interest": isDisabled leaves the words as they are, with no panel; isOpen shows it from code', async () => {
+  const screen = await renderPage(`
+    import { Popover } from '@liulidesign/core/Popover';
+    export function render() {
+      return <page>
+        <Popover openOn="interest" label="About Ana" content={<text>Designer</text>} isDisabled data-testid="off"><text data-testid="ana">Ana</text></Popover>
+        <Popover openOn="interest" label="About Rui" content={<text>Engineer</text>} isOpen onOpenChange={() => {}} data-testid="on"><text>Rui</text></Popover>
+      </page>;
+    }
+  `);
+  assert.equal(screen.getByTestId('ana').parent.tag, 'page', 'no button wraps the words');
+  assert.equal(screen.queryAll(node => node.testId === 'off-panel').length, 0);
+  assert.equal(screen.getByTestId('on-panel').props.ariaLabel, 'About Rui');
+});
+
+test('openOn="interest": openDelay and closeDelay reach the hint panel; unset, the View keeps its defaults', async () => {
+  const screen = await renderPage(`
+    import { Popover } from '@liulidesign/core/Popover';
+    export function render() {
+      return (
+        <page>
+          <Popover openOn="interest" label="Ana Lima" content={<text>Designer</text>} openDelay={800} data-testid="slow"><text>Ana</text></Popover>
+          <Popover openOn="interest" label="Kai Chen" content={<text>Engineer</text>} data-testid="plain"><text>Kai</text></Popover>
+        </page>
+      );
+    }
+  `);
+  assert.deepEqual(JSON.parse(JSON.stringify(screen.getByTestId('slow').props.interestDelay)), { open: 800 });
+  assert.equal(screen.getByTestId('plain').props.interestDelay, undefined);
+});
+
+test('hasAutoFocus={false}: the panel opens leaving focus where it was; a modal panel takes it anyway', async () => {
+  const screen = await renderPage(`
+    import { Popover } from '@liulidesign/core/Popover';
+    import { Button } from '@liulidesign/core/Button';
+    export function render() {
+      return (
+        <page>
+          <Popover title="Suggestions" content={<Button label="Use" />} hasAutoFocus={false} data-testid="quiet"><Button label="Suggest" /></Popover>
+          <Popover title="Options" content={<Button label="Apply" />} data-testid="plain"><Button label="Options" /></Popover>
+          <Popover title="Rename" content={<Button label="Save" />} hasAutoFocus={false} isModal data-testid="modal"><Button label="Rename" /></Popover>
+        </page>
+      );
+    }
+  `);
+  screen.press(screen.getByTestId('quiet'));
+  assert.equal(screen.getByTestId('quiet-panel').props.noAutoFocus, 1, 'the core leaves focus on the trigger');
+  screen.escape();
+  screen.press(screen.getByTestId('plain'));
+  assert.equal(screen.getByTestId('plain-panel').props.noAutoFocus, undefined);
+  screen.escape();
+  screen.press(screen.getByTestId('modal'));
+  assert.equal(screen.getByTestId('modal-panel').props.noAutoFocus, undefined, 'a modal panel keeps focus inside, so it takes it');
+});

@@ -5,7 +5,7 @@
 An icon by what it means, from a set an app or theme can replace. Status: preview.
 
 ```ts
-import { iconNames, iconKeywords, iconPaths, useIcon, Icon, IconSetProvider } from '@liulidesign/core/Icon';
+import { iconNames, iconKeywords, iconPaths, useIcon, useIconRef, Icon, IconSetProvider } from '@liulidesign/core/Icon';
 ```
 
 Icon draws one icon in the colour of the text around it. Code asks for an icon by meaning, such as `close`, `search` or `chevron-end`, and the set in use decides its shape: the default set is 134 icons from Lucide, and `IconSetProvider` swaps in another set, or a single icon, for everything inside it. Icons that point along the reading direction turn round in right-to-left layouts.
@@ -146,6 +146,26 @@ export function Mirrored() {
 }
 ```
 
+### Closed shapes, filled
+
+```tsx
+import { Icon } from '@liulidesign/core/Icon';
+
+/** The closed shapes that fill, beside their outlines: a filled one says chosen, starred, on. */
+export function Filled() {
+  return (
+    <view className="flex-row flex-wrap gap-5 text-text">
+      {(['heart', 'star', 'bookmark', 'folder', 'message', 'cloud', 'notifications', 'shield'] as const).map(name => (
+        <view key={name} className="flex-row gap-2">
+          <Icon name={name} />
+          <Icon name={`${name}-filled`} data-testid={`${name}-filled`} />
+        </view>
+      ))}
+    </view>
+  );
+}
+```
+
 ### Your own icon, and a swapped one
 
 ```tsx
@@ -201,7 +221,7 @@ export function Everything() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `name` | `"add" \| "add-circle" \| "align-center" \| "align-end" \| "align-start" \| "archive" \| "arrow-down" \| "arrow-end" \| "arrow-start" \| "arrow-up" \| "attach" \| "blocked" \| "bluetooth" \| "bold" \| "bolt" \| "bookmark" \| "calendar" \| "camera" \| "cancel" \| "cart" \| "chart" \| "check" \| "checklist" \| "chevron-down" \| "chevron-end" \| "chevron-start" \| "chevron-up" \| "circle" \| "click" \| "clock" \| "close" \| "cloud" \| "code" \| "collapse" \| "compass" \| "copy" \| "dark" \| "delete" \| "devices" \| "document" \| "download" \| "edit" \| "error" \| "expand" \| "external-link" \| "file" \| "filter" \| "flag" \| "folder" \| "formula" \| "forward" \| "globe" \| "grid" \| "heading" \| "heart" \| "help" \| "hidden" \| "highlight" \| "history" \| "home" \| "image" \| "images" \| "inbox" \| "info" \| "italic" \| "key" \| "layers" \| "light" \| "like" \| "link" \| "list" \| "location" \| "lock" \| "mail" \| "menu" \| "message" \| "microphone" \| "more" \| "more-vertical" \| "mute" \| "note" \| "notifications" \| "notifications-off" \| "palette" \| "pause" \| "payment" \| "phone" \| "pin" \| "play" \| "print" \| "qr-code" \| "redo" \| "refresh" \| "remove" \| "reply" \| "route" \| "rows" \| "save" \| "search" \| "send" \| "settings" \| "share" \| "shield" \| "sign-in" \| "sign-out" \| "sliders" \| "sort" \| "sparkles" \| "star" \| "stop" \| "strikethrough" \| "subscript" \| "success" \| "superscript" \| "table" \| "tag" \| "template" \| "terminal" \| "text-input" \| "transfer" \| "underline" \| "undo" \| "unlock" \| "upload" \| "user" \| "users" \| "video" \| "visible" \| "volume" \| "warning" \| "wifi" \| "window" \| "zoom-in" \| "zoom-out"` |  | The icon by what it means: `close`, `search`, `chevron-end`. The set in use decides how it is drawn. |
+| `name` | `"add" \| "add-circle" \| "add-reaction" \| "align-center" \| "align-end" \| "align-start" \| "archive" \| "arrow-down" \| "arrow-end" \| "arrow-start" \| "arrow-up" \| "attach" \| "blocked" \| "bluetooth" \| "bold" \| "bolt" \| "bookmark" \| "bookmark-filled" \| "calendar" \| "camera" \| "cancel" \| "cart" \| "chart" \| "check" \| "checklist" \| "chevron-down" \| "chevron-end" \| "chevron-start" \| "chevron-up" \| "circle" \| "click" \| "clock" \| "close" \| "cloud" \| "cloud-filled" \| "code" \| "collapse" \| "compass" \| "copy" \| "dark" \| "delete" \| "devices" \| "document" \| "download" \| "edit" \| "error" \| "expand" \| "external-link" \| "file" \| "filter" \| "flag" \| "folder" \| "folder-filled" \| "formula" \| "forward" \| "globe" \| "grid" \| "grip" \| "heading" \| "heart" \| "heart-filled" \| "help" \| "hidden" \| "highlight" \| "history" \| "home" \| "image" \| "images" \| "inbox" \| "info" \| "italic" \| "key" \| "layers" \| "light" \| "like" \| "link" \| "list" \| "location" \| "lock" \| "mail" \| "menu" \| "message" \| "message-filled" \| "microphone" \| "more" \| "more-vertical" \| "mute" \| "note" \| "notifications" \| "notifications-filled" \| "notifications-off" \| "palette" \| "pause" \| "payment" \| "phone" \| "pin" \| "play" \| "print" \| "qr-code" \| "redo" \| "refresh" \| "remove" \| "reply" \| "route" \| "rows" \| "save" \| "search" \| "send" \| "settings" \| "share" \| "shield" \| "shield-filled" \| "sidebar" \| "sign-in" \| "sign-out" \| "sliders" \| "sort" \| "sparkles" \| "star" \| "star-filled" \| "stop" \| "strikethrough" \| "subscript" \| "success" \| "superscript" \| "table" \| "tag" \| "template" \| "terminal" \| "text-input" \| "transfer" \| "underline" \| "undo" \| "unlock" \| "upload" \| "user" \| "users" \| "video" \| "visible" \| "volume" \| "warning" \| "wifi" \| "window" \| "zoom-in" \| "zoom-out"` |  | The icon by what it means: `close`, `search`, `chevron-end`, or a closed shape filled: `star-filled`. The set in use decides how it is drawn. |
 | `icon` | `IconDefinition` |  | An icon of the app's own, or one module from a set, drawn as given whatever set is in use. |
 | `size` | `IconSize` | `'md'` | 16, 20 or 24 points; `inline` follows the text around it, 20 beside body text and growing with a heading. |
 | `label` | `string` |  | What the icon says, when nothing beside it does. Without it the icon is decoration and is not read. |
@@ -214,7 +234,7 @@ export function Everything() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `icons` (required) | `Partial<Readonly<Record<"circle" \| "info" \| "success" \| "warning" \| "add" \| "remove" \| "close" \| "check" \| "edit" \| "delete" \| "copy" \| "share" \| "download" \| "upload" \| "refresh" \| "search" \| "filter" \| "sort" \| "more" \| "more-vertical" \| "menu" \| "settings" \| "send" \| "save" \| "undo" \| "redo" \| "link" \| "external-link" \| "attach" \| "print" \| "sign-in" \| "sign-out" \| "chevron-down" \| "chevron-up" \| "chevron-start" \| "chevron-end" \| "arrow-up" \| "arrow-down" \| "arrow-start" \| "arrow-end" \| "home" \| "expand" \| "collapse" \| "error" \| "help" \| "cancel" \| "add-circle" \| "blocked" \| "lock" \| "unlock" \| "visible" \| "hidden" \| "user" \| "users" \| "calendar" \| "clock" \| "mail" \| "phone" \| "message" \| "notifications" \| "notifications-off" \| "star" \| "heart" \| "like" \| "bookmark" \| "tag" \| "flag" \| "location" \| "image" \| "camera" \| "file" \| "document" \| "folder" \| "cloud" \| "globe" \| "light" \| "dark" \| "cart" \| "payment" \| "chart" \| "list" \| "grid" \| "play" \| "pause" \| "stop" \| "volume" \| "mute" \| "microphone" \| "video" \| "wifi" \| "palette" \| "click" \| "text-input" \| "checklist" \| "compass" \| "layers" \| "rows" \| "template" \| "pin" \| "archive" \| "inbox" \| "reply" \| "forward" \| "history" \| "sparkles" \| "qr-code" \| "terminal" \| "shield" \| "key" \| "bluetooth" \| "devices" \| "sliders" \| "bold" \| "italic" \| "underline" \| "strikethrough" \| "code" \| "highlight" \| "superscript" \| "subscript" \| "heading" \| "table" \| "formula" \| "align-start" \| "align-center" \| "align-end" \| "zoom-in" \| "zoom-out" \| "transfer" \| "route" \| "window" \| "images" \| "note" \| "bolt", IconDefinition>>>` |  | The icons to draw for the names they cover; the rest stay as the default set draws them. |
+| `icons` (required) | `Partial<Readonly<Record<"circle" \| "info" \| "success" \| "warning" \| "add" \| "remove" \| "close" \| "check" \| "edit" \| "delete" \| "copy" \| "share" \| "download" \| "upload" \| "refresh" \| "search" \| "filter" \| "sort" \| "more" \| "more-vertical" \| "menu" \| "sidebar" \| "settings" \| "send" \| "save" \| "undo" \| "redo" \| "link" \| "external-link" \| "attach" \| "print" \| "sign-in" \| "sign-out" \| "chevron-down" \| "chevron-up" \| "chevron-start" \| "chevron-end" \| "arrow-up" \| "arrow-down" \| "arrow-start" \| "arrow-end" \| "home" \| "expand" \| "collapse" \| "error" \| "help" \| "cancel" \| "add-circle" \| "blocked" \| "lock" \| "unlock" \| "visible" \| "hidden" \| "user" \| "users" \| "calendar" \| "clock" \| "mail" \| "phone" \| "message" \| "notifications" \| "notifications-off" \| "star" \| "heart" \| "like" \| "bookmark" \| "tag" \| "flag" \| "location" \| "image" \| "camera" \| "file" \| "document" \| "folder" \| "cloud" \| "globe" \| "light" \| "dark" \| "cart" \| "payment" \| "chart" \| "list" \| "grid" \| "play" \| "pause" \| "stop" \| "volume" \| "mute" \| "microphone" \| "add-reaction" \| "video" \| "wifi" \| "palette" \| "click" \| "text-input" \| "checklist" \| "compass" \| "layers" \| "rows" \| "template" \| "pin" \| "archive" \| "inbox" \| "reply" \| "forward" \| "history" \| "sparkles" \| "qr-code" \| "terminal" \| "shield" \| "key" \| "bluetooth" \| "devices" \| "sliders" \| "bold" \| "italic" \| "underline" \| "strikethrough" \| "code" \| "highlight" \| "superscript" \| "subscript" \| "heading" \| "table" \| "formula" \| "align-start" \| "align-center" \| "align-end" \| "grip" \| "zoom-in" \| "zoom-out" \| "transfer" \| "route" \| "window" \| "images" \| "note" \| "bolt", IconDefinition>>>` |  | The icons to draw for the names they cover; the rest stay as the default set draws them. |
 | `children` (required) | `Element` |  | One element; every Liuli component inside it draws from `icons`. |
 
 ## Anatomy
@@ -260,12 +280,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Don't: Use an icon alone for an action people rarely take; pair it with a word.
 - Don't: Flip a directional icon yourself; the set marks which ones mirror.
 - Don't: Scale an icon with a class to sizes between the three; the stroke would go soft.
-
-## Not yet
-
-| Missing | Needs | Meanwhile |
-| --- | --- | --- |
-| A stroke that keeps one weight at every size. | nothing from the View; a decision on optical sizes | The stroke scales with the icon: 1.2 px at 16, 1.5 px at 20, 1.8 px at 24. |
-| Filled and two-tone variants of a name. | a second set and a variant on the name | One outline per name; an app passes its own filled icon with `icon`. |
 
 Related: Button, Item.

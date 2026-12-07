@@ -63,3 +63,46 @@ test('Welcome: at large text the buttons wrap under the step count and stay at t
   assert.deepEqual([footer.props.flexWrap, actions.props.flexWrap, actions.props.justify], ['wrap', 'wrap', 'end']);
   assert.equal(actions.props.marginInlineStart, 'auto', 'alone on its line, the row keeps to the end');
 });
+
+test('a step whose target is not on the page is passed over, the way the person was going; the tour ends past either end', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Tour } from '@liulidesign/core/Tour';
+    const step = (target, title) => ({ target, targetLabel: title, title, description: title });
+    export function render() {
+      const at = useLocal(null);
+      return (
+        <page>
+          <button id="one" onClick={() => at.set(0)} data-testid="start">One</button>
+          <button id="three">Three</button>
+          <text data-testid="at">{String(at.value)}</text>
+          <Tour bind={at} steps={[step('one', 'First'), step('gone', 'Missing'), step('three', 'Third'), step('away', 'Also missing')]} data-testid="tour" />
+        </page>
+      );
+    }
+  `);
+  const at = () => textOf(screen.getByTestId('at'));
+  screen.press(screen.getByTestId('start'));
+  screen.press(screen.getByTestId('tour-next'));
+  assert.deepEqual([at(), shownTitle(screen)], ['2', 'Third'], 'Next passes over the missing step');
+  screen.press(screen.getByTestId('tour-back'));
+  assert.deepEqual([at(), shownTitle(screen)], ['0', 'First'], 'Back passes over it the other way');
+  screen.press(screen.getByTestId('start'));
+  screen.press(screen.getByTestId('tour-next'));
+  screen.press(screen.getByTestId('tour-next'));
+  assert.deepEqual([at(), shownTitle(screen)], ['null', null], 'a missing last step ends the tour');
+});
+
+test('Spotlight: the page dims from a backdrop with a hole around the step\'s target; Welcome leaves the page undimmed', async () => {
+  const screen = await renderExample('Tour/Tour', 'Spotlight');
+  screen.press(screen.getByTestId('tour-start'));
+  const backdrop = screen.getByTestId('tour-backdrop');
+  assert.deepEqual([backdrop.props.spotlight, backdrop.props.background, backdrop.props.ariaHidden], [6, 'scrim', 1]);
+  assert.equal(callout(screen).props.anchorTo, '--lx-popover-' + callout(screen).props.elementId, 'the hole and the callout share the anchor');
+  screen.press(screen.getByTestId('tour-next'));
+  assert.equal(screen.queryAll(node => node.testId === 'tour-backdrop').length, 0, 'it goes with the tour');
+  const plain = await renderExample('Tour/Tour', 'Welcome');
+  plain.press(plain.getByTestId('tour-start'));
+  assert.equal(plain.queryAll(node => node.testId === 'tour-backdrop').length, 0);
+});

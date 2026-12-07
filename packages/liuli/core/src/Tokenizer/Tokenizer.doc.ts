@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'Typed entries that become tokens',
   description:
     'Tokenizer is a field whose value is a list of words the user types: addresses, tags, keywords. Enter, a comma, a semicolon or a line break turns the text into a token, a pasted list splits into one token each, and leaving the field keeps what was typed. ' +
-    'An entry already there is not added twice. With `validate`, a refused entry stays in the editor with the reason as the field\'s error. It carries Field\'s label, help text and status.',
+    'An entry already there is not added twice. With `validate`, a refused entry stays in the editor with the reason as the field\'s error. With `suggestions` a list under the editor offers matching entries and the typed text as a new one; `onQueryChange` looks them up elsewhere. `maxEntries` caps the count, `hasClear` removes them all, and Backspace in the empty editor takes the last token back. It carries Field\'s label, help text and status.',
   keywords: ['tokenizer', 'tags', 'chips', 'token input', 'recipients', 'emails', 'keywords', 'free text', 'multiple'],
   propsType: 'TokenizerProps',
   recipe: { map: 'tokenizerRecipe', parts: 'tokenizerParts' },
@@ -22,7 +22,10 @@ export const doc: ComponentDoc = {
     description: ['description', 'status'],
     states: [{ state: 'disabled', from: 'isDisabled' }, { state: 'invalid', from: 'status, or an entry validate refused' }],
     keyboard: [
-      { keys: 'Enter', effect: 'Turns the typed text into a token' },
+      { keys: 'Enter', effect: 'Turns the typed text, or the suggestion the arrows are on, into a token' },
+      { keys: 'Up and Down', effect: 'Move through the suggestions while focus stays in the text' },
+      { keys: 'Backspace', effect: 'In the empty editor, removes the last token' },
+      { keys: 'Escape', effect: 'Closes the suggestions' },
       { keys: ', or ;', effect: 'Ends the entry before it, which becomes a token' },
       { keys: 'Tab', effect: 'To each token\'s remove button, then the editor; leaving the editor keeps what was typed' },
     ],
@@ -34,6 +37,7 @@ export const doc: ComponentDoc = {
     notes: [
       'The editor is named by the field\'s label and described by its help and status; a refused entry is announced as the field\'s error.',
       'Each token\'s remove button says what it removes.',
+      'With suggestions the editor is a combobox: the suggestion the arrows are on is its active descendant, and the list is never focused.',
     ],
   },
   guidance: {
@@ -42,20 +46,17 @@ export const doc: ComponentDoc = {
       'Check addresses or codes with `validate`, so a typo is fixed before it becomes a token.',
     ],
     dont: [
-      'Use it to choose from a known list; a MultiSelect offers the options.',
+      'Use it to choose only from a known list; a MultiSelect offers the options. Suggestions here are a help, not a limit.',
       'Use it for one value; that is a TextInput.',
     ],
   },
   examples: [
     { name: 'Recipients', title: 'Email addresses, checked as they are entered' },
     { name: 'Tags', title: 'Free tags, small' },
+    { name: 'Topics', title: 'Suggestions, a limit and clearing' },
     { name: 'Empty', title: 'Nothing entered, with an error' },
   ],
   gaps: [],
-  limits: [
-    'Backspace in an empty editor does not remove the last token; its own button does.',
-    'It suggests nothing while typing; a Combobox suggests from a list.',
-  ],
   playground: { props: { label: 'Tags', placeholder: 'Add a tag' }, fixture: true },
   related: ['MultiSelect', 'Token', 'TextInput', 'Combobox'],
   gallery: {
@@ -67,6 +68,7 @@ export const doc: ComponentDoc = {
       hero: 'Recipients',
       variants: [
         { name: 'Tags', title: 'Free tags, in the small size' },
+        { name: 'Topics', title: 'Suggestions while typing, five at most, cleared at once' },
         { name: 'Empty', title: 'Empty and required, with an error' },
         { name: 'StateDisabled', title: 'Disabled, with the reason' },
       ],

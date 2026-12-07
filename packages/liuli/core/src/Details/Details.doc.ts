@@ -15,7 +15,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'group', required: false, description: 'DetailsGroup: rows in one bordered list, divided by hairlines.' },
     { part: 'summary', required: true, description: 'The toggle: a button named by `label` that announces whether it is expanded.' },
-    { part: 'icon', required: false, description: '`startIcon`, before the label; not read.' },
+    { part: 'icon', required: false, description: '`icon`, before the label; not read.' },
     { part: 'description', required: false, description: 'A second line under the label, read with it.' },
     { part: 'chevron', required: true, description: 'Turns over as the row opens.' },
     { part: 'box', required: false, description: 'The clip around the body; mounted only while open.' },

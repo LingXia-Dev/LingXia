@@ -1,4 +1,4 @@
-import { createContext, cx, useContext, useId, useLocal, type Child, type Color, type LinkTarget } from '@lingxia/view';
+import { createContext, cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type PressEvent } from '@lingxia/view';
 import type { Press } from '../internal/press';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph, glyphGrowth, useTextGrowth } from '../internal/Glyph';
@@ -7,10 +7,12 @@ import { SpinnerMark } from '../internal/spinner';
 
 // On a solid fill the spinner's ring is the fill's own on-colour, faint.
 const spinnerRing: Partial<Record<ButtonVariant, Color>> = { primary: 'on-accent-solid/30', destructive: 'on-danger-solid/30' };
-import { reportFailure, settleFlag } from '../internal/settle';
+import { ActionRow } from '../internal/menu';
+import { reportFailure } from '../internal/report';
 import { registerPressable, identityOf, useTrigger } from '../internal/trigger';
 import { dataOf } from '../internal/data';
 import { buttonRecipe as r } from './Button.recipe';
+import { HoverHint } from '../internal/HoverHint';
 import { LayerContext } from '../internal/layer';
 import { SharedRowContext } from '../internal/footer';
 
@@ -34,21 +36,19 @@ export interface ButtonOwnProps {
   startIcon?: IconRef;
   /** An icon after the label: a chevron for a button that opens something, an arrow for one that goes on. */
   endIcon?: IconRef;
-  /** Draws `startIcon` alone in a square; `label` stays the accessible name. For a named icon button use IconButton. @default false */
-  isIconOnly?: boolean;
   /** Drawn after the label: a count, a shortcut hint. Hidden from assistive tech. */
   endContent?: Child;
-  /** Lifts the button off the page with a shadow, for the one action that floats over scrolling content. @default false */
-  isFloating?: boolean;
   /** `content` keeps its own width in a column; `fill` stretches across. Unset follows the parent. */
   width?: ButtonWidth;
   /** For a ghost or link button at the edge of a row: its padding hangs past that side, so the label or the icon's drawing lines up with the content edge, as the text above and below does. */
   edge?: ButtonEdge;
   /** A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. @default false */
   isFocusKept?: boolean;
+  /** A `useElement()` handle attached to the button: to bring focus back to it after an action. */
+  ref?: ElementHandle;
   /** @default false */
   isDisabled?: boolean;
-  /** Why it is disabled: read as the button's description while disabled; not drawn. */
+  /** Why it is disabled. With it, a disabled button keeps its Tab stop, is described by the reason, and shows it as a hint under a resting pointer or a long press. */
   disabledMessage?: string;
   /** Shows a spinner and ignores presses; the button stays focusable and reports busy. @default false */
   isLoading?: boolean;
@@ -61,8 +61,8 @@ export interface ButtonOwnProps {
 
 /** What a press on a Button or IconButton does. */
 export interface ButtonActions {
-  /** Runs on press, before `clickAction`. */
-  onClick?: () => void;
+  /** Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. */
+  onClick?: (event: PressEvent) => void;
   /** An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label. */
   clickAction?: () => Promise<unknown>;
 }
@@ -72,11 +72,15 @@ export type ButtonProps = ButtonOwnProps & Press<ButtonActions>;
 export interface ButtonGroupState {
   /** The buttons share edges and round only the group's two ends. */
   isAttached: boolean;
+  /** Stacked: an attached group joins its buttons top to bottom. */
+  isVertical?: boolean;
   size?: ButtonSize;
   variant?: ButtonVariant;
   isDisabled: boolean;
   /** Joined to a field in an InputGroup: the field's 3:1 edge and no shadow, so the row is one shape. */
   isFieldEdge?: boolean;
+  /** In the menu of a group's buttons that did not fit: each button is a row of it. */
+  isInMenu?: boolean;
 }
 
 /** Set by ButtonGroup for the buttons inside it. */
@@ -91,13 +95,12 @@ const squareSides = { sm: 32, md: 40, lg: 48 } satisfies Record<ButtonSize, numb
 export function Button({
   label,
   isFocusKept,
+  ref,
   variant: ownVariant,
   size: ownSize,
   startIcon,
   endIcon,
-  isIconOnly = false,
   endContent,
-  isFloating = false,
   width,
   edge: ownEdge,
   isDisabled: ownDisabled = false,
@@ -111,6 +114,17 @@ export function Button({
   'data-testid': testId, ...attributes
 }: ButtonProps) {
   const group = useContext(ButtonGroupContext);
+  // IconButton's own: the icon alone in a square, the label read, not drawn.
+  const isIconOnly = (attributes as { lxIconOnly?: boolean }).lxIconOnly === true;
+  // A button never moves between a group's row and its menu: each place mounts its own.
+  if (group?.isInMenu) {
+    const run = (event: PressEvent) => { onClick?.(event); clickAction?.().catch(error => reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error)); };
+    const variant = (ownVariant ?? group.variant) === 'destructive' ? 'destructive' : 'default';
+    const disabled = ownDisabled || group.isDisabled;
+    return to !== undefined
+      ? <ActionRow label={label} icon={startIcon} to={to} isDisabled={disabled} variant={variant} testId={testId} />
+      : <ActionRow label={label} icon={startIcon} onClick={run} isDisabled={disabled} variant={variant} testId={testId} />;
+  }
   const shares = useContext(SharedRowContext) && width === undefined && !isIconOnly && group === null;
   const layer = useContext(LayerContext);
   const trigger = useTrigger();
@@ -128,13 +142,17 @@ export function Button({
     ...(edge && { [edge === 'start' ? 'marginInlineStart' : 'marginInlineEnd']: -((square - glyph!.width) / 2 + glyph!.width * 5 / 24) }),
   };
   const isDisabled = ownDisabled || group?.isDisabled === true;
-  const reasonId = `${useId()}-reason`;
+  const own = useId();
+  const reasonId = `${own}-reason`;
   const hasReason = isDisabled && disabledMessage !== undefined;
+  // A disabled button that explains itself stays reachable; its reason is a hint unless an overlay already gives one.
+  const reasonHint = hasReason && trigger?.interestFor === undefined ? `${own}-hint` : undefined;
+  const interestFor = reasonHint ?? trigger?.interestFor;
   const pending = useLocal(false);
   const busy = isLoading || pending.value;
-  const press = async () => {
+  const press = async (event: PressEvent) => {
     if (busy) return;
-    onClick?.();
+    onClick?.(event);
     if (!clickAction) return;
     pending.set(true);
     try {
@@ -143,12 +161,12 @@ export function Button({
       // Logged here, in every build: nothing else would show that the action failed.
       reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error);
     } finally {
-      settleFlag(pending, false);
+      pending.set(false);
     }
   };
   const classes = cx(
-    r.root.base, !edge && r.root.fit, r.root.variant[variant], variant === 'secondary' && layer === 'overlay' && r.root.overlay, r.root.disabled[variant], isIconOnly ? r.root.square[size] : r.root.size[size],
-    flush && r.root.flush[flush], group?.isAttached && r.root.attached, group?.isFieldEdge && r.root.fieldEdge, isFloating && !isDisabled && r.root.floating, width && r.root.width[width], shares && r.root.share, edge && r.root.edge[edge][isIconOnly ? 'square' : (edge === 'end' ? endIcon : startIcon) ? 'icon' : 'label'][size], className,
+    r.root.base, r.root.justify[group?.isVertical && !isIconOnly ? 'start' : 'center'], !edge && r.root.fit, r.root.variant[variant], variant === 'secondary' && layer === 'overlay' && r.root.overlay, r.root.disabled[variant], isIconOnly ? r.root.square[size] : r.root.size[size],
+    flush && r.root.flush[flush], group?.isAttached && (group.isVertical ? r.root.attachedVertical : r.root.attached), group?.isFieldEdge && r.root.fieldEdge, width && r.root.width[width], shares && r.root.share, edge && r.root.edge[edge][isIconOnly ? 'square' : (edge === 'end' ? endIcon : startIcon) ? 'icon' : 'label'][size], className,
   );
   const content = (
     <>
@@ -164,31 +182,37 @@ export function Button({
       {hasReason && <text id={reasonId} aria-hidden className={r.reason.base}>{disabledMessage}</text>}
     </>
   );
+  // A popover cannot sit inside a pressable, so the hint goes beside it, as a Tooltip's does.
+  const withHint = (control: JSX.Element) => (reasonHint ? <>{control}<HoverHint id={reasonHint} text={disabledMessage!} /></> : control);
   if (to !== undefined) {
-    if (onClick !== undefined || clickAction !== undefined || trigger) throw Error(`Button "${label}": give to or an action, not both`);
-    return (
-      <link to={to} id={id} data-testid={testId} {...dataOf(attributes)} aria-label={label} aria-describedby={hasReason ? reasonId : undefined} disabled={isDisabled} style={squareStyle} className={classes}>
+    // A hint may ride on a link; opening a panel is an action of its own.
+    if (onClick !== undefined || clickAction !== undefined || trigger?.popoverTarget !== undefined) throw Error(`Button "${label}": give to or an action, not both`);
+    return withHint(
+      <link to={to} id={id} {...identityOf(testId, attributes, trigger)} interestFor={interestFor} aria-label={label} aria-describedby={hasReason ? reasonId : trigger?.describedBy}
+        disabled={isDisabled && !hasReason} aria-disabled={hasReason || undefined} style={squareStyle} className={classes}>
         {content}
-      </link>
+      </link>,
     );
   }
-  return (
+  return withHint(
     <button
       {...identityOf(testId, attributes, trigger)}
-      id={id}
+      id={id ?? trigger?.id}
       aria-label={label}
       aria-describedby={hasReason ? reasonId : trigger?.describedBy}
       aria-busy={busy || undefined}
-      disabled={isDisabled}
-      keepsFocus={isFocusKept || undefined}
+      disabled={isDisabled && !hasReason}
+      aria-disabled={hasReason || undefined}
+      keepFocus={isFocusKept || undefined}
+      ref={ref}
       popoverTarget={trigger?.popoverTarget}
-      interestFor={trigger?.interestFor}
+      interestFor={interestFor}
       onClick={press}
       style={squareStyle}
       className={classes}
     >
       {content}
-    </button>
+    </button>,
   );
 }
 registerPressable(Button);

@@ -67,3 +67,43 @@ test('Workspace: `value` with `onChange` drives it, and the detail is capped for
   assert.equal(inner.props.maxWidth, 784);
   assert.equal(screen.getByTestId('workspace-list').props.width, 200);
 });
+
+const inside = (node, pane) => { for (let at = node; at; at = at.parent) if (at === pane) return true; return false; };
+
+test('Workspace: the sidebar button hides the list from the list itself, and brings it back from the detail; a phone has none', async () => {
+  const screen = await renderExample('ListDetail/ListDetail', 'Workspace', wide);
+  const toggle = () => screen.getByTestId('workspace-sidebar');
+  assert.equal(toggle().props.ariaLabel, 'Hide Mail');
+  assert.ok(inside(toggle(), screen.getByTestId('workspace-list')), 'on the list it hides');
+  screen.press(toggle());
+  assert.equal(panes(screen, 'workspace')[0].props.display, 'none');
+  assert.equal(toggle().props.ariaLabel, 'Show Mail', 'named for what it will do');
+  assert.ok(inside(toggle(), screen.getByTestId('workspace-detail')), 'where the list stood');
+  assert.equal(textOf(screen.getByTestId('workspace-title')), 'Inbox', 'the detail keeps its record');
+  screen.press(toggle());
+  assert.notEqual(panes(screen, 'workspace')[0].props.display, 'none');
+  const small = await renderExample('ListDetail/ListDetail', 'Workspace', phone);
+  assert.equal(small.queryAll(n => n.testId === 'workspace-sidebar').length, 0);
+});
+
+test("Workspace: the list's edge drags its width between its bounds, leaves the detail its room, and steps with the keys", async () => {
+  const screen = await renderExample('ListDetail/ListDetail', 'Workspace', wide);
+  screen.layout(screen.getByTestId('workspace'), { width: 600, height: 360 });
+  const handle = () => screen.getByTestId('workspace-handle');
+  const list = () => screen.getByTestId('workspace-list');
+  assert.equal(list().props.width, 200);
+  assert.equal(handle().props.ariaLabel, 'Resize Mail');
+  assert.equal(handle().props.cursor, 'col-resize');
+  const at = { width: 12, height: 360, y: 100 };
+  screen.pointer(handle(), { ...at, phase: 'down', x: 6, pointer: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'move', x: 66, pointer: 'mouse' });
+  assert.equal(list().props.width, 260, 'a drag toward the detail widens the list');
+  screen.pointer(handle(), { ...at, phase: 'move', x: 600, pointer: 'mouse' });
+  assert.equal(list().props.width, 280, 'the detail keeps 320 pt of the 600');
+  screen.pointer(handle(), { ...at, phase: 'up', x: -300, pointer: 'mouse' });
+  assert.equal(list().props.width, 160, 'no narrower than its bound');
+  screen.adjust(handle(), 'increment');
+  assert.equal(list().props.width, 176, 'a key steps it by 16 pt');
+  screen.press(screen.getByTestId('workspace-sidebar'));
+  assert.equal(screen.queryAll(node => node.testId === 'workspace-handle').length, 0, 'a hidden list has no edge');
+});

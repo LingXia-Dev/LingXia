@@ -12,6 +12,8 @@ export const textAreaRecipe = {
     base: 'rounded-control border border-line-strong bg-surface transition duration-fast ease-standard focus-within:border-accent focus-within:inset-ring-1 focus-within:inset-ring-accent',
     status: { error: 'border-danger', warning: 'border-warning', success: 'border-line-strong' } satisfies Record<FieldStatusType, string>,
     disabled: 'bg-text/5 border-text/8',
+    /** As TextInput's: full-strength text on a sunken box with a quiet edge. */
+    readOnly: 'bg-surface-sunken border-line focus-within:border-line-strong focus-within:inset-ring-0',
   },
   /** Inside the box, under the text at the end: it turns to the text colour when the limit is reached. */
   count: {
