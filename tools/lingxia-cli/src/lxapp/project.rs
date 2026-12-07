@@ -253,12 +253,13 @@ fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
 
 /// The keys a page's `index.json` may set: `PageConfig`'s fields in the runtime, which a test
 /// keeps in step since the CLI cannot depend on that crate.
-const PAGE_CONFIG_FIELDS: [&str; 6] = [
+const PAGE_CONFIG_FIELDS: [&str; 7] = [
     "navigationStyle",
     "navigationBar",
     "enablePullDownRefresh",
     "pageOrientation",
     "maxTextScale",
+    "appearance",
     "devHoldFirstState",
 ];
 
@@ -320,6 +321,14 @@ fn validate_page_configs(project_root: &Path, pages: &[String]) -> Result<()> {
         {
             return Err(anyhow!(
                 "{} maxTextScale: must be between 1.0 and 3.0",
+                relative.display()
+            ));
+        }
+        if let Some(appearance) = object.get("appearance")
+            && !matches!(appearance.as_str(), Some("light" | "dark"))
+        {
+            return Err(anyhow!(
+                "{} appearance: expected light or dark",
                 relative.display()
             ));
         }
@@ -1063,6 +1072,32 @@ mod tests {
             .to_string();
 
         assert!(error.contains("backgroundColor: colours come from the theme"));
+    }
+
+    #[test]
+    fn a_page_pins_light_or_dark_only() {
+        let temp = tempdir().unwrap();
+        let pages = ["pages/home/index".to_string()];
+        for ok in ["light", "dark"] {
+            write_file(
+                temp.path(),
+                "pages/home/index.json",
+                &format!(r#"{{"appearance":"{ok}"}}"#),
+            );
+            validate_page_configs(temp.path(), &pages).unwrap();
+        }
+        write_file(
+            temp.path(),
+            "pages/home/index.json",
+            r#"{"appearance":"auto"}"#,
+        );
+        let error = validate_page_configs(temp.path(), &pages)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("appearance: expected light or dark"),
+            "{error}"
+        );
     }
 
     #[test]

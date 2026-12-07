@@ -295,6 +295,8 @@ pub struct PageState {
     pub(crate) orientation_override: OrientationOverride,
     /// The page's own `maxTextScale`, which may only lower the lxapp's.
     max_text_scale: Option<f64>,
+    /// The page's `appearance` pin from page.json.
+    appearance: Option<crate::lxapp::page_chrome::ResolvedAppearance>,
     /// `devHoldFirstState` from page.json; honoured only in a dev session.
     dev_hold_first_state: bool,
     /// A full-screen video's lock; it outranks the page and app orientation while set.
@@ -525,6 +527,7 @@ impl PageInstance {
             orientation_lock: None,
             orientation_override: page_config.get_orientation_override(),
             max_text_scale: page_config.max_text_scale,
+            appearance: page_config.appearance,
             dev_hold_first_state: page_config.dev_hold_first_state,
             query: serde_json::json!({}),
             handoff: None,
@@ -1203,9 +1206,11 @@ impl PageInstance {
             state.enable_pull_down_refresh = page_config.is_pull_down_refresh_enabled();
             state.orientation_override = page_config.get_orientation_override();
             state.max_text_scale = page_config.max_text_scale;
+            state.appearance = page_config.appearance;
             state.dev_hold_first_state = page_config.dev_hold_first_state;
         }
         self.push_text_scale_limit();
+        self.push_appearance_pin();
     }
 
     /// Attach WebView to this page (called when WebView is ready)
@@ -1625,6 +1630,22 @@ impl PageInstance {
         self.push_view_environment(PageViewEnvironment::TextScaleLimit { max });
     }
 
+    /// The page's `appearance` pin, if page.json sets one.
+    pub fn appearance_pin(&self) -> Option<crate::lxapp::page_chrome::ResolvedAppearance> {
+        self.inner
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.appearance)
+    }
+
+    /// Hand the View the page's pin, which overrides the measured appearance.
+    pub(crate) fn push_appearance_pin(&self) {
+        self.push_view_environment(PageViewEnvironment::Appearance {
+            pin: self.appearance_pin(),
+        });
+    }
+
     /// Hand the View the product's contrast preference.
     pub(crate) fn push_contrast(&self) {
         let update = crate::lxapp::host_contrast_update();
@@ -1634,7 +1655,7 @@ impl PageInstance {
         });
         if let Some(webview) = self.webview() {
             let app = self.owning_lxapp();
-            let dark = app.appearance_state().resolved.is_dark();
+            let dark = app.appearance_of(self).is_dark();
             let _ = webview.exec_js(&app.role_style_script(dark));
         }
     }
@@ -1647,7 +1668,7 @@ impl PageInstance {
         });
         if let Some(webview) = self.webview() {
             let app = self.owning_lxapp();
-            let dark = app.appearance_state().resolved.is_dark();
+            let dark = app.appearance_of(self).is_dark();
             let _ = webview.exec_js(&app.role_style_script(dark));
         }
     }
@@ -1940,6 +1961,10 @@ impl PageInstance {
         self.inner.discarded.store(false, Ordering::SeqCst);
         self.inner.gpu_module_fresh.store(true, Ordering::SeqCst);
         self.push_text_scale_limit();
+        // A new View starts unpinned.
+        if self.appearance_pin().is_some() {
+            self.push_appearance_pin();
+        }
         self.push_contrast();
         self.push_device_region();
         // Navigation may have queued Load/Show while the asynchronous factory ran.
@@ -2164,11 +2189,7 @@ impl PageInstance {
         if self.inner.isolated {
             let lxapp = self.owning_lxapp();
             let revision = lxapp.next_page_chrome_revision();
-            let appearance = lxapp.appearance_state().resolved;
-            if let Err(err) = lxapp
-                .publish_realized_page_chrome(self, revision, appearance)
-                .await
-            {
+            if let Err(err) = lxapp.publish_realized_page_chrome(self, revision).await {
                 crate::warn!("Failed to publish isolated page chrome: {}", err)
                     .with_appid(self.inner.appid.clone())
                     .with_path(self.inner.path.clone());
@@ -3365,6 +3386,7 @@ mod tests {
             orientation_lock: None,
             orientation_override: OrientationOverride::default(),
             max_text_scale: None,
+            appearance: None,
             dev_hold_first_state: false,
             query: serde_json::json!({}),
             handoff: None,

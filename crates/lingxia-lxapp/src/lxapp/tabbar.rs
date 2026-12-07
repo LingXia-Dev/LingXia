@@ -653,7 +653,12 @@ impl LxApp {
 
     pub fn resolved_tabbar_style(&self) -> Option<ResolvedTabBarStyle> {
         let tabbar = self.get_tabbar()?;
-        let dark = self.appearance_state().resolved.is_dark();
+        // The bar belongs to the front tab page, so it takes that page's appearance.
+        let dark = match self.current_page() {
+            Ok(page) => self.appearance_of(&page),
+            Err(_) => self.appearance_state().resolved,
+        }
+        .is_dark();
         Some(tabbar.resolved_style(&self.theme_looks(), dark, super::theme::high_contrast()))
     }
 }

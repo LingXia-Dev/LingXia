@@ -783,7 +783,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getNavigationBarState<'a>(
             env.find_class(jni_str!("com/lingxia/lxapp/chrome/NavigationBarState"))?;
 
         let style = lxapp.resolved_navigation_bar_style(&path);
-        let capsule = lxapp.resolved_capsule_style();
+        let capsule = lxapp.resolved_capsule_style(&path);
         let bg_color_int = style.background_color.argb() as i32;
         let foreground_color_int = style.foreground_color.argb() as i32;
         let divider_color_int = style.divider_color.argb() as i32;

@@ -57,6 +57,10 @@ pub enum PageViewEnvironment {
     },
     /// The largest factor the system text size may scale this page's text by.
     TextScaleLimit { max: f64 },
+    /// The page's `appearance` pin; `None` follows the measured appearance.
+    Appearance {
+        pin: Option<crate::lxapp::page_chrome::ResolvedAppearance>,
+    },
     /// The product asks for more contrast than the system's.
     Contrast { more: bool, revision: u64 },
     /// Dev sessions: a saved theme pack (JSON) replaces the one the page was seeded with.
@@ -325,6 +329,8 @@ impl PageView {
                     PageViewEnvironment::PageChrome { .. } => return Ok(()),
                     // The web page's text size follows the WebView's own setting.
                     PageViewEnvironment::TextScaleLimit { .. } => return Ok(()),
+                    // A web page's scheme is stamped by its page-chrome publication.
+                    PageViewEnvironment::Appearance { .. } => return Ok(()),
                     // Web pages follow the system's contrast.
                     PageViewEnvironment::Contrast { .. } => return Ok(()),
                     // A web page's roles are its role stylesheet, replaced by the app.

@@ -1719,13 +1719,9 @@ impl LxApp {
             }
         }
         if let Ok(page) = self.current_page() {
-            let appearance = self.appearance_state().resolved;
             let app = self.clone_arc();
             std::mem::drop(crate::executor::spawn(async move {
-                if let Err(err) = app
-                    .publish_realized_page_chrome(&page, revision, appearance)
-                    .await
-                {
+                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
                     warn!("Failed to publish Page Chrome View snapshot: {}", err)
                         .with_appid(app.appid.clone());
                 }

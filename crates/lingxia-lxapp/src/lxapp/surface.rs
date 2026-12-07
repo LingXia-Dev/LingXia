@@ -2241,13 +2241,9 @@ impl LxApp {
             && let Some(page) = self.get_page_by_instance_id_str(&page_instance_id)
         {
             let revision = self.next_page_chrome_revision();
-            let appearance = self.appearance_state().resolved;
             let app = self.clone_arc();
             std::mem::drop(crate::executor::spawn(async move {
-                if let Err(err) = app
-                    .publish_realized_page_chrome(&page, revision, appearance)
-                    .await
-                {
+                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
                     warn!("Failed to publish window Page Chrome snapshot: {}", err)
                         .with_appid(app.appid.clone());
                 }

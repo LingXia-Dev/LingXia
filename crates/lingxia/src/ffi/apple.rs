@@ -2650,7 +2650,7 @@ pub fn get_navigation_bar_state(appid: &str, path: &str) -> self::bridge::Naviga
     if let Some(lxapp) = lxapp::try_get(appid) {
         let nav_state = lxapp.get_navbar_state(path);
         let style = lxapp.resolved_navigation_bar_style(path);
-        let capsule = lxapp.resolved_capsule_style();
+        let capsule = lxapp.resolved_capsule_style(path);
         let text_style = style.foreground_text_style();
 
         self::bridge::NavigationBarState {

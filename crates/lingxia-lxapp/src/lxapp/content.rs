@@ -37,7 +37,7 @@ impl LxApp {
         let content_lang = self.page_content_language(path, &super::display_language());
         injected_data =
             self.inject_bridge_config_for_language(&injected_data, bridge_nonce, &content_lang);
-        injected_data = self.inject_role_style(&injected_data);
+        injected_data = self.inject_role_style(&injected_data, path);
 
         // Inject global css if it exists (from plugin root for plugin pages, else host root)
         let css_path = if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(path) {
@@ -182,8 +182,8 @@ impl LxApp {
 
     /// The theme's `--lx-<role>` variables. At the end of `<head>`: the charset meta must stay
     /// within the first bytes the parser sniffs.
-    fn inject_role_style(&self, html_data: &[u8]) -> Vec<u8> {
-        let tag = self.role_style_tag();
+    fn inject_role_style(&self, html_data: &[u8], path: &str) -> Vec<u8> {
+        let tag = self.role_style_tag(path);
         let html = String::from_utf8_lossy(html_data);
         let (before, after) = html.split_at(role_style_position(&html));
         format!("{before}{tag}{after}").into_bytes()

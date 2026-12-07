@@ -1,5 +1,6 @@
 use crate::lxapp::LxApp;
 use crate::lxapp::navbar::{NavigationBarConfig, NavigationBarState, NavigationStyle};
+use crate::lxapp::page_chrome::ResolvedAppearance;
 use crate::warn;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -198,6 +199,10 @@ pub struct PageConfig {
     #[serde(default)]
     pub max_text_scale: Option<f64>,
 
+    /// Pins the page light or dark whatever the host's appearance; absent follows it.
+    #[serde(default)]
+    pub appearance: Option<ResolvedAppearance>,
+
     /// Dev sessions only: Logic never sends this page its first state, so the View shows the
     /// slow-load recovery panel. Ignored outside `lingxia dev`.
     #[serde(default)]
@@ -275,6 +280,13 @@ impl PageConfig {
     pub(crate) fn from_value(path: &str, mut value: Value) -> Result<Self, serde_json::Error> {
         Self::validate_removed_fields(path, &value)?;
         Self::sanitize_page_orientation(path, &mut value);
+        if let Some(appearance) = value.get("appearance")
+            && !matches!(appearance.as_str(), Some("light" | "dark"))
+        {
+            return Err(serde_json::Error::custom(format!(
+                "{path}.appearance: must be \"light\" or \"dark\", not {appearance}"
+            )));
+        }
         let config = serde_json::from_value::<PageConfig>(value)?;
         if config
             .max_text_scale
@@ -481,6 +493,39 @@ mod tests {
                 .to_string()
                 .contains("pages/home/index.json.navigationBar.style: colours come from the theme")
         );
+    }
+
+    #[test]
+    fn a_page_pins_light_or_dark_and_any_other_value_names_the_field() {
+        let parse = |value| PageConfig::from_value("pages/game/index.json", value);
+        assert_eq!(
+            parse(serde_json::json!({"appearance": "dark"}))
+                .unwrap()
+                .appearance,
+            Some(ResolvedAppearance::Dark)
+        );
+        assert_eq!(
+            parse(serde_json::json!({"appearance": "light"}))
+                .unwrap()
+                .appearance,
+            Some(ResolvedAppearance::Light)
+        );
+        assert_eq!(parse(serde_json::json!({})).unwrap().appearance, None);
+        for bad in [
+            serde_json::json!("auto"),
+            serde_json::json!("Dark"),
+            serde_json::json!(null),
+            serde_json::json!(true),
+        ] {
+            let error = parse(serde_json::json!({"appearance": bad}))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error
+                    .starts_with("pages/game/index.json.appearance: must be \"light\" or \"dark\""),
+                "{error}"
+            );
+        }
     }
 
     #[test]

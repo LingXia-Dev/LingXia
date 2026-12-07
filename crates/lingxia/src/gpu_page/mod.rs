@@ -338,6 +338,9 @@ impl GpuPageView for Endpoint {
             PageViewEnvironment::TextScaleLimit { max } => {
                 serde_json::json!({"kind": "textScaleLimit", "max": max})
             }
+            PageViewEnvironment::Appearance { pin } => {
+                serde_json::json!({"kind": "appearance", "pin": pin.map(|pin| pin.as_str())})
+            }
             PageViewEnvironment::Contrast { more, revision } => {
                 serde_json::json!({"kind": "contrast", "revision": revision, "more": more})
             }

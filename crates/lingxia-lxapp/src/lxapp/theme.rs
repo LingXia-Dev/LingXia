@@ -146,8 +146,8 @@ impl super::LxApp {
     }
 
     /// The `<style>` a WebView page's HTML carries, so the roles are there before first paint.
-    pub(crate) fn role_style_tag(&self) -> String {
-        let dark = self.appearance_state().resolved.is_dark();
+    pub(crate) fn role_style_tag(&self, path: &str) -> String {
+        let dark = self.page_appearance(path).is_dark();
         format!(
             "<style id=\"{ROLE_STYLE_ID}\">{}</style>",
             self.role_stylesheet(dark)

@@ -28,6 +28,8 @@ pub(super) struct HostEnvironment {
     max_text_scale: Option<f32>,
     /// Revision and whether the user asked the product for more contrast than the system's.
     contrast: Option<(u64, bool)>,
+    /// The page's own light or dark, which the measured appearance does not reach.
+    pin: Option<env::Appearance>,
 }
 
 /// The text scale held to before the lxapp's limit arrives, and when it names none.
@@ -150,6 +152,10 @@ enum Update {
         revision: u64,
         more: bool,
     },
+    /// Static page config, so no revision: the newest push is the page's.
+    Appearance {
+        pin: Option<env::Appearance>,
+    },
 }
 
 impl HostEnvironment {
@@ -255,6 +261,7 @@ impl HostEnvironment {
                 // No setting yet asks for no more contrast than the system's.
                 newer && held.is_some_and(|c| c.1) != more
             }
+            Update::Appearance { pin } => std::mem::replace(&mut self.pin, pin) != pin,
         })
     }
 
@@ -412,6 +419,13 @@ impl HostEnvironment {
 
     /// Overlays pushed values on the measured `env`; `canDock` is false until a surface push.
     pub(super) fn apply(&self, env: &mut Environment) {
+        if let Some(pin) = self.pin
+            && env.appearance != pin
+        {
+            env.appearance = pin;
+            // A measured palette was resolved for the measured appearance.
+            env.palette = None;
+        }
         if self.contrast.is_some_and(|c| c.1) && env.high_contrast != Some(true) {
             env.high_contrast = Some(true);
             // A pushed palette was resolved for the measured contrast.
@@ -822,6 +836,48 @@ mod tests {
                 "{theme}"
             );
         }
+    }
+
+    #[test]
+    fn a_pinned_page_shows_its_own_look_and_the_measured_one_no_longer_reaches_it() {
+        let mut host = HostEnvironment::default();
+        let pack = json!({"kind": "theme", "revision": 1,
+            "pack": {"name": "brand", "version": 1, "accent": {"seed": "#0f9d58", "derive": true}}});
+        host.update(&pack.to_string()).unwrap();
+        let pin = |pin: serde_json::Value| json!({"kind": "appearance", "pin": pin}).to_string();
+        let applied = |host: &HostEnvironment, measured: serde_json::Value| {
+            let mut env = env_with(measured);
+            host.apply(&mut env);
+            env
+        };
+        let palettes = host.theme.as_ref().unwrap().1.clone();
+
+        assert!(host.update(&pin(json!("dark"))).unwrap());
+        assert!(!host.update(&pin(json!("dark"))).unwrap(), "unchanged");
+        // The platform's palette was resolved for the measured look, so the pin's replaces it.
+        let env = applied(
+            &host,
+            json!({"appearance": "light", "palette": {"revision": 9, "colors": []}}),
+        );
+        assert_eq!(env.appearance, env::Appearance::Dark);
+        assert_eq!(env.palette.as_ref(), Some(&palettes[1]));
+        let chrome = crate::platform::HostChrome::from_environment(&env);
+        assert!(chrome.dark, "system glyphs follow the pinned look");
+        assert_eq!(
+            applied(&host, json!({"appearance": "dark"})),
+            applied(&host, json!({"appearance": "light"})),
+            "a host appearance change does not reach the page"
+        );
+        // The pin chooses dark; the user's contrast still chooses its high-contrast form.
+        let high = applied(&host, json!({"appearance": "light", "highContrast": true}));
+        assert_eq!(high.palette.as_ref(), Some(&palettes[3]));
+
+        assert!(host.update(&pin(json!(null))).unwrap());
+        let env = applied(&host, json!({"appearance": "light"}));
+        assert_eq!(env.appearance, env::Appearance::Light);
+        assert_eq!(env.palette.as_ref(), Some(&palettes[0]));
+
+        assert!(host.update(&pin(json!("auto"))).is_err());
     }
 
     #[test]

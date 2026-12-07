@@ -91,7 +91,7 @@ pub struct ResolvedCapsuleStyle {
 }
 
 impl ResolvedCapsuleStyle {
-    /// The capsule is product chrome: it takes the host theme's roles.
+    /// The capsule's colours in one look of a theme.
     pub fn from_palette(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> Self {
         let raw = |role| looks.role(role, dark, high_contrast);
         let role = |role| chrome_color(raw(role));
@@ -251,8 +251,8 @@ mod patch_tests {
 
 impl crate::LxApp {
     /// The bar takes the roles of the theme the page renders with, so bar and page are one surface.
-    pub fn resolved_navigation_bar_style(&self, _path: &str) -> ResolvedNavigationBarStyle {
-        let dark = self.appearance_state().resolved.is_dark();
+    pub fn resolved_navigation_bar_style(&self, path: &str) -> ResolvedNavigationBarStyle {
+        let dark = self.page_appearance(path).is_dark();
         let looks = self.theme_looks();
         let role = |role| chrome_color(looks.role(role, dark, super::theme::high_contrast()));
         ResolvedNavigationBarStyle {
@@ -262,10 +262,10 @@ impl crate::LxApp {
         }
     }
 
-    pub fn resolved_capsule_style(&self) -> ResolvedCapsuleStyle {
-        let dark = self.appearance_state().resolved.is_dark();
-        let looks = super::theme::host_looks().unwrap_or_else(|| lingxia_theme::looks(None));
-        ResolvedCapsuleStyle::from_palette(&looks, dark, super::theme::high_contrast())
+    /// The capsule sits on the page's bar or over the page, so it takes the page's roles too.
+    pub fn resolved_capsule_style(&self, path: &str) -> ResolvedCapsuleStyle {
+        let dark = self.page_appearance(path).is_dark();
+        ResolvedCapsuleStyle::from_palette(&self.theme_looks(), dark, super::theme::high_contrast())
     }
 }
 

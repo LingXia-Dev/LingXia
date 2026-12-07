@@ -296,6 +296,27 @@ impl LxApp {
             .appearance
     }
 
+    /// The appearance `page` renders in: its pin, else this lxapp's.
+    pub fn appearance_of(&self, page: &PageInstance) -> ResolvedAppearance {
+        page.appearance_pin()
+            .unwrap_or_else(|| self.appearance_state().resolved)
+    }
+
+    /// The appearance the page at `path` renders in. Every instance of a path shares its
+    /// page.json, so any live one (surface-isolated included) answers for the pin.
+    pub fn page_appearance(&self, path: &str) -> ResolvedAppearance {
+        let bare = path.split(['?', '#']).next().unwrap_or(path);
+        let resolved = self.find_page_path(bare);
+        self.live_page_instances()
+            .into_iter()
+            .find(|page| {
+                let own = page.path();
+                own == path || own == bare || resolved.as_deref() == Some(own.as_str())
+            })
+            .and_then(|page| page.appearance_pin())
+            .unwrap_or_else(|| self.appearance_state().resolved)
+    }
+
     pub(crate) fn next_page_chrome_revision(&self) -> u64 {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         state.page_chrome_revision = state.page_chrome_revision.saturating_add(1);
@@ -306,8 +327,8 @@ impl LxApp {
         &self,
         page: &PageInstance,
         revision: u64,
-        appearance: ResolvedAppearance,
     ) -> Result<(), lingxia_error::Error> {
+        let appearance = self.appearance_of(page);
         let instance_id = page.instance_id_string();
         let layout = {
             let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
@@ -332,7 +353,6 @@ impl LxApp {
         &self,
         page: &PageInstance,
         revision: u64,
-        appearance: ResolvedAppearance,
     ) -> Result<(), lingxia_error::Error> {
         let capsule_rect = if self.get_navbar_state(&page.path()).is_custom_navigation() {
             let measured = match self
@@ -408,7 +428,7 @@ impl LxApp {
             capsule: capsule_rect.map(|rect| [rect.left, rect.top, rect.width, rect.height]),
             revision,
         });
-        self.publish_page_chrome(page, revision, appearance)
+        self.publish_page_chrome(page, revision)
     }
 
     /// Persist chrome in rust, then ask native to paint.
@@ -422,7 +442,6 @@ impl LxApp {
         &self,
         page: &PageInstance,
         revision: u64,
-        appearance: ResolvedAppearance,
     ) -> Result<(), lingxia_error::Error> {
         match self
             .runtime
@@ -437,8 +456,7 @@ impl LxApp {
             }
             Err(error) => return Err(error),
         }
-        self.publish_realized_page_chrome(page, revision, appearance)
-            .await
+        self.publish_realized_page_chrome(page, revision).await
     }
 
     fn current_page_for_chrome(&self) -> Result<PageInstance, lingxia_error::Error> {
@@ -465,9 +483,7 @@ impl LxApp {
             return Ok(());
         }
         let revision = self.next_page_chrome_revision();
-        let appearance = self.appearance_state().resolved;
-        self.apply_page_chrome_commit(&page, revision, appearance)
-            .await
+        self.apply_page_chrome_commit(&page, revision).await
     }
 
     pub async fn commit_tabbar(&self, patch: TabBarPatch) -> Result<(), lingxia_error::Error> {
@@ -494,9 +510,7 @@ impl LxApp {
             return Ok(());
         }
         let revision = self.next_page_chrome_revision();
-        let appearance = self.appearance_state().resolved;
-        self.apply_page_chrome_commit(&page, revision, appearance)
-            .await
+        self.apply_page_chrome_commit(&page, revision).await
     }
 
     /// Re-resolve Auto against the product's current scheme and apply it to
@@ -552,21 +566,19 @@ impl LxApp {
     /// best-effort when one exists.
     pub async fn refresh_appearance(&self) -> Result<(), lingxia_error::Error> {
         let _guard = self.page_chrome_mutation_lock.lock().await;
-        let Some((resolved, revision)) = self.adopt_host_appearance() else {
+        let Some((_, revision)) = self.adopt_host_appearance() else {
             return Ok(());
         };
         let current = self.current_page_for_chrome().ok();
         if let Some(page) = &current
-            && let Err(error) = self
-                .apply_page_chrome_commit(page, revision, resolved)
-                .await
+            && let Err(error) = self.apply_page_chrome_commit(page, revision).await
         {
             warn!("Failed to repaint chrome for appearance: {error}")
                 .with_appid(self.appid.clone());
         }
         // An app with no current page still has live documents: the built-in
         // browser app's pages are bound to tabs, not to a navigation stack.
-        self.publish_appearance_to_background_pages(current.as_ref(), revision, resolved);
+        self.publish_appearance_to_background_pages(current.as_ref(), revision);
         Ok(())
     }
 
@@ -574,13 +586,12 @@ impl LxApp {
     /// document may hold the palette from before an appearance change, and
     /// it must not enter the transition stale.
     pub fn republish_page_scheme(&self, page: &PageInstance) {
-        let appearance = self.appearance_state().resolved;
         let revision = self
             .state
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .page_chrome_revision;
-        let _ = self.publish_page_chrome(page, revision, appearance);
+        let _ = self.publish_page_chrome(page, revision);
     }
 
     /// The commit publishes the realized layout to the current page only;
@@ -591,7 +602,6 @@ impl LxApp {
         &self,
         current: Option<&PageInstance>,
         revision: u64,
-        appearance: ResolvedAppearance,
     ) {
         let current_id = current.map(PageInstance::instance_id_string);
         let others: Vec<PageInstance> = {
@@ -607,7 +617,7 @@ impl LxApp {
                 .collect()
         };
         for page in others {
-            let _ = self.publish_page_chrome(&page, revision, appearance);
+            let _ = self.publish_page_chrome(&page, revision);
         }
     }
 }
@@ -681,6 +691,126 @@ mod tests {
         assert_eq!(
             resolve_appearance(AppearancePreference::Light),
             ResolvedAppearance::Light
+        );
+    }
+
+    /// An lxapp whose `pages/game` pins dark and whose `pages/home` follows, with its own pack.
+    fn pinned_app(root: &std::path::Path) -> std::sync::Arc<LxApp> {
+        let mut pack = lingxia_theme::default_pack();
+        for (colors, surface) in [
+            (&mut pack.appearance.light, [0xee, 0xf3, 0xf8, 0xff]),
+            (&mut pack.appearance.dark, [0x1b, 0x24, 0x33, 0xff]),
+        ] {
+            colors.insert("surface".into(), lingxia_theme::Rgba(surface));
+        }
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        std::fs::write(
+            root.join("theme.json"),
+            serde_json::to_string(&pack).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("pages/game.json"),
+            r#"{"navigationStyle":"custom","appearance":"dark"}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("pages/home.json"), "{}").unwrap();
+        let appid = format!("app.lingxia.page-appearance.{}", uuid::Uuid::new_v4());
+        std::fs::write(
+            root.join("lxapp.json"),
+            serde_json::json!({
+                "appId": appid,
+                "version": "1.0.0",
+                "logic": false,
+                "pages": [
+                    {"name": "game", "path": "pages/game"},
+                    {"name": "home", "path": "pages/home"}
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        crate::lxapp::register_dev_bundle_source(appid.clone(), root);
+        let platform = std::sync::Arc::new(
+            lingxia_platform::Platform::new(
+                root.join("data").display().to_string(),
+                root.join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let app = LxApp::new_with_session_class_for_test(
+            appid,
+            platform,
+            crate::appservice::LxAppWorkers::init(1),
+            crate::lxapp::AppSessionClass::StandardApp,
+        )
+        .unwrap();
+        let app = std::sync::Arc::new(app);
+        app.bind_arc();
+        app
+    }
+
+    fn set_lxapp_appearance(app: &LxApp, resolved: ResolvedAppearance) {
+        app.state.lock().unwrap().appearance.resolved = resolved;
+    }
+
+    #[test]
+    fn a_pinned_page_keeps_its_look_and_its_chrome_agrees_with_it() {
+        use super::super::navbar::{ResolvedCapsuleStyle, chrome_color};
+        use lingxia_theme::Role;
+
+        let root = tempfile::tempdir().unwrap();
+        let app = pinned_app(root.path());
+        let game = app.get_or_create_page("pages/game");
+        let home = app.get_or_create_page("pages/home");
+        assert_eq!(game.appearance_pin(), Some(ResolvedAppearance::Dark));
+        assert_eq!(home.appearance_pin(), None);
+
+        let looks = app.theme_looks();
+        let high_contrast = super::super::theme::high_contrast();
+        for lxapp in [ResolvedAppearance::Light, ResolvedAppearance::Dark] {
+            set_lxapp_appearance(&app, lxapp);
+            for (page, path, expected) in [
+                (&game, "pages/game", ResolvedAppearance::Dark),
+                (&home, "pages/home", lxapp),
+            ] {
+                let dark = expected.is_dark();
+                assert_eq!(
+                    app.page_appearance(path),
+                    expected,
+                    "{path} under {lxapp:?}"
+                );
+                assert_eq!(app.appearance_of(page), expected, "{path} under {lxapp:?}");
+                let bar = app.resolved_navigation_bar_style(path);
+                let capsule = app.resolved_capsule_style(path);
+                assert_eq!(
+                    capsule,
+                    ResolvedCapsuleStyle::from_palette(&looks, dark, high_contrast),
+                    "{path}: the capsule takes the lxapp's pack in the page's look"
+                );
+                assert_eq!(
+                    bar.background_color,
+                    chrome_color(looks.role(Role::Surface, dark, high_contrast))
+                );
+                assert_eq!(
+                    (capsule.background_color, capsule.foreground_color),
+                    (bar.background_color, bar.foreground_color),
+                    "{path}: capsule and bar are one surface"
+                );
+                assert!(
+                    app.role_style_tag(path).contains(&format!(
+                        "--lx-canvas:{};",
+                        looks.role(Role::Canvas, dark, high_contrast).hex()
+                    )),
+                    "{path}: a WebView page's roles follow the same look"
+                );
+            }
+        }
+        // The pack's own surface, not the default's: the capsule no longer takes the host's.
+        assert_eq!(
+            app.resolved_capsule_style("pages/game").background_color,
+            chrome_color(lingxia_theme::Rgba([0x1b, 0x24, 0x33, 0xff]))
         );
     }
 
