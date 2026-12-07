@@ -288,7 +288,18 @@ pub(crate) fn init_with_platform(
     crate::host_addon::run_before_init();
 
     let runtime = std::sync::Arc::new(platform.clone());
-    if start_host_audio(&runtime) {
+    // Read only where GPU pages build; host audio starts on every platform.
+    #[allow(unused_variables)]
+    let audio_started = start_host_audio(&runtime);
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows",
+        test
+    ))]
+    if audio_started {
         crate::gpu_page::wire_video_audio_focus();
     }
     #[cfg(any(
@@ -479,6 +490,14 @@ pub(crate) fn init_with_platform(
     crate::splash::resolve_campaign();
     crate::task::release_deferred();
     crate::browser::warmup();
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows",
+        test
+    ))]
     if home_app_id
         .as_deref()
         .and_then(lxapp::try_get)
