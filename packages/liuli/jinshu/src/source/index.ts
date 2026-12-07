@@ -1,8 +1,8 @@
-export * from './types';
-export * from './agent';
-export * from './source';
-export * from './sources';
-export * from './tools';
-export * from './page';
-export type { AbortSignalLike } from './signal';
-export { formatProblemWords } from '../i18n/logicText';
+export * from './types.ts';
+export * from './agent.ts';
+export * from './source.ts';
+export * from './sources.ts';
+export * from './tools.ts';
+export * from './page.ts';
+export type { AbortSignalLike } from './signal.ts';
+export { formatProblemWords } from '../i18n/logicText.ts';

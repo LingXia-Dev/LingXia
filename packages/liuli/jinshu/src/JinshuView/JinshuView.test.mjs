@@ -14,9 +14,11 @@ test('Lesson: the title is a level-one heading and each block keeps its id', asy
 test('Lesson: the file and code chrome speak the page language', async () => {
   const en = await renderExample('JinshuView/JinshuView', 'Lesson');
   assert.ok(en.getByText('12 pages · 470.7 KB'));
+  assert.ok(en.getByText('Open'), 'a file opens in the system viewer');
   assert.ok(en.getByText('Download'));
   const cn = await renderExample('JinshuView/JinshuView', 'Lesson', zh);
   assert.ok(cn.getByText('12 页 · 470.7 KB'));
+  assert.ok(cn.getByText('打开'));
   assert.ok(cn.getByText('下载'));
 });
 
@@ -60,7 +62,7 @@ test('One document twice on a page: each instance scopes its element ids', async
 import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { JinshuEditor } from ${JSON.stringify(`${linked}/src/JinshuEditor/JinshuEditor`)};
 import { JinshuDiff } from ${JSON.stringify(`${linked}/src/JinshuDiff/JinshuDiff`)};
-import { useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuOutline/JinshuOutline`)};
+import { useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { createDocument, heading, paragraph, table } from ${JSON.stringify(`${linked}/src/schema/index`)};
 const a = createDocument({ title: 'T', blocks: [heading(2, 'H', 'h'), paragraph('One.', 'p'), table(['A'], [['1']], { id: 't' })] });
 const b = createDocument({ title: 'T', blocks: [heading(2, 'H', 'h'), paragraph('Two.', 'p')] });
@@ -88,7 +90,8 @@ test('Course: with played-only, a chapter unlocks when the video plays up to it,
   const status = { readyState: 'ready', currentTime: 0, duration: 10, paused: false, ended: false, buffering: false, seeking: false,
     buffered: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
   const at = s => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime: s }, [{ type: 'timeupdate', currentTime: s }]);
-  const open = title => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.enabled !== 0;
+  // A chapter held back by the rule is a Liuli Button disabled with a reason: aria-disabled, kept in the Tab order.
+  const open = title => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.ariaDisabled !== 1;
   at(9);
   assert.equal(open('Worked examples'), false, 'a jump is not watching');
   for (let s = 0; s <= 3.5; s += 0.5) at(s);
@@ -98,7 +101,8 @@ test('Course: with played-only, a chapter unlocks when the video plays up to it,
 
 const pageImports = linked => `import { useLocal } from '@lingxia/view';
 import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
-import { JinshuOutline, useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuOutline/JinshuOutline`)};
+import { Outline } from '@liulidesign/core/Outline';
+import { extractOutline, useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { createDocument, details, heading, list, listItem, paragraph, run, video } from ${JSON.stringify(`${linked}/src/schema/index`)};
 `;
 
@@ -111,7 +115,7 @@ export function render() {
   const nav = useJinshuNav('r');
   const log = useLocal('');
   return <page>
-    <JinshuOutline doc={doc} nav={nav} />
+    <Outline items={extractOutline(doc)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} />
     <scroll data-testid="scroll" onVisibleChange={nav.onVisibleChange}>
       <JinshuView doc={doc} nav={nav} onObserve={events => log.set(log.value + events.map(e => JSON.stringify(e)).join('\\n') + '\\n')} />
     </scroll>
@@ -134,6 +138,38 @@ export function render() {
   assert.deepEqual(got.map(f => f.seq), got.map((_, i) => i + 1));
   const tinted = screen.queryAll(n => n.tag === 'text' && textOf(n) === 'Second' && n.props.color === 'accent');
   assert.equal(tinted.length, 1, 'the outline tints the heading being read');
+});
+
+test('Reading: dwell counts a block from when half of it shows, and not the time the page was hidden', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(
+    linked => `${pageImports(linked)}
+const doc = createDocument({ blocks: [heading(2, 'First', 'h1'), paragraph('One.', 'p1'), heading(2, 'Second', 'h2')] });
+export function render() {
+  const nav = useJinshuNav('r');
+  const log = useLocal('');
+  return <page>
+    <scroll data-testid="scroll" onVisibleChange={nav.onVisibleChange}>
+      <JinshuView doc={doc} nav={nav} onObserve={events => log.set(log.value + events.map(e => JSON.stringify(e)).join('\\n') + '\\n')} />
+    </scroll>
+    <text data-testid="log">{log.value}</text>
+  </page>;
+}
+`,
+  );
+  const scroll = () => screen.getByTestId('scroll');
+  const dwell = () => textOf(screen.getByTestId('log')).split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(f => f.kind === 'dwell').map(f => [f.blockId, f.dwellMs]);
+  // p1 peeks in at a fifth for three seconds: skimmed, not read.
+  screen.visible(scroll(), [{ id: 'jinshu-r-b-h1', ratio: 1, top: 0 }, { id: 'jinshu-r-b-p1', ratio: 0.2, top: 820 }]);
+  screen.advance(3000);
+  screen.visible(scroll(), [{ id: 'jinshu-r-b-h2', ratio: 1, top: 0 }]);
+  assert.deepEqual(dwell(), [['h1', 3000]]);
+  // h2 read for two seconds, then the page hides for a minute; the next report comes on return.
+  screen.advance(2000);
+  screen.fire(scroll(), 'onVisibleChange', JSON.stringify({ items: [{ id: 'jinshu-r-b-p1', ratio: 1, top: 0 }], timeStamp: screen.now + 60_000 }));
+  const [, last] = dwell().at(-1);
+  assert.equal(dwell().at(-1)[0], 'h2');
+  assert.ok(last <= 3000, `the hidden minute is not dwell (got ${last} ms)`);
 });
 
 test('In-page links scroll without a nav, opening the fold that holds a list item', async () => {
@@ -165,9 +201,40 @@ export function render() {
   return <page><JinshuView doc={doc} resume={resume} mediaPolicy={{ seek: 'played-only' }} /></page>;
 }
 `;
-  const open = (screen, title) => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.enabled !== 0;
+  const open = (screen, title) => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.ariaDisabled !== 1;
   assert.equal(open(await renderPage(page('https://example.com/a.mp4')), 'Later'), true);
   assert.equal(open(await renderPage(page('https://example.com/b.mp4')), 'Later'), false, 'a replaced video starts over');
+});
+
+test('Course rules on the video block: they tighten the app\'s policy, reach the player\'s scrubber and speeds, and its WebVTT shows as captions', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const page = (blockRules, appPolicy) => linked => `${pageImports(linked)}
+const vtt = 'WEBVTT\\n\\n00:00.000 --> 00:05.000\\nHello there.';
+const doc = createDocument({ blocks: [video('https://example.com/a.mp4', { durationMs: 10_000, chapters: [{ title: 'Start', atMs: 0 }, { title: 'Later', atMs: 6_000 }],
+  subtitles: [{ lang: 'fr', label: 'Français', src: 'https://example.com/fr.vtt' }, { lang: 'en', label: 'English', vtt }], ...${JSON.stringify(blockRules)}, id: 'v1' })] });
+export function render() {
+  return <page><JinshuView doc={doc} mediaPolicy={${JSON.stringify(appPolicy)}} data-testid="c" /></page>;
+}
+`;
+  const status = { readyState: 'ready', currentTime: 0, duration: 10, paused: true, ended: false, buffering: false, seeking: false,
+    buffered: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+  const open = (screen, title) => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.ariaDisabled !== 1;
+
+  const screen = await renderPage(page({ seek: 'played-only', maxRate: 1.25 }, { seek: 'any', maxRate: 2 }));
+  assert.equal(open(screen, 'Later'), false, 'the block holds its chapters back though the app allows any seek');
+  screen.video(screen.queryAll(node => node.tag === 'video')[0], status);
+  screen.slide(screen.getByTestId('c-video-v1-controls-scrub'), 9);
+  assert.equal(screen.getByTestId('c-video-v1-controls-scrub').props.sliderValue, 1, 'the scrubber stops at what was played');
+  screen.press(screen.getByTestId('c-video-v1-controls-settings'));
+  const rates = screen.queryAll(node => String(node.testId ?? '').startsWith('c-video-v1-controls-rate-')).map(node => node.testId);
+  assert.deepEqual(rates, ['c-video-v1-controls-rate-0.5', 'c-video-v1-controls-rate-0.75', 'c-video-v1-controls-rate-1', 'c-video-v1-controls-rate-1.25']);
+  screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime: 2 });
+  assert.equal(textOf(screen.getByTestId('c-video-v1-captions')), 'Hello there.', 'the track that carries its text');
+
+  const loose = await renderPage(page({ seek: 'any', maxRate: 3 }, { seek: 'played-only', maxRate: 1.5 }));
+  assert.equal(open(loose, 'Later'), false, 'a document cannot loosen the app\'s rule');
+  loose.press(loose.getByTestId('c-video-v1-controls-settings'));
+  assert.equal(loose.queryAll(node => node.testId === 'c-video-v1-controls-rate-2').length, 0);
 });
 
 // The reader on a live source, through the same channel messages Logic sends.
@@ -222,7 +289,7 @@ test('agent change while reading: a bar names the agent and the count, marks the
   assert.ok(!has(screen, 'Undo this change'), 'a reader takes nothing back');
   assert.deepEqual(markedBlocks(screen), ['p2']);
   const bar = screen.getByTestId('w3-agent-bar');
-  assert.equal(bar.props.role ?? bar.props.accessibilityRole, 'status');
+  assert.equal(bar.props.role ?? bar.props.ariaRole, 'status');
   pressNamed(screen, 'View');
   await screen.settle();
   pressNamed(screen, 'Dismiss');
@@ -275,4 +342,77 @@ test('hasAgentFeedback={false}: the change lands with no bar or mark', async () 
   assert.ok(!has(screen, 'Codex changed 1 block'));
   assert.ok(!has(screen, 'Codex is writing…'));
   assert.deepEqual(markedBlocks(screen), []);
+});
+
+// An 800-block document read with `isScrollable`, as the engine's List builds it.
+const longPage = (linked, extra = '') => `${pageImports(linked)}
+const blocks = [];
+for (let i = 0; i < 800; i++) blocks.push(i % 10 === 0 ? heading(2, 'Section ' + i, 'b' + i) : paragraph('Paragraph ' + i + '.', 'b' + i));
+blocks[701] = video('https://example.com/v.mp4', { durationMs: 10_000, id: 'b701' });
+const doc = createDocument({ title: 'Long', blocks });
+export function render() {
+  const nav = useJinshuNav('long');
+  const log = useLocal('');
+  return <page>
+    <button data-testid="jump" onClick={() => nav.scrollTo('b700')}><text>Jump</text></button>
+    <JinshuView doc={doc} nav={nav} isScrollable ${extra} onObserve={events => log.set(log.value + events.map(e => JSON.stringify(e)).join('\\n') + '\\n')} className="grow basis-0 min-h-0" data-testid="r" />
+    <text data-testid="log">{log.value}</text>
+  </page>;
+}
+`;
+const wired = value => (typeof value === 'string' ? JSON.parse(value) : value);
+const builtBlocks = nodes => nodes.filter(n => /^r-block-b\d+$/.test(n.testId ?? '')).map(n => n.testId.slice('r-block-'.length));
+
+test('isScrollable: a long document builds only the rows near the screen, and a jump goes to its row', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const { decode } = await import('@lingxia/view/testing');
+  const screen = await renderPage(linked => longPage(linked));
+  const list = () => screen.getByTestId('r-list');
+  const keys = String(list().props.listItemKeys).split(',');
+  assert.deepEqual([keys.length, keys[0], keys[701]], [801, '#head', 'b700'], 'the title row, then every block by its id');
+  const first = builtBlocks(screen.nodes);
+  assert.ok(first.length < 40, `a window of blocks, not 800 (built ${first.length})`);
+  assert.equal(screen.lastRender().components < 40, true);
+
+  screen.press(screen.getByTestId('jump'));
+  const anchor = wired(list().props.listAnchor);
+  assert.deepEqual([anchor.index, anchor.align], [701, 'start'], 'the row of b700, after the title row');
+  // Native picks the window around the anchor; the rows there are built, block 700 among them.
+  const window = { start: 699, end: 705, leading: 699 * 60, trailing: 96 * 60 };
+  const rows = decode(screen.host.__lingxiaPrepareWindows({ [list().props.listId]: window }));
+  screen.host.__lingxiaCommit();
+  assert.ok(rows.some(n => n.testId === 'r-block-b700'), 'block 700 shows');
+  assert.ok(builtBlocks(rows).length < 10);
+});
+
+test('isScrollable: the list reports by row key; dwell and position follow it', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => longPage(linked));
+  const list = () => screen.getByTestId('r-list');
+  const facts = () => textOf(screen.getByTestId('log')).split('\n').filter(Boolean).map(line => JSON.parse(line));
+  screen.visible(list(), [{ index: 0, ratio: 1, top: 0 }, { index: 1, ratio: 1, top: 60 }, { index: 2, ratio: 1, top: 100 }]);
+  screen.advance(3000);
+  screen.visible(list(), [{ index: 3, ratio: 1, top: -4 }]);
+  const got = facts();
+  assert.deepEqual(got.filter(f => f.kind === 'dwell').map(f => [f.blockId, f.dwellMs]), [['b0', 3000], ['b1', 3000]]);
+  assert.deepEqual(got.filter(f => f.kind === 'position').map(f => [f.blockId, f.offset]), [['b0', 0], ['b2', 4]]);
+});
+
+test('isScrollable: openAt and a jump without a nav anchor the list at the block row', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(
+    linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { createDocument, paragraph } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const blocks = [];
+for (let i = 0; i < 300; i++) blocks.push(paragraph('Paragraph ' + i + '.', 'b' + i));
+const doc = createDocument({ title: 'Long', blocks });
+export function render() {
+  return <page><JinshuView doc={doc} openAt="b250" isScrollable resume={{ position: { blockId: 'b120', offset: 0 }, blocks: {}, media: {} }} className="grow basis-0 min-h-0" data-testid="r" /></page>;
+}
+`,
+  );
+  const anchor = () => wired(screen.getByTestId('r-list').props.listAnchor);
+  assert.deepEqual([anchor().index, anchor().seq], [251, 0], 'opens at b250');
+  screen.press(screen.getByTestId('r-resume'));
+  assert.deepEqual([anchor().index, anchor().seq], [121, 1], 'Continue goes to b120');
 });

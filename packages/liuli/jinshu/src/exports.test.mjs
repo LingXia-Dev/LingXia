@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderPage } from './testing/harness.mjs';
 
-test('the package root gives each component, the nav hook, the provider and extractOutline; tokens.css has a path', async () => {
+test('the package root gives each component, the nav hook, the provider and extractOutline, which feeds core\'s Outline; tokens.css has a path', async () => {
   const { exports } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(exports['.'], './src/index.ts');
   assert.equal(exports['./tokens.css'], './tokens.css');
   const screen = await renderPage(`
-    import { JinshuDiff, JinshuEditor, JinshuOutline, JinshuProvider, JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu';
+    import { Outline } from '@liulidesign/core/Outline';
+    import { JinshuDiff, JinshuEditor, JinshuProvider, JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu';
     import { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';
     const doc = createDocument({ title: 'W', blocks: [heading(1, 'Limits', 'h'), paragraph('Text.', 'p')] });
     export function render() {
@@ -16,7 +17,7 @@ test('the package root gives each component, the nav hook, the provider and extr
       const given = [JinshuDiff, JinshuEditor, JinshuProvider].every(part => typeof part === 'function');
       return (
         <page>
-          <JinshuOutline items={extractOutline(doc)} nav={nav} title={given ? 'Contents' : 'missing'} />
+          <Outline items={extractOutline(doc)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} title={given ? 'Contents' : 'missing'} />
           <JinshuView doc={doc} nav={nav} />
         </page>
       );

@@ -8,6 +8,8 @@ export const blockEditorsRecipe = {
     item: 'flex-row items-start gap-2.5',
     tick: 'size-3 text-on-accent',
     body: 'grow min-w-0',
+    /** A list nested in an item, spaced as the reader spaces it. */
+    nested: 'pt-1.5',
     input: 'w-full p-0 bg-canvas/0',
     /** Held to the line's height, so the open item's row does not grow. */
     remove: 'h-6 justify-center',

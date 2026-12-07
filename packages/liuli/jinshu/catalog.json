@@ -318,6 +318,18 @@
           "default": "true"
         },
         {
+          "name": "isTypewriter",
+          "type": "boolean",
+          "required": false,
+          "description": "Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll."
+        },
+        {
+          "name": "isFocusMode",
+          "type": "boolean",
+          "required": false,
+          "description": "Focus mode: while a block is edited, every other block is dimmed."
+        },
+        {
           "name": "toolbarActions",
           "type": "Child",
           "required": false,
@@ -337,16 +349,10 @@
           "default": "true"
         },
         {
-          "name": "isDirty",
-          "type": "boolean",
-          "required": false,
-          "description": "Unsaved changes, for the leave guard and the toolbar's Save; on a live `channel` the source's, else `saveStatus === 'dirty'`."
-        },
-        {
           "name": "saveStatus",
           "type": "\"dirty\" | \"failed\" | \"saved\" | \"saving\"",
           "required": false,
-          "description": "Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry.",
+          "description": "Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up.",
           "values": [
             "saved",
             "dirty",
@@ -355,10 +361,16 @@
           ]
         },
         {
+          "name": "onSave",
+          "type": "(() => void | Promise<unknown>)",
+          "required": false,
+          "description": "Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered."
+        },
+        {
           "name": "nav",
           "type": "JinshuNavHandle",
           "required": false,
-          "description": "Shared with a `JinshuOutline` from `useJinshuNav()`."
+          "description": "From `useJinshuNav()`, shared with an `Outline` that lists its headings. Give `nav.onVisibleChange` to the `<scroll>` holding the editor and an agent change's View hides while the change is on screen."
         },
         {
           "name": "openAt",
@@ -407,14 +419,14 @@
           "description": "Renderers for the app's own inline atoms, keyed by `x-scope-name`."
         },
         {
-          "name": "onLinkPress",
-          "type": "((info: { readonly blockId: string; readonly href: string; }) => void)",
+          "name": "onLinkClick",
+          "type": "((href: string, blockId: string) => void)",
           "required": false,
           "description": "As on JinshuView."
         },
         {
           "name": "onFileAction",
-          "type": "((info: { readonly blockId: string; readonly src: string; readonly action: \"download\"; }) => void)",
+          "type": "((info: { readonly blockId: string; readonly src: string; readonly action: \"open\" | \"download\"; }) => void)",
           "required": false,
           "description": "As on JinshuView."
         },
@@ -461,11 +473,15 @@
         "title": "button",
         "block": "view",
         "gutter": "view",
+        "blocks": "view",
+        "grip": "view",
+        "moved": "text",
         "mathEditor": "view",
         "textEditor": "view",
         "textBlock": "view",
         "objectBlock": "view",
         "selectionBar": "view",
+        "bubbleBar": "view",
         "suggestions": "view",
         "suggestion": "view",
         "slashMenu": "view",
@@ -490,6 +506,50 @@
           {
             "keys": "Escape",
             "effect": "leaves the field, keeping the edit; in the `/` menu, closes it"
+          },
+          {
+            "keys": "Backspace at a block's start",
+            "effect": "turns a heading into a paragraph; merges any other text block into the one above"
+          },
+          {
+            "keys": "Tab and Shift+Tab in a list item",
+            "effect": "indent it under the item above, or bring it out a level"
+          },
+          {
+            "keys": "Mod+B, Mod+I",
+            "effect": "bold or italic over the selection or the word at the caret"
+          },
+          {
+            "keys": "Mod+K",
+            "effect": "adds or edits a link"
+          },
+          {
+            "keys": "Mod+1 to Mod+4, Mod+0",
+            "effect": "turn the block into a heading of that level, or back into a paragraph"
+          },
+          {
+            "keys": "Mod+/",
+            "effect": "opens or closes the `/` menu"
+          },
+          {
+            "keys": "Mod+F",
+            "effect": "opens find and replace"
+          },
+          {
+            "keys": "Arrows, Home, End on a block's grip",
+            "effect": "move the block a place, or to the start or end"
+          },
+          {
+            "keys": "Mod+Shift+ArrowUp and ArrowDown",
+            "effect": "move the block being edited or selected one place, the caret kept (Apple keyboards; other platforms use the block menu)"
+          },
+          {
+            "keys": "Mod+Shift+C",
+            "effect": "copies the block being edited or selected as Markdown"
+          },
+          {
+            "keys": "Enter in the find field",
+            "effect": "moves to the next match; in the replacement field, replaces the current one"
           },
           {
             "keys": "Enter, arrows in a table cell",
@@ -552,9 +612,27 @@
             "what": "find match",
             "pair": [
               "text",
-              "warning-soft/50"
+              "warning-soft/30"
             ],
             "over": "canvas",
+            "minimum": "4.5:1"
+          },
+          {
+            "what": "current find match",
+            "pair": [
+              "text",
+              "warning-soft"
+            ],
+            "over": "canvas",
+            "minimum": "4.5:1"
+          },
+          {
+            "what": "current match text",
+            "pair": [
+              "text",
+              "accent-soft"
+            ],
+            "over": "warning-soft",
             "minimum": "4.5:1"
           }
         ],
@@ -584,20 +662,17 @@
       ],
       "gaps": [
         {
-          "missing": "Marks shown as formatted text while typing, instead of shorthand.",
-          "needs": "attributed-text editing and inline reveal",
-          "today": "A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the bottom toolbar formats the selection or the word at the caret."
-        },
-        {
-          "missing": "Backspace at a block's start merging it into the one above, and Tab indenting a list.",
-          "needs": "Backspace and Tab in an editor's key map",
-          "today": "An empty block is deleted from its menu; Enter on an empty list item leaves the list."
+          "missing": "The shorthand hidden away from the caret, as formatted text alone.",
+          "needs": "inline reveal in the editor",
+          "today": "A text block draws bold, italic, code and links styled while typing, with their shorthand (`**bold**`, `==mark==`, `[text](#id)`) dimmed; the bottom toolbar and, with a mouse or trackpad, a bar beside the selected words format the selection or the word at the caret."
         }
       ],
       "limits": [
         "History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
-        "A table's header row scrolls with the page; it does not stay pinned."
+        "A table's header row scrolls with the page; it does not stay pinned.",
+        "`isTypewriter` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.",
+        "Find counts and steps through at most 999 matches; Replace all replaces every one."
       ],
       "theming": {
         "classProps": [
@@ -608,6 +683,7 @@
           }
         ],
         "tokens": [
+          "--spacing-control-sm",
           "--text-caption",
           "--text-footnote",
           "--shadow-raised",
@@ -628,6 +704,7 @@
           "success",
           "success-soft",
           "surface",
+          "surface-overlay",
           "surface-raised",
           "surface-sunken",
           "text",
@@ -639,7 +716,7 @@
       "related": [
         "JinshuView",
         "JinshuDiff",
-        "JinshuOutline"
+        "Outline"
       ],
       "gallery": {
         "specimen": "Specimen",
@@ -663,221 +740,12 @@
       }
     },
     {
-      "name": "JinshuOutline",
-      "import": "@liulidesign/jinshu/JinshuOutline",
-      "exports": [
-        "useJinshuNav",
-        "extractOutline",
-        "JinshuOutline"
-      ],
-      "category": "documents",
-      "status": "preview",
-      "since": "2026-11-24",
-      "summary": "A Jinshu document's headings as a contents list that moves the reader and shows each section's progress",
-      "description": "JinshuOutline lists a document's headings, indented by level, as a contents list. Shared with a JinshuView or JinshuEditor through `useJinshuNav()`, pressing a heading scrolls the document to it and tints that heading as the one being read; with `nav.onVisibleChange` on the scroll holding a JinshuView, the tint follows the reader's scrolling too. An app can mark each section done, current or locked, as a course does.",
-      "keywords": [
-        "outline",
-        "table of contents",
-        "toc",
-        "contents",
-        "headings",
-        "navigation",
-        "sections",
-        "jinshu"
-      ],
-      "props": [
-        {
-          "name": "doc",
-          "type": "JinshuDocument",
-          "required": false,
-          "description": "The document whose headings it lists."
-        },
-        {
-          "name": "items",
-          "type": "readonly OutlineItem[]",
-          "required": false,
-          "description": "Headings taken out in Logic with `extractOutline`, in place of `doc`."
-        },
-        {
-          "name": "nav",
-          "type": "JinshuNavHandle",
-          "required": false,
-          "description": "Shared with the JinshuView or JinshuEditor it moves, from `useJinshuNav()`."
-        },
-        {
-          "name": "status",
-          "type": "Readonly<Record<string, OutlineSectionStatus>>",
-          "required": false,
-          "description": "Each section's progress by heading id: `done`, `current` or `locked`, shown at the row's end."
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false,
-          "description": "The outline's heading and accessible name. Defaults to \"Contents\" in the page's language."
-        },
-        {
-          "name": "isTitleHidden",
-          "type": "boolean",
-          "required": false,
-          "description": "Hides the drawn title, for a sheet or popover that already shows one; it stays the accessible name.",
-          "default": "false"
-        },
-        {
-          "name": "onSelect",
-          "type": "((headingId: string) => void)",
-          "required": false,
-          "description": "A heading was pressed; with `nav`, the reader also scrolls to it."
-        },
-        {
-          "name": "className",
-          "type": "string",
-          "required": false,
-          "description": ""
-        },
-        {
-          "name": "data-testid",
-          "type": "string",
-          "required": false,
-          "description": ""
-        }
-      ],
-      "otherProps": {},
-      "choices": [],
-      "parts": {
-        "root": "view",
-        "title": "text",
-        "item": "button",
-        "itemText": "text",
-        "status": "text"
-      },
-      "accessibility": {
-        "pattern": null,
-        "name": "title",
-        "description": [],
-        "states": [],
-        "keyboard": [],
-        "contrast": [
-          {
-            "what": "heading",
-            "pair": [
-              "text",
-              "canvas"
-            ],
-            "minimum": "4.5:1"
-          },
-          {
-            "what": "nested heading",
-            "pair": [
-              "text-muted",
-              "canvas"
-            ],
-            "minimum": "4.5:1"
-          },
-          {
-            "what": "heading being read",
-            "pair": [
-              "accent",
-              "accent-soft"
-            ],
-            "minimum": "4.5:1"
-          },
-          {
-            "what": "done",
-            "pair": [
-              "success",
-              "canvas"
-            ],
-            "minimum": "3:1"
-          },
-          {
-            "what": "locked",
-            "pair": [
-              "text-muted",
-              "canvas"
-            ],
-            "minimum": "3:1"
-          }
-        ],
-        "notes": [
-          "Each heading is a button named by its text, followed by its status in words when it has one; the status mark itself is hidden."
-        ]
-      },
-      "examples": [
-        {
-          "name": "Progress",
-          "title": "With each section's progress",
-          "source": "import { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuOutline';\n\nconst doc = createDocument({\n  blocks: [\n    heading(1, 'Limits', 'h1'),\n    paragraph('Where a function heads.', 'p1'),\n    heading(2, 'Definition', 'h2'),\n    heading(2, 'Exercises', 'h3'),\n    heading(3, '', 'h4'),\n  ],\n});\n\n/** Headings by level, with each section's progress; the one being read is tinted. */\nexport function Progress() {\n  const nav = useJinshuNav('outline-example');\n  return <JinshuOutline doc={doc} nav={nav} status={{ h1: 'done', h2: 'current', h3: 'locked' }} data-testid=\"outline\" />;\n}"
-        },
-        {
-          "name": "BesideTheDocument",
-          "title": "Beside the document",
-          "source": "import { useView } from '@lingxia/view';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\nimport { JinshuOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuOutline';\n\nconst doc = createDocument({\n  blocks: [\n    heading(1, 'Limits', 'h1'),\n    paragraph('Where a function heads.', 'p1'),\n    heading(2, 'Definition', 'h2'),\n    heading(2, 'Exercises', 'h3'),\n    heading(3, '', 'h4'),\n  ],\n});\nconst guide = createDocument({\n  title: 'Onboarding guide',\n  blocks: [\n    heading(2, 'Your first day', 'g1'),\n    paragraph('Collect your badge at reception and set up your laptop with IT.', 'g1p'),\n    heading(2, 'Your first week', 'g2'),\n    paragraph('Meet your team, read the handbook and pick a starter task.', 'g2p'),\n    heading(3, 'Accounts to request', 'g3'),\n    paragraph('Email, chat, the code host and the design library.', 'g3p'),\n    heading(2, 'Your first month', 'g4'),\n    paragraph('Ship your starter task and book a check-in with your manager.', 'g4p'),\n  ],\n});\n\n/** Beside the document on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */\nexport function BesideTheDocument() {\n  const nav = useJinshuNav('outline-beside');\n  // A phone has no room for a side column: the outline sits above the document instead.\n  const isSide = useView().env.sizeClass === 'regular';\n  return (\n    <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>\n      <JinshuOutline doc={guide} nav={nav} className={isSide ? 'w-48 shrink-0' : undefined} />\n      <scroll onVisibleChange={nav.onVisibleChange} className=\"grow min-w-0 max-h-72\">\n        <JinshuView doc={guide} nav={nav} />\n      </scroll>\n    </view>\n  );\n}"
-        },
-        {
-          "name": "InPopover",
-          "title": "Behind a Contents button",
-          "source": "import { Button } from '@liulidesign/core/Button';\nimport { Popover } from '@liulidesign/core/Popover';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\nimport { JinshuOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuOutline';\n\nconst doc = createDocument({\n  blocks: [\n    heading(1, 'Limits', 'h1'),\n    paragraph('Where a function heads.', 'p1'),\n    heading(2, 'Definition', 'h2'),\n    heading(2, 'Exercises', 'h3'),\n    heading(3, '', 'h4'),\n  ],\n});\nconst guide = createDocument({\n  title: 'Onboarding guide',\n  blocks: [\n    heading(2, 'Your first day', 'g1'),\n    paragraph('Collect your badge at reception and set up your laptop with IT.', 'g1p'),\n    heading(2, 'Your first week', 'g2'),\n    paragraph('Meet your team, read the handbook and pick a starter task.', 'g2p'),\n    heading(3, 'Accounts to request', 'g3'),\n    paragraph('Email, chat, the code host and the design library.', 'g3p'),\n    heading(2, 'Your first month', 'g4'),\n    paragraph('Ship your starter task and book a check-in with your manager.', 'g4p'),\n  ],\n});\n\n/** On a phone: the outline in a popover from a Contents button, over the document. */\nexport function InPopover() {\n  const nav = useJinshuNav('outline-popover');\n  return (\n    <view className=\"gap-3\">\n      <Popover label=\"Contents\" content={<JinshuOutline doc={guide} nav={nav} title=\"On this page\" />}>\n        <Button label=\"Contents\" startIcon=\"list\" variant=\"secondary\" size=\"sm\" />\n      </Popover>\n      <JinshuView doc={guide} nav={nav} />\n    </view>\n  );\n}"
-        }
-      ],
-      "gaps": [],
-      "limits": [
-        "The tint follows scrolling only beside a JinshuView whose scroll reports to the nav; beside a JinshuEditor it is the heading last chosen.",
-        "A locked section stays pressable; the app decides what opening it does.",
-        "An empty document draws nothing."
-      ],
-      "theming": {
-        "classProps": [
-          {
-            "name": "className",
-            "on": "",
-            "description": ""
-          }
-        ],
-        "tokens": [
-          "--text-caption",
-          "--text-footnote",
-          "--radius-control"
-        ],
-        "roles": [
-          "accent",
-          "accent-soft",
-          "success",
-          "text",
-          "text-muted"
-        ]
-      },
-      "related": [
-        "JinshuView",
-        "JinshuEditor",
-        "Popover"
-      ],
-      "gallery": {
-        "specimen": "Specimen",
-        "tagline": "Contents, progress",
-        "order": 4,
-        "page": {
-          "lead": "Use JinshuOutline to let people see a long document's sections and move between them.",
-          "stage": "bare",
-          "hero": "Progress",
-          "inContext": [
-            {
-              "name": "BesideTheDocument",
-              "title": "Beside the document"
-            },
-            {
-              "name": "InPopover",
-              "title": "Behind a Contents button"
-            }
-          ]
-        }
-      }
-    },
-    {
       "name": "JinshuView",
       "import": "@liulidesign/jinshu/JinshuView",
       "exports": [
         "JinshuProvider",
+        "useJinshuNav",
+        "extractOutline",
         "JinshuView"
       ],
       "category": "documents",
@@ -920,7 +788,7 @@
           "name": "nav",
           "type": "JinshuNavHandle",
           "required": false,
-          "description": "From `useJinshuNav()`, shared with a `JinshuOutline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position."
+          "description": "From `useJinshuNav()`, shared with an `Outline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position."
         },
         {
           "name": "resume",
@@ -938,7 +806,7 @@
           "name": "onObserve",
           "type": "((events: readonly Observation[]) => void)",
           "required": false,
-          "description": "What was read and played, in batches: played media ranges and events from custom blocks; dwell per block and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done."
+          "description": "What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done."
         },
         {
           "name": "filePolicy",
@@ -984,22 +852,29 @@
           "default": "true"
         },
         {
-          "name": "onLinkPress",
-          "type": "((info: { readonly blockId: string; readonly href: string; }) => void)",
+          "name": "onLinkClick",
+          "type": "((href: string, blockId: string) => void)",
           "required": false,
-          "description": "A link to outside the document was pressed; in-page links scroll on their own."
+          "description": "Runs with a pressed link's address and its block; the app opens it. In-page links scroll on their own."
         },
         {
           "name": "onFileAction",
-          "type": "((info: { readonly blockId: string; readonly src: string; readonly action: \"download\"; }) => void)",
+          "type": "((info: { readonly blockId: string; readonly src: string; readonly action: \"open\" | \"download\"; }) => void)",
           "required": false,
-          "description": "A file's Download was pressed; without it, the button does nothing."
+          "description": "A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing."
+        },
+        {
+          "name": "isCodeCopyable",
+          "type": "boolean",
+          "required": false,
+          "description": "A Copy button on each code block that puts its code on the clipboard.",
+          "default": "true"
         },
         {
           "name": "onCopyCode",
           "type": "((code: string, blockId: string) => void)",
           "required": false,
-          "description": "Puts the code on the clipboard; a code block offers Copy only when set."
+          "description": "A code block's code was copied: for counting, not for copying."
         },
         {
           "name": "isSelectable",
@@ -1020,6 +895,13 @@
           "type": "boolean",
           "required": false,
           "description": "Fills its container instead of a 65-character reading measure.",
+          "default": "false"
+        },
+        {
+          "name": "isScrollable",
+          "type": "boolean",
+          "required": false,
+          "description": "Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built.",
           "default": "false"
         },
         {
@@ -1208,7 +1090,7 @@
         {
           "name": "Attachments",
           "title": "Files, inline or attached",
-          "source": "import { Said } from '@liulidesign/core/internal/example';\nimport { createDocument, fileBlock, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst handbook = createDocument({\n  title: 'Course handbook',\n  blocks: [\n    paragraph('Everything you need for the term, in two files.', 'hp'),\n    fileBlock('https://example.com/handbook.pdf', 'handbook.pdf', { pageCount: 36, sizeBytes: 2_400_000, display: 'inline', id: 'hf1' }),\n    fileBlock('https://example.com/timetable.xlsx', 'timetable.xlsx', { sizeBytes: 64_000, description: 'Spring term', id: 'hf2' }),\n  ],\n});\n\n/** Attachments: the app decides which files may show inline and handles the download. */\nexport function Attachments() {\n  return (\n    <Said>\n      {say => (\n        <JinshuView\n          doc={handbook}\n          filePolicy={{ default: 'attachment', inline: 'allow' }}\n          onFileAction={({ src }) => say(`Downloading ${src.split('/').pop()}`)}\n          data-testid=\"attachments\"\n        />\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '@liulidesign/core/internal/example';\nimport { createDocument, fileBlock, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst handbook = createDocument({\n  title: 'Course handbook',\n  blocks: [\n    paragraph('Everything you need for the term, in two files.', 'hp'),\n    fileBlock('https://example.com/handbook.pdf', 'handbook.pdf', { pageCount: 36, sizeBytes: 2_400_000, display: 'inline', id: 'hf1' }),\n    fileBlock('https://example.com/timetable.xlsx', 'timetable.xlsx', { sizeBytes: 64_000, description: 'Spring term', id: 'hf2' }),\n  ],\n});\n\n/** Attachments: the app decides which files may show inline and handles the download. */\nexport function Attachments() {\n  return (\n    <Said>\n      {say => (\n        <JinshuView\n          doc={handbook}\n          filePolicy={{ default: 'attachment', inline: 'allow' }}\n          onFileAction={({ src, action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}\n          data-testid=\"attachments\"\n        />\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "Unavailable",
@@ -1219,6 +1101,11 @@
           "name": "Loading",
           "title": "Loading",
           "source": "import { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\n/** Waiting for the document: placeholders where the title and the first blocks will be. */\nexport function Loading() {\n  return <JinshuView doc={undefined} data-testid=\"loading\" />;\n}"
+        },
+        {
+          "name": "WithOutline",
+          "title": "Beside an Outline of its headings",
+          "source": "import { useView } from '@lingxia/view';\nimport { Outline } from '@liulidesign/core/Outline';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuView';\n\nconst guide = createDocument({\n  title: 'Onboarding guide',\n  blocks: [\n    heading(2, 'Your first day', 'g1'),\n    paragraph('Collect your badge at reception and set up your laptop with IT.', 'g1p'),\n    heading(2, 'Your first week', 'g2'),\n    paragraph('Meet your team, read the handbook and pick a starter task.', 'g2p'),\n    heading(3, 'Accounts to request', 'g3'),\n    paragraph('Email, chat, the code host and the design library.', 'g3p'),\n    heading(2, 'Your first month', 'g4'),\n    paragraph('Ship your starter task and book a check-in with your manager.', 'g4p'),\n  ],\n});\n\n/** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */\nexport function WithOutline() {\n  const nav = useJinshuNav('outline-beside');\n  const isSide = useView().env.sizeClass === 'regular';\n  return (\n    <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>\n      <Outline items={extractOutline(guide)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} className={isSide ? 'w-48 shrink-0' : undefined} data-testid=\"guide-outline\" />\n      <scroll onVisibleChange={nav.onVisibleChange} className=\"grow min-w-0 max-h-72\">\n        <JinshuView doc={guide} nav={nav} />\n      </scroll>\n    </view>\n  );\n}"
         }
       ],
       "gaps": [
@@ -1281,9 +1168,8 @@
       },
       "related": [
         "JinshuEditor",
-        "JinshuOutline",
         "JinshuDiff",
-        "VideoControls",
+        "VideoPlayer",
         "Lightbox"
       ],
       "gallery": {

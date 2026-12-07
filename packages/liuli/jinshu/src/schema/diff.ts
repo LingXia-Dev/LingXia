@@ -1,6 +1,6 @@
-import { blockFields } from './fields';
-import { blockContentHash, plainText } from './helpers';
-import type { JinshuBlock, JinshuDocument } from './types';
+import { blockFields } from './fields.ts';
+import { blockContentHash, plainText } from './helpers.ts';
+import type { JinshuBlock, JinshuDocument } from './types.ts';
 
 export type DiffMode = 'smart' | 'inline' | 'block';
 
@@ -46,9 +46,46 @@ export interface DocumentDiff {
   };
 }
 
-/** Splits text the same way on every engine: a Han or kana character alone, a run of letters and digits, a run of spaces, any other mark alone. */
-export function defaultSegmenter(text: string): string[] {
+/** `Intl.Segmenter`, which the ES2020 lib this package builds against does not declare. */
+interface WordSegmenter {
+  segment(text: string): Iterable<{ readonly segment: string }>;
+}
+type WordSegmenterConstructor = new (locales: undefined, options: { granularity: 'word' }) => WordSegmenter;
+
+let segmenterFor: WordSegmenterConstructor | undefined;
+let segmenter: WordSegmenter | undefined;
+
+/** The engine's word segmenter, or none where `Intl.Segmenter` is missing or will not construct. */
+function wordSegmenter(): WordSegmenter | undefined {
+  const Segmenter = typeof Intl === 'object' ? (Intl as unknown as { Segmenter?: WordSegmenterConstructor }).Segmenter : undefined;
+  if (typeof Segmenter !== 'function') return undefined;
+  if (Segmenter !== segmenterFor) {
+    segmenterFor = Segmenter;
+    try {
+      segmenter = new Segmenter(undefined, { granularity: 'word' });
+    } catch {
+      segmenter = undefined;
+    }
+  }
+  return segmenter;
+}
+
+/** A Han or kana character alone, a run of letters and digits, a run of spaces, any other mark alone. */
+export function fallbackSegmenter(text: string): string[] {
   return text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{M}\p{N}_])+|\s+|[^\s\p{L}\p{M}\p{N}_]/gu) ?? (text ? [text] : []);
+}
+
+/**
+ * Splits text into words with `Intl.Segmenter` where the engine has it, so Chinese and Japanese
+ * split into dictionary words where its data has the dictionary; else as {@link fallbackSegmenter}.
+ * Engines can differ on CJK text, so two engines may diff the same edit at different granularity.
+ */
+export function defaultSegmenter(text: string): string[] {
+  const words = wordSegmenter();
+  if (!words) return fallbackSegmenter(text);
+  const out: string[] = [];
+  for (const { segment } of words.segment(text)) out.push(segment);
+  return out;
 }
 
 /** Simple LCS-based word diff for block text comparison. */

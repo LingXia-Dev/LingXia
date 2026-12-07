@@ -3,8 +3,8 @@
  * is the one statement of it: `formatAllows`, `checkDocument(…, { format: 'markdown' })`, the Markdown
  * writer and the generated format reference all read it.
  */
-import { inlineKind } from './helpers';
-import type { CalloutTone, FormatSubject, Inline, InlineMarkKey, JinshuDocument, JinshuFormat, Problem } from './types';
+import { inlineKind } from './helpers.ts';
+import type { CalloutTone, FormatSubject, Inline, InlineMarkKey, JinshuDocument, JinshuFormat, Problem } from './types.ts';
 
 export interface MarkdownBlockProfile {
   /** Fields beyond `id` and `type` that Markdown can say. */

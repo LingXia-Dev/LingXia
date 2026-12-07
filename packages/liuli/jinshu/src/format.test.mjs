@@ -155,7 +155,9 @@ export function kitchenSinkDoc() {
         durationMs: 125400,
         caption: 'Video caption',
         chapters: [{ atMs: 0, title: 'Intro' }, { atMs: 3200, title: '第二 <章>' }],
-        subtitles: [{ src: './zh.vtt', lang: 'zh-CN', label: '中文' }],
+        subtitles: [{ src: './zh.vtt', lang: 'zh-CN', label: '中文' }, { lang: 'en', label: 'English', vtt: 'WEBVTT\n\n00:00.000 --> 00:02.500\nWhere <i>f</i> heads & stays' }],
+        seek: 'played-only',
+        maxRate: 1.5,
       }),
       audio('./a.mp3', {
         id: 'a1',
@@ -180,7 +182,7 @@ describe('Markup is lossless', () => {
     const markup = toAgentView(doc, { registry, maxChars: Infinity });
     assert.deepEqual(docFromMarkup(markup), doc);
     // Canonical spellings: same names and units as the JSON fields.
-    for (const piece of ['durationMs="125400"', 'width="480"', 'widths="2,1"', 'align="start,center"', 'highlightLines="1,2"', 'language="python"', 'defaultOpen="true"', '<chapter atMs="3200">', '<track src="./zh.vtt" lang="zh-CN" label="中文"/>', '<tr id="r1">', 'headerRow="true"', '<attrs>', 'sizeBytes="123456"', 'pageCount="12"']) {
+    for (const piece of ['durationMs="125400"', 'width="480"', 'widths="2,1"', 'align="start,center"', 'highlightLines="1,2"', 'language="python"', 'defaultOpen="true"', '<chapter atMs="3200">', '<track src="./zh.vtt" lang="zh-CN" label="中文"/>', '<track lang="en" label="English">WEBVTT\n\n00:00.000 --&gt; 00:02.500\nWhere &lt;i&gt;f&lt;/i&gt; heads &amp; stays</track>', 'seek="played-only" maxRate="1.5"', '<tr id="r1">', 'headerRow="true"', '<attrs>', 'sizeBytes="123456"', 'pageCount="12"']) {
       assert.ok(markup.includes(piece), `markup has ${piece}`);
     }
   });
@@ -272,6 +274,15 @@ describe('Validation completeness', () => {
     bad(video('a.mp4', { id: 'v', poster: 'data:text/html,x' }), 'poster');
     bad(video('a.mp4', { id: 'v', subtitles: [{ src: '../../etc/x.vtt', lang: 'en', label: 'EN' }] }), 'subtitle src');
     bad(fileBlock('vbscript:x', 'a', { id: 'f' }), 'file src');
+  });
+
+  it('checks a video\'s rules and that each subtitle has its file or its WebVTT text', () => {
+    bad(video('a.mp4', { id: 'v', seek: 'skip' }), 'seek');
+    bad(video('a.mp4', { id: 'v', maxRate: 0 }), 'maxRate');
+    bad(video('a.mp4', { id: 'v', subtitles: [{ lang: 'en', label: 'EN' }] }), 'subtitle without src or vtt');
+    bad(video('a.mp4', { id: 'v', subtitles: [{ lang: 'en', label: 'EN', vtt: '1\n00:00.000 --> 00:01.000\nHi' }] }), 'vtt without its header');
+    const ok = createDocument({ blocks: [video('a.mp4', { id: 'v', seek: 'none', maxRate: 1, subtitles: [{ lang: 'en', label: 'EN', vtt: 'WEBVTT\n\n00:00.000 --> 00:01.000\nHi' }] })] });
+    assert.deepEqual(errors(checkDocument(ok, registry)), []);
   });
 
   it('enforces the extension content model', () => {

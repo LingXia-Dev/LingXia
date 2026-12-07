@@ -35,7 +35,8 @@ import type {
   TableRow,
   VideoBlock,
   VideoSubtitle,
-} from './types';
+  MediaSeek,
+} from './types.ts';
 
 const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 
@@ -297,6 +298,8 @@ export function video(
     caption?: string | readonly Inline[];
     chapters?: readonly MediaChapter[];
     subtitles?: readonly VideoSubtitle[];
+    seek?: MediaSeek;
+    maxRate?: number;
     id?: string;
   },
 ): VideoBlock {
@@ -309,6 +312,8 @@ export function video(
     ...(options?.caption !== undefined ? { caption: toInlines(options.caption) } : {}),
     ...(options?.chapters && options.chapters.length > 0 ? { chapters: options.chapters } : {}),
     ...(options?.subtitles && options.subtitles.length > 0 ? { subtitles: options.subtitles } : {}),
+    ...(options?.seek ? { seek: options.seek } : {}),
+    ...(options?.maxRate !== undefined ? { maxRate: options.maxRate } : {}),
   };
 }
 
@@ -451,7 +456,7 @@ export function extractOutline(doc: JinshuDocument): OutlineItem[] {
   return listBlocks(doc, 'heading').map(h => ({
     id: h.id,
     level: h.level,
-    text: plainText(h.runs),
+    label: plainText(h.runs),
   }));
 }
 

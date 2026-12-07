@@ -1,10 +1,11 @@
 import { cx, useBox, useLocal, useVideo, useView, type Child, type TimeStamped, type Video } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
+import { CopyButton } from '@liulidesign/core/CopyButton';
 import { Details } from '@liulidesign/core/Details';
 import { Lightbox } from '@liulidesign/core/Lightbox';
 import { Skeleton, SkeletonGroup } from '@liulidesign/core/Skeleton';
-import { VideoControls } from '@liulidesign/core/VideoControls';
+import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
 import { plainText, tableColumnCount } from '../schema/helpers';
 import { validateSrc } from '../schema/validate';
 import type {
@@ -23,6 +24,7 @@ import type {
   ListBlock,
   MathBlock,
   MediaPolicy,
+  MediaSeek,
   ParagraphBlock,
   QuoteBlock,
   TableBlock,
@@ -68,10 +70,12 @@ export interface BlockRenderContext {
   readonly resumeMedia?: Readonly<Record<string, ResumeMedia>>;
   /** Filled with each media block's player, so the reader can pause what scrolls away. */
   readonly players?: Map<string, Video>;
-  readonly onLinkPress?: (info: { readonly blockId: string; readonly href: string }) => void;
+  readonly onLinkClick?: (href: string, blockId: string) => void;
   readonly onInPageLink?: (targetBlockId: string) => void;
-  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'download' }) => void;
+  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
   readonly onOpenImage?: (blockId: string) => void;
+  /** The reader's code blocks carry Copy; the editor's and a diff's do not. */
+  readonly isCodeCopyable?: boolean;
   readonly onCopyCode?: (code: string, blockId: string) => void;
   readonly onEmitBlockEvent?: (blockId: string, type: string, data: unknown) => void;
   readonly onPlayedSegment?: (blockId: string, src: string, range: [number, number], durationMs: number, rate: number, ended?: true, at?: number) => void;
@@ -243,24 +247,21 @@ export function CodeLineNumbers({ count, testId }: { count: number; testId?: str
 }
 
 function JinshuCodeBlockView({ block, ctx }: { block: CodeBlock; ctx: BlockRenderContext }) {
-  const copied = useLocal(false);
+  const testId = blockTestId(block.id, ctx);
   return (
     <CodeFrame
       block={block}
       id={blockDomId(block.id, ctx)}
-      testId={blockTestId(block.id, ctx)}
+      testId={testId}
       isSelectable={takeSelect(ctx)}
       action={
-        ctx.onCopyCode && (
-          <Button
-            label={copied.value ? jinshuText('@jinshu.view.code.copied') : jinshuText('@jinshu.view.code.copy')}
-            startIcon={copied.value ? 'check' : 'copy'}
+        ctx.isCodeCopyable && (
+          <CopyButton
+            text={block.code}
+            label={jinshuText('@jinshu.view.code.copy')}
             variant="ghost"
-            size="sm"
-            onClick={() => {
-              copied.set(true);
-              ctx.onCopyCode?.(block.code, block.id);
-            }}
+            onCopy={code => ctx.onCopyCode?.(code, block.id)}
+            data-testid={testId && `${testId}-copy`}
           />
         )
       }
@@ -347,7 +348,7 @@ function JinshuImageBlockView({ block, ctx }: { block: ImageBlock; ctx: BlockRen
         <text className={r.media.caption}>
           {renderInlineRuns(block.caption, {
             blockId: block.id,
-            onLinkPress: ctx.onLinkPress,
+            onLinkClick: ctx.onLinkClick,
             onInPageLink: ctx.onInPageLink,
             customInlines: ctx.customInlines,
           })}
@@ -358,7 +359,7 @@ function JinshuImageBlockView({ block, ctx }: { block: ImageBlock; ctx: BlockRen
           isOpen={lightboxOpen.value}
           onOpenChange={open => lightboxOpen.set(open)}
           label={block.alt || jinshuText('@jinshu.view.image.preview')}
-          images={[{ src: resolved, alt: block.alt ?? '', caption: captionText }]}
+          items={[{ src: resolved, alt: block.alt ?? '', caption: captionText }]}
         />
       )}
     </view>
@@ -371,7 +372,7 @@ function JinshuImageBlockView({ block, ctx }: { block: ImageBlock; ctx: BlockRen
  * furthest point already played (from `resumeMedia` on), `maxRate` clamps the rate, and `resumeMedia`
  * seeks on first metadata.
  */
-function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderContext, player: ReturnType<typeof useVideo>, knownDurationMs?: number) {
+function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderContext, player: ReturnType<typeof useVideo>, policy: MediaPolicy | undefined, knownDurationMs?: number) {
   ctx.players?.set(blockId, player);
   const resume = ctx.resumeMedia?.[blockId];
   const fromResume = resume && resume.src === src ? resume : undefined;
@@ -380,7 +381,6 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
   const lastMs = useLocal(0);
   const resumed = useLocal(false);
   const durationMs = knownDurationMs ?? (player.duration !== null ? Math.round(player.duration * 1000) : 0);
-  const policy = ctx.mediaPolicy;
 
   const closeSegment = (at: number, endMs: number, ended?: true) => {
     const start = segStartMs.value;
@@ -437,21 +437,21 @@ function ChapterRow({
   blockId,
   chapters,
   maxPlayedMs,
-  ctx,
-  player,
+  policy,
+  video: player,
 }: {
   blockId: string;
   chapters: readonly { readonly atMs: number; readonly title: string }[];
   maxPlayedMs: number;
-  ctx: BlockRenderContext;
-  player: ReturnType<typeof useVideo>;
+  policy: MediaPolicy | undefined;
+  video: ReturnType<typeof useVideo>;
 }) {
   const nowMs = player.currentTime * 1000;
   return (
     <scroll className={r.chapters.base}>
       <view className={r.chapters.row}>
       {chapters.map((ch, idx) => {
-        const blocked = ctx.mediaPolicy?.seek === 'none' || (ctx.mediaPolicy?.seek === 'played-only' && ch.atMs > maxPlayedMs + 1000);
+        const blocked = policy?.seek === 'none' || (policy?.seek === 'played-only' && ch.atMs > maxPlayedMs + 1000);
         const isCurrent = nowMs >= ch.atMs && (idx === chapters.length - 1 || nowMs < chapters[idx + 1].atMs);
         return (
           <Button
@@ -473,11 +473,25 @@ function ChapterRow({
   );
 }
 
+const SEEK_STRICTNESS = { any: 0, 'played-only': 1, none: 2 } as const;
+
+/** The reader's policy with the video's own rules: a document can tighten what the app allows, never loosen it. */
+function videoPolicy(app: MediaPolicy | undefined, block: VideoBlock): MediaPolicy | undefined {
+  if (block.seek === undefined && block.maxRate === undefined) return app;
+  const seek = [app?.seek, block.seek].filter((s): s is MediaSeek => s !== undefined).sort((a, b) => SEEK_STRICTNESS[b] - SEEK_STRICTNESS[a])[0];
+  const rates = [app?.maxRate, block.maxRate].filter((r): r is number => r !== undefined);
+  return { ...(seek ? { seek } : {}), ...(rates.length > 0 ? { maxRate: Math.min(...rates) } : {}) };
+}
+
 function JinshuVideoBlockView({ block, ctx }: { block: VideoBlock; ctx: BlockRenderContext }) {
   const player = useVideo();
   const resolved = safeResolveSrc(block.src, ctx.resolveSrc);
   const poster = block.poster ? safeResolveSrc(block.poster, ctx.resolveSrc) ?? undefined : undefined;
-  const tracking = usePlaybackTracking(block.id, block.src, ctx, player, block.durationMs);
+  const policy = videoPolicy(ctx.mediaPolicy, block);
+  const tracking = usePlaybackTracking(block.id, block.src, ctx, player, policy, block.durationMs);
+  // The scrubber stops where the tracker does: it knows the resumed ranges, and that a jump is not watching.
+  const seekMode = policy?.seek === 'played-only' ? { upTo: (tracking.maxPlayedMs + 1000) / 1000 } : policy?.seek;
+  const subtitles = block.subtitles?.flatMap((t, idx) => (t.vtt ? [{ id: `${idx}-${t.lang}`, label: t.label, vtt: t.vtt }] : []));
 
   if (!resolved) {
     return (
@@ -490,17 +504,16 @@ function JinshuVideoBlockView({ block, ctx }: { block: VideoBlock; ctx: BlockRen
   const label = block.caption ? plainText(block.caption) : jinshuText('@jinshu.view.video.label');
   return (
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)} className={r.video.base}>
-      <view className={r.video.frame}>
-        <video player={player} src={resolved} poster={poster} aria-label={label} className={r.video.picture} {...tracking.handlers} />
-        <VideoControls player={player} poster={poster} variant="overlay" data-testid={ctx.testScope && `${ctx.testScope}-video-${block.id}-controls`} />
-      </view>
+      <VideoPlayer ref={player} label={label} src={resolved} poster={poster} {...tracking.handlers}
+        seekMode={seekMode} maxRate={policy?.maxRate} subtitles={subtitles}
+        className={r.video.frame} data-testid={ctx.testScope && `${ctx.testScope}-video-${block.id}`} />
       {block.chapters && block.chapters.length > 0 && (
-        <ChapterRow blockId={block.id} chapters={block.chapters} maxPlayedMs={tracking.maxPlayedMs} ctx={ctx} player={player} />
+        <ChapterRow blockId={block.id} chapters={block.chapters} maxPlayedMs={tracking.maxPlayedMs} policy={policy} video={player} />
       )}
-      {ctx.mediaPolicy?.seek === 'played-only' && <text className={r.video.seekNote}>{jinshuText('@jinshu.view.video.playedOnly')}</text>}
+      {policy?.seek === 'played-only' && <text className={r.video.seekNote}>{jinshuText('@jinshu.view.video.playedOnly')}</text>}
       {block.caption && block.caption.length > 0 && (
         <text className={r.media.caption}>
-          {renderInlineRuns(block.caption, { blockId: block.id, onLinkPress: ctx.onLinkPress, onInPageLink: ctx.onInPageLink, customInlines: ctx.customInlines })}
+          {renderInlineRuns(block.caption, { blockId: block.id, onLinkClick: ctx.onLinkClick, onInPageLink: ctx.onInPageLink, customInlines: ctx.customInlines })}
         </text>
       )}
     </view>
@@ -514,7 +527,7 @@ const PAUSE_PATH = [{ d: 'M8 6.5h2v11H8zM14 6.5h2v11h-2z', fill: 'currentColor' 
 function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRenderContext }) {
   const player = useVideo();
   const resolved = safeResolveSrc(block.src, ctx.resolveSrc);
-  const tracking = usePlaybackTracking(block.id, block.src, ctx, player, block.durationMs);
+  const tracking = usePlaybackTracking(block.id, block.src, ctx, player, ctx.mediaPolicy, block.durationMs);
   const durSec = player.duration ?? (block.durationMs ? block.durationMs / 1000 : 0);
   const title = block.title || jinshuText('@jinshu.view.audio.label');
 
@@ -534,7 +547,7 @@ function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRen
 
   return (
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)} className={r.audio.card}>
-      <video player={player} src={resolved} aria-label={title} className={r.audio.player} {...tracking.handlers} />
+      <video ref={player} src={resolved} aria-label={title} className={r.audio.player} {...tracking.handlers} />
       <view className={r.audio.row}>
         <button
           aria-label={playing ? jinshuText('@jinshu.view.audio.pause', { title }) : jinshuText('@jinshu.view.audio.play', { title })}
@@ -582,7 +595,7 @@ function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRen
         </view>
       )}
       {block.chapters && block.chapters.length > 0 && (
-        <ChapterRow blockId={block.id} chapters={block.chapters} maxPlayedMs={tracking.maxPlayedMs} ctx={ctx} player={player} />
+        <ChapterRow blockId={block.id} chapters={block.chapters} maxPlayedMs={tracking.maxPlayedMs} policy={ctx.mediaPolicy} video={player} />
       )}
       {block.transcript && block.transcript.length > 0 && (
         <Details label={jinshuText('@jinshu.view.audio.transcript')}>
@@ -617,10 +630,10 @@ function JinshuFileBlockView({ block, ctx }: { block: FileBlock; ctx: BlockRende
   if (block.sizeBytes !== undefined) metaParts.push(formatBytes(block.sizeBytes));
   if (block.description) metaParts.push(block.description);
 
-  const handleDownload = () => {
+  const act = (action: 'open' | 'download') => {
     const resolved = safeResolveSrc(block.src, ctx.resolveSrc);
     if (!resolved) return;
-    ctx.onFileAction?.({ blockId: block.id, src: resolved, action: 'download' });
+    ctx.onFileAction?.({ blockId: block.id, src: resolved, action });
   };
 
   return (
@@ -634,7 +647,8 @@ function JinshuFileBlockView({ block, ctx }: { block: FileBlock; ctx: BlockRende
       </view>
       <view className={r.file.actions}>
         {effectiveDisplay === 'inline' && <Badge label={jinshuText('@jinshu.view.file.inline')} tone="info" size="sm" />}
-        <Button label={jinshuText('@jinshu.view.file.download')} size="sm" variant="tonal" onClick={handleDownload} />
+        <Button label={jinshuText('@jinshu.view.file.open')} size="sm" variant="tonal" onClick={() => act('open')} />
+        <Button label={jinshuText('@jinshu.view.file.download')} size="sm" variant="ghost" onClick={() => act('download')} />
       </view>
     </view>
   );
@@ -735,7 +749,7 @@ export function renderBlock(
 
   const inlineOpts = {
     blockId: block.id,
-    onLinkPress: ctx.onLinkPress,
+    onLinkClick: ctx.onLinkClick,
     onInPageLink: ctx.onInPageLink,
     customInlines: ctx.customInlines,
   };
@@ -762,7 +776,7 @@ export function renderBlock(
           id={blockDomId(headingBlk.id, ctx)}
           data-testid={blockTestId(headingBlk.id, ctx)}
           role="heading"
-          headingLevel={headingBlk.level}
+          aria-level={headingBlk.level}
           className={cx(r.heading.base, r.heading.level[headingBlk.level], takeSelect(ctx) && r.selectable)}
         >
           {renderInlineRuns(headingBlk.runs, inlineOpts)}

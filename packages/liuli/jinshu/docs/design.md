@@ -118,8 +118,10 @@ are written locally after each change and offered back after a crash. A stored d
 
 With `saveMode: 'auto'`, the source saves 1.5 s after the person's last edit or accepted suggestion. It
 never saves while a conflict is open, waits for a running upload to finish, and does not save after an
-agent's edit alone (`agentSave` decides that). A failed save shows as failed and is retried on the next
-edit.
+agent's edit alone (`agentSave` decides that). A failed save shows as failed, keeps the draft dirty, and
+is retried on the next edit. One save runs at a time: an edit during a save saves again after it. The
+person leaving saves at once (`saveOnLeave`): an editor's channel closing, or, through `bindJinshuPage`,
+the page hiding or unloading; open editors are asked for the text still in their fields first.
 
 ### One file format per document
 
@@ -239,9 +241,10 @@ what the agent does and to collect the person's decisions.
 - **What needs the person.** Pending suggestions, an agent's save request, edits turned into suggestions
   by the large-edit guard, and save conflicts are one queue in one bar, reviewed in place one by one or
   all at once. Nothing an agent asks for opens a modal.
-- **What the person decided.** Every accept, reject, approval, refusal, Stop, and undo or redo of an
-  agent's direct change is recorded with a revision; `jinshu_read({ since })` returns them, with the
-  `batchId` of a taken-back change and what is still waiting, so the agent does not build on a change
+- **What the person decided.** Every accept, reject, approval, refusal, Stop, settled save conflict
+  (`theirs` drops the unsaved draft), and undo or redo of an agent's direct change is recorded with a
+  revision; `jinshu_read({ since })` returns them, with the `batchId` of a taken-back change and what is
+  still waiting (suggestions, a save request, a conflict), so the agent does not build on a change
   the person took back or redo it.
 
 ### Media
@@ -309,9 +312,11 @@ result. Media progress records its `src`, so replacing a video does not inherit 
 The View has no page-hide or unload signal: a played range ends when playback pauses, which hiding the
 page does, but dwell since the last scroll is not reported when the page closes.
 
-`mediaPolicy` limits playback per page, not per document: `seek` (`any`, `played-only`, `none`) and
-`maxRate`; `played-only` starts from the ranges in `resume` and grows as the person watches, fullscreen
-included. Playback always pauses when the page is hidden.
+`mediaPolicy` limits playback per page: `seek` (`any`, `played-only`, `none`) and `maxRate`. A video
+block's own `seek` and `maxRate` can only tighten it for that video. `played-only` starts from the ranges
+in `resume` and grows as the person watches, not by jumping; the player's scrubber, chapters and speeds
+all follow it, fullscreen included. A video's subtitle tracks with `vtt` text show as its captions.
+Playback always pauses when the page is hidden.
 
 `filePolicy` decides how file blocks show: `default` for a block that does not say, and `inline: 'never'`
 to show every file as an attachment card whatever the block says. A file that cannot be shown inline,
@@ -320,7 +325,7 @@ sent to the page, so the agent tools and the page agree.
 
 ### Navigation
 
-`useJinshuNav()` returns a data handle shared by `JinshuOutline` and `JinshuView`: the outline lists the
+`useJinshuNav()` returns a data handle shared by core's `Outline` and `JinshuView`: the outline lists the
 headings, marks the current one and takes an optional `status` per heading (`done`, `current`, `locked`)
 that the app decides; `nav.scrollTo(id)` scrolls to any block. With `nav.onVisibleChange` on the scroll
 holding the reader, the current heading follows scrolling. An in-page `#id` link scrolls with or without
@@ -336,6 +341,9 @@ platform:
   duplicate, properties, ask the agent and delete), and a compact capsule at the bottom of the scroll
   holds quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+`
   insert, with source mode, find, history, word count and save state at its trailing end.
+  Selecting words in a paragraph or heading floats the inline marks and link beside them, above the
+  words or below where there is no room; it follows the field as it scrolls and goes when the
+  selection collapses.
 - **Coarse pointer**: at rest the bottom bar stays compact (`+` insert, utilities and save state); while
   editing text, the formatting and insert bar rides on top of the keyboard with a Done button at its end.
   A tap selects a block that is not text, with its own bar and a "more" menu.
@@ -344,14 +352,19 @@ platform:
   bottom bar formats the selected text or wraps the word at the caret. Input rules at the start of a
   paragraph turn it into a block: `# ` to `#### `, `- `, `1. ` or `1) `, `- [ ] ` and `- [x] `, `> `,
   `> [!NOTE]` (and `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) for a callout, `$$`, ```` ``` ````, `---`,
-  and a `| a | b |` row then Enter for a table. JSON documents also take `!> ` for a callout.
+  and a `| a | b |` row then Enter for a table. JSON documents also take `!> ` for a callout. A Chinese
+  keyboard's marks work the same (`＃ `, `＞ ` or `》 `, `－ ` or `—— `, `【】 `, `···`, `｜`). Undo
+  first gives back the paragraph with the marker typed. A URL (`http(s)://` or `www.`) followed by a
+  space or Enter becomes a link, with sentence punctuation after it left out; undo takes the link off
+  and keeps the text.
 - Enter starts a new paragraph below. In a list it adds an item; on an empty item it ends the list
   there, the item becoming a paragraph, in one undo step. Arrow up and down move to the text block
   above or below.
 - The bottom bar counts the document's length beside the save state: Chinese, Japanese and Korean by
   character, other text by word.
 - A paste from a web page or a word processor keeps headings, lists, quotes, code, tables, links and
-  marks; pasted Markdown or text with paragraph breaks does the same. Blocks split the current one at
+  marks (Word's list paragraphs become nested bullet or numbered lists, without the bullet or
+  number Word drew); pasted Markdown or text with paragraph breaks does the same. Blocks split the current one at
   the caret and go in between, in one undo step; one paragraph goes in at the caret with its marks;
   plain text stays text. Pasted HTML is untrusted: scripts, styles, media and unknown elements are
   dropped or unwrapped to their text, and links pass the document's link rules. Where the host gives

@@ -1,4 +1,4 @@
-import type { AbortSignalLike } from './signal';
+import type { AbortSignalLike } from './signal.ts';
 
 // The lxapp agent API's types, here until `lx.agent` ships them.
 

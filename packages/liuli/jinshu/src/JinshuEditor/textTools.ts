@@ -1,0 +1,170 @@
+/** Find and replace, and spacing between CJK and Latin text: the pure halves of the editor's text commands. */
+import { isInlineRun } from '../schema/helpers';
+import type { Inline, InlineRun } from '../schema/types';
+
+export interface FindOptions {
+  readonly matchCase?: boolean;
+  readonly regex?: boolean;
+}
+
+/** A search ready to run, or why the typed regular expression is not one. */
+export type FindPattern = { readonly ok: true; readonly re: RegExp; readonly regex: boolean } | { readonly ok: false; readonly error: string };
+
+/** `query` as a search; null when it is empty. A bad regular expression answers its error and never throws. */
+export function findPattern(query: string, options: FindOptions = {}): FindPattern | null {
+  if (!query) return null;
+  const source = options.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  try {
+    return { ok: true, re: new RegExp(source, options.matchCase ? 'gu' : 'giu'), regex: options.regex === true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Each non-empty match of `pattern` in `text`, left to right, at most `limit`. */
+export function findMatches(text: string, pattern: FindPattern, limit = Infinity): RegExpMatchArray[] {
+  const out: RegExpMatchArray[] = [];
+  if (!pattern.ok || limit <= 0) return out;
+  // An empty match (`^`, `a*`) has nothing to mark or replace.
+  for (const m of text.matchAll(pattern.re)) {
+    if (m[0] === '') continue;
+    out.push(m);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** The text that replaces `match`: `$1`, `$<name>`, `$&` and `$$` expand for a regular expression; otherwise `template` as typed. */
+export function replacementFor(template: string, match: RegExpMatchArray, pattern: FindPattern): string {
+  if (!pattern.ok || !pattern.regex) return template;
+  const groups = match.length - 1;
+  return template.replace(/\$(\$|&|<([^>]*)>|(\d\d?))/g, (all, token: string, name: string | undefined, digits: string | undefined) => {
+    if (token === '$') return '$';
+    if (token === '&') return match[0];
+    if (name !== undefined) return match.groups ? match.groups[name] ?? '' : all;
+    let n = Number(digits);
+    let rest = '';
+    // `$12` with one group is `$1` then "2", as String.replace reads it.
+    if (digits!.length === 2 && (n > groups || n === 0)) {
+      n = Number(digits![0]);
+      rest = digits![1];
+    }
+    if (n === 0 || n > groups) return all;
+    return (match[n] ?? '') + rest;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Space between CJK and Latin text
+
+/** `open` and `close` are a link's brackets in shorthand, `[` and `](…)`; marks are looked through. */
+type Kind = 'cjk' | 'latin' | 'mark' | 'open' | 'close' | 'other';
+interface Token {
+  readonly at: number;
+  readonly end: number;
+  readonly kind: Kind;
+}
+
+const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const LATIN_CHAR = /[\p{Script=Latin}0-9]/u;
+const kindOfChar = (ch: string): Kind => (CJK_CHAR.test(ch) ? 'cjk' : LATIN_CHAR.test(ch) ? 'latin' : 'other');
+
+function charTokens(text: string, offset: number, out: Token[], kind?: Kind): void {
+  let at = offset;
+  for (const ch of text) {
+    out.push({ at, end: at + ch.length, kind: kind ?? kindOfChar(ch) });
+    at += ch.length;
+  }
+}
+
+/**
+ * Where a space goes between CJK and Latin text touching it. Marks between the two are looked
+ * through, and the space goes on the CJK side, so it lands outside them ("中文 **bold**"), or just
+ * outside a link's bracket between them. Only pairs inside `[from, to)` count.
+ */
+function spacePoints(tokens: readonly Token[], from: number, to: number): number[] {
+  const out: number[] = [];
+  let prev: Token | undefined;
+  let gap: Token[] = [];
+  for (const tok of tokens) {
+    if (tok.kind === 'mark' || tok.kind === 'open' || tok.kind === 'close') {
+      gap.push(tok);
+      continue;
+    }
+    if (prev && prev.at >= from && tok.end <= to && ((prev.kind === 'cjk' && tok.kind === 'latin') || (prev.kind === 'latin' && tok.kind === 'cjk'))) {
+      const close = [...gap].reverse().find(t => t.kind === 'close');
+      const open = gap.find(t => t.kind === 'open');
+      out.push(close ? close.end : open ? open.at : prev.kind === 'cjk' ? prev.end : tok.at);
+    }
+    prev = tok;
+    gap = [];
+  }
+  return out;
+}
+
+// Spans of shorthand nothing is spaced against or inside: code, math, atoms, autolinks; a link's
+// destination is looked through, as its brackets are.
+const SHORTHAND_SPANS = /(`+)[\s\S]*?\1|\$[^$\n]+\$|⟦[^⟧]*⟧|<[a-z][a-z0-9+.-]*:[^>\s]*>|(\]\([^)\s]*\))/giu;
+const SHORTHAND_MARK_CHARS = new Set(['*', '~', '=', '+', '^', ']', '\\']);
+
+/**
+ * The editor's shorthand with a space added between CJK and Latin text inside `[from, to)`, leaving
+ * inline code, math, atoms and link destinations alone, and where the range ends up.
+ */
+export function spaceCjkShorthand(text: string, from = 0, to = text.length): { readonly text: string; readonly start: number; readonly end: number; readonly count: number } {
+  const tokens: Token[] = [];
+  let cursor = 0;
+  for (const m of text.matchAll(SHORTHAND_SPANS)) {
+    for (const t of tokenizeShorthand(text.slice(cursor, m.index), cursor)) tokens.push(t);
+    tokens.push({ at: m.index, end: m.index + m[0].length, kind: m[2] ? 'close' : 'other' });
+    cursor = m.index + m[0].length;
+  }
+  for (const t of tokenizeShorthand(text.slice(cursor), cursor)) tokens.push(t);
+  const points = spacePoints(tokens, from, to);
+  let out = text;
+  for (const at of [...points].reverse()) out = `${out.slice(0, at)} ${out.slice(at)}`;
+  return { text: out, start: from, end: to + points.length, count: points.length };
+}
+
+function tokenizeShorthand(text: string, offset: number): Token[] {
+  const out: Token[] = [];
+  charTokens(text, offset, out);
+  return out.map(t => {
+    const ch = text.slice(t.at - offset, t.end - offset);
+    return ch === '[' ? { ...t, kind: 'open' as const } : SHORTHAND_MARK_CHARS.has(ch) ? { ...t, kind: 'mark' as const } : t;
+  });
+}
+
+/** A space to insert into a field's runs: its offset, and the marks both neighbours share. */
+export interface SpaceInsert {
+  readonly at: number;
+  readonly marks: Omit<InlineRun, 'text'>;
+}
+
+/** Where `runs` need a space between CJK and Latin text; inline code, math and atoms are left alone. */
+export function cjkSpaceInserts(runs: readonly Inline[]): SpaceInsert[] {
+  const tokens: Token[] = [];
+  const marksAt: Omit<InlineRun, 'text'>[] = [];
+  let at = 0;
+  for (const item of runs) {
+    if (isInlineRun(item)) {
+      const before = tokens.length;
+      charTokens(item.text, at, tokens, item.code ? 'other' : undefined);
+      const { text: _text, ...marks } = item;
+      for (let i = before; i < tokens.length; i++) marksAt[i] = marks;
+      at += item.text.length;
+    } else {
+      tokens.push({ at, end: at + 1, kind: 'other' });
+      marksAt.push({});
+      at += 1;
+    }
+  }
+  const index = new Map(tokens.map((t, i) => [t.end, i]));
+  return spacePoints(tokens, 0, at).map(point => {
+    const left = marksAt[index.get(point)!];
+    const right = marksAt[index.get(point)! + 1];
+    const shared: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(left)) if ((right as Record<string, unknown>)[key] === value) shared[key] = value;
+    return { at: point, marks: shared as Omit<InlineRun, 'text'> };
+  });
+}

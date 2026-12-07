@@ -54,6 +54,23 @@ describe('Agent tools: effects per call', () => {
     assert.equal((await t.assess('jinshu_undo', { doc: 'w3' })).effect, 'write');
   });
 
+  it('words its summaries from the lxapp catalogue first, as a page does', async () => {
+    const asked = [];
+    globalThis.__lingxiaAppText = (key, language, args) => {
+      asked.push([key, language]);
+      return key === '@jinshu.agent.edit' && language === 'fr' ? `« ${JSON.parse(args).title} » : ${JSON.parse(args).count} modification` : undefined;
+    };
+    try {
+      const ops = [{ op: 'delete', id: 'p3' }];
+      assert.equal((await t.assess('jinshu_edit', { doc: 'w3', base: 1, ops }, agentCall({ language: 'fr' }))).summary, '« Week 3 » : 1 modification');
+      // Not in the catalogue: the package's own words.
+      assert.equal((await t.assess('jinshu_undo', { doc: 'w3' }, agentCall({ language: 'fr' }))).summary, '“Week 3”: undo a change');
+      assert.deepEqual(asked.map(([key]) => key), ['@jinshu.agent.edit', '@jinshu.agent.undo']);
+    } finally {
+      delete globalThis.__lingxiaAppText;
+    }
+  });
+
   it('save follows agentSave', async () => {
     const effectFor = async agentSave => {
       const s = createJinshuSource({ key: 'k', initialDoc: lesson(), agentSave });
@@ -200,6 +217,31 @@ describe('Agent tools: jinshu_read waitMs', () => {
     source.redo();
     const after = await t.call('jinshu_read', { doc: 'w3', since: res.data.revision });
     assert.deepEqual(after.data.reviews.map(r => r.kind), ['redone']);
+  });
+
+  it('reports a save conflict waiting, then how the person settled it; theirs drops the agent\'s unsaved edit', async () => {
+    const theirs = createDocument({ title: 'Week 3', blocks: [paragraph('Stored text.', 'p1')] });
+    for (const resolution of ['theirs', 'mine', 'copy']) {
+      let calls = 0;
+      const source = createJinshuSource({
+        key: 'w3',
+        initialDoc: lesson(),
+        agentSave: 'allow',
+        save: async () => (++calls === 1 ? { ok: false, conflict: true, remoteDoc: theirs, remoteVersion: 'v9' } : { ok: true, version: 'v10' }),
+      });
+      const t = toolsOver({ w3: source });
+      await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
+      await t.call('jinshu_save', { doc: 'w3' });
+      const waiting = await t.call('jinshu_read', { doc: 'w3', since: source.getState().revision });
+      assert.equal(waiting.data.conflictWaiting, true, resolution);
+      const pending = t.call('jinshu_read', { doc: 'w3', since: waiting.data.revision, waitMs: 20_000 });
+      await Promise.resolve();
+      await source.resolveConflict(resolution);
+      const res = await pending;
+      assert.deepEqual(res.data.reviews.map(r => [r.kind, r.resolution]), [['conflict', resolution]]);
+      assert.equal(res.data.conflictWaiting, false);
+      assert.equal(source.getState().doc.blocks.some(b => b.id === 'p2'), resolution !== 'theirs');
+    }
   });
 
   it('does not report an agent undoing its own change', async () => {

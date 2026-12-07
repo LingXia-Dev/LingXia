@@ -89,6 +89,31 @@ describe('the source model', () => {
     assert.equal(image.src, 'https://cdn.example/a.png');
   });
 
+  it('pasted or dropped files become media blocks in order, each kind by its type', async () => {
+    const uploaded = [];
+    const source = createJinshuSource({
+      key: 'f',
+      initialDoc: lesson(),
+      media: {
+        pick: async () => null,
+        upload: async file => (uploaded.push(file.path), { src: `https://cdn.example/${file.name}` }),
+      },
+    });
+    const handlers = new Set();
+    source.serve({ send: () => {}, on: (event, fn) => (event === 'data' && handlers.add(fn), () => handlers.delete(fn)) }, { role: 'editor' });
+    const files = [
+      { path: 'lx://temp/aa', type: 'image/png', name: 'shot.png', size: 10 },
+      { path: 'lx://temp/bb', type: 'application/pdf', name: 'notes.pdf', size: 20 },
+    ];
+    [...handlers].forEach(fn => fn({ t: 'media', action: 'files', files, at: { after: 'p1' } }));
+    await wait(10);
+    const blocks = source.getState().doc.blocks;
+    const at = blocks.findIndex(block => block.id === 'p1');
+    assert.deepEqual(blocks.slice(at + 1, at + 3).map(block => block.type), ['image', 'file']);
+    assert.equal(blocks[at + 1].src, 'https://cdn.example/shot.png');
+    assert.deepEqual(uploaded, ['lx://temp/aa', 'lx://temp/bb']);
+  });
+
   it('a failed open is tried again on the next open', async () => {
     let loads = 0;
     const sources = createJinshuSources(key => ({ load: async () => { loads += 1; if (loads === 1) throw Error('offline'); return { doc: lesson(), version: 'v1' }; } }));

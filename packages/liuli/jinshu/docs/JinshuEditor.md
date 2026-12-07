@@ -105,12 +105,14 @@ export function ReadOnly() {
 | `onOps` | `((ops: readonly AnyJinshuOp[]) => void)` |  | The ops of each edit to `doc`, for the page to apply with `applyOps`. |
 | `isReadOnly` | `boolean` |  | Read-only: hides editing chrome, keeps selection and copy. |
 | `isToolbarSticky` | `boolean` | `true` | Pins the bottom formatting bar and any open top search or review bar while scrolling. |
+| `isTypewriter` | `boolean` |  | Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. |
+| `isFocusMode` | `boolean` |  | Focus mode: while a block is edited, every other block is dimmed. |
 | `toolbarActions` | `Child` |  | Extra quiet action(s) beside the status controls at the end of the bottom bar. |
 | `onAskAgent` | `((blockIds: readonly string[]) => void)` |  | Hands blocks to the app's agent as context; offered in each block's menu when set. |
 | `hasConfirmLeave` | `boolean` | `true` | Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. |
-| `isDirty` | `boolean` |  | Unsaved changes, for the leave guard and the toolbar's Save; on a live `channel` the source's, else `saveStatus === 'dirty'`. |
-| `saveStatus` | `"dirty" \| "failed" \| "saved" \| "saving"` |  | Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry. |
-| `nav` | `JinshuNavHandle` |  | Shared with a `JinshuOutline` from `useJinshuNav()`. |
+| `saveStatus` | `"dirty" \| "failed" \| "saved" \| "saving"` |  | Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. |
+| `onSave` | `(() => void \| Promise<unknown>)` |  | Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered. |
+| `nav` | `JinshuNavHandle` |  | From `useJinshuNav()`, shared with an `Outline` that lists its headings. Give `nav.onVisibleChange` to the `<scroll>` holding the editor and an agent change's View hides while the change is on screen. |
 | `openAt` | `string` |  | A top-level block to open at, once: where an agent's change landed (a tool result's `page`). |
 | `format` | `JinshuFormat` |  | The document's file format; on a live `channel` the source's. In `markdown` the editor offers only what Markdown holds. |
 | `filePolicy` | `FilePolicy` |  | As on JinshuView. |
@@ -118,8 +120,8 @@ export function ReadOnly() {
 | `resolveSrc` | `((src: string) => string)` |  | As on JinshuView. |
 | `customBlocks` | `Readonly<Record<string, CustomBlockRenderer>>` |  | Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attrs. |
 | `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
-| `onLinkPress` | `((info: { readonly blockId: string; readonly href: string; }) => void)` |  | As on JinshuView. |
-| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "download"; }) => void)` |  | As on JinshuView. |
+| `onLinkClick` | `((href: string, blockId: string) => void)` |  | As on JinshuView. |
+| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "open" \| "download"; }) => void)` |  | As on JinshuView. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -133,18 +135,22 @@ export function ReadOnly() {
 | toolbar | `<view>` | no | The floating capsule at the start of the bottom bar: undo and redo (on a live `channel`), quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+` insert. |
 | saved | `<view>` | no | The quiet save state at the bottom bar's end, from `saveStatus`; Save or Retry takes its place while there is something to save. |
 | wordCount | `<text>` | no | How long the document is, beside the save state at the bottom bar's end: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone. |
-| findBar | `<view>` | no | Find and replace across all the text the reader sees, in lists, tables, containers and columns too, with the match count. |
+| findBar | `<view>` | no | Find and replace across all the text the reader sees, in lists, tables, containers and columns too: next and previous, Match case, Regular expression (`$1` in the replacement), Replace and Replace all, with where the current match is in the count. The current match's block is marked, and its text where it is drawn; other matches' blocks more faintly. |
 | history | `<view>` | no | The edit history: who changed what, in the reader's language, with undo and redo of each step. |
 | activity | `<view>` | no | An agent reading or writing here, named, with Stop; its next edit is refused once stopped. |
-| agentBar | `<view>` | no | The change bar for the latest agent batch: who changed how many blocks while the person was here or away, with View (steps through that batch's blocks) and Undo for that batch only; dismissing it shows the batch before. |
+| agentBar | `<view>` | no | The change bar for the latest agent batch: who changed how many blocks while the person was here or away, with View (steps through that batch's blocks; hidden while all of them are on screen, given a `nav` on the scroll) and Undo for that batch only; dismissing it shows the batch before. |
 | queue | `<view>` | no | One item at a time of what waits for the person: a conflict, an agent's save request, its suggestions in document order. |
 | canvas | `<view>` | yes | The document, at the reader's measure. |
 | source | `<view>` | no | Source mode: the whole document as one Markdown text, parsed back into blocks on leaving, with any warnings or a refusal above it. |
 | title | `<button>` | no | The document's title; pressing it edits it. |
 | block | `<view>` | yes | One block, with a start-edge mark when an agent changed it. |
-| gutter | `<view>` | no | On a desktop, beside the hovered block: insert below, and the block menu (move, duplicate, turn into, properties, ask the agent, delete). |
+| blocks | `<view>` | yes | The blocks in order. A block dragged by its grip, or held on a phone, follows the pointer while the others make room; the drop is one undo step, the same move as the block menu's. Not in a read-only editor. |
+| gutter | `<view>` | no | On a desktop, beside the hovered block: the grip, insert below, and the block menu (move, duplicate, turn into, properties, ask the agent, delete). |
+| grip | `<view>` | no | A block's drag handle: in the gutter on a desktop, first in a selected block's bar on a phone. Focused, arrows move the block. |
+| moved | `<text>` | no | Read, never drawn: the place a moved block landed at. |
 | textEditor | `<view>` | no | The field a text block becomes while edited, in the block's own type. |
 | objectBlock | `<view>` | no | A table, media, divider or `x-` block. On a phone a tap selects it, outlined in accent. |
+| bubbleBar | `<view>` | no | With a mouse or trackpad, beside the selected words in a text block: the same marks as the bottom toolbar, above the words or below where there is no room. |
 | selectionBar | `<view>` | no | Under a selected block on a phone: move, replace, properties, preview, delete, more, and deselect. |
 | suggestions | `<view>` | no | An agent's suggestions for a block, each with its note, accept and reject. |
 | slashMenu | `<view>` | no | The `/` menu of block types, filtered as the person types. |
@@ -154,8 +160,8 @@ export function ReadOnly() {
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `jinshuEditorRecipe` from `@liulidesign/jinshu/JinshuEditor/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--shadow-raised`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--text-caption`, `--text-footnote`, `--shadow-raised`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
+- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
 
 ## Accessibility
 
@@ -165,6 +171,17 @@ export function ReadOnly() {
 - Enter in a text block: ends it and starts a new paragraph below; in an empty list item, leaves the list.
 - Arrow up and down in a text block: move to the text block above or below; in the `/` menu, move through its choices.
 - Escape: leaves the field, keeping the edit; in the `/` menu, closes it.
+- Backspace at a block's start: turns a heading into a paragraph; merges any other text block into the one above.
+- Tab and Shift+Tab in a list item: indent it under the item above, or bring it out a level.
+- Mod+B, Mod+I: bold or italic over the selection or the word at the caret.
+- Mod+K: adds or edits a link.
+- Mod+1 to Mod+4, Mod+0: turn the block into a heading of that level, or back into a paragraph.
+- Mod+/: opens or closes the `/` menu.
+- Mod+F: opens find and replace.
+- Arrows, Home, End on a block's grip: move the block a place, or to the start or end.
+- Mod+Shift+ArrowUp and ArrowDown: move the block being edited or selected one place, the caret kept (Apple keyboards; other platforms use the block menu).
+- Mod+Shift+C: copies the block being edited or selected as Markdown.
+- Enter in the find field: moves to the next match; in the replacement field, replaces the current one.
 - Enter, arrows in a table cell: Enter moves down a row and adds one at the end; up and down move between rows.
 - The toolbar and a phone's selection bar are toolbars, each named; every icon button is named by its action.
 - The activity mark, the change bar and the review queue are status regions, so a screen reader hears them when they appear.
@@ -179,7 +196,9 @@ export function ReadOnly() {
 | change mark | `accent` on `canvas` | 3:1 | 5.25:1 | 6.83:1 |
 | suggestion note | `text` on `accent-soft/25` over `canvas` | 4.5:1 | 14.95:1 | 14.41:1 |
 | save state | `text-muted` on `canvas` | 4.5:1 | 5.50:1 | 7.33:1 |
-| find match | `text` on `warning-soft/50` over `canvas` | 4.5:1 | 14.89:1 | 13.50:1 |
+| find match | `text` on `warning-soft/30` over `canvas` | 4.5:1 | 15.01:1 | 14.29:1 |
+| current find match | `text` on `warning-soft` over `canvas` | 4.5:1 | 14.59:1 | 11.36:1 |
+| current match text | `text` on `accent-soft` over `warning-soft` | 4.5:1 | 14.25:1 | 11.26:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
 
@@ -189,7 +208,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Let agents work through the tools the app registers with `createJinshuTools`; the editor shows their changes and requests, and has no AI entry of its own.
 - Do: Set `onAskAgent` to offer "Ask the agent" in each block's menu, and open the app's own conversation with those blocks.
 - Do: Give the source `media.pick` to offer images, video, audio and files; without it, the editor offers none.
-- Do: Set `saveMode: 'auto'` on the source to save 1.5 s after the person stops editing; an agent's edit alone never saves.
+- Do: Set `saveMode: 'auto'` on the source to save 1.5 s after the person stops editing, and at once when the page hides or the editor closes; an agent's edit alone never saves.
+- Do: Offer writing focus with `isTypewriter` (the caret's line stays at the middle of the scroll) and `isFocusMode` (every block but the edited one dims); hiding the app's own chrome stays the app's.
 - Don't: Apply an agent's edit in the page; it goes through the source so the change bar, undo and history see it.
 - Don't: Turn off the leave guard on a page that holds unsaved work.
 
@@ -197,13 +217,14 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| Marks shown as formatted text while typing, instead of shorthand. | attributed-text editing and inline reveal | A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the bottom toolbar formats the selection or the word at the caret. |
-| Backspace at a block's start merging it into the one above, and Tab indenting a list. | Backspace and Tab in an editor's key map | An empty block is deleted from its menu; Enter on an empty list item leaves the list. |
+| The shorthand hidden away from the caret, as formatted text alone. | inline reveal in the editor | A text block draws bold, italic, code and links styled while typing, with their shorthand (`**bold**`, `==mark==`, `[text](#id)`) dimmed; the bottom toolbar and, with a mouse or trackpad, a bar beside the selected words format the selection or the word at the caret. |
 
 ## Limits
 
 - History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.
 - `openAt` brings the block to the nearest edge of the scroll, not to its top.
 - A table's header row scrolls with the page; it does not stay pinned.
+- `isTypewriter` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.
+- Find counts and steps through at most 999 matches; Replace all replaces every one.
 
-Related: JinshuView, JinshuDiff, JinshuOutline.
+Related: JinshuView, JinshuDiff, Outline.

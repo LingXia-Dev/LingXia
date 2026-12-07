@@ -1,5 +1,6 @@
 import { cx, type RunChild } from '@lingxia/view';
 import { inlineKind } from '../schema/helpers';
+import type { SourceMarks } from '../schema/inlineMarkdown';
 import type { Inline, InlineAtom, InlineMath, InlineRun } from '../schema/types';
 import { formatInlineLatex } from './MathView';
 import { jinshuViewRecipe as r } from '../JinshuView/JinshuView.recipe';
@@ -8,7 +9,7 @@ export type InlineAtomRenderer = (props: { readonly atom: InlineAtom }) => RunCh
 
 export interface InlineRunsOptions {
   readonly blockId: string;
-  readonly onLinkPress?: (info: { readonly blockId: string; readonly href: string }) => void;
+  readonly onLinkClick?: (href: string, blockId: string) => void;
   readonly onInPageLink?: (targetBlockId: string) => void;
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
 }
@@ -25,6 +26,104 @@ function runMarksClass(run: InlineRun): string {
     run.script === 'super' && r.run.super,
     hl,
   );
+}
+
+/** A drawn stretch of an open field: its text, whether it is shorthand, and its read-view classes. */
+interface Leaf {
+  readonly text: string;
+  readonly shorthand: boolean;
+  readonly cls: string;
+}
+
+/** A mark's wrapper: what it holds, in order. */
+interface Group {
+  readonly end: number;
+  readonly children: (Leaf | Group)[];
+}
+
+/**
+ * An open field's runs over its shorthand, from `sourceMarks`: each stretch styled with the read
+ * view's classes, and each mark one class-less `<span>` holding its shorthand runs, so the caret
+ * anywhere in a mark shows both its ends. Their text is exactly the source. None past the cap a
+ * block renders, so a very marked block edits plain.
+ */
+export function renderEditorRuns(source: SourceMarks, options?: { readonly inHeading?: boolean }): RunChild[] {
+  if (source.segments.length > 240) return [];
+  const cuts = new Set(source.groups.flatMap(group => [group.start, group.end]));
+  const leaves: { leaf: Leaf; start: number }[] = [];
+  let at = 0;
+  for (const segment of source.segments) {
+    // A heading keeps no bold or script, as its read form drops them.
+    const { bold, script, ...rest } = segment.marks;
+    const marks = options?.inHeading ? rest : segment.marks;
+    const cls = cx(
+      runMarksClass({ text: '', ...marks } as InlineRun),
+      marks.link !== undefined && r.run.link,
+      marks.math && r.run.math,
+      marks.atom && r.run.atom,
+    );
+    for (const part of segment.parts) {
+      // Cut where a mark starts or ends, so each wrapper holds whole runs.
+      let from = 0;
+      for (let i = 1; i <= part.text.length; i++) {
+        if (i < part.text.length && !cuts.has(at + i)) continue;
+        leaves.push({ leaf: { text: part.text.slice(from, i), shorthand: Boolean(part.shorthand), cls }, start: at + from });
+        from = i;
+      }
+      at += part.text.length;
+    }
+  }
+  const root: Group = { end: Infinity, children: [] };
+  const open: Group[] = [root];
+  let next = 0;
+  for (const { leaf, start } of leaves) {
+    while (open.length > 1 && open[open.length - 1].end <= start) open.pop();
+    for (; next < source.groups.length && source.groups[next].start <= start; next++) {
+      const group = source.groups[next];
+      // A mark that would cross the one it opens in is drawn without a wrapper.
+      if (group.start < start || group.end > open[open.length - 1].end || group.end <= group.start) continue;
+      const wrapper: Group = { end: group.end, children: [] };
+      open[open.length - 1].children.push(wrapper);
+      open.push(wrapper);
+    }
+    open[open.length - 1].children.push(leaf);
+  }
+  const draw = (node: Leaf | Group, key: number): RunChild =>
+    'end' in node ? (
+      <span key={key}>{node.children.map((child, i) => draw(child, i))}</span>
+    ) : node.shorthand ? (
+      <span key={key} shorthand className={cx(node.cls, r.run.syntax)}>{node.text}</span>
+    ) : node.cls ? (
+      <span key={key} className={node.cls}>{node.text}</span>
+    ) : (
+      node.text
+    );
+  return root.children.map((child, i) => draw(child, i));
+}
+
+/**
+ * The `splitInlinesAt` offset for UTF-16 offset `shown` into the text `renderInlineRuns` shows:
+ * a formula or atom counts as one there but shows at full length, so a point inside it rounds
+ * to its nearer edge.
+ */
+export function shownToInlineOffset(inlines: readonly Inline[], shown: number): number {
+  let seen = 0;
+  let at = 0;
+  for (const item of inlines.slice(0, 240)) {
+    const kind = inlineKind(item);
+    const text = kind === 'text' ? (item as InlineRun).text : null;
+    const length = text !== null ? text.length
+      : kind === 'math' ? formatInlineLatex((item as InlineMath).math).length
+      : kind === 'atom' ? (item as InlineAtom).fallback.length
+      : 1;
+    if (shown <= seen + length) {
+      const within = shown - seen;
+      return text !== null ? at + within : at + (within * 2 >= length && within > 0 ? 1 : 0);
+    }
+    seen += length;
+    at += text !== null ? text.length : 1;
+  }
+  return at;
 }
 
 /**
@@ -99,7 +198,7 @@ export function renderInlineRuns(inlines: readonly Inline[], opts: InlineRunsOpt
           if (href.startsWith('#')) {
             opts.onInPageLink?.(href.slice(1));
           } else {
-            opts.onLinkPress?.({ blockId: opts.blockId, href });
+            opts.onLinkClick?.(href, opts.blockId);
           }
         };
         out.push(

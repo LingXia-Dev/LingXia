@@ -1,5 +1,5 @@
-import { createJinshuSource } from './source';
-import type { JinshuSource, JinshuSourceOptions } from './types';
+import { createJinshuSource } from './source.ts';
+import type { JinshuSource, JinshuSourceOptions } from './types.ts';
 
 export interface JinshuSources {
   /**

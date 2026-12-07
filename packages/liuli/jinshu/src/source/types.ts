@@ -16,8 +16,8 @@ import type {
   Position,
   Problem,
   Suggestion,
-} from '../schema/types';
-import type { AbortSignalLike } from './signal';
+} from '../schema/types.ts';
+import type { AbortSignalLike } from './signal.ts';
 
 /** A file as `lx.pick.media` and `lx.pick.file` return it, so an adapter passes it on unchanged. */
 export interface PickedFile {
@@ -122,7 +122,7 @@ export interface JinshuSourceOptions extends CheckOptions {
   /** Optional local key-value storage (such as `lx.storage`) for automatic crash-recovery draft persistence. */
   readonly storage?: JinshuDraftStorage;
   readonly filePolicy?: FilePolicy;
-  /** `auto` saves 1.5 s after the person stops editing; an agent's edit alone never saves. */
+  /** `auto` saves 1.5 s after the person stops editing, and at once when they leave (`saveOnLeave`); an agent's edit alone never saves. */
   readonly saveMode?: 'manual' | 'auto';
   readonly agentSave?: 'confirm' | 'allow' | 'deny';
   readonly template?: JinshuTemplate;
@@ -161,6 +161,8 @@ export type ReviewRecord =
   | { readonly revision: number; readonly kind: 'suggestion'; readonly suggestionId: string; readonly accepted: boolean }
   | { readonly revision: number; readonly kind: 'save'; readonly origin: Origin; readonly accepted: boolean }
   | { readonly revision: number; readonly kind: 'stop'; readonly origin: Origin }
+  /** The person settled a save conflict: `theirs` replaced the draft, unsaved agent changes included, with the stored version. */
+  | { readonly revision: number; readonly kind: 'conflict'; readonly resolution: 'mine' | 'theirs' | 'copy' }
   /** The person took back (or restored) one of an agent's direct changes; `origin` is that agent. */
   | { readonly revision: number; readonly kind: 'undone' | 'redone'; readonly origin: Origin; readonly batchId: string; readonly blockIds: readonly string[] };
 
@@ -204,6 +206,8 @@ export interface ForAgentResult {
   readonly pending: readonly string[];
   /** An agent's save request still waiting for the person. */
   readonly saveWaiting: boolean;
+  /** A save conflict still waiting for the person; nothing saves until they settle it. */
+  readonly conflictWaiting: boolean;
   /** The person stopped this reader's edits since it last read. */
   readonly stopped?: true;
   readonly format: JinshuFormat;
@@ -240,6 +244,8 @@ export interface ChannelParams {
 export interface SnapshotPolicy {
   readonly filePolicy?: FilePolicy;
   readonly hasMedia?: boolean;
+  /** Pasted and dropped files become blocks: the source uploads them, so a document never keeps a session-only path. */
+  readonly takesFiles?: boolean;
   readonly format?: JinshuFormat;
   /** The source saves on its own (`saveMode: 'auto'`), so the editor shows where saving stands, not a Save button. */
   readonly autoSave?: boolean;
@@ -267,11 +273,13 @@ export type ChannelClientMsg =
   | { readonly t: 'file' }
   | {
       readonly t: 'media';
-      readonly action: 'pick' | 'upload';
+      /** `files`: pasted or dropped files, already copies in the app's temp storage, go in as media blocks. */
+      readonly action: 'pick' | 'upload' | 'files';
       readonly kind?: 'image' | 'video' | 'audio' | 'file';
       readonly at?: Position;
       readonly replacingId?: string;
       readonly tempPath?: string;
+      readonly files?: readonly { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }[];
     };
 
 export type ChannelServerMsg =
@@ -311,6 +319,11 @@ export interface JinshuSource {
   getState(): JinshuSourceState;
   load(): Promise<JinshuSourceState>;
   save(): Promise<SaveResult>;
+  /**
+   * The person left the document: its page hid or its editor closed. With `saveMode: 'auto'`, a dirty
+   * draft saves now instead of after the pause, with the text open editors still hold; otherwise nothing.
+   */
+  saveOnLeave(): void;
   /** The draft as the file `save` would write it now; a Markdown file keeps the bytes of untouched blocks. */
   file(): SaveFile;
   /** Restores an unsaved crash-recovery draft from `options.storage` if one exists. */

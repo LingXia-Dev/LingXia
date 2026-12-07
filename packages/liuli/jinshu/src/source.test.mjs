@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createDocument, heading, paragraph, plainText } from './schema/index.ts';
-import { createJinshuSource } from './source/index.ts';
+import { bindJinshuPage, createJinshuSource } from './source/index.ts';
 import { toolsOver } from './testing/agent.mjs';
 
 const lesson = () =>
@@ -158,6 +158,106 @@ describe("saveMode: 'auto'", () => {
     await source.resolveConflict('mine');
     assert.equal(attempt, 3);
     assert.equal(source.getState().saveStatus, 'saved');
+  });
+});
+
+describe("saveMode: 'auto' and leaving", () => {
+  const edit = (source, find, replace) =>
+    source.apply({ batchId: `e${replace}`, origin: HUMAN, base: source.getState().revision, ops: [{ op: 'edit', id: 'p1', find, replace }] });
+
+  it('a change during a save waits for it, then saves once more; two saves never run at once', async () => {
+    const saved = [];
+    let running = 0;
+    let most = 0;
+    const source = createJinshuSource({
+      key: 'w3',
+      initialDoc: lesson(),
+      saveMode: 'auto',
+      save: async doc => {
+        running += 1;
+        most = Math.max(most, running);
+        await wait(2000);
+        running -= 1;
+        saved.push(plainText(doc.blocks[1].runs));
+        return { ok: true, version: `v${saved.length + 1}` };
+      },
+    });
+    edit(source, 'First', 'One');
+    await wait(1700);
+    assert.equal(source.getState().saveStatus, 'saving');
+    edit(source, 'One', 'Two');
+    await wait(1700);
+    assert.equal(running, 1, 'the second waits while the first runs');
+    await wait(2000);
+    assert.deepEqual(saved, ['One paragraph.']);
+    assert.equal(source.getState().dirty, true);
+    await wait(3800);
+    assert.deepEqual(saved, ['One paragraph.', 'Two paragraph.']);
+    assert.equal(most, 1);
+    assert.equal(source.getState().saveStatus, 'saved');
+  });
+
+  it('a failed save keeps the draft dirty', async () => {
+    const source = createJinshuSource({ key: 'w3', initialDoc: lesson(), saveMode: 'auto', save: async () => ({ ok: false, error: 'offline' }) });
+    edit(source, 'First', 'One');
+    await wait(1700);
+    assert.equal(source.getState().saveStatus, 'failed');
+    assert.equal(source.getState().dirty, true);
+    assert.equal(source.getState().saveError, 'offline');
+  });
+
+  it('an editor closing saves a dirty draft at once, without the pause', async () => {
+    let saves = 0;
+    const source = createJinshuSource({ key: 'w3', initialDoc: lesson(), saveMode: 'auto', save: async () => ({ ok: true, version: `v${++saves + 1}` }) });
+    const editor = fakeChannel();
+    source.serve(editor, { doc: 'w3', role: 'editor' });
+    edit(source, 'First', 'One');
+    editor.close();
+    await wait(0);
+    assert.equal(saves, 1);
+    assert.equal(source.getState().saveStatus, 'saved');
+    await wait(1700);
+    assert.equal(saves, 1, 'the pending pause does not save again');
+  });
+
+  it('a page hiding asks its editors for their open text, then saves it at once', async () => {
+    const saved = [];
+    const source = createJinshuSource({
+      key: 'w3',
+      initialDoc: lesson(),
+      saveMode: 'auto',
+      save: async doc => (saved.push(plainText(doc.blocks[1].runs)), { ok: true, version: `v${saved.length + 1}` }),
+    });
+    const watchers = [];
+    const visible = { watch: fn => (watchers.push(fn), fn(true), () => {}) };
+    const { syncDoc } = bindJinshuPage({ update: recipe => recipe({}), visible }, source);
+    const editor = fakeChannel();
+    syncDoc({ doc: 'w3', role: 'editor' }, editor);
+    edit(source, 'First', 'One');
+    watchers.forEach(fn => fn(false));
+    assert.ok(editor.sent.some(m => m.t === 'flush'), 'the editor is asked for its field');
+    editor.emit({ t: 'ops', batch: { batchId: 'typed', origin: HUMAN, base: source.getState().revision, ops: [{ op: 'edit', id: 'p1', find: 'One', replace: 'Typed' }] } });
+    await wait(0);
+    assert.deepEqual(saved, ['Typed paragraph.']);
+    // An editor with nothing new answers nothing: the draft saves a moment later anyway.
+    edit(source, 'Typed', 'Again');
+    watchers.forEach(fn => fn(true));
+    watchers.forEach(fn => fn(false));
+    await wait(400);
+    assert.deepEqual(saved, ['Typed paragraph.', 'Again paragraph.']);
+  });
+
+  it('manual saving: leaving saves nothing', async () => {
+    let saves = 0;
+    const source = createJinshuSource({ key: 'w3', initialDoc: lesson(), save: async () => ({ ok: true, version: `v${++saves + 1}` }) });
+    const editor = fakeChannel();
+    source.serve(editor, { doc: 'w3', role: 'editor' });
+    edit(source, 'First', 'One');
+    source.saveOnLeave();
+    editor.close();
+    await wait(400);
+    assert.equal(saves, 0);
+    assert.equal(source.getState().dirty, true);
   });
 });
 

@@ -1,10 +1,10 @@
-import { exportAiSchema, newBlockId, walkBlocks } from '../schema/index';
-import type { JinshuDocument } from '../schema/types';
-import type { FilePolicy, JinshuOp, JinshuRegistry, Origin, Problem } from '../schema/types';
-import { logicText } from '../i18n/logicText';
-import type { AgentAssessment, AgentCall, AgentResult, AgentTool } from './agent';
-import { anySignal, timeoutSignal } from './signal';
-import type { JinshuSource } from './types';
+import { exportAiSchema, newBlockId, walkBlocks } from '../schema/index.ts';
+import type { JinshuDocument } from '../schema/types.ts';
+import type { FilePolicy, JinshuOp, JinshuRegistry, Origin, Problem } from '../schema/types.ts';
+import { logicText } from '../i18n/logicText.ts';
+import type { AgentAssessment, AgentCall, AgentResult, AgentTool } from './agent.ts';
+import { anySignal, timeoutSignal } from './signal.ts';
+import type { JinshuSource } from './types.ts';
 
 export interface JinshuDocumentEntry {
   readonly key: string;
@@ -116,7 +116,7 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
   const read: AgentTool = {
     name: 'jinshu_read',
     summary: 'Read a Jinshu document as markup with block ids.',
-    description: `Read a Jinshu document as concise Jinshu Markup with stable block IDs: whole, as an outline, a range, a search, or what changed since a revision. With \`since\` and \`waitMs\` it waits (at most 25 s) until something changes or the person reviews something, then returns at once. The result lists review outcomes after \`since\` (suggestions accepted or rejected, save decisions, Stop, and your direct changes the person undid or redid, by \`batchId\`), the suggestions still waiting, whether a save request waits, and the blocks under the person's caret (\`focusIds\`), and the document's \`format\` (\`json\` or \`markdown\`). A read longer than 32,000 characters returns the outline; ask for a \`range\` or \`search\`.\n\n${exported.markupGuide}`,
+    description: `Read a Jinshu document as concise Jinshu Markup with stable block IDs: whole, as an outline, a range, a search, or what changed since a revision. With \`since\` and \`waitMs\` it waits (at most 25 s) until something changes or the person reviews something, then returns at once. The result lists review outcomes after \`since\` (suggestions accepted or rejected, save decisions, Stop, how the person settled a save conflict, where \`theirs\` dropped the unsaved draft, and your direct changes the person undid or redid, by \`batchId\`), the suggestions still waiting, whether a save request or a save conflict waits, and the blocks under the person's caret (\`focusIds\`), and the document's \`format\` (\`json\` or \`markdown\`). A read longer than 32,000 characters returns the outline; ask for a \`range\` or \`search\`.\n\n${exported.markupGuide}`,
     inputSchema: {
       type: 'object',
       required: ['doc'],

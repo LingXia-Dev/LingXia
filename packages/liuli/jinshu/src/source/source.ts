@@ -18,8 +18,8 @@ import {
   splitInlinesAt,
   toAgentView,
   toBlockMarkup,
-} from '../schema/index';
-import type { MarkdownSource } from '../schema/index';
+} from '../schema/index.ts';
+import type { MarkdownSource } from '../schema/index.ts';
 import type {
   AnyJinshuOp,
   BlockSuggestion,
@@ -37,7 +37,7 @@ import type {
   Problem,
   RangeSuggestion,
   Suggestion,
-} from '../schema/types';
+} from '../schema/types.ts';
 import type {
   AgentActivity,
   AgentBatch,
@@ -46,19 +46,22 @@ import type {
   ChannelServerMsg,
   ForAgentOptions,
   ForAgentResult,
+  JinshuMediaAdapter,
   JinshuSource,
   JinshuSourceOptions,
   JinshuSourceState,
   JinshuStream,
   LoadResult,
   MinimalChannelEndpoint,
+  PickedFile,
+  PickResult,
   ReviewRecord,
   SaveFile,
   SaveResult,
   SnapshotPolicy,
-} from './types';
-import { blockFields } from '../schema/fields';
-import { timeoutSignal, type AbortSignalLike } from './signal';
+} from './types.ts';
+import { blockFields } from '../schema/fields.ts';
+import { timeoutSignal, type AbortSignalLike } from './signal.ts';
 
 interface LogRecord {
   readonly batchId: string;
@@ -94,6 +97,9 @@ const ACTIVITY_MARK_MS = 4_000;
 
 /** How long after the person's last edit `saveMode: 'auto'` saves. */
 const AUTO_SAVE_MS = 1_500;
+
+/** How long leaving waits for an open editor's field text before saving without it. */
+const LEAVE_FLUSH_MS = 300;
 
 // Logic has no timer the component engine rule allows; an aborting signal is one.
 function after(ms: number, fn: () => void): void {
@@ -311,6 +317,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   let autoSaveDue = false;
   /** A flush was asked of an editor; its batch saves at once, the pause already waited for. */
   let flushAsked = false;
+  let closing = false;
   const draftStorageKey = `jinshu:draft:${options.key}`;
 
   function persistDraft(): void {
@@ -499,6 +506,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     return {
       ...(options.filePolicy ? { filePolicy: options.filePolicy } : {}),
       hasMedia: Boolean(options.media?.pick),
+      takesFiles: Boolean(options.media?.pick && options.media.upload),
       format,
       ...(options.saveMode === 'auto' ? { autoSave: true } : {}),
     };
@@ -1128,6 +1136,28 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     void save();
   }
 
+  /** With `saveMode: 'auto'`, the person left: a dirty draft saves now, with what open editors still hold. */
+  function saveOnLeave(): void {
+    if (options.saveMode !== 'auto' || closing) return;
+    const token = ++autoSaveToken;
+    const open = [...editors].filter(channel => channels.has(channel));
+    flushAsked = false;
+    for (const channel of open) {
+      try {
+        channel.send({ t: 'flush' });
+        flushAsked = true;
+      } catch {
+        // Closed meanwhile.
+      }
+    }
+    if (!flushAsked) return autoSave();
+    after(LEAVE_FLUSH_MS, () => {
+      if (token !== autoSaveToken || !flushAsked) return;
+      flushAsked = false;
+      autoSave();
+    });
+  }
+
   function retryAutoSave(): void {
     if (!autoSaveDue) return;
     autoSaveDue = false;
@@ -1290,6 +1320,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       conflictSource = undefined;
       baseVersion = versionConflict.remoteVersion ?? baseVersion;
       revision += 1;
+      // An agent's unsaved changes are gone with the draft; it reads that here rather than building on them.
+      reviewLog.push({ revision, kind: 'conflict', resolution: 'theirs' });
       markSaved(revision, doc);
       startHistory();
       conflicts = [];
@@ -1299,10 +1331,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       return { ok: true, version: baseVersion };
     }
     conflictSource = undefined;
+    // `theirs` without the stored document can only keep the draft, as `copy` does.
+    reviewLog.push({ revision: bumpForReview(), kind: 'conflict', resolution: resolution === 'mine' ? 'mine' : 'copy' });
     if (resolution === 'mine') {
       baseVersion = versionConflict.remoteVersion ?? baseVersion;
       conflicts = [];
       broadcast({ t: 'conflicts', conflicts });
+      notify();
       return save();
     }
     // 'copy': clear conflict and keep local draft dirty for save-as
@@ -1493,6 +1528,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       reviews: reviewLog.filter(r => r.revision > sinceRev),
       pending: suggestions.map(s => s.id),
       saveWaiting: pendingAgentSave !== undefined,
+      conflictWaiting: conflicts.length > 0,
       ...(wasStopped ? { stopped: true as const } : {}),
       format,
     };
@@ -1503,11 +1539,38 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const kind = msg.kind ?? 'image';
     if (!formatAllows(format, { block: kind })) return;
     const replacing = msg.replacingId ? findBlockById(doc, msg.replacingId) : undefined;
-    let picked = await options.media.pick({ kind, replacing });
+    const picked = await options.media.pick({ kind, replacing });
     if (!picked) return;
+    await insertMedia(kind, picked, msg.at ?? { end: 'doc' }, replacing).uploaded;
+  }
 
-    const at: Position = msg.at ?? { end: 'doc' };
+  /**
+   * Pasted or dropped files, in order from `at`: each a block of the kind its MIME type names (a
+   * file block where the format takes no such block), uploaded as a picked file is.
+   */
+  async function handleMediaFiles(msg: Extract<ChannelClientMsg, { t: 'media' }>): Promise<void> {
+    if (!options.media?.pick || !options.media.upload || !Array.isArray(msg.files)) return;
+    let at: Position = msg.at ?? { end: 'doc' };
+    const uploads: Promise<void>[] = [];
+    for (const file of msg.files) {
+      const typed = /^(image|video|audio)\//.exec(file.type)?.[1] as 'image' | 'video' | 'audio' | undefined;
+      const kind = typed && formatAllows(format, { block: typed }) ? typed : 'file';
+      if (!formatAllows(format, { block: kind })) continue;
+      const placed = insertMedia(kind, { file: { path: file.path, name: file.name ?? 'file', size: file.size, type: file.type } }, at, undefined);
+      if (placed.id) at = { after: placed.id };
+      uploads.push(placed.uploaded);
+    }
+    await Promise.all(uploads);
+  }
 
+  /** Puts `picked` in at `at` (or in place of `replacing`); `uploaded` settles once a local file is uploaded. */
+  function insertMedia(
+    kind: 'image' | 'video' | 'audio' | 'file',
+    picked: PickResult,
+    at: Position,
+    replacing: JinshuBlock | undefined,
+  ): { id: string | null; uploaded: Promise<void> } {
+    if (!options.media) return { id: null, uploaded: Promise.resolve() };
     // A local file the app does not upload is kept at its own path.
     if (!('src' in picked) && !options.media.upload) {
       const f = picked.file;
@@ -1530,10 +1593,11 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         base: revision,
         ops: replacing ? [{ op: 'replace', id: replacing.id, blocks: [newBlk] }] : [{ op: 'insert', at, blocks: [newBlk] }],
       });
-      return;
+      return { id: newBlk.id, uploaded: Promise.resolve() };
     }
 
-    if (!options.media?.upload) return;
+    const upload = options.media.upload;
+    if (!upload) return { id: null, uploaded: Promise.resolve() };
     // Optimistic upload with temporary `lx://temp/...` block
     const tempBlockId = replacing ? replacing.id : newBlockId(kind.slice(0, 3));
     const tempSrc = picked.file.path;
@@ -1553,9 +1617,20 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       ops: replacing ? [{ op: 'replace', id: replacing.id, blocks: [tempBlk] }] : [{ op: 'insert', at, blocks: [tempBlk] }],
     });
 
+    const file = picked.file;
+    return { id: tempBlockId, uploaded: uploadInto(kind, file, tempBlockId, tempSrc, upload) };
+  }
+
+  async function uploadInto(
+    kind: 'image' | 'video' | 'audio' | 'file',
+    file: PickedFile,
+    tempBlockId: string,
+    tempSrc: string,
+    upload: NonNullable<JinshuMediaAdapter['upload']>,
+  ): Promise<void> {
     activeUploads += 1;
     try {
-      const uploaded = await options.media.upload(picked.file, ratio => {
+      const uploaded = await upload(file, ratio => {
         broadcast({ t: 'uploadProgress', blockId: tempBlockId, ratio });
       });
       const fields: Record<string, unknown> = {};
@@ -1684,7 +1759,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
           else if (msg.action === 'resolveConflict' && msg.resolution) void resolveConflict(msg.resolution);
           break;
         case 'media':
-          void handleMediaPick(msg);
+          void (msg.action === 'files' ? handleMediaFiles(msg) : handleMediaPick(msg));
           break;
         case 'streamAbort':
           if (activeStream && (!msg.streamId || activeStream.streamId === msg.streamId)) {
@@ -1706,11 +1781,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const cleanup = () => {
       offData();
       offClose();
+      const wasEditor = editors.delete(channel);
       channels.delete(channel);
-      editors.delete(channel);
       focusBy.delete(channel);
       channelCleanups.delete(cleanup);
       notify();
+      // An editor closing is the person leaving; what it flushed as it went is already applied.
+      if (wasEditor) saveOnLeave();
     };
     const offClose = channel.on('close', () => cleanup());
     channelCleanups.add(cleanup);
@@ -1754,7 +1831,9 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    saveOnLeave,
     close() {
+      closing = true;
       autoSaveToken += 1;
       autoSaveDue = false;
       for (const cleanup of [...channelCleanups]) cleanup();

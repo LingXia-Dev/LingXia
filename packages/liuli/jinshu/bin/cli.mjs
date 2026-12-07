@@ -157,7 +157,7 @@ function outline([file], opts, io) {
   if (opts.json) io.out(JSON.stringify({ title: doc.title, headings: items }, null, 2));
   else {
     if (doc.title) io.out(doc.title);
-    for (const h of items) io.out(`${'  '.repeat(h.level - 1)}- ${h.text}  #${h.id}`);
+    for (const h of items) io.out(`${'  '.repeat(h.level - 1)}- ${h.label}  #${h.id}`);
   }
   return 0;
 }

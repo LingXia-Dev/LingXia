@@ -28,8 +28,6 @@
     ".": "./src/index.ts",
     "./JinshuView": "./src/JinshuView/JinshuView.tsx",
     "./JinshuView/recipe": "./src/JinshuView/JinshuView.recipe.ts",
-    "./JinshuOutline": "./src/JinshuOutline/JinshuOutline.tsx",
-    "./JinshuOutline/recipe": "./src/JinshuOutline/JinshuOutline.recipe.ts",
     "./JinshuDiff": "./src/JinshuDiff/JinshuDiff.tsx",
     "./JinshuDiff/recipe": "./src/JinshuDiff/JinshuDiff.recipe.ts",
     "./JinshuEditor": "./src/JinshuEditor/JinshuEditor.tsx",
@@ -48,7 +46,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "@lingxia/view": ">=0.31.0-preview.1",
-    "@liulidesign/core": ">=0.1.0-preview.1"
+    "@lingxia/logic": ">=0.32.0 <0.33.0",
+    "@lingxia/view": ">=0.32.0 <0.33.0",
+    "@liulidesign/core": "~0.1.0-preview.1"
   }
 }

@@ -13,6 +13,8 @@ import {
   defineBlock,
   details,
   defaultSegmenter,
+  diffWords,
+  fallbackSegmenter,
   diffDocuments,
   divider,
   dwellOf,
@@ -364,8 +366,50 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
 });
 
 describe('word diff segmenting', () => {
-  it('splits the same way on every engine: Han and kana alone, letter runs in any script', () => {
-    assert.deepEqual(defaultSegmenter('abc中文 café, мир'), ['abc', '中', '文', ' ', 'café', ',', ' ', 'мир']);
-    assert.deepEqual(defaultSegmenter('こんにちは'), ['こ', 'ん', 'に', 'ち', 'は']);
+  /** Runs `fn` with `Intl.Segmenter` replaced by `value`. */
+  const withSegmenter = (value, fn) => {
+    const saved = Object.getOwnPropertyDescriptor(Intl, 'Segmenter');
+    Object.defineProperty(Intl, 'Segmenter', { value, writable: true, configurable: true });
+    try {
+      fn();
+    } finally {
+      if (saved) Object.defineProperty(Intl, 'Segmenter', saved);
+      else delete Intl.Segmenter;
+    }
+  };
+
+  it('splits words with Intl.Segmenter: Chinese and Japanese into dictionary words', () => {
+    assert.equal(typeof Intl.Segmenter, 'function');
+    assert.deepEqual(defaultSegmenter('abc中文 café, мир'), ['abc', '中文', ' ', 'café', ',', ' ', 'мир']);
+    assert.deepEqual(defaultSegmenter('我们今天去北京'), ['我们', '今天', '去', '北京']);
+    assert.deepEqual(defaultSegmenter('東京は日本の首都です'), ['東京', 'は', '日本', 'の', '首都', 'です']);
+    assert.deepEqual(defaultSegmenter(''), []);
+    assert.deepEqual(diffWords('我们今天去北京', '我们明天去北京'), [
+      { kind: 'equal', text: '我们' },
+      { kind: 'delete', text: '今天' },
+      { kind: 'insert', text: '明天' },
+      { kind: 'equal', text: '去北京' },
+    ]);
+  });
+
+  it('without Intl.Segmenter, Han and kana split alone and letters run in any script', () => {
+    withSegmenter(undefined, () => {
+      assert.deepEqual(defaultSegmenter('abc中文 café, мир'), ['abc', '中', '文', ' ', 'café', ',', ' ', 'мир']);
+      assert.deepEqual(defaultSegmenter('こんにちは'), ['こ', 'ん', 'に', 'ち', 'は']);
+      assert.deepEqual(diffWords('我们今天去北京', '我们明天去北京'), [
+        { kind: 'equal', text: '我们' },
+        { kind: 'delete', text: '今' },
+        { kind: 'insert', text: '明' },
+        { kind: 'equal', text: '天去北京' },
+      ]);
+    });
+    assert.deepEqual(fallbackSegmenter('abc中文'), ['abc', '中', '文']);
+  });
+
+  it('falls back when Intl.Segmenter will not construct, and follows a replaced one', () => {
+    withSegmenter(function Broken() { throw new RangeError('no data'); }, () => {
+      assert.deepEqual(defaultSegmenter('中文 ok'), ['中', '文', ' ', 'ok']);
+    });
+    assert.deepEqual(defaultSegmenter('中文 ok'), ['中文', ' ', 'ok']);
   });
 });

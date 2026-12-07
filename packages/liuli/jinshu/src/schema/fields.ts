@@ -3,7 +3,7 @@
  * Validation, canonical form, `update` op checks, markup attributes and the AI schema
  * export all read it; nothing else keeps its own list of keys.
  */
-import type { BuiltinBlockType, InlineKind } from './types';
+import type { BuiltinBlockType, InlineKind } from './types.ts';
 
 export type FieldType =
   | 'id'
@@ -127,6 +127,8 @@ export const BLOCK_FIELDS: Readonly<Record<BuiltinBlockType, readonly FieldSpec[
     caption,
     chapters,
     { name: 'subtitles', type: 'subtitles' },
+    { name: 'seek', type: 'string', enum: ['any', 'played-only', 'none'] },
+    { name: 'maxRate', type: 'number', positive: true },
   ],
   audio: [
     id,
@@ -178,9 +180,10 @@ export const CHAPTER_FIELDS: readonly FieldSpec[] = [
 ];
 
 export const SUBTITLE_FIELDS: readonly FieldSpec[] = [
-  { name: 'src', type: 'string', required: true, nonEmpty: true, url: 'src' },
+  { name: 'src', type: 'string', nonEmpty: true, url: 'src' },
   { name: 'lang', type: 'string', required: true, nonEmpty: true },
   { name: 'label', type: 'string', required: true },
+  { name: 'vtt', type: 'string', nonEmpty: true, markup: 'content' },
 ];
 
 export const DOC_FIELDS: readonly FieldSpec[] = [

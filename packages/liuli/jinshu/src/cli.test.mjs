@@ -97,7 +97,7 @@ describe('jinshu outline', () => {
 
   it('--json', async () => {
     const res = await jinshu(['outline', corpus('valid/cjk.md'), '--json']);
-    assert.deepEqual(JSON.parse(res.out).headings.map(h => [h.level, h.text]), [[1, '第一章']]);
+    assert.deepEqual(JSON.parse(res.out).headings.map(h => [h.level, h.label]), [[1, '第一章']]);
   });
 });
 

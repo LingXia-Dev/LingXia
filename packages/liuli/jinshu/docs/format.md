@@ -120,6 +120,8 @@ No fields beyond `id` and `type`.
 
 ### `video`
 
+`seek` and `maxRate` are this video's own rules: the stricter of them and the reader's `mediaPolicy` applies, so a document can tighten what the app allows, never loosen it.
+
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
 | `src` | string | yes |  | not empty; media URL | yes |
@@ -128,6 +130,8 @@ No fields beyond `id` and `type`.
 | `caption` | Inline[] |  |  |  | yes |
 | `chapters` | Chapter[] |  |  |  | yes |
 | `subtitles` | Subtitle[] |  |  |  | yes |
+| `seek` | string |  |  | `any` · `played-only` · `none` | yes |
+| `maxRate` | number |  |  | > 0 | yes |
 
 ### `audio`
 
@@ -200,11 +204,15 @@ When the table has `headerRow`, `rows[0]` is the header.
 
 ### Subtitle
 
+A track needs `src` or `vtt`. The reader shows `vtt`, the WebVTT text, starting `WEBVTT`; a page
+cannot load `src`, so a track with only a file shows nothing there.
+
 | Field | Type | Required | Default | Allowed |
 | --- | --- | --- | --- | --- |
-| `src` | string | yes |  | not empty; media URL |
+| `src` | string |  |  | not empty; media URL |
 | `lang` | string | yes |  | not empty |
 | `label` | string | yes |  |  |
+| `vtt` | string |  |  | not empty |
 
 ## Inline content
 
@@ -314,7 +322,7 @@ Blocks (attributes in brackets are optional):
   <columns id [widths]><col id>blocks</col></columns>
   <divider id/>
   <image id src [alt] [width] [height] [size="small|medium|full"]><caption>inline</caption></image>
-  <video id src [poster] [durationMs]><caption>inline</caption> <chapter atMs>title</chapter> <track src lang label/></video>
+  <video id src [poster] [durationMs] [seek="any|played-only|none"] [maxRate]><caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track></video>
   <audio id src [title] [cover] [durationMs]><chapter atMs>title</chapter> transcript paragraphs</audio>
   <file id [display="attachment|inline"] src name [mimeType] [sizeBytes] [pageCount] [description]/>
   <x-scope-name id [version] [fallback]><attrs>{JSON}</attrs>inline or block content</x-scope-name> for custom blocks.

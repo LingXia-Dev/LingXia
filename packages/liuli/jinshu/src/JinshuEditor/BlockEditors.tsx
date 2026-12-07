@@ -1,10 +1,11 @@
-import { cx, useLocal, useView } from '@lingxia/view';
+import { cx, useLocal, useRef, useView } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { newBlockId, paragraph, plainText, tableColumnCount } from '../schema/helpers';
 import { formatAllows } from '../schema/index';
+import { normalizeInlines } from '../schema/validate';
 import type {
   AnyJinshuOp,
   AudioBlock,
@@ -21,6 +22,7 @@ import type {
   JinshuBlock,
   JinshuFormat,
   ListBlock,
+  ListItem,
   ListStyle,
   MathBlock,
   ParagraphBlock,
@@ -29,14 +31,14 @@ import type {
   TableBlock,
   VideoBlock,
 } from '../schema/types';
-import { renderInlineRuns } from '../internal/InlineRuns';
+import { renderEditorRuns, renderInlineRuns } from '../internal/InlineRuns';
 import { CodeFrame, CodeLineNumbers, TableFrame, tableColumnFlex } from '../internal/Blocks';
 import { MathFormulaView } from '../internal/MathView';
 import { jinshuViewRecipe as r } from '../JinshuView/JinshuView.recipe';
 import { jinshuText } from '../i18n/text';
 import { blockEditorsRecipe as b } from './BlockEditors.recipe';
 import { jinshuEditorRecipe } from './JinshuEditor.recipe';
-import { SHORTHAND_MARKS, atomsIn, splitAt, inlinesToShorthand as toShorthand, shorthandToInlines as fromShorthand, type TextRange } from './inlineMarkdown';
+import { SHORTHAND_MARKS, atomsIn, sourceMarks, splitAt, inlinesToShorthand as toShorthand, shorthandToInlines as fromShorthand, type TextRange } from './inlineMarkdown';
 
 const m = jinshuEditorRecipe.mathEditor;
 
@@ -52,10 +54,10 @@ export interface BlockEditorCallbacks {
   readonly dispatchOps: (ops: readonly AnyJinshuOp[]) => void;
   readonly onFocusBlock: (blockId: string) => void;
   readonly onBlurBlock: () => void;
-  /** Puts the caret in the empty paragraph `blockId`, once a batch has made it. */
-  readonly onEditParagraph?: (blockId: string) => void;
-  /** A block a line-start rule just made from the paragraph being typed: its editor opens holding `text`. */
-  readonly opening?: { readonly id: string; readonly text: string };
+  /** Opens paragraph `blockId`, once a batch has made it, holding `text` (empty by default) with the caret at `caret` (its start). */
+  readonly onEditParagraph?: (blockId: string, text?: string, caret?: number) => void;
+  /** A block a line-start rule just made from the paragraph being typed: its editor opens holding `text`, a list at `item` (its first by default). */
+  readonly opening?: { readonly id: string; readonly text: string; readonly item?: string };
   /** An editor holding a field open hands over how to save and close it, and `null` once closed: a toolbar insert closes it first. */
   readonly holdOpen?: (blockId: string, close: (() => void) | null, save?: () => void) => void;
   /** The person typed in a field whose text is not in the document yet. */
@@ -79,6 +81,10 @@ function shorthandToInlines(
 ): Inline[] {
   return fromShorthand(text, { ...options, ...dialectOf(format) });
 }
+
+/** An open field's marks in the read view's classes, each mark's shorthand shown while the caret touches it. */
+const fieldRuns = (text: string, cb: BlockEditorCallbacks, runs: readonly Inline[] | undefined, inHeading = false) =>
+  renderEditorRuns(sourceMarks(text, dialectOf(cb.format).dialect, { existingAtoms: atomsIn(runs) }), { inHeading });
 
 /** Whether the document's format holds `field` on a block of `type`. */
 const holds = (cb: BlockEditorCallbacks, type: string, field: string) => formatAllows(cb.format ?? 'json', { block: type, field });
@@ -135,23 +141,150 @@ function KeptChildrenNote({ count }: { readonly count: number }) {
 }
 
 // ---------------------------------------------------------------------------
+// Caret
+// ---------------------------------------------------------------------------
+
+/** Where the caret is in an open field: its offsets and, while the field is on screen, its laid-out line. */
+export interface FieldCaret {
+  readonly id: string;
+  readonly start: number;
+  readonly end: number;
+  readonly line?: number;
+  readonly lineCount?: number;
+}
+
+/** Whether ArrowUp (`up`) or ArrowDown leaves the field: from its first or last line, or from anywhere when the line is unknown. */
+export function leavesField(caret: { readonly line?: number; readonly lineCount?: number } | null | undefined, up: boolean): boolean {
+  if (caret?.line === undefined || caret.lineCount === undefined) return true;
+  return up ? caret.line <= 0 : caret.line >= caret.lineCount - 1;
+}
+
+/** Where the caret goes in `joined`, the shorthand of a block another was merged onto: just past `head`, the text it had. */
+export function joinOffset(head: string, joined: string): number {
+  let at = 0;
+  while (at < head.length && head[at] === joined[at]) at += 1;
+  return at;
+}
+
+// ---------------------------------------------------------------------------
 // List
 // ---------------------------------------------------------------------------
 
-/** Direct-manipulation editor for bullet / ordered / task lists. */
+/** An item as the editor lays it out: its depth, the (sub)list that holds it at `index`, and the row of the item it is nested in. */
+interface ListRow {
+  readonly item: ListItem;
+  readonly depth: number;
+  readonly list: ListBlock;
+  readonly index: number;
+  readonly up: ListRow | null;
+}
+
+/** Every item of `list` and of the lists nested in its items, in reading order. */
+function listRows(list: ListBlock, depth = 0, up: ListRow | null = null, out: ListRow[] = []): ListRow[] {
+  list.items.forEach((item, index) => {
+    const row: ListRow = { item, depth, list, index, up };
+    out.push(row);
+    for (const child of item.blocks ?? []) if (child.type === 'list') listRows(child, depth + 1, row, out);
+  });
+  return out;
+}
+
+/** The item a list ends on as it reads: its last, or the last of the list nested last in that. */
+export function lastListItem(list: ListBlock): ListItem | undefined {
+  const last = list.items[list.items.length - 1];
+  const inner = last?.blocks?.[last.blocks.length - 1];
+  return inner?.type === 'list' ? (lastListItem(inner) ?? last) : last;
+}
+
+const withChildren = (item: ListItem, blocks: readonly JinshuBlock[]): ListItem => {
+  const { blocks: _blocks, ...rest } = item;
+  return blocks.length > 0 ? { ...rest, blocks } : rest;
+};
+
+/** An item as a list of `style` holds it: only a task keeps its box. */
+const asStyle = (item: ListItem, style: ListStyle): ListItem => {
+  if (style === 'task' || item.checked === undefined) return item;
+  const { checked: _checked, ...rest } = item;
+  return rest;
+};
+
+/** `root` with every item passed through `f`, nested ones included. */
+function mapItems(root: ListBlock, f: (item: ListItem) => ListItem): ListBlock {
+  return {
+    ...root,
+    items: root.items.map(item => {
+      const next = f(item);
+      return next.blocks ? { ...next, blocks: next.blocks.map(child => (child.type === 'list' ? mapItems(child, f) : child)) } : next;
+    }),
+  };
+}
+
+/** `root` with its (sub)list `id` replaced by what `f` makes of it; a sublist left empty leaves its item. */
+function editList(root: ListBlock, id: string, f: (list: ListBlock) => ListBlock): ListBlock {
+  if (root.id === id) return f(root);
+  return {
+    ...root,
+    items: root.items.map(item =>
+      item.blocks
+        ? withChildren(item, item.blocks.flatMap((child): JinshuBlock[] => {
+            if (child.type !== 'list') return [child];
+            const next = editList(child, id, f);
+            return next.items.length > 0 ? [next] : [];
+          }))
+        : item,
+    ),
+  };
+}
+
+/** Appends `items` to the last nested list of `item`, or to a new one of `style`. */
+function nestInto(item: ListItem, items: readonly ListItem[], style: ListStyle): ListItem {
+  const own = item.blocks ?? [];
+  const last = own[own.length - 1];
+  if (last?.type === 'list') return withChildren(item, [...own.slice(0, -1), { ...last, items: [...last.items, ...items.map(it => asStyle(it, last.style))] }]);
+  return withChildren(item, [...own, { id: newBlockId('l'), type: 'list', style, items: items.map(it => asStyle(it, style)) }]);
+}
+
+/** Item `index` of sublist `listId` moved under the item above it. */
+function indentItem(root: ListBlock, listId: string, index: number): ListBlock {
+  return editList(root, listId, l => ({
+    ...l,
+    items: [...l.items.slice(0, index - 1), nestInto(l.items[index - 1], [l.items[index]], l.style), ...l.items.slice(index + 1)],
+  }));
+}
+
+/** Item `index` of sublist `listId` moved out to follow the item it was nested in; the items below it become its own. */
+function outdentItem(root: ListBlock, listId: string, index: number, up: ListRow): ListBlock {
+  return editList(root, up.list.id, g => {
+    const parent = g.items[up.index];
+    const kids = parent.blocks ?? [];
+    const k = kids.findIndex(child => child.id === listId);
+    const l = kids[k] as ListBlock;
+    const below = l.items.slice(index + 1);
+    const item = below.length > 0 ? nestInto(l.items[index], below, l.style) : l.items[index];
+    const above = l.items.slice(0, index);
+    const left = above.length > 0 ? kids.map((child, j) => (j === k ? { ...l, items: above } : child)) : kids.filter((_, j) => j !== k);
+    return { ...g, items: [...g.items.slice(0, up.index), withChildren(parent, left), asStyle(item, g.style), ...g.items.slice(up.index + 1)] };
+  });
+}
+
+/** Direct-manipulation editor for bullet / ordered / task lists, nested ones included. */
 export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; readonly cb: BlockEditorCallbacks }) {
   const opening = openingText(cb, block.id);
-  const activeItemId = useLocal<string | null>(opening !== undefined ? (block.items[0]?.id ?? null) : null);
+  const activeItemId = useLocal<string | null>(opening !== undefined ? (cb.opening?.item ?? block.items[0]?.id ?? null) : null);
   const itemDraft = useLocal<string>(opening ?? '');
-  const start = block.start ?? 1;
+  const caret = useRef<FieldCaret | null>(null);
+  const rows = listRows(block);
 
   // Left with one empty item, the list was only started: it goes, as an empty quote or code block does.
-  const isAbandoned = () => block.items.length === 1 && itemDraft.value.trim() === '' && !block.items[0].blocks?.length;
+  const isAbandoned = () => rows.length === 1 && itemDraft.value.trim() === '' && !block.items[0].blocks?.length;
   const drop = () => cb.dispatchOps([{ op: 'delete', id: block.id, noteWord: { key: '@jinshu.note.delete' } }]);
+  const runsOf = (item: ListItem, text: string) => shorthandToInlines(text, cb.format, { existingAtoms: atomsIn(item.runs) });
+  /** The list with `text` written into item `itemId`. */
+  const withText = (itemId: string, text: string) => mapItems(block, it => (it.id === itemId ? { ...it, runs: runsOf(it, text) } : it));
   const commitItem = (itemId: string, text: string) => {
-    const item = block.items.find(it => it.id === itemId);
-    if (!item || inlinesToShorthand(item.runs, cb.format) === text) return;
-    cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, items: block.items.map(it => (it.id === itemId ? { ...it, runs: shorthandToInlines(text, cb.format, { existingAtoms: atomsIn(it.runs) }) } : it)) }] }]);
+    const row = rows.find(rw => rw.item.id === itemId);
+    if (!row || inlinesToShorthand(row.item.runs, cb.format) === text) return;
+    cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [withText(itemId, text)] }]);
   };
 
   cb.holdOpen?.(
@@ -169,12 +302,223 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
     },
   );
 
-  const focusItem = (idx: number) => {
-    const target = block.items[idx];
-    if (!target) return;
-    activeItemId.set(target.id);
-    itemDraft.set(inlinesToShorthand(target.runs, cb.format));
+  /** Opens item `itemId` holding `text`, the caret at `at` (where it lands by itself when absent). */
+  const openItem = (itemId: string, text: string, at?: { readonly start: number; readonly end: number }) => {
+    activeItemId.set(itemId);
+    itemDraft.set(text);
+    if (at) itemDraft.setSelection(Math.min(at.start, text.length), Math.min(at.end, text.length));
   };
+  const focusRow = (row: ListRow | undefined) => {
+    if (row) openItem(row.item.id, inlinesToShorthand(row.item.runs, cb.format));
+  };
+  /** A change to the list's shape, in one step, with the open item's text written in. */
+  const reshape = (next: ListBlock, noteKey: '@jinshu.note.listIndent' | '@jinshu.note.listOutdent' | '@jinshu.note.merge' | null) =>
+    cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [next], ...(noteKey ? { noteWord: { key: noteKey } } : {}) }]);
+  /** The caret's offsets in the open item, kept across a move that lays the item out somewhere else. */
+  const caretIn = (itemId: string) => (caret.current?.id === itemId ? caret.current : { start: itemDraft.value.length, end: itemDraft.value.length });
+
+  /** A top-level item leaves the list as a paragraph in its place, with what it holds; items after it form a new list. */
+  const leaveList = (row: ListRow, text: string, at: number) => {
+    const before = block.items.slice(0, row.index);
+    const after = block.items.slice(row.index + 1);
+    // The list's id stays with whatever comes first, so a reference to it still lands here.
+    const exitId = before.length > 0 ? newBlockId('p') : block.id;
+    const { start: _start, ...rest } = block;
+    const blocks: JinshuBlock[] = [
+      ...(before.length > 0 ? [{ ...block, items: before }] : []),
+      paragraph(runsOf(row.item, text), exitId),
+      ...(after.length > 0 ? [{ ...rest, id: newBlockId('l'), items: after }] : []),
+    ];
+    cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.listExit' } }]);
+    activeItemId.set(null);
+    cb.onEditParagraph?.(exitId, text, at);
+  };
+  const outdent = (row: ListRow) => {
+    if (!row.up) return;
+    const at = caretIn(row.item.id);
+    reshape(outdentItem(withText(row.item.id, itemDraft.value), row.list.id, row.index, row.up), '@jinshu.note.listOutdent');
+    openItem(row.item.id, itemDraft.value, at);
+  };
+  /** An empty item, or the first of its list, comes out a level: out of a nested list, or out of the list into a paragraph. */
+  const liftOut = (row: ListRow): boolean => {
+    if (row.up) {
+      outdent(row);
+      return true;
+    }
+    if (row.item.blocks?.length) return false;
+    leaveList(row, itemDraft.value, 0);
+    return true;
+  };
+
+  const markerOf = (list: ListBlock, index: number) => (list.style === 'ordered' ? `${(list.start ?? 1) + index}.` : '•');
+
+  const renderList = (list: ListBlock): JSX.Element => (
+    <view className={r.list.base}>
+      {list.items.map((item, idx) => {
+        const isEditing = activeItemId.value === item.id;
+        const rowIdx = rows.findIndex(rw => rw.item.id === item.id);
+        const row = rows[rowIdx];
+        const nested = (item.blocks ?? []).filter((child): child is ListBlock => child.type === 'list');
+        return (
+          <view key={item.id} className={b.list.item}>
+            {list.style === 'task' ? (
+              <button
+                role="menuitemcheckbox"
+                aria-checked={item.checked === true}
+                aria-label={plainText(item.runs) || jinshuText('@jinshu.editor.block.taskItem')}
+                onClick={() => cb.dispatchOps([{ op: 'update', id: item.id, attrs: { checked: !(item.checked === true) }, noteWord: { key: '@jinshu.note.taskToggle' } }])}
+                className={cx(r.list.checkbox, item.checked ? r.list.checkboxDone : r.list.checkboxOpen)}
+              >
+                {item.checked && <vector aria-hidden paths={TICK_PATH} viewBox={[0, 0, 16, 16]} className={b.list.tick} />}
+              </button>
+            ) : (
+              <text aria-hidden className={r.list.marker}>
+                {markerOf(list, idx)}
+              </text>
+            )}
+
+            <view className={b.list.body}>
+              {isEditing ? (
+                // One row that grows with its text, so the open item keeps the line height it is read at.
+                <textarea
+                  aria-label={jinshuText('@jinshu.editor.block.editItem', { index: rowIdx + 1 })}
+                  bind={itemDraft}
+                  autoFocus
+                  rows={1}
+                  maxRows={8}
+                  placeholder={jinshuText('@jinshu.editor.block.itemPlaceholder')}
+                  onInput={v => {
+                    // `- [ ] ` typed key by key is a bullet at `- `; the box that follows makes it a task list.
+                    const box = list === block && block.style === 'bullet' && rows.length === 1 ? /^\[( |x|X)\] (.*)$/.exec(v) : null;
+                    if (box) {
+                      const checked = box[1] !== ' ';
+                      cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, style: 'task', items: [{ ...item, checked, runs: runsOf(item, box[2]) }] }], noteWord: { key: '@jinshu.note.listStyle' } }]);
+                      itemDraft.set(box[2]);
+                      return;
+                    }
+                    itemDraft.set(v);
+                    cb.onTyping?.();
+                  }}
+                  onSelectionChange={sel => { caret.current = { id: item.id, start: sel.start, end: sel.end, line: sel.line, lineCount: sel.lineCount }; }}
+                  onBlur={() => {
+                    // A key that moved the caret elsewhere already saved the item.
+                    if (activeItemId.value !== item.id) return;
+                    if (isAbandoned()) drop();
+                    else commitItem(item.id, itemDraft.value);
+                    activeItemId.set(null);
+                    cb.onBlurBlock();
+                  }}
+                  keys={{
+                    Enter: () => {
+                      // An empty item comes out a level: a nested one to its parent's list, a top one ends the list there.
+                      if (itemDraft.value.trim() === '' && !item.blocks?.length) {
+                        if (row.up) outdent(row);
+                        else leaveList(row, '', 0);
+                        return true;
+                      }
+                      const newId = newBlockId('li');
+                      const next = editList(withText(item.id, itemDraft.value), list.id, l => {
+                        const items = [...l.items];
+                        items.splice(idx + 1, 0, l.style === 'task' ? { id: newId, runs: [], checked: false } : { id: newId, runs: [] });
+                        return { ...l, items };
+                      });
+                      reshape(next, null);
+                      openItem(newId, '');
+                      return true;
+                    },
+                    // Only at the start of the item, with nothing selected.
+                    Backspace: () => {
+                      if (itemDraft.value.trim() === '' || idx === 0) return liftOut(row);
+                      const prev = list.items[idx - 1];
+                      if (prev.blocks?.length) return false;
+                      const typed = withText(item.id, itemDraft.value);
+                      let joined: ListItem | undefined;
+                      const next = editList(typed, list.id, l => {
+                        const cur = l.items[idx];
+                        joined = { ...prev, runs: normalizeInlines([...prev.runs, ...cur.runs]), ...(cur.blocks ? { blocks: cur.blocks } : {}) };
+                        return { ...l, items: [...l.items.slice(0, idx - 1), joined, ...l.items.slice(idx + 1)] };
+                      });
+                      reshape(next, '@jinshu.note.merge');
+                      const text = inlinesToShorthand(joined!.runs, cb.format);
+                      const at = joinOffset(inlinesToShorthand(prev.runs, cb.format), text);
+                      openItem(prev.id, text, { start: at, end: at });
+                      return true;
+                    },
+                    Tab: () => {
+                      // The first item of a list has no item above to go under; the key stays here either way.
+                      if (idx === 0) return true;
+                      const at = caretIn(item.id);
+                      reshape(indentItem(withText(item.id, itemDraft.value), list.id, idx), '@jinshu.note.listIndent');
+                      openItem(item.id, itemDraft.value, at);
+                      return true;
+                    },
+                    'Shift+Tab': () => {
+                      if (row.up) outdent(row);
+                      return true;
+                    },
+                    ArrowUp: () => {
+                      if (rowIdx === 0 || !leavesField(caret.current?.id === item.id ? caret.current : null, true)) return false;
+                      commitItem(item.id, itemDraft.value);
+                      focusRow(rows[rowIdx - 1]);
+                      return true;
+                    },
+                    ArrowDown: () => {
+                      if (rowIdx >= rows.length - 1 || !leavesField(caret.current?.id === item.id ? caret.current : null, false)) return false;
+                      commitItem(item.id, itemDraft.value);
+                      focusRow(rows[rowIdx + 1]);
+                      return true;
+                    },
+                    Escape: () => {
+                      commitItem(item.id, itemDraft.value);
+                      activeItemId.set(null);
+                      cb.onBlurBlock();
+                      return true;
+                    },
+                  }}
+                  className={cx(b.list.input, r.paragraph.base)}
+                >
+                  {fieldRuns(itemDraft.value, cb, item.runs)}
+                </textarea>
+              ) : (
+                <button
+                  aria-label={jinshuText('@jinshu.editor.block.editItem', { index: rowIdx + 1 })}
+                  onClick={() => {
+                    cb.onFocusBlock(block.id);
+                    focusRow(row);
+                  }}
+                  className={b.list.itemButton}
+                >
+                  {/* Inline marks (bold, code, math) stay visible outside editing. */}
+                  <text className={cx(r.paragraph.base, item.checked && b.list.checked, item.runs.length === 0 && b.list.empty)}>
+                    {item.runs.length > 0 ? renderInlineRuns(item.runs, { blockId: item.id }) : jinshuText('@jinshu.editor.block.emptyItem')}
+                  </text>
+                </button>
+              )}
+              {nested.map(child => (
+                <view key={child.id} className={b.list.nested}>
+                  {renderList(child)}
+                </view>
+              ))}
+            </view>
+
+            {isEditing && rows.length > 1 && (
+              <view className={b.list.remove}>
+                <Button
+                  label={jinshuText('@jinshu.editor.block.removeItem')}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    cb.dispatchOps([{ op: 'delete', id: item.id, noteWord: { key: '@jinshu.note.listItemDelete' } }]);
+                    activeItemId.set(null);
+                  }}
+                />
+              </view>
+            )}
+          </view>
+        );
+      })}
+    </view>
+  );
 
   return (
     <view className={b.list.root}>
@@ -192,139 +536,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
           <text className={b.list.styleHint}>{jinshuText('@jinshu.editor.block.listHint')}</text>
         </view>
       )}
-
-      <view className={r.list.base}>
-        {block.items.map((item, idx) => {
-          const isEditing = activeItemId.value === item.id;
-          return (
-            <view key={item.id} className={b.list.item}>
-              {block.style === 'task' ? (
-                <button
-                  role="menuitemcheckbox"
-                  aria-checked={item.checked === true}
-                  aria-label={plainText(item.runs) || jinshuText('@jinshu.editor.block.taskItem')}
-                  onClick={() => cb.dispatchOps([{ op: 'update', id: item.id, attrs: { checked: !(item.checked === true) }, noteWord: { key: '@jinshu.note.taskToggle' } }])}
-                  className={cx(r.list.checkbox, item.checked ? r.list.checkboxDone : r.list.checkboxOpen)}
-                >
-                  {item.checked && <vector aria-hidden paths={TICK_PATH} viewBox={[0, 0, 16, 16]} className={b.list.tick} />}
-                </button>
-              ) : (
-                <text aria-hidden className={r.list.marker}>
-                  {block.style === 'ordered' ? `${start + idx}.` : '•'}
-                </text>
-              )}
-
-              <view className={b.list.body}>
-                {isEditing ? (
-                  // One row that grows with its text, so the open item keeps the line height it is read at.
-                  <textarea
-                    aria-label={jinshuText('@jinshu.editor.block.editItem', { index: idx + 1 })}
-                    value={itemDraft.value}
-                    autoFocus
-                    rows={1}
-                    maxRows={8}
-                    placeholder={jinshuText('@jinshu.editor.block.itemPlaceholder')}
-                    onInput={v => {
-                      // `- [ ] ` typed key by key is a bullet at `- `; the box that follows makes it a task list.
-                      const box = block.style === 'bullet' && block.items.length === 1 ? /^\[( |x|X)\] (.*)$/.exec(v) : null;
-                      if (box) {
-                        const checked = box[1] !== ' ';
-                        cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, style: 'task', items: [{ ...item, checked, runs: shorthandToInlines(box[2], cb.format, { existingAtoms: atomsIn(item.runs) }) }] }], noteWord: { key: '@jinshu.note.listStyle' } }]);
-                        itemDraft.set(box[2]);
-                        return;
-                      }
-                      itemDraft.set(v);
-                      cb.onTyping?.();
-                    }}
-                    onBlur={() => {
-                      if (activeItemId.value === item.id && isAbandoned()) drop();
-                      else commitItem(item.id, itemDraft.value);
-                      if (activeItemId.value === item.id) activeItemId.set(null);
-                      cb.onBlurBlock();
-                    }}
-                    onKeyDown={{
-                      Enter: () => {
-                        // An empty item ends the list there: a paragraph takes its place, and items after it form a new list.
-                        if (itemDraft.value.trim() === '' && !item.blocks?.length) {
-                          const before = block.items.slice(0, idx);
-                          const after = block.items.slice(idx + 1);
-                          // The list's id stays with whatever comes first, so a reference to it still lands here.
-                          const exitId = before.length > 0 ? newBlockId('p') : block.id;
-                          const { start: _start, ...rest } = block;
-                          const blocks: JinshuBlock[] = [
-                            ...(before.length > 0 ? [{ ...block, items: before }] : []),
-                            paragraph('', exitId),
-                            ...(after.length > 0 ? [{ ...rest, id: newBlockId('l'), items: after }] : []),
-                          ];
-                          cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.listExit' } }]);
-                          activeItemId.set(null);
-                          cb.onEditParagraph?.(exitId);
-                          return true;
-                        }
-                        const newId = newBlockId('li');
-                        const nextItems = [...block.items];
-                        nextItems[idx] = { ...item, runs: shorthandToInlines(itemDraft.value, cb.format, { existingAtoms: atomsIn(item.runs) }) };
-                        nextItems.splice(idx + 1, 0, block.style === 'task' ? { id: newId, runs: [], checked: false } : { id: newId, runs: [] });
-                        cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, items: nextItems }] }]);
-                        activeItemId.set(newId);
-                        itemDraft.set('');
-                        return true;
-                      },
-                      ArrowUp: () => {
-                        if (idx === 0) return false;
-                        commitItem(item.id, itemDraft.value);
-                        focusItem(idx - 1);
-                        return true;
-                      },
-                      ArrowDown: () => {
-                        if (idx >= block.items.length - 1) return false;
-                        commitItem(item.id, itemDraft.value);
-                        focusItem(idx + 1);
-                        return true;
-                      },
-                      Escape: () => {
-                        commitItem(item.id, itemDraft.value);
-                        activeItemId.set(null);
-                        cb.onBlurBlock();
-                        return true;
-                      },
-                    }}
-                    className={cx(b.list.input, r.paragraph.base)}
-                  />
-                ) : (
-                  <button
-                    aria-label={jinshuText('@jinshu.editor.block.editItem', { index: idx + 1 })}
-                    onClick={() => {
-                      cb.onFocusBlock(block.id);
-                      focusItem(idx);
-                    }}
-                    className={b.list.itemButton}
-                  >
-                    {/* Inline marks (bold, code, math) stay visible outside editing. */}
-                    <text className={cx(r.paragraph.base, item.checked && b.list.checked, item.runs.length === 0 && b.list.empty)}>
-                      {item.runs.length > 0 ? renderInlineRuns(item.runs, { blockId: item.id }) : jinshuText('@jinshu.editor.block.emptyItem')}
-                    </text>
-                  </button>
-                )}
-              </view>
-
-              {isEditing && block.items.length > 1 && (
-                <view className={b.list.remove}>
-                  <Button
-                    label={jinshuText('@jinshu.editor.block.removeItem')}
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      cb.dispatchOps([{ op: 'delete', id: item.id, noteWord: { key: '@jinshu.note.listItemDelete' } }]);
-                      activeItemId.set(null);
-                    }}
-                  />
-                </view>
-              )}
-            </view>
-          );
-        })}
-      </view>
+      {renderList(block)}
     </view>
   );
 }
@@ -407,7 +619,9 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
             placeholder={jinshuText('@jinshu.calloutTone', { tone: block.tone })}
             onInput={v => { titleDraft.set(v); cb.onTyping?.(); }}
             className={cx(b.callout.titleInput, r.callout.title[block.tone])}
-          />
+          >
+            {fieldRuns(titleDraft.value, cb, block.title)}
+          </input>
         ) : (
           <text className={cx(b.callout.titleInput, r.callout.title[block.tone])}>{jinshuText('@jinshu.calloutTone', { tone: block.tone })}</text>
         )}
@@ -431,7 +645,7 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
         maxRows={18}
         placeholder={jinshuText('@jinshu.editor.block.calloutBodyPlaceholder')}
         onInput={v => { bodyDraft.set(v); cb.onTyping?.(); }}
-        onKeyDown={{ Escape: () => { commit(); return true; } }}
+        keys={{ Escape: () => { commit(); return true; } }}
         className={cx(b.callout.body, r.paragraph.base)}
       />
       <view className={b.callout.footer}>
@@ -455,6 +669,8 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
     }
   };
   const commit = () => {
+    // Already turned back into text.
+    if (!editing.value) return;
     // Closed with nothing in it, the block was only started: it goes.
     if (!draft.value.trim()) cb.dispatchOps([{ op: 'delete', id: block.id, noteWord: { key: '@jinshu.note.delete' } }]);
     else save();
@@ -491,7 +707,20 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
         placeholder={jinshuText('@jinshu.editor.block.quoteBodyPlaceholder')}
         onInput={v => { draft.set(v); cb.onTyping?.(); }}
         onBlur={commit}
-        onKeyDown={{ Escape: () => { commit(); return true; } }}
+        keys={{
+          Escape: () => { commit(); return true; },
+          // At the start of the quote, it turns back into text: a paragraph for each it held, the caret in the first.
+          Backspace: () => {
+            // The first keeps the quote's id, as a replace gives it.
+            const blocks = rebuildContainerBody(block.blocks, draft.value, cb.format).map((child, i) => (i === 0 ? { ...child, id: block.id } : child));
+            editing.set(false);
+            cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.turnInto', args: { kind: 'paragraph' } } }]);
+            const first = blocks[0];
+            if (first?.type === 'paragraph') cb.onEditParagraph?.(first.id, inlinesToShorthand(first.runs, cb.format), 0);
+            else cb.onBlurBlock();
+            return true;
+          },
+        }}
         className={cx(b.quote.body, r.paragraph.base, b.quote.bodyText)}
       />
       <KeptChildrenNote count={body.kept} />
@@ -662,7 +891,7 @@ export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; read
             rows={3}
             maxRows={24}
             onInput={v => { codeDraft.set(v); cb.onTyping?.(); }}
-            onKeyDown={{ Escape: () => { commit(); return true; } }}
+            keys={{ Escape: () => { commit(); return true; } }}
             className={b.code.input}
           />
         </view>
@@ -697,6 +926,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
   const hovered = useLocal(false);
   const dangerHover = useLocal(false);
   const cellDraft = useLocal<string>('');
+  const cellCaret = useRef<FieldCaret | null>(null);
 
   const pos = activePos.value;
   const selection = sel.value;
@@ -890,6 +1120,22 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
 
   const firstRow = headerRow ? -1 : 0;
 
+  /** Tab and Shift+Tab: the next or previous cell, row by row; Tab past the last cell adds a row. */
+  const stepCell = (row: number, col: number, step: 1 | -1) => {
+    commitCell(row, col, cellDraft.value);
+    const at = (row - firstRow) * nCols + col + step;
+    if (at < 0) return;
+    if (at >= (nRows - firstRow) * nCols) {
+      insertRow(nRows);
+      cb.onFocusBlock(block.id);
+      activePos.set({ row: nRows, col: 0 });
+      cellDraft.set('');
+      return;
+    }
+    focusCell(firstRow + Math.floor(at / nCols), at % nCols);
+  };
+  const cellLine = (row: number, col: number) => (cellCaret.current?.id === `${row}:${col}` ? cellCaret.current : null);
+
   // The reader's cell, with the editor's handles laid over its padding so nothing moves.
   const renderCell = (row: number, col: number) => {
     const isHeader = row === -1;
@@ -912,11 +1158,12 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
             rows={1}
             maxRows={6}
             onInput={v => { cellDraft.set(v); cb.onTyping?.(); }}
+            onSelectionChange={sel => { cellCaret.current = { id: `${row}:${col}`, start: sel.start, end: sel.end, line: sel.line, lineCount: sel.lineCount }; }}
             onBlur={() => {
               commitCell(row, col, cellDraft.value);
               if (activePos.value?.row === row && activePos.value?.col === col) activePos.set(null);
             }}
-            onKeyDown={{
+            keys={{
               Enter: () => {
                 commitCell(row, col, cellDraft.value);
                 if (row + 1 < nRows) focusCell(row + 1, col);
@@ -929,15 +1176,23 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
                 return true;
               },
               ArrowUp: () => {
-                if (row === -1) return false;
+                if (row === firstRow || !leavesField(cellLine(row, col), true)) return false;
                 commitCell(row, col, cellDraft.value);
                 focusCell(row - 1, col);
                 return true;
               },
               ArrowDown: () => {
-                if (row + 1 >= nRows) return false;
+                if (row + 1 >= nRows || !leavesField(cellLine(row, col), false)) return false;
                 commitCell(row, col, cellDraft.value);
                 focusCell(row + 1, col);
+                return true;
+              },
+              Tab: () => {
+                stepCell(row, col, 1);
+                return true;
+              },
+              'Shift+Tab': () => {
+                stepCell(row, col, -1);
                 return true;
               },
               Escape: () => {
@@ -947,7 +1202,9 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
               },
             }}
             className={isHeader ? b.table.input.header : b.table.input.text}
-          />
+          >
+            {fieldRuns(cellDraft.value, cb, cellRuns(row, col))}
+          </textarea>
         ) : (
           <button aria-label={isHeader ? jinshuText('@jinshu.editor.block.editHeaderCell', { column: col + 1 }) : jinshuText('@jinshu.editor.block.editCell', { row: row + 1, column: col + 1 })} onClick={() => focusCell(row, col)} className={b.table.cellButton}>
             <text className={cx(textClass, runs.length === 0 && b.table.cellEmpty)} style={al ? { textAlign: al } : undefined}>
@@ -1073,7 +1330,12 @@ export function ColumnsBlockEditor({
   const childCb: BlockEditorCallbacks = {
     ...cb,
     onFocusBlock: touchChild,
-    onEditParagraph: id => openParagraph(id, ''),
+    onEditParagraph: (id, text = '', at = 0) => {
+      openParagraph(id, text);
+      const caret = Math.min(at, text.length);
+      childDraft.setSelection(caret, caret);
+      columnCarets.set(childDraft, { id, start: caret, end: caret });
+    },
   };
 
   const splitChild = (child: JinshuBlock) => {
@@ -1142,7 +1404,7 @@ export function ColumnsBlockEditor({
                 if (activeChildId.value !== child.id) return;
                 closeChild();
               }}
-              onKeyDown={{
+              keys={{
                 Enter: () => {
                   splitChild(child);
                   return true;
@@ -1153,7 +1415,9 @@ export function ColumnsBlockEditor({
                 },
               }}
               className={child.type === 'heading' ? cx(b.columns.input, r.heading.base, r.heading.level[child.level]) : cx(b.columns.input, r.paragraph.base)}
-            />
+            >
+              {fieldRuns(childDraft.value, cb, child.runs, child.type === 'heading')}
+            </textarea>
           );
         }
         return (
@@ -1310,7 +1574,7 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
           maxRows={6}
           onInput={v => { draft.set(v); cb.onTyping?.(); }}
           onBlur={save}
-          onKeyDown={{ Escape: () => { commit(); return true; } }}
+          keys={{ Escape: () => { commit(); return true; } }}
           className={m.field}
         />
         <view className={m.footer}>
@@ -1388,7 +1652,9 @@ export function ImageBlockInspector({ block, cb }: { readonly block: ImageBlock;
       )}
       <input aria-label={jinshuText('@jinshu.editor.block.imageAlt')} value={altDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageAlt')} onInput={v => altDraft.set(v)} onBlur={commit} className={b.inspector.field} />
       {holds(cb, 'image', 'caption') && (
-        <input aria-label={jinshuText('@jinshu.editor.block.imageCaption')} value={capDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageCaptionPlaceholder')} onInput={v => capDraft.set(v)} onBlur={commit} className={b.inspector.field} />
+        <input aria-label={jinshuText('@jinshu.editor.block.imageCaption')} value={capDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageCaptionPlaceholder')} onInput={v => capDraft.set(v)} onBlur={commit} className={b.inspector.field}>
+          {fieldRuns(capDraft.value, cb, block.caption)}
+        </input>
       )}
     </view>
   );
@@ -1424,7 +1690,9 @@ export function MediaBlockInspector({ block, cb }: { readonly block: VideoBlock 
         onInput={v => primaryDraft.set(v)}
         onBlur={commit}
         className={b.inspector.field}
-      />
+      >
+        {block.type === 'video' && fieldRuns(primaryDraft.value, cb, block.caption)}
+      </input>
       {block.type === 'file' && (
         <>
           <input aria-label={jinshuText('@jinshu.editor.block.fileDescription')} value={secondaryDraft.value} placeholder={jinshuText('@jinshu.editor.block.fileDescriptionPlaceholder')} onInput={v => secondaryDraft.set(v)} onBlur={commit} className={b.inspector.field} />

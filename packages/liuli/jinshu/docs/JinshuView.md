@@ -5,7 +5,7 @@
 A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations. Status: preview.
 
 ```ts
-import { JinshuProvider, JinshuView } from '@liulidesign/jinshu/JinshuView';
+import { JinshuProvider, useJinshuNav, extractOutline, JinshuView } from '@liulidesign/jinshu/JinshuView';
 ```
 
 JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, video, audio, files and the app's own `x-` blocks. It reads a document the page holds (`doc`), or follows a live one that Logic serves (`channel` and `docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent's change and a mark where one is writing. It can offer to continue where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.
@@ -126,7 +126,7 @@ export function Attachments() {
         <JinshuView
           doc={handbook}
           filePolicy={{ default: 'attachment', inline: 'allow' }}
-          onFileAction={({ src }) => say(`Downloading ${src.split('/').pop()}`)}
+          onFileAction={({ src, action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
           data-testid="attachments"
         />
       )}
@@ -157,6 +157,43 @@ export function Loading() {
 }
 ```
 
+### Beside an Outline of its headings
+
+```tsx
+import { useView } from '@lingxia/view';
+import { Outline } from '@liulidesign/core/Outline';
+import { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';
+import { JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuView';
+
+const guide = createDocument({
+  title: 'Onboarding guide',
+  blocks: [
+    heading(2, 'Your first day', 'g1'),
+    paragraph('Collect your badge at reception and set up your laptop with IT.', 'g1p'),
+    heading(2, 'Your first week', 'g2'),
+    paragraph('Meet your team, read the handbook and pick a starter task.', 'g2p'),
+    heading(3, 'Accounts to request', 'g3'),
+    paragraph('Email, chat, the code host and the design library.', 'g3p'),
+    heading(2, 'Your first month', 'g4'),
+    paragraph('Ship your starter task and book a check-in with your manager.', 'g4p'),
+  ],
+});
+
+/** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */
+export function WithOutline() {
+  const nav = useJinshuNav('outline-beside');
+  const isSide = useView().env.sizeClass === 'regular';
+  return (
+    <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>
+      <Outline items={extractOutline(guide)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} className={isSide ? 'w-48 shrink-0' : undefined} data-testid="guide-outline" />
+      <scroll onVisibleChange={nav.onVisibleChange} className="grow min-w-0 max-h-72">
+        <JinshuView doc={guide} nav={nav} />
+      </scroll>
+    </view>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -164,10 +201,10 @@ export function Loading() {
 | `doc` | `JinshuDocument \| null` |  | The document, held by the page: `null` says it is unavailable, `undefined` that it is still loading. Leave it out to read a live `channel`. |
 | `channel` | `JinshuChannelAction` |  | The page's `syncDoc` action, which Logic answers with `source.serve`: the reader follows the live document. |
 | `docKey` | `string` |  | Which document `channel` serves. |
-| `nav` | `JinshuNavHandle` |  | From `useJinshuNav()`, shared with a `JinshuOutline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position. |
+| `nav` | `JinshuNavHandle` |  | From `useJinshuNav()`, shared with an `Outline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position. |
 | `resume` | `JinshuProgress` |  | Saved progress: offers to continue at its position and resumes media where it stopped. |
 | `openAt` | `string` |  | A top-level block to open at, once: where an agent's change landed (a tool result's `page`). |
-| `onObserve` | `((events: readonly Observation[]) => void)` |  | What was read and played, in batches: played media ranges and events from custom blocks; dwell per block and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. |
+| `onObserve` | `((events: readonly Observation[]) => void)` |  | What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. |
 | `filePolicy` | `FilePolicy` |  | Whether files may show inline or only as attachments. |
 | `mediaPolicy` | `MediaPolicy` |  | How media may be scrubbed (`any`, `played-only`, `none`) and the fastest rate offered. |
 | `resolveSrc` | `((src: string) => string)` |  | Turns a block's `src` into what the page loads: a signed URL, a custom scheme. |
@@ -175,12 +212,14 @@ export function Loading() {
 | `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
 | `hasUpdateHighlights` | `boolean` |  | Tints the blocks a live update changed, briefly. |
 | `hasAgentFeedback` | `boolean` | `true` | On a live `channel`, shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks. |
-| `onLinkPress` | `((info: { readonly blockId: string; readonly href: string; }) => void)` |  | A link to outside the document was pressed; in-page links scroll on their own. |
-| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "download"; }) => void)` |  | A file's Download was pressed; without it, the button does nothing. |
-| `onCopyCode` | `((code: string, blockId: string) => void)` |  | Puts the code on the clipboard; a code block offers Copy only when set. |
+| `onLinkClick` | `((href: string, blockId: string) => void)` |  | Runs with a pressed link's address and its block; the app opens it. In-page links scroll on their own. |
+| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "open" \| "download"; }) => void)` |  | A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. |
+| `isCodeCopyable` | `boolean` | `true` | A Copy button on each code block that puts its code on the clipboard. |
+| `onCopyCode` | `((code: string, blockId: string) => void)` |  | A code block's code was copied: for counting, not for copying. |
 | `isSelectable` | `boolean` | `true` | Text can be selected and copied, up to the page's budget of selectable nodes. |
 | `hasTitle` | `boolean` | `true` | Shows the document's title above its blocks. |
 | `isFullWidth` | `boolean` | `false` | Fills its container instead of a 65-character reading measure. |
+| `isScrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. |
 | `fallback` | `Child` |  | Drawn in place of the document when it is unavailable. Defaults to one line in the page's language. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -189,7 +228,7 @@ export function Loading() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<view>` | yes | The column of blocks, a 65-character reading measure unless `isFullWidth`. |
+| root | `<view>` | yes | The column of blocks, a 65-character reading measure unless `isFullWidth`; with `isScrollable`, a list that scrolls itself, the measure on each row. |
 | resume | `<view>` | no | With `resume`: the bar above the document naming where the reader stopped, with Continue and Start over. |
 | agentBar | `<view>` | no | On a live `channel`: an agent's latest change, by name and count, with View, which steps through the changed blocks, and Dismiss; held at the top while reading. Changed blocks carry a bar at their start edge. |
 | activity | `<view>` | no | On a live `channel`: a mark above the block an agent is writing in, or under the agent bar for the whole document. |
@@ -199,12 +238,12 @@ export function Loading() {
 | quote | `<view>` | no | A quotation, set in from a rule at its start edge. |
 | callout | `<view>` | no | A tinted note in one of four tones, with an optional title in the tone. |
 | list | `<view>` | no | A bulleted, numbered or task list; a task's box is checkable when the app handles it. |
-| code | `<view>` | no | Code under a header of file and language, with line numbers, highlighted lines, and Copy when `onCopyCode` is set; long lines scroll sideways. |
+| code | `<view>` | no | Code under a header of file and language, with line numbers, highlighted lines, and Copy unless `isCodeCopyable` is false; long lines scroll sideways. |
 | math | `<view>` | no | A display formula, named by its LaTeX for assistive tech. |
 | table | `<view>` | no | A framed grid; columns are at least 9em, and a table wider than its frame scrolls sideways and fades at the edge it runs under. |
 | divider | `<view>` | no | A hairline between sections. |
 | image | `<view>` | no | A picture with its caption; pressing it opens a lightbox. A blocked or failed source says so, with Retry. |
-| video | `<view>` | no | A player with Liuli's video controls, chapters and caption, held to `mediaPolicy`. |
+| video | `<view>` | no | A player with Liuli's video controls, chapters, caption and WebVTT captions, held to `mediaPolicy` and the block's own stricter `seek` and `maxRate`. |
 | audio | `<view>` | no | An audio card: play, rate, time and a scrubber, then chapters and a folded transcript. |
 | file | `<view>` | no | A file card: type badge, name, pages, size, and Download. |
 | columns | `<view>` | no | Blocks side by side; stacked on a phone or at a large text size. |
@@ -252,7 +291,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Pass `resume` from the progress you stored, so a returning reader is offered their place.
 - Do: Use `mediaPolicy` to keep a required video from being skipped; say so near it in the page if it matters.
 - Do: Keep what `onObserve` reports and decide completion in Logic; the reader reports facts, not grades.
-- Do: Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away.
+- Do: Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away. A block's dwell counts while half of it, or half the screen, shows, in the page's shown time only.
+- Do: For a document of hundreds of blocks, pass `isScrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list.
 - Don't: Rebuild the document in the page to change one block; send ops through the source.
 - Don't: Put interactive app content in a block as text; register it as an `x-` block with `customBlocks`.
 
@@ -270,4 +310,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Every block is mounted; the page's scroll belongs to the app, so the reader does not mount blocks by viewport.
 - It has no AI entry of its own: an agent reaches documents only through the tools the app registers with `createJinshuTools`.
 
-Related: JinshuEditor, JinshuOutline, JinshuDiff, VideoControls, Lightbox.
+Related: JinshuEditor, JinshuDiff, VideoPlayer, Lightbox.
