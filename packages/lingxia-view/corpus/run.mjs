@@ -37,8 +37,8 @@ const lanes = [
   { name: 'fixture', root: fixtures, states: fixtures, budgets: join(fixtures, 'budgets.json'), renders: join(fixtures, 'renders.json'), images: true,
     pages: async () => (await readdir(fixtures)).filter(name => name.endsWith('.tsx')).sort() },
   { name: 'showcase', root: showcase, states: join(showcase, 'tests/corpus/states'), budgets: join(showcase, 'tests/corpus/budgets.json'),
-    // spec-fault throws on every render, for the recovery-panel specs.
-    pages: async () => (await gpuPages(showcase)).filter(page => page !== 'pages/spec/spec-fault/index.tsx'),
+    // spec-fault throws on every render and spec-unloadable as it loads, for the recovery-panel specs.
+    pages: async () => (await gpuPages(showcase)).filter(page => !['pages/spec/spec-fault/index.tsx', 'pages/spec-unloadable/index.tsx'].includes(page)),
     messages: join(showcase, '.lingxia/i18n/build') },
 ].filter(lane => (!laneName || lane.name === laneName) && (!visual || lane.renders));
 const viewports = [
@@ -50,8 +50,8 @@ async function gpuPages(root) {
   return lxappPages(root).map(page => `${page.path}.tsx`).filter(page => existsSync(join(root, page)));
 }
 
-// A page is named by its directory.
-const pageName = page => page.replace(/\/index\.tsx$/, '').split('/').at(-1);
+// A page is named by its directory, a fixture by its file.
+const pageName = page => page.replace(/(\/index)?\.tsx$/, '').split('/').at(-1);
 
 /** `<page>.json` is a page's initial state (empty without one); `<page>.<variant>.json` adds another. */
 async function states(dir, name) {

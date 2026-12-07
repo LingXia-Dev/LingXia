@@ -1,0 +1,7 @@
+{
+  "tint": "#0f0",
+  "broken": "#12",
+  "mix": "color-mix(in oklab, accent 40%, surface)",
+  "em": "2em",
+  "font": "italic small-caps 600 18px/1.5 ui-sans-serif"
+}

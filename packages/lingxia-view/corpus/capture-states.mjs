@@ -30,7 +30,8 @@ await mkdir(dir, { recursive: true });
 // A page's data with its followed keys at their first value. A host `Live` has no value without a
 // host: its key keeps the value the state file holds, or is left out and named.
 for (const [page, definition] of Object.entries(pages)) {
-  const file = new URL(`${page}.json`, dir);
+  // Named as run.mjs looks a page up: by its own directory.
+  const file = new URL(`${page.split('/').at(-1)}.json`, dir);
   const held = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'));
   const data = { ...(definition.data ?? {}) };
   for (const [key, live] of Object.entries(definition.follow ?? {})) {
