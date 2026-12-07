@@ -35,6 +35,7 @@ public final class GpuOverlays {
     /** The app went to the background or memory runs low: kept overlays close. */
     private static native void release();
     private static boolean watchingMemory;
+    private static long stackCount;
     private static boolean prewarmScheduled;
     /** Pre-created empty panel window (no GpuView/Surface) to absorb cold WindowManager.addView cost. */
     private static Root prewarmedRoot;
@@ -167,6 +168,15 @@ public final class GpuOverlays {
         });
     }
 
+    /** Main thread: the topmost shown overlay window over {@code activity} that takes touches, or null. */
+    public static View touchTarget(Activity activity) {
+        Overlay top = null;
+        for (Overlay overlay : OVERLAYS.values())
+            if (overlay.host == activity && overlay.added && overlay.blocking && !overlay.hidden
+                && (top == null || overlay.stackedAt > top.stackedAt)) top = overlay;
+        return top == null ? null : top.root;
+    }
+
     /** Main thread: the presenting activity changed; overlays move over it. */
     public static void restack() {
         Activity activity = LxApp.getCurrentActivity();
@@ -191,6 +201,8 @@ public final class GpuOverlays {
         boolean blocking, focused;
         /** Kept for the next item: transparent and paused, its surface retained. */
         boolean hidden;
+        /** When its window was added: a later one stacks above it. */
+        long stackedAt = stackCount++;
         /** The view that had focus before a dialog took it. */
         View previous;
         /** The activity content a dialog hides from accessibility, as any modal does, and its prior setting. */
@@ -236,6 +248,7 @@ public final class GpuOverlays {
             host = activity;
             activity.getWindowManager().addView(root, params(token));
             added = true;
+            stackedAt = stackCount++;
             if (blocking) silence(activity);
             if (!hidden) page.resume();
         }
