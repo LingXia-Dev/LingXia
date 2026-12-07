@@ -3,15 +3,19 @@
 
 export type Child = JSX.Element | string | number | boolean | null | undefined | readonly Child[];
 export type TextChild = string | number | boolean | null | undefined | readonly TextChild[];
-/** Text content of `<text>` and `<span>`: strings, `<span>` and `<link>` runs. */
-export type RunChild = TextChild | JSX.Element | readonly RunChild[];
+/** Text content of `<text>` and `<span>`: strings, `<span>` and `<link>` runs, and a message's `t.rich` runs. */
+export type RunChild = TextChild | JSX.Element | MessageRuns | readonly RunChild[];
+/** A message's runs from `t.rich`: a child of `<text>` or `<span>`, never text for a prop. */
+export interface MessageRuns { readonly __runs: unique symbol }
+/** A tag's contents in `t.rich`: its text and the runs of tags inside it, for the `<span>` or `<link>` it returns. */
+export type TagContents = string | JSX.Element | readonly TagContents[];
 export type ComponentResult = JSX.Element | null | undefined | boolean;
 export type Component<P = {}> = (props: P) => ComponentResult;
 export type ComponentProps<C> = C extends (props: infer P) => unknown ? P : never;
 /** A day of the week, 1 = Monday … 7 = Sunday, as Temporal and ISO 8601; `Date.getDay()` counts 0 = Sunday. */
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** Groups children without a box: `<>…</>`, or `<Fragment key>` to move a group together in a keyed list. */
-export declare function Fragment(props: { key?: string; children?: Child }): JSX.Element;
+export declare function Fragment(props: { key?: string | number; children?: Child }): JSX.Element;
 export declare function childrenToArray(children: Child): readonly Exclude<Child, readonly Child[] | boolean | null | undefined>[];
 /** What `child` is: an intrinsic tag name, the component it renders, `Fragment`, or undefined for text, null, booleans and arrays. Compare a component by identity: `elementType(c) === Button`. */
 export declare function elementType(child: Child): string | Component<any> | undefined;
@@ -25,13 +29,13 @@ export declare function cloneElement<P = Record<string, unknown>>(
 /** Props every element accepts; `style` is narrowed per element. */
 /** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
 export interface Props {
-  style?: Style; className?: string; key?: string; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
+  style?: Style; className?: string; key?: string | number; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
    * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
   translate?: "no";
   /** Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. */
   id?: string;
-  /** Semantic role; controls keep their own. Headings take `headingLevel` 1..6; `alertdialog` goes on a `<dialog>` that interrupts.
+  /** Semantic role; controls keep their own. Headings take `aria-level` 1..6; `alertdialog` goes on a `<dialog>` that interrupts.
    * Composites move focus among their items with the arrow keys and take one Tab stop: `tablist` › `tab`, `radiogroup` › `radio`,
    * `toolbar` › any control, `listbox` › `option`, `menu` › `menuitem`/`menuitemcheckbox`/`menuitemradio`, `tree` › `treeitem`.
    * Item roles go on a `<button>`. `img` on a `<view>` or `<text>` with an `aria-label` speaks that label in place of its content.
@@ -81,20 +85,22 @@ declare const actionErrors: unique symbol;
 /** Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`. */
 export interface ActionFailure<E> { readonly [actionErrors]?: E }
 
+/** `on` returns a function that removes the listener. */
 export interface Stream<T = unknown, R = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; readonly result: Promise<ReadonlyData<R>>; cancel(): void;
-  on(kind: "data", listener: (value: ReadonlyData<T>) => void): this;
-  on(kind: "end", listener: (value: ReadonlyData<R>) => void): this;
-  on(kind: "error", listener: (error: LxError) => void): this;
+  on(event: "data", listener: (value: ReadonlyData<T>) => void): () => void;
+  on(event: "end", listener: (value: ReadonlyData<R>) => void): () => void;
+  on(event: "error", listener: (error: LxError) => void): () => void;
 }
+/** `on` returns a function that removes the listener. */
 export interface Channel<T = unknown, S = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; send(payload: S): void;
   /** Ends the channel; pass `error` when it ends in failure. */
   close(error?: LxError): void;
-  on(kind: "data", listener: (value: ReadonlyData<T>) => void): this;
+  on(event: "data", listener: (value: ReadonlyData<T>) => void): () => void;
   /** `error` is set when the channel ended in failure. */
-  on(kind: "close", listener: (event: { readonly error?: LxError }) => void): this;
-  on(kind: "error", listener: (error: LxError) => void): this;
+  on(event: "close", listener: (event: { readonly error?: LxError }) => void): () => void;
+  on(event: "error", listener: (error: LxError) => void): () => void;
 }
 export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
@@ -102,19 +108,27 @@ export interface Channels { open<T = unknown, S = unknown>(topic: string, params
 export interface ChannelEndpoint<T = unknown, S = unknown> {
   send(payload: T): void;
   close(error?: LxError): void;
-  on(event: "data", handler: (payload: S) => void): () => void;
-  on(event: "close", handler: (event: { error?: LxError }) => void): () => void;
+  on(event: "data", listener: (payload: S) => void): () => void;
+  on(event: "close", listener: (event: { readonly error?: LxError }) => void): () => void;
 }
 
 /**
+ * What a call takes after its payload, as `fetch` does. `signal` aborting cancels the call: Logic is
+ * told, as a stream's `cancel()` tells it, and the call rejects with the signal's `reason`.
+ */
+export interface CallOptions { readonly signal?: AbortSignal }
+/** A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh({ signal })` without a payload. */
+type Callable<P extends unknown[], T> = ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
+/**
  * A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *`
- * action. Each carries `E`, what it fails with, for the resource hooks.
+ * action. Each carries `E`, what it fails with, for the resource hooks. One without a payload is a
+ * press handler by itself, `onClick={actions.refresh}`, and is called without the press.
  */
 export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any>
-    ? (P extends [] | [unknown?] ? ((...args: P) => Stream<T, R>) & ActionFailure<E> : never)
+    ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => Promise<infer R>
-    ? (P extends [] | [unknown?] ? ((...args: P) => Promise<ReadonlyData<R>>) & ActionFailure<E>
+    ? (P extends [] | [unknown?] ? Callable<P, Promise<ReadonlyData<R>>> & ActionFailure<E>
       : P extends [any, ChannelEndpoint<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => unknown
     ? (P extends [] | [unknown?] | [any, ChannelEndpoint<any, any>] ? A[K] & ActionFailure<E> : never)
@@ -151,7 +165,7 @@ declare const handleKind: unique symbol;
 export interface ElementMembers {
   /** The element's content box as last laid out, or `null` before; reading it never renders. Reported on the elements `onLayout` takes. */
   readonly box: BoxSize | null;
-  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. */
+  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
   focus(): void;
   /** Scrolls the element into view inside its `<scroll>`s once the render the handler causes is on screen. */
   reveal(options?: { block?: 'nearest' | 'start' }): void;
@@ -185,7 +199,9 @@ export interface LocalText<T extends string = string> extends Local<T> {
   setSelection(start: number, end: number): void;
   /**
    * Replace `start..end` of the value with `text` and leave the caret after it, as typing over a
-   * selection would; the value changes at once, the editor's caret on the next frame.
+   * selection would; the value changes at once, the editor's caret on the next frame. On a focused
+   * editor it is one undo step, a `setSelection` after it in the same handler included; `set()`
+   * while focused still starts a new undo history, so a page edit that should undo goes through here.
    */
   replaceRange(start: number, end: number, text: string): void;
 }
@@ -195,7 +211,7 @@ export declare function useLocal<T>(initial: T, ...invalid: [T] extends [LocalDa
 /** A value a `Provider` hands its subtree: plain data, functions or handles such as `Local`. */
 export interface Context<T> {
   /** Wraps exactly one element; a changed `value` re-runs only the components that read it. */
-  readonly Provider: (props: { value: T; key?: string; children?: JSX.Element | null | false }) => JSX.Element;
+  readonly Provider: (props: { value: T; key?: string | number; children?: JSX.Element | null | false }) => JSX.Element;
   readonly defaultValue: T;
 }
 /** Declare as a module-level `const`; the value with no `Provider` above is `defaultValue`. */
@@ -206,10 +222,21 @@ export declare function useContext<T>(context: Context<T>): T;
 export declare function useId(): string;
 /**
  * The lxapp's message `key` from `i18n/<tag>.json` in the page's language, with ICU `args`
- * (`{ count: 3 }`); a switch of language re-renders the page. During render only.
+ * (`{ count: 3 }`); a switch of language re-renders the page. A message with tags reads through
+ * `t.rich` or `t.plain`. In render or an event handler.
  */
-export declare function t(key: PlainMessageKey): string;
+export declare function t(key: BareMessageKey): string;
 export declare function t<K extends MessageKey>(key: K, ...args: MessageArgs<K>): string;
+export declare namespace t {
+  /** The message with its tags dropped and their contents kept: text for `aria-label`, `placeholder` and other props. */
+  function plain<K extends MessageKey | RichMessageKey>(key: K, ...args: MessageArgs<K>): string;
+  /**
+   * A message with tags as runs of a `<text>` or `<span>`: beside its arguments, each tag takes a
+   * function from its contents to a `<span>` or `<link>`
+   * (`{ link: c => <link onClick={open}>{c}</link> }`). During render only.
+   */
+  function rich<K extends RichMessageKey>(key: K, args: RichArgs<K>): MessageRuns;
+}
 /** A component library's words, as `lingxia gen i18n` compiles them: `(args, formatter) => text` per key. */
 export interface PackageWords {
   readonly source: string;
@@ -238,23 +265,35 @@ declare global {
    * source catalogue's keys into it, and until then any key compiles.
    */
   interface LxAppMessages {}
+  /** The messages with tags, each with the names of its tags; generated beside `LxAppMessages`. */
+  interface LxAppMessageTags {}
 }
 
-/** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
-export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;
+/** A key of a message without tags from the lxapp's `i18n/` catalogues, as `t` takes (or `string` until the build generates `LxAppMessages`). */
+export type MessageKey = keyof LxAppMessages extends never ? string : Exclude<keyof LxAppMessages & string, keyof LxAppMessageTags>;
+/** A key of a message with tags, as `t.rich` takes. */
+export type RichMessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessageTags & keyof LxAppMessages & string;
 
-/** A key whose message takes no required arguments: `t` takes one a generic lookup picks (`WORDS[value]`). */
-type PlainMessageKey = keyof LxAppMessages extends never
+/** An untagged key whose message takes no required arguments: `t` takes one a generic lookup picks (`WORDS[value]`). */
+type BareMessageKey = keyof LxAppMessages extends never
   ? string
-  : { [K in keyof LxAppMessages & string]: {} extends LxAppMessages[K] ? K : never }[keyof LxAppMessages & string];
+  : { [K in keyof LxAppMessages & string]: K extends keyof LxAppMessageTags ? never : {} extends LxAppMessages[K] ? K : never }[keyof LxAppMessages & string];
 
-type MessageArgs<K extends MessageKey> = keyof LxAppMessages extends never
+type MessageArgs<K extends MessageKey | RichMessageKey> = keyof LxAppMessages extends never
   ? [args?: Readonly<Record<string, unknown>>]
   : K extends keyof LxAppMessages
     ? {} extends LxAppMessages[K]
       ? [args?: LxAppMessages[K]]
       : [args: LxAppMessages[K]]
     : [args?: Readonly<Record<string, unknown>>];
+
+/** A tagged message's arguments, flat beside one function per tag. */
+type RichArgs<K extends RichMessageKey> = keyof LxAppMessages extends never
+  ? Readonly<Record<string, string | number | Date | ((contents: TagContents) => JSX.Element)>>
+  : K extends keyof LxAppMessages & keyof LxAppMessageTags
+    ? (string extends keyof LxAppMessages[K] ? {} : LxAppMessages[K])
+      & { readonly [Tag in LxAppMessageTags[K] & string]: (contents: TagContents) => JSX.Element }
+    : never;
 
 /** What a unary action settles with: `null` for one that returns nothing, as JSON carries it. */
 export type Settled<R> = [R] extends [void] ? null : ReadonlyData<R>;
@@ -294,9 +333,18 @@ export type ActionResource<P extends unknown[], R, E = LxError> = (
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
   | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: E }>
+  | Unpending<{ readonly status: "canceled"; readonly value: null; readonly error: null }>
 ) & {
-  /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. Usable as a handler. */
-  run(...params: P): Promise<ActionOutcome<R, E>>;
+  /**
+   * Calls the action, with `{ signal }` after the payload as an action takes it. Never rejects: resolves
+   * `{ ok: true, value }`, or `{ ok: false, error }`: the action's error, which `error` also shows; or
+   * `E_ABORT` when canceled, while `status` is `canceled` and `error` stays null; or `E_TIMEOUT`, a
+   * failure, when the signal was an `AbortSignal.timeout`.
+   * A press handler by itself. Unmounting cancels the call in flight.
+   */
+  run: Callable<P, Promise<ActionOutcome<R, E>>>;
+  /** Cancels the call in flight: Logic is told, and `status` is `canceled`. */
+  cancel(): void;
 };
 /** `useAction` on a streaming action: `value` is the latest item, `result` the return once `done`. */
 export type StreamActionResource<P extends unknown[], T, R, E = LxError> = (
@@ -307,8 +355,8 @@ export type StreamActionResource<P extends unknown[], T, R, E = LxError> = (
   | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: E }>
   | Unpending<{ readonly status: "canceled"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: null }>
 ) & {
-  /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
-  run(...params: P): Promise<ActionOutcome<R, E>>;
+  /** Starts the stream, canceling one running; `{ signal }` after the payload as for `run` above. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
+  run: Callable<P, Promise<ActionOutcome<R, E>>>;
   cancel(): void;
 };
 /**
@@ -342,10 +390,26 @@ export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, ch
 export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
 export interface TimeStamped { readonly timeStamp: number }
-/** A press of a button or link. */
-export type PressEvent = TimeStamped;
+/** A press of a button or link. `text`: a `<text>` with an `id` beside or inside the control, under the pointer, and the UTF-16 offset into its shown text a caret there takes; absent for a key or assistive press. */
+export interface PressEvent extends TimeStamped { readonly text?: { readonly id: string; readonly offset: number } }
 /** Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it). */
-export interface FocusEvent extends TimeStamped { readonly focusVisible: boolean }
+export interface FocusChangeEvent extends TimeStamped {
+  readonly focusVisible: boolean;
+  /** The `id` of the element focus moved to (`onBlur`) or came from (`onFocus`), when the engine moved it straight between
+   * two editors or two focus-tracked controls and that element has an `id`. Absent when a platform blurs one editor before
+   * focusing the next (Tab on Apple), and across an editor and a control. */
+  readonly relatedId?: string;
+}
+/** PageUp or PageDown on a paging grid: which page it asks for. */
+export interface PageTurnEvent extends TimeStamped { readonly direction: "previous" | "next" }
+/** Return in an editor: its text then. */
+export interface TextSubmitEvent extends TimeStamped { readonly value: string }
+/** A slider's thumb taken or let go. */
+export interface PressChangeEvent extends TimeStamped { readonly pressed: boolean }
+/** A drag let go: the snap point it heads for and its speed in points per second. */
+export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
+/** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
+export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
 /** Says what to do in `message`; `recoverable` errors resume with `retry()`. */
 export interface VideoError { readonly code: VideoErrorCode; readonly message: string; readonly recoverable: boolean }
 export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
@@ -354,12 +418,12 @@ export interface ImageError { readonly code: ImageErrorCode; readonly message: s
 export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
 export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
 /** A top-level document finished loading; an in-page navigation reports too. */
-export interface WebViewLoad { readonly url: string; readonly title: string }
+export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
 /** `data` is what the page passed to `window.lingxia.postMessage`; the host fills `origin` ("lxapp" for a packaged or `lx://` file). */
-export interface WebViewMessage { readonly data: unknown; readonly origin: string }
+export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
 /** A navigation the host cancelled: an address outside trustedDomains, or a scheme other than https. */
-export interface WebViewBlocked { readonly url: string }
-/** A page's embedded web document: pass it as `web` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
+export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
+/** A page's embedded web document: pass it as `ref` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
 export interface WebView {
   readonly url: string;
   readonly title: string;
@@ -377,9 +441,9 @@ export interface VideoSource { readonly src: string; readonly label: string }
 /** A `<video>`'s source as a forwarding component takes it: spread it whole onto the `<video>`. */
 export type VideoSourceProps = { src: string; sources?: never } | { sources: readonly VideoSource[]; src?: never } | { src?: never; sources?: never };
 /** `quality` is the label now on screen; `auto` while the player picks it. */
-export interface VideoQualityChange { readonly quality: string; readonly auto: boolean }
-export interface VideoPause { readonly reason: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
-/** A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change. */
+export interface VideoQualityChangeEvent extends TimeStamped { readonly quality: string; readonly auto: boolean }
+export interface VideoPauseEvent extends TimeStamped { readonly reason: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
+/** A page's player: pass it as `ref` to each `<video>` that shows it. Reading a field re-renders on its change. */
 export interface Video {
   readonly paused: boolean; readonly ended: boolean; readonly buffering: boolean; readonly seeking: boolean;
   readonly readyState: "empty" | "metadata" | "ready";
@@ -432,7 +496,7 @@ declare global {
 }
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
-export interface ContextMenuEvent {
+export interface ContextMenuEvent extends TimeStamped {
   /** The point in page coordinates; the element's centre from the keyboard. */
   readonly x: number;
   readonly y: number;
@@ -445,20 +509,18 @@ export interface ContextMenuEvent {
  * `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a
  * menu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests
  * for the system's long-press time; then `move`s and an `up` without `taps`, or `cancel`.
- * An element hears one pointer at a time; with `multiPointer` it hears every finger on it. An element
- * that also gives `aria-valuenow` is a keyboard stop: arrows on its axis and a screen reader's
- * adjust send `increment` or `decrement` with `pointer: "keyboard"` and no position.
+ * An element hears one pointer at a time; with `multiPointer` it hears every finger on it.
  */
-export interface PointerEvent extends TimeStamped {
-  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave" | "increment" | "decrement";
+export interface PointerInputEvent extends TimeStamped {
+  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave";
   /**
    * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
-   * page when it went down. 0 for `hover`, `leave`, `increment` and `decrement`.
+   * page when it went down. 0 for `hover` and `leave`.
    */
   readonly pointerId: number;
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
-  readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
+  readonly pointer: "touch" | "mouse" | "pen";
   /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
   /**
@@ -504,7 +566,7 @@ export interface PinchEvent extends TimeStamped {
   readonly scale: number;
   /**
    * How far the centre moved since the previous event, in points, positive toward the bottom
-   * and the right: add it to a pan. (A `WheelEvent`'s `dx` is a scroll distance, so a wheel pan
+   * and the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan
    * subtracts it.)
    */
   readonly dx: number; readonly dy: number;
@@ -514,7 +576,7 @@ export interface PinchEvent extends TimeStamped {
   readonly velocityY?: number;
 }
 /** A mouse wheel or a trackpad's two-finger scroll over an `onWheel` element. */
-export interface WheelEvent extends TimeStamped {
+export interface WheelInputEvent extends TimeStamped {
   /** `end` comes after the glide, or shortly after the fingers lift or the last notch. */
   readonly phase: "start" | "move" | "end";
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
@@ -532,38 +594,74 @@ export interface WheelEvent extends TimeStamped {
   readonly ctrl?: boolean;
 }
 /**
- * Keys an editor hands to the page while it keeps the caret. Only the keys listed go to the page.
- * Returning `false` lets the key pass through to the editor's default handling; returning `true`
- * or `undefined` consumes the key. A held key repeats; an input method that is composing keeps
- * every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere.
+ * One step of an `onAdjust` element: an arrow key on its axis, or a screen reader's adjust. The
+ * element is a keyboard stop when it also gives `aria-valuenow`, the value its steps change.
  */
-export type EditorKeyName =
-  | "ArrowUp" | "ArrowDown" | "Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
-  | "Backspace" | "Tab" | "Shift+Tab"
-  | "Mod+B" | "Mod+I" | "Mod+K" | "Mod+1" | "Mod+2" | "Mod+3" | "Mod+4" | "Mod+0" | "Mod+/";
+export interface AdjustEvent extends TimeStamped { readonly direction: "increment" | "decrement" }
+/**
+ * An editor's `keys`: the keys it hands to the page while it keeps the caret. Only the keys listed go
+ * to the page. Returning `false` lets the key through to the editor; returning `true` or nothing
+ * takes it, unlike a DOM handler, where `false` cancels. A held key repeats; an input method that is composing keeps
+ * every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
+ * `Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits
+ * with it (⇧⌘Z redoes on Apple). A listed `Enter` takes a hardware Return instead of `onSubmit`;
+ * the on-screen keyboard's action key still calls `onSubmit`.
+ */
+export type EditorKeyName = EditingKeyName | KeyCommandName;
+/**
+ * A key an editor's `keys` take besides every `useKeyCommand` chord. Left out, Shift+Enter breaks a
+ * line in a `<textarea>` even when `Enter` is listed: list it only to take it. Apple and Android
+ * keyboards and automation send `Shift+Enter`; Windows and HarmonyOS do not yet.
+ */
+export type EditingKeyName =
+  | "ArrowUp" | "ArrowDown" | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
+  | "Backspace" | "Tab" | "Shift+Tab" | `Mod+Shift+${KeyLetter}`;
+/** A letter key, as a chord names it. */
+export type KeyLetter =
+  | "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q"
+  | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
+/** The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down. */
+export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+ArrowUp" | "Alt+ArrowDown";
 export type EditorKeys = Partial<Record<EditorKeyName, () => boolean | void>>;
 /**
  * An element's laid-out content box, inside its padding and border, in points, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS
- * `min-content`) and with no line broken (`maxContentWidth`, as `max-content`).
+ * `min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`:
+ * the text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an
+ * ellipsis or at its `line-clamp`; show the whole text another way (a hint) only then.
  */
 export interface BoxSize {
   readonly width: number; readonly height: number;
   readonly minContentWidth: number; readonly maxContentWidth: number;
+  readonly truncated: boolean;
 }
-/** A box in page points. */
-export interface TextRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+/** A box in logical pixels: a caret, a selection line, the host's capsule. */
+export interface Rect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /**
  * An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where
  * it shows, in page points: `caret` (null while scrolled out of view) and a rect per selected line.
+ * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp
+ * leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.
+ * Offsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,
+ * after the shorthand this selection reveals.
  */
 export interface EditorSelection {
   readonly start: number; readonly end: number;
-  readonly caret: TextRect | null; readonly rects: readonly TextRect[];
+  readonly caret: Rect | null; readonly rects: readonly Rect[];
+  readonly line?: number; readonly lineCount?: number;
 }
-/** A scroll or list reached (`at: true`) or left an edge. Fires once per change, and on mount with the edges its content starts at: both when the content fits. */
-export interface ScrollEdgeEvent { readonly edge: "start" | "end"; readonly at: boolean }
-/** A paste into an editor, before anything is inserted. `files` and `omitted` list what a later version copies in or leaves out; today `files` is always empty. */
+/**
+ * A scroll or list reached (`at: true`) or left an edge. Fires once per change, and on mount with the
+ * edges its content starts at: both when the content fits. `reason` is `layout` when the content's
+ * extent changed under a scroll still at the edge (at most once a frame), `scroll` otherwise.
+ */
+export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | "end"; readonly at: boolean; readonly reason: "scroll" | "layout" }
+/**
+ * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
+ * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
+ * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
+ * empty for now. A picture that comes with text is pasted as the text.
+ */
 export interface PasteEvent extends TimeStamped {
   readonly text: string;
   readonly html?: string;
@@ -577,12 +675,17 @@ export interface PasteEvent extends TimeStamped {
   /** Called synchronously: nothing is inserted, the handler inserts its own result. */
   preventDefault(): void;
 }
+/** A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes. */
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }
+/** Files dropped on an `onDrop` element; `omitted` holds `"files"` when some could not be copied (over 64, too large for temp storage, a folder). */
+export interface DropEvent extends TimeStamped { readonly files: readonly PastedFile[]; readonly omitted: readonly "files"[] }
+/** A file drag entered an `onDrop` element (`over: true`) or left it, by moving off or by dropping. */
+export interface DropOverEvent extends TimeStamped { readonly over: boolean }
 /** A child on screen: `top` is its start edge from the viewport's, `ratio` the share of it shown. */
 export interface VisibleItem { readonly id: string; readonly index?: number; readonly ratio: number; readonly top: number }
 /** The children on screen in order; `current` is the last that reached the top, else the first. */
 export interface VisibleChangeEvent extends TimeStamped { readonly items: readonly VisibleItem[]; readonly current?: string }
-/** The size of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change. */
+/** The content box of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change. */
 export interface Box { readonly value: BoxSize | null }
 /** Re-renders when the box changes; read a box from a handler with `useElement().box` instead. */
 export declare function useBox(): Box;
@@ -611,11 +714,71 @@ export declare function useTimer(): Timer;
  */
 export declare function useEvery(ms: number, fn: () => void, options?: { enabled?: boolean }): void;
 /**
+ * An `AbortSignal` that aborts when the component unmounts; the same signal on every render, a fresh
+ * one when it mounts again. Its `reason` is an `LxError` with `code` `E_ABORT` and `name` `AbortError`,
+ * so `isLxError(e, 'E_ABORT')` covers it as every cancel. Pass it to the work a handler starts.
+ */
+export declare function useAbortSignal(): AbortSignal;
+
+declare global {
+  // The WHATWG pair, declared as the DOM library does so a project that also loads it still compiles.
+  interface Event { readonly type: string }
+  interface EventListener { (evt: Event): void }
+  interface EventListenerObject { handleEvent(object: Event): void }
+  interface AddEventListenerOptions { once?: boolean; signal?: AbortSignal }
+  interface AbortSignalEventMap { "abort": Event }
+  /**
+   * Tells work to stop. Without a reason, `abort()` gives an `Error` named `AbortError`.
+   * `AbortSignal.timeout(ms)` aborts with a `TimeoutError` after `ms` of the page's shown time, not
+   * wall time as on the web: it waits while the page is hidden, takes at most ten minutes and holds a
+   * timer slot until it fires. An abort listener that throws fails like a handler.
+   */
+  interface AbortSignal {
+    readonly aborted: boolean;
+    onabort: ((this: AbortSignal, ev: Event) => any) | null;
+    readonly reason: any;
+    throwIfAborted(): void;
+    addEventListener<K extends keyof AbortSignalEventMap>(type: K, listener: (this: AbortSignal, ev: AbortSignalEventMap[K]) => any, options?: AddEventListenerOptions): void;
+    addEventListener(type: string, listener: EventListener | EventListenerObject, options?: AddEventListenerOptions): void;
+    removeEventListener<K extends keyof AbortSignalEventMap>(type: K, listener: (this: AbortSignal, ev: AbortSignalEventMap[K]) => any): void;
+    removeEventListener(type: string, listener: EventListener | EventListenerObject): void;
+  }
+  var AbortSignal: {
+    prototype: AbortSignal;
+    new(): AbortSignal;
+    abort(reason?: any): AbortSignal;
+    any(signals: AbortSignal[]): AbortSignal;
+    timeout(milliseconds: number): AbortSignal;
+  };
+  interface AbortController {
+    readonly signal: AbortSignal;
+    abort(reason?: any): void;
+  }
+  var AbortController: {
+    prototype: AbortController;
+    new(): AbortController;
+  };
+}
+/**
  * From a handler: scrolls the element with this `id` into view inside its `<scroll>`s, once the
  * render the handler causes is on screen. A `<List>` row that is not rendered has no element; use
  * the list's `anchor`.
  */
 export declare function reveal(id: string, options?: { block?: 'nearest' | 'start' }): void;
+/**
+ * In a handler: the host's haptic tap (the same the engine plays for a long press) for a value
+ * that snapped: a segment chosen, a detent, a swipe that came to rest. It plays with the frame the
+ * handler's `useLocal` change causes, or right after a handler that changed nothing. A call after
+ * an `await` or from a timer plays nothing (a dev build warns). A vibration pulse after a result
+ * is Logic's `lx.device.haptics()`, reached through an action. A device or host without haptics ignores it.
+ */
+export declare function haptic(): void;
+/**
+ * From a handler: the page's Logic puts `text` on the system clipboard, as `lx.clipboard.writeText`
+ * does, so it pastes in other apps. Settles once it is there; rejects as an action does when the
+ * platform refuses it.
+ */
+export declare function copy(text: string): Promise<void>;
 
 export type LeaveReason = "back" | "home";
 export interface LeaveGuard {
@@ -639,11 +802,7 @@ export interface Edges {
 }
 
 /** Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates. */
-export interface HingeRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
+export interface HingeRect extends Rect {
   readonly orientation: "vertical" | "horizontal";
   readonly posture: "flat" | "half-opened";
 }
@@ -652,10 +811,34 @@ export interface HingeRect {
 export type BleedEdge = boolean | "top" | "bottom" | "horizontal";
 
 /** Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`). */
-export declare function SizeClassScope(props: { value: "compact" | "regular"; key?: string; children?: JSX.Element | null | false }): JSX.Element;
+export declare function SizeClassScope(props: { value: "compact" | "regular"; key?: string | number; children?: JSX.Element | null | false }): JSX.Element;
 
 /** While `enabled` (by default), Back calls `onBack` instead of leaving; the newest handler wins, and Home is never caught. */
 export declare function useBackHandler(onBack: () => void, options?: { enabled?: boolean }): void;
+
+/** A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing. */
+export type KeyCommandKey =
+  | "Enter" | "B" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "W"
+  | "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "/" | "," | ".";
+/**
+ * A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple. With Shift, C and V
+ * bind too: plain ⌘C and ⌘V stay with editing. Apple and Android keyboards and automation send the arrow
+ * chords and `Mod+Enter`; Windows and HarmonyOS do not yet.
+ */
+export type KeyCommandName = `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord;
+/** A chord as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow". */
+export interface KeyCaps { readonly keys: readonly string[]; readonly label: string }
+/**
+ * While mounted and `enabled` (by default), a hardware keyboard's `chord` calls `run` once, held
+ * or not; the latest mounted binding of a chord wins. A focused editor's `keys` that list the chord
+ * come first, and nothing runs while an input method composes or the View's own picker or a
+ * fullscreen player covers the page; a page's own modal dialog does not stop it, so pass `enabled`.
+ * The host's menu and system shortcuts (⌘Q, ⌘H, ⌘M on macOS) keep their chords. Without a hardware
+ * keyboard it never runs. Answers the chord's key caps on this platform.
+ */
+export declare function useKeyCommand(chord: KeyCommandName, run: () => void, options?: { enabled?: boolean }): KeyCaps;
+/** In render: `chord`'s caps on this platform, for a chord shown where its `useKeyCommand` is not. */
+export declare function keyCaps(chord: KeyCommandName): KeyCaps;
 
 /** Nearest-rank percentiles, in ms. */
 export interface Percentiles { readonly p50: number; readonly p95: number; readonly p99: number; readonly max: number }
@@ -697,7 +880,6 @@ export type BackgroundGradient =
   | { kind?: "linear"; direction?: "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left"; angle?: number; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "radial"; shape?: "circle" | "ellipse"; size?: "closest-side" | "closest-corner" | "farthest-side" | "farthest-corner"; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "conic"; from?: number; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> };
-export interface PieLayout { center: readonly [number, number]; innerRadius: number; outerRadius: number; emphasisScale?: number }
 /** A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`. */
 export type VectorPaint = Color | "none" | `url(#${string})`;
 export interface VectorPath {
@@ -947,7 +1129,16 @@ export interface Canvas extends ElementMembers {
 export declare function useCanvas(): Canvas;
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export declare function useRef<T>(initial: T): { current: T };
+/** Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366. */
+export interface DisabledDays { readonly weekdays?: readonly Weekday[]; readonly dates?: readonly string[] }
 /** One choice of a `<select>`. */
-export interface ChoiceOption { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly "data-testid"?: string }
+export interface ChoiceOption {
+  readonly value: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+  readonly "data-testid"?: string;
+  /** The heading the picker lists it under; the options of one group sit next to each other. */
+  readonly group?: string;
+}
 /** HTML autocomplete tokens; Android maps them to autofill hints. */
 export type AutoComplete = "off" | "on" | "username" | "current-password" | "new-password" | "one-time-code" | "email" | "tel" | "name" | "given-name" | "family-name" | "street-address" | "postal-code" | "country" | "cc-number" | "cc-exp" | "cc-csc" | "bday";

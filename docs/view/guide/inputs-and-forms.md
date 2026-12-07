@@ -103,10 +103,10 @@ editor finishes the composition, so the last composed text is the value.
 | `autoCapitalize` | all | `none`, `sentences`, `words`, `characters` (`off`/`on` are `none`/`sentences`) |
 | `spellCheck` | all | spelling suggestions on or off |
 | `autoFocus` | all | focus when it first appears |
-| `onSubmit(text)` | all | the keyboard's action key, or Enter on a single-line editor |
+| `onSubmit({ value })` | all | the keyboard's action key, or Enter on a single-line editor |
 | `readOnly` | all | takes focus and a selection, so its text can be copied; takes no edits and raises no keyboard, and a date or time field opens no picker |
-| `onKeyDown={{ ArrowDown, ArrowUp, Enter, Escape, Home, End, PageUp, PageDown }}` | all | the listed keys call the page while the caret stays in the text, and do nothing else (no caret move, newline or submit); other keys stay with the editor, and an input method that is composing keeps them all. `Escape` left out closes the topmost overlay |
-| `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first |
+| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, 'Mod+Enter' }}` | all | the listed keys, and any `useKeyCommand` chord, call the page while the caret stays in the text (`Shift+Enter`, `Mod+Enter` and the arrow chords arrive from Apple and Android keyboards and automation only, so far), and do nothing else (no caret move, newline or submit); other keys stay with the editor, and an input method that is composing keeps them all. `Escape` left out closes the topmost overlay |
+| `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first; `e.relatedId` is the `id` of the element focus went to or came from, when it moved straight between two |
 
 Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
 next field on its own. On a `<textarea>`, `enterKeyHint` `send`, `go`, `done` or `search` makes Return
@@ -163,10 +163,11 @@ submits, and the corrected text is reported through `onInput`. The value stays a
 With `type="date"` or `type="time"`, tapping the input opens the View's own picker instead of a
 keyboard, drawn in the theme's roles and the same on every platform: a popover under the field with a
 mouse or trackpad, on touch a bottom sheet with Cancel, a title and Done along its top, where a tap picks and Done commits. The date picker shows a month (weeks
-start on `env.firstWeekday`), marks today and the value, and greys days outside `min`/`max`; arrows move
-by day and week, Page Up/Down by month, Return picks, Escape cancels. The time picker has hour and minute
+start on `env.firstWeekday`), marks today and the value, and greys days outside `min`/`max` and those
+`disabledDays` names (`{ weekdays, dates }`, a weekday 1 = Monday … 7 = Sunday); arrows move by day and week, Page Up/Down by month, digits
+typed in the language's order (12232026 in en-US) jump to a date, Return picks, Escape cancels. The time picker has hour and minute
 columns (and AM/PM when `env.hourCycle` is `h12`) that snap as they scroll; `step` (seconds) sets the
-minutes offered, and typed digits fill `HH:MM`. Month and day names follow `env.language`.
+minutes offered (under 60, a seconds column too), and typed digits fill `HH:MM`. Month and day names follow `env.language`.
 From a handler, `cell.showPicker()` on the bound cell opens the same picker, say from a calendar button;
 it does nothing while the field is disabled or read-only, and warns in development on any other editor.
 Choosing runs `onInput` then `onSubmit`, as typing and Return would. The value is ISO: `YYYY-MM-DD`, or
@@ -232,16 +233,18 @@ stop, arrows move between the options, and each button draws whatever mark you g
 
 ## Select
 
-`<select options={[{ value, label, disabled? }]}>` takes 1–64 options and opens the View's own picker, like the date and time
+`<select options={[{ value, label, disabled?, group? }]}>` takes 1–64 options and opens the View's own picker, like the date and time
 inputs: a listbox popover with a mouse or trackpad, a bottom sheet on touch. It draws no chevron; place one
 in its end padding. Arrows change the choice,
 typing jumps to a label; automation uses `locator.selectOption(valueOrLabel)`.
+Options with a `group` are listed under that heading and read as a named group; the options of one group
+sit next to each other. `onFocus` and `onBlur` run as it takes and loses focus.
 
 ## Slider
 
 `<slider>` takes `min` (0), `max` (100) and `step` (1); the value snaps to the step. It must have an
 `aria-label`; `aria-valuetext` says how the value reads aloud (`"1:20 of 3:05"`). `text-*` sets its
-accent color. `secondaryValue` draws a second range behind the value, such as buffered media.
+accent color. `bufferedValue` draws a second range behind the value, such as buffered media.
 
 Style its parts with `track:`, `range:`, `secondary:` and `thumb:`, after a state when needed:
 
@@ -251,7 +254,7 @@ import { useLocal } from '@lingxia/view';
 export function render() {
   const at = useLocal(80);
   return (
-    <slider bind={at} max={185} secondaryValue={120} aria-label="Seek" aria-valuetext="1:20 of 3:05"
+    <slider bind={at} max={185} bufferedValue={120} aria-label="Seek" aria-valuetext="1:20 of 3:05"
       className="track:h-[3px] active:track:h-[5px] thumb:size-0 active:thumb:size-3 focus-visible:thumb:size-3 focus-visible:thumb:ring-2" />
   );
 }
@@ -287,7 +290,7 @@ export function render() {
   and Tab stops on each. The arrow keys move the focused thumb.
 - Classes that place and size the control (`w-*`, margins, `h-*`, a background) apply to the pair as one box;
   parts, states, padding and the accent color apply to both thumbs.
-- It takes `values` and `onChange`, or `bind` with a `useLocal` `[lo, hi]` cell; not `value`, `secondaryValue` or `aria-valuetext`.
+- It takes `values` and `onChange`, or `bind` with a `useLocal` `[lo, hi]` cell; not `value`, `bufferedValue` or `aria-valuetext`.
 - It needs a host that knows it; on an older one the page fails with `VIEW_COMPAT`.
 
 ## Forms

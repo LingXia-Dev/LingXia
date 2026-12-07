@@ -4,7 +4,9 @@
 {
   "settings.title": { "defaultMessage": "Settings", "description": "Heading of the settings page." },
   "settings.account": { "defaultMessage": "Account", "description": "Settings row." },
-  "settings.language": { "defaultMessage": "Language", "description": "Settings row." }
+  "settings.language": { "defaultMessage": "Language", "description": "Settings row." },
+  "feedback.email": { "defaultMessage": "Email", "description": "Label of the feedback form's email field." },
+  "terms.read": { "defaultMessage": "Read the <link>terms</link> before you <b>sign</b>, {name}.", "description": "Above the sign button." }
 }
 ```
 
@@ -105,6 +107,34 @@ key the same way:
 { "navigationBar": { "title": { "message": "title.settings" } } }
 ```
 
+A sentence with styled or pressable words stays one message, so each language can order it. Its
+tags (`terms.read` above) name the runs, and `t.rich` turns each tag into a `<span>` or `<link>`
+beside the message's arguments:
+
+```tsx
+import { t } from '@lingxia/view';
+
+export function render() {
+  return (
+    <page className="p-4">
+      <text className="text-sm">
+        {t.rich('terms.read', {
+          name: 'Ann',
+          b: c => <span className="font-semibold">{c}</span>,
+          link: c => <link onClick={() => {}}>{c}</link>,
+        })}
+      </text>
+    </page>
+  );
+}
+```
+
+`t.plain` gives the same sentence without its tags, for `aria-label` and other props. `t` refuses a
+key with tags and `t.rich` a key without; every tag needs its function, and the runs fit only in a
+`<text>` or `<span>`. A translation may reorder and nest the tags but not add, drop or rename one.
+A tag always wraps words: `<br/>`, an empty tag, or a tag around the whole message fails the build.
+Each tag's runs keep their own direction, as an argument does.
+
 When lxapp.json lists more than one language, the build refuses text written in one of them:
 JSX text, and `aria-label`, `aria-valuetext`, `placeholder`, `alt` or a page `title` given as a
 literal with letters (`VIEW_TEXT_LITERAL`; `lingxia dev` warns once instead). Symbols and numbers
@@ -113,6 +143,14 @@ one script, is marked `translate="no"`; the mark covers the element's subtree an
 works on components too, and never reaches the page:
 
 ```tsx
-<text translate="no">LingXia</text>
-<TextInput translate="no" label={t('feedback.email')} placeholder="you@example.com" />
+import { t } from '@lingxia/view';
+
+export function render() {
+  return (
+    <page className="gap-3 p-4">
+      <text translate="no">LingXia</text>
+      <input translate="no" aria-label={t('feedback.email')} placeholder="you@example.com" />
+    </page>
+  );
+}
 ```

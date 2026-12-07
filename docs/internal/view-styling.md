@@ -10,7 +10,8 @@ Invariants:
 - The official Tailwind compiler runs at build time; nothing CSS-related loads
   into the View isolate, and there is no per-platform style evaluator.
 - A utility either lowers to drawn style that matches CSS or fails the build;
-  nothing compiles to a silent no-op.
+  nothing compiles to a silent no-op; `sticky` with no scroll on an axis is static
+  there, as in CSS.
 - Native re-validates every lowered record; it never trusts the runtime.
 
 Pin Tailwind and review the lowering tests before upgrading it.
@@ -45,15 +46,28 @@ time (see [view-authoring.md](view-authoring.md)) and again at runtime.
 - `hidden` is `display: none`: no layout, paint, hits or semantics. `block` and
   `inline-block` lay children in a stretched column; `inline-flex` and
   `inline-block` default `align-self` to start.
+- `contents` (on `<view>` only) has no box: its children are flex or grid items of
+  its nearest boxed ancestor (`layout_parents`, `flow_parent`), while semantics,
+  reading and focus order keep the record tree. Its node's bounds are its
+  children's union, gaps included, which is its hit, focus and reveal area. It
+  carries only inherited text styles; box styles, handlers, `tabIndex`, state
+  styles, `onLayout`, `anchorName` and `space-*`/`divide-*` from its parent are
+  refused (`CONTENTS_REFUSED` and the runtime's `contentsStyle`, both generated).
 - `fixed` is absolute against the root `<page>`; it escapes ancestor scrolls and clips,
   and its length insets measure from the safe content box (percentages from the surface).
 - `sticky` (pixel insets) offsets a box inside its nearest `<scroll>` at composition,
   bounded by its parent's content box, and lifts it above in-flow siblings; inside a
-  `<list>` row it pins within its row; transformed boxes cannot stick.
+  `<list>` row it pins within its row; transformed boxes cannot stick. An axis with no
+  inset, or no scroll, keeps its static place and still paints above in-flow siblings;
+  automation reports the scroll held on each axis (`sticky: {x, y}`).
 - `translate-*` moves layout geometry after layout (siblings stay put, hits stay exact);
   `rotate-*`, `scale-*` and `origin-*` paint an affine about the origin and hit-test the
   transformed shape. Editors, scrolls and sliders may translate but not rotate or scale;
   state variants transform as paint (`active:scale-95`); skew and 3D fail.
+- An unsized `<image>` axis takes its picture's size, one pixel per point, and a
+  sized axis sets the other through the picture's shape; an axis held by both insets
+  is sized by them. It keeps that size where a parent would stretch it, unless it
+  asks (`self-stretch`).
 - Percent sizes resolve in layout against the parent content box. `aspect-*` derives
   the free axis; `max-w-[Nch]` resolves against the advance of "0" in the node's font.
 - `bg-current` paints the text color. `overscroll-contain`/`-none` stop a scroll or
@@ -61,7 +75,18 @@ time (see [view-authoring.md](view-authoring.md)) and again at runtime.
 - `select-text` (inherited) makes static text long-press selectable by word;
   `select-all` selects the whole text first; `select-none` stops it. One selection per
   page, any number of selectable texts (each shares its shaped layout); truncated text and
-  editors never take it.
+  editors never take it. A selection's root for Select All is the top-layer panel its text
+  is in, else the page outside every panel. Across texts, the carrier's `textSelection`
+  publishes `endClips` (each end's rounded clips plus its clipping ancestors' visible boxes:
+  rectangular scroll clips are not in `clips`); chrome shows each handle through its own
+  end's clips and bounds a handle drag by the clips both ends share. A held end (handle or
+  mouse drag) at a scroll's edge band scrolls it, the dragged point held inside it while it
+  can move; the step's offset rides on its `ExtendTextSelection` dispatch, ahead of the frame.
+- `cursor` resolves per node at build (own value, else its kind's look, else its parent's);
+  `active:cursor-*` lowers to `cursorActive`, not a paint delta, on any element. The shown cursor
+  is the held press's or drag's element's, else the topmost box under the pointer's, found again
+  after each frame that moves content; hosts hear it on change only, never for touch, and leave
+  it to an embedded `<webview>` over its content (`None`). Both fields are ignorable.
 - `w-fit`, `w-auto`, `h-auto` map to native sizing keywords; `h-auto` keeps
   intrinsic height under min/max constraints.
 - `whiteSpace` follows CSS: `normal`/`nowrap` collapse whitespace runs (newlines

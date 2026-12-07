@@ -27,7 +27,6 @@ final class GpuFrameVectorsTests: XCTestCase {
         XCTAssertEqual(byId["name"]?.bounds.count, 4)
         XCTAssertNotNil(byId["plan"]?.select)
         XCTAssertNotNil(byId["level"]?.range)
-        XCTAssertNotNil(byId["chart"]?.plot)
         XCTAssertEqual(byId["title"]?.headingLevel, 1)
         XCTAssertNotNil(byId["inner"]?.scroll)
     }

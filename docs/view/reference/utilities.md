@@ -13,6 +13,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | Family | Supported | Refused |
 | --- | --- | --- |
 | `block` | `block` | block-size (71) |
+| `contents` | `contents` |  |
 | `flex` | `flex`, `flex-1`, `flex-2`, `flex-3`, `flex-4`, … (23) | unsupported value (26) |
 | `grid` | `grid`, `grid-flow-col`, `grid-flow-col-dense`, `grid-flow-dense`, `grid-flow-row`, `grid-flow-row-dense` |  |
 | `hidden` | `hidden` |  |
@@ -279,6 +280,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | Family | Supported | Refused |
 | --- | --- | --- |
 | `blur` | `blur-2xl`, `blur-3xl`, `blur-lg`, `blur-md`, `blur-none`, … (8) |  |
+| `cursor` | `cursor-auto`, `cursor-col-resize`, `cursor-crosshair`, `cursor-default`, `cursor-grab`, … (9) | cursor (27) |
 | `pointer` | `pointer-events-auto`, `pointer-events-none` |  |
 | `snap` | `snap-align-none`, `snap-always`, `snap-center`, `snap-end`, `snap-none`, … (9) | proximity snapping (1); scroll-snap-type (1) |
 | `touch` | `touch-target-auto`, `touch-target-none` | touch-action (10) |
@@ -318,9 +320,7 @@ These compile but set nothing the renderer draws:
 | `columns` | 26 | columns (26) |
 | `contain` | 8 | contain (8) |
 | `container` | 1 | nested rule @media (1) |
-| `contents` | 1 | display (1) |
 | `contrast` | 7 | contrast-0 (1); contrast-100 (1); contrast-125 (1) |
-| `cursor` | 36 | cursor (36) |
 | `drop-shadow` | 369 | drop-shadow colors (369) |
 | `field` | 2 | field-sizing (2) |
 | `fill` | 363 | fill (363) |

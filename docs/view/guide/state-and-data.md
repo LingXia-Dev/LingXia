@@ -55,12 +55,17 @@ read-only, and every update re-renders the page. `import type { View } from './$
 ## Actions
 
 `view.actions` holds the Logic page's `actions`. Call one from an event handler (calling during render is refused with `VIEW_RENDER`) with at most one
-JSON payload; it returns a `Promise` of the action's JSON result. An `async *action()` generator is a streaming action and returns a
+JSON payload, then optionally `{ signal }` as `fetch` takes it; it returns a `Promise` of the action's JSON result. An `async *action()` generator is a streaming action and returns a
 `Stream`. A failed action rejects with an error carrying `code` and `message`. An action promise that
 rejects inside an event handler without a `catch` is reported in the page log.
 
-An action that takes no payload can be the handler itself, `onClick={actions.refresh}`; one that takes a
-payload is wrapped, `onClick={() => actions.open({ id })}`, and passing it bare is a type error.
+An action that takes no payload can be the handler itself, `onClick={actions.refresh}` (it is called
+without the press event); one that takes a payload is wrapped, `onClick={() => actions.open({ id })}`,
+and passing it bare is a type error.
+
+A signal cancels a call: `actions.search({ q }, { signal })`, or `actions.refresh({ signal })` with no
+payload. When it aborts, Logic is told as a stream's `cancel()` tells it, and the call rejects with the
+signal's `reason`; an already aborted signal sends nothing.
 
 Logic for the first example:
 
@@ -134,8 +139,9 @@ A function holding hooks that runs twice in one render (a helper called for two 
 A cell of JSON state that belongs to the component instance ([Pages and components](pages-and-components.md)).
 
 - `.value` is deeply read-only. `.set(next)` replaces it and re-renders; it is refused during render
-  (`VIEW_RENDER`) and on a cell whose component has unmounted (`VIEW_LOCAL`). `.set(latest => next)`
-  derives the next value from the latest one, including one set earlier in the same turn.
+  (`VIEW_RENDER`); on a cell whose component has unmounted it does nothing, so a result that lands
+  late needs no guard. `.set(latest => next)` derives the next value from the latest one, including
+  one set earlier in the same turn.
 - A text cell (`LocalText`, any cell whose type is `string`) has `.focus()`: it focuses the editor bound
   to the cell with `bind`, from a handler (refused in render and after unmount, as `.set`). See
   [after a server error](inputs-and-forms.md#after-a-server-error).
@@ -225,6 +231,20 @@ export function render() {
 
 In tests, `screen.advance(ms)` runs each timer at its own time and renders between.
 
+## `AbortController` and `AbortSignal`
+
+The standard pair is a global in every page: `new AbortController()`, `controller.abort(reason?)`,
+`signal.aborted`, `signal.reason`, `throwIfAborted()`, `addEventListener('abort', fn, { once, signal })`,
+`AbortSignal.abort(reason?)` and `AbortSignal.any(signals)`. `AbortSignal.timeout(ms)` differs from the
+web: it counts the page's shown time as a timer does, so it waits while the page is hidden, it takes at
+most ten minutes, and it holds one of the page's timer slots until it fires. An abort listener that
+throws fails like a handler.
+
+`useAbortSignal()` is a signal that aborts when the component unmounts: the same one on every render,
+a fresh one when the component mounts again. Its reason is an `LxError` with code `E_ABORT` (named
+`AbortError`), so `isLxError(e, 'E_ABORT')` covers it as it covers every cancel. Hand it to the work a
+handler starts, or combine it with your own controller's: `AbortSignal.any([unmount, mine.signal])`.
+
 ## Resources
 
 `useRequest`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
@@ -250,7 +270,9 @@ One action called from handlers, with its state. `run(payload?)` calls it and ne
 be the handler itself: `<button onClick={save.run} disabled={save.pending}>`. It resolves
 `{ ok: true, value }` (`value` is `null` for an action that returns nothing) or `{ ok: false, error }`:
 `if ((await save.run(draft)).ok) draft.set('')`. `status` is `idle`, `pending`, `done` (with `value`)
-or `failed` (with `error`). Several actions that share one busy state compose:
+or `failed` (with `error`), or `canceled` after `cancel()`, which tells Logic and resolves the run
+`{ ok: false }` with `E_ABORT`. `run(payload, { signal })` takes a signal as the action does; an abort
+is a cancel. Unmounting cancels the call in flight. Several actions that share one busy state compose:
 `const busy = [add, remove].some(write => write.pending);`. An action is also a handler by itself
 (`onClick={actions.pick}`); then a failure goes to the page log.
 
@@ -308,7 +330,8 @@ JSON) changes; `enabled: false` holds it off.
 | `error` | the last failure under `failed`, else `null` |
 | `reload()` | call again with the same params; resolves when it settles |
 
-A result that arrives after its params changed, or after the component unmounted, is dropped.
+A call superseded by new params, or in flight when the component unmounts, is canceled: Logic is told,
+and a result that still arrives is dropped.
 
 On a streaming action, `useRequest` starts the stream from render: `value` is the latest item,
 `status` adds `streaming`, and `result` is the return value once `done`.

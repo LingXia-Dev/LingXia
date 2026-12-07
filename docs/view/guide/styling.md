@@ -133,8 +133,7 @@ Colours the app owns, such as a connection type, a data series or a brand band, 
 `graphic` holds 3:1 against each surface, `text` 4.5:1, and a `fill` gets a label colour `on-<name>` at 4.5:1
 (the palette's own dark or light ink unless `on-color` pins it). High contrast boosts each one unless it writes
 `high-contrast-light` or `high-contrast-dark`. They become role-shaped classes (`bg-brand-band`,
-`text-on-brand-band`, `border-net-ethernet/40`, `from-brand-band`) and `app.<name>` in `style` values and
-`<plot colors>`. A name may not be a role, start with `on-`, or complete a Tailwind utility (`center` would make
+`text-on-brand-band`, `border-net-ethernet/40`, `from-brand-band`) and `app.<name>` in `style` values. A name may not be a role, start with `on-`, or complete a Tailwind utility (`center` would make
 `bg-center`). Text on a gradient that has an app colour among its stops names a stop's pair and is measured
 against every stop in each look. `lingxia theme check` lists every app colour's pairs and ratios.
 
@@ -210,7 +209,7 @@ Colours and faces stay the app's; two packages giving one token different values
 | `sm:` … `xl:`, `min-[…]:`, `max-*:` | the View viewport width (`sm` = 640 px, `md` = 768, `lg` = 1024, `xl` = 1280) |
 | `rtl:`, `ltr:` | the node's inline direction ([RTL and i18n](rtl-and-i18n.md)) |
 | `first:` `last:` `only:` `odd:` `even:` `empty:` | the node's position among its rendered siblings; `empty:` a node with no children |
-| `active:` | a pressed `<button>`, `<checkbox>`, `<switch>`, `<slider>` or `<link>` |
+| `active:` | a pressed `<button>`, `<checkbox>`, `<switch>`, `<slider>` or `<link>`; `active:cursor-*` any element holding a press or drag |
 | `focus:` | a focused `<input>` or `<textarea>` |
 | `focus-visible:` | a focused editor, or a control focused by key, switch or assistive input; it replaces the default focus ring |
 | `hover:` | a hovered element, only when `env.pointer` is `fine` |
@@ -232,6 +231,26 @@ Variants that test DOM state are refused with the alternative named in the messa
 other `has-[…]` selectors and `has-*` combined with another state, `aria-*`, `checked:`,
 `nth-*`, `before:`, `after:` and container queries (`@md:`). Compute the condition in TypeScript and pick the class.
 The full list is in [variants](../reference/variants.md).
+
+## Cursor
+
+A mouse or pen shows the cursor of the element it rests on: `cursor-default`, `cursor-pointer`, `cursor-text`,
+`cursor-grab`, `cursor-grabbing`, `cursor-crosshair`, `cursor-col-resize`, `cursor-row-resize`, or `cursor-auto`.
+It inherits, so a card's `cursor-pointer` covers its children. With no class an editor and `select-text` text
+show the text beam, a `<link>` the pointing hand and a `reorderHandle` an open hand; a disabled one shows
+the arrow. Buttons keep the arrow, as desktop platforms do; links alone take the hand.
+
+A press or drag keeps its element's cursor wherever the pointer goes, `active:cursor-*` when it sets one,
+and a lifted reorder row or a moving `drag` element shows `grabbing`. Touch shows none. Over an embedded
+`<webview>` the web page's own cursor stands. An older app host shows the arrow.
+
+```tsx
+export function render() {
+  return <page>
+    <view className="h-40 cursor-grab active:cursor-grabbing bg-surface" onPointer={() => {}} />
+  </page>;
+}
+```
 
 ## Transforms
 
@@ -298,7 +317,8 @@ Each of these fails the build with `VIEW_CLASS_UNSUPPORTED` rather than renderin
 - Inset shadows, outlines, `text-shadow-*`, radial and conic masks, blend modes.
 - Skew and 3D transforms (`skew-*`, `rotate-x-*`, `perspective-*`).
 - Per-edge border colors and styles (`border-t-red-500`); borders share one color and style.
-- `cursor-*` and `pointer-events-*`: there is no cursor, and hit testing follows the rules in [Interaction](interaction.md).
+- `pointer-events-*`: hit testing follows the rules in [Interaction](interaction.md).
+- Cursors outside the set in [Cursor](#cursor) (`cursor-wait`, `cursor-move`, diagonals); `cursor-ew-resize` names `cursor-col-resize`.
 - Floats, columns, tables, `visibility`, `static` and scroll margins. `snap-proximity` too: every snap is mandatory ([Lists and scrolling](lists-and-scrolling.md)).
 - Transitions of padding, margin, gap or font size ([Motion](motion.md)); a box's size animates with `transition-size` and its position with `transition-layout`.
 

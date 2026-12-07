@@ -78,6 +78,12 @@ export function render() {
 - `onScrollEdge({ edge, at })` reports edges as state: both edges once on mount, then an edge each
   time the content reaches (`at: true`) or leaves it, on the frame that shows it.
   Load more on `at: true` at the end; drive a header shadow or a "back to top" button from it.
+  A layout that changes the content's extent (rows added, removed or resized) reports `at: true`
+  again for an edge the scroll is still at, with `reason: 'layout'`, at most once a frame; a load that
+  changes nothing reports nothing, so it cannot loop. Return the load's Promise from the handler: while
+  it is pending its edge is not reported again, and when it settles the edge is reported once if the
+  content changed meanwhile and the scroll is still there, so a load that brought too few rows to
+  scroll asks again.
 - `onVisibleChange({ items, current, timeStamp })` lists the children on screen in order: each element
   with an `id` whose nearest scroll this is (a `<List>`'s rows by key, with `index`), with `ratio` (the
   share shown) and `top` (its start from the viewport's, in points). `current` is the last child at or
