@@ -122,7 +122,8 @@ type Created = Result<Arc<dyn NativePage>, String>;
 
 #[derive(Default)]
 struct Registry {
-    pending: HashMap<Token, oneshot::Sender<Created>>,
+    /// A creation in flight, with the page instance id it is for.
+    pending: HashMap<Token, (oneshot::Sender<Created>, String)>,
     live: HashMap<Token, Weak<Endpoint>>,
     /// Page instance id to its live token.
     pages: HashMap<String, Token>,
@@ -424,7 +425,9 @@ impl GpuPageViewFactory for Binding {
                 factory.clone(),
             );
             let (tx, rx) = oneshot::channel();
-            registry().pending.insert(token, tx);
+            registry()
+                .pending
+                .insert(token, (tx, page.instance_id_string()));
             factory.create(
                 token,
                 &page,
@@ -734,7 +737,7 @@ fn live(token: Token) -> Option<Arc<Endpoint>> {
 /// A native shell finished creation (or failed to).
 pub(crate) fn created(token: Token, outcome: Created) {
     let pending = registry().pending.remove(&token);
-    if let Some(pending) = pending {
+    if let Some((pending, _)) = pending {
         let _ = pending.send(outcome);
     }
 }
@@ -852,10 +855,22 @@ pub(crate) fn page_of(token: Token) -> Option<PageInstance> {
     live(token).and_then(|endpoint| lxapp::find_page_by_instance_id(&endpoint.lease.page))
 }
 
+/// The page a token belongs to, live or still being created.
+fn page_of_any(token: Token) -> Option<PageInstance> {
+    page_of(token).or_else(|| {
+        let page = registry()
+            .pending
+            .get(&token)
+            .map(|(_, page)| page.clone())?;
+        lxapp::find_page_by_instance_id(&page)
+    })
+}
+
 /// Page `token`'s View failed and shows recovery: a failure the user sees, logged as an error.
 /// A running test hears it as the page's `page_failed` event.
 pub(crate) fn failed(token: Token, error: &str) {
-    let Some(page) = page_of(token) else {
+    // A View that fails while it loads fails during creation, before its token is live.
+    let Some(page) = page_of_any(token) else {
         log::error!(target: "lingxia::gpu_page", "GPU page {token} shows recovery: {error}");
         return;
     };

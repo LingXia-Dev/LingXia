@@ -189,6 +189,10 @@
       "path": "pages/spec-fault/index"
     },
     {
+      "name": "spec-unloadable",
+      "path": "pages/spec-unloadable/index"
+    },
+    {
       "name": "spec-stall",
       "path": "pages/spec-stall/index"
     },

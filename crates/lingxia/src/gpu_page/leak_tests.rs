@@ -38,7 +38,7 @@ fn a_thousand_page_lifetimes_leave_no_registry_or_pack_state() {
             // Creation abandoned while still pending.
             _ => {
                 let (tx, _rx) = oneshot::channel();
-                registry().pending.insert(token, tx);
+                registry().pending.insert(token, (tx, String::new()));
                 drop(lease);
                 created(token, Err("late".into()));
             }

@@ -12,7 +12,8 @@ const appId = 'lingxia-showcase';
 // @lingxia/test lives outside this checkout.
 skipTestFiles(manifest.skip, { root: ['lingxia-test/showcase', '@lingxia/test/showcase'] });
 
-// Before the first spec the showcase is open and its current page ready, so its Logic runs. A
+// Before the first spec the showcase is open and its current page settled, so its Logic runs: ready,
+// or failed on purpose by the spec that ran last (each spec relaunches its own start page). A
 // loaded CI runner can take well past 30 s to create the first page.
 const deadline = Date.now() + 90_000;
 let lastError: unknown = null;
@@ -20,7 +21,7 @@ let ready = false;
 while (Date.now() < deadline) {
   try {
     const app = rawAutomation().lxapp(appId);
-    ready = (await app.info()).appId === appId && (await app.nav.current()).ready;
+    ready = (await app.info()).appId === appId && ((await app.nav.current()).ready || (await failed(app)));
     if (ready) break;
   } catch (error) {
     lastError = error;
@@ -28,3 +29,11 @@ while (Date.now() < deadline) {
   await new Promise<void>((resolve) => setTimeout(() => resolve(), 100));
 }
 if (!ready) throw new Error(`Showcase lxapp and Logic runtime did not become ready: ${String(lastError)}`);
+
+/** The current page shows its recovery panel: any query on it answers with the failure. */
+async function failed(app: ReturnType<ReturnType<typeof rawAutomation>['lxapp']>): Promise<boolean> {
+  return app.page.query({ css: '[data-testid="lx-none"]' }).then(
+    () => false,
+    (error: { code?: string }) => error?.code === 'E_PAGE_FAILED',
+  );
+}

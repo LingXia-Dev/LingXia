@@ -3587,6 +3587,9 @@
   "title.specTimers": {
     "defaultMessage": "计时器测试页"
   },
+  "title.specUnloadable": {
+    "defaultMessage": "加载故障测试页"
+  },
   "title.specFault": {
     "defaultMessage": "故障测试页"
   },

@@ -10,6 +10,7 @@ type Shot = Awaited<ReturnType<Fixture['automation']['lxapps']['screenshot']>>;
 const FIXTURES: Record<string, string> = {
   'spec-orphan': 'a fixture page for one spec, not reachable from the app',
   'spec-fault': 'a fixture page that fails on purpose to show the recovery panel',
+  'spec-unloadable': 'a fixture page that fails to load on purpose to show the recovery panel',
   'spec-stall': 'a fixture page that stays empty until its spec sends the first state',
   'spec-break': 'a fixture page for one spec, not reachable from the app',
   'spec-style': 'a fixture page for one spec, not reachable from the app',

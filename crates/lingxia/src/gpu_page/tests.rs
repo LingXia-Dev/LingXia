@@ -198,7 +198,7 @@ fn a_replaced_shell_keeps_the_page_index_when_the_old_one_retires() {
 fn creation_outcomes_reach_only_their_pending_request() {
     let token = NEXT.fetch_add(1, Ordering::Relaxed);
     let (tx, mut rx) = oneshot::channel();
-    registry().pending.insert(token, tx);
+    registry().pending.insert(token, (tx, String::new()));
     created(token + 1_000_000, Err("other".into()));
     assert!(rx.try_recv().is_err());
     created(token, Err("failed".into()));

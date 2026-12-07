@@ -81,6 +81,17 @@ test('a pushed page whose View throws shows the recovery panel; Retry fails agai
   expect((await t.app.nav.stack()).length).toBe(before.length + 1);
 });
 
+test('a first page whose View fails to load still opens, on the recovery panel', {
+  expectPageFailure: { page: /spec-unloadable/ },
+  covers: ['view:recovery'], start: { page: 'spec-unloadable' }, requires: { chrome: true },
+}, async (t) => {
+  // The module throws before any render, as a page whose View chunk is missing does; a retry
+  // would run the same module, so the panel offers none, and a first page has no Back.
+  const labels = (await panel(t)).map((e) => e.label);
+  expect(labels.filter((label) => [...words.retry, ...words.back].includes(label))).toEqual([]);
+  expect((await t.app.nav.current()).path).toContain('spec-unloadable');
+});
+
 test('Go back on the recovery panel leaves only the failed page', {
   expectPageFailure: { page: /spec-fault/ },
   covers: ['view:recovery'], start: openDemo('recovery'), requires: { chrome: true },
