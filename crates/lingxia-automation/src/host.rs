@@ -217,6 +217,9 @@ impl JSLxAppManager {
             .take_app_screenshot(options.window.as_deref())
             .await
             .map_err(|err| auto_err(err.to_string()))?;
+        // These hosts run specs on QuickJS, where unfiltering a phone screenshot byte by byte takes seconds.
+        #[cfg(any(target_os = "android", target_os = "windows"))]
+        let bytes = lingxia_platform::traits::screenshot::unfiltered_png(bytes);
         let (width, height) = png_dimensions(&bytes).unwrap_or((0, 0));
         Ok(JSAppScreenshot {
             format: "png".to_string(),

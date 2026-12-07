@@ -106,7 +106,7 @@ test("toShowContent fails a blank screenshot, naming its colour and its ink", as
   assert.ok(error instanceof AssertionError, String(error));
   assert.match(error.message, /blank: one colour, rgb\(255, 255, 255\) #ffffff/);
   assert.match(error.message, /Expected: at least 1500 pt² off one colour/);
-  assert.match(error.message, /Received: 0 pt² off rgb\(255, 255, 255\) #ffffff, which is 100\.0% of 60000 sampled pixels/);
+  assert.match(error.message, /Received: 0 pt² off rgb\(255, 255, 255\) #ffffff, which is 100\.0% of 15000 sampled pixels/);
   await expect(blank).not.toShowContent({ scale: 1 });
 });
 

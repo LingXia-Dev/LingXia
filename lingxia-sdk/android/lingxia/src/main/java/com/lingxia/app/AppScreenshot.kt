@@ -104,11 +104,14 @@ object AppScreenshot {
     /**
      * GPU pages on screen, in the capture's pixels: PixelCopy of a window leaves their
      * SurfaceViews out, so native draws each page's newest frame in beneath the capture.
+     * A page kept but hidden (an app behind the one on screen) is not on screen, and its
+     * stopped surface is not read.
      */
     private fun gpuSurfaces(decorView: View): JSONArray {
         val surfaces = JSONArray()
         val origin = IntArray(2).also { decorView.getLocationInWindow(it) }
         fun visit(view: View) {
+            if (view.visibility != View.VISIBLE || view.alpha <= 0f) return
             if (view is GpuView) {
                 val presenter = view.screenshotPresenter()
                 if (presenter != 0L && view.width > 0 && view.height > 0) {

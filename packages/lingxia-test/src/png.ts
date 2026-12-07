@@ -27,6 +27,14 @@ export interface DominantColour {
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 function fromBase64(text: string): Uint8Array {
+  const native = (Uint8Array as { fromBase64?: (text: string) => Uint8Array }).fromBase64;
+  if (native) {
+    try {
+      return native(text.replace(/\s+/g, ""));
+    } catch {
+      // Fall through for the position of the bad character.
+    }
+  }
   const table = new Int16Array(128).fill(-1);
   for (let i = 0; i < BASE64.length; i++) table[BASE64.charCodeAt(i)] = i;
   const clean = text.replace(/[\s=]+/g, "");
@@ -136,7 +144,7 @@ export async function decodePng(png: Uint8Array | string): Promise<PngImage> {
 
 /**
  * The colour most of `region` shows and the share of it within `tolerance` (per channel) of that
- * colour. A large region is sampled on an even grid of about 250 000 points.
+ * colour. A large region is sampled on an even grid of about 40 000 points.
  */
 export function dominantColour(image: PngImage, region?: PixelRegion, tolerance = 10): DominantColour {
   const area = region ?? { x: 0, y: 0, width: image.width, height: image.height };
@@ -145,7 +153,7 @@ export function dominantColour(image: PngImage, region?: PixelRegion, tolerance 
     || x < 0 || y < 0 || x + width > image.width || y + height > image.height) {
     throw new RangeError(`region ${JSON.stringify(area)} is not a non-empty rectangle inside the ${image.width}x${image.height} image`);
   }
-  const step = Math.max(1, Math.ceil(Math.sqrt((width * height) / 250_000)));
+  const step = Math.max(1, Math.ceil(Math.sqrt((width * height) / 40_000)));
   const { pixels, channels } = image;
   const at = (px: number, py: number) => (py * image.width + px) * channels;
   // Bucket by the top 5 bits of each channel, then measure exactly against the bucket's mean.
