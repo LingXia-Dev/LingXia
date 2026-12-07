@@ -73,7 +73,7 @@ final class GpuFrameVectorsTests: XCTestCase {
         case "selection": return .selection(anchor: e.anchor!, focus: e.focus!)
         case "composition": return .composition(start: e.start!, end: e.end!)
         case "replace": return .replace(text: e.text!, cursor: e.cursor!, composing: e.composing!)
-        case "finish_composition": return .finishComposition
+        case "finishComposition": return .finishComposition
         case "undo": return .undo
         case "redo": return .redo
         default: return .deleteSurrounding(before: e.before!, after: e.after!, codePoints: e.codePoints!)
@@ -82,8 +82,8 @@ final class GpuFrameVectorsTests: XCTestCase {
 
     private func rebuild(_ r: GpuFrameInputRequest) -> GpuFrameInputRequestMessage {
         switch r.op {
-        case "drag_hit_test": return .dragHitTest(identity: r.identity!, generation: r.generation!, token: r.token!, point: r.point!, edge: r.edge!)
-        case "hit_test": return .hitTest(identity: r.identity!, generation: r.generation!, point: r.point!, word: r.word!)
+        case "dragHitTest": return .dragHitTest(identity: r.identity!, generation: r.generation!, token: r.token!, point: r.point!, edge: r.edge!)
+        case "hitTest": return .hitTest(identity: r.identity!, generation: r.generation!, point: r.point!, word: r.word!)
         case "focus": return .focus(identity: r.identity!, generation: r.generation!)
         case "query": return .query(identity: r.identity!, token: r.token!)
         case "blur": return .blur(identity: r.identity!, token: r.token!)
