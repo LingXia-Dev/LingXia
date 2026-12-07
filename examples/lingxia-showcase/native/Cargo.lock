@@ -3689,6 +3689,9 @@ dependencies = [
 name = "lingxia-messaging"
 version = "0.32.0"
 dependencies = [
+ "log",
+ "napi-ohos",
+ "serde_json",
  "tokio",
 ]
 
@@ -3856,6 +3859,7 @@ dependencies = [
 name = "lingxia-surface"
 version = "0.32.0"
 dependencies = [
+ "log",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -3971,6 +3975,8 @@ dependencies = [
  "sha2 0.10.9",
  "skrifa 0.44.0",
  "taffy",
+ "vello_common",
+ "vello_cpu",
  "vello_gpu",
  "wgpu",
  "windows 0.62.2",
@@ -4040,6 +4046,8 @@ dependencies = [
  "jni",
  "libc",
  "lingxia-error",
+ "lingxia-messaging",
+ "lingxia-surface",
  "log",
  "napi-derive-ohos",
  "napi-ohos",
@@ -7997,6 +8005,21 @@ dependencies = [
  "png",
  "smallvec",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "vello_cpu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d6b3db720c5d3aa8783cb1c042d8a77142df70bd0f742dc9005f6d6efe33ebf"
+dependencies = [
+ "bytemuck",
+ "fearless_simd",
+ "fearless_simd_macros",
+ "glifo",
+ "hashbrown 0.17.1",
+ "png",
+ "vello_common",
 ]
 
 [[package]]
