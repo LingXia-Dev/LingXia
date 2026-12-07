@@ -75,7 +75,7 @@ where
     );
     crate::pin::overrides::apply(&mut cmd, working_dir)?;
     configure(&mut cmd);
-    refuse_test_features(&cmd)?;
+    check_build_graph(&cmd)?;
 
     let status = cmd.status().context("Failed to execute cargo rustc")?;
     if !status.success() {
@@ -108,9 +108,10 @@ where
     )
 }
 
-/// Fails when the build `cmd` describes resolves `lingxia/testing`. Any dependency can turn it
-/// on, so the resolved graph decides: its test sessions and link stubs belong in test binaries.
-pub fn refuse_test_features(cmd: &Command) -> Result<()> {
+/// Fails when the build `cmd` describes resolves `lingxia/testing`, two `lingxia` crates, or
+/// two crates claiming one native extension. Any dependency can cause each, so the resolved
+/// graph decides; test sessions and link stubs belong in test binaries.
+pub fn check_build_graph(cmd: &Command) -> Result<()> {
     const FORWARDED: [&str; 5] = [
         "--target",
         "--manifest-path",
@@ -145,7 +146,10 @@ pub fn refuse_test_features(cmd: &Command) -> Result<()> {
     let output = tree.output().context("run cargo tree")?;
     // A graph without `lingxia`, or one cargo cannot read, fails in the build itself.
     if !output.status.success() {
-        return Ok(());
+        return match links_conflict(&String::from_utf8_lossy(&output.stderr)) {
+            Some(conflict) => Err(anyhow!(conflict)),
+            None => Ok(()),
+        };
     }
     let resolved = String::from_utf8_lossy(&output.stdout);
     if resolved
@@ -158,6 +162,33 @@ pub fn refuse_test_features(cmd: &Command) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// What a Cargo `links` conflict in `stderr` means here: two `lingxia` crates, or two crates
+/// claiming one native extension id.
+fn links_conflict(stderr: &str) -> Option<String> {
+    let name = stderr.lines().find_map(|line| {
+        let rest = line
+            .split_once("more than one crate with links=")
+            .map(|(_, rest)| rest)
+            .or_else(|| {
+                line.split_once("links to the native library `")
+                    .map(|(_, rest)| rest)
+            })?;
+        let end = rest.find(['`', ' ']).unwrap_or(rest.len());
+        Some(rest[..end].trim_end_matches('.').to_string())
+    })?;
+    Some(if name == "lingxia" {
+        "two `lingxia` crates in this host's dependency graph: a native extension depends on \
+         another LingXia line or source than the host. Give it the host's `lingxia` (a \
+         `[patch]` for another source) so one runtime links"
+            .to_string()
+    } else {
+        format!(
+            "two crates in this host's dependency graph claim native extension `{name}`; \
+             depend on one of them"
+        )
+    })
 }
 
 fn cargo_rustc_command(
@@ -218,7 +249,7 @@ mod tests {
             cmd.arg("rustc")
                 .arg("--manifest-path")
                 .arg(root.join("host/Cargo.toml"));
-            refuse_test_features(&cmd)
+            check_build_graph(&cmd)
         };
         let dev_only = "[dependencies]\nlingxia = { path = \"../lingxia\" }\n\n[dev-dependencies]\nlingxia = { path = \"../lingxia\", features = [\"testing\"] }\n";
         host(dev_only).unwrap();
@@ -226,6 +257,58 @@ mod tests {
             "[dependencies]\nlingxia = { path = \"../lingxia\", features = [\"testing\"] }\n";
         let err = host(normal).unwrap_err().to_string();
         assert!(err.contains("lingxia/testing"), "{err}");
+    }
+
+    #[test]
+    fn a_second_lingxia_or_a_shared_extension_id_is_named() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let linked = |dir: &str, links: &str| {
+            write(
+                &format!("{dir}/Cargo.toml"),
+                &format!(
+                    "[package]\nname = \"{dir}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlinks = \"{links}\"\nbuild = \"build.rs\"\n"
+                ),
+            );
+            write(&format!("{dir}/build.rs"), "fn main() {}\n");
+            write(&format!("{dir}/src/lib.rs"), "");
+        };
+        linked("lingxia", "lingxia");
+        linked("lingxia-other-line", "lingxia");
+        linked("scanner-a", "com.foo.scanner");
+        linked("scanner-b", "com.foo.scanner");
+        write("host/src/lib.rs", "");
+        let host = |deps: &[&str]| {
+            let deps: String = deps
+                .iter()
+                .map(|dep| format!("{dep} = {{ path = \"../{dep}\" }}\n"))
+                .collect();
+            write(
+                "host/Cargo.toml",
+                &format!(
+                    "[package]\nname = \"host\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n{deps}"
+                ),
+            );
+            let _ = std::fs::remove_file(root.join("host/Cargo.lock"));
+            let mut cmd = Command::new("cargo");
+            cmd.arg("rustc")
+                .arg("--manifest-path")
+                .arg(root.join("host/Cargo.toml"));
+            check_build_graph(&cmd).map_err(|err| err.to_string())
+        };
+        host(&["lingxia", "scanner-a"]).unwrap();
+        let lines = host(&["lingxia", "lingxia-other-line"]).unwrap_err();
+        assert!(lines.contains("two `lingxia` crates"), "{lines}");
+        let shared = host(&["lingxia", "scanner-a", "scanner-b"]).unwrap_err();
+        assert!(
+            shared.contains("claim native extension `com.foo.scanner`"),
+            "{shared}"
+        );
     }
 
     fn command_args(cmd: &Command) -> Vec<String> {

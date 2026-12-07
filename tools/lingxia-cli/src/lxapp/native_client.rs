@@ -13,7 +13,7 @@ use crate::lxapp::project::Project;
 use anyhow::{Context, Result, bail};
 use colored::Colorize;
 use lingxia_native_codegen::{CallerClass, ViewClient};
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -26,6 +26,11 @@ pub(crate) struct RouteSources {
     /// Library route crates the host's `host!` does not list: the host installs none of their
     /// routes, so the client leaves them out.
     pub(crate) unlisted: Vec<String>,
+    /// Native extensions the host crate reaches only through another crate. Cargo hands an
+    /// extension to its direct dependents only, so the host links none of them.
+    pub(crate) indirect: Vec<(String, String)>,
+    /// Per platform, the native extensions the host crate links: id to version.
+    pub(crate) linked: Vec<(String, BTreeMap<String, String>)>,
     /// The platforms whose dependency graph could not be resolved, and why.
     pub(crate) skipped: Vec<String>,
     pub(crate) caller: CallerClass,
@@ -62,6 +67,13 @@ pub fn generate(project: &Project) -> Result<()> {
             );
         }
     }
+    check_native_extensions(&project.root, &sources)?;
+    for (name, via) in &sources.indirect {
+        eprintln!(
+            "{} {name} is a native extension {via} depends on, but the host crate does not depend on it directly, so it is not linked; add it to the host crate's [dependencies]",
+            "warning:".yellow()
+        );
+    }
     for name in &sources.unlisted {
         eprintln!(
             "{} {name} has routes but host! does not list it; add it to `lingxia::host!(…, routes = [..])`",
@@ -75,6 +87,46 @@ pub fn generate(project: &Project) -> Result<()> {
         eprintln!("{} {warning}", "warning:".yellow());
     }
     Ok(())
+}
+
+/// Refuses an lxapp whose `nativeExtensions` the host crate does not link on some platform:
+/// the runtime would refuse the package at install.
+fn check_native_extensions(lxapp_root: &Path, sources: &RouteSources) -> Result<()> {
+    let Ok(text) = fs::read_to_string(lxapp_root.join("lxapp.json")) else {
+        return Ok(());
+    };
+    let manifest: serde_json::Value = serde_json::from_str(&text).context("parse lxapp.json")?;
+    let Some(required) = manifest["nativeExtensions"].as_object() else {
+        return Ok(());
+    };
+    use lingxia_native_codegen::extension::requirement;
+    let mut wanted = Vec::new();
+    for (id, line) in required {
+        let line = line.as_str().unwrap_or_default();
+        let need = requirement(id, line)
+            .map_err(|err| anyhow::anyhow!("lxapp.json nativeExtensions: {err}"))?;
+        wanted.push((id, need));
+    }
+    for (platform, linked) in &sources.linked {
+        for &(id, need) in &wanted {
+            if let Some(unmet) = unmet_extension(id, need, linked.get(id).map(String::as_str)) {
+                bail!("lxapp.json {unmet} on {platform}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Why `linked` does not meet `major.minor` on extension `id`, as the runtime decides.
+fn unmet_extension(id: &str, (major, minor): (u32, u32), linked: Option<&str>) -> Option<String> {
+    let Some(linked) = linked else {
+        return Some(format!(
+            "needs native extension {id} {major}.{minor}, and the host crate does not depend on it; add it to the host crate's [dependencies]"
+        ));
+    };
+    (!lingxia_native_codegen::extension::meets(linked, (major, minor))).then(|| {
+        format!("needs native extension {id} {major}.{minor}, and the host crate links {linked}")
+    })
 }
 
 /// The WebView client the pages import; a GPU View reaches natives only through its Logic.
@@ -147,6 +199,8 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
             local: true,
         }],
         unlisted: Vec::new(),
+        indirect: Vec::new(),
+        linked: Vec::new(),
         skipped: Vec::new(),
         caller,
     };
@@ -183,6 +237,12 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
     for (platform, result) in resolved {
         match result {
             Ok(found) => {
+                let linked = found
+                    .iter()
+                    .filter(|library| library.direct)
+                    .filter_map(|library| library.extension.clone())
+                    .collect();
+                sources.linked.push((platform, linked));
                 for library in found {
                     if !libraries
                         .iter()
@@ -201,6 +261,16 @@ pub(crate) fn route_sources(lxapp_root: &Path) -> Result<Option<RouteSources>> {
         .flatten();
     for library in libraries {
         if library.framework && framework_routes != Some(library.package.as_str()) {
+            continue;
+        }
+        // The host's build script links an extension it depends on; nothing lists it.
+        if library.extension.is_some() {
+            if library.direct {
+                sources.crates.push(library.source);
+            } else {
+                let via = library.via.unwrap_or_default();
+                sources.indirect.push((library.package, via));
+            }
             continue;
         }
         if let Some(listed) = &listed
@@ -254,6 +324,12 @@ struct LibraryRoutes {
     source: RouteCrate,
     /// Reached through `lingxia` itself, which installs it; a host does not list it.
     framework: bool,
+    /// A native extension's id and version.
+    extension: Option<(String, String)>,
+    /// A dependency of the host crate itself.
+    direct: bool,
+    /// Otherwise, the host crate's dependency that pulls it in.
+    via: Option<String>,
 }
 
 /// Every crate in `crate_dir`'s normal dependency graph for `target` whose root declares
@@ -342,12 +418,20 @@ fn library_route_crates(
     };
     let root_id = root["id"].as_str().unwrap_or_default();
     let reachable = reach(root_id);
+    let direct = deps.get(root_id).cloned().unwrap_or_default();
     let framework = packages
         .iter()
         .find(|package| package["name"] == "lingxia")
         .and_then(|package| package["id"].as_str())
         .map(reach)
         .unwrap_or_default();
+    let name_of = |id: &str| {
+        packages
+            .iter()
+            .find(|package| package["id"] == id)
+            .and_then(|package| package["name"].as_str())
+            .map(str::to_string)
+    };
     let mut found = Vec::new();
     for package in &packages {
         let id = package["id"].as_str().unwrap_or_default();
@@ -386,6 +470,19 @@ fn library_route_crates(
                 local: package["source"].is_null(),
             },
             framework: framework.contains(id),
+            extension: package["metadata"]["lingxia"]["extension"]["id"]
+                .as_str()
+                .map(|ext| {
+                    (
+                        ext.to_string(),
+                        package["version"].as_str().unwrap_or_default().to_string(),
+                    )
+                }),
+            direct: direct.contains(&id),
+            via: direct
+                .iter()
+                .find(|dep| reach(dep).contains(id))
+                .and_then(|dep| name_of(dep)),
         });
     }
     Ok(found)
@@ -677,6 +774,89 @@ mod tests {
                 vec!["native".into()],
                 vec!["ios-notes".into(), "notes-core".into()]
             )
+        );
+    }
+
+    #[test]
+    fn extensions_join_the_client_unlisted_and_a_bundled_lxapp_needs_them_linked() {
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            HOST_CONFIG_FILE,
+            concat!(
+                "app:\n  projectName: demo\n  homeAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
+                "  productName: Demo\n  productVersion: 0.0.1\n  platforms: [android]\n",
+                "resources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: app\n",
+            ),
+        );
+        let extension = |dir: &str, id: &str, version: &str| {
+            package(root, dir, dir, &["lingxia"], "lingxia::routes!();\n");
+            let manifest = root.join(dir).join("Cargo.toml");
+            let text = fs::read_to_string(&manifest)
+                .unwrap()
+                .replacen("version = \"0.1.0\"", &format!("version = \"{version}\""), 1)
+                .replacen(
+                    "edition = \"2024\"\n",
+                    &format!(
+                        "edition = \"2024\"\nlinks = \"{id}\"\n\n[package.metadata.lingxia.extension]\nid = \"{id}\"\n"
+                    ),
+                    1,
+                );
+            fs::write(manifest, text).unwrap();
+            write(root, &format!("{dir}/build.rs"), "fn main() {}\n");
+        };
+        package(root, "lingxia", "lingxia", &[], "");
+        extension("scanner", "com.foo.scanner", "1.4.2");
+        extension("deep", "com.foo.deep", "1.0.0");
+        package(root, "middle", "middle", &["deep"], "");
+        package(
+            root,
+            "native",
+            "demo",
+            &["lingxia", "scanner", "middle"],
+            &format!("lingxia::host!(App);\n{ROUTE}"),
+        );
+        let app = root.join("app");
+        fs::create_dir_all(&app).unwrap();
+
+        let sources = route_sources(&app).unwrap().unwrap();
+        assert!(sources.skipped.is_empty(), "{:?}", sources.skipped);
+        let names: Vec<String> = sources
+            .crates
+            .iter()
+            .map(|c| {
+                let dir = c.src.parent().unwrap().file_name().unwrap();
+                dir.to_string_lossy().into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["native", "scanner"]);
+        assert!(sources.unlisted.is_empty(), "{:?}", sources.unlisted);
+        assert_eq!(sources.indirect, [("deep".into(), "middle".into())]);
+
+        let needs = |extensions: &str| {
+            fs::write(
+                app.join("lxapp.json"),
+                format!(r#"{{"appId":"demo","nativeExtensions":{extensions}}}"#),
+            )
+            .unwrap();
+            check_native_extensions(&app, &sources).map_err(|err| err.to_string())
+        };
+        needs(r#"{"com.foo.scanner":"1.3"}"#).unwrap();
+        let newer = needs(r#"{"com.foo.scanner":"1.5"}"#).unwrap_err();
+        assert!(
+            newer.contains("host crate links 1.4.2 on android"),
+            "{newer}"
+        );
+        let unversioned = needs(r#"{"com.foo.scanner":"1.3.beta"}"#).unwrap_err();
+        assert!(
+            unversioned.contains("1.3.beta") && !unversioned.contains(" on android"),
+            "{unversioned}"
+        );
+        let missing = needs(r#"{"com.foo.deep":"1.0"}"#).unwrap_err();
+        assert!(
+            missing.contains("com.foo.deep 1.0, and the host crate does not depend on it"),
+            "{missing}"
         );
     }
 
