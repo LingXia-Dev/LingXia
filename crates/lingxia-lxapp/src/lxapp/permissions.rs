@@ -84,6 +84,11 @@ impl HostPermissions {
         Self::query(appid, channel)
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) fn granted(permissions: LxAppPermissions) -> Self {
+        Self::resolved(grant_from(Some(permissions)))
+    }
+
     pub(super) fn query(appid: &str, channel: LxAppChannel) -> Self {
         let (sender, receiver) = watch::channel(None);
         let appid = appid.to_string();

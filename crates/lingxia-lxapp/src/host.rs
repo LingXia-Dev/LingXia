@@ -649,6 +649,16 @@ impl AuthenticatedCaller {
         }
     }
 
+    /// Whether the caller's live session holds registry privilege class `id`; a closed one holds
+    /// none.
+    pub fn has_security_privilege(&self, id: &str) -> bool {
+        let Ok(app) = self.app_scope().resource_grants().live_owner() else {
+            return false;
+        };
+        crate::LxAppSecurityPrivilege::new(id)
+            .is_ok_and(|privilege| app.has_security_privilege(&privilege))
+    }
+
     /// The native-assigned class of the caller's session. For routes that
     /// admit every session and then scope what each class may touch; it is
     /// not an authorization check.
@@ -791,8 +801,16 @@ impl HostInvocationContext {
     }
 }
 
-/// The sole route-audience decision point.
-pub fn authorize(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
+/// The sole route authorization point: the route's audience admits the caller's class, and a
+/// native extension's route also needs the caller's registry privilege class named by its id.
+pub fn authorize(caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> bool {
+    admits_audience(caller, policy.audience())
+        && policy
+            .extension()
+            .is_none_or(|id| caller.has_security_privilege(id))
+}
+
+fn admits_audience(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
     let class = caller.session_class();
     let app_id = caller.app_scope().identity().app_id();
     match audience {
@@ -821,6 +839,8 @@ pub fn authorize(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EffectiveRoutePolicy {
     audience: RouteAudience,
+    /// The native extension that registered the route.
+    extension: Option<&'static str>,
 }
 
 /// Read-only metadata for one production route.
@@ -849,11 +869,27 @@ impl EffectiveRouteMetadata {
 
 impl EffectiveRoutePolicy {
     pub const fn new(audience: RouteAudience) -> Self {
-        Self { audience }
+        Self {
+            audience,
+            extension: None,
+        }
     }
 
     pub const fn audience(self) -> RouteAudience {
         self.audience
+    }
+
+    /// The id of the native extension that registered the route, which is also the registry
+    /// privilege class a caller needs.
+    pub const fn extension(self) -> Option<&'static str> {
+        self.extension
+    }
+
+    const fn in_extension(self, id: &'static str) -> Self {
+        Self {
+            extension: Some(id),
+            ..self
+        }
     }
 }
 
@@ -1014,7 +1050,7 @@ impl EffectiveRouteRegistry {
     ) -> HashMap<String, EffectiveRouteMetadata> {
         self.routes
             .iter()
-            .filter(|(_, route)| authorize(caller, route.metadata.audience()))
+            .filter(|(_, route)| authorize(caller, route.metadata.policy()))
             .map(|(key, route)| (key.clone(), route.metadata))
             .collect()
     }
@@ -1029,7 +1065,7 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn HostHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize(caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
@@ -1047,7 +1083,7 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn SyncHostHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize(caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
@@ -1062,7 +1098,7 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn ChannelHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize(caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
@@ -1155,6 +1191,18 @@ impl HostRegistrationEntry {
 
     pub const fn audience(&self) -> RouteAudience {
         self.policy().audience()
+    }
+
+    /// Tags the route as native extension `id`'s, so `authorize` requires that privilege class.
+    #[doc(hidden)]
+    pub fn in_extension(mut self, id: &'static str) -> Self {
+        let policy = match &mut self {
+            Self::Handler(registration) => &mut registration.policy,
+            Self::SyncHandler(registration) => &mut registration.policy,
+            Self::Channel(registration) => &mut registration.policy,
+        };
+        *policy = policy.in_extension(id);
+        self
     }
 }
 
@@ -2725,6 +2773,78 @@ mod tests {
         drop(admitted);
     }
 
+    /// A live standard session; `permissions` is its registry grant, `None` unrestricted.
+    fn standard_session(
+        permissions: Option<crate::provider::LxAppPermissions>,
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
+        let root = tempfile::tempdir().expect("test app root");
+        let runtime = Platform::new(
+            root.path().join("data").display().to_string(),
+            root.path().join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .expect("test platform");
+        let app_id = format!("app.lingxia.extension-test.{}", Uuid::new_v4());
+        register_synthetic_lxapp(app_id.clone());
+        let mut app = LxApp::new_with_session_class_for_test(
+            app_id,
+            Arc::new(runtime),
+            LxAppWorkers::init(1),
+            AppSessionClass::StandardApp,
+        )
+        .expect("standard app");
+        match permissions {
+            Some(permissions) => app.grant_permissions_for_test(permissions),
+            None => app.approve_unrestricted_permissions_for_test(),
+        }
+        let app = Arc::new(app);
+        app.bind_arc();
+        app.set_status(LxAppSessionStatus::Opened);
+        (root, app)
+    }
+
+    #[test]
+    fn an_extension_route_needs_the_callers_privilege_class() {
+        use crate::provider::LxAppPermissions;
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_privilege",
+                "scan",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.scanner"),
+        );
+        let reaches = |permissions: Option<LxAppPermissions>| {
+            let (_root, app) = standard_session(permissions);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_privilege.scan", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_privilege.scan");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        assert!(reaches(None), "no registry grant: default allow");
+        assert!(reaches(Some(LxAppPermissions::network([
+            "api.example.com"
+        ]))));
+        assert!(reaches(Some(LxAppPermissions::privileges([
+            "com.test.scanner"
+        ]))));
+        assert!(reaches(Some(LxAppPermissions::privileges(["*"]))));
+        assert!(!reaches(Some(LxAppPermissions::privileges(["downloads"]))));
+        assert!(!reaches(Some(LxAppPermissions::privileges(
+            Vec::<String>::new()
+        ))));
+
+        let (_root, app) = standard_session(None);
+        let caller = AuthenticatedCaller::for_lxapp(&app);
+        app.set_status(LxAppSessionStatus::Closed);
+        assert!(
+            get_host_for_caller("ext_privilege.scan", &caller).is_none(),
+            "a closed session holds no privilege"
+        );
+    }
+
     #[test]
     fn audience_matrix_uses_authenticated_caller_class() {
         let standard = AuthenticatedCaller::standard_for_test(1);
@@ -2738,15 +2858,15 @@ mod tests {
             RouteAudience::ControlAppOrSurface,
         ];
         assert_eq!(
-            audiences.map(|audience| authorize(&standard, audience)),
+            audiences.map(|audience| authorize(&standard, EffectiveRoutePolicy::new(audience))),
             [true, false, false, false]
         );
         assert_eq!(
-            audiences.map(|audience| authorize(&control, audience)),
+            audiences.map(|audience| authorize(&control, EffectiveRoutePolicy::new(audience))),
             [true, true, false, true]
         );
         assert_eq!(
-            audiences.map(|audience| authorize(&surface, audience)),
+            audiences.map(|audience| authorize(&surface, EffectiveRoutePolicy::new(audience))),
             [true, false, true, true]
         );
     }
@@ -2807,7 +2927,7 @@ mod tests {
         for caller in &callers {
             let schema = registry.schema_for_caller(caller);
             for (index, audience) in audiences.iter().copied().enumerate() {
-                let expected = authorize(caller, audience);
+                let expected = authorize(caller, EffectiveRoutePolicy::new(audience));
                 let call = format!("test.call{index}");
                 let stream = format!("test.stream{index}");
                 let channel = format!("test.channel{index}");

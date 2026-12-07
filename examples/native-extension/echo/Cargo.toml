@@ -26,3 +26,7 @@ tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [build-dependencies]
 lingxia-native-codegen = { workspace = true }
+
+[[test]]
+name = "privilege"
+required-features = ["testing"]

@@ -16,7 +16,11 @@ pub struct TestSession {
 }
 
 impl TestSession {
-    pub fn new(class: AppSessionClass) -> lingxia_error::Result<Self> {
+    /// `permissions` is the registry's grant; `None` leaves the session unrestricted.
+    pub fn new(
+        class: AppSessionClass,
+        permissions: Option<crate::provider::LxAppPermissions>,
+    ) -> lingxia_error::Result<Self> {
         static WORKERS: OnceLock<Arc<LxAppWorkers>> = OnceLock::new();
         let id = uuid::Uuid::new_v4();
         let root = std::env::temp_dir().join(format!("lingxia-test-host-{id}"));
@@ -28,7 +32,10 @@ impl TestSession {
         let workers = Arc::clone(WORKERS.get_or_init(|| LxAppWorkers::init(1)));
         let mut lxapp =
             LxApp::new_with_session_class_for_test(app_id, Arc::new(runtime), workers, class)?;
-        lxapp.approve_unrestricted_permissions_for_test();
+        match permissions {
+            Some(permissions) => lxapp.grant_permissions_for_test(permissions),
+            None => lxapp.approve_unrestricted_permissions_for_test(),
+        }
         let lxapp = Arc::new(lxapp);
         lxapp.bind_arc();
         lxapp.set_status(LxAppSessionStatus::Opened);

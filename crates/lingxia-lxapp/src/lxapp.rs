@@ -2695,6 +2695,15 @@ impl LxApp {
             permissions::HostPermissions::start(&self.appid, self.release_type.into(), true);
     }
 
+    /// Apply `permissions` as the registry's grant for this instance.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn grant_permissions_for_test(
+        &mut self,
+        permissions: crate::provider::LxAppPermissions,
+    ) {
+        self.host_permissions = permissions::HostPermissions::granted(permissions);
+    }
+
     /// Leave the grant pending, as a cold registry lookup does, and hand back
     /// the handle that lands it.
     #[cfg(all(test, not(windows)))]

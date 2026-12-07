@@ -9,6 +9,7 @@ use crate::host::{
     self, ChannelContext, HostOutput, HostStream, HostStreamItem, JsonValue, LogicChannelInbound,
     LogicChannelOutbound,
 };
+use crate::provider::LxAppPermissions;
 use crate::{AppSessionClass, HostAddon, LxApp};
 use lxapp::host::testing::TestSession;
 use serde::Serialize;
@@ -39,21 +40,33 @@ macro_rules! test_host {
 pub struct TestHost {
     session: TestSession,
     addons: Vec<Arc<dyn Any + Send + Sync>>,
+    class: AppSessionClass,
+    permissions: Option<LxAppPermissions>,
 }
 
 impl TestHost {
     #[doc(hidden)]
     pub fn __new(install_routes: fn()) -> Self {
         install_routes();
-        Self::session(AppSessionClass::StandardApp, Vec::new())
+        Self::session(AppSessionClass::StandardApp, Vec::new(), None)
     }
 
-    fn session(class: AppSessionClass, addons: Vec<Arc<dyn Any + Send + Sync>>) -> Self {
-        let session = TestSession::new(class).expect("create the test lxapp session");
+    fn session(
+        class: AppSessionClass,
+        addons: Vec<Arc<dyn Any + Send + Sync>>,
+        permissions: Option<LxAppPermissions>,
+    ) -> Self {
+        let session =
+            TestSession::new(class, permissions.clone()).expect("create the test lxapp session");
         for addon in &addons {
             session.provide(Arc::clone(addon));
         }
-        Self { session, addons }
+        Self {
+            session,
+            addons,
+            class,
+            permissions,
+        }
     }
 
     /// The addon a route's `lingxia::Host<A>` gets in this session.
@@ -62,16 +75,19 @@ impl TestHost {
         self.session.provide(Arc::clone(&addon));
         let mut addons = self.addons.clone();
         addons.push(addon);
-        Self {
-            session: self.session,
-            addons,
-        }
+        Self { addons, ..self }
     }
 
     /// Calls routes as this session class, so audiences apply as they do for a real lxapp.
     /// A new session: earlier `LxAppState<T>` values are gone.
     pub fn as_class(self, class: AppSessionClass) -> Self {
-        Self::session(class, self.addons)
+        Self::session(class, self.addons, self.permissions)
+    }
+
+    /// Calls routes as an lxapp the app registry grants `permissions`, so a native extension's
+    /// routes need its id among the privileges. A new session, as with [`Self::as_class`].
+    pub fn with_permissions(self, permissions: LxAppPermissions) -> Self {
+        Self::session(self.class, self.addons, Some(permissions))
     }
 
     /// The test lxapp, for a route that takes `Arc<LxApp>` directly.
