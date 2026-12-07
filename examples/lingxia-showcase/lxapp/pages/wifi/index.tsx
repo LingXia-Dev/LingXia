@@ -50,11 +50,11 @@ export function render({ data, actions }: View) {
           >
             {!!connected && (
               <MetadataList label={t('wifi.connectedWifi')} data-testid="wifi-connected" items={[
-                { key: 'SSID', label: "SSID", value: shown(connected.ssid) },
-                { key: 'BSSID', label: "BSSID", value: shown(connected.bssid) },
-                { key: 'secure', label: t('wifi.secure'), value: shown(connected.secure ? 'Yes' : 'No') },
-                { key: 'signal', label: t('wifi.signal'), value: percent(connected.signalStrength) },
-                { key: 'frequency', label: t('wifi.frequency'), value: shown(connected.frequency === undefined ? undefined : `${connected.frequency} MHz`) },
+                { id: 'SSID', label: "SSID", value: shown(connected.ssid) },
+                { id: 'BSSID', label: "BSSID", value: shown(connected.bssid) },
+                { id: 'secure', label: t('wifi.secure'), value: shown(connected.secure ? 'Yes' : 'No') },
+                { id: 'signal', label: t('wifi.signal'), value: percent(connected.signalStrength) },
+                { id: 'frequency', label: t('wifi.frequency'), value: shown(connected.frequency === undefined ? undefined : `${connected.frequency} MHz`) },
               ]} />
             )}
           </Section>

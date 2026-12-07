@@ -1,5 +1,5 @@
 // Two canvas toys: a scratch card erased by a finger, and a kaleidoscope that mirrors each stroke.
-import { useCanvas, useLocal, useRef, type CanvasContext, type CanvasFrame, type CanvasSize, type PointerEvent } from '@lingxia/view';
+import { useCanvas, useLocal, useRef, type CanvasContext, type CanvasFrame, type CanvasSize, type PointerInputEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -54,7 +54,7 @@ export function ScratchDemo() {
     scratch.current.trail.push([from, to]);
     pad.append((ctx, size) => erase(ctx, size, scratch.current.cells, from, to));
   };
-  const onPointer = (event: PointerEvent) => {
+  const onPointer = (event: PointerInputEvent) => {
     const at: Point = [event.x, event.y];
     const { last } = scratch.current;
     if (event.phase === 'down') { scratch.current.last = at; stroke(at, at); }
@@ -168,7 +168,7 @@ export function KaleidoscopeDemo() {
     pattern(ctx, frame, sectors.value, kaleido.current.seconds);
   };
   const drawn = (ctx: CanvasContext, size: CanvasSize) => strokesOf(ctx, size, sectors.value, kaleido.current.strokes);
-  const onPointer = (event: PointerEvent) => {
+  const onPointer = (event: PointerInputEvent) => {
     const k = kaleido.current, at: Point = [event.x, event.y];
     if (event.phase === 'down') {
       k.last = at;

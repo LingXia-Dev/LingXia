@@ -1,7 +1,7 @@
-// Fixtures for specs only, never listed in the catalogue: Liuli's video controls over a player.
+// Fixtures for specs only, never listed in the catalogue: Liuli's video player.
 import { useLocal, useVideo } from '@lingxia/view';
 import { ProgressRing } from './kit';
-import { VideoControls } from '@liulidesign/core/VideoControls';
+import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
 import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../public-video';
 
 /** `packaged`: the page's Logic was opened with `media=packaged`. */
@@ -13,21 +13,15 @@ export function SpecVideo({ packaged: spec }: { packaged: boolean }) {
   const fellBack = useLocal(false);
   const packaged = spec || fellBack.value;
   const source = packaged
-    ? { src: 'public/video/fractal.mp4', poster: 'public/video/fractal-poster.jpg', 'aria-label': 'Fractal zoom' }
-    : { sources: PUBLIC_VIDEO, 'aria-label': 'Big Buck Bunny' };
+    ? { src: 'public/video/fractal.mp4', poster: 'public/video/fractal-poster.jpg', label: 'Fractal zoom' }
+    : { sources: PUBLIC_VIDEO, label: 'Big Buck Bunny' };
   return (
     <view translate="no" data-testid="lab-video" className="gap-3">
-      <view className="relative rounded-xl overflow-hidden">
-        <video data-testid="lab-video-player" player={clip} {...source} loop={!packaged}
-          onError={error => { if (error.code === 'VIDEO_NETWORK') fellBack.set(true); }} />
-        <VideoControls player={clip} poster={packaged ? 'public/video/fractal-poster.jpg' : undefined} data-testid="lab-video-controls" />
-      </view>
+      <VideoPlayer data-testid="lab-video-player" ref={clip} {...source} isLooping={!packaged}
+        onError={error => { if (error.code === 'VIDEO_NETWORK') fellBack.set(true); }} />
       {/* A spinner beside the player commits the page every frame; the bar must still follow it. */}
       {spec ? <ProgressRing small label="Loading next" testId="lab-video-spinner" /> : (
-        <view className="relative rounded-xl overflow-hidden">
-          <video data-testid="lab-stream-player" player={stream} src={PUBLIC_STREAM} aria-label="HLS test stream" />
-          <VideoControls player={stream} data-testid="lab-stream-controls" />
-        </view>
+        <VideoPlayer data-testid="lab-stream-player" ref={stream} src={PUBLIC_STREAM} label="HLS test stream" />
       )}
     </view>
   );

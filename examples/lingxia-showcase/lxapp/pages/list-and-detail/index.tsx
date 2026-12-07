@@ -47,7 +47,7 @@ export function render({ data, actions }: View) {
         >
           {current && (
             <view className="gap-2" data-testid="adaptive-detail-body">
-              <text role="heading" headingLevel={1} className="text-base font-semibold text-text">{current.title}</text>
+              <text role="heading" aria-level={1} className="text-base font-semibold text-text">{current.title}</text>
               <text className="text-xs font-mono text-muted">{current.status}</text>
               <text className="text-sm text-text">{current.detail}</text>
             </view>

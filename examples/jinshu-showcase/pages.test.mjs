@@ -47,7 +47,6 @@ const noopActions = {
   select: async () => {},
   syncDoc: _params => {},
   run: () => {},
-  pick: () => {},
   openPage: async () => {},
 };
 
@@ -186,3 +185,24 @@ test('doc: one document\'s file never shows over another; the dialog belongs to 
   screen.rerender({ data: { docKey: 'light-lesson', format: 'json', file: { ...lesson } } });
   assert.ok(screen.getByText('保存时写入的 JSON。'), 'back on the lesson, the dialog starts on its own file');
 });
+
+for (const [form, input] of Object.entries(forms)) {
+  test(`doc (${form}): the simulated agent says it is one, and a canned task runs from its panel`, async () => {
+    const ran = [];
+    const screen = await render(
+      resolve(gallery, 'pages/doc/index.tsx'),
+      { ...input, data: defaultData, actions: { run: ({ scenario }) => void ran.push(scenario) }, channels: mockChannels },
+      { root: gallery },
+    );
+    if (form === 'phone') screen.press(screen.getByTestId('doc-more'));
+    screen.press(screen.getByTestId('assistant-open'));
+    await new Promise(r => setTimeout(r, 0));
+    assert.ok(hasText(screen, '模拟 Agent'));
+    assert.ok(screen.nodes.some(node => (node.text ?? '').startsWith('这是模拟，不是真的 AI')));
+    // Wide: a side panel beside the document. Phone: a sheet over it.
+    assert.equal(byTestId(screen, 'doc-split').length, form === 'desk' ? 1 : 0);
+    screen.press(screen.getByTestId('drill-typos'));
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(ran, ['typos']);
+  });
+}

@@ -127,7 +127,7 @@ function Scan({ actions }: { actions: Actions }) {
         >
           {result?.value ?? t('media.noResult')}
         </text>
-        <MetadataList label={t('media.scanResult')} data-testid="media-scan" items={[{ key: 'type', label: t('media.type'), value: shown(result?.format) }]} />
+        <MetadataList label={t('media.scanResult')} data-testid="media-scan" items={[{ id: 'type', label: t('media.type'), value: shown(result?.format) }]} />
         <Button
           variant="primary"
           data-testid="media-startScan"
@@ -175,10 +175,10 @@ function ImageTools({ actions }: { actions: Actions }) {
             title={t('media.sourceImage')}
             testId="media-imageInfoResult"
             items={[
-              { key: 'width', label: t('media.width'), value: shown(source.width) },
-              { key: 'height', label: t('media.height'), value: shown(source.height) },
-              { key: 'type', label: t('media.type'), value: shown(source.type) },
-              { key: 'size', label: t('media.fileSize'), value: format.bytes(source.size ?? 0) },
+              { id: 'width', label: t('media.width'), value: shown(source.width) },
+              { id: 'height', label: t('media.height'), value: shown(source.height) },
+              { id: 'type', label: t('media.type'), value: shown(source.type) },
+              { id: 'size', label: t('media.fileSize'), value: format.bytes(source.size ?? 0) },
             ]}
           >
             <Path value={source.path} testId="media-imageInfoResult-path" />
@@ -206,10 +206,10 @@ function ImageTools({ actions }: { actions: Actions }) {
             title={t('media.compressedImage')}
             testId="media-compressResult"
             items={[
-              { key: 'width', label: t('media.width'), value: shown(result.width) },
-              { key: 'height', label: t('media.height'), value: shown(result.height) },
-              { key: 'type', label: t('media.type'), value: shown(result.type) },
-              { key: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
+              { id: 'width', label: t('media.width'), value: shown(result.width) },
+              { id: 'height', label: t('media.height'), value: shown(result.height) },
+              { id: 'type', label: t('media.type'), value: shown(result.type) },
+              { id: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
             ]}
           >
             <Path value={result.path} testId="media-compressResult-path" />
@@ -258,16 +258,16 @@ function VideoTools({ actions }: { actions: Actions }) {
           title={t('media.uploadPreflightMetadata')}
           testId="media-videoInfoResult"
           items={[
-            { key: 'size', label: t('media.fileSize'), value: format.bytes(video.size ?? 0) },
-            { key: 'resolution', label: t('media.resolution'), value: dimensions(video) },
-            { key: 'durationMs', label: t('media.duration'), value: seconds(video.durationMs) },
-            { key: 'rotation', label: t('media.rotation'), value: shown(video.rotation) },
-            { key: 'bitrate', label: t('media.bitrate'), value: video.bitrate ? `${Math.round(video.bitrate / 100) / 10} kbps` : '--' },
-            { key: 'fps', label: 'FPS', value: shown(video.fps) },
-            { key: 'container', label: t('media.container'), value: video.type || t('media.notReported') },
-            { key: 'videoCodec', label: t('media.videoCodec'), value: video.videoCodec || t('media.notReported') },
-            { key: 'hasAudio', label: t('media.hasAudio'), value: video.hasAudio === undefined ? t('media.notReported') : video.hasAudio ? t('common.yes') : t('common.no') },
-            { key: 'audioCodec', label: t('media.audioCodec'), value: video.hasAudio === false ? 'N/A' : video.audioCodec || t('media.notReported') },
+            { id: 'size', label: t('media.fileSize'), value: format.bytes(video.size ?? 0) },
+            { id: 'resolution', label: t('media.resolution'), value: dimensions(video) },
+            { id: 'durationMs', label: t('media.duration'), value: seconds(video.durationMs) },
+            { id: 'rotation', label: t('media.rotation'), value: shown(video.rotation) },
+            { id: 'bitrate', label: t('media.bitrate'), value: video.bitrate ? `${Math.round(video.bitrate / 100) / 10} kbps` : '--' },
+            { id: 'fps', label: 'FPS', value: shown(video.fps) },
+            { id: 'container', label: t('media.container'), value: video.type || t('media.notReported') },
+            { id: 'videoCodec', label: t('media.videoCodec'), value: video.videoCodec || t('media.notReported') },
+            { id: 'hasAudio', label: t('media.hasAudio'), value: video.hasAudio === undefined ? t('media.notReported') : video.hasAudio ? t('common.yes') : t('common.no') },
+            { id: 'audioCodec', label: t('media.audioCodec'), value: video.hasAudio === false ? 'N/A' : video.audioCodec || t('media.notReported') },
           ]}
         >
           <text className="text-[11px] text-muted">{t('media.trackMetadataIsBest')}</text>
@@ -305,8 +305,8 @@ function VideoTools({ actions }: { actions: Actions }) {
           title={t('media.thumbnailResult')}
           testId="media-thumbnailResult"
           items={[
-            { key: 'width', label: t('media.width'), value: `${thumb.width} px` },
-            { key: 'height', label: t('media.height'), value: `${thumb.height} px` },
+            { id: 'width', label: t('media.width'), value: `${thumb.width} px` },
+            { id: 'height', label: t('media.height'), value: `${thumb.height} px` },
           ]}
         >
           <image
@@ -345,9 +345,9 @@ function VideoTools({ actions }: { actions: Actions }) {
           title={t('media.compressedVideo')}
           testId="media-videoCompressResult"
           items={[
-            { key: 'resolution', label: t('media.resolution'), value: dimensions(result) },
-            { key: 'durationMs', label: t('media.duration'), value: seconds(result.durationMs) },
-            { key: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
+            { id: 'resolution', label: t('media.resolution'), value: dimensions(result) },
+            { id: 'durationMs', label: t('media.duration'), value: seconds(result.durationMs) },
+            { id: 'size', label: t('media.fileSize'), value: format.bytes(result.size ?? 0) },
           ]}
         >
           <Path value={result.path} testId="media-videoCompressResult-path" />
@@ -514,9 +514,9 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
             label={t('media.previewSelection')}
             data-testid="media-preview"
             items={[
-              { key: 'reason', label: t('media.reason'), value: shown(result.reason) },
-              { key: 'index-result', label: t('media.index'), value: shown(result.index) },
-              { key: 'source', label: t('media.source'), value: shown(result.source.path) },
+              { id: 'reason', label: t('media.reason'), value: shown(result.reason) },
+              { id: 'index-result', label: t('media.index'), value: shown(result.index) },
+              { id: 'source', label: t('media.source'), value: shown(result.source.path) },
             ]}
           />
         )}

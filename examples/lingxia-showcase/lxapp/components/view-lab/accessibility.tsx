@@ -53,7 +53,7 @@ export function DaysDemo() {
   // Each month starts one weekday later than the one before, so the grid visibly changes.
   const lead = 2 + month.value;
   const cells = Array.from({ length: 35 }, (_, index) => index - lead + 1);
-  const turn = (direction: 'previous' | 'next') =>
+  const turn = ({ direction }: { direction: 'previous' | 'next' }) =>
     month.set(Math.max(0, Math.min(names.length - 1, month.value + (direction === 'next' ? 1 : -1))));
   return (
     <>
@@ -85,7 +85,7 @@ export function NamesDemo() {
   const t = useSay();
   return (
     <>
-      <text data-testid="lab-a11y-heading" role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.bills)}</text>
+      <text data-testid="lab-a11y-heading" role="heading" aria-level={3} className="text-base font-semibold">{t(labels.bills)}</text>
       <view data-testid="lab-a11y-list" role="list" aria-label={t(labels.billsList)} className="gap-1">
         {t(labels.billRows).split('|').map(bill => (
           <view key={bill} role="listitem" className="flex-row justify-between">
@@ -158,7 +158,7 @@ export function FocusDemo() {
         <text className="text-xs text-text">{t(labels.focusHint)}</text>
       </popover>
       <dialog open={open.value} onClose={() => close('escape')} data-testid="lab-focus-dialog" aria-label={t(labels.confirmPayment)} className="w-72 gap-3 p-4 rounded-xl border border-line bg-surface">
-        <text role="heading" headingLevel={3} className="text-sm font-semibold">{t(labels.confirmPayment)}</text>
+        <text role="heading" aria-level={3} className="text-sm font-semibold">{t(labels.confirmPayment)}</text>
         <view className="flex-row gap-2">
           <Button variant="primary" data-testid="lab-focus-confirm" onClick={() => close('confirm')} label={t(labels.confirm)} />
           <Button data-testid="lab-focus-cancel" variant="secondary" onClick={() => close('cancel')} label={t(labels.cancel)} />

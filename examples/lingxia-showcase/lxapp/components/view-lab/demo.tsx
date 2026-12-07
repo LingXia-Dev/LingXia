@@ -44,7 +44,7 @@ export function Demo({ title, sentence, testId, children }: { title: string; sen
   return (
     <view className="gap-2">
       <view className="gap-1 px-1">
-        <text role="heading" headingLevel={2} className="text-base font-semibold">{title}</text>
+        <text role="heading" aria-level={2} className="text-base font-semibold">{title}</text>
         <text className="text-sm text-muted">{sentence}</text>
       </view>
       <view data-testid={testId} className="p-4 gap-3 rounded-2xl border border-line bg-surface">{children}</view>

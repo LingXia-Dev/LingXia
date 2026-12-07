@@ -10,7 +10,6 @@ import {
   observe,
   openAgentPage,
   openSource,
-  pickScenario,
   runScenario,
   serveDoc,
   sourceFile,
@@ -141,15 +140,8 @@ export default definePage({
         observe({ events }: { events: readonly Observation[] }) {
           observe(key, events);
         },
-        async copyText({ text }: { text: string }) {
-          await lx.clipboard.writeText(text);
-          lx.ui.toast('已复制');
-        },
         run({ scenario }: { scenario: ScenarioId }) {
           void runScenario(scenario, key);
-        },
-        pick() {
-          void pickScenario(key);
         },
         openPage({ page }: { page: string }) {
           return openAgentPage(page);

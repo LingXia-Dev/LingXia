@@ -19,7 +19,7 @@ function Demo({ id, title, line, button, onClick, said }: {
     <Card data-testid={`desktop-${id}`}>
       <view className="flex-row items-center gap-4">
         <view className="grow basis-0 min-w-0 gap-0.5">
-          <text role="heading" headingLevel={2} className="text-sm font-semibold">{title}</text>
+          <text role="heading" aria-level={2} className="text-sm font-semibold">{title}</text>
           <text className="text-xs text-muted line-clamp-2">{line}</text>
         </view>
         <Button size="sm" variant="secondary" data-testid={`desktop-${id}-open`} label={button} onClick={open.run} className="shrink-0" />

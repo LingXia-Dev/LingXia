@@ -1,5 +1,5 @@
 import '../../../theme/index.css';
-import { useLocal, useView, useWebView, type WebViewBlocked, type WebViewError, type WebViewLoad, type WebViewMessage } from '@lingxia/view';
+import { useLocal, useView, useWebView, type WebViewBlockedEvent, type WebViewError, type WebViewLoadEvent, type WebViewMessageEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 
 type BootMsg = {
@@ -33,12 +33,12 @@ export function render() {
   const blockedUrl = useLocal('');
   const lastErr = useLocal('');
 
-  const onLoad = (ev: WebViewLoad) => {
+  const onLoad = (ev: WebViewLoadEvent) => {
     loadedTitle.set(ev.title);
     loadedUrl.set(ev.url);
   };
 
-  const onMessage = (ev: WebViewMessage) => {
+  const onMessage = (ev: WebViewMessageEvent) => {
     origins.set(ev.origin);
     const d = (ev.data ?? {}) as BootMsg;
     if (d.kind === 'boot') {
@@ -62,7 +62,7 @@ export function render() {
     }
   };
 
-  const onBlocked = (ev: WebViewBlocked) => {
+  const onBlocked = (ev: WebViewBlockedEvent) => {
     blockedUrl.set(ev.url);
   };
 
@@ -77,7 +77,7 @@ export function render() {
           <view className="gap-3 p-3">
             <view className="relative h-48 rounded-2xl overflow-hidden border border-line">
               <webview
-                web={web}
+                ref={web}
                 data-testid="spec-webview-frame"
                 src={src.value}
                 aria-label="Embedded demo document"
@@ -131,7 +131,7 @@ export function render() {
                 <Button variant="primary" data-testid="wv-sheet-close" size="sm" onClick={() => sheetOpen.set(false)} label="Close sheet" />
               </view>
               <webview
-                web={web}
+                ref={web}
                 data-testid="spec-webview-sheet-frame"
                 aria-label="Embedded demo document"
                 className="w-full grow"

@@ -280,7 +280,7 @@ test("switch a scenario's variant mid-spec and answer renames by their JSON body
   expect(offline.rules.map((rule) => [rule.index, rule.hits])).toEqual([[1, 1], [2, 1], [3, 1], [4, 1]]);
 });
 
-test("stream SSE answers to fetch and to Rong.SSE, which reconnects with Last-Event-ID", {
+test("stream SSE answers to fetch and to lx.network.sse, which reconnects with Last-Event-ID", {
   id: "AUT-NET-005",
   covers: ['NetworkDriver.route', 'NetworkRoute.requests'],
   app: SHOWCASE_APP_ID,
@@ -298,39 +298,33 @@ test("stream SSE answers to fetch and to Rong.SSE, which reconnects with Last-Ev
   });
   const live = await app.network.route(`${BASE}/live`, {
     sequence: [
-      // Dropped after two events: Rong.SSE reconnects with Last-Event-ID.
+      // Dropped after two events: a GET stream reconnects with Last-Event-ID.
       { sse: [{ data: 'one', id: 'e1' }, { data: { two: 2 }, id: 'e2', retry: 20 }, { drop: true }] },
       // No drop: stays open like a live server until the spec ends.
       { sse: [{ event: 'late', data: 'three', id: 'e3' }] },
     ],
   });
 
-  const result = await app.logic.eval(async (_scope, base) => {
+  const result = await app.logic.eval(async ({ lx }, base) => {
     const started = Date.now();
     const feed = await fetch(base + '/feed');
     const feedType = feed.headers.get('content-type');
     const feedText = await feed.text();
     const feedMs = Date.now() - started;
 
-    // `Rong` is a Logic global the test context's typings do not declare.
-    const { Rong } = globalThis as unknown as {
-      Rong: {
-        SSE: new (url: string, options: { reconnect: { baseDelayMs: number; maxDelayMs: number } }) =>
-          AsyncIterable<{ type: string; data: string; id: string }>;
-      };
-    };
-    const sse = new Rong.SSE(base + '/live', { reconnect: { baseDelayMs: 10, maxDelayMs: 100 } });
-    const events: string[][] = [];
-    for await (const event of sse) {
-      events.push([event.type, event.data, event.id]);
+    const stream = lx.network.sse(base + '/live', { reconnect: { baseDelay: 10, maxDelay: 100 } });
+    const events: (string | null)[][] = [];
+    for await (const message of stream) {
+      events.push([message.event, message.data, message.id ?? null]);
       if (events.length === 3) break;
     }
-    return { feedType, feedText, feedMs, events };
+    return { feedType, feedText, feedMs, events, url: stream.url };
   }, BASE);
 
   expect(result.feedType).toBe('text/event-stream');
   expect(result.feedText).toBe('event: ready\nid: 1\ndata: {"n":1}\n\n: keepalive\ndata: bye\n\n');
   expect(result.feedMs >= 120).toBeTruthy();
+  expect(result.url).toBe(`${BASE}/live`);
   expect(result.events).toEqual([
     ['message', 'one', 'e1'],
     ['message', '{"two":2}', 'e2'],
@@ -342,4 +336,51 @@ test("stream SSE answers to fetch and to Rong.SSE, which reconnects with Last-Ev
   expect(connections[0].headers?.['accept']).toBe('text/event-stream');
   expect(connections[0].headers?.['last-event-id']).toBe(undefined);
   expect(connections[1].headers?.['last-event-id']).toBe('e2');
+});
+
+test("post a JSON body to lx.network.sse, and fail at once on an error status", {
+  id: "AUT-NET-010",
+  covers: ['NetworkDriver.route', 'NetworkRoute.requests'],
+  app: SHOWCASE_APP_ID,
+}, async (t) => {
+  const { app } = bindFixture(t, "AUT-NET-010");
+
+  const chat = await app.network.route({ url: `${BASE}/chat`, method: 'POST' }, {
+    sse: [{ data: 'Hel' }, { data: 'lo' }, { event: 'done', data: 'end' }, { drop: true }],
+  });
+  const refused = await app.network.route(`${BASE}/refused`, { status: 401, json: { error: 'expired' } });
+
+  const result = await app.logic.eval(async ({ lx }, base) => {
+    const chunks: string[] = [];
+    for await (const { event, data } of lx.network.sse(base + '/chat', {
+      method: 'POST',
+      headers: { 'X-Request-Id': 'c-1' },
+      body: { prompt: 'Hi', n: 2 },
+    })) {
+      if (event === 'done') break;
+      chunks.push(data);
+    }
+    let failure: { code?: string; reason?: string; data?: unknown } | null = null;
+    try {
+      for await (const _ of lx.network.sse(base + '/refused')) break;
+    } catch (error) {
+      const { code, reason, data } = error as { code?: string; reason?: string; data?: unknown };
+      failure = { code, reason, data };
+    }
+    return { text: chunks.join(''), failure };
+  }, BASE);
+
+  expect(result.text).toBe('Hello');
+  const [call] = await chat.calls();
+  expect(call.method).toBe('POST');
+  expect(call.body).toEqual({ prompt: 'Hi', n: 2 });
+  expect(call.headers?.['content-type']).toBe('application/json');
+  expect(call.headers?.['x-request-id']).toBe('c-1');
+  expect(result.failure?.code).toBe('E_NETWORK');
+  expect(result.failure?.reason).toBe('serverErrorStatus');
+  const data = result.failure?.data as { status: number; headers: Record<string, string>; body: string };
+  expect(data.status).toBe(401);
+  expect(JSON.parse(data.body)).toEqual({ error: 'expired' });
+  // An error status is never retried, even on a GET.
+  expect((await refused.calls()).length).toBe(1);
 });

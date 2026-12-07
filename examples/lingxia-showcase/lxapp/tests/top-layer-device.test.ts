@@ -78,8 +78,8 @@ test('a finger on the covered tab bar strip in full screen stays with the video'
 }, async (t) => {
   const view = t.app.view;
   const device = harmonyDevice(t);
-  await view.testId('lab-video-controls-fullscreen').click();
-  const layer = view.testId('lab-video-controls-fullscreen-view');
+  await view.testId('lab-video-player-controls-fullscreen').click();
+  const layer = view.testId('lab-video-player-controls-fullscreen-view');
   await expect(layer).toBeVisible();
   // A landscape picture turns the window.
   await expect.poll(async () => { const area = await view.viewport(); return area.width > area.height; }, { timeout: 5_000 }).toBe(true);
@@ -94,7 +94,7 @@ test('a finger on the covered tab bar strip in full screen stays with the video'
   }
   expect((await t.app.nav.current()).name).toBe('view');
   await expect(layer).toBeVisible();
-  await view.testId('lab-video-controls-full-fullscreen').click();
+  await view.testId('lab-video-player-controls-full-fullscreen').click();
   await expect(layer).not.toBeAttached();
   await expect.poll(async () => { const area = await view.viewport(); return area.height > area.width; }, { timeout: 5_000 }).toBe(true);
 });

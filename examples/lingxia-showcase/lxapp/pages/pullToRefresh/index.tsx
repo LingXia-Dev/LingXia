@@ -23,9 +23,9 @@ export function render({ data, actions }: View) {
           </text>
           <Section title={t('pulltorefresh.refreshStatus')}>
             <MetadataList label={t('pulltorefresh.refreshStatus')} data-testid="pull-refresh" items={[
-              { key: 'status', label: t('pulltorefresh.status'), value: <text className={cx('text-body font-medium', refreshing ? 'text-accent' : 'text-success')}>{status}</text> },
-              { key: 'count', label: t('pulltorefresh.refreshCount'), value: count },
-              { key: 'time', label: t('pulltorefresh.lastRefresh'), value: time },
+              { id: 'status', label: t('pulltorefresh.status'), value: <text className={cx('text-body font-medium', refreshing ? 'text-accent' : 'text-success')}>{status}</text> },
+              { id: 'count', label: t('pulltorefresh.refreshCount'), value: count },
+              { id: 'time', label: t('pulltorefresh.lastRefresh'), value: time },
             ]} />
           </Section>
           <Section title={t('pulltorefresh.apiControls')} description={t('pulltorefresh.controlRefreshProgrammatically')}>

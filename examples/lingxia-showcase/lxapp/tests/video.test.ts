@@ -236,7 +236,7 @@ test('an HLS quality pinned before the first frame plays that rendition', { star
 test('an HLS start shows the ring from the tap until a frame or the error with Retry', { start: { page: 'spec-video' }, tags: ['network'], timeout: 90_000 }, async (t) => {
   await skipWhenCovered(t, 'spec-video');
   const view = t.app.view;
-  const c = (part: string) => view.testId(`lab-stream-controls-${part}`);
+  const c = (part: string) => view.testId(`lab-stream-player-controls-${part}`);
   // The stream sits below the clip: scroll until its large play is on screen (aria-hidden, so the
   // tap is by point, and no locator scrolls to it).
   const area = await view.viewport();

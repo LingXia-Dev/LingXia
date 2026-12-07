@@ -170,7 +170,7 @@ export function DialogDemo() {
       <Readout testId="lab-dialog-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
       <dialog open={open.value} onClose={() => open.set(false)} aria-label={t(labels.deleteNote)} data-testid="lab-dialog"
         className="w-72 p-4 gap-3 rounded-2xl bg-surface-raised transition duration-200 starting:opacity-0 starting:scale-95 exit:opacity-0 exit:scale-95">
-        <text role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.deleteNote)}</text>
+        <text role="heading" aria-level={3} className="text-base font-semibold">{t(labels.deleteNote)}</text>
         <text className="text-sm text-muted">{t(labels.deleteHelp)}</text>
         <view className="flex-row gap-2 justify-end">
           <Button data-testid="lab-dialog-cancel" variant="secondary" onClick={() => close('cancel')} label={t(labels.cancel)} />
@@ -195,7 +195,7 @@ export function SheetDemo() {
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-out starting:translate-y-full exit:translate-y-full">
         <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
-        <text role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.filters)}</text>
+        <text role="heading" aria-level={3} className="text-base font-semibold">{t(labels.filters)}</text>
         <scroll data-testid="lab-sheet-scroll" className="max-h-48">
           {Array.from({ length: 12 }, (_, i) => <text key={`f${i}`} className="py-2 text-sm">{`${t(labels.filterRow)} ${i + 1}`}</text>)}
         </scroll>

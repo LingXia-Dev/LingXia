@@ -1,5 +1,5 @@
 // Drawing, media and control demos of the View catalogue: each is the body of one demo.
-import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useAction, useVideo, useWebView, type CanvasContext, type CanvasSize, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
+import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useAction, useVideo, useWebView, type CanvasContext, type CanvasSize, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
@@ -114,7 +114,7 @@ export function VideoDemo() {
   return (
     <>
       <view className="rounded-xl overflow-hidden">
-        <video data-testid="lab-video-player" player={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label={t(labels.fractalZoom)} loop />
+        <video data-testid="lab-video-player" ref={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label={t(labels.fractalZoom)} loop />
       </view>
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-video-toggle" size="sm" onClick={() => (clip.paused ? clip.play() : clip.pause())} label={t(clip.paused ? labels.play : labels.pause)} />
@@ -136,7 +136,7 @@ export function WebViewDemo() {
     <>
       <view className="relative h-36 rounded-xl overflow-hidden border border-line">
         <webview
-          web={web}
+          ref={web}
           data-testid="lab-webview-frame"
           src={`public/embed/demo.html${hash.value}`}
           aria-label={t(labels.demoPage)}
@@ -175,7 +175,7 @@ export function WebViewDemo() {
           <Button data-testid="lab-webview-sheet-close" size="sm" variant="secondary" onClick={() => sheet.set(false)} label={t(labels.close)} />
         </view>
         <webview
-          web={web}
+          ref={web}
           data-testid="lab-webview-sheet-frame"
           aria-label={t(labels.demoPage)}
           className="w-full grow"
@@ -206,10 +206,10 @@ export function WebDragsDemo() {
   return (
     <>
       <text className="text-xs text-muted">{t(labels.webPlain)}</text>
-      <webview web={plainWeb} data-testid="lab-web-drags-plain" src={src} aria-label={t(labels.webPlain)}
+      <webview ref={plainWeb} data-testid="lab-web-drags-plain" src={src} aria-label={t(labels.webPlain)}
         onMessage={take(plain)} onLoad={() => loaded.set(loaded.value + 1)} className="w-full h-28 rounded-xl border border-line" />
       <text className="text-xs text-muted">{t(labels.webOwn)}</text>
-      <webview web={ownWeb} data-testid="lab-web-drags-own" src={src} aria-label={t(labels.webOwn)} handlesDrags
+      <webview ref={ownWeb} data-testid="lab-web-drags-own" src={src} aria-label={t(labels.webOwn)} handlesDrags
         onMessage={take(own)} onLoad={() => loaded.set(loaded.value + 1)} className="w-full h-28 rounded-xl border border-line" />
       <view className="flex-row items-center gap-3">
         <Button data-testid="lab-web-drags-reset" size="sm" variant="secondary" onClick={() => { plain.set(null); own.set(null); }} label={t(labels.reset)} />
@@ -230,7 +230,7 @@ export function WebSchemeDemo() {
   const t = useSay();
   return (
     <>
-      <webview web={web} data-testid="lab-web-scheme-frame" src="public/embed/scheme.html" aria-label={t(labels.webSchemeFrame)}
+      <webview ref={web} data-testid="lab-web-scheme-frame" src="public/embed/scheme.html" aria-label={t(labels.webSchemeFrame)}
         onLoad={() => loads.set(loads.value + 1)}
         onMessage={(ev) => {
           const msg = ev.data as { kind?: string; scheme?: string; changes?: number; background?: string } | null;
@@ -256,7 +256,7 @@ export function WebMotionDemo() {
     <>
       <Button variant="primary" data-testid="lab-web-motion-toggle" size="sm" onClick={() => faded.set(!faded.value)} label={t(faded.value ? labels.show : labels.fade)} />
       <view data-testid="lab-web-motion-box" className={`w-full h-32 transition-opacity duration-700 ${faded.value ? 'opacity-40' : 'opacity-100'}`}>
-        <webview web={web} data-testid="lab-web-motion-frame" src="public/embed/motion.html" aria-label={t(labels.webMotionFrame)}
+        <webview ref={web} data-testid="lab-web-motion-frame" src="public/embed/motion.html" aria-label={t(labels.webMotionFrame)}
           onLoad={() => loads.set(loads.value + 1)} className="w-full h-full rounded-xl" />
       </view>
       <Readout testId="lab-web-motion-state" state={`loads=${loads.value} faded=${faded.value}`} />
@@ -272,7 +272,7 @@ export function WebScrollDemo() {
   const t = useSay();
   return (
     <>
-      <webview web={web} data-testid="lab-web-scroll-frame" src="public/embed/scroll.html" aria-label={t(labels.webScrollFrame)}
+      <webview ref={web} data-testid="lab-web-scroll-frame" src="public/embed/scroll.html" aria-label={t(labels.webScrollFrame)}
         onLoad={() => loads.set(loads.value + 1)}
         onMessage={(ev) => {
           const msg = ev.data as { kind?: string; top?: number; end?: boolean } | null;
@@ -282,30 +282,6 @@ export function WebScrollDemo() {
       <Readout testId="lab-web-scroll-state" state={`loads=${loads.value} top=${at.value?.top ?? -1} end=${at.value?.end === true}`}>
         {t(readouts.scrolled(at.value?.top ?? 0, at.value?.end === true))}
       </Readout>
-    </>
-  );
-}
-
-// The series the plots draw: an hourly curve, a five-way share and a jagged latency line.
-const plots = {
-  hourly: Array.from({ length: 24 }, (_, hour) => Math.round(38 + 18 * Math.sin((hour - 6) / 3.8))),
-  share: [45, 25, 15, 10, 5],
-  latency: Array.from({ length: 30 }, (_, index) => 10 + (index * 7) % 9),
-};
-
-// Bar, pie and line plots; a bar takes the selection.
-export function PlotDemo() {
-  const picked = useLocal(-1);
-  const t = useSay();
-  return (
-    <>
-      <plot data-testid="lab-plot-bar" kind="bar" values={plots.hourly} colors={['chart-1']} aria-label={t(labels.hourly)}
-        selectedIndex={picked.value} onSelect={index => picked.set(index)} className="h-40" />
-      <Readout testId="lab-plot-picked" state={`picked=${picked.value}`}>{t(readouts.plot(picked.value, plots.hourly[picked.value]))}</Readout>
-      <view className="flex-row gap-4">
-        <plot data-testid="lab-plot-pie" kind="pie" values={plots.share} colors={['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']} aria-label={t(labels.sharePie)} className="grow basis-0 h-36" />
-        <plot data-testid="lab-plot-line" kind="line" values={plots.latency} colors={['chart-2']} smooth area aria-label={t(labels.latency)} className="grow basis-0 h-36" />
-      </view>
     </>
   );
 }
@@ -366,7 +342,7 @@ export function SketchDemo() {
   const pen = useRef({ line: [] as number[] });
   const strokes = useLocal<readonly (readonly number[])[]>([]);
   const t = useSay();
-  const onPointer = (event: PointerEvent) => {
+  const onPointer = (event: PointerInputEvent) => {
     const { x, y } = event;
     const p = pen.current;
     if (event.phase === 'down') {
@@ -512,7 +488,7 @@ export function ControlsDemo() {
         ))}
       </view>
       <slider data-testid="lab-controls-volume" bind={volume} min={0} max={100} step={10} aria-label={t(labels.volume)} />
-      <slider data-testid="lab-controls-scrub" bind={scrub} max={180} secondaryValue={Math.min(180, scrub.value + 45)} aria-label={t(labels.scrub)}
+      <slider data-testid="lab-controls-scrub" bind={scrub} max={180} bufferedValue={Math.min(180, scrub.value + 45)} aria-label={t(labels.scrub)}
         aria-valuetext={t(labels.scrubTime(`${Math.floor(scrub.value / 60)}:${String(scrub.value % 60).padStart(2, '0')}`, '3:00'))}
         className="text-accent-solid px-0 track:h-[3px] active:track:h-[6px] thumb:size-0 active:thumb:size-4 focus-visible:thumb:size-4 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus" />
       <switch data-testid="lab-controls-power" bind={power} aria-label={t(labels.power)} className="text-sm track:w-11 track:h-6 checked:track:bg-accent-solid thumb:size-5 active:thumb:w-6">{t(labels.power)}</switch>
@@ -627,7 +603,6 @@ export const drawingDemos = {
   rings: RingsDemo,
   vectors: VectorsDemo,
   transforms: TransformsDemo,
-  plot: PlotDemo,
   scatter: ScatterDemo,
   sketch: SketchDemo,
   card: CardDemo,

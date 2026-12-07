@@ -16,10 +16,10 @@ export function render() {
         compact="sheet"
         bind={notesOpen}
         asideLabel={t('adaptive.liveNotes')}
-        asideWidth={320}
+        paneWidth={320}
         aside={
           <view className="p-4 gap-2">
-            <text role="heading" headingLevel={2} className="text-sm font-semibold text-text">{t('adaptive.liveNotes')}</text>
+            <text role="heading" aria-level={2} className="text-sm font-semibold text-text">{t('adaptive.liveNotes')}</text>
             <text className="text-xs text-muted">{t('adaptive.liveNotesBody')}</text>
           </view>
         }

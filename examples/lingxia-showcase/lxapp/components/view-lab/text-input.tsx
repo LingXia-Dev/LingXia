@@ -1,5 +1,5 @@
 // Text & input demos of the View catalogue: each is the body of one demo.
-import { Fragment, useId, useLocal, useView } from '@lingxia/view';
+import { Fragment, t as message, useId, useLocal, useView } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -68,17 +68,19 @@ export function DocumentDemo() {
         <text className="text-xs text-muted tabular-nums">{`${t(labels.updated)} ${updated}`}</text>
         {clauses.map((clause, index) => (
           <view key={clause.heading} className="gap-2">
-            <text role="heading" headingLevel={3} className="text-base font-semibold">{`${index + 1}. ${clause.heading}`}</text>
+            <text role="heading" aria-level={3} className="text-base font-semibold">{`${index + 1}. ${clause.heading}`}</text>
             <text className="text-sm leading-relaxed select-text">
-              {/* t() returns plain text, so a sentence with styled runs is worded in pieces. */}
-              {clause.body} <span className="font-semibold">{clause.term}</span>{t(labels.docDefinedIn)}
-              <span className="font-mono text-xs bg-surface-sunken">{t(labels.docSection(index + 2))}</span>{t(labels.docAndIts)}
-              <span className="italic">{t(labels.docAnnexes)}</span>{t(labels.docEnd)}
+              {message.rich('lab.label.docDefinition', {
+                body: clause.body, word: clause.term, section: index + 2,
+                term: c => <span className="font-semibold">{c}</span>,
+                ref: c => <span className="font-mono text-xs bg-surface-sunken">{c}</span>,
+                annex: c => <span className="italic">{c}</span>,
+              })}
             </text>
             <text className="text-xs text-faint line-clamp-2">{clause.body.repeat(3)}</text>
           </view>
         ))}
-        <text role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.definitions)}</text>
+        <text role="heading" aria-level={3} className="text-base font-semibold">{t(labels.definitions)}</text>
         <view data-testid="lab-document-terms" className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           {clauses.map(clause => <Fragment key={clause.term}><Term word={clause.term} meaning={clause.heading} /></Fragment>)}
         </view>
@@ -120,7 +122,7 @@ export function TypeaheadDemo() {
           onFocus={() => { open.set(true); last.set('focus'); }}
           onBlur={() => { open.set(false); last.set('blur'); }}
           onSubmit={() => last.set('submit')}
-          onKeyDown={{
+          keys={{
             ArrowDown: () => active.set(Math.min(matches.length - 1, active.value + 1)),
             ArrowUp: () => active.set(Math.max(0, active.value - 1)),
             Enter: () => { if (matches[active.value]) take(matches[active.value]); },

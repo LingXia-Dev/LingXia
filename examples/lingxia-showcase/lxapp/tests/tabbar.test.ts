@@ -192,10 +192,11 @@ test('every tab page ends its content above the tab bar', { covers: ['view:scrol
     const pageBox = await page.boundingBox();
     const top = bottom(pageBox) - inset;
     const last = view.css(controls).last();
-    // Start in the page gutter so a nested scroll (perf-lab's list) does not take the fling, but at
-    // least 20 pt in: a screen edge belongs to the system back gesture (16 dp on Android).
+    // Start in the page gutter, but at least 20 pt in: a screen edge belongs to the system back
+    // gesture (16 dp on Android). A 16 pt gutter is narrower than that, so start just above the bar
+    // too, below a nested scroll mid-page (perf-lab's list), which would take the fling itself.
     const gutter = (await last.boundingBox()).x - 6;
-    const start: [number, number] = [Math.max(pageBox.x + 20, gutter), pageBox.y + pageBox.height * 0.6];
+    const start: [number, number] = [Math.max(pageBox.x + 20, gutter), top - 24];
     let previous = Number.NaN;
     for (let attempt = 0; attempt < 10; attempt++) {
       await view.fling('up', 4000, { at: start });

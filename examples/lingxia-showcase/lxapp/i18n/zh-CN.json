@@ -1148,12 +1148,6 @@
   "lab.demo.drawing.live.try": {
     "defaultMessage": "点“播放”后 Logic 每 100 毫秒发送一个采样，每个采样在曲线上追加一段，页面不重新渲染。到达右边缘后曲线重新开始。"
   },
-  "lab.demo.drawing.plot.title": {
-    "defaultMessage": "图表"
-  },
-  "lab.demo.drawing.plot.try": {
-    "defaultMessage": "由数字画出的柱状图、饼图和折线图。点一根柱子即可选中。"
-  },
   "lab.demo.drawing.rings.title": {
     "defaultMessage": "方块外的描边环"
   },
@@ -1623,7 +1617,7 @@
     "defaultMessage": "控件与组合"
   },
   "lab.group.drawing.line": {
-    "defaultMessage": "渐变、边框、描边环、矢量、变换与图表"
+    "defaultMessage": "渐变、边框、描边环、矢量与变换"
   },
   "lab.group.drawing.title": {
     "defaultMessage": "绘制"
@@ -2471,20 +2465,8 @@
   "lab.label.docClause": {
     "defaultMessage": "第 {n} 条"
   },
-  "lab.label.docSection": {
-    "defaultMessage": "第 {n} 节"
-  },
-  "lab.label.docDefinedIn": {
-    "defaultMessage": "的定义见"
-  },
-  "lab.label.docAndIts": {
-    "defaultMessage": "及其"
-  },
-  "lab.label.docAnnexes": {
-    "defaultMessage": "附件"
-  },
-  "lab.label.docEnd": {
-    "defaultMessage": "。"
+  "lab.label.docDefinition": {
+    "defaultMessage": "{body}<term>{word}</term>的定义见<ref>第 {section} 节</ref>及其<annex>附件</annex>。"
   },
   "lab.label.selectHint": {
     "defaultMessage": "长按一个词将其选中，再拖动两端的手柄调整范围。订单编号：{ref}。"
@@ -2671,9 +2653,6 @@
   },
   "lab.readout.pins": {
     "defaultMessage": "第一个圆点 {plain} · 第二个圆点 {own}"
-  },
-  "lab.readout.plot": {
-    "defaultMessage": "{selected, select, no {未选中柱子} other {第 {hour} 小时：{value}}}"
   },
   "lab.readout.presses": {
     "defaultMessage": "链接已点 {n} 次"

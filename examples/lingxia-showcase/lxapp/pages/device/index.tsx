@@ -47,11 +47,11 @@ export function render({ data, actions }: View) {
             >
               {!!data.deviceInfo && (
                 <MetadataList label={t('device.getDeviceInformation')} data-testid="device-info" items={[
-                  { key: 'brand', label: t('device.brand'), value: shown(info.brand) },
-                  { key: 'marketName', label: t('device.marketName'), value: shown(info.marketName || info.model) },
-                  { key: 'model', label: t('device.model'), value: shown(info.model) },
-                  { key: 'osName', label: t('device.osName'), value: shown(info.osName) },
-                  { key: 'osVersion', label: t('device.osVersion'), value: shown(info.osVersion) },
+                  { id: 'brand', label: t('device.brand'), value: shown(info.brand) },
+                  { id: 'marketName', label: t('device.marketName'), value: shown(info.marketName || info.model) },
+                  { id: 'model', label: t('device.model'), value: shown(info.model) },
+                  { id: 'osName', label: t('device.osName'), value: shown(info.osName) },
+                  { id: 'osVersion', label: t('device.osVersion'), value: shown(info.osVersion) },
                 ]} />
               )}
             </Section>
@@ -66,9 +66,9 @@ export function render({ data, actions }: View) {
             >
               {!!data.screenInfo && (
                 <MetadataList label={t('device.getScreenInformation')} data-testid="device-screen" items={[
-                  { key: 'width', label: t('device.width'), value: number(screen.width, 'px') },
-                  { key: 'height', label: t('device.height'), value: number(screen.height, 'px') },
-                  { key: 'scale', label: t('device.scale'), value: number(screen.scale) },
+                  { id: 'width', label: t('device.width'), value: number(screen.width, 'px') },
+                  { id: 'height', label: t('device.height'), value: number(screen.height, 'px') },
+                  { id: 'scale', label: t('device.scale'), value: number(screen.scale) },
                 ]} />
               )}
             </Section>
@@ -82,8 +82,8 @@ export function render({ data, actions }: View) {
               }
             >
               <MetadataList label={t('device.getNetworkType')} data-testid="device-network" items={[
-                { key: 'connected', label: t('device.connected'), value: yesNo(network.isConnected) },
-                { key: 'type', label: t('device.networkType'), value: shown(network.networkType) },
+                { id: 'connected', label: t('device.connected'), value: yesNo(network.isConnected) },
+                { id: 'type', label: t('device.networkType'), value: shown(network.networkType) },
               ]} />
             </Section>
           )}
@@ -96,8 +96,8 @@ export function render({ data, actions }: View) {
               }
             >
               <MetadataList label={t('device.getLocalIpAddresses')} data-testid="device-network" items={[
-                { key: 'ipv4', label: "IPv4", value: shown(network.ipv4) },
-                { key: 'ipv6', label: "IPv6", value: shown(network.ipv6) },
+                { id: 'ipv4', label: "IPv4", value: shown(network.ipv4) },
+                { id: 'ipv6', label: "IPv6", value: shown(network.ipv6) },
               ]} />
             </Section>
           )}
@@ -108,11 +108,11 @@ export function render({ data, actions }: View) {
                 <Button data-testid="device-network-listen-stop" clickAction={actions.stopNetworkChangeListen} label={t('device.stopListening')} />
               </view>
               <MetadataList label={t('device.networkStatusListener')} data-testid="device-network" items={[
-                { key: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.networkListening)) },
-                { key: 'connected', label: t('device.connected'), value: yesNo(changed.isConnected) },
-                { key: 'networkType', label: t('device.networkType'), value: shown(changed.networkType) },
-                { key: 'IPv4', label: "IPv4", value: shown(changed.ipv4) },
-                { key: 'IPv6', label: "IPv6", value: shown(changed.ipv6) },
+                { id: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.networkListening)) },
+                { id: 'connected', label: t('device.connected'), value: yesNo(changed.isConnected) },
+                { id: 'networkType', label: t('device.networkType'), value: shown(changed.networkType) },
+                { id: 'IPv4', label: "IPv4", value: shown(changed.ipv4) },
+                { id: 'IPv6', label: "IPv6", value: shown(changed.ipv6) },
               ]} />
             </Section>
           )}
@@ -147,9 +147,9 @@ export function render({ data, actions }: View) {
               </view>
               <Banner error={lock.error ?? listenOrientation.error} fallback={t('common.requestFailed')} />
               <MetadataList label={t('device.lockAndFollowOrientation')} data-testid="device-orientation" items={[
-                { key: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.orientationListening)) },
-                { key: 'lock', label: t('device.lockTarget'), value: shown(data.orientationLock) },
-                { key: 'value', label: t('device.currentValue'), value: shown(data.deviceOrientationValue) },
+                { id: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.orientationListening)) },
+                { id: 'lock', label: t('device.lockTarget'), value: shown(data.orientationLock) },
+                { id: 'value', label: t('device.currentValue'), value: shown(data.deviceOrientationValue) },
               ]} />
               <view className="flex-row items-center justify-between gap-3">
                 <text className="text-sm font-semibold">{t('device.orientationEvents')}</text>

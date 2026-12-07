@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@lingxia/view": "file:../../../packages/lingxia-view",
+    "@liulidesign/charts": "file:../../../packages/liuli/charts",
     "@liulidesign/core": "file:../../../packages/liuli/core"
   },
   "devDependencies": {

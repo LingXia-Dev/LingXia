@@ -1,10 +1,9 @@
 import { cx, useLocal, useView, type Child } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
-import { BottomSheet } from '@liulidesign/core/BottomSheet';
 import { Button } from '@liulidesign/core/Button';
 import { CodeBlock } from '@liulidesign/core/Code';
 import { Dialog } from '@liulidesign/core/Dialog';
-import { DropdownMenu } from '@liulidesign/core/DropdownMenu';
+import { Menu } from '@liulidesign/core/Menu';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { Popover } from '@liulidesign/core/Popover';
@@ -14,8 +13,8 @@ import { TopBar } from '@liulidesign/core/TopBar';
 import type { DiffMode, JinshuDocument, JinshuProgress, Observation, OutlineItem } from '@liulidesign/jinshu/schema';
 import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
 import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
-import { JinshuOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuOutline';
-import { JinshuView, type JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
+import { Outline } from '@liulidesign/core/Outline';
+import { JinshuView, useJinshuNav, type JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
 import type { RunLog, ScenarioId, ShownFile } from '../shared/agent';
 import { QuizBlockView } from './QuizBlockView';
 import { AgentDrill, RunStrip } from './agentDrill';
@@ -50,10 +49,8 @@ export interface WorkspaceProps {
   readonly syncDoc: JinshuChannelAction;
   readonly onMode: (mode: DocMode) => void;
   readonly onObserve: (events: readonly Observation[]) => void;
-  readonly onCopy: (text: string) => void;
   readonly onRun: (scenario: ScenarioId) => void;
   /** Phone: the system sheet of scenarios. */
-  readonly onPick: () => void;
   readonly onOpenPage: (page: string) => void;
   readonly onBack: () => void;
 }
@@ -93,7 +90,7 @@ export function Workspace(props: WorkspaceProps) {
       endContent={
         // A phone keeps the bar one row: the actions go behind one More, mirroring the back button.
         !isWide ? (
-          <DropdownMenu
+          <Menu
             label="更多"
             alignment="end"
             items={[
@@ -101,24 +98,24 @@ export function Workspace(props: WorkspaceProps) {
                 ? [{ label: '目录', icon: 'list' as const, onClick: () => outlineOpen.set(true), 'data-testid': 'doc-outline' }]
                 : []),
               ...(props.docKey !== '' ? [{ label: '源文件', icon: 'file' as const, onClick: props.onShowFile, 'data-testid': 'doc-file' }] : []),
-              { label: 'Agent 演练', icon: 'play' as const, onClick: props.onPick, 'data-testid': 'assistant-open' },
+              { label: '模拟 Agent', icon: 'play' as const, onClick: () => assistantOpen.set(true), 'data-testid': 'assistant-open' },
             ]}
           >
             <IconButton label="更多" icon="more-vertical" data-testid="doc-more" />
-          </DropdownMenu>
+          </Menu>
         ) : (
         <view className="flex-row items-center gap-1">
           {props.mode === 'read' && props.outline.length > 0 && (
-            <Popover label="目录" title="目录" alignment="end" content={<JinshuOutline items={props.outline} nav={nav} isTitleHidden className="w-64" />}>
+            <Popover title="目录" alignment="end" content={<Outline items={props.outline} value={nav.state.activeHeadingId} onChange={nav.scrollTo} isTitleHidden className="w-64" />}>
               <IconButton label="目录" icon="list" data-testid="doc-outline" />
             </Popover>
           )}
           {props.docKey !== '' && <IconButton label="源文件" icon="file" onClick={props.onShowFile} data-testid="doc-file" />}
           <IconButton
-            label={isWide && assistantOpen.value ? '收起 Agent 演练' : 'Agent 演练'}
+            label={isWide && assistantOpen.value ? '收起模拟 Agent' : '模拟 Agent'}
             icon="play"
             variant={isWide && assistantOpen.value ? 'tonal' : 'ghost'}
-            onClick={() => (isWide ? assistantOpen.set(!assistantOpen.value) : props.onPick())}
+            onClick={() => assistantOpen.set(!assistantOpen.value)}
             data-testid="assistant-open"
           />
         </view>
@@ -143,7 +140,6 @@ export function Workspace(props: WorkspaceProps) {
           <JinshuEditor
             channel={props.syncDoc}
             docKey={props.docKey}
-            isDirty={props.dirty}
             saveStatus={props.saveStatus}
             isToolbarSticky
             customBlocks={CUSTOM_BLOCKS}
@@ -184,7 +180,7 @@ export function Workspace(props: WorkspaceProps) {
             <Banner
               tone="info"
               title={`${props.waiting} 项等你审阅`}
-              message="助手的建议或保存请求在编辑模式里逐条处理。"
+              description="助手的建议或保存请求在编辑模式里逐条处理。"
               action={{ label: '去审阅', onClick: () => props.onMode('edit') }}
               data-testid="waiting-banner"
             />
@@ -199,7 +195,6 @@ export function Workspace(props: WorkspaceProps) {
           hasUpdateHighlights
           resume={props.resume}
           openAt={props.openAt}
-          onCopyCode={code => props.onCopy(code)}
           onObserve={props.onObserve}
           />
         </view>,
@@ -213,7 +208,7 @@ export function Workspace(props: WorkspaceProps) {
         <Banner
           tone="warning"
           title="导入时有些内容无法原样保留"
-          message={props.importNotes.join('、')}
+          description={props.importNotes.join('、')}
           onDismiss={props.onDismissNotes}
           data-testid="import-notes"
         />
@@ -228,9 +223,9 @@ export function Workspace(props: WorkspaceProps) {
       }} onOpenPage={props.onOpenPage} onClose={isWide ? undefined : () => assistantOpen.set(false)} />
   );
 
-  // The drill stands in for an agent outside the app. Wide: beside the document, not modal, so changes
-  // land in view. Phone: a system sheet picks a scenario and closes, a strip reports it, and the full
-  // log opens only on request, so the document is never covered while it changes.
+  // The simulated agent stands in for one outside the app. Wide: beside the document, not modal, so
+  // changes land in view. Phone: a sheet picks a task and steps aside, a strip reports it, and the log
+  // opens again only on request, so the document is never covered while it changes.
   return (
     <page className="bg-canvas">
       {toolbar}
@@ -239,7 +234,7 @@ export function Workspace(props: WorkspaceProps) {
       <FileDialog key={`file-${props.docKey}`} docKey={props.docKey} file={props.file?.doc === props.docKey ? props.file : null} onClose={props.onCloseFile} onCopy={props.onCopyFile} />
       {isWide ? (
         assistantOpen.value ? (
-          <Split asideLabel="Agent 演练" asideWidth={340} aside={panel} data-testid="doc-split">
+          <Split asideLabel="模拟 Agent" paneWidth={340} aside={panel} data-testid="doc-split">
             {content}
           </Split>
         ) : (
@@ -256,12 +251,12 @@ export function Workspace(props: WorkspaceProps) {
               onDismiss={() => dismissed.set(latest.id)}
             />
           )}
-          <BottomSheet isOpen={assistantOpen.value} onOpenChange={open => assistantOpen.set(open)} label="Agent 演练" isLabelHidden className="px-0 pb-2 gap-0">
+          <Dialog placement="bottom" isOpen={assistantOpen.value} onOpenChange={open => assistantOpen.set(open)} label="模拟 Agent" isLabelHidden className="px-0 pb-2 gap-0">
             <view style={{ height: Math.round(env.viewport.height * 0.7) }}>{panel}</view>
-          </BottomSheet>
-          <BottomSheet isOpen={outlineOpen.value} onOpenChange={open => outlineOpen.set(open)} label="目录">
-            <JinshuOutline items={props.outline} nav={nav} isTitleHidden onSelect={() => outlineOpen.set(false)} />
-          </BottomSheet>
+          </Dialog>
+          <Dialog placement="bottom" isOpen={outlineOpen.value} onOpenChange={open => outlineOpen.set(open)} label="目录">
+            <Outline items={props.outline} value={nav.state.activeHeadingId} onChange={id => { nav.scrollTo(id); outlineOpen.set(false); }} isTitleHidden />
+          </Dialog>
         </>
       )}
     </page>
@@ -315,7 +310,7 @@ function FileDialog({
             />
           )}
           {asMarkdown && file.format === 'json' && file.lost.length > 0 && (
-            <Banner tone="warning" title="Markdown 无法保留这些内容" message={file.lost.join('、')} data-testid="export-lost" />
+            <Banner tone="warning" title="Markdown 无法保留这些内容" description={file.lost.join('、')} data-testid="export-lost" />
           )}
           {/* The dialog's body scrolls a long file. */}
           <CodeBlock

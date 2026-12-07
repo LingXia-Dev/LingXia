@@ -1,5 +1,5 @@
 // Gestures & pointer demos of the View catalogue: each is the body of one demo.
-import { Fragment, useBox, useLocal, useView, type PointerEvent } from '@lingxia/view';
+import { Fragment, useBox, useLocal, useView, type PointerInputEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -22,11 +22,13 @@ export function ScrubDemo() {
       <view box={box} data-testid="lab-scrub-plot" pointerAxis="x" aria-label={t(labels.month)} aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
         aria-valuetext={`Month ${at.value + 1}`} aria-actions="lab-scrub-start"
         onPointer={event => {
-          if (event.phase === 'increment') at.set(Math.min(count - 1, at.value + 1));
-          else if (event.phase === 'decrement') at.set(Math.max(0, at.value - 1));
-          else if (event.phase !== 'leave' && event.phase !== 'cancel' && event.width > 0)
+          if (event.phase !== 'leave' && event.phase !== 'cancel' && event.width > 0)
             at.set(Math.max(0, Math.min(count - 1, Math.floor(event.x / event.width * count))));
           last.set(`${event.phase} ${event.pointer}`);
+        }}
+        onAdjust={({ direction }) => {
+          at.set(direction === 'increment' ? Math.min(count - 1, at.value + 1) : Math.max(0, at.value - 1));
+          last.set(`${direction} keyboard`);
         }}
         className="flex-row h-24 rounded-xl bg-surface-sunken">
         <view style={{ width: width ? (at.value + 0.5) * width / count : 0 }} />
@@ -101,7 +103,7 @@ export function DetentsDemo() {
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full h-[85dvh] p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-spring starting:translate-y-full exit:translate-y-full">
         <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
-        <text data-testid="lab-detents-title" role="heading" headingLevel={3} className="text-base font-semibold">{t(labels.places)}</text>
+        <text data-testid="lab-detents-title" role="heading" aria-level={3} className="text-base font-semibold">{t(labels.places)}</text>
         <scroll data-testid="lab-detents-list" className="grow basis-0">
           {Array.from({ length: 30 }, (_, i) => <text key={`p${i}`} data-testid={`lab-detents-row-${i + 1}`} className="py-2 text-sm">{`Place ${i + 1}`}</text>)}
         </scroll>
@@ -328,7 +330,7 @@ export function HoldDemo() {
   const page = useLocal(0);
   const last = useLocal('none');
   const t = useSay();
-  const hear = (event: PointerEvent) => {
+  const hear = (event: PointerInputEvent) => {
     if (event.phase === 'hold') held.set(true);
     else if (event.phase === 'up' || event.phase === 'cancel') held.set(false);
     if (event.phase !== 'move') last.set(event.phase);

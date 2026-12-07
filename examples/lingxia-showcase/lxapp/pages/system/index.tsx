@@ -69,11 +69,11 @@ export function render({ data, actions }: View) {
             >
               {base && (
                 <MetadataList label={t('system.fetchAppBaseInfo')} data-testid="system-base" items={[
-                  { key: 'language', label: t('system.displayLanguage'), value: shown(data.displayLanguage) },
-                  { key: 'os', label: "OS", value: shown(base.os) },
-                  { key: 'productName', label: t('system.productName'), value: shown(base.productName) },
-                  { key: 'version', label: t('system.productVersion'), value: shown(base.version) },
-                  { key: 'sdkVersion', label: t('system.sdkVersion'), value: shown(base.sdkVersion) },
+                  { id: 'language', label: t('system.displayLanguage'), value: shown(data.displayLanguage) },
+                  { id: 'os', label: "OS", value: shown(base.os) },
+                  { id: 'productName', label: t('system.productName'), value: shown(base.productName) },
+                  { id: 'version', label: t('system.productVersion'), value: shown(base.version) },
+                  { id: 'sdkVersion', label: t('system.sdkVersion'), value: shown(base.sdkVersion) },
                 ]} />
               )}
             </Section>
@@ -89,8 +89,8 @@ export function render({ data, actions }: View) {
             >
               {setting && (
                 <MetadataList label={t('system.fetchSystemSetting')} data-testid="system-settings" items={[
-                  { key: 'wifiEnabled', label: t('system.wifiEnabled'), value: yesNo((setting.wifiEnabled)) },
-                  { key: 'locationEnabled', label: t('system.locationEnabled'), value: yesNo((setting.locationEnabled)) },
+                  { id: 'wifiEnabled', label: t('system.wifiEnabled'), value: yesNo((setting.wifiEnabled)) },
+                  { id: 'locationEnabled', label: t('system.locationEnabled'), value: yesNo((setting.locationEnabled)) },
                 ]} />
               )}
             </Section>
@@ -111,8 +111,8 @@ export function render({ data, actions }: View) {
               }
             >
               <MetadataList label={t('system.launchAtStartup')} data-testid="system-autostart" items={[
-                { key: 'status', label: t('system.supported'), value: yesNo((data.autostartSupported)) },
-                { key: 'enabledOs', label: t('system.enabledOs'), value: yesNo((data.autostartEnabled)) },
+                { id: 'status', label: t('system.supported'), value: yesNo((data.autostartSupported)) },
+                { id: 'enabledOs', label: t('system.enabledOs'), value: yesNo((data.autostartEnabled)) },
               ]} />
               <Banner error={autostartRead.error ?? autostartToggle.error} />
               <Button size="sm" data-testid="system-autostart-refresh" onClick={autostartRead.run} label={t('system.reReadOsState')} />
@@ -128,9 +128,9 @@ export function render({ data, actions }: View) {
               }
             >
               <MetadataList label={t('system.productCache')} data-testid="system-cache" items={[
-                { key: 'size', label: t('system.reclaimableEstimate'), value: bytes(data.cacheBytes) },
-                { key: 'freed', label: t('system.lastFreedEstimate'), value: bytes(cleared?.freedBytes) },
-                ...(cleared ? [{ key: 'status', label: t('system.result'), value: cacheResult }] : []),
+                { id: 'size', label: t('system.reclaimableEstimate'), value: bytes(data.cacheBytes) },
+                { id: 'freed', label: t('system.lastFreedEstimate'), value: bytes(cleared?.freedBytes) },
+                ...(cleared ? [{ id: 'status', label: t('system.result'), value: cacheResult }] : []),
               ]} />
               {cacheFailure ? <Banner tone="danger" data-testid="system-cache-error" title={cacheFailure} /> : null}
               <text className="text-xs text-muted">{t('system.runningAppsKeepTheir')}</text>
@@ -158,9 +158,9 @@ export function render({ data, actions }: View) {
                 onChange={target.set}
               />
               <MetadataList label={t('system.localNotifications')} data-testid="system-notification" items={[
-                { key: 'supported', label: t('system.supported'), value: yesNo((data.notificationSupported)) },
-                { key: 'status', label: t('system.permission'), value: shown(data.notificationPermission) },
-                { key: 'result', label: t('system.lastId'), value: shown(data.notificationLastId) },
+                { id: 'supported', label: t('system.supported'), value: yesNo((data.notificationSupported)) },
+                { id: 'status', label: t('system.permission'), value: shown(data.notificationPermission) },
+                { id: 'result', label: t('system.lastId'), value: shown(data.notificationLastId) },
               ]} />
               <Banner error={notificationRead.error ?? notificationShow.error ?? notificationCancel.error} />
               <view className="grid gap-2 grid-cols-2">
@@ -176,8 +176,8 @@ export function render({ data, actions }: View) {
               description={data.bannerSupported ? t('system.bannerDetail') : t('system.notOnHost')}
             >
               <MetadataList label={t('system.desktopBanner')} data-testid="system-banner" items={[
-                { key: 'supported', label: t('system.supported'), value: yesNo((data.bannerSupported)) },
-                { key: 'last', label: t('system.lastResult'), value: shown(data.bannerLast) },
+                { id: 'supported', label: t('system.supported'), value: yesNo((data.bannerSupported)) },
+                { id: 'last', label: t('system.lastResult'), value: shown(data.bannerLast) },
               ]} />
               {bannerFailure ? <Banner tone="danger" title={bannerFailure} /> : null}
               <Button size="sm" data-testid="system-banner-reread" clickAction={actions.refreshBanner} label={t('system.reReadSupport')} />
