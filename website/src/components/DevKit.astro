@@ -1,0 +1,45 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import Icon from './Icon.astro';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t } = Astro.props;
+---
+
+<section id="devkit" class="section">
+  <div class="mx-auto max-w-7xl px-5 sm:px-8">
+    <SectionHeading eyebrow={t.devkit.eyebrow} title={t.devkit.title} subtitle={t.devkit.subtitle} />
+
+    <div class="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {
+        t.devkit.items.map((item, i) => (
+          <div class="reveal" data-delay={(i % 4) * 60}>
+            <div class="card card-hover flex h-full flex-col p-5">
+              <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 text-jade-600">
+                <Icon name={item.icon} size={20} />
+              </span>
+              <h3 class="mt-4 font-display text-base font-semibold text-fg">{item.title}</h3>
+              <p class="mt-1.5 flex-1 text-[0.9rem] leading-relaxed text-fg-muted">{item.desc}</p>
+              <code class="mt-4 block truncate rounded-lg bg-ink-900 px-3 py-2 font-mono text-[0.72rem] text-jade-200">{item.cmd}</code>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="reveal mt-12">
+      <p class="text-center font-mono text-[0.68rem] font-medium uppercase tracking-[0.16em] text-fg-dim">{t.devkit.hostLabel}</p>
+      <div class="mt-4 flex flex-wrap justify-center gap-2">
+        {
+          t.devkit.host.map((h) => (
+            <span class="rounded-full border border-black/8 bg-white px-3.5 py-1.5 text-sm text-fg-muted shadow-sm">{h}</span>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>

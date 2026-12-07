@@ -1,0 +1,108 @@
+---
+import { Code } from 'astro:components';
+import SectionHeading from './SectionHeading.astro';
+import Icon from './Icon.astro';
+import { withBase } from '~/lib/url';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t } = Astro.props;
+
+// A complete page from the View guide's opening chapter.
+const source = `import { useLocal, useRequest } from '@lingxia/view';
+import type { View } from './$types';
+
+export function render({ data, actions }: View) {
+  const note = useRequest(actions.load, { params: { id: data.id } });
+  const draft = useLocal('');
+  return (
+    <page className="bg-canvas">
+      <scroll className="grow">
+        <view className="p-4 gap-3">
+          <text role="heading" className="text-xl font-semibold">
+            {note.value?.title ?? 'Loading…'}
+          </text>
+          <input bind={draft} aria-label="Reply" placeholder="Reply"
+            className="px-3 py-2 rounded-lg border border-line" />
+          <button disabled={!draft.value} onClick={() => draft.set('')}
+            className="px-4 py-2 rounded-lg bg-accent-solid text-on-accent-solid">
+            Send
+          </button>
+        </view>
+      </scroll>
+    </page>
+  );
+}`;
+---
+
+<section id="view" class="section">
+  <div class="mx-auto max-w-7xl px-5 sm:px-8">
+    <SectionHeading eyebrow={t.view.eyebrow} title={t.view.title} subtitle={t.view.subtitle} />
+
+    <div class="mt-14 grid items-start gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+      <div class="reveal ring-aura dark-surface min-w-0 overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/20">
+        <div class="flex items-center gap-2 border-b border-white/8 bg-white/[0.02] px-4 py-3">
+          <span class="h-3 w-3 rounded-full bg-[#ff5f57]/80"></span>
+          <span class="h-3 w-3 rounded-full bg-[#febc2e]/80"></span>
+          <span class="h-3 w-3 rounded-full bg-[#28c840]/80"></span>
+          <span class="ml-2 font-mono text-xs text-fg-dim">{t.view.file}</span>
+        </div>
+        <div class="view-code overflow-x-auto px-1 py-2 text-[0.8rem] leading-6">
+          <Code code={source} lang="tsx" theme="github-dark-default" />
+        </div>
+      </div>
+
+      <div class="reveal" data-delay="100">
+        <ol class="relative space-y-3">
+          {
+            t.view.steps.map((step, i) => (
+              <li class="card flex gap-4 p-4 sm:p-5">
+                <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-jade-500/12 font-mono text-xs font-semibold text-jade-700">
+                  {i + 1}
+                </span>
+                <div class="min-w-0">
+                  <h3 class="font-display text-base font-semibold text-fg">{step.title}</h3>
+                  <p class="mt-1 text-[0.9rem] leading-relaxed text-fg-muted">{step.desc}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+        <p class="mt-5 text-sm leading-relaxed text-fg-dim">{t.view.chrome}</p>
+        <a href={withBase('/view/')} class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-jade-700 transition-colors hover:text-jade-600">
+          {t.view.cta}
+          <Icon name="arrow" size={15} />
+        </a>
+      </div>
+    </div>
+
+    <div class="reveal mt-14">
+      <p class="font-mono text-[0.68rem] font-medium uppercase tracking-[0.16em] text-jade-600">{t.view.paths.label}</p>
+      <div class="mt-4 grid gap-4 md:grid-cols-3">
+        {
+          t.view.paths.items.map((p) => (
+            <div class="card flex h-full flex-col p-5">
+              <div class="flex items-center justify-between gap-3">
+                <h3 class="font-display text-base font-semibold text-fg">{p.title}</h3>
+                <span class={`rounded-full px-2.5 py-0.5 font-mono text-[0.66rem] font-medium ${p.primary ? 'bg-jade-500/12 text-jade-700' : 'bg-black/[0.05] text-fg-muted'}`}>{p.badge}</span>
+              </div>
+              <p class="mt-2 flex-1 text-[0.9rem] leading-relaxed text-fg-muted">{p.desc}</p>
+              <code class="mt-4 block truncate font-mono text-[0.72rem] text-fg-dim">{p.meta}</code>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .view-code :global(pre) {
+    background: transparent !important;
+    padding: 0.75rem 1rem;
+    margin: 0;
+  }
+</style>

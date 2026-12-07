@@ -3,10 +3,10 @@ import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import starlight from '@astrojs/starlight';
 
-// The Logic JS API reference is generated into src/content/docs/reference/api/
-// by scripts/gen-logic-api.mjs before astro runs (see package.json), one page
-// per capability group. Generators prefer sibling packages in this repo.
-// The sidebar picks the output up as an ordinary directory.
+// Generated before astro runs (see package.json), from sibling sources in this repo:
+// the Logic JS API (scripts/gen-logic-api.mjs → reference/api/) and the View language
+// docs (scripts/gen-view-docs.mjs → view/ and reference/view/). The sidebar picks
+// each output up as an ordinary directory.
 
 // GitHub Pages project-site config.
 // The repo is served at https://lingxia-dev.github.io/LingXia/, so `base` is the repo name.
@@ -50,9 +50,20 @@ export default defineConfig({
           items: [{ autogenerate: { directory: 'guide' } }],
         },
         {
+          label: 'View language',
+          translations: { 'zh-CN': 'View 语言' },
+          items: [{ autogenerate: { directory: 'view' } }],
+        },
+        {
           label: 'Reference',
           translations: { 'zh-CN': '参考' },
           items: [
+            {
+              label: 'View reference',
+              translations: { 'zh-CN': 'View 参考' },
+              collapsed: true,
+              items: [{ autogenerate: { directory: 'reference/view' } }],
+            },
             {
               slug: 'reference/logic-api',
               label: 'About the Logic API',

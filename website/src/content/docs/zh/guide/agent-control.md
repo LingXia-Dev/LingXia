@@ -2,88 +2,45 @@
 title: Agent 控制
 description: 让本地命令行或 agent 驱动你交付的产品，开关始终握在用户手里。
 sidebar:
-  order: 11
+  order: 12
 ---
 
-`lxdev` 驱动的是**开发**会话。交付出去的产品则可以开放自己的本地接口，让命令行或
-agent 直接驱动已安装的应用（macOS 与 Windows）。产品决定开放哪些面，用户决定接口
-是否打开。
+`lxdev` 驱动的是**开发**会话。已交付的产品可以提供自己的本地接口，让命令行或 agent 在 macOS 和 Windows 上驱动已安装的应用。产品决定开放哪些能力，用户决定是否打开这个接口。
 
-## 声明控制面
+## 声明能力
 
 ```yaml
 capabilities:
   appUse: true       # 本产品自己的窗口
   computerUse: true  # 整台机器
-  browserUse: true   # 本产品的内置浏览器（需要 `browser`）
+  browserUse: true   # 本产品的应用内浏览器（需要 `browser`）
 ```
 
-这些能力由运行中的产品强制执行。`computerUse` 蕴含 `appUse`——能控制整机自然也能
-触达产品自身窗口。`browserUse` 相互独立，且永远够不到外部的 Chrome、Edge 或
-Safari 进程：那些是普通的机器窗口，需要 `computerUse`。被拒绝的命名空间就是最终
-结论。
+- `appUse`——对本产品窗口的截图、窗口列表、鼠标和键盘；可执行文件本身成为它的命令行。
+- `computerUse`——任意窗口、合成输入、无障碍树。它包含 `appUse`。
+- `browserUse`——只限本产品的应用内浏览器。外部浏览器是普通的系统窗口，需要 `computerUse`。
 
-## 产品自身即命令
+这些由运行中的产品强制执行。被拒绝的命名空间就是最终结果。
 
-接口只属于启动该应用的用户，只在应用运行时应答，并且只开放产品声明的控制面。LingXia
-不提供 `control enable`、`control disable` 或其他可由 agent 自行授予访问权的命令；开关
-属于产品及其可信设置页面。
+## 开关在用户手里
 
-产品从 `HostAddon::start_services` 调用
-`lingxia_control_runtime::local_control::install(enabled)`，传入产品自己持久化的偏好。尚未
-交付设置页面时，可以明确用 `true` 作为过渡默认值；后续通过
-`local_control::set_enabled` 即时应用变化，用 `local_control::is_enabled` 查询实时状态。
+声明只是让产品具备这项能力；在用户打开之前，接口保持关闭。它只对启动应用的那个用户开放，只在应用运行时响应，也只暴露声明过的能力。LingXia 不提供任何可由 agent 调用的授权方式——这个决定以及对应的设置界面都归产品所有。
 
-LingXia 把 endpoint 放在 `<app_data>/lingxia/control`，绝不会把 executable、locator 或
-socket 写进宿主拥有的 `app_state`。
+在 `HostAddon::start_services` 中（放在 `#[cfg(feature = "control")]` 下），用产品保存的偏好调用 `lingxia_control_runtime::local_control::install(enabled)`。`local_control::set_enabled` 立即生效，`local_control::is_enabled` 返回当前状态。
 
-这不是 `lxdev`。宿主拥有的 `AutomationRuntime` 带原生 runtime 权限，不会冒充某个
-lxapp。lxapp 清单里的 `automation` 或 `host` 只是请求；跨 lxapp、浏览器、shell、
-设备、终端和桌面进程操作还需要封存在该 session 上的原生 grant。已保留的 driver
-每次调用都会再校验，owner session 开始拆除时即失效。
+`local_control::subscribe` 以 `ControlEvent` 报告每个 agent 会话：开始、每个请求一条活动记录（读取、修改或未分类），以及结束（空闲 20 秒、`stop_current_session()`，或访问被关闭）。agent 控制期间，外壳会显示自己的指示器和“停止”按钮；agent 绝不能隐藏或关闭它。
 
-原生终端快照与命令通过绑定到 owner 的 surface handle 寻址，而不是全局有效的
-surface-id 字符串。重启或会话接管不能复用失效句柄。
+## 产品就是它自己的命令
 
-变更操作不需要额外参数；助手操作期间，应用会显示提示并提供“停止”。只有请求明确授权
-破坏性效果时才使用 `--allow-destructive`。
+agent 工具以 `<可执行文件> --cli …` 的方式调用产品；没有框架提供的启动器。产品自己负责它的 agent skill，以及 skill 如何找到可执行文件——例如，正式版构建可以把 `current_exe()` 的路径写到产品自有的定位文件中，开发版构建不去覆盖它。
 
-叶子命令用 `--help` 说明自己的语法，能给 `--json` 的优先用 `--json`。失败使用稳定
-退出码——2 用法错误、3 未找到、4 有歧义、5 超时、6 权限或拒绝、7 不支持、8 不可用、
-9 句柄失效、10 目标已解析但执行失败。
+在 `HostAddon::install_product_cli` 中用 `cli.command(name, about, handler)` 添加产品命令；它在解析参数之前、在界面、服务和数据库启动之前执行。对应的应用内请求命名空间在 `install_host_apis` 中注册。两者都只在宿主 crate 的 `control` feature 下存在，声明了上述任一能力时构建会自动开启它；放到 `start_services` 里注册就太晚了。
 
-## 接入产品自己的 Agent 工具
+## 驱动已交付的产品
 
-LingXia 提供本地命令传输，但 Codex、Claude 或其他 Agent 集成由宿主产品自己负责。
-Agent 工具用私有的 `--cli` 参数执行产品本身的准确 executable；框架不再生成 launcher，
-也不假设 agent 能读取用户 shell 的 `PATH`。
+agent 使用产品命令行时的规则：
 
-prod 构建可以把 `current_exe()` 原子写成产品 locator 中唯一一行，例如
-`~/.<product>/path`。dev 构建不应覆盖 prod locator；产品 skill 可以先解析一个
-明确的开发覆盖变量（例如 `<PRODUCT>_PATH`），再读取 prod locator。dev 与 prod
-的 app-data 目录不同，因此 endpoint 已自然隔离。
-
-LingXia 不选择 locator，也不生成会与产品业务规则发生漂移的 skill；二者都由宿主拥有
-并分发。Agent 工具应在描述能力前查询运行中的产品。
-
-Provider 应在 `HostAddon::install_product_cli` 中通过
-`cli.command(name, about, handler)` 声明命令。LingXia 会在独立 CLI 进程解析参数之前
-调用该 hook，此时 UI、service 与数据库都尚未初始化。对应的 App 内请求 namespace
-放在 `install_host_apis`；等到 `start_services` 再注册任一侧都太晚。
-
-产品 skill 会添加框架保留的 `--cli` 判别参数，LingXia 在内置命令或 provider
-解析参数前将其移除。这样无 TTY 的 Agent 启动也会保持 CLI 模式，同时不会把框架参数
-泄漏给产品命令。
-
-## 权限与告知
-
-在 macOS 上，`computerUse` 需要"辅助功能"与"屏幕录制"。命令在产品进程内执行，因此
-macOS 把这两项授权归属到已安装的产品，而不是调用它的终端。做整机操作前应先检查：
-
-```text
-<product> computer permissions --json
-```
-
-第一条会产生改动的命令会打开一个可见的活动指示器：它跟随操作，静置一段时间后隐藏；
-只读命令不会打开它。被控制的会话还会在整个会话期间保持一条常驻告知，包括只读阶段。
-两者都不是 agent 命令——agent 绝不能隐藏或关闭它们。
+- 阅读 `<产品> --help` 和各子命令的 `--help`；优先使用 `--json`。
+- 退出码：2 用法错误，3 未找到，4 有歧义，5 超时，6 权限不足或被拒绝，7 不支持，8 不可用，9 句柄过期，10 目标已解析但执行失败。
+- 在 macOS 上，`computerUse` 需要“辅助功能”和“屏幕录制”权限，授予对象是产品本身。做整机操作前先运行 `<产品> computer permissions --json`；缺少权限时询问用户，不要反复重试。
+- 只有在用户明确要求破坏性操作时才传 `--allow-destructive`。

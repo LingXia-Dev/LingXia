@@ -1,0 +1,468 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import Icon from './Icon.astro';
+import { guideUrl } from '~/lib/url';
+import type { Lang, T } from '~/i18n/ui';
+
+interface Props {
+  t: T;
+  lang: Lang;
+}
+const { t, lang } = Astro.props;
+const s = t.shell;
+---
+
+<section id="adaptive" class="section">
+  <div class="mx-auto max-w-7xl px-5 sm:px-8">
+    <SectionHeading eyebrow={s.eyebrow} title={s.title} subtitle={s.subtitle} />
+
+    <div class="reveal mt-12" data-shell data-strings={JSON.stringify(s.js)}>
+      <div class="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+        <div role="radiogroup" aria-label={s.deviceLabel} class="seg">
+          {s.devices.map((d, i) => (
+            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-device={d.id}>{d.label}</button>
+          ))}
+        </div>
+        <div role="radiogroup" aria-label={s.scenarioLabel} class="seg">
+          {s.scenarios.map((d, i) => (
+            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-scenario={d.id}>{d.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="mt-3 flex h-8 items-center justify-center gap-3 text-sm text-fg-muted" data-width-row hidden>
+        <label for="shell-width">{s.widthLabel}</label>
+        <input id="shell-width" type="range" min="480" max="1600" step="10" value="1200" class="w-56 accent-jade-600" data-width />
+        <output class="w-16 font-mono text-xs" data-width-out>1200 dp</output>
+      </div>
+
+      <div class="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm text-fg-muted" data-aside-row hidden>
+        <span>{s.slotLabel}</span>
+        <div role="radiogroup" aria-label={s.slotLabel} class="seg">
+          {s.slotTabs.map((d, i) => (
+            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-tabs={i + 1}>{d}</button>
+          ))}
+        </div>
+        <button type="button" class="seg-btn" aria-pressed="false" data-collapse>{s.js.collapse}</button>
+      </div>
+
+      <div class="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+        <div class="stage-box card flex min-h-[40rem] items-center justify-center overflow-hidden p-5 sm:p-8" data-box>
+          <div class="shell-wrap" data-wrap aria-hidden="true"><div class="shell" data-stage></div></div>
+        </div>
+        <div class="card p-5" aria-live="polite">
+          <p class="font-mono text-[0.68rem] font-medium uppercase tracking-[0.16em] text-jade-600">{s.readsLabel}</p>
+          <dl class="mt-3 space-y-2 text-sm" data-readout></dl>
+          <p class="mt-5 font-mono text-[0.68rem] font-medium uppercase tracking-[0.16em] text-jade-600">{s.whyLabel}</p>
+          <ul class="mt-2 space-y-1.5 text-[0.85rem] leading-relaxed text-fg-muted" data-why></ul>
+        </div>
+      </div>
+
+      <p class="mt-5 text-center text-sm text-fg-dim">
+        {s.note}
+        <a href={guideUrl(lang, 'adaptive-surfaces')} class="ml-1 inline-flex items-center gap-1 font-semibold text-jade-700 hover:text-jade-600">
+          {s.cta}<Icon name="arrow" size={14} />
+        </a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .seg {
+    display: inline-flex;
+    border-radius: 0.7rem;
+    border: 1px solid rgb(0 0 0 / 0.09);
+    background: #fff;
+    padding: 3px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  }
+  .seg button {
+    border-radius: 0.5rem;
+    padding: 0.38rem 0.85rem;
+    color: var(--color-fg-muted);
+    transition: background 0.2s, color 0.2s;
+  }
+  .seg button:hover { color: var(--color-fg); }
+  .seg-btn { border-radius: 0.7rem; border: 1px solid rgb(0 0 0 / 0.09); background: #fff; padding: 0.42rem 0.95rem; font-size: 0.85rem; font-weight: 500; color: var(--color-fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+  .seg-btn[aria-pressed='true'] { background: var(--color-ink-900); color: #fff; }
+  .seg button[aria-checked='true'] { background: var(--color-ink-900); color: #fff; }
+
+  .stage-box {
+    background:
+      radial-gradient(60% 70% at 50% 40%, rgb(255 255 255 / 0.9), transparent 70%),
+      radial-gradient(circle at 1px 1px, rgb(0 0 0 / 0.06) 1px, transparent 0) 0 0 / 18px 18px,
+      #f4f5f1;
+  }
+  .shell-wrap { position: relative; transition: width 0.45s var(--ease-out-expo), height 0.45s var(--ease-out-expo); }
+  .shell {
+    position: absolute; left: 0; top: 0; transform-origin: 0 0;
+    background: #fff; overflow: hidden;
+    font-family: var(--font-sans); color: #111418; -webkit-font-smoothing: antialiased;
+    transition: width 0.45s var(--ease-out-expo), height 0.45s var(--ease-out-expo), transform 0.45s var(--ease-out-expo), border-radius 0.45s;
+  }
+  .shell.touch { box-shadow: 0 0 0 11px #15181d, 0 0 0 12.5px #3a3f47, 0 60px 90px -40px rgb(0 0 0 / 0.55); }
+  .shell.desk { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.14), 0 40px 80px -30px rgb(0 0 0 / 0.4); }
+
+  .shell :global(.g) {
+    position: absolute; overflow: hidden; box-sizing: border-box;
+    transition: left 0.45s var(--ease-out-expo), top 0.45s var(--ease-out-expo), width 0.45s var(--ease-out-expo), height 0.45s var(--ease-out-expo), opacity 0.3s;
+  }
+  .shell :global(.g.enter) { opacity: 0; }
+
+  /* status bar + island */
+  .shell :global(.status) { display: flex; align-items: center; justify-content: space-between; padding: 0 30px 0 36px; font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
+  .shell :global(.status.slim) { padding: 0 18px; font-size: 12px; }
+  .shell :global(.status.band) { background: #eff2ef; }
+  .shell :global(.status .sys) { display: flex; gap: 6px; align-items: center; }
+  .shell :global(.status .bat) { width: 24px; height: 11px; border-radius: 3.5px; border: 1.2px solid currentColor; opacity: 0.9; position: relative; }
+  .shell :global(.status .bat::after) { content: ''; position: absolute; inset: 1.5px; right: 5px; border-radius: 1.5px; background: currentColor; }
+  .shell :global(.status.slim .bat) { width: 20px; height: 9px; }
+  .shell :global(.island) { background: #000; border-radius: 20px; }
+
+  /* nav bar */
+  .shell :global(.nav) { background: rgb(255 255 255 / 0.94); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 17px; letter-spacing: -0.01em; border-bottom: 0.5px solid #e6e8eb; }
+  .shell :global(.nav.mac) { font-size: 13px; }
+  .shell :global(.drawer) { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px 0 8px; border-radius: 15px; background: #f1f3f4; font-size: 13px; font-weight: 600; color: #3b424a; }
+  .shell :global(.drawer svg) { width: 16px; height: 16px; }
+
+  /* capsule — 2 × 38 buttons, 0.5 divider, 4 edge padding, hairline + soft shadow */
+  .shell :global(.capsule) { display: flex; align-items: center; justify-content: center; padding: 0 4px; border-radius: 999px; background: #fff; border: 0.5px solid #d1d1d6; box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); color: #000; }
+  .shell :global(.capsule span) { flex: 1; display: flex; align-items: center; justify-content: center; height: 100%; }
+  .shell :global(.capsule i) { width: 0.5px; height: 20px; background: #d1d1d6; flex: none; }
+  .shell :global(.capsule svg) { width: 22px; height: 22px; }
+
+  /* page content */
+  .shell :global(.page) { background: #fff; }
+  .shell :global(.size) { position: absolute; right: 12px; bottom: 12px; z-index: 3; font-family: var(--font-mono); font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: #10161d; color: #fff; white-space: nowrap; box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.4); }
+  .shell :global(.size b) { color: var(--color-jade-300); font-weight: 500; }
+  .shell :global(.size.compact b) { color: #ffd479; }
+  .shell :global(.mail) { display: flex; height: 100%; }
+  .shell :global(.list) { flex: 1; min-width: 0; }
+  .shell :global(.mail.split .list) { flex: none; width: 300px; border-right: 0.5px solid #e6e8eb; }
+  .shell :global(.search) { margin: 10px 16px 6px; height: 36px; border-radius: 10px; background: #f1f3f4; display: flex; align-items: center; gap: 8px; padding: 0 12px; color: #8b939b; font-size: 15px; }
+  .shell :global(.search svg) { width: 16px; height: 16px; }
+  .shell :global(.mrow) { display: flex; gap: 12px; padding: 11px 16px; align-items: flex-start; }
+  .shell :global(.mrow.sel) { background: color-mix(in oklab, var(--color-jade-500) 11%, #fff); }
+  .shell :global(.av) { width: 40px; height: 40px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; font-size: 15px; }
+  .shell :global(.mtext) { min-width: 0; flex: 1; border-bottom: 0.5px solid #eceef0; padding-bottom: 11px; }
+  .shell :global(.mtop) { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; }
+  .shell :global(.mtop em) { font-style: normal; font-weight: 400; font-size: 13px; color: #8b939b; }
+  .shell :global(.mprev) { font-size: 13.5px; color: #6b737c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+  .shell :global(.detail) { flex: 1; min-width: 0; padding: 26px 30px; }
+  .shell :global(.detail h4) { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+  .shell :global(.detail .from) { display: flex; align-items: center; gap: 10px; margin: 16px 0 18px; font-size: 14px; color: #6b737c; }
+  .shell :global(.detail .from .av) { width: 32px; height: 32px; font-size: 13px; }
+  .shell :global(.ln) { height: 9px; border-radius: 5px; background: #eef0f2; margin-top: 12px; }
+
+  /* tab bars */
+  .shell :global(.tb) { display: flex; color: #8e959c; }
+  .shell :global(.tb .t) { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 500; }
+  .shell :global(.tb .t svg) { width: 26px; height: 26px; }
+  .shell :global(.tb .t.on) { color: var(--color-jade-600); }
+  .shell :global(.tb.bottom) { background: rgb(249 249 249 / 0.96); border-top: 0.5px solid #dfe2e5; padding-top: 7px; }
+  .shell :global(.home) { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; border-radius: 3px; background: #111; transform: translateX(-50%); }
+  .shell :global(.tb.pill) { border-radius: 30px; background: rgb(255 255 255 / 0.82); backdrop-filter: blur(14px); box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.28), 0 0 0 0.5px rgb(0 0 0 / 0.1); align-items: center; }
+  .shell :global(.tb.col) { flex-direction: column; justify-content: flex-end; gap: 18px; padding-bottom: 30px; background: #f6f7f5; border-left: 0.5px solid #e3e6e3; }
+  .shell :global(.tb.col.left) { border-left: 0; border-right: 0.5px solid #e3e6e3; }
+  .shell :global(.tb.col .t) { flex: none; }
+
+  /* rails and sidebar */
+  .shell :global(.rail) { background: #eff2ef; border-right: 0.5px solid #e1e5e1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 14px; }
+  .shell :global(.tile) { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 15px; flex: none; position: relative; }
+  .shell :global(.tile svg) { width: 20px; height: 20px; }
+  .shell :global(.tile.on::before) { content: ''; position: absolute; left: -10px; top: 9px; width: 4px; height: 18px; border-radius: 2px; background: var(--color-jade-500); }
+  .shell :global(.lights) { display: flex; gap: 8px; }
+  .shell :global(.lights i) { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.15); }
+  .shell :global(.sidebar) { background: #eff2ef; border-right: 0.5px solid #e1e5e1; padding: 46px 8px 8px; }
+  .shell :global(.row) { overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 8px; height: 40px; border-radius: 8px; padding: 0 8px; font-size: 13px; font-weight: 500; white-space: nowrap; margin-bottom: 4px; color: #1d2329; }
+  .shell :global(.row.sub) { height: 34px; padding-left: 36px; margin-bottom: 0; font-weight: 400; color: #4b535b; }
+  .shell :global(.row.on) { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
+  .shell :global(.row.sub.on) { background: color-mix(in oklab, var(--color-jade-500) 15%, transparent); color: var(--color-jade-700); box-shadow: none; font-weight: 500; }
+  .shell :global(.row .ic) { width: 20px; height: 20px; border-radius: 6px; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; }
+  .shell :global(.row .ic svg) { width: 13px; height: 13px; }
+  .shell :global(.row .chev) { margin-left: auto; color: #9aa1a8; font-size: 11px; }
+  .shell :global(.gap) { height: 6px; }
+
+  /* asides */
+  .shell :global(.strip) { background: #f7f8f9; border-bottom: 0.5px solid #e3e6e9; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+  .shell :global(.strip .tile) { width: 20px; height: 20px; border-radius: 6px; }
+  .shell :global(.strip .tile svg) { width: 12px; height: 12px; }
+  .shell :global(.strip .act) { margin-left: auto; display: flex; gap: 14px; color: #8b939b; font-weight: 500; }
+  .shell :global(.strip .nm) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shell :global(.strip .act + .ctl) { margin-left: 14px; }
+  .shell :global(.ctl) { margin-left: auto; display: flex; gap: 10px; color: #8b939b; }
+  .shell :global(.ctl b) { display: flex; cursor: pointer; border-radius: 6px; padding: 3px; }
+  .shell :global(.ctl b:hover) { background: #e7eaed; color: #1d2329; }
+  .shell :global(.ctl svg) { width: 17px; height: 17px; }
+  .shell :global(.chips) { display: flex; align-self: flex-end; align-items: flex-end; gap: 2px; height: 100%; min-width: 0; }
+  .shell :global(.chip) { display: flex; align-items: center; gap: 7px; height: calc(100% - 6px); padding: 0 10px; border-radius: 9px 9px 0 0; color: #5b636b; font-weight: 500; cursor: pointer; min-width: 0; }
+  .shell :global(.chip:hover) { background: #eceff1; }
+  .shell :global(.chip.on) { background: #fff; color: #111418; box-shadow: 0 0 0 0.5px #dde1e4; }
+  .shell :global(.chip em) { font-style: normal; color: #a3aab0; font-size: 11px; }
+  .shell :global(.tile.fav) { border-radius: 50%; }
+  .shell :global(.slot) { background: #fbfcfc; }
+  .shell :global(.slot > .chat) { position: absolute; inset: 0; }
+  .shell :global(.web) { position: absolute; inset: 0; background: #fff; }
+  .shell :global(.hist) { height: 36px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 0.5px solid #e6e8eb; color: #6b737c; font-size: 15px; }
+  .shell :global(.hist em) { font-style: normal; font-size: 12px; color: #9aa1a8; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shell :global(.doc) { padding: 18px 18px; }
+  .shell :global(.doc h5) { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .shell :global(.doc .code) { height: 70px; border-radius: 8px; background: #11151b; margin-top: 16px; }
+  .shell :global(.handle) { background: #b9c1c8; cursor: pointer; clip-path: polygon(0 8px, 100% 0, 100% 100%, 0 calc(100% - 8px)); transition: background 0.2s, left 0.45s var(--ease-out-expo), top 0.45s var(--ease-out-expo); }
+  .shell :global(.handle:hover) { background: var(--color-jade-500); }
+  .shell :global(.aside-edge) { box-shadow: -0.5px 0 0 #e1e5e8; }
+  .shell :global(.aside-over) { box-shadow: -20px 0 40px -16px rgb(0 0 0 / 0.35); }
+  .shell :global(.chat) { background: #fbfcfc; padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.4; }
+  .shell :global(.bub) { max-width: 82%; padding: 8px 12px; border-radius: 16px; }
+  .shell :global(.bub.them) { background: #eef0f2; border-bottom-left-radius: 5px; align-self: flex-start; }
+  .shell :global(.bub.me) { background: var(--color-jade-600); color: #fff; border-bottom-right-radius: 5px; align-self: flex-end; }
+  .shell :global(.ask) { position: absolute; left: 12px; right: 12px; bottom: 14px; height: 40px; border-radius: 20px; border: 0.5px solid #dadee2; background: #fff; color: #9aa1a8; display: flex; align-items: center; padding: 0 16px; font-size: 13.5px; }
+  .shell :global(.divider) { display: flex; align-items: center; justify-content: center; background: #e7eaec; }
+  .shell :global(.divider::after) { content: ''; width: 4px; height: 44px; border-radius: 2px; background: #b4bbc1; }
+  .shell :global(.hinge) { background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.18) 0 8px, transparent 8px 14px); }
+
+</style>
+
+<script>
+  type S = Record<string, any>;
+  type Region = { k: string; x: number; y: number; w: number; h: number; c: string; html?: string; tag?: string; tx?: number; ty?: number; z?: number };
+
+  const ICON = {
+    inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3.5 13.5 6 5h12l2.5 8.5V19H3.5z"/><path d="M3.5 13.5h5a3.5 3.5 0 0 0 7 0h5"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
+    people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="16.8" cy="9.2" r="2.6"/><path d="M17 14.5c2.2.2 3.7 1.7 4.1 4.3"/></svg>',
+    me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></svg>',
+    sparkle: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c.6 4.8 2.7 6.9 7.5 7.5-4.8.6-6.9 2.7-7.5 7.5-.6-4.8-2.7-6.9-7.5-7.5 4.8-.6 6.9-2.7 7.5-7.5z"/></svg>',
+    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5z"/></svg>',
+    term: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7 5 5-5 5M12.5 17H19"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
+    collapse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15M8 10l2 2-2 2"/></svg>',
+    drawer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
+    // capsule glyphs, drawn from the SDK's icon_capsule_menu / icon_capsule_close
+    more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="4.2" cy="12" r="1.9"/><circle cx="12" cy="12" r="3"/><circle cx="19.8" cy="12" r="1.9"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="7.6" stroke-width="2.1"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>',
+  };
+  const TAB_ICONS = [ICON.inbox, ICON.search, ICON.people, ICON.me];
+  const AV = ['#e8833a', '#3a8ee8', '#9b5de5', '#14a37f', '#e5486d', '#5c6b7a'];
+  const C = { mail: '#0a7d5e', cal: '#e5486d', web: '#3a8ee8', term: '#2b3138', ai: '#7c5ce6' };
+
+  const capsule = () => `<div class="capsule" style="width:100%;height:100%"><span>${ICON.more}</span><i></i><span>${ICON.close}</span></div>`;
+  const tabs = (s: S, cls: string) => `<div class="tb ${cls}" style="width:100%;height:100%">${s.tabs.map((t: string, i: number) => `<span class="t${i === 0 ? ' on' : ''}">${TAB_ICONS[i]}${t}</span>`).join('')}</div>`;
+  const klass = (w: number) => (w >= 600 ? 'regular' : 'compact');
+  const size = (w: number) => `<span class="size ${klass(w)}">${Math.round(w)} dp · <b>${klass(w)}</b></span>`;
+
+  function mail(s: S, w: number) {
+    const split = w >= 600;
+    const rows = s.people.map(([n, sub, t]: string[], i: number) => `<div class="mrow${split && i === 0 ? ' sel' : ''}"><span class="av" style="background:${AV[i % AV.length]}">${n[0]}</span><div class="mtext"><div class="mtop"><span>${n}</span><em>${t}</em></div><div class="mprev">${sub}</div></div></div>`).join('');
+    const detail = split ? `<div class="detail"><h4>${s.people[0][1]}</h4><div class="from"><span class="av" style="background:${AV[0]}">${s.people[0][0][0]}</span>${s.people[0][0]} · ${s.people[0][2]}</div><div class="ln" style="width:92%"></div><div class="ln" style="width:85%"></div><div class="ln" style="width:88%"></div><div class="ln" style="width:52%"></div><div class="ln" style="width:0;height:14px;background:none"></div><div class="ln" style="width:90%"></div><div class="ln" style="width:70%"></div></div>` : '';
+    return `<div class="mail${split ? ' split' : ''}"><div class="list"><div class="search">${ICON.search}${s.searchHint}</div>${rows}</div>${detail}</div>${size(w)}`;
+  }
+  const chat = (s: S, w: number) => `${s.chat.map(([who, t]: string[]) => `<div class="bub ${who}">${t}</div>`).join('')}<div class="ask">${s.ask}</div>${size(w)}`;
+  type Opts = { tabs: number; active: number; collapsed: boolean };
+  const KIDS = (s: S) => [
+    { tile: `<span class="tile" style="background:${C.ai}">${ICON.sparkle}</span>`, name: s.assistant },
+    { tile: `<span class="tile fav" style="background:${C.web}">${ICON.globe}</span>`, name: s.webTitle },
+  ];
+  // One child reads as a plain header; from two, tab chips. Collapse is a strip control, never in a tab menu.
+  function strip(s: S, o: Opts, w: number) {
+    const kids = KIDS(s).slice(0, o.tabs);
+    const ctl = `<span class="ctl"><b data-act="collapse" title="${s.collapse}">${ICON.collapse}</b></span>`;
+    if (kids.length === 1) return `${kids[0].tile}<span class="nm">${kids[0].name}</span><span class="act">···<span>✕</span></span>${ctl}`;
+    const tight = w < 420;
+    const chips = kids.map((k, i) => `<span class="chip${i === o.active ? ' on' : ''}" data-act="tab" data-i="${i}">${k.tile}${tight && i !== o.active ? '' : `<span class="nm">${k.name}</span>`}<em>✕</em></span>`).join('');
+    return `<span class="chips">${chips}</span>${ctl}`;
+  }
+  function slot(s: S, o: Opts, w: number) {
+    if (o.tabs > 1 && o.active === 1) {
+      return `<div class="web"><div class="hist"><span>‹</span><span>›</span><span>↻</span><em>${s.webUrl}</em></div><div class="doc"><h5>${s.webHeading}</h5><div class="ln" style="width:94%"></div><div class="ln" style="width:88%"></div><div class="ln" style="width:60%"></div><div class="code"></div><div class="ln" style="width:90%"></div><div class="ln" style="width:76%"></div></div>${size(w)}</div>`;
+    }
+    return `<div class="chat">${chat(s, w)}</div>`;
+  }
+  const handle = (k: number, y: number, W: number, s: S, o: Opts): Region => ({ k: 'handle', x: W - 12, y: y - 28, w: 12, h: 56, c: 'handle', z: 7, tag: o.tabs > 1 ? `${s.collapsedN.replace('{n}', String(o.tabs))}` : s.assistant });
+
+  function layout(device: string, scenario: string, deskW: number, s: S, o: Opts) {
+    const R: Region[] = [];
+    const rows: [string, string][] = [];
+    const why: string[] = [];
+    const many = scenario === 'many', hasAside = scenario === 'aside';
+    const aside = hasAside && !o.collapsed, tucked = hasAside && o.collapsed;
+    let W = 0, H = 0, kind = 'touch';
+
+    if (device === 'phone') {
+      W = 393; H = 852; const st = 54, nav = 44, bar = 83;
+      R.push({ k: 'status', x: 0, y: 0, w: W, h: st, c: 'status', html: `<span>9:41</span><span class="sys">${'<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>'}<span class="bat"></span></span>`, z: 4 });
+      R.push({ k: 'island', x: 133, y: 11, w: 126, h: 37, c: 'island', z: 5 });
+      R.push({ k: 'nav', x: 0, y: st, w: W, h: nav, c: 'nav', html: `${many ? `<span class="drawer">${ICON.drawer}3</span>` : ''}${s.title}`, tag: many ? s.t.drawer : undefined, tx: 8, ty: nav + 4 });
+      R.push({ k: 'cap', x: W - 12 - 84.5, y: st + 6, w: 84.5, h: 32, c: '', html: capsule(), tag: s.t.capsule, tx: -40, ty: 40, z: 3 });
+      R.push({ k: 'main', x: 0, y: st + nav, w: W, h: H - st - nav - bar, c: 'page', html: mail(s, W) });
+      R.push({ k: 'tabs', x: 0, y: H - bar, w: W, h: bar, c: '', html: tabs(s, 'bottom') + '<span class="home"></span>', tag: s.t.bottomBar, tx: 12, ty: -34 });
+      if (aside) {
+        R.push({ k: 'aside-strip', x: 0, y: st, w: W, h: 48, c: 'strip', html: strip(s, o, W), tag: s.t.asideFull, z: 3 });
+        R.push({ k: 'aside', x: 0, y: st + 48, w: W, h: H - st - 48, c: 'slot', html: slot(s, o, W), z: 3 });
+      }
+      rows.push([s.r.projection, s.r.phone], [s.r.window, `393 dp · compact`], ['canDock', 'false'], [s.r.main, `393 dp · compact`]);
+      if (aside) rows.push([s.r.aside, `393 dp · compact`]);
+      rows.push([s.r.tabs, s.t.bottomBar]);
+      why.push(s.w.phone);
+      if (many) why.push(s.w.drawer);
+      if (aside) why.push(s.w.phoneAside);
+      if (tucked) { R.push(handle(0, H / 2, W, s, o)); why.push(s.w.collapsed); }
+      why.push(s.w.capsule);
+    } else if (device === 'tablet' || device === 'fold') {
+      const fold = device === 'fold';
+      W = fold ? 784 : 1024; H = fold ? 820 : 1366;
+      const nav = 50, floating = H >= 1.2 * W && s.tabs.length <= 5;
+      const rail = many ? 56 : 0, colW = floating ? 0 : 80;
+      const band = rail > 0 || colW > 0, st = 28;
+      let mainW = W - rail, panelX = W;
+      if (aside) { panelX = fold ? W / 2 : W / 2; mainW = panelX - rail; }
+      const colLeft = aside;
+      const pageX = rail + (colLeft ? colW : 0), pageW = mainW - colW;
+      R.push({ k: 'status', x: 0, y: 0, w: W, h: st, c: `status slim${band ? ' band' : ''}`, html: `<span>9:41</span><span class="sys"><span class="bat"></span></span>`, tag: band ? s.t.band : undefined, tx: W / 2 - 50, ty: 34, z: 4 });
+      if (rail) R.push({ k: 'rail', x: 0, y: st, w: rail, h: H - st, c: 'rail', html: `<span class="tile on" style="background:${C.mail}">${ICON.inbox}</span><span class="tile" style="background:${C.cal}">${ICON.cal}</span><span class="tile" style="background:${C.web}">${ICON.globe}</span>`, tag: s.t.appRail, tx: 62, ty: 60 });
+      R.push({ k: 'nav', x: pageX, y: st, w: pageW, h: nav, c: 'nav', html: s.title });
+      const pageH = H - st - nav - (floating ? 84 : 0);
+      R.push({ k: 'main', x: pageX, y: st + nav, w: pageW, h: pageH, c: 'page', html: mail(s, pageW) });
+      if (floating) {
+        R.push({ k: 'tabs', x: rail + 12, y: H - 72, w: 60 * s.tabs.length, h: 60, c: '', html: tabs(s, 'pill'), tag: s.t.floatingBar, tx: 0, ty: -34, z: 3 });
+      } else {
+        R.push({ k: 'tabs', x: colLeft ? rail : W - 80, y: st, w: 80, h: H - st, c: '', html: tabs(s, `col${colLeft ? ' left' : ''}`), tag: s.t.tabColumn, tx: colLeft ? 6 : -110, ty: H - st - 330, z: 3 });
+      }
+      if (aside) {
+        R.push({ k: 'aside-strip', x: panelX, y: st, w: W - panelX, h: 44, c: 'strip aside-edge', html: strip(s, o, W - panelX), tag: s.t.sidePanel, z: 2 });
+        R.push({ k: 'aside', x: panelX, y: st + 44, w: W - panelX, h: H - st - 44, c: 'slot aside-edge', html: slot(s, o, W - panelX), z: 2 });
+        R.push({ k: 'divider', x: panelX - 5, y: st, w: 10, h: H - st, c: fold ? '' : 'divider', z: 3 });
+      }
+      if (fold) R.push({ k: 'hinge', x: W / 2 - 1, y: 0, w: 2, h: H, c: 'hinge', z: 5 });
+      rows.push([s.r.projection, s.r.touch], [s.r.window, `${W} dp · regular`], ['canDock', 'true'], [s.r.main, `${Math.round(pageW)} dp · ${klass(pageW)}`]);
+      if (aside) rows.push([s.r.aside, `${W - panelX} dp · ${klass(W - panelX)}`]);
+      rows.push([s.r.tabs, floating ? s.t.floatingBar : s.t.tabColumn]);
+      why.push(s.w.touch, floating ? s.w.floating : s.w.column);
+      if (rail) why.push(s.w.rail);
+      if (aside) why.push(fold ? s.w.hinge : s.w.split);
+      if (aside && pageW < 600) why.push(s.w.narrow);
+      if (tucked) { R.push(handle(0, (H + st) / 2, W, s, o)); why.push(s.w.collapsed); }
+      if (band) why.push(s.w.band);
+    } else {
+      kind = 'desk'; W = deskW; H = 800; const nav = 32;
+      const regular = W >= 600;
+      let asideW = 0, over = false;
+      if (aside) { const room = W - 56 - 360; if (regular && room >= 240) asideW = Math.min(320, room); else over = true; }
+      const expanded = regular && W - asideW >= 820;
+      const side = expanded ? 148 : 56;
+      const mainW = W - side - asideW;
+      const lights = (x: number) => `<div class="lights" style="position:absolute;left:${x}px;top:17px"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>`;
+      if (expanded) {
+        const sub = s.tabs.map((t: string, i: number) => `<div class="row sub${i === 0 ? ' on' : ''}">${t}</div>`).join('');
+        const others = many ? `<div class="gap"></div><div class="row"><span class="ic" style="background:${C.cal}">${ICON.cal}</span>${s.calendar}<span class="chev">›</span></div><div class="row"><span class="ic" style="background:${C.web};border-radius:50%">${ICON.globe}</span>docs.example.com</div><div class="row"><span class="ic" style="background:${C.term}">${ICON.term}</span>${s.terminal}</div>` : '';
+        R.push({ k: 'side', x: 0, y: 0, w: side, h: H, c: 'sidebar', html: `${lights(16)}<div class="row on"><span class="ic" style="background:${C.mail}">${ICON.inbox}</span>${s.app}<span class="chev">⌄</span></div>${sub}${others}`, tag: s.t.sidebar, tx: 70, ty: 12 });
+      } else {
+        const tiles = `<span class="tile on" style="background:${C.mail}">${ICON.inbox}</span>` + (many ? `<span class="tile" style="background:${C.cal}">${ICON.cal}</span><span class="tile" style="background:${C.web};border-radius:50%">${ICON.globe}</span><span class="tile" style="background:${C.term}">${ICON.term}</span>` : '');
+        R.push({ k: 'side', x: 0, y: 0, w: side, h: H, c: 'rail', html: `${lights(9).replace('gap: 8px', '')}<div style="height:34px"></div>${tiles}`, tag: s.t.iconRail, tx: 62, ty: 60 });
+      }
+      R.push({ k: 'nav', x: side, y: 0, w: mainW, h: nav, c: 'nav mac', html: s.title });
+      R.push({ k: 'main', x: side, y: nav, w: mainW, h: H - nav, c: 'page', html: mail(s, mainW) });
+      if (aside) {
+        const aw = over ? Math.min(320, mainW) : asideW;
+        R.push({ k: 'aside-strip', x: W - aw, y: 0, w: aw, h: 32, c: `strip ${over ? 'aside-over' : 'aside-edge'}`, html: strip(s, o, aw), tag: over ? s.t.asideOver : s.t.asideDocked, z: 3 });
+        R.push({ k: 'aside', x: W - aw, y: 32, w: aw, h: H - 32, c: `slot ${over ? 'aside-over' : 'aside-edge'}`, html: slot(s, o, aw), z: 3 });
+      }
+      rows.push([s.r.projection, s.r.desktop], [s.r.window, `${W} dp · ${klass(W)}`], ['canDock', String(regular)], [s.r.main, `${mainW} dp · ${klass(mainW)}`]);
+      if (aside) rows.push([s.r.aside, `${over ? Math.min(320, mainW) : asideW} dp · compact`]);
+      rows.push([s.r.tabs, expanded ? s.t.sidebarRows : s.t.railPanel]);
+      why.push(s.w.desktop, expanded ? s.w.expanded : s.w.railDesk);
+      if (aside) why.push(over ? s.w.asideOver : s.w.asideDocked);
+      if (tucked) { R.push(handle(0, H / 2, W, s, o)); why.push(s.w.collapsed); }
+      if (many) why.push(s.w.mains);
+    }
+    if (aside && o.tabs > 1) why.push(s.w.tabs);
+    return { R, rows, why, W, H, kind };
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-shell]').forEach((root) => {
+    const s: S = JSON.parse(root.dataset.strings ?? '{}');
+    const box = root.querySelector<HTMLElement>('[data-box]')!;
+    const wrap = root.querySelector<HTMLElement>('[data-wrap]')!;
+    const stage = root.querySelector<HTMLElement>('[data-stage]')!;
+    const readout = root.querySelector<HTMLElement>('[data-readout]')!;
+    const whyEl = root.querySelector<HTMLElement>('[data-why]')!;
+    const widthRow = root.querySelector<HTMLElement>('[data-width-row]')!;
+    const width = root.querySelector<HTMLInputElement>('[data-width]')!;
+    const widthOut = root.querySelector<HTMLOutputElement>('[data-width-out]')!;
+    const state = { device: 'phone', scenario: 'one' };
+    const opts: Opts = { tabs: 1, active: 0, collapsed: false };
+    const asideRow = root.querySelector<HTMLElement>('[data-aside-row]')!;
+    const tabButtons = root.querySelectorAll<HTMLButtonElement>('[data-tabs]');
+    const collapseBtn = root.querySelector<HTMLButtonElement>('[data-collapse]')!;
+    const live = new Map<string, HTMLElement>();
+
+    function place(el: HTMLElement, g: { x: number; y: number; w?: number; h?: number }) {
+      el.style.left = `${g.x}px`; el.style.top = `${g.y}px`;
+      if (g.w !== undefined) { el.style.width = `${g.w}px`; el.style.height = `${g.h}px`; }
+    }
+
+    function render() {
+      const deskW = Number(width.value);
+      widthOut.value = `${deskW} dp`;
+      widthRow.hidden = state.device !== 'desktop';
+      asideRow.hidden = state.scenario !== 'aside';
+      tabButtons.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.tabs) === opts.tabs)));
+      collapseBtn.setAttribute('aria-pressed', String(opts.collapsed));
+      collapseBtn.textContent = opts.collapsed ? s.restore : s.collapse;
+      const L = layout(state.device, state.scenario, deskW, s, opts);
+      const bw = box.clientWidth - 64, maxH = Math.min(620, window.innerHeight * 0.7);
+      const scale = Math.min(bw / (L.kind === 'desk' ? Math.max(L.W, 1200) : L.W), maxH / L.H);
+      wrap.style.width = `${L.W * scale}px`; wrap.style.height = `${L.H * scale}px`;
+      stage.classList.toggle('desk', L.kind === 'desk');
+      stage.classList.toggle('touch', L.kind !== 'desk');
+      stage.style.width = `${L.W}px`; stage.style.height = `${L.H}px`;
+      stage.style.transform = `scale(${scale})`;
+      stage.style.borderRadius = L.kind === 'desk' ? '12px' : state.device === 'phone' ? '55px' : '26px';
+
+      const seen = new Set<string>();
+      for (const g of L.R) {
+        seen.add(g.k);
+        let el = live.get(g.k);
+        const fresh = !el;
+        if (!el) { el = document.createElement('div'); live.set(g.k, el); stage.appendChild(el); }
+        el.className = `g ${g.c}${fresh ? ' enter' : ''}`;
+        el.style.zIndex = String(g.z ?? 1);
+        if (el.dataset.html !== (g.html ?? '')) { el.innerHTML = g.html ?? ''; el.dataset.html = g.html ?? ''; }
+        place(el, g);
+        if (fresh) requestAnimationFrame(() => el!.classList.remove('enter'));
+        if (g.tag) el.title = g.tag; else el.removeAttribute('title');
+      }
+      for (const [k, el] of live) if (!seen.has(k)) { el.remove(); live.delete(k); }
+
+      readout.innerHTML = L.rows.map(([k, v]) => `<div class="flex justify-between gap-3"><dt class="text-fg-muted">${k}</dt><dd class="text-right font-mono text-xs text-fg">${v}</dd></div>`).join('');
+      whyEl.innerHTML = L.why.map((w) => `<li class="flex gap-2"><span class="mt-[0.5rem] h-1.5 w-1.5 shrink-0 rounded-full bg-jade-500"></span><span>${w}</span></li>`).join('');
+    }
+
+    const bind = (attr: 'device' | 'scenario') => {
+      const buttons = root.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`);
+      buttons.forEach((b) => b.addEventListener('click', () => {
+        state[attr] = b.dataset[attr]!;
+        buttons.forEach((o) => o.setAttribute('aria-checked', String(o === b)));
+        render();
+      }));
+    };
+    bind('device'); bind('scenario');
+    tabButtons.forEach((b) => b.addEventListener('click', () => {
+      opts.tabs = Number(b.dataset.tabs); opts.active = opts.tabs - 1; opts.collapsed = false; render();
+    }));
+    collapseBtn.addEventListener('click', () => { opts.collapsed = !opts.collapsed; render(); });
+    stage.addEventListener('click', (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act], .handle');
+      if (!t) return;
+      if (t.classList.contains('handle')) opts.collapsed = false;
+      else if (t.dataset.act === 'collapse') opts.collapsed = true;
+      else if (t.dataset.act === 'tab') opts.active = Number(t.dataset.i);
+      render();
+    });
+    width.addEventListener('input', render);
+    new ResizeObserver(render).observe(box);
+  });
+</script>

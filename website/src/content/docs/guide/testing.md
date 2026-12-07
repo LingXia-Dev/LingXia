@@ -1,47 +1,37 @@
 ---
 title: Testing
-description: Write repeatable lxapp cases with @lingxia/test and run them against a live dev session with lxdev test.
+description: Write repeatable cases with @lingxia/test, run them in the live app with lxdev test, and unit-test Logic and Views in Node.
 sidebar:
-  order: 10
+  order: 11
 ---
 
-LingXia tests run **against a running app**, not against a simulated one. `lingxia dev` owns the session; `lxdev test` loads your cases into it and drives the real Logic runtime and the real page webviews. A passing case therefore means the behavior works on that platform, not that a mock agreed with itself.
+LingXia tests run **inside the running app**, not against a simulation. `lingxia dev` owns the session; `lxdev test` loads your cases into it and drives the real Logic and the real pages — GPU View or WebView. A passing case means the behavior works on that platform.
 
-Cases are written with `@lingxia/test`, the authoring SDK. Spec bodies run in a JavaScript worker **on the target** (phone or desktop Runner), not on the development machine. `fetch('http://127.0.0.1:...')` therefore hits the device loopback.
-
-## Install
-
-```bash
-npm install --save-dev @lingxia/test
-```
-
-Keep it on the same version as your CLI. `lxdev` warns when the two drift apart, because the SDK and the runner share a protocol.
+Cases are written with `@lingxia/test` (a scaffolded project already depends on it). They run on a test worker **on the target** (phone or desktop Runner), separate from Logic and pages, so `fetch('http://127.0.0.1:…')` reaches the device's loopback. Keep `@lingxia/test` on the same version as your CLI.
 
 ## Write a case
 
-A case is a `test` whose async body receives a test handle `t`. Drive the app through locators and retrying assertions:
-
 ```ts
+// tests/pages/notes.test.ts
 import { test, expect } from '@lingxia/test';
 
-test('greets through real page input and the Logic bridge', async (t) => {
-  await t.app.nav.reset({ page: 'home' });
-  await expect(t.app.view.testId('home-page')).toBeVisible();
-
-  await t.app.view.testId('name').fill('Ada');
-  await t.app.view.testId('greet').click();
-
-  await expect(t.app.view.testId('greeting')).toContainText('Ada');
+test('saving a note lists it', { start: { page: 'notes' } }, async (t) => {
+  await t.app.view.testId('note-title').fill('Groceries');
+  await t.app.view.getByRole('button', { name: 'Save' }).click();
+  await expect(t.app.view.testId('note-list')).toContainText('Groceries');
 });
 ```
 
-Give elements a stable `data-testid` rather than matching on styling. `t.app.view.testId(id)` and `t.app.view.css(selector)` return locators; `expect(locator)` retries until the condition holds or its timeout expires; `expect(value)` checks once.
+- `{ start: { page } }` relaunches the app on that page before the body.
+- `t.app.view.testId(id)` finds the element with `data-testid="id"`; `getByRole(role, { name })` finds it by its accessibility role and name, the same tree screen readers use. Give elements a stable `data-testid` rather than matching on styling.
+- `expect(locator)` retries until the condition holds or times out; `expect(value)` checks once.
+- Await every action: the case is talking to another process.
 
-Every interaction is awaited: the case is talking to another process.
+Read a page's Logic `data` or call its actions directly with `t.app.page<typeof page>({ name })`, and evaluate in Logic with `t.app.logic.eval(({ lx }) => …)` — only for what the UI cannot show. Trigger the behavior under test through the UI.
 
 ## Wait, never sleep
 
-The app is live, so state arrives when it arrives. Wait for the condition you actually care about:
+State arrives when it arrives. Wait for the condition you care about:
 
 ```ts
 await expect(t.app.view.testId('total')).toBeVisible();
@@ -51,65 +41,59 @@ await expect.poll(async () => {
 }).toBe('submitted');
 ```
 
-A fixed delay is the most common source of a test that passes on your machine and fails in CI. Waiting on the condition costs nothing when the app is fast and still succeeds when it is slow. Register cleanup with `t.defer` so it runs on success or failure.
+A fixed delay is the most common source of a test that passes on your machine and fails in CI. Register cleanup with `t.defer` so it runs on success or failure. Fake Logic's network with `t.app.network.route(pattern, handler)` to reach error and loading states through the real data layer.
 
 ## Organize by what breaks
 
-Separate cases by the layer they protect, so a failure names the layer:
-
 | Directory | Holds |
 | --- | --- |
-| `tests/api/` | Logic contracts — what `lx.*` returns and rejects |
+| `tests/api/` | Logic contracts — what `lx.*` and your actions return and reject |
 | `tests/pages/` | Page behavior — rendering, input, navigation within a page |
 | `tests/flows/` | User journeys that cross pages |
-
-An entry file imports the cases you want in one run, which lets one project keep several suites — a fast one for every change, a full one for a release.
 
 ## Run
 
 ```bash
-lxdev test tests/pages/home.test.ts
-lxdev test tests/ --grep checkout
+lingxia dev --background
+lxdev test                          # everything under tests/
+lxdev test tests/pages/notes.test.ts:12
+lxdev test --grep checkout
+lxdev test --changed                # only tests the uncommitted work can affect
+lxdev test --last-failed            # what failed last time
+lingxia dev stop
 ```
 
-Pass values into a run with `--arg` (read with `t.arg('name')`), so one suite can cover several platforms or fixture URLs:
+Iterate with `--changed` or a file path, fix with `--last-failed`, and run everything once before pushing. Pass values with `--arg key=value` (read with `t.arg('key')`); a `--secret-arg` value is shown as `***` in every report. The app runs in `en-US` unless you pass `--language`.
 
-```bash
-lxdev test tests/flows/checkout.test.ts --arg platform=macos --arg statusUrl=https://…
-```
-
-Pass a secret with `--secret-arg key=value`: its value is written as `***` wherever it would appear in reports, events and attachments. Reports also list a run's args; an `--arg` named like a credential (`password`, `apiKey`, `DB_TOKEN`) shows as `***` in that list. The test still reads the real value with `t.arg()`.
-
-Results print as they finish and are written under `test-results/<run-id>/` (`report.html`, `report.json`, `junit.xml`) so CI can keep them as an artifact.
+Results print as they finish and are written to `test-results/<run-id>/` (`report.html`, `report.json`, `junit.xml`). `lxdev test report` prints the last run again.
 
 ## Park work without deleting it
 
-A case you know is not ready is more useful declared than missing — it keeps the gap visible in the report:
-
 ```ts
-test.skip('resumes an interrupted upload', {
-  reason: 'needs the retry API',
-});
-```
+test.skip('resumes an interrupted upload', { reason: 'needs the retry API' });
 
-When only the run itself can tell whether a case applies, skip from inside the body. `t.skip(reason)` stops the test and reports it as skipped with that reason — neither passed nor failed:
-
-```ts
 test('reconnects an offline client', async (t) => {
   const offline = await findOfflineClient(t);
   if (!offline) t.skip('this account has no offline client');
   // …
 });
-```
 
-`test.fail` declares a known-broken case: a failure of its body — a failed assertion or a thrown product error — is reported as the expected failure (`xfail`), and a body that completes is an unexpected pass (`xpass`) that fails the run. Name the failure you expect, so a different one (a mistyped selector, a fixture server that is down) still fails:
-
-```ts
 test.fail('rejects an over-quota upload', { expected: { code: 'E_QUOTA' } }, async (t) => {
   await uploadLargeFile(t);
 });
 ```
 
+`test.fail` declares a known-broken case: the expected failure is reported as `xfail`, and a body that completes is an unexpected pass that fails the run. Name the failure you expect, so a different one still fails.
+
+## Unit tests in Node
+
+Behavior that needs no device runs faster in Node with any test runner (`node --test`, vitest):
+
+- **Page Logic** — `mount(page, { params, lx })` from `@lingxia/logic/testing` runs a page's `definePage` with a mock `lx` (`createLxMock`), so you can call actions and assert `data`.
+- **GPU View components** — `render(file, { data })` from `@lingxia/view/testing` renders a component, lets you press and type, and reads text back.
+
+Roles, layout, real input and the platform's behavior still need `lxdev test` on a device.
+
 ## Behavior worth a permanent test
 
-Not everything deserves one. A permanent case earns its keep when it protects a contract that must not silently change: what an API returns, what a page does with input, what a journey guarantees end to end. One-off visual polish is better served by looking at the running app — a screenshot comparison tends to break on every legitimate design change and teaches the team to ignore it.
+A permanent case earns its keep when it protects a contract that must not silently change: what an API returns, what a page does with input, what a journey guarantees end to end. One-off visual polish is better served by looking at the running app.

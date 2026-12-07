@@ -1,45 +1,52 @@
 ---
 title: Architecture
-description: The View / Bridge / Logic split that keeps rendering and business logic apart.
+description: The View / bridge / Logic split, and where the native GPU renderer and the host fit.
 sidebar:
   order: 3
 ---
 
-An lxapp is a page-based mini-app with a strict boundary. The **View** renders. The **Logic** owns state and platform APIs. A **Rust bridge** moves data and events between them — so UI work never tangles with business work.
+An lxapp is a page-based app with a strict boundary. The **View** draws. The **Logic** owns state and platform APIs. The **bridge** moves state one way and actions the other, so UI work never tangles with business work.
 
 ## The three layers
 
-### View — runs in WebView, owns rendering
+### View — draws the page
 
-React or plain HTML. It renders replicated data, owns transient interaction state, and dispatches typed actions. Host-specific `#[lingxia::native]` routes are the exception: the View calls them through the CLI-generated `@lingxia/native` client.
+**GPU View (the default).** A page's `index.tsx` exports `render`, written in LingXia's TSX dialect: JSX over a fixed set of elements (`<page>`, `<view>`, `<text>`, `<input>`, `<scroll>`, `<List>`, …), styled with Tailwind classes. The build compiles it and lowers every class to native style or refuses it with a diagnostic. On the device, LingXia's Rust renderer lays the page out, shapes the text and paints it on the GPU. There is no DOM and no CSS at run time. The host owns the navigation bar, tab bar, safe areas, keyboard, text input (IME) and accessibility services; the page lays out inside them, and its accessibility tree is exposed to the platform's screen reader.
 
-### Bridge — Rust runtime, moves data & events
+**WebView.** A page can instead be React or HTML in the platform WebView, through `@lingxia/webview`. Use it for existing web code or for what only a browser engine provides. One lxapp uses one kind for all its pages.
 
-Page state, streams, channels, and native calls. The typed seam between the two worlds. The bridge is the only path data takes from Logic to View and events take from View to Logic.
+The View renders the `data` Logic gives it, keeps only transient UI state (a draft, an open menu), and calls Logic's actions. It never calls `lx.*`, `fetch` or the network.
 
-### Logic — JS runtime or Rust, owns state & APIs
+### Bridge — moves state and actions
 
-Durable business state and portable `lx.*` platform calls live in JavaScript Logic. Native-only hosts and host extensions use **Rust** for native power. The View may keep transient UI state, but state that must survive remounts belongs in Logic.
+Logic changes its `data` with `page.update`; the bridge delivers the changes to the View once per turn. The View calls an action; the bridge delivers it to Logic and returns the result. Streams (`async *` actions) and two-way channels use the same path.
+
+### Logic — owns state and APIs
+
+JavaScript Logic (`index.ts`, `definePage`) owns durable state, network, storage and the portable `lx.*` API, with standard Web APIs such as `fetch`, timers and `URL`, but no DOM. Native hosts add **Rust** — host APIs exposed as `#[lingxia::native]` routes that Logic calls through the generated `@lingxia/native` client, background services, or a Rust-controlled host with no JS Logic at all.
 
 ```
-┌─────────────┐     state / events        ┌─────────────┐
-│    View     │  ◄──────────────────────► │    Logic    │
-│  (WebView)  │      via Rust bridge       │  (JS/Rust)  │
-│  renders    │                            │ owns state  │
-└─────────────┘                            └─────────────┘
+┌──────────────────────────┐                         ┌──────────────────────────┐
+│ View                     │ ◄── page.update(…) ──── │ Logic                    │
+│ GPU TSX → native Rust    │        (bridge)         │ JS runtime: definePage,  │
+│ renderer, or React/HTML  │ ──── actions.x() ─────► │ state, fetch, lx.*       │
+│ in a WebView             │                         │ + Rust routes & services │
+└──────────────────────────┘                         └──────────────────────────┘
+        inside the host: navigation and tab bars, keyboard, IME, screen readers
 ```
 
-> View code renders · Logic code owns state · the bridge carries the rest.
+> The View draws · Logic owns state · the bridge carries the rest.
 
 ## Why the split matters
 
-- **Rendering stays simple.** The View is a pure function of data — easy to reason about and easy to swap frameworks.
-- **Logic stays portable.** Business code and platform APIs live in one place, reused across every target.
-- **The boundary is typed.** `@lingxia/logic` describes `definePage`, `defineApp`, and `lx.*`; the CLI generates `@lingxia/native` for host Rust routes.
+- **Rendering stays simple.** The View is a function of `data` plus a little local state — easy to reason about, easy to test.
+- **Logic stays portable.** Business code and platform calls live in one place, reused on every target and testable in Node.
+- **The boundary is typed.** A GPU View imports its `data` and `actions` types from its own Logic (`./$types`), so calling an action that does not exist fails the build.
+- **Native where it counts.** GPU pages share one renderer on all five platforms, while text input, accessibility and chrome stay the platform's own.
 
 ## Next
 
-- [What you build](../what-you-build/) — choose a standalone lxapp or native host app, then extend the host where needed.
-- [LxApp pages](../lxapp-pages/) — implement the View / Logic boundary.
+- [What you build](../what-you-build/) — a standalone lxapp or a native host app.
+- [LxApp pages](../lxapp-pages/) — write a View and its Logic.
+- [The View language](../../view/) — elements, layout, styling, state and everything else a GPU View can do.
 - [Control app](../control-app/) — which session may call product-level APIs.
-- [Getting started](../getting-started/) — scaffold and run a project.

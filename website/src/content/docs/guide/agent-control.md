@@ -2,13 +2,10 @@
 title: Agent control
 description: Let a local command line or agent drive the product you ship, with the user owning the switch.
 sidebar:
-  order: 11
+  order: 12
 ---
 
-`lxdev` drives a **development** session. A shipped product can expose its own
-local interface instead, so a command line or an agent drives the installed app
-on macOS and Windows. The product decides which surfaces exist; the user decides
-whether the interface is on.
+`lxdev` drives a **development** session. A shipped product can expose its own local interface instead, so a command line or an agent drives the installed app on macOS and Windows. The product decides which surfaces exist; the user decides whether the interface is on.
 
 ## Declare the surfaces
 
@@ -19,91 +16,31 @@ capabilities:
   browserUse: true   # this product's in-app browser (requires `browser`)
 ```
 
-The running product enforces these. `computerUse` implies `appUse`, because
-machine-wide control already reaches the product's own windows. `browserUse` is
-independent and never reaches an external Chrome, Edge, or Safari process —
-those are ordinary machine windows and need `computerUse`. A refused namespace
-is final.
+- `appUse` — screenshots, the window list, mouse and keyboard on the product's windows; the executable becomes its own command line.
+- `computerUse` — any window, synthetic input, the accessibility tree. It implies `appUse`.
+- `browserUse` — the product's in-app browser only. External browsers are ordinary machine windows and need `computerUse`.
+
+The running product enforces these. A refused namespace is final.
+
+## The user owns the switch
+
+Declaring ships the ability; the endpoint stays closed until the user turns it on. It is local to the user who launched the app, answers only while the app runs, and exposes only the declared surfaces. LingXia offers no agent-callable way to grant access — the product owns that decision and its settings UI.
+
+From `HostAddon::start_services` (under `#[cfg(feature = "control")]`), call `lingxia_control_runtime::local_control::install(enabled)` with the product's stored preference. `local_control::set_enabled` applies a change at once, and `local_control::is_enabled` reports the live state.
+
+`local_control::subscribe` reports each agent session as `ControlEvent`s: its start, one activity per request (reads, changes or unclassified), and its end (20 s idle, `stop_current_session()`, or access switched off). While an agent is in control the shell shows its own indicator with a Stop button; an agent must never hide or dismiss it.
 
 ## The product is its own command
 
-The endpoint is local to the user who launched the app, answers only while the
-app is running, and exposes only the surfaces the product declared. LingXia
-does not expose `control enable`, `control disable`, or another agent-callable
-way to grant access. The product owns that decision and its trusted settings
-UI.
+Agent tooling invokes the product executable as `<executable> --cli …`; there is no framework launcher. The product owns its agent skill and how the skill finds the executable — for example, a prod build may write its `current_exe()` path to a product-owned locator file, which dev builds leave alone.
 
-Call `lingxia_control_runtime::local_control::install(enabled)` from
-`HostAddon::start_services`, passing the product-owned preference. A product
-that has not shipped that UI yet may explicitly use `true` as its transitional
-default. Later changes apply immediately through `local_control::set_enabled`,
-and `local_control::is_enabled` reports the live state.
+Add product commands in `HostAddon::install_product_cli` with `cli.command(name, about, handler)`; it runs before arguments are parsed, before UI, services or databases start. Register the matching in-app request namespace in `install_host_apis`. Both exist only with the host crate's `control` feature, which the build enables when any of the three capabilities is declared; `start_services` is too late for either.
 
-LingXia keeps the endpoint under `<app_data>/lingxia/control`; it never writes
-an executable, locator, or socket into the host-owned `app_state`.
+## Driving a shipped product
 
-`lxdev` is not this interface. Host-owned `AutomationRuntime` programs carry a
-native runtime authority and do not impersonate an lxapp. An lxapp manifest's
-`automation` or `host` entry is only a request; cross-lxapp, browser, shell,
-device, terminal, and desktop process operations also need a native grant
-sealed to that exact session. Retained drivers are revalidated on each call
-and expire when their owner session begins teardown.
+Rules for an agent using a product's command line:
 
-Native terminal snapshots and commands use an owner-bound surface handle, not
-a globally authoritative surface-id string. Restart or session takeover cannot
-reuse a stale handle.
-
-Changes need no flag; while an assistant is in control the app shows it and
-offers Stop. Use `--allow-destructive` only when the request explicitly
-authorizes the destructive effect.
-
-Leaf commands document their own syntax through `--help`, and prefer `--json`
-where a leaf offers it. Failures use stable exit codes — 2 usage, 3 not found,
-4 ambiguous, 5 timeout, 6 permission or refusal, 7 unsupported, 8 unavailable,
-9 stale handle, 10 failure after the target resolved.
-
-## Integrate the product's agent tooling
-
-LingXia supplies local command transport, but the host product owns its Codex,
-Claude, or other agent integration. Agent tooling invokes the exact product
-executable with the private `--cli` marker; there is no framework launcher and
-no assumption that an agent can see the user's shell `PATH`.
-
-A prod build may atomically publish `current_exe()` as one line in a
-product-owned locator such as `~/.<product>/path`. Dev builds should not
-replace that prod locator; the product's skill can resolve one explicit
-environment override such as `<PRODUCT>_PATH` first, then the prod locator.
-Dev and prod endpoints are already isolated by their environment-specific
-app-data directories.
-
-LingXia does not choose the locator or generate a skill whose business rules
-would drift from the product. The host owns and distributes both, and its agent
-tooling should query the running product before advertising capabilities.
-
-Providers declare commands with `cli.command(name, about, handler)` from
-`HostAddon::install_product_cli`. LingXia runs that hook before parsing the
-separate CLI process and before initializing UI, services, or databases. The
-matching in-app request namespace belongs in `install_host_apis`; registering
-either half from `start_services` is too late.
-
-The product skill adds the framework-reserved `--cli` discriminator and LingXia
-removes it before built-in or provider command parsing. This keeps
-non-TTY agent launches in CLI mode without exposing framework plumbing to the
-product command.
-
-## Permissions and disclosure
-
-On macOS, `computerUse` needs Accessibility and Screen Recording. Commands
-execute inside the product, so macOS attributes both grants to the installed
-product rather than to the terminal that invoked it. An agent should check
-before machine-wide work:
-
-```text
-<product> computer permissions --json
-```
-
-The first mutating command opens a visible activity indicator that follows the
-work and hides after a period of inactivity; read-only commands do not open it.
-A controlled session also keeps a persistent disclosure visible for the whole
-session, including read-only periods. Neither is an agent command — an agent
-must never hide or dismiss them.
+- Read `<product> --help` and each leaf's `--help`; prefer `--json`.
+- Exit codes: 2 usage, 3 not found, 4 ambiguous, 5 timeout, 6 permission or refusal, 7 unsupported, 8 unavailable, 9 stale handle, 10 failure after the target resolved.
+- On macOS, `computerUse` needs Accessibility and Screen Recording, granted to the product itself. Check with `<product> computer permissions --json` before machine-wide work; if a grant is missing, ask the user and stop retrying.
+- Pass `--allow-destructive` only when the user asked for the destructive effect.

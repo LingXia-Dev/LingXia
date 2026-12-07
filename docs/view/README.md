@@ -72,8 +72,7 @@ on a fresh checkout); the lxapp's `tsconfig.json` lists `.lingxia/types` in `roo
 
 ## Platform status
 
-Native rendering ships on **Android**, **iOS**, **macOS** and **HarmonyOS**. On Windows a GPU View
-lxapp does not render natively yet; keep a WebView lxapp there.
+Native rendering ships on **Android**, **iOS**, **macOS**, **HarmonyOS** and **Windows**.
 
 ## How to read this guide
 

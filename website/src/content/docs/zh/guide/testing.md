@@ -1,47 +1,37 @@
 ---
 title: 测试
-description: 用 @lingxia/test 编写可重复的 lxapp 用例，通过 lxdev test 在真实开发会话中运行。
+description: 用 @lingxia/test 编写可重复的用例，用 lxdev test 在运行中的应用里执行，并在 Node 中对逻辑和视图做单元测试。
 sidebar:
-  order: 10
+  order: 11
 ---
 
-LingXia 的测试跑在**真正运行的应用上**，而不是模拟环境里。`lingxia dev` 持有会话，`lxdev test` 把用例装载进去，驱动真实的 Logic 运行时和真实的页面 webview。所以用例通过意味着该行为在那个平台上确实可用，而不是一个 mock 和自己达成了一致。
+LingXia 的测试**在运行中的应用里**执行，而不是针对模拟环境。`lingxia dev` 持有会话，`lxdev test` 把用例加载进去，驱动真实的逻辑和真实的页面——GPU View 或 WebView 都一样。用例通过，就说明这个行为在该平台上确实可用。
 
-用例用 `@lingxia/test` 编写。用例体跑在**目标设备**上的 JavaScript worker 里（真机或桌面 Runner），不在开发机上。因此 `fetch('http://127.0.0.1:...')` 打到的是设备回环，不是开发机。
+用例用 `@lingxia/test` 编写（脚手架生成的项目已经依赖它）。它们运行在**目标设备上**（手机或桌面 Runner）的测试 worker 中，与逻辑和页面相互隔离，所以 `fetch('http://127.0.0.1:…')` 访问的是设备自己的回环地址。保持 `@lingxia/test` 与命令行版本一致。
 
-## 安装
-
-```bash
-npm install --save-dev @lingxia/test
-```
-
-保持它与 CLI 同版本。两者协议共享，版本漂移时 `lxdev` 会告警。
-
-## 写一个用例
-
-一个用例是带标题的 `test`，异步函数体收到测试句柄 `t`。用 locator 驱动应用，用可重试断言检查结果：
+## 编写用例
 
 ```ts
+// tests/pages/notes.test.ts
 import { test, expect } from '@lingxia/test';
 
-test('通过真实页面输入和 Logic 桥接完成问候', async (t) => {
-  await t.app.nav.reset({ page: 'home' });
-  await expect(t.app.view.testId('home-page')).toBeVisible();
-
-  await t.app.view.testId('name').fill('Ada');
-  await t.app.view.testId('greet').click();
-
-  await expect(t.app.view.testId('greeting')).toContainText('Ada');
+test('saving a note lists it', { start: { page: 'notes' } }, async (t) => {
+  await t.app.view.testId('note-title').fill('Groceries');
+  await t.app.view.getByRole('button', { name: 'Save' }).click();
+  await expect(t.app.view.testId('note-list')).toContainText('Groceries');
 });
 ```
 
-给元素加稳定的 `data-testid`，不要靠样式类去匹配。`t.app.view.testId(id)` 与 `t.app.view.css(selector)` 返回 locator；`expect(locator)` 会重试直到条件成立或超时；`expect(value)` 只检查一次。
+- `{ start: { page } }` 会在用例体执行前把应用重新启动到该页面。
+- `t.app.view.testId(id)` 找到 `data-testid="id"` 的元素；`getByRole(role, { name })` 按无障碍角色和名称查找，用的正是读屏软件读的那棵树。给元素一个稳定的 `data-testid`，不要按样式匹配。
+- `expect(locator)` 会重试，直到条件成立或超时；`expect(value)` 只检查一次。
+- 每个操作都要 `await`：用例是在和另一个进程通信。
 
-每次交互都要 await：用例是在和另一个进程对话。
+用 `t.app.page<typeof page>({ name })` 读取页面逻辑的 `data` 或直接调用它的 action，用 `t.app.logic.eval(({ lx }) => …)` 在逻辑中求值——只用于界面上看不到的东西。被测行为本身要通过界面触发。
 
-## 等条件，不要等时间
+## 等待，而不是 sleep
 
-应用是活的，状态什么时候到就是什么时候到。等你真正关心的那个条件：
+状态什么时候到就什么时候到。等你真正关心的条件：
 
 ```ts
 await expect(t.app.view.testId('total')).toBeVisible();
@@ -51,65 +41,59 @@ await expect.poll(async () => {
 }).toBe('submitted');
 ```
 
-固定延时是“本机通过、CI 失败”最常见的根源。等条件在应用快时不花时间，在应用慢时依然能通过。用 `t.defer` 注册清理，成功或失败都会跑。
+固定延时是“本机通过、CI 失败”最常见的原因。用 `t.defer` 注册清理，无论成功失败都会执行。用 `t.app.network.route(pattern, handler)` 伪造逻辑的网络请求，经由真实的数据层触达错误和加载状态。
 
-## 按“会坏在哪”来组织
+## 按“坏在哪一层”组织
 
-按用例保护的层次分开，这样失败本身就指明了层次：
-
-| 目录 | 放什么 |
+| 目录 | 内容 |
 | --- | --- |
-| `tests/api/` | Logic 契约 —— `lx.*` 返回什么、拒绝什么 |
-| `tests/pages/` | 页面行为 —— 渲染、输入、页内导航 |
-| `tests/flows/` | 跨页面的用户旅程 |
-
-入口文件决定一次运行包含哪些用例，因此一个项目可以有多套：每次改动跑的快速套件，和发布前跑的完整套件。
+| `tests/api/` | 逻辑契约——`lx.*` 和你的 action 返回什么、拒绝什么 |
+| `tests/pages/` | 页面行为——渲染、输入、页面内导航 |
+| `tests/flows/` | 跨页面的用户流程 |
 
 ## 运行
 
 ```bash
-lxdev test tests/pages/home.test.ts
-lxdev test tests/ --grep checkout
+lingxia dev --background
+lxdev test                          # tests/ 下的全部用例
+lxdev test tests/pages/notes.test.ts:12
+lxdev test --grep checkout
+lxdev test --changed                # 只跑未提交改动可能影响的用例
+lxdev test --last-failed            # 上次失败的用例
+lingxia dev stop
 ```
 
-用 `--arg` 向运行传值（用 `t.arg('name')` 读取），让一套用例覆盖多个平台或 fixture URL：
+迭代时用 `--changed` 或文件路径，修复时用 `--last-failed`，推送前完整跑一次。用 `--arg key=value` 传入参数（用 `t.arg('key')` 读取）；`--secret-arg` 的值在所有报告里都显示为 `***`。除非传入 `--language`，应用以 `en-US` 运行。
 
-```bash
-lxdev test tests/flows/checkout.test.ts --arg platform=macos --arg statusUrl=https://…
-```
+结果边跑边打印，并写入 `test-results/<run-id>/`（`report.html`、`report.json`、`junit.xml`）。`lxdev test report` 会再次打印上一次运行的结果。
 
-机密值用 `--secret-arg key=value` 传入：它在报告、事件和附件里出现的地方都写成 `***`。报告还会列出运行参数；名字像凭据的 `--arg`（`password`、`apiKey`、`DB_TOKEN`）在这份列表里显示为 `***`。用例用 `t.arg()` 读到的仍是真实值。
-
-结果边跑边输出，并写到 `test-results/<run-id>/`（`report.html`、`report.json`、`junit.xml`），CI 可以作为产物留存。
-
-## 搁置但不删除
-
-明知还没就绪的用例，声明出来比让它消失更有用 —— 它让缺口留在报告里：
+## 暂存，而不是删除
 
 ```ts
-test.skip('恢复中断的上传', {
-  reason: '需要重试 API',
-});
-```
+test.skip('resumes an interrupted upload', { reason: 'needs the retry API' });
 
-只有运行时才知道用例是否适用时，在用例体内跳过。`t.skip(reason)` 立即结束该用例，并以该原因报告为 skipped —— 既不算通过也不算失败：
-
-```ts
-test('重连离线客户端', async (t) => {
+test('reconnects an offline client', async (t) => {
   const offline = await findOfflineClient(t);
-  if (!offline) t.skip('该账号没有离线客户端');
+  if (!offline) t.skip('this account has no offline client');
   // …
 });
-```
 
-`test.fail` 声明已知有问题的用例：用例体的失败 —— 断言失败或产品抛出的错误 —— 报告为预期失败（`xfail`）；用例体顺利完成则是意外通过（`xpass`），会让运行失败。写明预期的失败，其他失败（选择器写错、测试服务没启动）仍然算失败：
-
-```ts
-test.fail('拒绝超出配额的上传', { expected: { code: 'E_QUOTA' } }, async (t) => {
+test.fail('rejects an over-quota upload', { expected: { code: 'E_QUOTA' } }, async (t) => {
   await uploadLargeFile(t);
 });
 ```
 
-## 什么行为值得写成永久测试
+`test.fail` 声明一个已知有问题的用例：预期中的失败报告为 `xfail`，用例体顺利跑完则是意外通过，会让本次运行失败。写明你预期的失败，这样别的失败仍然会报出来。
 
-不是所有行为都值得。永久用例的价值在于守住不能悄悄改变的契约：某个 API 返回什么、页面拿到输入后做什么、一条旅程端到端保证了什么。一次性的视觉微调更适合直接看运行中的应用 —— 截图比对会在每次正当的设计调整时失败，最后只会教会团队忽略它。
+## 在 Node 中做单元测试
+
+不需要设备的行为，在 Node 里用任意测试框架（`node --test`、vitest）跑得更快：
+
+- **页面逻辑**——`@lingxia/logic/testing` 的 `mount(page, { params, lx })` 用模拟的 `lx`（`createLxMock`）运行页面的 `definePage`，可以调用 action 并断言 `data`。
+- **GPU View 组件**——`@lingxia/view/testing` 的 `render(file, { data })` 渲染组件，可以点击、输入，并读回文字。
+
+角色、布局、真实输入和平台行为，仍然需要在设备上用 `lxdev test` 验证。
+
+## 值得写成永久测试的行为
+
+永久用例的价值在于守护不能悄悄改变的契约：API 返回什么、页面如何处理输入、一条流程端到端保证什么。一次性的视觉打磨，直接看运行中的应用更合适。

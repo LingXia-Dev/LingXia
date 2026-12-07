@@ -10,10 +10,11 @@ interface Props {
 const { t, lang } = Astro.props;
 
 const links = [
-  { href: '#architecture', label: t.nav.architecture },
+  { href: '#view', label: t.nav.view },
+  { href: '#liuli', label: t.nav.liuli },
+  { href: '#adaptive', label: t.nav.adaptive },
   { href: '#features', label: t.nav.features },
   { href: '#development', label: t.nav.development },
-  { href: '#build', label: t.nav.build },
   { href: '#ai', label: t.nav.ai },
 ];
 const home = withBase(langHome(lang));

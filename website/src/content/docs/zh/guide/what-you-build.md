@@ -5,49 +5,49 @@ sidebar:
   order: 4
 ---
 
-LingXia 有**两种项目形态**。Rust 原生代码是宿主应用内的扩展层，并不是第三种脚手架类型。
+LingXia 只有**两种项目形态**。Rust 原生代码是原生宿主内部的扩展层，而不是第三种脚手架类型。
 
 ## 01 · 独立 lxapp
 
-可在任意 LingXia 宿主中运行的页面式小应用。最适合纯界面与页面开发。
+运行在任意 LingXia 宿主中的页面式应用，适合纯界面和页面开发。
 
 ```bash
 lingxia new my-lxapp -t lxapp -y
 ```
 
-用 React 或 HTML 写视图；把状态与平台调用留在逻辑层。可在任意 LingXia Runner 或宿主应用中运行。
+页面默认是 GPU View；不加 `-y` 时可以改选 WebView 中的 React 或 HTML。状态和平台调用放在逻辑里。`lingxia dev` 在 macOS 或 Windows 的 LingXia Runner 中运行它，`lingxia dev listen` 则在手机上已安装的宿主应用里运行它。
 
 ## 02 · 原生宿主应用
 
-可安装的 Android / iOS / macOS / Windows / Harmony 应用，内嵌一个或多个 lxapp。多数产品交付的就是它。
+一个可安装的 Android / iOS / macOS / HarmonyOS / Windows 应用，内嵌一个或多个 lxapp。大多数产品交付的就是它。
 
 ```bash
 lingxia new my-app -t native-app -p macos --package-id com.example.myapp -y
 ```
 
-`-p` 接受逗号分隔的列表：`-p android,ios,macos,windows,harmony` 或 `-p all`。
+`-p` 接受逗号分隔的列表：`-p android,ios,macos,harmony,windows`，或 `-p all`。
 
 ### 以终端或浏览器为主界面的产品
 
-在 macOS 与 Windows 上，启动主界面可以是内置的原生界面，而不是 lxapp：
+在 macOS 和 Windows 上，主界面可以是内置的原生界面区域，而不是 lxapp：
 
 ```bash
 lingxia new my-terminal -t native-app --main terminal --control native -y
 ```
 
-`--main terminal`（或 `--main browser`）把该界面设为主屏。`--control native` 不生成内嵌的控制 lxapp（省略 `homeAppId`、resources 与 `lxapp/`）。`--control lxapp` 即使可见主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 Control app。它仍然是原生宿主应用——之后照样可以打开 bundled 或 runtime lxapp；在宿主开启该能力时，lxapp 也能通过 `lx.host.terminal` 使用同一套终端引擎。
+`--main terminal`（或 `--main browser`）把该界面区域设为主界面，并默认使用原生控制。`--control native` 不内嵌控制用的 lxapp（没有 `homeAppId`、对应的 bundle 和 `lxapp/`）。`--control lxapp` 则即使可见的主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 [Control app](../control-app/)。它仍是原生宿主应用——之后可以打开内置或下载的 lxapp。
 
 ## 用 Rust 扩展宿主
 
-在原生宿主中通过 `#[lingxia::native]` 与 `HostAddon` 提供宿主 API、后台服务、原生媒体或由 Rust 掌管的应用逻辑。
+通过 `#[lingxia::native]` 路由和 `HostAddon`，为原生宿主加入宿主 API、后台服务、原生媒体或由 Rust 掌管的应用逻辑。
 
 ```rust
-#[lingxia::native]
-fn my_host_api(/* … */) { /* 原生逻辑 */ }
+#[lingxia::native("notes.export")]
+async fn export(/* … */) { /* 原生工作 */ }
 ```
 
-需要原生性能、后台工作，或可移植 `lx.*` 接口没有的平台能力时使用。View 通过 CLI 生成的 `@lingxia/native` 客户端调用原生路由；JS Logic 若需要跨页面业务辅助函数，则使用 `lingxia::js` extension。
+构建会生成带类型的 `@lingxia/native` 客户端。逻辑在 action 中调用它，再通过 `data` 把结果交给视图；GPU View 从不直接调用路由。WebView 视图也可以直接调用。
 
 ## 如何组合
 
-真实产品通常是一个原生宿主应用，内嵌一个 home lxapp，并可继续打开其他 bundled 或 runtime lxapp；需要原生能力的部分由 Rust 扩展支撑。视图 / 逻辑 / 桥 的分离仍然成立——见[架构](../architecture/)与 [LxApp 页面](../lxapp-pages/)。
+真实产品通常是一个原生宿主应用：内嵌一个主 lxapp，之后可能再打开更多内置或下载的 lxapp，需要原生能力的部分由 Rust 扩展支撑。视图/桥/逻辑的分工始终不变——见 [架构](../architecture/) 和 [LxApp 页面](../lxapp-pages/)。

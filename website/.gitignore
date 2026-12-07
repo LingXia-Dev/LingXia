@@ -4,6 +4,9 @@ dist/
 .astro/
 # generated reference docs (gen-logic-api) — rebuilt each build
 src/content/docs/reference/api/
+# View language docs (gen-view-docs) — copied from docs/view each build
+src/content/docs/view/
+src/content/docs/reference/view/
 # deps
 node_modules/
 # logs

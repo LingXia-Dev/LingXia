@@ -2,10 +2,13 @@
 import Base from '~/layouts/Base.astro';
 import Nav from './Nav.astro';
 import Hero from './Hero.astro';
-import Platforms from './Platforms.astro';
+import ViewEngine from './ViewEngine.astro';
+import Liuli from './Liuli.astro';
+import ShellPreview from './ShellPreview.astro';
 import DevWorkflow from './DevWorkflow.astro';
 import Architecture from './Architecture.astro';
 import Features from './Features.astro';
+import DevKit from './DevKit.astro';
 import Shapes from './Shapes.astro';
 import CodeShowcase from './CodeShowcase.astro';
 import AiNative from './AiNative.astro';
@@ -26,10 +29,13 @@ const t = getT(lang);
   <Nav t={t} lang={lang} />
   <main>
     <Hero t={t} lang={lang} />
-    <Platforms t={t} lang={lang} />
+    <ViewEngine t={t} lang={lang} />
+    <Liuli t={t} lang={lang} />
+    <ShellPreview t={t} lang={lang} />
+    <Features t={t} lang={lang} />
+    <DevKit t={t} lang={lang} />
     <DevWorkflow t={t} lang={lang} />
     <Architecture t={t} lang={lang} />
-    <Features t={t} lang={lang} />
     <Shapes t={t} lang={lang} />
     <CodeShowcase t={t} lang={lang} />
     <AiNative t={t} lang={lang} />

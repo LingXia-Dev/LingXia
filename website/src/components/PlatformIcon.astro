@@ -3,7 +3,7 @@
 // Device-shaped & evocative rather than pixel-exact brand logos — the label
 // next to each carries the identity.
 interface Props {
-  name: 'android' | 'ios' | 'macos' | 'windows' | 'harmony';
+  name: 'android' | 'ios' | 'macos' | 'windows' | 'harmony' | 'linux';
   size?: number;
   class?: string;
 }
@@ -30,6 +30,13 @@ const paths: Record<Props['name'], string> = {
     <circle cx="12" cy="16.8" r="2.7"/>
     <circle cx="7.2" cy="12" r="2.7"/>
     <circle cx="16.8" cy="12" r="2.7"/>`,
+  linux: `
+    <path d="M12 3.5c-2.3 0-3.6 1.9-3.6 4.3 0 1.5-.5 2.6-1.5 4-1.2 1.7-2 3.4-1.6 5.2"/>
+    <path d="M12 3.5c2.3 0 3.6 1.9 3.6 4.3 0 1.5.5 2.6 1.5 4 1.2 1.7 2 3.4 1.6 5.2"/>
+    <path d="M10.3 7.6h.01M13.7 7.6h.01"/>
+    <path d="M10.6 9.6 12 10.6l1.4-1"/>
+    <path d="M4.6 18.6c1-.9 2.6-1.3 3.6-.4.9.8.6 2-.4 2.5-1.3.6-2.6 0-3.2-2.1zM19.4 18.6c-1-.9-2.6-1.3-3.6-.4-.9.8-.6 2 .4 2.5 1.3.6 2.6 0 3.2-2.1z"/>
+    <path d="M9 20.3c1.9.6 4.1.6 6 0"/>`,
 };
 ---
 

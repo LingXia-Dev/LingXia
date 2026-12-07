@@ -9,8 +9,9 @@
     "start": "npm run gen && astro dev",
     "build": "npm run gen && astro build",
     "preview": "astro preview",
-    "gen": "npm run gen:logic-api",
+    "gen": "npm run gen:logic-api && npm run gen:view-docs",
     "gen:logic-api": "node scripts/gen-logic-api.mjs",
+    "gen:view-docs": "node scripts/gen-view-docs.mjs",
     "astro": "astro"
   },
   "dependencies": {

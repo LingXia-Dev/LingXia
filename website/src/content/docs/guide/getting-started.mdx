@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Install the LingXia CLI, verify your environment, and create your first project.
+description: Install the LingXia CLI, verify your environment, and run your first project.
 sidebar:
   order: 2
 ---
@@ -22,10 +22,10 @@ Install only the platform toolchains you target:
 |---|---|
 | Android | Android SDK + NDK (command-line tools), JDK |
 | iOS / macOS | Xcode on a macOS host |
-| Harmony | Harmony command-line tools SDK |
+| HarmonyOS | HarmonyOS command-line tools SDK |
 | Windows native host | Rust + MSVC Build Tools / Visual Studio on Windows |
 
-If you'll write Rust native code (custom host APIs, native-only host), also install a **Rust** toolchain via [rustup](https://rustup.rs).
+If you'll write Rust native code (host APIs, a native-only host), also install a **Rust** toolchain via [rustup](https://rustup.rs).
 
 ## 1. Install the CLI
 
@@ -47,19 +47,14 @@ Both installers place `lingxia` and `lxdev` in `~/.local/bin` (`%USERPROFILE%\.l
 
 ```bash
 lingxia doctor
-```
-
-Scope checks to one platform:
-
-```bash
-lingxia doctor --platform android
+lingxia doctor -p android     # only the platforms you name
 ```
 
 Fix anything reported as **fail** before moving on.
 
 ## 3. Create your first project
 
-Pick one of the two project shapes (see [What you build](../what-you-build/)):
+Pick one of the two project shapes (see [What you build](../what-you-build/)).
 
 ### Standalone lxapp
 
@@ -69,11 +64,13 @@ cd my-lxapp
 lingxia dev
 ```
 
-`lingxia dev` builds the lxapp and launches LingXia Runner on macOS or Windows.
+`-y` scaffolds GPU View pages; run without it to choose React or HTML in a WebView instead. `lingxia dev` builds the lxapp and opens it in the LingXia Runner on macOS or Windows.
 
 <Image src={runnerShot} alt="The LingXia Runner on macOS simulating iPhone 15 Pro, running the showcase lxapp" densities={[1, 2]} style="max-width:320px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 60px -20px rgba(0,0,0,0.35)" />
 
-*`lingxia dev` builds the View + Logic and opens the LingXia Runner — here simulating iPhone 15 Pro on macOS. Switch the simulated device from the title-bar selector.*
+*The LingXia Runner on macOS, simulating an iPhone. Switch the simulated device from the title-bar selector or with `lxdev device set`.*
+
+The scaffold gives you one page, `pages/home/`: `index.tsx` (the View), `index.ts` (its Logic) and `index.json` (page config), plus a test under `tests/pages/`. Edit `index.tsx` and save — the page updates in place and keeps its state.
 
 ### Native host app
 
@@ -83,34 +80,31 @@ cd my-app
 lingxia dev
 ```
 
-`-p` accepts a comma-separated list: `-p android,ios,macos,harmony,windows` or `-p all`.
+`-p` accepts a comma-separated list: `-p android,ios,macos,harmony,windows` or `-p all`. `lingxia dev -p android` runs the same project on a connected phone.
 
 ## 4. Drive the running session with lxdev
 
-While `lingxia dev` owns the live session, **`lxdev`** drives and inspects it. Saving lxapp sources rebuilds and reloads in place; `lxdev` automates browser tabs and lxapp pages, controls host windows, runs tests, and inspects the combined log stream.
+While `lingxia dev` owns the session, **`lxdev`** inspects and drives it — from any directory.
 
 ```bash
-lxdev --help          # lxapp, app, desktop, browser, test, logs, runner, session
-lxdev logs -f         # follow native + webview + logic logs
-lxdev lxapp nav go home
+lxdev sessions                          # what is running
+lxdev page tree                         # the current page's accessibility tree
+lxdev page click '[data-testid="home-greet"]'
+lxdev logs -f                           # follow native, View and Logic logs
+lxdev test                              # run tests/ in the live app
 ```
 
-`lxdev` ships with the CLI and discovers live sessions through a per-user local broker. With one session it connects automatically from any directory; with several sessions, select one using `lxdev --session <id-or-target> ...`.
-
-See the [CLI](../cli/) for the `lingxia` / `lxdev` split, and [Development workflow](../development-workflow/) for the edit → save → interact → assert → logs loop.
+See [Development workflow](../development-workflow/) for the edit → save → interact → assert → logs loop, and [CLI](../cli/) for the `lingxia` / `lxdev` split.
 
 ## 5. Work with an AI assistant
 
-LingXia's deep reference lives as a portable markdown **skill** — the decision tree, every CLI command, page authoring, native components, the `lx.*` Logic API, and the Rust surface, organized so an agent routes to the right section.
+LingXia's deep reference ships as a portable markdown **skill**: the decision tree, the CLIs, page authoring, the GPU View, the `lx.*` Logic API and the Rust surface, organized so an agent routes to the right section.
 
-The skill ships inside the CLI, so the copy it writes always matches the `lingxia` you are running. `lingxia new` writes it to `~/.agents/skills/lingxia/`; for a project you cloned, run `lingxia skill install`. Every later command rewrites it whenever it differs from the one that CLI carries — after an upgrade, or after you build a CLI yourself.
+The skill ships inside the CLI, and every later `lingxia` command brings the installed copy in step with the CLI you run; a copy you edited or linked yourself, or one newer than the CLI, is kept. `lingxia new` writes it to `~/.agents/skills/lingxia/`; for a project you cloned, run `lingxia skill install`. Inside a project it also installs the skills your dependencies offer, such as Liuli's.
 
 ```bash
-lingxia skill install       # write it (prints a fix if this project's AGENTS.md pointer is stale)
-lingxia version --verbose   # ends with: skill: <path> (in sync)
+lingxia skill install
+lingxia version --verbose
 ```
 
-Follow the project's `AGENTS.md` pointer to `~/.agents/skills/lingxia/SKILL.md`.
-If your agent requires explicit skill registration, add `~/.agents/skills/lingxia/`
-in its skill settings. With Claude Code installed, `~/.claude/skills/lingxia/`
-is a link to the same copy.
+Follow the project's `AGENTS.md` pointer to `~/.agents/skills/lingxia/SKILL.md`. If your agent requires explicit skill registration, add `~/.agents/skills/lingxia/` in its skill settings. With Claude Code installed, `~/.claude/skills/lingxia/` links to the same copy.

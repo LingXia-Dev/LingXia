@@ -1,65 +1,69 @@
 ---
 title: 原生宿主应用
-description: 配置可安装的多平台宿主、embedded lxapp、capabilities、surfaces 与 Rust 扩展。
+description: 配置可安装的多平台宿主、内嵌 lxapp、capabilities、界面区域与 Rust 扩展。
 sidebar:
-  order: 6
+  order: 7
 ---
 
-原生宿主应用是 Android、iOS、macOS、Windows 与 HarmonyOS 上可安装的产品外壳。它拥有 `lingxia.yaml`、各平台原生项目和 Rust host crate。多数产品还会内嵌一个 home lxapp；以桌面终端或浏览器为主界面的宿主可以不带这个 bundle。
+原生宿主应用是面向 Android、iOS、macOS、HarmonyOS 和 Windows 的可安装产品外壳。它拥有 `lingxia.yaml`、各平台原生工程和一个 Rust 宿主 crate。大多数产品还会内嵌一个主 lxapp；以终端或浏览器为主界面的桌面宿主可以不带。
 
-## 生成唯一事实源
+## 生成项目
 
 ```bash
 lingxia new my-app -t native-app -p macos,windows \
   --package-id com.example.myapp -y
 ```
 
-主界面是内置终端或浏览器的桌面产品，可以不生成内嵌的控制 lxapp：
+主界面是内置终端或浏览器的桌面产品，可以不内嵌控制用的 lxapp：
 
 ```bash
 lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main terminal|browser` 目前仅 macOS / Windows。`--control native` 会省略 `homeAppId`、`resources.bundles` 和 `lxapp/` 目录。`--control lxapp` 即使可见主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 [Control app](../control-app/)。
+`--main terminal|browser` 仅支持 macOS/Windows。`--control native` 不生成 `homeAppId`、`resources.bundles` 和 `lxapp/` 目录。`--control lxapp` 则即使可见的主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 [Control app](../control-app/)。
 
-以生成的 `lingxia.yaml` 为准，查看当前 CLI 支持的精确字段。`lingxia build` 会把它编译成 runtime `app.json` 与 `ui.json`；这两个生成文件不是手工编辑入口。
+以生成的 `lingxia.yaml` 为准，查看你安装的命令行支持哪些字段。`lingxia build` 会把它编译成运行时使用的生成配置；不要手动修改这些生成文件。
 
-## 对齐 home ids
+## 保持主 lxapp 的 id 一致
 
-宿主**确实**内嵌 home lxapp 时，三个值必须一致：
+宿主内嵌主 lxapp 时，下面三处必须一致：
 
 - `app.homeAppId`
-- 某个 `resources.bundles[].appId`
-- 该 bundle 的 `lxapp.json.appId`
+- 某一项 `resources.bundles[].appId`
+- 该 bundle 中 `lxapp.json` 的 `appId`
 
-启动 main surface 的 `lxapp:` 值也必须指向同一个 home app。未对齐会导致构建失败或启动错误内容。这个 home session 就是 Control app；其他 lxapp 即使共享同一个 app id，也只是 guest。
+启动时的 `main` 界面区域的 `lxapp:` 也必须指向同一个应用。不一致要么构建失败，要么启动了错误的内容。这个主 lxapp 的会话就是 Control app；其他 lxapp 都是访客，即使 app id 相同。
 
-## Capabilities 与 surfaces
+## 页面在宿主中原生渲染
 
-需要预先启用的宿主集成放进 capabilities。`capabilities.browser` 启用应用内浏览器，`terminal` 启用原生终端 surface，`autostart` 暴露由用户控制的开机启动注册。camera 等普通 API 在调用时请求权限，不放在这里。
+内嵌的 lxapp 默认使用 GPU View 页面，由各平台 SDK 自带的原生渲染器绘制；宿主在页面周围保留自己的导航栏、标签栏、键盘、文字输入和读屏支持。`lingxia dev` 期间保存内嵌 lxapp 的源码，会在运行中的宿主里直接重载，无需重新原生构建。
 
-用顶层 `surfaces:` 列表描述 main、aside 与 tray 内容。当前 schema 见[自适应 surfaces](../adaptive-surfaces/)。
+## 能力声明与界面区域
 
-## JavaScript Logic 或纯原生 Rust
+使用宿主集成前先声明：`capabilities.browser` 启用应用内浏览器，`terminal` 启用原生终端，`notifications` 启用本地与推送通知，`autostart` 提供由用户控制的开机启动。相机等普通 API 在调用时申请权限，不需要写在这里。
 
-多数宿主保留 `features.appService: true`，并内嵌带 JS Logic 的普通 lxapp。纯原生宿主必须同时切换两端：
+用顶层的 `surfaces:` 列表描述主界面、侧栏（aside）和托盘内容。见 [自适应界面区域](../adaptive-surfaces/)。
 
-- `lingxia.yaml` 中 `features.appService: false`
-- home `lxapp.json` 中 `"logic": false` —— 或以桌面 `native: terminal|browser` 为主界面时直接省略控制 lxapp
+## JavaScript 逻辑，或纯 Rust
 
-这种形态在仍有控制 lxapp 时使用 HTML-only View，由 Rust 替代 Logic。appService 被关闭时，启用 logic 的 lxapp 会在启动时被拒绝。
+大多数宿主保持 `features.appService: true`，内嵌带 JavaScript 逻辑的 lxapp。纯原生宿主需要两边同时改：
 
-## 添加宿主专属 Rust API
+- `lingxia.yaml` 中设 `features.appService: false`
+- 主 lxapp 的 `lxapp.json` 中设 `"logic": false`——或者对于桌面 `native: terminal|browser` 主界面，干脆不带控制 lxapp
 
-用 `#[lingxia::native]` 定义宿主路由，经 `HostAddon` 注册，再由一次 native build 生成 View 使用的 `@lingxia/native` 客户端。这些路由不会被添加到 `lx.*`。若 JS Logic 需要跨页面复用的辅助函数，应暴露 `lingxia::js` extension。
+这种形态保留一个 HTML 控制 lxapp（如果有的话），逻辑放在 Rust 里。宿主设了 `appService: false`，却带着启用逻辑的 lxapp，会在启动时被拒绝。
+
+## 添加宿主专属的 Rust API
+
+用 `#[lingxia::native("namespace.method")]` 定义宿主路由，并通过你的 `HostAddon` 注册。`lingxia build`、`check` 和 `dev` 会生成带类型的 `@lingxia/native` 客户端，逻辑在 action 或 `setup` 中调用它。GPU View 不直接调用路由——由 action 调用，结果经 `data` 到达视图。这些路由不会加入 `lx.*`。
 
 ## 环境与发布构建
 
-`--env dev|prod` 选择宿主环境，包括 package-id suffix 与 server config；`--release` 选择 compiler profile。两者相互独立，可交付构建通常同时使用：
+`--env dev|prod` 选择宿主环境，包括包名后缀和服务端配置；`--release` 选择编译配置。两者相互独立，可交付的构建通常两个都用：
 
 ```bash
 lingxia build --env prod --release
 ```
 
-需要 staging 好的分发产物时使用 `lingxia package`。平台与签名 flags 以 `lingxia build --help` 和 `lingxia package --help` 的当前版本输出为准。
+需要可分发产物时用 `lingxia package`（默认 `--env prod`）。平台与签名相关的参数见 `lingxia build --help` 和 `lingxia package --help`。

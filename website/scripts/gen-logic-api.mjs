@@ -34,12 +34,9 @@ const GROUPS = [
   },
   {
     slug: 'surfaces',
-    title: 'Surfaces and host chrome',
-    summary:
-      'Open host surfaces and arrange the window and its panes.',
-    members: [
-      'surface', 'shell',
-    ],
+    title: 'Window and host chrome',
+    summary: 'Arrange the host window, its panes and its chrome.',
+    members: ['shell'],
   },
   {
     slug: 'feedback',
@@ -58,10 +55,8 @@ const GROUPS = [
   {
     slug: 'media',
     title: 'Media',
-    summary: 'Preview, transcode, and save images and video.',
-    members: [
-      'media',
-    ],
+    summary: 'Preview, transcode, and save images and video; play audio.',
+    members: ['media', 'audio'],
   },
   {
     slug: 'device',
@@ -82,7 +77,7 @@ const GROUPS = [
     title: 'Host app and runtime',
     summary: 'The host app around this lxapp, its environment, updates, and automation.',
     members: [
-      'host', 'app', 'env', 'openExternal',
+      'host', 'app', 'openExternal',
       'supports',
     ],
   },
@@ -162,6 +157,7 @@ function frontmatter(title, order, description) {
     '---',
     `title: ${title}`,
     `description: ${JSON.stringify(description)}`,
+    'editUrl: false',
     'sidebar:',
     `  order: ${order}`,
     '---',

@@ -1,44 +1,53 @@
 ---
 title: Control app
-description: 哪个 lxapp 受信任、只有该 session 能调用什么，以及为什么 app id 不能当授权。
+description: 哪个 lxapp 受信任、只有该会话能调用什么，以及为什么 app id 不等于授权。
 sidebar:
-  order: 7
+  order: 8
 ---
 
-对用户来说产品是一个应用，对运行时则是多个 lxapp：宿主自带的 home、宿主打包的 Settings 屏幕，以及用户随后打开的 guest。它们共用同一套 `lx.*`，甚至可以共用 app id。**一次调用是否被允许，由宿主创建该 session 时的 class 决定**，而不是由正在运行的代码自称。
+对用户来说，一个产品就是一个应用；对运行时来说，它是好几个 lxapp：宿主自带的主 lxapp、宿主内置的设置界面，以及用户之后打开的访客应用。它们共用同一套 `lx.*`，甚至可以共用 app id。**一次调用是否被允许，取决于宿主创建会话时赋予的会话类别**，而不是正在运行的代码。
 
-## 三种 session class
+## 三种会话类别
 
-| Class | 哪个 session | 如何指定 |
+| 类别 | 哪个会话 | 如何指定 |
 |---|---|---|
-| **Control app** | 产品自己的 home lxapp——每个产品最多一个，且仅当产品有 home | `lingxia.yaml` 的 `app.homeAppId`，打进构建 |
-| **Control surface** | 宿主自己打包的 Settings 屏幕（例如终端设置） | 由 Control app 作为 surface 打开；必须是宿主打包的 lxapp |
-| **Standard app** | guest、下载的 lxapp、用户打开的其他内容 | 默认 |
+| **Control app** | 产品自己的主 lxapp——最多一个，且产品得有 | `lingxia.yaml` 中的 `app.homeAppId` |
+| **Control surface** | 宿主自己内置的设置界面（例如终端设置） | 由 Control app 打开；必须是宿主内置的 lxapp |
+| **Standard app** | 访客、下载的 lxapp、用户打开的任何应用 | 默认 |
 
-这些 class 互斥。把 home lxapp 在别处以 guest 再打开，得到的是同一个 app id、同一份代码的 Standard app。`--control native` 且没有 home lxapp 的桌面宿主，不存在 Control app session。
+这三类互不重叠：control surface 用不了 Control app 的任何调用，反之亦然。主 lxapp 在别处以访客身份重新打开时，就是一个 Standard app——app id 相同，代码也相同。使用 `--control native` 且没有主 lxapp 的桌面宿主，不存在 Control app 会话。
 
-## 提供产品级界面前先检查
+## 提供产品设置前先检查
 
 ```ts
-const appearance = lx.host.appearancePreference
-if (!appearance) return
-await appearance.set('dark')
+if (lx.app.info.role !== 'control') return  // 不提供依赖它的功能
+await lx.host.appearancePreference.set('dark')
 ```
 
-`lx.host.languagePreference` 与 `lx.host.appearancePreference` 只存在于 Control app，其他 lxapp 中为 `undefined`，类型上也如此。绑定一次即可，不要到处写 `lx.host.appearancePreference!`。
+`lx.app.info.role` 的值为 `'control'`、`'control_surface'` 或 `'guest'`。仅限 Control app 的成员对每个 lxapp 都存在，只是类别不对时调用会被拒绝，所以显示依赖它们的界面之前先检查角色。
 
-## 只有 Control app 能调用的接口
+## 只有 Control app 能调用的
 
-这些作用于产品本身，而不是调用方 lxapp：
+作用于产品本身、而非调用方 lxapp 的调用：
 
-- `lx.host.exit()`、`lx.host.badge.*`、`lx.host.cache`、`lx.host.checkUpdate()`、`lx.host.claimCustomUpdate()`、`lx.host.screenshot()`、`lx.host.autostart.*`
-- `lx.host.languagePreference` / `lx.host.appearancePreference` / `lx.host.contrastPreference` —— 产品偏好的 `get` / `set`
-- `lx.shell.*` —— `sidebarActions`、`appDisplay`（应用显示的名称和图标）、打开、移动或查找应用与已声明 surface
+- `lx.host` 的大部分成员——`exit()`、`badge`、`tray`、`cache`、`update`、`autostart`、`serviceEnv`，`languagePreference` / `appearancePreference` / `contrastPreference` 这几项产品设置，以及 `workspace`（打开、查找、移动界面区域）
+- `lx.shell`——`sidebarActions` 和 `appDisplay`（宿主显示的应用名称与图标）
+- 把另一个 lxapp 打开或移动到主区域或侧栏（`lx.nav.go({ app }, { placement: 'main' | 'aside' })`）
 
-每个 lxapp 从 `lx.app.language` 与 `lx.app.appearance`（`get` / `watch`）读取自己实际的语言与配色，并应跟随这些值。本 lxapp 自己的包更新走 `lx.app.onUpdateReady` / `applyUpdate`。
+每个成员的声明里都写明了 `Control app only`，`lingxia api <成员>` 可以查看。每个 lxapp 从 `lx.app.language` 和 `lx.app.appearance` 读取自己实际使用的语言和外观，GPU 页面从 `env.highContrast` 读取对比度。lxapp 自身 bundle 的更新仍走 `lx.app.update`。
 
-拒绝结果是 `E_PERMISSION_DENIED`，并会点名本该被允许的 class。把它当成设计信号：让 Control app 去做产品级工作，不要冒充它。这不是用户关掉对话框，也不是缺少 capability（那个由 `lx.supports()` 回答）。
+终端设置相关成员（`lx.host.terminal.settings`、`colorSchemes`、`fonts`）属于 control surface；Control app 不调用它们，而是打开那个设置界面。
 
-`downloads`、`automation` 等特权是宿主按 session 封存的 grant，每次使用都会再检查当前 grant。
+## 拒绝
 
-`homeAppId` 如何封进构建见[原生宿主应用](../native-host-apps/)；`lx.shell.sidebarActions` 见[自适应 surfaces](../adaptive-surfaces/)。
+类别不对的调用会以 `E_PERMISSION_DENIED` 拒绝，并指明允许的类别：
+
+```text
+lx.host.exit is only available in the Control app
+```
+
+把它当作设计信号：请 Control app 去做产品层面的事，不要重试，也不要冒充它。它既不是用户拒绝（那会以 `status: 'canceled'` 返回），也不是能力缺失（那由 `lx.supports()` 回答）。
+
+`downloads`、`automation` 等特权由宿主授予，与会话类别无关，每次使用都会重新检查当前授权。
+
+`homeAppId` 的设置见 [原生宿主应用](../native-host-apps/)，侧栏操作和界面区域见 [自适应界面区域](../adaptive-surfaces/)。

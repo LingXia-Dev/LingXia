@@ -2,10 +2,10 @@
 title: Native host apps
 description: Configure an installable multi-platform host, embedded lxapps, capabilities, surfaces, and Rust extensions.
 sidebar:
-  order: 6
+  order: 7
 ---
 
-A native host app is the installable product shell for Android, iOS, macOS, Windows, and HarmonyOS. It owns `lingxia.yaml`, native platform projects, and a Rust host crate. Most products also embed a home lxapp; a desktop terminal- or browser-main host may omit that bundle.
+A native host app is the installable product shell for Android, iOS, macOS, HarmonyOS and Windows. It owns `lingxia.yaml`, the native platform projects and a Rust host crate. Most products also embed a home lxapp; a desktop terminal- or browser-main host may omit it.
 
 ## Scaffold the source of truth
 
@@ -21,38 +21,42 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main terminal|browser` is currently macOS/Windows. `--control native` leaves out `homeAppId`, `resources.bundles`, and the `lxapp/` tree. `--control lxapp` keeps an embedded lxapp as the trusted [Control app](../control-app/) even when the visible main is the browser.
+`--main terminal|browser` is macOS/Windows only. `--control native` leaves out `homeAppId`, `resources.bundles` and the `lxapp/` tree. `--control lxapp` keeps an embedded lxapp as the trusted [Control app](../control-app/) even when the visible main is the browser.
 
-Read the generated `lingxia.yaml` for the exact fields supported by your installed CLI. `lingxia build` compiles it into runtime `app.json` and `ui.json`; those generated files are never authoring surfaces.
+Read the generated `lingxia.yaml` for the fields your installed CLI supports. `lingxia build` compiles it into the runtime's generated configuration; never edit those generated files.
 
 ## Keep the home ids aligned
 
-When the host **does** embed a home lxapp, three values must agree:
+When the host embeds a home lxapp, three values must agree:
 
 - `app.homeAppId`
 - one `resources.bundles[].appId`
-- that bundle's `lxapp.json.appId`
+- that bundle's `lxapp.json` `appId`
 
-The launch main surface's `lxapp:` value must point at the same home app. Misalignment either fails the build or launches the wrong content. That home session is the Control app; other lxapps are guests even if they share an app id.
+The launch `main` surface's `lxapp:` value must point at the same app. A mismatch either fails the build or launches the wrong content. That home session is the Control app; other lxapps are guests even if they share an app id.
+
+## Pages render natively in the host
+
+Embedded lxapps use GPU View pages by default, drawn by the native renderer each platform SDK carries; the host keeps its own navigation and tab bars, keyboard, text input and screen-reader support around them. Saving an embedded lxapp's source during `lingxia dev` reloads it in the running host without a native rebuild.
 
 ## Capabilities and surfaces
 
-Declare host integrations before using them. `capabilities.browser` enables the in-app browser, `terminal` enables the native terminal surface, and `autostart` exposes user-controlled startup registration. Ordinary APIs such as camera are requested when called and do not belong in this list.
+Declare host integrations before using them: `capabilities.browser` enables the in-app browser, `terminal` the native terminal, `notifications` local and push notifications, and `autostart` user-controlled startup registration. Ordinary APIs such as the camera ask for permission when called and need no entry.
 
-Use the top-level `surfaces:` list to describe main, aside, and tray content. See [Adaptive surfaces](../adaptive-surfaces/) for the current schema.
+Use the top-level `surfaces:` list to describe the main screen, asides and tray content. See [Adaptive surfaces](../adaptive-surfaces/).
 
 ## JavaScript Logic or native-only Rust
 
-Most hosts keep `features.appService: true` and embed a normal lxapp with JS Logic. A native-only host flips both sides together:
+Most hosts keep `features.appService: true` and embed an lxapp with JavaScript Logic. A native-only host flips both sides together:
 
 - `features.appService: false` in `lingxia.yaml`
-- `"logic": false` in the home `lxapp.json` — or omit the control lxapp entirely for a desktop `native: terminal|browser` main
+- `"logic": false` in the home `lxapp.json` — or no control lxapp at all for a desktop `native: terminal|browser` main
 
-That shape uses an HTML-only View (when a control lxapp remains) and Rust for Logic. A logic-enabled lxapp under an appService-disabled host is rejected at startup.
+That shape keeps an HTML control lxapp (when there is one) and puts the logic in Rust. A Logic-enabled lxapp under a host with `appService: false` is rejected at startup.
 
 ## Add host-specific Rust APIs
 
-Define host routes with `#[lingxia::native]`, register them through `HostAddon`, then let a native build generate the `@lingxia/native` View client. These routes are not added to `lx.*`. If JS Logic needs reusable cross-page helpers, expose a `lingxia::js` extension instead.
+Define host routes with `#[lingxia::native("namespace.method")]` and register them through your `HostAddon`. `lingxia build`, `check` and `dev` generate the typed `@lingxia/native` client; Logic calls it from actions or `setup`. A GPU View does not call routes itself — the action does, and the result reaches the View through `data`. These routes are not added to `lx.*`.
 
 ## Environments and release builds
 
@@ -62,4 +66,4 @@ Define host routes with `#[lingxia::native]`, register them through `HostAddon`,
 lingxia build --env prod --release
 ```
 
-Use `lingxia package` when you need staged distributable outputs. Consult `lingxia build --help` and `lingxia package --help` for the version-matched platform and signing flags.
+Use `lingxia package` for distributable outputs (it defaults to `--env prod`). See `lingxia build --help` and `lingxia package --help` for platform and signing flags.

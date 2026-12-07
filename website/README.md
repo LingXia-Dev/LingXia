@@ -17,7 +17,13 @@ npm run dev      # http://localhost:4321/LingXia/
 | `npm run build`   | Build the static site to `dist/`            |
 | `npm run preview` | Serve the production build locally          |
 
-`dev` / `build` run `scripts/gen-logic-api.mjs` first. It reads the sibling `packages/lingxia-logic` in this repository, so the reference tracks HEAD.
+`dev` / `build` run the generators first, so the published references track HEAD:
+
+- `scripts/gen-logic-api.mjs` reads `packages/lingxia-logic` → `src/content/docs/reference/api/`
+- `scripts/gen-view-docs.mjs` copies `docs/view` → `src/content/docs/view/` and `reference/view/`
+
+Both outputs are gitignored; edit the sources, never the copies. Landing-page screenshots in
+`src/assets/screens/` are frames from Liuli's visual baseline (`packages/liuli/scripts/visual-baseline.mjs`).
 
 ## Structure
 
@@ -45,8 +51,9 @@ Edit the `en` and `zh` objects together — components read from `t = ui[lang]`.
 
 Human guides live in `src/content/docs/guide/` and
 `src/content/docs/zh/guide/`; keep those trees in parity. The Logic JS API is
-generated from `@lingxia/logic` by `scripts/gen-logic-api.mjs`; edit the
-generator or package JSDoc, not the generated Markdown.
+generated from `@lingxia/logic` by `scripts/gen-logic-api.mjs`, and the View
+language guide and reference come from `docs/view`; edit those sources, not the
+generated Markdown.
 
 Add a marketing language by extending `ui`, `LANGS`, and adding a
 `src/pages/<lang>/index.astro` that renders `<Landing lang="<lang>" />`. A docs

@@ -1,6 +1,6 @@
 ---
 title: 快速开始
-description: 安装 LingXia 命令行、检查环境，并创建第一个项目。
+description: 安装 LingXia 命令行、检查环境，并运行第一个项目。
 sidebar:
   order: 2
 ---
@@ -16,16 +16,16 @@ import runnerShot from '../../../../assets/showcase/macos.png';
 
 - **Node.js** 18 或更高版本
 
-按目标平台只装需要的工具链：
+只需安装你要面向的平台的工具链：
 
-| 目标 | 工具链 |
+| 目标平台 | 工具链 |
 |---|---|
 | Android | Android SDK + NDK（命令行工具）、JDK |
-| iOS / macOS | macOS 主机上的 Xcode |
-| Harmony | Harmony 命令行工具 SDK |
+| iOS / macOS | macOS 上的 Xcode |
+| HarmonyOS | HarmonyOS 命令行工具 SDK |
 | Windows 原生宿主 | Windows 上的 Rust + MSVC Build Tools / Visual Studio |
 
-若要写 Rust 原生代码（自定义宿主 API、纯原生宿主），还需经 [rustup](https://rustup.rs) 安装 **Rust** 工具链。
+如果要写 Rust 原生代码（宿主 API、纯原生宿主），还需通过 [rustup](https://rustup.rs) 安装 **Rust** 工具链。
 
 ## 1. 安装命令行
 
@@ -34,32 +34,27 @@ curl -fsSL https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.sh
 lingxia version
 ```
 
-Windows PowerShell：
+在 Windows PowerShell 中：
 
 ```powershell
 irm https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.ps1 | iex
 lingxia version
 ```
 
-两个安装器都会把 `lingxia` 与 `lxdev` 放进 `~/.local/bin`（Windows 为 `%USERPROFILE%\.local\bin`）。若 shell 安装器提示该目录不在 `PATH`，请把它输出的配置行加入 shell profile。
+两个安装脚本都会把 `lingxia` 和 `lxdev` 放到 `~/.local/bin`（Windows 上为 `%USERPROFILE%\.local\bin`）。如果 shell 安装脚本提示该目录不在 `PATH` 中，把它打印的那一行加到你的 shell 配置文件里。
 
 ## 2. 检查环境
 
 ```bash
 lingxia doctor
+lingxia doctor -p android     # 只检查指定的平台
 ```
 
-限定到单个平台：
-
-```bash
-lingxia doctor --platform android
-```
-
-继续前，先修复所有报告为 **fail** 的项。
+先修好所有标为 **fail** 的项，再继续。
 
 ## 3. 创建第一个项目
 
-二选一（见[构建形态](../what-you-build/)）：
+两种项目形态任选其一（见 [构建形态](../what-you-build/)）。
 
 ### 独立 lxapp
 
@@ -69,11 +64,13 @@ cd my-lxapp
 lingxia dev
 ```
 
-`lingxia dev` 会构建 lxapp，并在 macOS 或 Windows 上启动 LingXia Runner。
+`-y` 会生成 GPU View 页面；不加 `-y` 时可以在提示中改选 WebView 中的 React 或 HTML。`lingxia dev` 构建 lxapp，并在 macOS 或 Windows 上用 LingXia Runner 打开它。
 
-<Image src={runnerShot} alt="macOS 上的 LingXia Runner 正在模拟 iPhone 15 Pro，运行 showcase lxapp" densities={[1, 2]} style="max-width:320px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 60px -20px rgba(0,0,0,0.35)" />
+<Image src={runnerShot} alt="macOS 上的 LingXia Runner 模拟 iPhone 15 Pro，运行 showcase lxapp" densities={[1, 2]} style="max-width:320px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 60px -20px rgba(0,0,0,0.35)" />
 
-*`lingxia dev` 构建 View + Logic 并打开 LingXia Runner——此处在 macOS 上模拟 iPhone 15 Pro。可从标题栏的选择器切换模拟设备。*
+*macOS 上的 LingXia Runner，正在模拟一台 iPhone。可从标题栏的选择器或用 `lxdev device set` 切换模拟设备。*
+
+脚手架会生成一个页面 `pages/home/`：`index.tsx`（视图）、`index.ts`（它的逻辑）和 `index.json`（页面配置），另外在 `tests/pages/` 下有一个测试。修改 `index.tsx` 并保存，页面会原地更新，状态保留。
 
 ### 原生宿主应用
 
@@ -83,33 +80,31 @@ cd my-app
 lingxia dev
 ```
 
-`-p` 接受逗号分隔的列表：`-p android,ios,macos,harmony,windows` 或 `-p all`。
+`-p` 接受逗号分隔的列表：`-p android,ios,macos,harmony,windows`，或 `-p all`。`lingxia dev -p android` 会在已连接的手机上运行同一个项目。
 
 ## 4. 用 lxdev 驱动运行中的会话
 
-`lingxia dev` 负责实时会话，**`lxdev`** 负责驱动与检查。保存 lxapp 源码会就地重建并重载；`lxdev` 自动化浏览器标签与 lxapp 页面，控制宿主窗口，运行测试，并检查汇总日志。
+`lingxia dev` 持有会话期间，用 **`lxdev`** 检查和驱动它——在任何目录下都可以。
 
 ```bash
-lxdev --help          # lxapp、app、desktop、browser、test、logs、runner、session
-lxdev logs -f         # 跟随原生 + webview + 逻辑日志
-lxdev lxapp nav go home
+lxdev sessions                          # 正在运行的会话
+lxdev page tree                         # 当前页面的无障碍树
+lxdev page click '[data-testid="home-greet"]'
+lxdev logs -f                           # 跟随原生、视图与逻辑日志
+lxdev test                              # 在运行中的应用里执行 tests/
 ```
 
-`lxdev` 随 CLI 一起分发，通过每用户的本地 broker 发现实时会话。只有一个会话时可从任意目录自动连接；存在多个会话时，用 `lxdev --session <id-or-target> ...` 指定。
-
-`lingxia` / `lxdev` 的分工见 [CLI](../cli/)；完整的“编辑 → 保存 → 交互 → 断言 → 查日志”闭环见[开发工作流](../development-workflow/)。
+“编辑 → 保存 → 交互 → 断言 → 看日志”的完整循环见 [开发工作流](../development-workflow/)；`lingxia` 与 `lxdev` 的分工见 [CLI](../cli/)。
 
 ## 5. 与 AI 助手协作
 
-LingXia 的深度参考以可移植的 markdown **技能**形式分发——决策树、每条 CLI 命令、页面编写、原生组件、`lx.*` 逻辑 API 与 Rust 接口，经过编排，让助手直接路由到所需章节。
+LingXia 的深度参考以一份可移植的 markdown **skill** 形式提供：决策树、两个命令行、页面编写、GPU View、`lx.*` 逻辑 API 和 Rust 接口，组织方式便于 agent 直接找到对应章节。
 
-技能编译在 CLI 内部，写出的副本永远对应你正在运行的那个 `lingxia`。`lingxia new` 会把它写入 `~/.agents/skills/lingxia/`；克隆来的项目运行 `lingxia skill install`。之后任意一条命令只要发现磁盘上的副本与自己携带的不一致就会重写——升级之后如此，你自己编译一个 CLI 之后同样如此。
+skill 随命令行一起发布，之后每次运行 `lingxia` 命令都会让已安装的副本与当前命令行保持一致；你自己修改过或链接的副本，以及比命令行更新的副本，会被保留。`lingxia new` 会把它写到 `~/.agents/skills/lingxia/`；对于克隆下来的项目，运行 `lingxia skill install`。在项目内，它还会安装依赖包自带的 skill，例如琉璃（Liuli）的。
 
 ```bash
-lingxia skill install       # 写入技能（本项目 AGENTS.md 指引过期时打印替换内容）
-lingxia version --verbose   # 末尾一行：skill: <path> (in sync)
+lingxia skill install
+lingxia version --verbose
 ```
 
-按项目 `AGENTS.md` 的指引读取 `~/.agents/skills/lingxia/SKILL.md`。
-若助手需要显式注册 skill，在它的 skill 设置中添加 `~/.agents/skills/lingxia/`。
-安装了 Claude Code 时，`~/.claude/skills/lingxia/` 是指向同一副本的链接。
+按项目 `AGENTS.md` 中的指引找到 `~/.agents/skills/lingxia/SKILL.md`。如果你的 agent 需要显式注册 skill，在其设置中添加 `~/.agents/skills/lingxia/`。安装了 Claude Code 时，`~/.claude/skills/lingxia/` 是指向同一份副本的链接。
