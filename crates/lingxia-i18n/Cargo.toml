@@ -16,3 +16,5 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 sha2 = "0.10"
+# The blob checked against the `Intl` that reads it: rong's, on QuickJS.
+rong = { workspace = true, features = ["quickjs", "intl"] }

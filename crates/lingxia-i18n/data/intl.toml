@@ -1,17 +1,27 @@
 # Locale data for `Intl` on QuickJS and JSVM (`intl.postcard`), embedded in every host that runs either.
 # Regenerate with icu4x-datagen at `icu4x`, from the sources below, then update `sha256`:
-#   icu4x-datagen --format blob --locales full --markers <markers> --out intl.postcard
+#   icu4x-datagen --format blob --locales full --markers <markers> --include-collations search \
+#     --cldr-tag 49.0.0 --icuexport-tag release-79.1rc --unicode-tag 18.0.0 --tzdb-tag 2026e --out intl.postcard
 # with icu4x-datagen built with `--features unstable` (relative-time and compact markers need it).
+# Collation* and Normalizer* serve Intl.Collator, localeCompare and normalize; the search collations
+# serve `usage: "search"`.
 icu4x = "2.4.0"
 cldr = "49.0.0"
 icuexport = "release-79.1rc"
 ucd = "18.0.0"
 tzdata = "2026e"
 locales = "full"
-sha256 = "f740c2ce87528da7b2b50f4f90e705aa9b17240d959b31ea025fb6a130a5474b"
+sha256 = "4f2776ab49415720554403791a3fa476989de1c66f308e5bffdbb5e902ff3fd2"
 markers = [
   "CalendarWeekV1",
   "CaseMapV1",
+  "CollationDiacriticsV1",
+  "CollationJamoV1",
+  "CollationMetadataV1",
+  "CollationReorderingV1",
+  "CollationRootV1",
+  "CollationSpecialPrimariesV1",
+  "CollationTailoringV1",
   "CurrencyEssentialsV1",
   "CurrencyFractionsV1",
   "CurrencyPatternsDataV1",
@@ -60,6 +70,11 @@ markers = [
   "LocaleLikelySubtagsLanguageV1",
   "LocaleLikelySubtagsScriptRegionV1",
   "LocaleParentsV1",
+  "NormalizerNfcV1",
+  "NormalizerNfdDataV1",
+  "NormalizerNfdTablesV1",
+  "NormalizerNfkdDataV1",
+  "NormalizerNfkdTablesV1",
   "PluralsCardinalV1",
   "PluralsOrdinalV1",
   "PluralsRangesV1",

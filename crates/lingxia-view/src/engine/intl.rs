@@ -132,4 +132,27 @@ mod tests {
         };
         assert_eq!(split("word", "我们今天去北京"), words);
     }
+
+    #[test]
+    fn a_page_collates_with_the_embedded_data() {
+        if !<super::super::Active as super::super::Engine>::PAGE_INTL {
+            return;
+        }
+        let runtime = super::super::RongJS::runtime();
+        let context = runtime.context();
+        install(&context).unwrap();
+        let read = |script: &str| -> String { context.eval(Source::from_bytes(script)).unwrap() };
+        assert_eq!(
+            read("new Intl.Collator('zh').resolvedOptions().locale"),
+            "zh"
+        );
+        assert_eq!(
+            read("['中', '阿', '爸', '长'].sort(new Intl.Collator('zh').compare).join(' ')"),
+            "阿 爸 长 中"
+        );
+        assert_eq!(
+            read("['中', '阿', '爸', '长'].sort((a, b) => a.localeCompare(b, 'zh')).join(' ')"),
+            "阿 爸 长 中"
+        );
+    }
 }

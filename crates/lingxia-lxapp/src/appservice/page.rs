@@ -1440,39 +1440,6 @@ impl PageSvc {
     pub fn get_event_emitter(&self) -> EventEmitter {
         self.event_emitter.clone()
     }
-
-    #[js_method(gc_mark)]
-    pub fn gc_mark_with<F>(&self, mut mark_fn: F)
-    where
-        F: FnMut(&JSValue),
-    {
-        for func in self.hooks.values().chain(self.actions.values()) {
-            mark_fn(func.as_js_value());
-        }
-        // `this` is one shared native root, also owned by the service registry
-        // and lifecycle tasks. Marking it as an edge owned by this JS object
-        // makes a cycle-collecting engine subtract its only reference as a self-cycle and free
-        // a page the registry still holds. Keep it external until release_js
-        // explicitly clears the shared root.
-
-        if let Ok(state) = self.state.try_lock() {
-            for func in state.callback.values() {
-                mark_fn(func.as_js_value());
-            }
-            for func in state.state_callback.values() {
-                mark_fn(func.callback.as_js_value());
-            }
-            for channel in state.channels.values() {
-                let ls = channel.listeners.borrow();
-                if let Some(f) = &ls.on_data {
-                    mark_fn(f.as_js_value());
-                }
-                if let Some(f) = &ls.on_close {
-                    mark_fn(f.as_js_value());
-                }
-            }
-        }
-    }
 }
 
 impl PageSvc {

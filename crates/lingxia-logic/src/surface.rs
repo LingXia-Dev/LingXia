@@ -15,7 +15,7 @@ use lxapp::{
     try_get,
 };
 use rong::{
-    Class, HostError, IntoJSObject, JSContext, JSContextService, JSFunc, JSObject, JSResult,
+    Class, Held, HostError, IntoJSObject, JSContext, JSContextService, JSFunc, JSObject, JSResult,
     JSValue, Promise,
     function::{Optional, Rest, This},
     js_class, js_method,
@@ -120,7 +120,8 @@ struct JSSurfaceVisibility {
 struct JSSurface {
     /// Empty while a page handle's open is pending.
     id: RefCell<String>,
-    message_port: JSObject,
+    /// Held by this surface's object, as is `peer`.
+    message_port: Held<JSObject>,
     /// Bus for surface lifecycle events: "show", "hide", "close". Single
     /// emitter shared across event names — EventKey discriminates listeners.
     event_emitter: EventEmitter,
@@ -128,7 +129,7 @@ struct JSSurface {
     /// `show()/hide()` the event must also fire on the page-side Surface JS
     /// object so observers there see the visibility transition, and vice
     /// versa. Filled after both instances exist; before that it is None.
-    peer: RefCell<Option<JSObject>>,
+    peer: RefCell<Option<Held<JSObject>>>,
     /// Last-known visibility, mirrored from native. Reads through the JS
     /// `visible` property; we update both this cell and the JS-visible field
     /// in lockstep so consumers can branch on `surface.visible` declaratively.
@@ -164,8 +165,8 @@ impl JSSurface {
     }
 
     #[js_method(rename = "send")]
-    fn post_message(&self, payload: JSValue) -> JSResult<()> {
-        crate::message_port::emit_message(&self.message_port, payload)
+    fn post_message(&self, ctx: JSContext, payload: JSValue) -> JSResult<()> {
+        crate::message_port::emit_message(&self.port(&ctx)?, payload)
     }
 
     #[js_method(rename = "onMessage")]
@@ -176,7 +177,7 @@ impl JSSurface {
         options: Optional<JSValue>,
     ) -> JSResult<JSFunc> {
         lxapp::lx::subscribe(&ctx, options.0, || {
-            crate::message_port::add_message_listener(&self.message_port, handler)
+            crate::message_port::add_message_listener(&self.port(&ctx)?, handler)
         })
     }
 
@@ -207,16 +208,20 @@ impl JSSurface {
         })
     }
 
-    #[js_method(gc_mark)]
-    fn gc_mark_with<F>(&self, mut mark_fn: F)
-    where
-        F: FnMut(&JSValue),
-    {
-        mark_fn(self.message_port.as_js_value());
-        if let Some(peer) = self.peer.borrow().as_ref() {
-            mark_fn(peer.as_js_value());
-        }
-        self.event_emitter.gc_mark_with(mark_fn);
+    #[js_method(adopt)]
+    fn adopt(&self, owner: &JSObject) -> JSResult<()> {
+        self.message_port.adopt(owner)
+    }
+}
+
+impl JSSurface {
+    fn port(&self, ctx: &JSContext) -> JSResult<JSObject> {
+        self.message_port.get(ctx)?.ok_or_else(closed_surface_error)
+    }
+
+    fn peer(&self, ctx: &JSContext) -> JSResult<Option<JSObject>> {
+        let peer = self.peer.borrow().clone();
+        Ok(peer.map(|peer| peer.get(ctx)).transpose()?.flatten())
     }
 }
 
@@ -641,7 +646,7 @@ fn prepared_page_handle(
     let (opener_port, page_port) = crate::message_port::pair(ctx)?;
     let surface = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::default(),
-        message_port: opener_port,
+        message_port: Held::unowned(ctx, opener_port),
         event_emitter: EventEmitter::default(),
         peer: RefCell::new(None),
         visible: Cell::new(false),
@@ -1196,10 +1201,10 @@ fn finish_handle(
     // narrows it on `kind`. Stamp it here or `this.surface.kind` reads
     // undefined for the one caller that cannot reach the opener's handle.
     // Clone the peer out first — never hold the class borrow across a set().
-    let peer = handle
-        .borrow::<JSSurface>()
-        .ok()
-        .and_then(|inner| inner.peer.borrow().clone());
+    let peer = match handle.borrow::<JSSurface>() {
+        Ok(inner) => inner.peer(ctx)?,
+        Err(_) => None,
+    };
     if let Some(peer) = peer {
         peer.set("kind", kind)?;
         if let Some(placement) = placement {
@@ -1999,7 +2004,7 @@ fn lxapp_surface_handle(
     let (message_port, _) = crate::message_port::pair(ctx)?;
     let handle = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::new(app_id.clone()),
-        message_port,
+        message_port: Held::unowned(ctx, message_port),
         event_emitter: EventEmitter::default(),
         peer: RefCell::new(None),
         visible: Cell::new(visible),
@@ -2245,7 +2250,7 @@ fn managed_surface_handle(
     let (message_port, _) = crate::message_port::pair(ctx)?;
     let handle = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::new(id.clone()),
-        message_port,
+        message_port: Held::unowned(ctx, message_port),
         event_emitter: EventEmitter::default(),
         peer: RefCell::new(None),
         visible: Cell::new(visible),
@@ -2772,7 +2777,7 @@ async fn open_surface(
             let (opener_port, page_port) = crate::message_port::pair(&ctx)?;
             let surface = Class::lookup::<JSSurface>(&ctx)?.instance(JSSurface {
                 id: RefCell::new(surface_id.clone()),
-                message_port: opener_port,
+                message_port: Held::unowned(&ctx, opener_port),
                 event_emitter: EventEmitter::default(),
                 peer: RefCell::new(None),
                 visible: Cell::new(true),
@@ -2797,7 +2802,7 @@ async fn open_surface(
     if let Some(page_svc) = page_svc.as_ref() {
         let page_surface = Class::lookup::<JSSurface>(&ctx)?.instance(JSSurface {
             id: RefCell::new(surface_id.clone()),
-            message_port: page_port,
+            message_port: Held::unowned(&ctx, page_port),
             event_emitter: EventEmitter::default(),
             peer: RefCell::new(None),
             visible: Cell::new(true),
@@ -2832,11 +2837,11 @@ async fn open_surface(
         // across the JSObject.clone() call.
         {
             let opener_inner = surface.borrow::<JSSurface>()?;
-            *opener_inner.peer.borrow_mut() = Some(page_surface.clone());
+            *opener_inner.peer.borrow_mut() = Some(Held::new(&surface, page_surface.clone())?);
         }
         {
             let page_inner = page_surface.borrow::<JSSurface>()?;
-            *page_inner.peer.borrow_mut() = Some(surface.clone());
+            *page_inner.peer.borrow_mut() = Some(Held::new(&page_surface, surface.clone())?);
         }
         // `openPage` stamped its handle before this page existed.
         for field in ["kind", "placement", "key"] {
@@ -2948,7 +2953,7 @@ fn attach_surface_listeners(ctx: &JSContext, surface: &JSObject) -> JSResult<()>
             if !surface.alive.get() {
                 return Err(closed_surface_error());
             }
-            crate::message_port::emit_message(&surface.message_port, payload)
+            crate::message_port::emit_message(&surface.port(&post_surface.context())?, payload)
         })?,
     )?;
 
@@ -2960,7 +2965,7 @@ fn attach_surface_listeners(ctx: &JSContext, surface: &JSObject) -> JSResult<()>
             move |ctx: JSContext, handler: JSFunc, options: Optional<JSValue>| {
                 lxapp::lx::subscribe(&ctx, options.0, || {
                     let surface = listen_surface.borrow::<JSSurface>()?;
-                    crate::message_port::add_message_listener(&surface.message_port, handler)
+                    crate::message_port::add_message_listener(&surface.port(&ctx)?, handler)
                 })
             },
         )?,
@@ -3087,7 +3092,7 @@ fn mark_visible(surface: &JSObject, visible: bool, source: &str) -> JSResult<()>
         if changed {
             inner.visible.set(visible);
         }
-        let peer = inner.peer.borrow().clone();
+        let peer = inner.peer(&surface.context())?;
         (inner.id.borrow().clone(), peer, changed)
     };
     if !changed {
@@ -3821,6 +3826,77 @@ fn surface_error(code: SurfaceErrorCode, detail: impl std::fmt::Display) -> rong
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rong::{JSEngine, RongJS};
+
+    /// A surface over a fresh port pair, its own port holding one tracked message.
+    fn surface_with_a_message(
+        ctx: &JSContext,
+        drops: &std::rc::Rc<std::cell::Cell<usize>>,
+    ) -> JSObject {
+        let (port, other) = crate::message_port::pair(ctx).unwrap();
+        let message = crate::gc_probe::tracked(ctx, drops);
+        crate::message_port::emit_message(&other, message.into_js_value()).unwrap();
+        Class::lookup::<JSSurface>(ctx)
+            .unwrap()
+            .instance(JSSurface {
+                id: RefCell::default(),
+                message_port: Held::unowned(ctx, port),
+                event_emitter: EventEmitter::default(),
+                peer: RefCell::new(None),
+                visible: Cell::new(true),
+                alive: Cell::new(true),
+            })
+    }
+
+    /// Two surfaces linked as opener and page, each port holding a tracked message.
+    fn linked(ctx: &JSContext, drops: &std::rc::Rc<std::cell::Cell<usize>>) -> JSObject {
+        let opener = surface_with_a_message(ctx, drops);
+        let page = surface_with_a_message(ctx, drops);
+        *opener.borrow::<JSSurface>().unwrap().peer.borrow_mut() =
+            Some(Held::new(&opener, page.clone()).unwrap());
+        *page.borrow::<JSSurface>().unwrap().peer.borrow_mut() =
+            Some(Held::new(&page, opener.clone()).unwrap());
+        opener
+    }
+
+    /// Out of line, so no stack slot of the test keeps a surface: JavaScriptCore scans the stack.
+    #[inline(never)]
+    fn churn_and_keep(
+        ctx: &JSContext,
+        released: &std::rc::Rc<std::cell::Cell<usize>>,
+        kept: &std::rc::Rc<std::cell::Cell<usize>>,
+    ) {
+        for _ in 0..50 {
+            linked(ctx, released);
+        }
+        ctx.global().set("__kept", linked(ctx, kept)).unwrap();
+    }
+
+    #[inline(never)]
+    fn the_kept_peer_and_its_port_live(ctx: &JSContext) -> bool {
+        let opener: JSObject = ctx.global().get("__kept").unwrap();
+        let peer = opener.borrow::<JSSurface>().unwrap().peer(ctx).unwrap();
+        peer.is_some_and(|peer| peer.borrow::<JSSurface>().unwrap().port(ctx).is_ok())
+    }
+
+    /// A surface's port and peer live exactly as long as the surface: linked surfaces nothing
+    /// reaches go with their ports' messages, while a reachable opener keeps its peer, reachable
+    /// only through it, with the peer's port and message, through the same collections.
+    #[test]
+    fn a_surface_holds_its_port_and_peer_while_it_lives() {
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        crate::message_port::init(&ctx).unwrap();
+        ctx.register_hidden_class::<JSSurface>().unwrap();
+        let released = std::rc::Rc::new(std::cell::Cell::new(0));
+        let kept = std::rc::Rc::new(std::cell::Cell::new(0));
+        churn_and_keep(&ctx, &released, &kept);
+        crate::gc_probe::collect_until(&runtime, "releasing linked surfaces' messages", || {
+            released.get() >= 80
+        });
+        assert_eq!(kept.get(), 0, "a reachable surface lost a held value");
+        assert!(the_kept_peer_and_its_port_live(&ctx));
+    }
 
     #[test]
     fn error_code_alone_tells_role_capability_and_lookup_failures_apart() {

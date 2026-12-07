@@ -11,6 +11,8 @@ mod dismissal;
 mod display;
 mod errors;
 mod fs;
+#[cfg(test)]
+mod gc_probe;
 mod host_target;
 pub mod i18n;
 mod input;

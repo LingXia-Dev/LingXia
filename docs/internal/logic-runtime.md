@@ -64,6 +64,11 @@ thread hosting a shared set of Rong workers.
   `setData` delivery immune to fake test clocks.
 - **Context drop order**: spawned JS futures must drop before their owning JS context handle,
   because JS values do not retain the context.
+- **Held values**: a host object keeps a JS value as a rong `Held` owned by its own JS object
+  (message ports, surfaces), never as a plain `JSValue`, which roots it and, on JavaScriptCore,
+  its context. A closure the object keeps holds the object through a `Held` the closure owns. The
+  exceptions are the page and app services, whose registry holds their JS values until
+  `release_js` / context deactivation (§4).
 
 ---
 

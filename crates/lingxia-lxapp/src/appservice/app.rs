@@ -29,17 +29,6 @@ impl LxAppSvc {
 
         Ok(app_svc)
     }
-
-    #[js_method(gc_mark)]
-    fn gc_mark_with<F>(&self, mut mark_fn: F)
-    where
-        F: FnMut(&JSValue),
-    {
-        for func in self.event_handlers.values() {
-            mark_fn(func.as_js_value());
-        }
-        mark_fn(self.this.as_js_value());
-    }
 }
 
 impl LxAppSvc {
