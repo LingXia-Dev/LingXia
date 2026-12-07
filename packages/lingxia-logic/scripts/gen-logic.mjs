@@ -5,10 +5,14 @@ import { fileURLToPath } from "node:url";
 
 import { refineWebProfile } from "./refine-web-profile.mjs";
 
-const VERSION = "0.6.1";
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceDir = resolve(packageDir, "../..");
-const installRoot = join(workspaceDir, "target", "rong-typegen", VERSION);
+// The generator reads the binding attributes the pinned rong defines, so it is built from that rev.
+const RONG_REV = /rong_core\s*=\s*\{[^}]*rev\s*=\s*"([0-9a-f]{40})"/.exec(
+  readFileSync(join(workspaceDir, "Cargo.toml"), "utf8"),
+)?.[1];
+if (!RONG_REV) throw new Error("Cargo.toml pins no rong_core rev");
+const installRoot = join(workspaceDir, "target", "rong-typegen", RONG_REV);
 const binary = process.env.RONG_TYPEGEN_BIN || join(installRoot, "bin", process.platform === "win32" ? "rong-typegen.exe" : "rong-typegen");
 
 const outputs = [
@@ -52,7 +56,7 @@ if (!existsSync(binary)) {
   if (process.env.RONG_TYPEGEN_BIN || process.argv.includes("--no-install")) {
     throw new Error(`type generator is not installed: ${binary}`);
   }
-  run("cargo", ["install", "rong_typegen", "--version", `=${VERSION}`, "--locked", "--root", installRoot]);
+  run("cargo", ["install", "rong_typegen", "--git", "https://github.com/LingXia-Dev/Rong.git", "--rev", RONG_REV, "--locked", "--root", installRoot]);
 }
 
 // The prelude declares the correlated `lx.network.download` overloads; drop the

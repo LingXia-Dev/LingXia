@@ -616,6 +616,7 @@
     "ReadableStream": "new ReadableStream(underlyingSource?: UnderlyingSource<R>)",
     "Request": "new Request(input: RequestInfo | string, init?: RequestInit)",
     "Response": "new Response(body?: BodyInit | null, init?: ResponseInit)",
+    "Rong": "Rong: RongLogicNamespace",
     "SubtleCrypto": "SubtleCrypto",
     "TextDecoder": "new TextDecoder(label?: string, options?: TextDecoderOptions)",
     "TextEncoder": "new TextEncoder()",
