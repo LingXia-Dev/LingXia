@@ -754,6 +754,13 @@ mod bridge {
         #[swift_bridge(swift_name = "onCallback")]
         fn on_callback(id: u64, success: bool, data: &str) -> bool;
 
+        // A native extension module's answer to `NativeExtensions.call`.
+        #[swift_bridge(swift_name = "nativeExtensionResolve")]
+        fn native_extension_resolve(call_id: u64, json: &str) -> bool;
+
+        #[swift_bridge(swift_name = "nativeExtensionReject")]
+        fn native_extension_reject(call_id: u64, code: &str, message: &str) -> bool;
+
         #[swift_bridge(swift_name = "isPullDownRefreshEnabled")]
         fn is_pull_down_refresh_enabled(appid: &str, path: &str) -> bool;
 
@@ -2837,6 +2844,15 @@ pub fn on_pushlink_received(url: &str, trigger: self::bridge::PushTrigger) -> i3
 /// Handle push notification device token
 pub fn on_push_token_received(token: &str) -> i32 {
     crate::push::bind_push_token_for_ffi(token.to_string())
+}
+
+fn native_extension_resolve(call_id: u64, json: &str) -> bool {
+    lingxia_platform::extension_channel::resolve(call_id, json.to_string())
+}
+
+fn native_extension_reject(call_id: u64, code: &str, message: &str) -> bool {
+    let failure = lingxia_platform::extension_channel::PlatformFailure::new(code, message);
+    lingxia_platform::extension_channel::reject(call_id, failure)
 }
 
 /// Callback from platform (called from Swift/Objective-C)

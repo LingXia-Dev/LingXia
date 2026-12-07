@@ -7,6 +7,7 @@ use std::future::Future;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::Duration;
 
 use tokio::sync::OnceCell;
 
@@ -60,6 +61,50 @@ impl ExtensionContext {
     /// A directory only this extension uses, shared by every lxapp; it exists.
     pub fn data_dir(&self) -> &Path {
         &self.data_dir
+    }
+
+    /// This extension's platform side: the Kotlin, Swift, ArkTS or Windows Rust module the host
+    /// app registers for its id, or a Rust handler from `lingxia::extension_platform::handle`.
+    pub fn platform(&self) -> PlatformChannel {
+        PlatformChannel {
+            id: self.id,
+            deadline: PlatformChannel::DEFAULT_DEADLINE,
+        }
+    }
+}
+
+/// Calls into a native extension's platform side.
+#[derive(Debug, Clone, Copy)]
+pub struct PlatformChannel {
+    id: &'static str,
+    deadline: Duration,
+}
+
+impl PlatformChannel {
+    /// Long enough for a platform screen the user works through, such as a scan or a payment.
+    pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(5 * 60);
+
+    /// The same channel with calls failing `E_TIMEOUT` when unanswered after `deadline`.
+    pub fn within(self, deadline: Duration) -> Self {
+        Self { deadline, ..self }
+    }
+
+    /// Calls `method` with `input` as JSON. A refusal keeps the platform side's code; a platform
+    /// with no module for this extension refuses with `E_NOT_SUPPORTED`, and a call unanswered
+    /// within the deadline fails `E_TIMEOUT`.
+    pub async fn call<O: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        input: &impl serde::Serialize,
+    ) -> lingxia_error::Result<O> {
+        let id = self.id;
+        let payload = serde_json::to_string(input)
+            .map_err(|err| lingxia_error::Error::invalid_arg(format!("{id} {method}: {err}")))?;
+        let answer = lingxia_platform::extension_channel::call(id, method, payload, self.deadline)
+            .await
+            .map_err(|failure| lingxia_error::Error::new(failure.code, failure.message))?;
+        serde_json::from_str(&answer)
+            .map_err(|err| lingxia_error::Error::invalid_data(format!("{id} {method}: {err}")))
     }
 }
 

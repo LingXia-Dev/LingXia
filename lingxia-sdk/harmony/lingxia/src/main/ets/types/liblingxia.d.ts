@@ -425,6 +425,10 @@ declare module 'liblingxia.so' {
    * @returns true if callback was handled successfully, false otherwise
    */
   export function onCallback(id: string, success: boolean, data: string): boolean;
+  /** A native extension module's answer to `nativeExtensionCall`; false when nothing waits. */
+  export function nativeExtensionResolve(callId: string, json: string): boolean;
+  /** A native extension module's refusal of `nativeExtensionCall`. */
+  export function nativeExtensionReject(callId: string, code: string, message: string): boolean;
   export function onWebFileChooserRequested(
     requestId: string,
     webtag: string,

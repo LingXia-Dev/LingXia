@@ -76,6 +76,9 @@ pub struct ScreenInfo {
 
 mod banner_background;
 pub mod control_session;
+pub mod extension_channel;
+#[cfg(any(target_os = "windows", test))]
+mod extension_modules;
 pub(crate) mod rt;
 #[cfg(feature = "dev")]
 pub mod system_answer;
@@ -290,6 +293,8 @@ pub use harmony::Platform;
 
 #[cfg(target_os = "windows")]
 pub use windows::close_windows_url_surface_for_browser_tab;
+#[cfg(target_os = "windows")]
+pub use windows::{NativeExtensionModule, NativeExtensionReply, register_native_extension};
 #[cfg(target_os = "windows")]
 pub use windows::{
     Platform, WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, WindowsUrlSurfaceWebTag,

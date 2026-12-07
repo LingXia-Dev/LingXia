@@ -112,6 +112,26 @@ extern "C" fn get_network_info(callback_id: u64) {
     lingxia_messaging::invoke_callback(callback_id, Err(1000));
 }
 
+// A headless host registers no extension modules.
+#[unsafe(export_name = "__swift_bridge__$native_extension_call")]
+extern "C" fn native_extension_call(
+    extension: RustStr,
+    _method: RustStr,
+    _payload: RustStr,
+    call_id: u64,
+) {
+    crate::extension_channel::reject(
+        call_id,
+        crate::extension_channel::PlatformFailure::new(
+            "E_NOT_SUPPORTED",
+            format!(
+                "no platform module for native extension {}",
+                extension.to_str()
+            ),
+        ),
+    );
+}
+
 // Reached only through the Logic runtime's `lx` surface, which a test of an installed lxapp
 // links. Link-only: a call aborts like the stubs above.
 host_stub!(activate_browser_tab());

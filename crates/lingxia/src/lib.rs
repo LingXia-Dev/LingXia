@@ -35,7 +35,7 @@ pub use lxapp::host::NativeHostRuntimeAuthority;
 pub use lxapp::host;
 pub use lxapp::host::{
     ChannelContext, ChannelMessage, Ext, Extension, ExtensionContext, FromLxApp, LxAppState,
-    PageState, Progress,
+    PageState, PlatformChannel, Progress,
 };
 /// Mark a development Runner host before SDK initialization.
 pub use lxapp::register_runner_host;
@@ -153,6 +153,11 @@ mod terminal_automation;
 /// Route tests on plain `cargo test`: [`test_host!`] gives a [`testing::TestHost`].
 #[cfg(feature = "testing")]
 pub mod testing;
+
+/// The platform side of native extension calls, for a host that answers them in Rust.
+pub mod extension_platform {
+    pub use lingxia_platform::extension_channel::{PlatformFailure, handle};
+}
 pub use app::{home_app_id, lingxia_id, product_version};
 pub use lxapp::lingxia_surface::SizeClass;
 /// Where an lxapp is presented (main or aside) and whether the user can see

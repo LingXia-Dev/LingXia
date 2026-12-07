@@ -3,6 +3,7 @@ import { setComponentCallback } from '../lxapp/NativeComponents/NativeCallbackRe
 import { LxApp } from '../lxapp/LxApp';
 import { Lingxia } from './Lingxia';
 import { LxLog } from './LxLog';
+import { NativeExtensions } from './NativeExtensions';
 import { LxAppDevice } from '../lxapp/APIs/LxAppDevice';
 import { LxAppMedia } from '../lxapp/APIs/LxAppMedia';
 import { LxAppScan } from '../lxapp/APIs/LxAppScan';
@@ -572,6 +573,15 @@ class NativeBridge {
 
     this.register('removeWifiStateListener', (callbackId: string): void => {
       LxAppWifi.removeWifiStateListener(callbackId);
+    });
+
+    this.register('nativeExtensionCall', (
+      extension: string,
+      method: string,
+      payload: string,
+      callId: string
+    ): void => {
+      NativeExtensions.call(extension, method, payload, callId);
     });
 
     this.register('getNetworkInfo', (callbackId: string): void => {

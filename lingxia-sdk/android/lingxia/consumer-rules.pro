@@ -19,6 +19,7 @@
 -keep class com.lingxia.lxapp.GpuOverlays { *; }
 -keep class com.lingxia.app.AppScreenshot { public static !synthetic <methods>; }
 -keep class com.lingxia.app.UpdateManager { public static !synthetic <methods>; }
+-keep class com.lingxia.app.NativeExtensions { public static !synthetic <methods>; }
 -keep class com.lingxia.lxapp.LxApp { public static !synthetic <methods>; }
 -keep class com.lingxia.lxapp.NativeComponents.ComponentRouter { public static !synthetic <methods>; }
 -keep class com.lingxia.lxapp.APIs.LxAppAudio { public static !synthetic <methods>; }

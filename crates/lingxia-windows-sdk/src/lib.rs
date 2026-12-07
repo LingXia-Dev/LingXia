@@ -120,6 +120,12 @@ pub use device_frame::{
 };
 #[cfg(feature = "runtime")]
 pub use lingxia::RuntimeInfo;
+/// A native extension's Windows platform side: register each module on the UI thread before
+/// [`start_default_host`] or [`init_runtime`].
+#[cfg(all(target_os = "windows", feature = "runtime"))]
+pub use lingxia_platform::{
+    NativeExtensionModule, NativeExtensionReply, register_native_extension,
+};
 #[cfg(all(target_os = "windows", feature = "shell-chrome"))]
 pub use shell::{
     WindowsShellTabBarPosition, set_windows_default_shell_tabbar_position,
@@ -373,6 +379,10 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
     // runners for different projects — get separate taskbar buttons.
     platform.install_taskbar_identity();
     let runtime = lingxia::windows::init(platform)?;
+    // This thread pumps the message loop, so native extension modules run on it.
+    if let Err(err) = lingxia_platform::windows::bind_native_extension_thread() {
+        log::error!("native extension modules are unavailable: {err}");
+    }
     #[cfg(feature = "shell-chrome")]
     shell::configure_static_settings_source(lingxia::static_settings_destination(), &runtime);
     #[cfg(feature = "terminal-runtime")]

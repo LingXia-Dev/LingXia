@@ -9,6 +9,8 @@ mod app;
 mod audio;
 mod clipboard;
 mod device;
+#[cfg(not(test))]
+mod extension;
 mod file;
 mod gesture;
 mod keyboard;
@@ -27,6 +29,8 @@ pub use device::{
     get_android_id, get_api_level, get_system_property, has_telephony_feature,
     read_external_storage_text, write_external_storage_text,
 };
+#[cfg(not(test))]
+pub(crate) use extension::deliver_extension_call;
 
 static JAVA_VM: OnceLock<JavaVM> = OnceLock::new();
 static APPLICATION_CONTEXT: OnceLock<Global<JObject<'static>>> = OnceLock::new();
@@ -94,10 +98,11 @@ pub enum CachedClass {
     LxAppClipboard = 16,
     LxAppNotification = 17,
     LxAppAudio = 18,
+    NativeExtensions = 19,
 }
 
 impl CachedClass {
-    const COUNT: usize = 19;
+    const COUNT: usize = 20;
 
     pub const fn class_path(self) -> &'static str {
         match self {
@@ -118,6 +123,7 @@ impl CachedClass {
             CachedClass::AppScreenshot => "com/lingxia/app/AppScreenshot",
             CachedClass::LxAppShare => "com/lingxia/lxapp/APIs/LxAppShare",
             CachedClass::LxAppClipboard => "com/lingxia/lxapp/APIs/LxAppClipboard",
+            CachedClass::NativeExtensions => "com/lingxia/app/NativeExtensions",
             CachedClass::LxAppNotification => "com/lingxia/lxapp/APIs/LxAppNotification",
             CachedClass::LxAppAudio => "com/lingxia/lxapp/APIs/LxAppAudio",
         }
@@ -200,6 +206,10 @@ impl CachedClass {
             CachedClass::LxAppAudio => concat!(
                 "Global class reference not found: ",
                 "com/lingxia/lxapp/APIs/LxAppAudio"
+            ),
+            CachedClass::NativeExtensions => concat!(
+                "Global class reference not found: ",
+                "com/lingxia/app/NativeExtensions"
             ),
         }
     }

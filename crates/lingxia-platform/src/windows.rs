@@ -10,6 +10,7 @@ pub(crate) mod banner;
 mod clipboard;
 mod control_session_indicator;
 mod device;
+mod extension;
 pub(crate) mod file;
 mod file_dialog;
 mod gesture;
@@ -45,6 +46,12 @@ pub use app::{
     set_windows_open_url_handler, set_windows_shell_pins_handler,
     set_windows_sidebar_actions_handler, set_windows_tray_click_intercept_handler,
     set_windows_tray_menu_handler,
+};
+#[cfg_attr(test, allow(unused_imports))]
+pub(crate) use extension::deliver_extension_call;
+pub use extension::{
+    NativeExtensionModule, NativeExtensionReply, bind_native_extension_thread,
+    register_native_extension,
 };
 pub use gesture::{WindowsChromeProvider, set_windows_chrome_provider};
 pub use media_preview::{

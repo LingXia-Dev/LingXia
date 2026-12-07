@@ -7,17 +7,19 @@ lingxia::routes!();
 /// Host-wide state every lxapp calling the extension shares.
 pub struct Echo {
     said: AtomicU32,
+    platform: lingxia::PlatformChannel,
 }
 
 impl lingxia::Extension for Echo {
     async fn activate(ctx: &lingxia::ExtensionContext) -> lingxia::Result<Self> {
         Ok(Echo {
             said: AtomicU32::new(0),
+            platform: ctx.platform(),
         })
     }
 }
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct EchoMessage {
     pub text: String,
 }
@@ -32,4 +34,19 @@ async fn say(echo: lingxia::Ext<Echo>, input: EchoMessage) -> EchoMessage {
 #[lingxia::native("echo.said")]
 async fn said(echo: lingxia::Ext<Echo>) -> u32 {
     echo.said.load(Ordering::Relaxed)
+}
+
+/// The message as the platform side spells it.
+#[lingxia::native("echo.shout")]
+async fn shout(echo: lingxia::Ext<Echo>, input: EchoMessage) -> lingxia::Result<EchoMessage> {
+    echo.platform.call("shout", &input).await
+}
+
+/// The same, failing `E_TIMEOUT` when the platform side has not answered within a second.
+#[lingxia::native("echo.hurry")]
+async fn hurry(echo: lingxia::Ext<Echo>, input: EchoMessage) -> lingxia::Result<EchoMessage> {
+    echo.platform
+        .within(std::time::Duration::from_secs(1))
+        .call("shout", &input)
+        .await
 }

@@ -29,7 +29,8 @@ pub(crate) use lxapp_state::LxAppStates;
 pub mod testing;
 pub(crate) use extension::release_extension_states;
 pub use extension::{
-    Ext, Extension, ExtensionContext, linked_extension_version, register_linked_extensions,
+    Ext, Extension, ExtensionContext, PlatformChannel, linked_extension_version,
+    register_linked_extensions,
 };
 pub use lxapp_state::{FromLxApp, LxAppState};
 pub mod page_state;

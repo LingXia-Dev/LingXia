@@ -473,6 +473,10 @@ mod bridge {
         #[swift_bridge(swift_name = "LxAppWifi.removeWifiStateListener")]
         fn remove_wifi_state_listener(callback_id: u64);
 
+        // Answered later through `nativeExtensionResolve` or `nativeExtensionReject`.
+        #[swift_bridge(swift_name = "NativeExtensions.call")]
+        fn native_extension_call(extension_id: &str, method: &str, payload: &str, call_id: u64);
+
         // Network APIs
         #[swift_bridge(swift_name = "LxAppNetwork.getNetworkInfo")]
         fn get_network_info(callback_id: u64);
@@ -502,6 +506,8 @@ mod bridge {
 pub use bridge::autostart_is_supported;
 pub use bridge::get_capsule_rect;
 pub use bridge::get_immersive_tabbar_inset;
+#[cfg(not(test))]
+pub(crate) use bridge::native_extension_call;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use bridge::notify_app_update_ready;
 pub use bridge::{

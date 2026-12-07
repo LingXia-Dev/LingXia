@@ -886,6 +886,24 @@ fn sync_lxapp_host_ui(appid: String) -> bool {
     true
 }
 
+/// A native extension module's answer to `nativeExtensionCall`; false when nothing waits.
+#[napi]
+fn native_extension_resolve(call_id: String, json: String) -> bool {
+    call_id
+        .parse()
+        .is_ok_and(|call_id| lingxia_platform::extension_channel::resolve(call_id, json))
+}
+
+/// A native extension module's refusal of `nativeExtensionCall`, with a code its Rust side
+/// matches on.
+#[napi]
+fn native_extension_reject(call_id: String, code: String, message: String) -> bool {
+    let failure = lingxia_platform::extension_channel::PlatformFailure::new(code, message);
+    call_id
+        .parse()
+        .is_ok_and(|call_id| lingxia_platform::extension_channel::reject(call_id, failure))
+}
+
 /// Callback from platform (called from ArkTS)
 ///
 /// # Parameters
