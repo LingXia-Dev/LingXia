@@ -1656,9 +1656,9 @@ impl Renderer {
                             .string(field::BORDER_COLOR)
                             .and_then(|v| palette.resolve(v).ok())
                             .map(hex),
-                        opacity: record.number(field::OPACITY).map(|n| n as f32),
-                        font_size: record.number(field::FONT_SIZE).map(|n| n as f32),
-                        font_weight: record.number(field::FONT_WEIGHT).map(|n| n as f32),
+                        opacity: record.number(field::OPACITY),
+                        font_size: record.number(field::FONT_SIZE),
+                        font_weight: record.number(field::FONT_WEIGHT),
                         font_family: record.string(field::FONT_FAMILY).map(str::to_owned),
                     };
                     (style != Default::default()).then_some(style)

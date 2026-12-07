@@ -119,6 +119,7 @@ impl FrameAnimations<'_> {
 
 /// What a frame's animation composes from: the layout at rest already composed at the
 /// frame's offsets, or only its retained layout.
+#[allow(clippy::large_enum_variant)] // One lives on the stack for a frame.
 pub(super) enum Base<'d> {
     Composed(Cow<'d, DisplayList>),
     Retained(&'d Arc<crate::scene::retained::RetainedLayout>),

@@ -569,9 +569,10 @@ impl ScrollModel {
                 high = high.min(root.bounds[axis] + root.bounds[axis + 2] - after_edge);
             }
             let high = high.max(low);
-            let delta = if block_start && region.axis == ScrollAxis::Vertical {
-                start[axis] - low
-            } else if start[axis] < low || end[axis] - start[axis] > high - low {
+            let delta = if (block_start && region.axis == ScrollAxis::Vertical)
+                || start[axis] < low
+                || end[axis] - start[axis] > high - low
+            {
                 start[axis] - low
             } else {
                 (end[axis] - high).max(0.0)
