@@ -10,14 +10,16 @@ test.configure({ requires: { args: ['androidDevice'] } });
 const area = ({ bounds: [l, t, r, b] }: AndroidNode) => (r - l) * (b - t);
 
 /** The nav title (topmost) and a tab mark (bottommost), host views both, and the GPU page's view. */
-async function bars(device: ReturnType<typeof androidDevice>) {
+async function bars(t: Fixture, device: ReturnType<typeof androidDevice>) {
+  // The View tab titles its bar after the group it shows.
+  const shown = (await t.app.info()).navigationBar?.title ?? '';
   const layout = await device.nodes();
   const one = (what: string, nodes: AndroidNode[], order: (a: AndroidNode, b: AndroidNode) => number) => {
     const node = nodes.filter(node => area(node) > 0).sort(order)[0];
     if (!node) throw new Error(`no ${what} on screen`);
     return node;
   };
-  const title = one('nav title', layout.filter(node => ['View lab', '视图实验'].includes(node.text)), (a, b) => a.bounds[1] - b.bounds[1]);
+  const title = one('nav title', layout.filter(node => node.text === shown), (a, b) => a.bounds[1] - b.bounds[1]);
   // This page's tab label, or the tab item just before it when the label reports no size.
   const tab = one('tab mark', layout.flatMap((node, i) =>
     !['View Lab', '实验室'].includes(node.text) ? [] : area(node) > 0 ? [node] : layout.slice(Math.max(0, i - 1), i)), (a, b) => b.bounds[1] - a.bounds[1]);
@@ -47,7 +49,7 @@ test('the nav bar takes the GPU page palette in light and in dark on Android', {
   const previous = await app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
   if (previous === null) t.skip('only the Control app sets the appearance');
   const colours = async () => {
-    const { title, width, surface } = await bars(device);
+    const { title, width, surface } = await bars(t, device);
     // The Overlays card's heading row, short of its right edge: the card's own surface.
     const card = await screenBox(t, surface, 'lab-dialog-demo');
     const [nav, own] = await device.pixels([
@@ -88,7 +90,7 @@ test('a page dialog dims the nav and tab bars as it dims the page on Android', {
       await t.app.logic.eval(async ({ lx }, previous) => { await lx.host.appearancePreference.set(previous); }, previous);
     });
   }
-  const { title, tab, surface } = await bars(device);
+  const { title, tab, surface } = await bars(t, device);
   // Points across the page's own view: in landscape a cutout keeps the window off the screen's edge.
   const [left, , right] = surface.bounds;
   const across = (f: number) => Math.round(left + (right - left) * f);

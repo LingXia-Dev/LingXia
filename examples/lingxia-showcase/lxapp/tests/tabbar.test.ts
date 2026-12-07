@@ -19,6 +19,20 @@ async function bars(t: Fixture, root = 'view-index') {
   return { page, inset, top: bottom(page) - inset };
 }
 
+/** The lowest point at or above `y` on the page's own scroll: not inside a list, which scrolls itself. */
+async function offNested(view: Fixture['app']['view'], page: Box, x: number, y: number) {
+  const nested = view.getByRole('list');
+  const boxes: Box[] = [];
+  for (let i = 0, n = await nested.count(); i < n; i++) {
+    const box = await nested.nth(i).boundingBox();
+    if (box.height < page.height - 1) boxes.push(box);
+  }
+  // Clear of a list's edge by a finger's width, so the touch slop cannot give the fling to it.
+  const inside = (at: number) => boxes.some(b => x >= b.x && x <= b.x + b.width && at >= b.y - 16 && at <= bottom(b) + 16);
+  for (let at = y; at > page.y + 80; at -= 24) if (!inside(at)) return at;
+  return y;
+}
+
 /** The tab items a user can reach, or null where the host does not expose its tab bar. */
 async function tabItems(t: Fixture) {
   try {
@@ -193,13 +207,13 @@ test('every tab page ends its content above the tab bar', { covers: ['view:scrol
     const top = bottom(pageBox) - inset;
     const last = view.css(controls).last();
     // Start in the page gutter, but at least 20 pt in: a screen edge belongs to the system back
-    // gesture (16 dp on Android). A 16 pt gutter is narrower than that, so start just above the bar
-    // too, below a nested scroll mid-page (perf-lab's list), which would take the fling itself.
+    // gesture (16 dp on Android). A 16 pt gutter is narrower than that, so start above the bar, off
+    // any nested scroll (perf-lab's lists), which would take the fling itself.
     const gutter = (await last.boundingBox()).x - 6;
-    const start: [number, number] = [Math.max(pageBox.x + 20, gutter), top - 24];
+    const x = Math.max(pageBox.x + 20, gutter);
     let previous = Number.NaN;
     for (let attempt = 0; attempt < 10; attempt++) {
-      await view.fling('up', 4000, { at: start });
+      await view.fling('up', 4000, { at: [x, await offNested(view, pageBox, x, top - 24)] });
       // A fling returns before its glide ends: read the box once it stops moving.
       let moving = Number.NaN;
       const at = bottom(await t.waitFor(() => last.boundingBox(), {
