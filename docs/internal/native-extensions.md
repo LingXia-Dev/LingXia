@@ -1,0 +1,107 @@
+# Native Extensions
+
+> **Audience**: maintainers of native extension linking (`lingxia-native-codegen`, the `host!`
+> macro), `Ext<T>` and route authorization in `lingxia-lxapp`, `nativeExtensions` install
+> checks, the platform channel, and the CLI's extension checks.
+
+## 1. Mental Model
+
+An extension is a route crate with an id. Cargo is the package manager and the linker: a host
+links an extension by depending on it, and nothing else names it. Three facts follow the id:
+the routes it registers, the registry privilege class that gates them, and the line an lxapp
+requires in `nativeExtensions`.
+
+## 2. Registration
+
+- The extension's build script reads `[package.metadata.lingxia.extension]` and prints
+  `cargo::metadata=lingxia_extension_{id,version,lib,package}`. Cargo forwards it only to
+  direct dependents, as `DEP_<LINKS>_LINGXIA_EXTENSION_*`, so `links` must equal the id.
+- A dependent's build script turns those into `__lingxia_extensions::{install, LINKED}`. It
+  resolves renamed dependencies from the dependent's `Cargo.toml` and, for `workspace = true`,
+  the workspace root's `[workspace.dependencies]`; the crate path is the dependency key. An
+  extension's own `LINKED` also carries itself.
+- `__lingxia_install_routes` (from `host!` and from `routes!()`) installs the crate's routes,
+  then, in a `host!` crate, its extensions', and registers `LINKED`; `test_host!`/`test_store!`
+  call it, so tests see the same table as an app. The install check reads that table. A
+  `routes!()` crate does not chain: an extension it depends on links only if the host depends
+  on it too.
+- `links` doubles as the uniqueness check: two crates claiming one id, or two `lingxia` crates
+  (the facade is `links = "lingxia"`), fail resolution. The CLI's pre-build `cargo tree` names
+  both cases.
+- `build()` refuses a route taking `Ext<T>` in a crate that declares no extension.
+- The merged client qualifies a DTO name two source crates define with different shapes:
+  every crate after the lxapp's own names it `<Package><Name>`, from its Cargo package name
+  (a registry or git checkout's directory carries a version), and every type in that crate
+  that names it is rewritten. Within one crate a conflict is still an error. The qualified
+  name depends on the other crates: adding an extension with its own `Options` renames an
+  existing one's, which breaks the lxapp's imports.
+
+## 3. Authorization
+
+An extension route's effective policy carries its id. `authorize` admits the audience, then
+asks the caller's live session for the privilege class named by the id, under the registry
+privilege model: default allow, home implicit, a grant restricts, a pending or closed session
+holds nothing. Dispatch and the Ready schema both go through `authorize`, so they cannot
+disagree.
+
+## 4. `Ext<T>`
+
+- One state per `(extension id, TypeId)`, host-wide, created by `T::activate` on first use
+  under a `OnceCell`; a failed activation leaves the cell empty for the next call. Keying by
+  id keeps another extension's `Ext<T>` of the same type from configuring this one's.
+- Each `(appid, session)` that acquires the state is recorded. Session close releases it; the
+  last release moves the cell to a `Weak` and drops the strong reference outside the lock. An
+  in-flight call or a held `Ext` keeps it alive, and the next acquire re-adopts it, so one
+  extension never has two live `T`. A cancelled session cannot acquire.
+- `T`'s `Drop` runs on the thread that closes the last session, often the UI thread.
+- Invocations carry the extension id from the route wrapper; `Ext<T>` outside an extension
+  route is `E_INVALID_STATE` (the build already refuses it), and on a `sync` route a compile
+  error (activation awaits).
+
+## 5. Install Compatibility
+
+`nativeExtensions` is validated with the manifest: an id of two or more `[a-z][a-z0-9-]*`
+labels, a `major.minor[.patch]` line; the CLI validates the same shape on every lxapp build
+through `lingxia_native_codegen::extension::requirement`. Met means the same major at that
+minor or later; under major 0 that minor exactly, as Cargo reads 0.x. The downloaded-update
+path checks it against the linked table and refuses with 6002 (`hostUpgradeRequired`); the
+previous install stays, and a first install returns the refusal rather than a missing bundle.
+The load path only logs, so an installed package never stops opening. Runtimes before 0.32
+ignore the field, so the CLI raises such a package's `minRuntime` to 0.32 and says so.
+
+## 6. Platform Channel
+
+- `lingxia-platform::extension_channel::call` first asks the Rust handlers
+  (`extension_platform::handle`, one per id); otherwise it parks a oneshot under a call id and
+  delivers the call to the platform's module registry: Android JNI to `NativeExtensions.call`,
+  Apple swift-bridge to `NativeExtensions.call`, HarmonyOS the
+  TSFN to `nativeExtensionCall`, Windows a queue drained by a message-only window that
+  `lingxia-windows-sdk`'s `init_runtime` makes on the thread that pumps the message loop (only
+  a wake-up message crosses, never a pointer). Each registry runs the module on the main (UI)
+  thread. The Windows registry is a thread-local of the first thread to register or bind, so
+  modules need not be `Send`; registering on another thread is refused, and so is binding
+  there once modules exist, so a host registers before `init_runtime`. Hosts on no other OS
+  have no registry.
+- Answers come back through `resolve`/`reject` (JNI, swift-bridge, N-API) from any thread; a
+  reply object answers once. A dropped future forgets its call, so a late answer is ignored.
+- Every call has a deadline (`PlatformChannel` defaults to 5 minutes, as platform sides are
+  mostly screens the user works through; `.within` changes it). Past it the call fails
+  `E_TIMEOUT` and is forgotten, so an unanswered call never outlives its deadline with its task,
+  lxapp and `Ext<T>`.
+- Delivery never leaves a Java exception pending: a throw is cleared and becomes `E_INTERNAL`.
+  On Windows a module panic is caught on the UI thread and becomes `E_INTERNAL`.
+- A reply released unanswered refuses at once with `E_INTERNAL` on Windows (`Drop`) and Apple
+  (`deinit`). Kotlin and ArkTS have no sound release hook (finalizers may never run), so there
+  the deadline reports it.
+- Reserved, not built: platform-to-Rust events as `platform.subscribe(method, input) ->
+  Stream`, on the same call table, the module's reply `emit(json)`-ing many times before
+  `resolve`/`reject`, and the same forget on drop. `NativeExtensionReply` stays single-shot,
+  and modules never construct a reply, so a multi-shot reply can be added without breaking
+  them.
+
+## 7. Invariants
+
+- Only direct dependencies link. The CLI reports an extension reached transitively and names
+  the dependency that pulls it in.
+- An extension's routes are never listed in `host!`; listing is for plain route crates.
+- The id is the privilege class verbatim; renaming an id is a new extension.

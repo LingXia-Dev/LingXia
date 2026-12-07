@@ -24,6 +24,7 @@ recoverable from the code alone.
 - [`logic-runtime.md`](docs/internal/logic-runtime.md) — the Logic JS engine choice, the worker pool and its pump discipline, quarantine of a terminated worker, extension registration, and cross-cutting Logic contracts.
 - [`platform-ffi.md`](docs/internal/platform-ffi.md) — `lingxia-platform` trait architecture, `lingxia-messaging`, per-platform FFI boundaries (Android JNI, Apple `swift-bridge`, HarmonyOS N-API, Windows in-process SDK), threading and `capture-contract` vs `device-io` boundaries.
 - [`lxapp-container.md`](docs/internal/lxapp-container.md) — `.lxapp` archive extraction, `lxapp.json` validation, startup/bootstrap, page ownership and pinning, the navigation queue, network access guards, and native components.
+- [`native-extensions.md`](docs/internal/native-extensions.md) — how a host links an extension crate, its privilege gate, `Ext<T>` lifetime, `nativeExtensions` at install, and the platform channel.
 - [`lingxia-facade-boundary.md`](docs/internal/lingxia-facade-boundary.md) — what stays behind the `lingxia` crate facade.
 - [`crate-layout.md`](docs/internal/crate-layout.md) — crate layers, dependency rules, and which crate owns what. Read before adding a crate or moving code between crates.
 - [`view-authoring.md`](docs/internal/view-authoring.md) · [`view-renderer.md`](docs/internal/view-renderer.md) · [`view-styling.md`](docs/internal/view-styling.md) · [`view-animation.md`](docs/internal/view-animation.md) · [`view-engine-limits.md`](docs/internal/view-engine-limits.md) — GPU View contract, compiler/authoring diagnostics, renderer/adapter architecture, styling, animations, and wire/engine limits.
@@ -46,6 +47,7 @@ Reference projects under `examples/`:
 
 - [examples/lingxia-showcase-web](examples/lingxia-showcase-web) — **standalone WebView lxapp**, no native host: React pages for what only a WebView page shows (the bridge, streams, channels, the page's own `<video>`) and a chat. The reference for WebView lxapp structure; run it in the Runner.
 - [examples/lingxia-showcase](examples/lingxia-showcase) — **native host app + embedded lxapp**: one host app for Android/iOS/macOS/HarmonyOS/Windows embedding the showcase lxapp; kitchen-sink demo of pages, the `lx.*` surface, View elements, media, and the terminal. Its pages are GPU Views (TSX).
+- [examples/native-extension](examples/native-extension) — **native extension + host crate**, workspace members: `echo` declares an extension with state and a platform call; `host` links it by depending on it, and its tests install an lxapp needing it and call it from Logic.
 
 ## Build & verify
 

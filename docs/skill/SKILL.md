@@ -1,6 +1,6 @@
 ---
 name: lingxia
-description: Build apps on the LingXia cross-platform framework — standalone lxapps (page-based mini-apps with a View+Logic split), native host apps (Android/iOS/macOS/Harmony/Windows shells embedding an lxapp), and Rust native extensions. TRIGGER on `lxapp.json`, `lingxia.yaml`, the `lingxia` / `lxdev` CLIs, `#[lingxia::native]`, `HostAddon`, `useView`, or the user naming LingXia. Not on `Page({})` alone — other runtimes share it. **Always read §"Step 0" before generating any file.**
+description: Build apps on the LingXia cross-platform framework — standalone lxapps (page-based mini-apps with a View+Logic split), native host apps (Android/iOS/macOS/Harmony/Windows shells embedding an lxapp), the host's Rust native routes, and native extensions (Rust route crates other hosts link). TRIGGER on `lxapp.json`, `lingxia.yaml`, the `lingxia` / `lxdev` CLIs, `#[lingxia::native]`, `HostAddon`, `useView`, or the user naming LingXia. Not on `Page({})` alone — other runtimes share it. **Always read §"Step 0" before generating any file.**
 license: MIT
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash(lingxia:*), Bash(lxdev:*), Bash(npm:*), Bash(npx:*), Bash(test:*), Bash(ls:*), Bash(cat:*), Bash(cargo:*)
 ---
@@ -156,6 +156,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | **Native Rust** | |
 | `HostAddon`, `#[lingxia::native]`, sync routes, `PageState`, audience, native client, facades | [native/development.md](./native/development.md) |
 | Network/privilege grants and the app registry | [native/permissions.md](./native/permissions.md) |
+| Native extension crates, `Ext<T>`, platform side, `nativeExtensions` | [native/extensions.md](./native/extensions.md) |
 | Campaign launch screen | [native/splash.md](./native/splash.md) |
 | **Ship** | |
 | Publish, update keys, signing, stores, `lingxia auth`, `lingxia ds` | [cli/distribution.md](./cli/distribution.md) |

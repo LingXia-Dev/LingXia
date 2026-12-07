@@ -74,7 +74,8 @@ Names omit the `lingxia-` prefix.
 **Platform**
 
 - `webview`: generic WebView hosting; no lxapp knowledge.
-- `platform`: the platform layer for Android, iOS, macOS, HarmonyOS, Windows.
+- `platform`: the platform layer for Android, iOS, macOS, HarmonyOS, Windows; also the
+  native extension call table (`extension_channel`) and each platform's delivery to modules.
 - `windows-contract`: Windows host UI traits shared by `platform` and `windows-sdk`.
 - `device-io`: sessionless desktop input, accessibility, windows, clipboard, processes.
 - `transfer`: every HTTP fetch LingXia makes for itself: the HTTP store,
