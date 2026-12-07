@@ -1,5 +1,6 @@
 use crate::lxapp::{framework::is_gpu_page, options::BuildOptions, project::Project};
 use anyhow::{Context, Result, bail};
+use std::io::Write;
 use std::process::{Command, Stdio};
 
 /// Each page's action catalog, read from its Logic.
@@ -58,19 +59,29 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
         "looks": looks,
         "languages": crate::lxapp::declared_languages(&project.root),
     });
-    let script = "import { buildPages } from '@lingxia/view/compiler'; await buildPages(process.cwd(), JSON.parse(process.argv[1]), process.argv[2], JSON.parse(process.argv[3]), { dev: process.argv[4] === 'dev', ...JSON.parse(process.argv[5]) });";
-    let result = Command::new("node")
+    // On stdin: the catalogs of a large app pass Windows' 32 767-character command line.
+    let request = serde_json::json!({
+        "pages": pages,
+        "output": project.output_dir.to_string_lossy(),
+        "catalogs": catalogs,
+        "dev": dev,
+        "paths": paths,
+    });
+    let script = "import { buildPages } from '@lingxia/view/compiler'; let input = ''; for await (const c of process.stdin) input += c; const { pages, output, catalogs, dev, paths } = JSON.parse(input); await buildPages(process.cwd(), pages, output, catalogs, { dev, ...paths });";
+    let mut child = Command::new("node")
         .args(["--input-type=module", "--eval", script])
-        .arg(serde_json::to_string(&pages)?)
-        .arg(&project.output_dir)
-        .arg(serde_json::to_string(&catalogs)?)
-        .arg(if dev { "dev" } else { "release" })
-        .arg(paths.to_string())
         .current_dir(&project.root)
+        .stdin(Stdio::piped())
         .stdout(Stdio::inherit())
         .stderr(Stdio::piped())
-        .output()
+        .spawn()
         .context("Failed to start GPU page compiler; install @lingxia/view in the lxapp")?;
+    child
+        .stdin
+        .take()
+        .context("GPU page compiler stdin")?
+        .write_all(request.to_string().as_bytes())?;
+    let result = child.wait_with_output()?;
     // Carried in the error so a caller in another terminal (`dev listen`) shows it too.
     let stderr = String::from_utf8_lossy(&result.stderr);
     if !result.status.success() {

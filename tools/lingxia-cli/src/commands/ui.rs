@@ -44,6 +44,22 @@ pub enum UiAction {
         #[arg(long)]
         json: bool,
     },
+    /// List the whole pages `scaffold` writes. Prints `name<TAB>summary<TAB>parts`
+    Patterns {
+        /// Print `{ "schema", "patterns": [{ name, summary, parts, packages }] }`
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write a GPU page from a pattern into this lxapp: View, Logic, source-language messages,
+    /// a device spec and a Node Logic test, and list the page in lxapp.json. Prints each path
+    /// written or changed; refuses, writing nothing, when a file, page or message key exists
+    Scaffold {
+        /// A name from `lingxia ui patterns`
+        pattern: String,
+        /// The new page's name, lowercase words joined by `-` (`order-history`); it names the
+        /// directory, the message prefix (`orderHistory.`) and the test ids
+        page: String,
+    },
 }
 
 /// One catalogue a dependency ships.
@@ -85,18 +101,30 @@ pub fn execute(action: UiAction) -> Result<()> {
 }
 
 fn run(cwd: &Path, action: &UiAction, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32> {
-    let catalogues = match discover(cwd)? {
-        Found::Catalogues(catalogues) => catalogues,
+    match action {
+        UiAction::Search { query, limit, json } => match catalogues(cwd, err)? {
+            Some(catalogues) => search(&catalogues, query, *limit, *json, out, err),
+            None => Ok(EXIT_NO_CATALOGUE),
+        },
+        UiAction::Info { name, json } => match catalogues(cwd, err)? {
+            Some(catalogues) => info(&catalogues, name, *json, out, err),
+            None => Ok(EXIT_NO_CATALOGUE),
+        },
+        UiAction::Patterns { json } => super::ui_patterns::list(*json, out),
+        UiAction::Scaffold { pattern, page } => {
+            super::ui_patterns::scaffold(cwd, pattern, page, out, err)
+        }
+    }
+}
+
+/// The catalogues to search, or `None` once the reason there are none is on `err`.
+fn catalogues(cwd: &Path, err: &mut dyn Write) -> Result<Option<Vec<Catalogue>>> {
+    match discover(cwd)? {
+        Found::Catalogues(catalogues) => Ok(Some(catalogues)),
         Found::None(reason) => {
             writeln!(err, "{reason}")?;
-            return Ok(EXIT_NO_CATALOGUE);
+            Ok(None)
         }
-    };
-    match action {
-        UiAction::Search { query, limit, json } => {
-            search(&catalogues, query, *limit, *json, out, err)
-        }
-        UiAction::Info { name, json } => info(&catalogues, name, *json, out, err),
     }
 }
 
@@ -151,6 +179,23 @@ fn discover(cwd: &Path) -> Result<Found> {
         "no component catalogue: no dependency in {} declares lingxia.catalog{hint}",
         manifest.display()
     )))
+}
+
+/// Every part the project's component catalogues offer, with its package; empty without any.
+pub(crate) fn part_names(cwd: &Path) -> Vec<(String, String)> {
+    match discover(cwd) {
+        Ok(Found::Catalogues(catalogues)) => catalogues
+            .iter()
+            .flat_map(|catalogue| {
+                catalogue
+                    .components
+                    .iter()
+                    .map(|entry| (text(entry, "name").to_string(), catalogue.package.clone()))
+            })
+            .filter(|(name, _)| !name.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn read_json(path: &Path) -> Result<Value> {

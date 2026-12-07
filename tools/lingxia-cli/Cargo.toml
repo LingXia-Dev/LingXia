@@ -117,6 +117,7 @@ oxc_ast_visit = "0.152"
 oxc_syntax = "0.152"
 oxc_semantic = "0.152"
 oxc_sourcemap = "9.0.0"
+regex-syntax = "0.8"
 sysinfo = "0.39"
 notify = "8.2"
 

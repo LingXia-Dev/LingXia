@@ -32,7 +32,7 @@
   `lingxia dev` takes the host's from the [template](../../cli/lingxia.md#template-host).
 - `lingxia build` checks every role pair in light, dark and high contrast and fails listing each pair that misses.
 - App-owned colours go in `colors` (≤32): `{"trend-up":{"light":"#…","dark":"#…","use":"text|graphic|fill","on":["surface"]}}`;
-  classes are role-shaped (`text-trend-up`, a fill's label `text-on-<name>`), style values and plot series `app.<name>`.
+  classes are role-shaped (`text-trend-up`, a fill's label `text-on-<name>`), and style values `app.<name>`.
 - A palette the host pushes wins over the pack. `env.highContrast` picks the high-contrast palette;
   `shadow-*` layers use the `shadow` role. Host chrome around the page (bars, window floor) takes the page's palette.
 
@@ -47,7 +47,8 @@
   `transition-*`/`animate-*` animate paint and transforms only; gradients and `scale-0` jump. A box that is or
   holds an editor/scroll/slider may only translate (build error; on `starting:`/`exit:` a warning). `starting:`/`exit:` animate enter and removal; `transition-layout` animates position; `transition-[d]` morphs a `<vector>`'s paths, stroke width, dashes and solid colours between sources with the same commands (pair by `key`); draw a line in with `pathLength: 1`, `strokeDasharray: [1]`, `strokeDashoffset` 1 → 0.
   `ease-spring`, `ease-spring-bouncy` or `ease-[spring(0.4)]` time a transition by a spring; `duration-*` stays the knob.
-- Utilities that would draw nothing (filters but `blur-*`, radial masks, text shadows, cursors, outlines) fail naming what to use.
+- Utilities that would draw nothing (filters but `blur-*`, radial masks, text shadows, outlines) fail naming what to use.
+- `cursor-default|pointer|text|grab|grabbing|crosshair|col-resize|row-resize` (inherited; `active:cursor-*` while held): editors and `select-text` default to the beam, links to the hand, `reorderHandle` to grab; buttons keep the arrow.
 
 ## Drag and snap
 
@@ -61,3 +62,4 @@
 - Swipe row: `<button drag="x" dragSnapPoints={[0, -144, '-100%']} aria-actions="archive-1 delete-1">` over `<button id="archive-1">`s;
   screen readers get those as the row's actions; tests call `locator.performAction('Delete')` (or `increment`/`decrement`/`dismiss`).
 - Sheet detents: `<dialog drag="y" dragSnapPoints={[0, '50%', '100%']} snapBind={detent}>`; resting wholly off screen calls `onClose`, the scrim fades with it.
+- Non-modal sheet: `<popover mode="manual" role="dialog" drag="y" …>`, no scrim, the page stays usable; resting off screen closes nothing, so close it from `onSnapChange`.

@@ -43,7 +43,7 @@ use project::SessionSelector;
 struct Cli {
     /// Select the session: a name (`lingxia dev --name`), a target
     /// (android, ios, macos, harmony, windows, lxapp), `target@<project-dir>`,
-    /// the # from `lxdev session`, or an id prefix. Without it: the session
+    /// the # from `lxdev sessions`, or an id prefix. Without it: the session
     /// of this directory's project, else the only running session. Falls
     /// back to the LXDEV_SESSION env var
     #[arg(long, global = true, value_name = "SESSION")]

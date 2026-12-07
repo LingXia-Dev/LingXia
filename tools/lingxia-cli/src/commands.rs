@@ -20,5 +20,6 @@ pub mod skill;
 pub mod store;
 pub mod template_provider;
 pub mod ui;
+pub mod ui_patterns;
 pub mod upgrade;
 pub mod version;

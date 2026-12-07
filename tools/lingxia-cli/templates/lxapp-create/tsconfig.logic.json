@@ -14,6 +14,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": true,
     "declarationDir": "./.lingxia/logic-decl",
     "allowSyntheticDefaultImports": true,
     "paths": {

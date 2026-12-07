@@ -689,7 +689,8 @@ fn strip_comments(source: &str) -> String {
 }
 
 /// `lx.app.t('key'`, and `<binding>('key'` where `<binding>` is imported from `@lingxia/view`,
-/// `@lingxia/webview/bridge`, or `@lingxia/webview/react`'s `useText`.
+/// `@lingxia/webview/bridge`, or `@lingxia/webview/react`'s `useText`; also `<binding>.rich('key'`
+/// and `<binding>.plain('key'`.
 fn literal_keys(raw: &str) -> Vec<String> {
     let stripped = strip_comments(raw);
     let text = stripped.as_str();
@@ -722,7 +723,9 @@ fn literal_keys(raw: &str) -> Vec<String> {
     };
     scan("lx.app.t(", false);
     for binding in &bindings {
-        scan(&format!("{binding}("), true);
+        for call in ["(", ".rich(", ".plain("] {
+            scan(&format!("{binding}{call}"), true);
+        }
     }
     keys
 }
@@ -883,8 +886,12 @@ mod tests {
     #[test]
     fn literal_keys_are_those_t_and_lx_app_t_are_called_with() {
         let code = "import { t, useView } from '@lingxia/view';
-t('cart.title'); lx.app.t(\"cart.items\", { count }); format('not.this'); x.t('nor.this'); t(`a.${b}`); t('Not a key')";
-        assert_eq!(literal_keys(code), ["cart.items", "cart.title"]);
+t('cart.title'); lx.app.t(\"cart.items\", { count }); format('not.this'); x.t('nor.this'); t(`a.${b}`); t('Not a key');
+t.rich('cart.terms', { link }); t.plain(\"cart.terms\"); x.t.rich('nor.this')";
+        assert_eq!(
+            literal_keys(code),
+            ["cart.items", "cart.title", "cart.terms", "cart.terms"]
+        );
         assert_eq!(
             literal_keys("const t = (key) => key; t('own.key'); lx.app.t('app.key')"),
             ["app.key"]

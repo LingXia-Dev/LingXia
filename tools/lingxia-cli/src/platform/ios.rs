@@ -576,7 +576,6 @@ fn embed_packet_tunnel_extension_if_present(
     let executable_name = "PacketTunnel";
     let executable = ios_dir
         .join(".build")
-        .join("arm64-apple-ios")
         .join(build_config)
         .join(executable_name);
     if !executable.is_file() {
@@ -1046,7 +1045,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let ios = root.path().join("ios");
         let packet_tunnel = ios.join("PacketTunnel");
-        let binary_dir = ios.join(".build/arm64-apple-ios/debug");
+        let binary_dir = ios.join(".build/debug");
         let app = root.path().join("Farshore.app");
         fs::create_dir_all(&packet_tunnel).unwrap();
         fs::create_dir_all(&binary_dir).unwrap();

@@ -1,0 +1,22 @@
+{
+  "__KEY__.title": { "defaultMessage": "Customers", "description": "Title of the page and accessible name of its table." },
+  "__KEY__.search": { "defaultMessage": "Search customers", "description": "Search field over the table." },
+  "__KEY__.results": { "defaultMessage": "{count, plural, one {# customer} other {# customers}}", "description": "How many records match, read aloud. count = matching records." },
+  "__KEY__.status": { "defaultMessage": "Status", "description": "Status filter and column heading." },
+  "__KEY__.anyStatus": { "defaultMessage": "Any status", "description": "The status filter while nothing is chosen." },
+  "__KEY__.statusActive": { "defaultMessage": "Active", "description": "Customer status." },
+  "__KEY__.statusTrial": { "defaultMessage": "Trial", "description": "Customer status." },
+  "__KEY__.statusPaused": { "defaultMessage": "Paused", "description": "Customer status." },
+  "__KEY__.name": { "defaultMessage": "Name", "description": "Column heading." },
+  "__KEY__.plan": { "defaultMessage": "Plan", "description": "Column heading: the subscription plan." },
+  "__KEY__.seats": { "defaultMessage": "Seats", "description": "Column heading: number of seats." },
+  "__KEY__.renews": { "defaultMessage": "Renews", "description": "Column heading: next renewal date." },
+  "__KEY__.empty": { "defaultMessage": "No customers match", "description": "Shown when the filters leave no rows." },
+  "__KEY__.emptyHint": { "defaultMessage": "Clear the search or the status filter.", "description": "Help under No customers match." },
+  "__KEY__.failed": { "defaultMessage": "The customers didn't load.", "description": "Shown in the table when the query fails." },
+  "__KEY__.pages": { "defaultMessage": "Customer pages", "description": "Accessible name of the pagination." },
+  "__KEY__.page": { "defaultMessage": "Page {page}", "description": "A page button's name. page = its number." },
+  "__KEY__.position": { "defaultMessage": "Page {page} of {count}", "description": "Where the reader is. page = current page, count = pages." },
+  "__KEY__.previous": { "defaultMessage": "Previous page", "description": "Pagination button." },
+  "__KEY__.next": { "defaultMessage": "Next page", "description": "Pagination button." }
+}

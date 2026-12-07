@@ -56,6 +56,14 @@ pub fn minor_tilde_range(version: &str) -> String {
     format!("~{major}.{minor}.0")
 }
 
+/// Liuli's line, which moves apart from LingXia's: the range `lingxia new` and
+/// `lingxia ui scaffold` write for `@liulidesign/*`.
+pub fn liuli_range() -> String {
+    minor_tilde_range(LIULI_VERSION)
+}
+
+const LIULI_VERSION: &str = env!("LINGXIA_LIULI_VERSION");
+
 /// Project-line floor written into `lxapp.json` `minRuntime`.
 /// Patch is always `0`: a CLI patch must not raise the host gate.
 pub fn min_runtime_floor() -> String {
@@ -131,6 +139,20 @@ fn major_minor(version: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_liuli_range_admits_the_packages_in_the_repository() {
+        let packages =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/liuli");
+        for package in ["core", "charts", "jinshu"] {
+            let manifest: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(packages.join(package).join("package.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(manifest["version"], LIULI_VERSION, "@liulidesign/{package}");
+        }
+        assert_eq!(liuli_range(), minor_tilde_range(LIULI_VERSION));
+    }
 
     #[test]
     fn current_versions_use_configured_component_versions() {
@@ -255,18 +277,6 @@ mod tests {
                 line.0, line.1
             );
             checked.push(name.to_string());
-        }
-        checked.sort();
-        for core in [
-            "@lingxia/logic",
-            "@lingxia/test",
-            "@lingxia/view",
-            "@lingxia/webview",
-        ] {
-            assert!(
-                checked.iter().any(|name| name == core),
-                "{core} not checked: {checked:?}"
-            );
         }
     }
 

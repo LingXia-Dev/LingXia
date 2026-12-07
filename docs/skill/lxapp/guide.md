@@ -13,7 +13,7 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 | State several pages show (session, cart) | `defineStore`, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
 | A wait or repeat only the UI shows (a "Copied" flash, a debounce) | `useTimer` / `useEvery` in the View |
 | A wait or poll Logic keeps the result of | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic (each returns `{ cancel() }`) |
-| Call Logic from a handler | the action itself (`onClick={actions.refresh}`); add `useAction` to show `pending`/`error` |
+| Call Logic from a handler | the action itself (`onClick={actions.refresh}`); add `useAction` to show its `status`/`error` |
 | Load when the component first renders, again when params change | `useRequest(actions.x, { params })` |
 | Progress or streamed output | an `async *` action, with `useAction` (or `useRequest` to start it from render) |
 | A long-lived two-way line | a channel action, with `useChannel` |
@@ -27,6 +27,7 @@ registers it. It holds `index.ts` (Logic) and an optional `index.json` (page con
 one only groups pages (`pages/spec/flex/` is page `flex`), so names must be unique across groups. `lxapp.ts` holds [`defineApp`](#defineapp). Modules go in `logic/` (Logic only),
 `components/` (View only) or `shared/` (types and pure functions both sides import); `lingxia check` reports an
 import across them, since the imported code would ship in the wrong bundle.
+`lingxia ui scaffold <pattern> <page>` adds a whole GPU page with its tests and catalogue keys ([`lingxia ui`](../cli/lingxia.md#lingxia-api-and-lingxia-ui)).
 
 - `lxapp.json` — `appId`, `appName`, `version`, `minRuntime`, and optional
   `languages` ([Product settings](./core.md#product-settings)) and `entry`. The first page is `entry`,

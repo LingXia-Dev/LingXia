@@ -105,6 +105,14 @@ lingxia dev
 `lingxia dev` builds the app and launches LingXia Runner on the local desktop
 runner platform (macOS or Windows).
 
+The starter page is built from Liuli (`@liulidesign/core`), LingXia's component
+library. To add a whole page of a common shape, list the patterns and scaffold one:
+
+```bash
+lingxia ui patterns                 # settings, sign-in, dashboard, list-detail, chat, ...
+lingxia ui scaffold settings prefs  # pages/prefs/ with its messages and tests
+```
+
 ### Native host app (Android / iOS / macOS / Harmony / Windows)
 
 ```bash

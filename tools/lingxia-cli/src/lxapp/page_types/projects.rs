@@ -80,6 +80,8 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
         ("preserveSymlinks", json!(true)),
         ("types", json!(["@lingxia/logic", "@lingxia/logic/globals"])),
         ("emitDeclarationOnly", json!(true)),
+        // Node runs Logic tests from source, so relative imports name their `.ts` files.
+        ("allowImportingTsExtensions", json!(true)),
         ("declarationDir", json!("./logic-decl")),
         ("tsBuildInfoFile", json!("./logic.tsbuildinfo")),
         (

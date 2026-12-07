@@ -3,5 +3,8 @@
   "appName": "__APP_DISPLAY_NAME__",
   "version": "0.0.1",
   "minRuntime": "{{MIN_RUNTIME}}",
+  "languages": [
+    "en"
+  ],
   "logic": false
 }

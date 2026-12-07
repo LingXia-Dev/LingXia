@@ -40,10 +40,8 @@ generates ([GPU View](./gpu/authoring.md#types-and-build)).
   (and, for other apps, `host`) [grant](../native/permissions.md).
 - Navigation takes a configured **page name**, never a path. A name computed at
   runtime needs `page as ConfiguredPageName`; another lxapp's page is a plain string.
-- Calls live in namespaces by subject (`nav`, `ui`, `app`, `host`, `device`, `media`,
-  `audio`, `network`, `pick`, `fs`, `clipboard`, `storage`, `surface`, `shell`); a few sit on
-  `lx` itself (`share`, `openFile`, `openExternal`, `supports`). `lx.app.info` is this
-  lxapp's id, version, channel and `role`.
+- Calls live in namespaces by subject, a few on `lx` itself; `lingxia api` lists them.
+  `lx.app.info` is this lxapp's id, version, channel and `role`.
 - Page-addressed calls live on `page`, not on `lx`: its data, params, signal,
   result, opener and navigation bar ([Page API](./guide.md)).
 
@@ -66,17 +64,24 @@ exists: `fetch`, timers, `URL`, streams, abort signals, `console`. No DOM, no
 Node globals, no `WebSocket`. `fetch` follows the host
 [network grant](../native/permissions.md).
 
-Consume server-sent events with `Rong.SSE`, not `fetch` (Logic `fetch` hands a
-streamed body over in large chunks):
+Consume server-sent events with `lx.network.sse`, not `fetch` (Logic `fetch`
+hands a streamed body over in large chunks). It connects on the first read;
+`break` closes it. An error status throws `E_NETWORK` at once:
 
 ```ts
-const events = new (Rong as any).SSE(url, {
+const stream = lx.network.sse('https://api.example.com/chat', {
+  method: 'POST',
   headers: { Authorization: `Bearer ${token}` },
-  reconnect: { baseDelayMs: 1000, maxDelayMs: 30000 },
+  body: { prompt },                       // sent as JSON
 });
-for await (const { type, data, id } of events) { /* … */ }
-events.close();
+for await (const { event, data } of stream) {
+  if (event === 'done') break;
+  append(data);
+}
 ```
+
+A GET reconnects by default (1 s doubling to 30 s, sending `Last-Event-ID`); any
+other method only with `reconnect: true`.
 
 ## Product settings
 

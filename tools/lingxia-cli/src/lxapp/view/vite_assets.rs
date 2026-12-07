@@ -43,6 +43,7 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
             let min_runtime = crate::versions::lxapp_min_runtime(&value)?;
             crate::versions::ensure_build_target(&min_runtime)?;
             reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
+            warn_liuli_peer_mismatches(&project.root);
 
             fs::write(
                 project.output_dir.join("lxapp.json"),
@@ -73,6 +74,7 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
                 crate::versions::ensure_build_target(&min_runtime)?;
                 reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
             }
+            warn_liuli_peer_mismatches(&project.root);
 
             fs::write(
                 project.output_dir.join("lxplugin.json"),
@@ -95,6 +97,54 @@ fn reject_npm_ahead_of_min_runtime(project_root: &Path, min_runtime: &str) -> Re
         );
     }
     Ok(())
+}
+
+/// Liuli releases on its own line and states the `@lingxia/view` it builds on
+/// as a peer range. npm enforces that at install unless told not to, so this
+/// only warns, for a tree installed with `--legacy-peer-deps` or left stale.
+fn warn_liuli_peer_mismatches(project_root: &Path) {
+    use colored::Colorize;
+    for problem in liuli_peer_mismatches(project_root) {
+        eprintln!("{} {problem}", "warning:".yellow());
+    }
+}
+
+fn liuli_peer_mismatches(project_root: &Path) -> Vec<String> {
+    let modules = project_root.join("node_modules");
+    let read = |package: &str| -> Option<Value> {
+        let path = modules.join(package).join("package.json");
+        serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+    };
+    let Some(view) = read("@lingxia/view")
+        .and_then(|json| semver::Version::parse(json["version"].as_str()?).ok())
+    else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    for name in ["core", "charts", "jinshu"] {
+        let package = format!("@liulidesign/{name}");
+        let Some(json) = read(&package) else {
+            continue;
+        };
+        let Some(range) = json["peerDependencies"]["@lingxia/view"].as_str() else {
+            continue;
+        };
+        // npm separates comparators with spaces, the semver crate with commas;
+        // a range in a form this cannot read (`||`) is left to npm.
+        let Ok(req) =
+            semver::VersionReq::parse(&range.split_whitespace().collect::<Vec<_>>().join(", "))
+        else {
+            continue;
+        };
+        if !req.matches(&view) {
+            problems.push(format!(
+                "{package} {} needs @lingxia/view {range}, but {view} is installed; \
+                 install a {package} built for it",
+                json["version"].as_str().unwrap_or("?"),
+            ));
+        }
+    }
+    problems
 }
 
 fn version_line(version: &str) -> (u32, u32) {
@@ -707,6 +757,35 @@ mod tests {
         assert!(
             err.to_string().contains("newer than lxapp.json minRuntime"),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn liuli_peer_range_is_checked_against_the_installed_view() {
+        let temp = tempdir().unwrap();
+        write_file(
+            temp.path(),
+            "node_modules/@lingxia/view/package.json",
+            r#"{ "name": "@lingxia/view", "version": "0.33.1" }"#,
+        );
+        write_file(
+            temp.path(),
+            "node_modules/@liulidesign/core/package.json",
+            r#"{ "name": "@liulidesign/core", "version": "0.2.0", "peerDependencies": { "@lingxia/view": ">=0.33.0 <0.34.0" } }"#,
+        );
+        assert!(liuli_peer_mismatches(temp.path()).is_empty());
+
+        write_file(
+            temp.path(),
+            "node_modules/@liulidesign/charts/package.json",
+            r#"{ "name": "@liulidesign/charts", "version": "0.1.0", "peerDependencies": { "@lingxia/view": ">=0.32.0 <0.33.0" } }"#,
+        );
+        let problems = liuli_peer_mismatches(temp.path());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("@liulidesign/charts 0.1.0 needs @lingxia/view >=0.32.0 <0.33.0"),
+            "{}",
+            problems[0]
         );
     }
 

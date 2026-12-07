@@ -10,6 +10,7 @@ mod options;
 mod package;
 mod page_types;
 mod project;
+mod regex_lowering;
 mod renderer;
 mod ts_worker;
 mod typecheck;

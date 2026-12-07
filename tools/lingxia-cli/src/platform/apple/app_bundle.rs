@@ -200,8 +200,12 @@ let package = Package(
             return Err(anyhow!("Swift build failed"));
         }
 
-        fs::write(plan_dir.join(SOURCE_LISTING_STAMP), listing)?;
-        Ok(plan_dir)
+        // Only the native build system keeps a plan; swiftbuild (Swift 6.4's default)
+        // puts products elsewhere, and `<scratch>/<config>` links to them under both.
+        if plan_dir.is_dir() {
+            fs::write(plan_dir.join(SOURCE_LISTING_STAMP), listing)?;
+        }
+        Ok(scratch_path.join(build_config))
     }
 
     /// Create the .app bundle structure under `output_dir`
@@ -255,8 +259,13 @@ let package = Package(
     fn copy_frameworks(build_dir: &Path, app_bundle: &Path) -> Result<()> {
         let frameworks_dir = app_bundle.join("Frameworks");
 
-        for entry in fs::read_dir(build_dir)? {
-            let entry = entry?;
+        // swiftbuild keeps dynamic package frameworks in `PackageFrameworks`.
+        let nested = build_dir.join("PackageFrameworks");
+        let mut entries: Vec<fs::DirEntry> = fs::read_dir(build_dir)?.collect::<Result<_, _>>()?;
+        if nested.is_dir() {
+            entries.extend(fs::read_dir(&nested)?.collect::<Result<Vec<_>, _>>()?);
+        }
+        for entry in entries {
             let path = entry.path();
 
             // Copy .framework directories
