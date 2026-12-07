@@ -58,7 +58,10 @@ impl<A: PlatformAdapter> Inner<A> {
                     inner.adapter.warn(&format!(
                         "hot swap rolled back: {error}; reloading the page"
                     ));
-                    inner.load(Some(source.clone()));
+                    // A Logic page's reload needs a new connection, which only its host binds.
+                    if !(inner.logic && inner.adapter.restart(inner.lifecycle.connection())) {
+                        inner.load(Some(source.clone()));
+                    }
                     report(&source, Err(error));
                 }
                 // The page closed meanwhile; its next open loads the new module.

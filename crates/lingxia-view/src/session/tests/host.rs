@@ -42,6 +42,8 @@ struct Log {
     messages: Vec<(u64, String)>,
     signals: Vec<(u64, StateSignal)>,
     recovery: Vec<Option<Failure>>,
+    /// Connections the host asked to restart.
+    restarts: Vec<u64>,
     warnings: Vec<String>,
     loaded: usize,
     clicked: usize,
@@ -392,7 +394,8 @@ impl HostEvents for Fake {
     fn state(&self, connection: ConnectionTicket, signal: StateSignal) {
         self.main().signals.push((connection.get(), signal));
     }
-    fn restart(&self, _: ConnectionTicket) -> bool {
+    fn restart(&self, connection: ConnectionTicket) -> bool {
+        self.log.lock().unwrap().restarts.push(connection.get());
         self.restart
     }
     fn recovery(&self, failure: Option<&Failure>) {
@@ -2817,6 +2820,30 @@ fn a_first_visit_reveals_with_its_first_frame_and_a_current_page_at_once() {
         [false, false],
         "a completed reveal's deadline is spent"
     );
+}
+
+/// A Logic page whose edit cannot swap in reloads through its host, which binds a new
+/// connection; reloading itself would leave it waiting for a bridge that never comes.
+#[cfg(feature = "hot-swap")]
+#[test]
+fn a_logic_page_whose_swap_rolls_back_restarts_its_connection() {
+    let worker = ViewWorker::spawn("test-swap-restart").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source("function render(){return h('text',{},'before')}");
+    let host = platform.host(&worker, &page, true);
+    host.set_visible(true);
+    let connection = ConnectionTicket::new(1);
+    host.connect(connection);
+    deliver(
+        &host,
+        connection,
+        serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{}}),
+    );
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["before"]);
+    host.swap_module(source("function render(){throw Error('cannot swap')}"));
+    platform.settle(&[&host]);
+    assert_eq!(host.adapter().log.lock().unwrap().restarts, [1]);
 }
 
 /// A page whose root is `aria-busy` until its data says `ready`.
