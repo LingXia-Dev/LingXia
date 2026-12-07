@@ -157,7 +157,7 @@ final class GpuInputConnection extends BaseInputConnection {
     private boolean replace(CharSequence value, int cursor, boolean composing, boolean key) {
         return replace(value,cursor,composing,key,null);
     }
-    private boolean replace(CharSequence value, int cursor, boolean composing, boolean key, java.util.function.BooleanSupplier beforeChange) {
+    private boolean replace(CharSequence value, int cursor, boolean composing, boolean key, androidx.core.util.Supplier<Boolean> beforeChange) {
         if (closed || value == null) return false;
         String insert = value.toString();
         if (!validText(insert)) return false;
@@ -171,7 +171,7 @@ final class GpuInputConnection extends BaseInputConnection {
         JSONObject[] edits=key && composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),replacement} : new JSONObject[]{replacement};
         int previousCount=queued.length(), previousBytes=queuedBytes;
         if (!validText(next) || !boundary(next, selection) || !reserve(edits)) return false;
-        if (beforeChange != null && !beforeChange.getAsBoolean()) {
+        if (beforeChange != null && !beforeChange.get()) {
             while (queued.length() > previousCount) queued.remove(queued.length()-1);
             queuedBytes=previousBytes;
             return false;

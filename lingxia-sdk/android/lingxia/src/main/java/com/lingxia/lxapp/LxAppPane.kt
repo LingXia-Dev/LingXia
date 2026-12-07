@@ -135,11 +135,11 @@ internal class LxAppPane(
             if (isMain) activity.presentVideoFullscreen((value as? GpuPage)?.hasVideoFullscreen() == true)
         }
 
-    internal val gpuVideoFullscreenListener = java.util.function.BiConsumer<GpuPage, Boolean> { page, on ->
+    internal val gpuVideoFullscreenListener = GpuPage.Listener<Boolean> { page, on ->
         if (page === currentWebView && isMain) activity.presentVideoFullscreen(on)
     }
 
-    internal val gpuTopLayerListener = java.util.function.BiConsumer<GpuPage, Boolean> { page, modal ->
+    internal val gpuTopLayerListener = GpuPage.Listener<Boolean> { page, modal ->
         if (page === currentWebView) applyGpuTopLayer(modal)
     }
 
@@ -170,7 +170,7 @@ internal class LxAppPane(
         }
     }
 
-    internal val gpuChromeSnapshotListener = java.util.function.BiConsumer<GpuPage, Long> { page, generation ->
+    internal val gpuChromeSnapshotListener = GpuPage.Listener<Long> { page, generation ->
         if (page === currentWebView) gpuChromeSnapshot(generation)
     }
     internal var topLayerOpen = false
@@ -272,7 +272,7 @@ internal class LxAppPane(
 
     /** The host chrome of the GPU page on screen; null on WebView pages, which keep their config. */
     internal var gpuChrome: com.lingxia.view.GpuView.Chrome? = null
-    internal val gpuChromeListener = java.util.function.BiConsumer<GpuPage, com.lingxia.view.GpuView.Chrome> { page, chrome ->
+    internal val gpuChromeListener = GpuPage.Listener<com.lingxia.view.GpuView.Chrome> { page, chrome ->
         if (page === currentWebView) applyGpuChrome(chrome)
     }
 
@@ -762,12 +762,11 @@ internal class LxAppPane(
         // landscape side navigation bars and display cutouts itself.
         val sideInsets = if (transparent) {
             val root = activity.contentRoot()
-            root.rootWindowInsets?.let { raw ->
-                androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(raw, root)
-                    .getInsets(
-                        androidx.core.view.WindowInsetsCompat.Type.systemBars() or
-                            androidx.core.view.WindowInsetsCompat.Type.displayCutout()
-                    )
+            androidx.core.view.ViewCompat.getRootWindowInsets(root)?.let { insets ->
+                insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                        androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                )
             }
         } else {
             null

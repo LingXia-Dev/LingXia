@@ -12,7 +12,7 @@ import com.lingxia.view.generated.GpuFrame;
 import com.lingxia.view.generated.GpuInput;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.util.function.Consumer;
+import androidx.core.util.Consumer;
 
 /** UI-thread focus/IME lifecycle; Host queues all native work without blocking this thread. */
 final class GpuIme {
@@ -100,7 +100,7 @@ final class GpuIme {
     }
     enum DragResult { EDITED, UNCHANGED, STALE_FRAME, CANCELLED, SUPERSEDED }
     boolean dragSelection(JSONObject node,long generation,float x,float y,int edgeX,int edgeY,int fixed,boolean collapsed,
-            java.util.function.BooleanSupplier valid,Consumer<DragResult> complete) {
+            androidx.core.util.Supplier<Boolean> valid,Consumer<DragResult> complete) {
         if (!menuActive() || pendingFocus || !connection.settled() || !editable(node)
             || !connection.identity.equals(identity(node))) return false;
         Ticket ticket=capture(); final long serial=++touchSerial;
@@ -111,7 +111,7 @@ final class GpuIme {
                 || ticket.connection != connection || ticket.revision != connection.revision() || !connection.settled()) {
                 complete.accept(DragResult.CANCELLED); return;
             }
-            if (!valid.getAsBoolean()) { complete.accept(DragResult.SUPERSEDED); return; }
+            if (!valid.get()) { complete.accept(DragResult.SUPERSEDED); return; }
             long[] selection=reply == null ? null : new GpuFrame.InputReply(reply).selection();
             if (selection == null) { complete.accept(DragResult.STALE_FRAME); return; }
             int end=selection.length > 1 ? (int)selection[1] : -1, start=collapsed ? end : fixed;

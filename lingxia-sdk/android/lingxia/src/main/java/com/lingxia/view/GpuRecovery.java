@@ -34,13 +34,13 @@ final class GpuRecovery {
     /** What the panel shows (kind, message, action, Back), so a repeat keeps the laid-out panel. */
     private String shown;
     private Runnable retryCallback;
-    private java.util.function.BooleanSupplier backCallback;
+    private androidx.core.util.Supplier<Boolean> backCallback;
 
     GpuRecovery(FrameLayout host) { this.host = host; }
 
     /** {@code back}, when non-null, offers Back beside the action; false re-enables it.
      *  {@code error}, when not empty, shows under the message: a dev build's own error text. */
-    void show(boolean retained, int code, int actionCode, String error, Runnable retry, java.util.function.BooleanSupplier back) {
+    void show(boolean retained, int code, int actionCode, String error, Runnable retry, androidx.core.util.Supplier<Boolean> back) {
         String key = retained + ":" + code + ":" + (retry != null ? actionCode : -1) + ":" + (back != null) + ":" + error;
         retryCallback = retry;
         backCallback = back;
@@ -109,7 +109,7 @@ final class GpuRecovery {
             button.setOnClickListener(view -> {
                 if (panel != current || !button.isEnabled() || backCallback == null) return;
                 button.setEnabled(false);
-                if (!backCallback.getAsBoolean()) button.setEnabled(true);
+                if (!backCallback.get()) button.setEnabled(true);
             });
             row.addView(button);
         }

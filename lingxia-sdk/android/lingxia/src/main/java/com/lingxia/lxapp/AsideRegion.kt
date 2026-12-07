@@ -327,8 +327,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
     /** The system bars and cutout over the host's left, right and bottom edges, where the host reaches them. */
     private fun barEdges(): android.graphics.Rect {
         val edges = android.graphics.Rect()
-        val insets = host.rootWindowInsets ?: return edges
-        val compat = androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets, host)
+        val compat = androidx.core.view.ViewCompat.getRootWindowInsets(host) ?: return edges
         val bars = compat.getInsets(
             androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
         val origin = IntArray(2).also { host.getLocationInWindow(it) }
@@ -347,9 +346,9 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
 
     /** What covers the host's right edge, in host pixels, from the window's cutout and system bars. */
     private fun rightEdge(): RightEdge {
-        val insets = host.rootWindowInsets ?: return RightEdge(emptyList(), 0, 0, 0)
-        val bars = androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets, host)
-            .getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        val insets = androidx.core.view.ViewCompat.getRootWindowInsets(host)
+            ?: return RightEdge(emptyList(), 0, 0, 0)
+        val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         val origin = IntArray(2).also { host.getLocationInWindow(it) }
         val reachesRight = origin[0] + host.width >= host.rootView.width
         if (!reachesRight) return RightEdge(emptyList(), bars.top, bars.bottom, 0)
@@ -358,7 +357,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         // A side navigation bar takes the whole edge.
         if (bars.right > 0) blocked += 0f to host.height.toFloat()
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            insets.displayCutout?.let { cutout ->
+            insets.toWindowInsets()?.displayCutout?.let { cutout ->
                 val rect = cutout.boundingRectRight
                 if (!rect.isEmpty) blocked += (rect.top - origin[1]).toFloat() to (rect.bottom - origin[1]).toFloat()
                 inset = maxOf(inset, cutout.safeInsetRight)

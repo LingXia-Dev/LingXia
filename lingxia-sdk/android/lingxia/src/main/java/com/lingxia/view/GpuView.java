@@ -308,7 +308,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     // Bumped when the surface is replaced; a capture only completes against its own surface.
     private long surfaceEpoch;
     /** Everyone waiting for the next presented frame; one waiter never replaces another. */
-    private final java.util.ArrayList<java.util.function.Consumer<Boolean>> nextPresentation = new java.util.ArrayList<>();
+    private final java.util.ArrayList<androidx.core.util.Consumer<Boolean>> nextPresentation = new java.util.ArrayList<>();
     private final java.util.ArrayList<Runnable> surfaceRedraws = new java.util.ArrayList<>();
     private int unoccludedWidth, unoccludedHeight;
     private final android.graphics.Rect chromeInsets = new android.graphics.Rect();
@@ -320,7 +320,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private android.content.res.Configuration hostConfiguration;
     private org.json.JSONArray textScale;
     private float textScalePreference = Float.NaN, textScaleDensity = Float.NaN;
-    private final java.util.HashMap<Long, java.util.function.Consumer<JSONObject>> inputReplies = new java.util.HashMap<>();
+    private final java.util.HashMap<Long, androidx.core.util.Consumer<JSONObject>> inputReplies = new java.util.HashMap<>();
     private long nextInputReply;
     private boolean vsyncRequested;
     private final Choreographer.FrameCallback vsync = time -> {
@@ -372,7 +372,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                     selectionHandles.update();
                 }
             }
-            @Override public void request(JSONObject request, java.util.function.Consumer<JSONObject> reply) {
+            @Override public void request(JSONObject request, androidx.core.util.Consumer<JSONObject> reply) {
                 if (destroyed) return;
                 long callback = ++nextInputReply;
                 inputReplies.put(callback, reply);
@@ -525,12 +525,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (!destroyed && active) afterLayout();
         else if (!destroyed) nativeReveal(host, hasSurfaceFrame);
     }
-    private final java.util.ArrayList<java.util.function.Consumer<Boolean>> currentFrameWaiters = new java.util.ArrayList<>();
+    private final java.util.ArrayList<androidx.core.util.Consumer<Boolean>> currentFrameWaiters = new java.util.ArrayList<>();
     /**
      * Run [then] once the core reveals this page on a frame of its current instance. A surface
      * still holding the previous instance's frame is held, so [then] waits for the new one.
      */
-    public void afterCurrentFrame(java.util.function.Consumer<Boolean> then) {
+    public void afterCurrentFrame(androidx.core.util.Consumer<Boolean> then) {
         if (destroyed) { then.accept(false); return; }
         currentFrameWaiters.add(then);
         revealed = false; revealWaiters.add(() -> answerCurrentFrame(true)); updateSurfaceVisibility();
@@ -545,9 +545,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private int currentFrameWait;
     private void answerCurrentFrame(boolean success) {
         if ((success && holdSurface) || currentFrameWaiters.isEmpty()) return;
-        java.util.ArrayList<java.util.function.Consumer<Boolean>> waiters = new java.util.ArrayList<>(currentFrameWaiters);
+        java.util.ArrayList<androidx.core.util.Consumer<Boolean>> waiters = new java.util.ArrayList<>(currentFrameWaiters);
         currentFrameWaiters.clear();
-        for (java.util.function.Consumer<Boolean> waiter : waiters) waiter.accept(success);
+        for (androidx.core.util.Consumer<Boolean> waiter : waiters) waiter.accept(success);
     }
     private void reveal() {
         if (revealed) return;
@@ -635,7 +635,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     /** Sample the environment and present; the core rebuilds the View only when it changed. */
     private void requestFrame() { if (!destroyed) nativeRedraw(host); }
     public long getConnectionGeneration() { return destroyed ? 0 : nativeConnection(host); }
-    public void afterNextPresentation(java.util.function.Consumer<Boolean> callback) {
+    public void afterNextPresentation(androidx.core.util.Consumer<Boolean> callback) {
         if (destroyed) { callback.accept(false); return; }
         nextPresentation.add(callback);
     }
@@ -646,9 +646,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     }
     private void answerPresentationWaiters(boolean success) {
         if (nextPresentation.isEmpty()) return;
-        java.util.ArrayList<java.util.function.Consumer<Boolean>> waiters = new java.util.ArrayList<>(nextPresentation);
+        java.util.ArrayList<androidx.core.util.Consumer<Boolean>> waiters = new java.util.ArrayList<>(nextPresentation);
         nextPresentation.clear();
-        for (java.util.function.Consumer<Boolean> waiter : waiters) waiter.accept(success);
+        for (androidx.core.util.Consumer<Boolean> waiter : waiters) waiter.accept(success);
     }
     private final java.util.ArrayList<Runnable> coverWaiters = new java.util.ArrayList<>();
     /**
@@ -666,7 +666,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         coverWaiters.clear();
         for (Runnable waiter : waiters) waiter.run();
     }
-    public void captureFrame(java.util.function.Consumer<Bitmap> callback) {
+    public void captureFrame(androidx.core.util.Consumer<Bitmap> callback) {
         if (android.os.Build.VERSION.SDK_INT < 24 || destroyed || !hasFrame() || !hasSurfaceFrame
                 || surface.getWidth() == 0 || surface.getHeight() == 0 || !surface.getHolder().getSurface().isValid()) {
             callback.accept(null); return;
@@ -684,7 +684,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             }, main);
         } catch (IllegalArgumentException error) { capture.recycle(); callback.accept(null); }
     }
-    public void captureFrameWhenReady(java.util.function.Consumer<Bitmap> callback) {
+    public void captureFrameWhenReady(androidx.core.util.Consumer<Bitmap> callback) {
         captureFrame(frame -> {
             if (frame != null || destroyed || !hasFrame() || !active) {
                 callback.accept(frame);
@@ -781,6 +781,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         else getContext().registerReceiver(clock, clockEvents);
         clockRegistered = true;
         startFoldTracking();
+        // A page resumed before it was attached hid its surface; only API 24+ re-dispatches
+        // visibility on attach.
+        updateSurfaceVisibility();
         requestFrame();
     }
     @Override protected void onDetachedFromWindow() {
@@ -1203,7 +1206,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public void imeActivation() { onMain(() -> { if (ime.isActive()) ime.clear(true); }); }
         @Override public void imeReset() { onMain(() -> { ime.reset(); }); }
         @Override public void inputReply(long callback, String reply) { onMain(() -> {
-            java.util.function.Consumer<JSONObject> consumer = inputReplies.remove(callback);
+            androidx.core.util.Consumer<JSONObject> consumer = inputReplies.remove(callback);
             if (consumer == null || destroyed) return;
             JSONObject result = null;
             try {

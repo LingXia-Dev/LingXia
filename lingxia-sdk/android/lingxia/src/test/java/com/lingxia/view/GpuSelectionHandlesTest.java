@@ -8,7 +8,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import java.util.ArrayList;
-import java.util.function.Consumer;
+import androidx.core.util.Consumer;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)

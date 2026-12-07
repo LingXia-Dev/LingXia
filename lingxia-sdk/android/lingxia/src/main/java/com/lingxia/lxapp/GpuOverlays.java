@@ -42,6 +42,16 @@ public final class GpuOverlays {
 
     private GpuOverlays() {}
 
+    /**
+     * Before API 24 a SurfaceView is a sub-window of its window, and a panel is a sub-window
+     * already: the page's surface would never be created. There the overlay is an application
+     * window on the activity's token, as a Dialog is.
+     */
+    private static int windowType() {
+        return Build.VERSION.SDK_INT >= 24
+            ? WindowManager.LayoutParams.TYPE_APPLICATION_PANEL : WindowManager.LayoutParams.TYPE_APPLICATION;
+    }
+
     /** Pre-create the empty overlay panel window once the first page presents and main thread is idle. */
     public static void prewarm() {
         if (prewarmScheduled) return;
@@ -57,11 +67,11 @@ public final class GpuOverlays {
                 Root root = new Root(context);
                 WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+                    windowType(),
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     android.graphics.PixelFormat.TRANSLUCENT);
-                layout.token = token;
+                if (windowType() == WindowManager.LayoutParams.TYPE_APPLICATION_PANEL) layout.token = token;
                 layout.alpha = 0f;
                 activity.getWindowManager().addView(root, layout);
                 prewarmedRoot = root;
@@ -261,8 +271,9 @@ public final class GpuOverlays {
         WindowManager.LayoutParams params(IBinder token) {
             WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_PANEL, flags(), PixelFormat.TRANSLUCENT);
-            params.token = token;
+                windowType(), flags(), PixelFormat.TRANSLUCENT);
+            // An application window takes the activity's token from its window manager.
+            if (windowType() == WindowManager.LayoutParams.TYPE_APPLICATION_PANEL) params.token = token;
             params.setTitle("LingXia overlay");
             // The window's layer, and the page's surface under it, stay but compose to nothing.
             params.alpha = hidden ? 0f : 1f;
@@ -312,7 +323,7 @@ public final class GpuOverlays {
             if (focus && host != null) {
                 previous = host.getCurrentFocus();
                 if (previous != null) {
-                    InputMethodManager input = host.getSystemService(InputMethodManager.class);
+                    InputMethodManager input = (InputMethodManager) host.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
                     if (input != null) input.hideSoftInputFromWindow(previous.getWindowToken(), 0);
                 }
             }
@@ -330,17 +341,12 @@ public final class GpuOverlays {
         /** Back goes to the page as Escape while a dialog holds focus. */
         void registerBack() {
             if (Build.VERSION.SDK_INT < 33 || backCallback != null) return;
-            android.window.OnBackInvokedDispatcher dispatcher = root.findOnBackInvokedDispatcher();
-            if (dispatcher == null) return;
-            android.window.OnBackInvokedCallback callback = page::escape;
-            dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
-            backCallback = callback;
+            backCallback = BackCallbacks.register(root, page::escape);
         }
 
         void unregisterBack() {
             if (Build.VERSION.SDK_INT < 33 || backCallback == null) return;
-            android.window.OnBackInvokedDispatcher dispatcher = root.findOnBackInvokedDispatcher();
-            if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+            BackCallbacks.unregister(root, backCallback);
             backCallback = null;
         }
 
@@ -367,6 +373,23 @@ public final class GpuOverlays {
             Overlay o = owner;
             if (o != null) o.unregisterBack();
             super.onDetachedFromWindow();
+        }
+    }
+
+    /** API 33 back callbacks, in a class of their own: older verifiers reject any class naming them. */
+    @androidx.annotation.RequiresApi(33)
+    private static final class BackCallbacks {
+        static Object register(View root, Runnable escape) {
+            android.window.OnBackInvokedDispatcher dispatcher = root.findOnBackInvokedDispatcher();
+            if (dispatcher == null) return null;
+            android.window.OnBackInvokedCallback callback = escape::run;
+            dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
+            return callback;
+        }
+
+        static void unregister(View root, Object callback) {
+            android.window.OnBackInvokedDispatcher dispatcher = root.findOnBackInvokedDispatcher();
+            if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) callback);
         }
     }
 }

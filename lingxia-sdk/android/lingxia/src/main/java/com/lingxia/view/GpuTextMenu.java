@@ -35,6 +35,8 @@ final class GpuTextMenu {
     /** Show or update `menu` (`{target, anchor, actions}`), or close it for null. */
     void show(JSONObject menu, float scale) {
         if (menu == null) { dismiss(); return; }
+        // A floating menu needs API 23; older systems show none.
+        if (android.os.Build.VERSION.SDK_INT < 23) return;
         float[] rect = new GpuFrame.TextMenu(menu).anchor();
         Rect next = rect == null || rect.length < 4 ? new Rect() : new Rect((int)(rect[0] * scale), (int)(rect[1] * scale),
             (int)((rect[0] + rect[2]) * scale), (int)((rect[1] + rect[3]) * scale));
