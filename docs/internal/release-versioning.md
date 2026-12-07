@@ -46,6 +46,13 @@ published patch. Scaffolds use `~M.m.0`, allowing packages ahead of or behind
 the base patch to resolve on the same minor line. The release scripts
 version all npm packages together; there is no `npm:<package>` component.
 
+Liuli (`@liulidesign/core`, `charts`, `jinshu`) is not in that set: it releases
+on its own line through its own workflow and peers `@lingxia/*` on one minor line
+(`>=0.32.0 <0.33.0`), the View contract's, so each LingXia minor needs a Liuli
+release that moves that peer range. The CLI scaffolds the Liuli line it was built
+with and warns when an installed Liuli's peer range excludes the installed
+`@lingxia/view`; the `minRuntime` rule below covers `@lingxia/*` only.
+
 ## `minRuntime` is a build target
 
 `minRuntime` gates on major.minor everywhere; patches never gate. The host
