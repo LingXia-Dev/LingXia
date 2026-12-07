@@ -289,6 +289,23 @@ test("requires.pointer rejects anything but fine or coarse", () => {
   assert.throws(() => lxTest("bad", { requires: { pointer: "touch" } }, async () => {}), /requires\.pointer must be fine \| coarse/);
 });
 
+test("chrome.tap waits for a sliding control to stand still and taps where it rests", async () => {
+  const world = createWorld();
+  // A sheet rising: its close button reads lower twice, then rests at y 330.
+  const ys = [420, 357, 330];
+  let reads = 0;
+  world.gestureHost.chrome = () => [
+    { label: "Close", role: "button", scope: "capsule", selected: false, bounds: [334, ys[Math.min(reads++, ys.length - 1)], 44, 36] },
+  ];
+  lxTest("sliding", async (t) => {
+    await t.app.chrome.tap({ label: "Close", scope: "capsule" });
+  });
+  installFakeHost(world);
+  const report = await run();
+  assert.equal(report.cases[0].status, "passed", JSON.stringify(report.cases[0].error));
+  assert.deepEqual(world.gestureCalls.map((c) => c.shape.from), [[356, 348]]);
+});
+
 test("edge back reports E_UNSUPPORTED with the host's reason", async () => {
   const world = createWorld();
   lxTest("edge", async (t) => {

@@ -387,22 +387,30 @@ export class Gestures {
     return this.scope.act("chrome.elements", scope ?? "", () => this.scope.driver().chrome(scope ? { scope } : {}));
   }
 
-  /** Wait for exactly one chrome element with the label in `scopes`, then tap its center. */
+  /**
+   * Wait for exactly one chrome element with the label in `scopes`, standing still (a sheet or
+   * bar sliding in carries its buttons along), then tap its center.
+   */
   chromeTap(label: string, scopes: readonly string[] | undefined, timeout = 5_000): Promise<GestureTrace> {
     return this.scope.act("chrome.tap", label, async () => {
       const until = Date.now() + timeout;
       let seen: ChromeElement[] = [];
+      let previous: string | undefined;
       for (;;) {
         // Scoped queries, so only a tab query peeks a collapsed sidebar rail.
         const all: ChromeElement[] = [];
         for (const scope of scopes ?? [undefined]) all.push(...(await this.scope.driver().chrome(scope ? { scope } : {})));
         seen = all.filter((e) => e.label === label && (!scopes || scopes.includes(e.scope)));
-        if (seen.length === 1) break;
+        const bounds = seen.length === 1 ? JSON.stringify(seen[0]!.bounds) : undefined;
+        if (bounds !== undefined && bounds === previous) break;
+        previous = bounds;
         if (Date.now() >= until) {
+          if (seen.length === 1) throw new Error(`the chrome element labelled ${JSON.stringify(label)} kept moving for ${timeout}ms`);
           const near = all.filter((e) => !scopes || scopes.includes(e.scope)).map((e) => `${e.scope}:${JSON.stringify(e.label)}`);
           throw new Error(`${seen.length} chrome elements are labelled ${JSON.stringify(label)}${scopes ? ` in ${scopes.join("/")}` : ""}; present: ${near.slice(0, 20).join(", ") || "none"}`);
         }
-        await sleep(150);
+        // A found element is read again a frame or two later; a missing one waits longer.
+        await sleep(bounds === undefined ? 150 : 50);
       }
       const [x, y, w, h] = seen[0]!.bounds;
       const at: Point = [x + w / 2, y + h / 2];
