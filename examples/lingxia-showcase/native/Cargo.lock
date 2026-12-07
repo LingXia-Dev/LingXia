@@ -3640,6 +3640,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tokio",
+ "url",
  "urlencoding",
  "uuid",
 ]

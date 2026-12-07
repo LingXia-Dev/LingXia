@@ -112,9 +112,10 @@ fn ms_field(obj: &JSObject, field: &str, path: &str) -> JSResult<Option<f64>> {
         .transpose()
 }
 
-fn is_method_token(method: &str) -> bool {
-    !method.is_empty()
-        && method
+/// An HTTP token: a method or a header name.
+fn is_token(text: &str) -> bool {
+    !text.is_empty()
+        && text
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
 }
@@ -151,6 +152,12 @@ fn reconnect_option(ctx: &JSContext, value: Option<JSValue>, method: &str) -> JS
     Ok(reconnect)
 }
 
+/// Visible ASCII, space and tab: what an HTTP request carries as a header value.
+fn is_header_value(text: &str) -> bool {
+    text.bytes()
+        .all(|b| b == b'\t' || (b' '..=b'~').contains(&b))
+}
+
 /// The request headers, with what `body` and `lastEventId` add.
 fn request_headers(
     options: Option<&JSObject>,
@@ -174,6 +181,14 @@ fn request_headers(
             let value = value
                 .to_rust::<String>()
                 .map_err(|error| error.at_field(&name).at_field("headers").at_argument(2))?;
+            if !is_token(&name) {
+                return Err(invalid(format!(
+                    "header name '{name}' is not an HTTP token"
+                )));
+            }
+            if !is_header_value(&value) {
+                return Err(invalid(format!("header '{name}' has a byte HTTP refuses")));
+            }
             headers.push((name, value));
         }
     }
@@ -187,6 +202,9 @@ fn request_headers(
     }
     if let Some(id) = last_event_id.filter(|id| !id.is_empty()) {
         headers.retain(|(key, _)| !key.eq_ignore_ascii_case("last-event-id"));
+        if !is_header_value(&id) {
+            return Err(invalid("lastEventId has a byte HTTP refuses"));
+        }
         headers.push(("Last-Event-ID".into(), id));
     }
     Ok(headers)
@@ -224,7 +242,7 @@ fn rong_options(
     {
         Some(Some(method)) => {
             let method = method.trim().to_ascii_uppercase();
-            if !is_method_token(&method) {
+            if !is_token(&method) {
                 return Err(invalid(format!("method '{method}' is not an HTTP method")));
             }
             method
@@ -309,6 +327,8 @@ fn rong_options(
 /// @throws {E_ABORT} `signal` was aborted (on read).
 fn network_sse(ctx: JSContext, url: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
     let url = crate::fs::read_url_argument(&url, API)?.trim().to_string();
+    // Everything `Rong.SSE` would refuse is refused here, so its failures are the stream's own.
+    url::Url::parse(&url).map_err(|error| invalid(format!("url '{url}' is not valid: {error}")))?;
     let (init, signal) = rong_options(&ctx, options.0)?;
     let helper: JSFunc = ctx.eval(Source::from_bytes(STREAM_JS))?;
     let fail = JSFunc::new(&ctx, |error: JSValue| -> JSResult<()> {
@@ -336,7 +356,6 @@ fn stream_failure(error: &JSValue) -> RongJSError {
         rong::error::E_TIMEOUT => js_timeout_error(message),
         rong::error::E_PERMISSION_DENIED => js_error_from_business_code_with_detail(3000, message),
         rong::error::E_ABORT => crate::task_object::abort_error(),
-        rong::error::E_TYPE | rong::error::E_INVALID_ARG => invalid(message),
         rong::error::E_NETWORK | rong::error::E_IO => match field("reason").as_deref() {
             Some("http_status" | "content_type") => server_response_error(&error, message),
             _ => js_error_from_business_code_with_detail(5004, message),
@@ -486,6 +505,8 @@ mod tests {
             ['https://a.test', { idleTimeout: 'soon' }], ['https://a.test', { reconnect: 'yes' }],
             ['https://a.test', { reconnect: { maxRetries: 1.5 } }], ['https://a.test', { body: () => 1 }],
             ['https://a.test', { headers: { a: 1 } }], ['https://a.test', { signal: {} }], ['https://a.test', 'x'],
+            ['https://a.test', { headers: { 'a b': 'x' } }], ['https://a.test', { headers: { a: 'x\ny' } }],
+            ['https://a.test', { lastEventId: 'caf\u00e9' }], ['https://a b.test/s'],
           ]) {
             try { sse(...args); codes.push('none'); } catch (e) { codes.push(e.code); }
           }

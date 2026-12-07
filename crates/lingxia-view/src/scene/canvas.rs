@@ -1110,6 +1110,7 @@ impl Drawing {
     }
 
     /// The pixels the items carry: putImageData's and a flattened raster.
+    #[cfg(any(test, feature = "gpu"))]
     pub(crate) fn bitmaps(&self) -> impl Iterator<Item = &crate::scene::image::Bitmap> {
         self.items().filter_map(|item| match item {
             Item::Pixels { bitmap, .. } | Item::Raster { bitmap, .. } => Some(bitmap),
@@ -1143,6 +1144,7 @@ impl Drawing {
 
     /// Whether an item erases or composes other than source-over: the drawing must then paint in
     /// a layer of its own.
+    #[cfg(any(test, feature = "gpu"))]
     pub(crate) fn isolates(&self) -> bool {
         self.clears
     }
