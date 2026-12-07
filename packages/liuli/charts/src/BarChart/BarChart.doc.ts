@@ -11,8 +11,10 @@ export const doc: ComponentDoc = {
     'It takes rows and the names of the fields to draw, so the same rows can feed another chart or a table; the names are fields of the rows\' own type (`Row`), so a misspelt one fails to compile. ' +
     'Each category can be pressed to read its value, several series stand side by side, and values below zero hang from the same line. ' +
     'A target or an average can be drawn across the bars as a named reference line. ' +
+    'With `lines`, up to two lines ride over standing bars: by default on their own scale at the end, so an amount and a rate share one chart, or with `linesScale="shared"` on the bars\' scale, as a target does; each scale is titled by `barsLabel` and `linesLabel`. ' +
+    'A series that names `lowField` and `highField` stands an error bar over each of its bars, on standing bars side by side; bars with error bars carry no figures. ' +
     'Bars grow from zero once the plot is laid out and move to new values, their figures with them; with reduced motion they are drawn at once.',
-  keywords: ['bar chart', 'column chart', 'bars', 'histogram', 'categories', 'compare', 'grouped bars', 'chart', 'graph'],
+  keywords: ['bar chart', 'column chart', 'bars', 'histogram', 'categories', 'compare', 'grouped bars', 'chart', 'graph', 'combo chart', 'combination chart', 'bar and line', 'dual axis', 'two axes', 'pareto'],
   propsType: 'BarChartProps',
   recipe: { map: 'barChartRecipe', parts: 'barChartParts' },
   anatomy: [
@@ -56,6 +58,7 @@ export const doc: ComponentDoc = {
       'With `summarize`, a sentence with the range, the lowest and highest values and the trend is read before the bars.',
       'Choosing a category is reported as pressed on its button. Where the bars carry no figures (grouped bars, more than eight bars) a readout line above the plot shows the chosen category and announces it; where every bar carries its value there is no readout line.',
       'A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as "Target, 160". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a figure or the plot\'s edge. The line lies under the bars and breaks around each figure it would cross. It takes no press or focus.',
+      'A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as "Release, 12 Sep". A trend (`{ auto: \'trend\' }`) is a dashed line from the first point to the last, named where it ends and read as "Trend, 2,100 to 3,050".',
       'Figures over the bars and the scale label are hidden from assistive tech: each category already reads its values.',
       'The chosen category keeps its colour and the others step back to 30%, which is not a contrast claim: the pressed state and the readout say which is chosen.',
       'A category\'s press target is its full-height slot, as wide as the plot divided by the number of categories: 41 px for seven bars at 360 pt, under 10 px for thirty. Past 36 categories the bars are not buttons.',
@@ -72,6 +75,7 @@ export const doc: ComponentDoc = {
       'Pass `summarize` so a screen reader gets the finding first.',
       'Keep to about twelve categories on a phone when each should be pressed.',
       'Give charts that are compared the same `domainMax`.',
+      'With `lines`, title both scales with `barsLabel` and `linesLabel`; use `linesScale="shared"` for a line in the bars\' own unit, such as a target.',
       'At large text, figures that would touch give way to the top of the scale, unless `valueLabels="always"`; their line grows with them.',
     ],
     dont: [
@@ -79,6 +83,7 @@ export const doc: ComponentDoc = {
       'Draw more than three series side by side on a phone.',
       'Colour single-series bars differently from each other; colour says which series.',
       'Start a bar anywhere but zero; the chart does not let you.',
+      'Put two unrelated measures on two scales to suggest they move together.',
     ],
   },
   examples: [
@@ -92,15 +97,23 @@ export const doc: ComponentDoc = {
     { name: 'Signed', title: 'Values above and below zero' },
     { name: 'Target', title: 'A target and an average across the bars' },
     { name: 'Zone', title: 'A range to stay in, behind the bars' },
+    { name: 'Trend', title: 'A span of days and the trend over them all' },
     { name: 'Tones', title: 'Gains and losses in their own tones' },
     { name: 'Highlight', title: 'One bar picked out, the rest stepped back' },
     { name: 'Month', title: 'Thirty bars' },
+    { name: 'Revenue', title: 'Money, the scale written short' },
+    { name: 'WithLines', title: 'With lines: an amount and a rate, each on its own scale' },
+    { name: 'WithLinesShared', title: 'With lines: two bar series and a target on one scale' },
   ],
   gaps: [
     { missing: 'Ticks between zero and the top of the scale.', needs: 'nothing from the View', today: 'Each value over its bar up to eight bars, the top of the scale beyond; category labels are fitted.' },
     { missing: 'A tooltip by the bar.', needs: 'nothing from the View', today: 'The value is over the bar, or in the readout above the plot, where a finger does not cover it.' },
     { missing: 'Fitted labels and scrubbing on a host built before `useBox` and `onPointer`.', needs: 'a newer host', today: 'All category labels up to seven bars, the first and last beyond; a press on a bar.' },
     { missing: 'Series told apart without colour.', needs: 'pattern fills', today: 'Position within the group, the legend\'s order, and each bar\'s spoken name.' },
+  ],
+  limits: [
+    'With `lines`, up to three bar series and two lines, standing and side by side; a line\'s own scale fits its values.',
+    'Places, spans and trends are drawn on standing bars without `lines`; a trend is not drawn on stacked bars.',
   ],
   related: ['Chart', 'LineChart', 'PieChart', 'Sparkline'],
   gallery: {
@@ -115,6 +128,10 @@ export const doc: ComponentDoc = {
         { name: 'Signed', title: 'Above and below zero, on one line' },
         { name: 'Month', title: 'Thirty bars: narrower, with the labels that fit' },
         { name: 'Target', title: 'A target and an average, their labels clear of the figures' },
+        { name: 'Trend', title: 'The trend across the bars, and the week a challenge ran' },
+        { name: 'Errors', title: 'Means with their intervals as error bars' },
+        { name: 'WithLines', title: 'With lines: orders and conversion, each on its own scale' },
+        { name: 'WithLinesShared', title: 'With lines on the bars\' scale: sales against a target' },
       ],
       sizes: [{ name: 'Sizes', title: 'Small without labels, and large' }],
       statesTitle: 'Selected, loading, empty and error',

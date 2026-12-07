@@ -19,6 +19,37 @@ function series(facts: ChartSeriesFacts, isOrdered: boolean): string {
 
 /** A chart's facts as sentences in the page's language: what a chart reads to a screen reader by default. */
 export function summarize(facts: ChartFacts): string {
+  if (facts.kind === 'box') {
+    if (!facts.medians) return liuliText('@liuli.chart.summary.none');
+    const { high, low } = facts.medians;
+    return liuliText('@liuli.chart.summary.boxes', { count: String(facts.count), high: high.text, highAt: high.x, low: low.text, lowAt: low.x });
+  }
+  if (facts.kind === 'gauge') return facts.readings?.length ? facts.readings.map(each => liuliText('@liuli.chart.summary.sentence', { text: each })).reduce(then) : liuliText('@liuli.chart.summary.none');
+  if (facts.kind === 'waterfall') {
+    if (!facts.steps) return liuliText('@liuli.chart.summary.none');
+    const { end, rise, fall } = facts.steps;
+    return [
+      liuliText('@liuli.chart.summary.waterfall', { count: String(facts.count), end }),
+      ...(rise ? [liuliText('@liuli.chart.summary.rise', { value: rise.text, x: rise.x })] : []),
+      ...(fall ? [liuliText('@liuli.chart.summary.fall', { value: fall.text, x: fall.x })] : []),
+    ].reduce(then);
+  }
+  if (facts.kind === 'funnel') {
+    if (!facts.stages) return liuliText('@liuli.chart.summary.none');
+    const { first, last, kept, drop } = facts.stages;
+    const text = liuliText('@liuli.chart.summary.funnel', { count: String(facts.count), first, last, kept });
+    return drop ? then(text, liuliText('@liuli.chart.summary.drop', { share: drop.share, after: drop.after })) : text;
+  }
+  if (facts.kind === 'flow') {
+    if (!facts.flows) return liuliText('@liuli.chart.summary.none');
+    const { links, total, largest } = facts.flows;
+    return liuliText('@liuli.chart.summary.flows', { stages: String(facts.count), links: String(links), total, value: largest.text, from: largest.from, to: largest.to });
+  }
+  if (facts.axes) {
+    if (!facts.count) return liuliText('@liuli.chart.summary.none');
+    const { x, y, trend } = facts.axes;
+    return liuliText('@liuli.chart.summary.points', { count: String(facts.count), x: x.label, xMin: x.min, xMax: x.max, y: y.label, yMin: y.min, yMax: y.max, trend });
+  }
   if (!facts.series.length) return liuliText('@liuli.chart.summary.none');
   if (facts.kind !== 'pie') return facts.series.map(each => series(each, facts.kind === 'line')).reduce(then);
   const [parts] = facts.series;

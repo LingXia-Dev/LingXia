@@ -8,7 +8,7 @@ A number over time, as a line that fits its data or an area from zero, for up to
 import { LineChart } from '@liulidesign/charts/LineChart';
 ```
 
-LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.
+LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.
 
 ## Examples
 
@@ -65,6 +65,64 @@ export function Goal() {
       formatValue={kilos}
       references={[{ value: 70, label: 'Goal' }]}
       data-testid="goal"
+    />
+  );
+}
+```
+
+### The highest and lowest, from the data
+
+```tsx
+import { LineChart } from '@liulidesign/charts/LineChart';
+
+const weight = [
+  { week: '6 Oct', kg: 72.4 }, { week: '13 Oct', kg: 72.1 }, { week: '20 Oct', kg: 72.3 }, { week: '27 Oct', kg: 71.6 },
+  { week: '3 Nov', kg: 71.2 }, { week: '10 Nov', kg: 71.4 }, { week: '17 Nov', kg: 70.8 }, { week: '24 Nov', kg: 70.5 },
+];
+const kilos = (value: number) => `${value.toFixed(1)} kg`;
+
+/** The highest and lowest weeks, worked out from the data; they move as the data does. */
+export function Marks() {
+  return (
+    <LineChart
+      rows={weight}
+      x="week"
+      y="kg"
+      label="Weight by week"
+      title="Weight"
+      description="Last 8 weeks"
+      formatValue={kilos}
+      references={[{ auto: 'max' }, { auto: 'min' }]}
+      data-testid="marks"
+    />
+  );
+}
+```
+
+### A release, an outage and the trend
+
+```tsx
+import { LineChart } from '@liulidesign/charts/LineChart';
+
+const visits = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Sep`, visits: Math.round(1800 + index * 46 + ((index * 53) % 17) * 38 - (index % 7 > 4 ? 520 : 0)) }));
+const day = [
+  { hour: '00:00', c: 11.2 }, { hour: '02:00', c: 10.4 }, { hour: '04:00', c: 9.8 }, { hour: '06:00', c: 10.1 }, { hour: '08:00', c: 12.6 },
+  { hour: '10:00', c: 15.9 }, { hour: '12:00', c: 18.7 }, { hour: '14:00', c: 20.3 }, { hour: '16:00', c: 19.6 }, { hour: '18:00', c: 17.0 },
+  { hour: '20:00', c: 14.4 }, { hour: '22:00', c: 12.5 },
+];
+
+/** What happened when: a release on the day it shipped, an outage over the days it ran, and the month's trend. */
+export function Events() {
+  return (
+    <LineChart
+      rows={visits}
+      x="day"
+      y="visits"
+      label="Visits by day in September"
+      title="Visits"
+      description="September"
+      references={[{ x: '12 Sep', label: 'Release' }, { x: '20 Sep', to: '22 Sep', label: 'Outage' }, { auto: 'trend' }]}
+      data-testid="events"
     />
   );
 }
@@ -338,18 +396,36 @@ export function Gaps() {
 }
 ```
 
+### A count that grows a thousandfold, on a log scale
+
+```tsx
+import { LineChart } from '@liulidesign/charts/LineChart';
+
+const signups = [
+  { month: 'Jan', users: 120 }, { month: 'Feb', users: 340 }, { month: 'Mar', users: 1_150 }, { month: 'Apr', users: 4_800 },
+  { month: 'May', users: 21_000 }, { month: 'Jun', users: 96_000 }, { month: 'Jul', users: 310_000 },
+];
+
+/** A count that grows a thousandfold: on a log scale each power of ten takes the same height, so steady growth is a straight line. */
+export function LogScale() {
+  return <LineChart rows={signups} x="month" y="users" label="Users by month" title="Users" description="Since launch" yScale="log" data-testid="users" />;
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
+| `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | The rows, one per point in time, oldest first. |
 | `x` (required) | `ChartField<Row>` |  | The field that names each point: "month". |
 | `y` (required) | `ChartField<Row> \| readonly ChartSeries<Row>[]` |  | The field that holds the number, or up to five series drawn as separate lines. A row without a number is a gap. |
 | `keyField` | `ChartField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
-| `label` (required) | `string` |  | The chart's accessible name: "Weight by week". |
-| `title` | `string` |  |  |
+| `color` | `ChartColor` | `1` | The colour of a single `y` field; a series list gives each series its own. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
+| `formatScale` | `((value: number) => string)` |  | Turns a number on the scale into words. By default `formatValue` when given, else the number, compact once the values reach ten thousand ("40K"); build one with `numberFormat` from `@liulidesign/charts/format`. |
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
 | `curve` | `ChartCurve` | `'straight'` | How the line goes between points: `smooth` rounds it without passing above or below them; `step` holds each value level across its point and changes halfway to the next. |
 | `hasArea` | `boolean` | `false` | Fills under each line and measures it from zero. |
@@ -357,6 +433,7 @@ export function Gaps() {
 | `layout` | `LineChartLayout` | `'overlaid'` | `stacked` lays each series on the ones before it, as filled bands whose top line is the running total; the values read stay each series' own. |
 | `hasEndDot` | `boolean` | `hasEndLabel` | Marks each line's latest value with a dot. By default only with the end label, which the dot ties to its line; a lone dot at rest reads as a chosen point. |
 | `hasScale` | `boolean` |  | Shows the scale: round numbers at the start edge, each with a hairline across the plot. The range reaches just past the data, so the plot is filled. By default on, except at the `xs` size. |
+| `yScale` | `"linear" \| "log"` | `'linear'` | `log` spaces powers of ten evenly, for values that span several of them; values at or below zero leave a gap. A stacked layout stays linear. |
 | `hasEndLabel` | `boolean` | `false` | Writes the latest value at the end of the line. One series only. |
 | `xLabels` | `LineChartLabels` |  | Category labels under the plot: `fit` writes as many as fit side by side, each under its point; `ends` the first and last. By default `fit`, except at the `xs` size. |
 | `xValue` | `ChartField<Row>` |  | A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them. |
@@ -369,9 +446,11 @@ export function Gaps() {
 | `hiddenSeries` | `readonly string[]` | `[]` | Series fields not drawn at present. |
 | `onHiddenSeriesChange` | `((fields: readonly string[]) => void)` |  | Makes each legend entry a button that shows or hides its series. |
 | `defaultHiddenSeries` | `readonly string[]` |  | The series hidden at first when the chart keeps them itself: give this instead of `hiddenSeries`; the legend entries then toggle them, and `onHiddenSeriesChange` still hears each change. |
-| `references` | `readonly ChartReference[]` | `[]` | Levels drawn across the plot as dashed lines, each named at the end edge with its value: a target, an average. The range widens to hold them. |
+| `references` | `readonly ChartReference[]` | `[]` | Marks drawn on the plot, each named: a level across it (a target, or with `auto` a series' highest, lowest or average), with `to` a zone; a place along x (`x`, a row's x value) as a line down it, with `to` a span; or `{ auto: 'trend' }`, the straight line that best fits a series. The range widens to hold them. |
 | `domainMin` | `number` |  | Widens the value range downward. A line fits its data; an area starts from zero. |
 | `domainMax` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
+| `brush` | `LineChartBrush \| null` |  | The span of rows brushed, by key from the first to the last, shaded across the plot. |
+| `onBrushChange` | `((brush: LineChartBrush \| null) => void)` |  | Makes a sideways drag across the plot brush a span of rows in place of reading them; runs on release with its first and last keys, or `null` from a tap. The app narrows the rows to zoom in. |
 | `size` | `ChartSize` | `'md'` |  |
 | `isLoading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
@@ -412,6 +491,7 @@ export function Gaps() {
 - Then every row is read as a list item: "3 Nov: 71.2 kg", or "Apr: Free 492, Team 171, Pro 88". Past 60 rows only the summary is read.
 - The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without colour.
 - A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as "Target, 150". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a line's latest point or the plot's edge. It takes no press or focus.
+- A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as "Release, 12 Sep". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as "Trend, 2,100 to 3,050".
 - The scale and the end figure are hidden from assistive tech: the same numbers are in the summary and the list.
 - The fill under an area, the hairlines and the rule on the chosen row are decoration with no contrast minimum.
 - The lines are one drawing whatever the number of points, rebuilt only for a new `rows` array or encoding; the chosen row's rule and dots are a second, small drawing, so a scrub never redraws the lines.
@@ -454,5 +534,9 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Fitted labels and scrubbing on a host built before `useBox` and `onPointer`. | a newer host | The first and last category; `value` set by the app. |
 | A window to zoom and pan a long series. | pointer coordinates on an element (`onPointer`) | Pass the rows of the period to show. |
 | Marker shapes per series. | a laid-out box's size, readable in render (`useBox`) | Dashes; a shape drawn in a stretched drawing would be distorted. |
+
+## Limits
+
+- A trend is not drawn on a log scale or a stack.
 
 Related: Chart, BarChart, Sparkline.

@@ -11,7 +11,7 @@
       "status": "preview",
       "since": "2026-11-14",
       "summary": "Amounts by category, as bars on a zero line, with selection and grouped series",
-      "description": "BarChart compares amounts across a few categories: orders by weekday, sales by quarter. It takes rows and the names of the fields to draw, so the same rows can feed another chart or a table; the names are fields of the rows' own type (`Row`), so a misspelt one fails to compile. Each category can be pressed to read its value, several series stand side by side, and values below zero hang from the same line. A target or an average can be drawn across the bars as a named reference line. Bars grow from zero once the plot is laid out and move to new values, their figures with them; with reduced motion they are drawn at once.",
+      "description": "BarChart compares amounts across a few categories: orders by weekday, sales by quarter. It takes rows and the names of the fields to draw, so the same rows can feed another chart or a table; the names are fields of the rows' own type (`Row`), so a misspelt one fails to compile. Each category can be pressed to read its value, several series stand side by side, and values below zero hang from the same line. A target or an average can be drawn across the bars as a named reference line. With `lines`, up to two lines ride over standing bars: by default on their own scale at the end, so an amount and a rate share one chart, or with `linesScale=\"shared\"` on the bars' scale, as a target does; each scale is titled by `barsLabel` and `linesLabel`. A series that names `lowField` and `highField` stands an error bar over each of its bars, on standing bars side by side; bars with error bars carry no figures. Bars grow from zero once the plot is laid out and move to new values, their figures with them; with reduced motion they are drawn at once.",
       "keywords": [
         "bar chart",
         "column chart",
@@ -21,9 +21,27 @@
         "compare",
         "grouped bars",
         "chart",
-        "graph"
+        "graph",
+        "combo chart",
+        "combination chart",
+        "bar and line",
+        "dual axis",
+        "two axes",
+        "pareto"
       ],
       "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
         {
           "name": "rows",
           "type": "readonly Row[]",
@@ -38,7 +56,7 @@
         },
         {
           "name": "y",
-          "type": "ChartField<Row> | readonly ChartSeries<Row>[]",
+          "type": "readonly ChartSeries<Row>[] | ChartField<Row>",
           "required": true,
           "description": "The field that holds the number, or several series to draw side by side in each category."
         },
@@ -49,16 +67,21 @@
           "description": "The field that identifies a row across updates and in `value`. By default `x`."
         },
         {
-          "name": "label",
-          "type": "string",
-          "required": true,
-          "description": "The chart's accessible name: \"Orders by weekday\"."
-        },
-        {
-          "name": "title",
-          "type": "string",
+          "name": "color",
+          "type": "ChartColor",
           "required": false,
-          "description": ""
+          "description": "The colour of a single `y` field; a series list gives each series its own.",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
         },
         {
           "name": "description",
@@ -71,6 +94,12 @@
           "type": "((value: number) => string)",
           "required": false,
           "description": "Turns a number into the text shown and read: units, separators, the locale. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`)."
+        },
+        {
+          "name": "formatScale",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a number on the scale into words. By default `formatValue` when given, else the number, compact once the values reach ten thousand (\"40K\"); build one with `numberFormat` from `@liulidesign/charts/format`."
         },
         {
           "name": "summarize",
@@ -196,7 +225,7 @@
           "name": "references",
           "type": "readonly ChartReference[]",
           "required": false,
-          "description": "Levels drawn across the plot as dashed lines, each named at the end edge with its value: a target, a limit. The range widens to hold them.",
+          "description": "Marks drawn on the plot, each named: a level across it (a target, or with `auto` a series' highest, lowest or average), with `to` a zone; a place along x (`x`, a row's x value) as a line down its bar, with `to` a span of bars; standing bars only; or `{ auto: 'trend' }`, the straight line that best fits a series. The range widens to hold them.",
           "default": "[]"
         },
         {
@@ -271,11 +300,62 @@
           "name": "data-testid",
           "type": "string",
           "required": false,
-          "description": "On the chart; a bar's button is `<id>-<key>`."
+          "description": "On the chart; a bar's button is `<id>-<key>`. With `lines`, the plot is `<id>-plot` and a category's reading `<id>-category-<key>`."
+        },
+        {
+          "name": "lines",
+          "type": "ChartField<Row> | readonly ChartSeries<Row>[]",
+          "required": false,
+          "description": "Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side."
+        },
+        {
+          "name": "linesScale",
+          "type": "\"own\" | \"shared\"",
+          "required": false,
+          "description": "Whether the lines read against their own scale at the end, or the bars' one, as a target does.",
+          "values": [
+            "own",
+            "shared"
+          ],
+          "default": "'own'"
+        },
+        {
+          "name": "barsLabel",
+          "type": "string",
+          "required": false,
+          "description": "With `lines`, what the bars measure, over their scale at the start: \"Orders\"."
+        },
+        {
+          "name": "linesLabel",
+          "type": "string",
+          "required": false,
+          "description": "With `lines`, what the lines measure, over their scale at the end: \"Conversion\"."
+        },
+        {
+          "name": "formatLines",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a line's number into words: a rate as a percent, say. By default the number as the page's language writes it."
         }
       ],
       "otherProps": {},
-      "choices": [],
+      "choices": [
+        [
+          [
+            "formatScale",
+            "xLabels",
+            "valueLabels",
+            "toneOf"
+          ],
+          [
+            "lines",
+            "linesScale",
+            "barsLabel",
+            "linesLabel",
+            "formatLines"
+          ]
+        ]
+      ],
       "parts": {
         "scale": "text",
         "plot": "view",
@@ -437,6 +517,7 @@
           "With `summarize`, a sentence with the range, the lowest and highest values and the trend is read before the bars.",
           "Choosing a category is reported as pressed on its button. Where the bars carry no figures (grouped bars, more than eight bars) a readout line above the plot shows the chosen category and announces it; where every bar carries its value there is no readout line.",
           "A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as \"Target, 160\". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a figure or the plot's edge. The line lies under the bars and breaks around each figure it would cross. It takes no press or focus.",
+          "A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as \"Release, 12 Sep\". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as \"Trend, 2,100 to 3,050\".",
           "Figures over the bars and the scale label are hidden from assistive tech: each category already reads its values.",
           "The chosen category keeps its colour and the others step back to 30%, which is not a contrast claim: the pressed state and the readout say which is chosen.",
           "A category's press target is its full-height slot, as wide as the plot divided by the number of categories: 41 px for seven bars at 360 pt, under 10 px for thirty. Past 36 categories the bars are not buttons.",
@@ -490,12 +571,17 @@
         {
           "name": "Target",
           "title": "A target and an average across the bars",
-          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst week = [\n  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },\n  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },\n];\n\n/** A target and the week's average across the bars; each label keeps clear of the other and of the figures. */\nexport function Target() {\n  return (\n    <BarChart\n      rows={week}\n      x=\"day\"\n      y=\"orders\"\n      label=\"Orders by weekday\"\n      title=\"Orders\"\n      description=\"This week\"\n      references={[{ value: 160, label: 'Target' }, { value: 132, label: 'Average' }]}\n      data-testid=\"target\"\n    />\n  );\n}"
+          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst week = [\n  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },\n  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },\n];\n\n/** A target and the week's average, worked out from the bars; each label keeps clear of the other and of the figures. */\nexport function Target() {\n  return (\n    <BarChart\n      rows={week}\n      x=\"day\"\n      y=\"orders\"\n      label=\"Orders by weekday\"\n      title=\"Orders\"\n      description=\"This week\"\n      references={[{ value: 160, label: 'Target' }, { auto: 'average' }]}\n      data-testid=\"target\"\n    />\n  );\n}"
         },
         {
           "name": "Zone",
           "title": "A range to stay in, behind the bars",
           "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst week = [\n  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },\n  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },\n];\nconst sleep = [\n  { night: 'Mon', hours: 6.4 }, { night: 'Tue', hours: 7.2 }, { night: 'Wed', hours: 7.8 }, { night: 'Thu', hours: 5.9 },\n  { night: 'Fri', hours: 8.3 }, { night: 'Sat', hours: 9.1 }, { night: 'Sun', hours: 7.5 },\n];\n\n/** A zone behind the bars: the range to stay in, named with both ends. */\nexport function Zone() {\n  return (\n    <BarChart\n      rows={sleep}\n      x=\"night\"\n      y=\"hours\"\n      label=\"Hours slept by night\"\n      title=\"Sleep\"\n      description=\"This week, hours\"\n      formatValue={value => value.toFixed(1)}\n      references={[{ value: 7, to: 9, label: 'Goal' }]}\n      data-testid=\"sleep\"\n    />\n  );\n}"
+        },
+        {
+          "name": "Trend",
+          "title": "A span of days and the trend over them all",
+          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst week = [\n  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },\n  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },\n];\nconst days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`, steps: 4200 + ((index * 37) % 11) * 610 + (index % 7 === 5 ? 3800 : 0) }));\n\n/** The month's trend over its days, and the week a step challenge ran. */\nexport function Trend() {\n  return (\n    <BarChart rows={days} x=\"day\" y=\"steps\" label=\"Steps by day in June\" title=\"Steps\" description=\"June\"\n      references={[{ x: '8 Jun', to: '14 Jun', label: 'Challenge' }, { auto: 'trend' }]} data-testid=\"trend\" />\n  );\n}"
         },
         {
           "name": "Tones",
@@ -511,6 +597,21 @@
           "name": "Month",
           "title": "Thirty bars",
           "source": "import { useLocal } from '@lingxia/view';\nimport { BarChart } from '@liulidesign/charts/BarChart';\n\nconst days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`, steps: 4200 + ((index * 37) % 11) * 610 + (index % 7 === 5 ? 3800 : 0) }));\n\n/** Thirty bars at phone width: the bars narrow, and only the first and last are labelled. */\nexport function Month() {\n  const day = useLocal<string | null>('14 Jun');\n  return <BarChart rows={days} x=\"day\" y=\"steps\" label=\"Steps by day in June\" title=\"Steps\" description=\"June\" bind={day} data-testid=\"steps\" />;\n}"
+        },
+        {
+          "name": "Revenue",
+          "title": "Money, the scale written short",
+          "source": "import { useView } from '@lingxia/view';\nimport { numberFormat } from '../format';\nimport { BarChart } from '@liulidesign/charts/BarChart';\n\nconst revenue = months.map((month, index) => ({ month, revenue: 1180000 + index * 74300 + ((index * 5) % 7) * 41900 }));\n\n/** Money: the scale written short, \"$2M\"; the readout to the dollar. */\nexport function Revenue() {\n  const { language } = useView().env;\n  return (\n    <BarChart rows={revenue} x=\"month\" y=\"revenue\" label=\"Revenue by month\" title=\"Revenue\" description=\"2026\"\n      formatValue={numberFormat(language, { currency: 'USD', maximumFractionDigits: 0 })}\n      formatScale={numberFormat(language, { currency: 'USD', notation: 'compact' })} data-testid=\"revenue\" />\n  );\n}"
+        },
+        {
+          "name": "WithLines",
+          "title": "With lines: an amount and a rate, each on its own scale",
+          "source": "import { useLocal, useView } from '@lingxia/view';\nimport { numberFormat } from '../format';\nimport { BarChart } from '@liulidesign/charts/BarChart';\n\nconst halfYear = [\n  { month: 'Jan', orders: 1240, rate: 0.031 }, { month: 'Feb', orders: 1380, rate: 0.034 }, { month: 'Mar', orders: 1610, rate: 0.029 },\n  { month: 'Apr', orders: 1490, rate: 0.036 }, { month: 'May', orders: 1820, rate: 0.041 }, { month: 'Jun', orders: 2050, rate: 0.044 },\n];\n\n/** With `lines`: orders as bars on their scale, the conversion rate as a line on its own: tap a month to read both. */\nexport function WithLines() {\n  const { language } = useView().env;\n  const month = useLocal<string | null>('May');\n  return (\n    <BarChart\n      rows={halfYear}\n      x=\"month\"\n      y={[{ field: 'orders', label: 'Orders' }]}\n      lines={[{ field: 'rate', label: 'Conversion' }]}\n      barsLabel=\"Orders\"\n      linesLabel=\"Conversion\"\n      formatLines={numberFormat(language, { isPercent: true, maximumFractionDigits: 1 })}\n      label=\"Orders and conversion by month\"\n      title=\"Orders\"\n      description=\"First half\"\n      bind={month}\n      defaultHiddenSeries={[]}\n      data-testid=\"combo\"\n    />\n  );\n}"
+        },
+        {
+          "name": "WithLinesShared",
+          "title": "With lines: two bar series and a target on one scale",
+          "source": "import { BarChart } from '@liulidesign/charts/BarChart';\n\nconst week = [\n  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },\n  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },\n];\nconst weeks = Array.from({ length: 12 }, (_, index) => ({\n  week: `W${index + 1}`, online: 300 + ((index * 53) % 140), store: 220 + ((index * 31) % 90), target: 560 + index * 6,\n}));\n\n/** With `lines` on the bars' scale: two bar series and a target. */\nexport function WithLinesShared() {\n  return (\n    <BarChart\n      rows={weeks}\n      x=\"week\"\n      y={[{ field: 'online', label: 'Online' }, { field: 'store', label: 'In store' }]}\n      lines={[{ field: 'target', label: 'Target' }]}\n      linesScale=\"shared\"\n      barsLabel=\"Sales\"\n      label=\"Sales by week against target\"\n      title=\"Weekly sales\"\n      data-testid=\"weeks\"\n    />\n  );\n}"
         }
       ],
       "gaps": [
@@ -534,6 +635,10 @@
           "needs": "pattern fills",
           "today": "Position within the group, the legend's order, and each bar's spoken name."
         }
+      ],
+      "limits": [
+        "With `lines`, up to three bar series and two lines, standing and side by side; a line's own scale fits its values.",
+        "Places, spans and trends are drawn on standing bars without `lines`; a trend is not drawn on stacked bars."
       ],
       "theming": {
         "classProps": [
@@ -583,6 +688,22 @@
             {
               "name": "Target",
               "title": "A target and an average, their labels clear of the figures"
+            },
+            {
+              "name": "Trend",
+              "title": "The trend across the bars, and the week a challenge ran"
+            },
+            {
+              "name": "Errors",
+              "title": "Means with their intervals as error bars"
+            },
+            {
+              "name": "WithLines",
+              "title": "With lines: orders and conversion, each on its own scale"
+            },
+            {
+              "name": "WithLinesShared",
+              "title": "With lines on the bars' scale: sales against a target"
             }
           ],
           "sizes": [
@@ -616,6 +737,598 @@
       }
     },
     {
+      "name": "BoxplotChart",
+      "import": "@liulidesign/charts/BoxplotChart",
+      "exports": [
+        "BoxplotChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "How values spread within each group: median, middle half, range and outliers",
+      "description": "BoxplotChart compares how values spread across groups: response times by endpoint, days to deliver by courier. It takes the observations themselves, one row each, and works out each group's quartiles: the middle half is a box, the median a line across it, and whiskers reach the furthest values within one and a half boxes of it; anything further is an outlier, drawn as a dot. With `onChange` a tap chooses a group and reads its median, middle half and range.",
+      "keywords": [
+        "box plot",
+        "boxplot",
+        "box and whisker",
+        "distribution",
+        "quartiles",
+        "median",
+        "outliers",
+        "latency",
+        "chart"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per observation: a request's latency, a delivery's days."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each observation's group; groups are drawn in the order they first appear."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field of each observation's value."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a value into words: \"120 ms\". By default the number as the page's language writes it."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "color",
+          "type": "ChartColor",
+          "required": false,
+          "description": "",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen group's name: its median, middle half and range are read out."
+        },
+        {
+          "name": "onChange",
+          "type": "((group: string | null) => void)",
+          "required": false,
+          "description": "Makes a tap choose the group under it; runs with its name, or `null` when the chosen one is tapped again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; the plot is `<id>-plot`, a group's reading `<id>-group-<name>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "drawing": "vector",
+        "target": "view",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the groups in the reading list"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the group, or lets it go"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "box outlines and medians",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "scale labels",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Each group is read in words, \"median, middle half, range\", rather than as quartile names.",
+          "The summary names the groups with the highest and lowest median."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Latency",
+          "title": "Response times by endpoint, a group chosen by a tap",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { BoxplotChart } from '@liulidesign/charts/BoxplotChart';\n\nconst requests = endpoints.flatMap(([endpoint, middle, spread]) => Array.from({ length: 40 }, (_, index) => {\n  const wave = Math.sin(index * 1.7) + Math.sin(index * 0.6) / 2;\n  const slow = index % 17 === 5 ? spread * 3.2 : 0;\n  return { endpoint, ms: Math.round(middle + (wave * spread) / 1.5 + slow) };\n}));\nconst ms = (value: number) => `${Math.round(value)} ms`;\n\n/** How long each endpoint takes: tap a group to read its median, middle half and range. */\nexport function Latency() {\n  const endpoint = useLocal<string | null>(null);\n  return (\n    <BoxplotChart rows={requests} x=\"endpoint\" y=\"ms\" formatValue={ms} label=\"Response time by endpoint\" title=\"Response time\" description=\"Last 40 requests each\"\n      bind={endpoint} data-testid=\"latency\" />\n  );\n}"
+        },
+        {
+          "name": "Delivery",
+          "title": "Days to deliver by courier, smaller",
+          "source": "import { BoxplotChart } from '@liulidesign/charts/BoxplotChart';\n\nconst deliveries = [\n  ...[2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 9].map(days => ({ courier: 'Courier A', days })),\n  ...[1, 2, 2, 2, 2, 3, 3, 3, 4].map(days => ({ courier: 'Courier B', days })),\n  ...[3, 4, 5, 5, 6, 6, 7, 8, 8, 10].map(days => ({ courier: 'Courier C', days })),\n];\n\n/** Days to deliver by courier, smaller, in the third colour. */\nexport function Delivery() {\n  return <BoxplotChart rows={deliveries} x=\"courier\" y=\"days\" color={3} label=\"Days to deliver by courier\" title=\"Delivery\" size=\"sm\" data-testid=\"delivery\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "Quartiles are worked out between neighbouring values, as spreadsheets do."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [],
+        "roles": []
+      },
+      "related": [
+        "Chart",
+        "ScatterChart",
+        "BarChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Spread by group",
+        "order": 16,
+        "page": {
+          "lead": "Use a box plot to compare how values spread within groups, not only their middle.",
+          "hero": "Latency",
+          "variants": [
+            {
+              "name": "Delivery",
+              "title": "Days to deliver by courier, smaller"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "CandlestickChart",
+      "import": "@liulidesign/charts/CandlestickChart",
+      "exports": [
+        "CandlestickChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "Prices over time as candles: open, high, low and close",
+      "description": "CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingTone` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.",
+      "keywords": [
+        "candlestick chart",
+        "ohlc",
+        "stock chart",
+        "price chart",
+        "k line",
+        "finance",
+        "trading",
+        "chart",
+        "graph"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per period, oldest first."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each period, along the bottom: a date."
+        },
+        {
+          "name": "openField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "highField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "lowField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "closeField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "volumeField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field of each period's volume, drawn as bars along the bottom on their own scale."
+        },
+        {
+          "name": "keyField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The key field for `value`. By default `x`."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a price into words: a currency, say. By default the number as the page's language writes it."
+        },
+        {
+          "name": "formatVolume",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a volume into words. By default the number, compact."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "risingTone",
+          "type": "ChartRisingTone",
+          "required": false,
+          "description": "By default red in Chinese, Japanese and Korean pages, green elsewhere; a falling period takes the other.",
+          "values": [
+            "green",
+            "red"
+          ]
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen period's key: its open, high, low and close are read out."
+        },
+        {
+          "name": "onChange",
+          "type": "((key: string | null) => void)",
+          "required": false,
+          "description": "Makes a tap choose the period under it; runs with its key, or `null` when the chosen one is tapped again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; the plot is `<id>-plot`, a period's reading `<id>-period-<key>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "drawing": "vector",
+        "target": "view",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the periods in the reading list"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the period, or lets it go"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "rising candles",
+            "pair": [
+              "success-mark",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "falling candles",
+            "pair": [
+              "danger-mark",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "scale labels",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Each period is read with its four prices in words, so rising and falling do not rest on colour.",
+          "The summary reads the closing prices: their range, first and last, and whether they rose or fell."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Prices",
+          "title": "Daily prices with volume, a day chosen by a tap",
+          "source": "import { useLocal, useView } from '@lingxia/view';\nimport { numberFormat } from '../format';\nimport { CandlestickChart } from '@liulidesign/charts/CandlestickChart';\n\nconst days = Array.from({ length: 20 }, (_, index) => {\n  const drift = 40 + index * 0.6 + Math.sin(index / 2) * 2.4;\n  const open = Math.round((drift + ((index * 7) % 5) * 0.3 - 0.6) * 100) / 100;\n  const close = Math.round((drift + ((index * 3) % 7) * 0.35 - 1) * 100) / 100;\n  const high = Math.round((Math.max(open, close) + 0.4 + ((index * 5) % 4) * 0.25) * 100) / 100;\n  const low = Math.round((Math.min(open, close) - 0.35 - ((index * 11) % 4) * 0.2) * 100) / 100;\n  return { day: `${index + 1} Jun`, open, high, low, close, volume: 1200000 + ((index * 37) % 13) * 180000 };\n});\n\n/** A month of daily prices with volume: tap a day to read its open, high, low and close. */\nexport function Prices() {\n  const { language } = useView().env;\n  const day = useLocal<string | null>(null);\n  return (\n    <CandlestickChart\n      rows={days}\n      x=\"day\"\n      openField=\"open\"\n      highField=\"high\"\n      lowField=\"low\"\n      closeField=\"close\"\n      volumeField=\"volume\"\n      label=\"Daily share price in June\"\n      title=\"Share price\"\n      description=\"June, with volume\"\n      formatValue={numberFormat(language, { currency: 'USD' })}\n      bind={day}\n      data-testid=\"prices\"\n    />\n  );\n}"
+        },
+        {
+          "name": "RedUp",
+          "title": "Rising periods in red",
+          "source": "import { CandlestickChart } from '@liulidesign/charts/CandlestickChart';\n\nconst days = Array.from({ length: 20 }, (_, index) => {\n  const drift = 40 + index * 0.6 + Math.sin(index / 2) * 2.4;\n  const open = Math.round((drift + ((index * 7) % 5) * 0.3 - 0.6) * 100) / 100;\n  const close = Math.round((drift + ((index * 3) % 7) * 0.35 - 1) * 100) / 100;\n  const high = Math.round((Math.max(open, close) + 0.4 + ((index * 5) % 4) * 0.25) * 100) / 100;\n  const low = Math.round((Math.min(open, close) - 0.35 - ((index * 11) % 4) * 0.2) * 100) / 100;\n  return { day: `${index + 1} Jun`, open, high, low, close, volume: 1200000 + ((index * 37) % 13) * 180000 };\n});\n\n/** Rising periods in red, as markets in China, Japan and Korea show them. */\nexport function RedUp() {\n  return <CandlestickChart rows={days.slice(0, 12)} x=\"day\" openField=\"open\" highField=\"high\" lowField=\"low\" closeField=\"close\" risingTone=\"red\" label=\"Daily price\" title=\"Price\" size=\"sm\" data-testid=\"redup\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "A period missing any of its four prices is left out of the drawing and read as a dash.",
+        "Volume takes the bottom fifth of the plot, on its own scale with no labels."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [],
+        "roles": []
+      },
+      "related": [
+        "Chart",
+        "LineChart",
+        "BarChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Price candles",
+        "order": 11,
+        "page": {
+          "lead": "Use a candlestick chart for a price over periods, with each period's open, high, low and close.",
+          "hero": "Prices",
+          "variants": [
+            {
+              "name": "RedUp",
+              "title": "Rising periods in red"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "Chart",
       "import": "@liulidesign/charts/Chart",
       "exports": [
@@ -641,16 +1354,16 @@
       ],
       "props": [
         {
-          "name": "label",
-          "type": "string",
-          "required": true,
-          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Drawn only as `title`."
-        },
-        {
           "name": "title",
           "type": "string",
           "required": false,
-          "description": "The heading above the plot."
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
         },
         {
           "name": "description",
@@ -828,7 +1541,7 @@
             "description": "The entry shown as chosen. Lists only."
           },
           {
-            "name": "onItemPress",
+            "name": "onItemClick",
             "type": "((key: string) => void)",
             "required": false,
             "description": "Makes each entry a button and runs with its key."
@@ -907,6 +1620,7 @@
         "referenceMover": "view",
         "referenceAnchor": "view",
         "referenceLabel": "text",
+        "spanLabel": "text",
         "referenceReading": "view",
         "legend": "view",
         "legendItem": "button",
@@ -1070,7 +1784,7 @@
         {
           "name": "Legends",
           "title": "Legends for bars and for lines",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { ChartLegend } from '@liulidesign/charts/Chart';\n\nconst plans = [\n  { key: 'free', label: 'Free', color: 1 as const, dash: [] },\n  { key: 'team', label: 'Team', color: 2 as const, dash: [6, 4] },\n  { key: 'pro', label: 'Pro', color: 3 as const, dash: [2, 3] },\n];\n\n/** Squares name bars and slices; strokes name lines and carry each line's dash. */\nexport function Legends() {\n  const hidden = useLocal<readonly string[]>(['pro']);\n  const toggle = (key: string) => hidden.set(hidden.value.includes(key) ? hidden.value.filter(each => each !== key) : [...hidden.value, key]);\n  return (\n    <view className=\"gap-5\">\n      <ChartLegend label=\"Plans\" items={plans} data-testid=\"squares\" />\n      <ChartLegend label=\"Plans, as lines\" mark=\"line\" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState=\"shown\" onItemPress={toggle} data-testid=\"lines\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { ChartLegend } from '@liulidesign/charts/Chart';\n\nconst plans = [\n  { key: 'free', label: 'Free', color: 1 as const, dash: [] },\n  { key: 'team', label: 'Team', color: 2 as const, dash: [6, 4] },\n  { key: 'pro', label: 'Pro', color: 3 as const, dash: [2, 3] },\n];\n\n/** Squares name bars and slices; strokes name lines and carry each line's dash. */\nexport function Legends() {\n  const hidden = useLocal<readonly string[]>(['pro']);\n  const toggle = (key: string) => hidden.set(hidden.value.includes(key) ? hidden.value.filter(each => each !== key) : [...hidden.value, key]);\n  return (\n    <view className=\"gap-5\">\n      <ChartLegend label=\"Plans\" items={plans} data-testid=\"squares\" />\n      <ChartLegend label=\"Plans, as lines\" mark=\"line\" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState=\"shown\" onItemClick={toggle} data-testid=\"lines\" />\n    </view>\n  );\n}"
         },
         {
           "name": "Readout",
@@ -1179,6 +1893,1103 @@
       }
     },
     {
+      "name": "ChartOverview",
+      "import": "@liulidesign/charts/ChartOverview",
+      "exports": [
+        "ChartOverview"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "A whole series small, with a range that sets the part a chart shows",
+      "description": "ChartOverview sits under a chart that shows part of a long series: a year of days, a day of minutes. It draws every row small, veils the rows outside the window, and holds a range whose ends zoom and whose middle pans. The app owns the window and gives the chart `rows.slice(from, to + 1)`; with LineChart's `onBrushChange`, a drag across the chart zooms into the rows brushed.",
+      "keywords": [
+        "overview",
+        "zoom",
+        "pan",
+        "brush",
+        "range",
+        "navigator",
+        "time series",
+        "window",
+        "scroll chart"
+      ],
+      "props": [
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "Every row, of which the chart beside it shows a window."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each row; the window's ends are read by it."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field drawn small."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "Names the range for assistive tech: \"Days shown\"."
+        },
+        {
+          "name": "value",
+          "type": "readonly [number, number]",
+          "required": true,
+          "description": "The first and last row the chart shows, by index."
+        },
+        {
+          "name": "onChange",
+          "type": "(value: readonly [number, number]) => void",
+          "required": true,
+          "description": "Runs as the window is dragged; the app shows `rows.slice(from, to + 1)`."
+        },
+        {
+          "name": "minRows",
+          "type": "number",
+          "required": false,
+          "description": "The fewest rows the window keeps.",
+          "default": "2"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the range; its strip is `<id>-strip`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "root": "view",
+        "strip": "view",
+        "outside": "view",
+        "frame": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [],
+        "keyboard": [
+          {
+            "keys": "Arrow keys on a thumb",
+            "effect": "Moves that end of the window a row at a time"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "window outline",
+            "pair": [
+              "accent",
+              "surface"
+            ],
+            "minimum": "3:1"
+          }
+        ],
+        "notes": [
+          "Each thumb is read as its name and the window in words: \"First shown, Mar 2 – Apr 30\"."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Zoom",
+          "title": "Brush the chart to zoom in; drag the range to pan or zoom out",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { LineChart, type LineChartBrush } from '@liulidesign/charts/LineChart';\nimport { ChartOverview } from '@liulidesign/charts/ChartOverview';\n\nconst day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });\nconst visits = Array.from({ length: 120 }, (_, index) => ({\n  day: day.format(Date.UTC(2026, 0, 1 + index)),\n  visits: Math.round(1200 + 260 * Math.sin((index / 7) * Math.PI * 2) + index * 6 + ((index * 37) % 11) * 18),\n}));\n\n/** Drag across the chart to zoom into the days brushed; drag the range under it to pan, or its ends to zoom out. */\nexport function Zoom() {\n  const shown = useLocal<readonly [number, number]>([60, 119]);\n  const [from, to] = shown.value;\n  const zoom = (brush: LineChartBrush | null) => {\n    if (!brush) return;\n    const first = visits.findIndex(row => row.day === brush.from);\n    const last = visits.findIndex(row => row.day === brush.to);\n    if (first >= 0 && last > first) shown.set([first, last]);\n  };\n  return (\n    <view className=\"self-stretch gap-3\">\n      <LineChart rows={visits.slice(from, to + 1)} x=\"day\" y=\"visits\" label=\"Visits by day\" title=\"Visits\" description=\"Daily\"\n        onBrushChange={zoom} data-testid=\"visits\" />\n      <ChartOverview rows={visits} x=\"day\" y=\"visits\" label=\"Days shown\" value={shown.value} onChange={shown.set} minRows={7} data-testid=\"overview\" />\n    </view>\n  );\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "Wheel and pinch zoom on the chart need wheel and pinch input from the View."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [
+          "--radius-segment"
+        ],
+        "roles": [
+          "accent",
+          "surface"
+        ]
+      },
+      "related": [
+        "LineChart",
+        "Sparkline",
+        "Slider"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Zoom and pan",
+        "order": 18,
+        "page": {
+          "lead": "Use an overview under a chart of a long series, so people can zoom into part of it and move along.",
+          "hero": "Zoom",
+          "variants": []
+        }
+      }
+    },
+    {
+      "name": "FunnelChart",
+      "import": "@liulidesign/charts/FunnelChart",
+      "exports": [
+        "FunnelChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "Stages that narrow in order, with the share kept from one to the next",
+      "description": "FunnelChart shows how many reach each stage of a process: views to purchases, applicants to hires. Each stage is a centred bar as wide as its count against the widest, its name and count above it; between two stages a faint neck narrows from one width to the next, with the share kept written on it. With `onChange` each stage is a button, and the others step back while one is chosen.",
+      "keywords": [
+        "funnel chart",
+        "funnel",
+        "conversion",
+        "pipeline",
+        "stages",
+        "drop-off",
+        "chart",
+        "graph"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per stage, in order: visits, sign-ups, purchases."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each stage."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field of each stage's count."
+        },
+        {
+          "name": "keyField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The key field for `value`. By default `x`."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a count into words. By default the number as the page's language writes it."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "color",
+          "type": "ChartColor",
+          "required": false,
+          "description": "",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen stage's key: the rest step back."
+        },
+        {
+          "name": "onChange",
+          "type": "((key: string | null) => void)",
+          "required": false,
+          "description": "Makes each stage a button; runs with its key, or `null` when the chosen one is pressed again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; a stage is `<id>-stage-<key>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "stages": "view",
+        "stage": "view",
+        "head": "view",
+        "name": "text",
+        "count": "text",
+        "track": "view",
+        "bar": "view",
+        "step": "view",
+        "neck": "vector",
+        "kept": "text"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the stages when they are buttons"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the stage, or lets it go"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "bars",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "counts and shares",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Each stage is read with its count, its share of the stage before, and its share of the first.",
+          "The summary reads the share of the first stage that reaches the last, and where the most is lost."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Checkout",
+          "title": "A checkout, a stage chosen by a press",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { FunnelChart } from '@liulidesign/charts/FunnelChart';\n\nconst checkout = [\n  { stage: 'Viewed a product', people: 12400 },\n  { stage: 'Added to cart', people: 4300 },\n  { stage: 'Started checkout', people: 2600 },\n  { stage: 'Paid', people: 1900 },\n];\n\n/** From a look to a purchase: each stage's count, and the share kept from one to the next. */\nexport function Checkout() {\n  const stage = useLocal<string | null>(null);\n  return <FunnelChart rows={checkout} x=\"stage\" y=\"people\" label=\"People at each checkout stage\" title=\"Checkout\" description=\"This week\" bind={stage} data-testid=\"checkout\" />;\n}"
+        },
+        {
+          "name": "Hiring",
+          "title": "A hiring round, smaller, in the second colour",
+          "source": "import { FunnelChart } from '@liulidesign/charts/FunnelChart';\n\nconst hiring = [\n  { stage: 'Applied', people: 320 }, { stage: 'Screened', people: 96 }, { stage: 'Interviewed', people: 31 }, { stage: 'Offered', people: 8 }, { stage: 'Hired', people: 6 },\n];\n\n/** A hiring round in the second colour, smaller. */\nexport function Hiring() {\n  return <FunnelChart rows={hiring} x=\"stage\" y=\"people\" label=\"Candidates at each hiring stage\" title=\"Hiring\" color={2} size=\"sm\" data-testid=\"hiring\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "A stage with a negative or missing count is left out."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [
+          "--text-caption",
+          "--text-footnote",
+          "--radius-control",
+          "--radius-segment"
+        ],
+        "roles": [
+          "focus",
+          "text",
+          "text-muted"
+        ]
+      },
+      "related": [
+        "Chart",
+        "BarChart",
+        "SankeyChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Stages that narrow",
+        "order": 13,
+        "page": {
+          "lead": "Use a funnel chart for a process people move through in order, and where they drop out.",
+          "hero": "Checkout",
+          "variants": [
+            {
+              "name": "Hiring",
+              "title": "A hiring round, smaller, in the second colour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "GaugeChart",
+      "import": "@liulidesign/charts/GaugeChart",
+      "exports": [
+        "GaugeChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "How far a measure has come against its scale: a dial, rings or bullet bars",
+      "description": "GaugeChart shows progress against a scale: a score out of 100, goals for the day, sales against a target. The `gauge` variant is a half dial for one measure with its figure in the middle; `rings` draws up to four measures round one centre with a key beside them; `bullet` gives each measure a bar on shaded ranges. Each measure is read against its own top of scale (`maxField`) or `max`; a `targetField` draws a tick, and `ranges` split the scale into bands from faint to firm.",
+      "keywords": [
+        "gauge chart",
+        "gauge",
+        "dial",
+        "meter",
+        "progress ring",
+        "activity rings",
+        "bullet chart",
+        "target",
+        "kpi",
+        "chart"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per measure. A gauge draws the first; rings up to four."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each measure."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field of each measure's value."
+        },
+        {
+          "name": "maxField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field of each measure's own top of scale; without it, `max`."
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "description": "The top of every scale without its own.",
+          "default": "100"
+        },
+        {
+          "name": "targetField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field of each measure's target, drawn as a tick."
+        },
+        {
+          "name": "ranges",
+          "type": "readonly number[]",
+          "required": false,
+          "description": "Levels that split the scale into ranges, shaded from faint to firm under the value: \"poor\", \"fair\", \"good\".",
+          "default": "[]"
+        },
+        {
+          "name": "variant",
+          "type": "GaugeChartVariant",
+          "required": false,
+          "description": "",
+          "values": [
+            "gauge",
+            "rings",
+            "bullet"
+          ],
+          "default": "'gauge'"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a value into words: a percent, a currency. By default the number as the page's language writes it."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "color",
+          "type": "ChartColor",
+          "required": false,
+          "description": "The colour of the first measure; the rest take the following ones.",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "plot": "view",
+        "dial": "view",
+        "drawing": "vector",
+        "figure": "view",
+        "value": "text",
+        "of": "text",
+        "ends": "view",
+        "rings": "view",
+        "key": "view",
+        "bullets": "view",
+        "bullet": "view",
+        "track": "view",
+        "range": "view",
+        "measure": "view",
+        "target": "view",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [],
+        "contrast": [
+          {
+            "what": "values",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "figures and ends",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Each measure is read with its value against its top and its target, so no part rests on colour.",
+          "Ranges step from faint to firm, so they read in grey as well as in colour."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Score",
+          "title": "A score on a dial over its ranges, with a target",
+          "source": "import { GaugeChart } from '@liulidesign/charts/GaugeChart';\n\n/** One measure on a half dial, over its ranges, with a target. */\nexport function Score() {\n  return (\n    <GaugeChart rows={[{ name: 'Health score', score: 72, goal: 80 }]} x=\"name\" y=\"score\" targetField=\"goal\" ranges={[40, 70, 100]}\n      label=\"Account health score\" title=\"Health score\" description=\"Out of 100\" data-testid=\"score\" />\n  );\n}"
+        },
+        {
+          "name": "Rings",
+          "title": "Three goals as rings",
+          "source": "import { GaugeChart } from '@liulidesign/charts/GaugeChart';\n\nconst activity = [\n  { name: 'Move', value: 420, max: 500 },\n  { name: 'Exercise', value: 24, max: 30 },\n  { name: 'Stand', value: 9, max: 12 },\n];\n\n/** Three goals as rings round one centre, each against its own scale. */\nexport function Rings() {\n  return <GaugeChart variant=\"rings\" rows={activity} x=\"name\" y=\"value\" maxField=\"max\" label=\"Today's activity against its goals\" title=\"Today\" data-testid=\"rings\" />;\n}"
+        },
+        {
+          "name": "Bullets",
+          "title": "Sales by region on shaded ranges, each against its goal",
+          "source": "import { useView } from '@lingxia/view';\nimport { numberFormat } from '../format';\nimport { GaugeChart } from '@liulidesign/charts/GaugeChart';\n\nconst sales = [\n  { region: 'North', sales: 182000, goal: 200000 },\n  { region: 'South', sales: 241000, goal: 220000 },\n  { region: 'West', sales: 96000, goal: 150000 },\n];\n\n/** Each region's sales on shaded ranges, its goal a tick. */\nexport function Bullets() {\n  const { language } = useView().env;\n  return (\n    <GaugeChart variant=\"bullet\" rows={sales} x=\"region\" y=\"sales\" targetField=\"goal\" max={300000} ranges={[120000, 200000, 300000]}\n      formatValue={numberFormat(language, { currency: 'USD', notation: 'compact' })} label=\"Sales by region against goal\" title=\"Sales\" data-testid=\"bullets\" />\n  );\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "A gauge draws the first measure; rings the first four.",
+        "A value beyond its scale is drawn at the end of it and read as it is."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [
+          "--text-caption",
+          "--text-footnote",
+          "--text-callout",
+          "--text-title",
+          "--text-display",
+          "--radius-segment"
+        ],
+        "roles": [
+          "surface-sunken",
+          "text",
+          "text-muted"
+        ]
+      },
+      "related": [
+        "Chart",
+        "Stat",
+        "PieChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Progress on a scale",
+        "order": 15,
+        "page": {
+          "lead": "Use a gauge chart to show how far a measure has come against its scale.",
+          "hero": "Score",
+          "variants": [
+            {
+              "name": "Rings",
+              "title": "Three goals as rings"
+            },
+            {
+              "name": "Bullets",
+              "title": "Sales by region on shaded ranges, each against its goal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Heatmap",
+      "import": "@liulidesign/charts/Heatmap",
+      "exports": [
+        "Heatmap"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "A number for each pair of two categories, or for each day, as shaded cells",
+      "description": "Heatmap draws a grid of square cells, one per row of data, each shaded by its number in one colour sorted into a few steps. Give `x` and `y` to lay out a matrix (hours by weekday), or `dateField` for a calendar of days: one column a week from the user's first weekday. A key under it reads \"Less … More\". With `onChange` a tap on a cell chooses it and its number is read out.",
+      "keywords": [
+        "heatmap",
+        "heat map",
+        "matrix",
+        "calendar heatmap",
+        "contributions",
+        "activity",
+        "density",
+        "chart",
+        "graph"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field that names each column: an hour, a week. Columns run in the order their names first appear."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field that names each row of cells: a weekday, a team. Rows run in the order their names first appear."
+        },
+        {
+          "name": "dateField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "Lays the cells out as a calendar of days: the field holds a day as `YYYY-MM-DD`; each column is a week starting on the user's first weekday, each row a weekday, from the first day given to the last."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per cell; a cell without a row, or without a number, is drawn empty."
+        },
+        {
+          "name": "valueField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that holds each cell's number."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`)."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": "Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`)."
+        },
+        {
+          "name": "steps",
+          "type": "number",
+          "required": false,
+          "description": "How many shades the values are sorted into, from the lightest to the full colour.",
+          "default": "5"
+        },
+        {
+          "name": "color",
+          "type": "ChartColor",
+          "required": false,
+          "description": "The colour whose shades the cells take.",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
+        },
+        {
+          "name": "legendPosition",
+          "type": "ChartLegendPosition",
+          "required": false,
+          "description": "Where the key \"Less … More\", naming each shade's range, goes.",
+          "values": [
+            "none",
+            "top",
+            "bottom"
+          ],
+          "default": "'bottom'"
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen cell's key: `x|y` for a matrix, the day for a calendar. It is outlined and read out."
+        },
+        {
+          "name": "onChange",
+          "type": "((key: string | null) => void)",
+          "required": false,
+          "description": "Makes a tap on a cell choose it; runs with its key, or `null` when the chosen one is tapped again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": "Where the choice starts when the chart keeps it itself: give this instead of `value`; `onChange` still hears each choice."
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": "A View-local cell holding the chosen key, read and written instead of `value` with `onChange`; `onChange` still hears each choice."
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": "What to say when no cell has a number. Defaults to \"No data\" in the page's language."
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": "A second, quieter line under `emptyLabel`: what to do next."
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": "With `error`: tries again."
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": "The words on the retry button. Defaults to \"Try again\" in the page's language."
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; the cells are `<id>-cells`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [
+        [
+          [
+            "x",
+            "y"
+          ],
+          [
+            "dateField"
+          ]
+        ]
+      ],
+      "parts": {
+        "grid": "view",
+        "rowNames": "view",
+        "rowName": "text",
+        "body": "view",
+        "columnNames": "view",
+        "columnName": "text",
+        "cells": "view",
+        "drawing": "vector",
+        "key": "view",
+        "keyLabel": "text",
+        "keySwatch": "view",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the cells in the reading list when they can be chosen"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the cell, or lets it go"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "the darkest shade",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "names and key",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Shades alone carry the number on screen; every cell is read with its value, and a summary gives the lowest and highest.",
+          "The cells are one drawing whatever their number, so a year of days costs as much as a week."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Hours",
+          "title": "Hours by weekday, a cell chosen by a tap",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Heatmap } from '@liulidesign/charts/Heatmap';\n\nconst hours = ['6', '8', '10', '12', '14', '16', '18', '20', '22'];\nconst visits = weekdays.flatMap((weekday, row) => hours.map((hour, column) => {\n  const weekend = row >= 5;\n  const peak = Math.exp(-((column - (weekend ? 4 : 3)) ** 2) / 6) * 80 + Math.exp(-((column - 7) ** 2) / 3) * (weekend ? 30 : 55);\n  return { weekday, hour, visits: Math.round(peak + ((row * 7 + column * 3) % 11)) };\n}));\n\n/** Visits by hour across each weekday: tap a cell to read it. */\nexport function Hours() {\n  const cell = useLocal<string | null>(null);\n  return <Heatmap rows={visits} x=\"hour\" y=\"weekday\" valueField=\"visits\" label=\"Visits by hour and weekday\" title=\"Visits\" description=\"By hour of day\" bind={cell} data-testid=\"hours\" />;\n}"
+        },
+        {
+          "name": "Calendar",
+          "title": "A calendar of days, one column a week",
+          "source": "import { Heatmap } from '@liulidesign/charts/Heatmap';\n\nconst days = monthDays.flatMap(([month, from, to]) => Array.from({ length: to - from + 1 }, (_, at) => `2026-${String(month).padStart(2, '0')}-${String(from + at).padStart(2, '0')}`))\n  .map((day, index) => {\n    const weekday = (index + 3) % 7;\n    const count = weekday === 0 || weekday === 6 ? (index % 5 === 0 ? 2 : 0) : (index * 7) % 9;\n    return { day, count };\n  });\n\n/** A calendar of days, one column a week: the days with nothing are the lightest shade. */\nexport function Calendar() {\n  return <Heatmap rows={days} dateField=\"day\" valueField=\"count\" label=\"Contributions by day\" title=\"Contributions\" description=\"Last 20 weeks\" color={3} steps={4} data-testid=\"days\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "Shades split the range from zero, or from the lowest value when it is below zero, to the highest, evenly.",
+        "A calendar needs days as `YYYY-MM-DD`; other values are left out."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [
+          "--text-caption"
+        ],
+        "roles": [
+          "text-muted"
+        ]
+      },
+      "related": [
+        "Chart",
+        "BarChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Shaded cells",
+        "order": 8,
+        "page": {
+          "lead": "Use a heatmap to see where a number peaks across two dimensions, or across the days of a year.",
+          "hero": "Hours",
+          "variants": [
+            {
+              "name": "Calendar",
+              "title": "A calendar of days, one column a week"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "LineChart",
       "import": "@liulidesign/charts/LineChart",
       "exports": [
@@ -1188,7 +2999,7 @@
       "status": "preview",
       "since": "2026-11-14",
       "summary": "A number over time, as a line that fits its data or an area from zero, for up to five series",
-      "description": "LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.",
+      "description": "LineChart shows how a number moves: a weight over weeks, visits over a month, accounts by plan. It takes rows and the names of their fields to draw, fields of the rows' own type (`Row`), so a misspelt one fails to compile. A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. A goal or an average can be drawn across the plot as a named reference line. A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.",
       "keywords": [
         "line chart",
         "area chart",
@@ -1200,6 +3011,18 @@
         "graph"
       ],
       "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
         {
           "name": "rows",
           "type": "readonly Row[]",
@@ -1225,16 +3048,21 @@
           "description": "The field that identifies a row across updates and in `value`. By default `x`."
         },
         {
-          "name": "label",
-          "type": "string",
-          "required": true,
-          "description": "The chart's accessible name: \"Weight by week\"."
-        },
-        {
-          "name": "title",
-          "type": "string",
+          "name": "color",
+          "type": "ChartColor",
           "required": false,
-          "description": ""
+          "description": "The colour of a single `y` field; a series list gives each series its own.",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
         },
         {
           "name": "description",
@@ -1247,6 +3075,12 @@
           "type": "((value: number) => string)",
           "required": false,
           "description": "Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`)."
+        },
+        {
+          "name": "formatScale",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a number on the scale into words. By default `formatValue` when given, else the number, compact once the values reach ten thousand (\"40K\"); build one with `numberFormat` from `@liulidesign/charts/format`."
         },
         {
           "name": "summarize",
@@ -1302,6 +3136,17 @@
           "type": "boolean",
           "required": false,
           "description": "Shows the scale: round numbers at the start edge, each with a hairline across the plot. The range reaches just past the data, so the plot is filled. By default on, except at the `xs` size."
+        },
+        {
+          "name": "yScale",
+          "type": "\"linear\" | \"log\"",
+          "required": false,
+          "description": "`log` spaces powers of ten evenly, for values that span several of them; values at or below zero leave a gap. A stacked layout stays linear.",
+          "values": [
+            "linear",
+            "log"
+          ],
+          "default": "'linear'"
         },
         {
           "name": "hasEndLabel",
@@ -1392,7 +3237,7 @@
           "name": "references",
           "type": "readonly ChartReference[]",
           "required": false,
-          "description": "Levels drawn across the plot as dashed lines, each named at the end edge with its value: a target, an average. The range widens to hold them.",
+          "description": "Marks drawn on the plot, each named: a level across it (a target, or with `auto` a series' highest, lowest or average), with `to` a zone; a place along x (`x`, a row's x value) as a line down it, with `to` a span; or `{ auto: 'trend' }`, the straight line that best fits a series. The range widens to hold them.",
           "default": "[]"
         },
         {
@@ -1406,6 +3251,18 @@
           "type": "number",
           "required": false,
           "description": "Widens the value range upward, so charts that are compared share a scale."
+        },
+        {
+          "name": "brush",
+          "type": "LineChartBrush | null",
+          "required": false,
+          "description": "The span of rows brushed, by key from the first to the last, shaded across the plot."
+        },
+        {
+          "name": "onBrushChange",
+          "type": "((brush: LineChartBrush | null) => void)",
+          "required": false,
+          "description": "Makes a sideways drag across the plot brush a span of rows in place of reading them; runs on release with its first and last keys, or `null` from a tap. The app narrows the rows to zoom in."
         },
         {
           "name": "size",
@@ -1598,6 +3455,7 @@
           "Then every row is read as a list item: \"3 Nov: 71.2 kg\", or \"Apr: Free 492, Team 171, Pro 88\". Past 60 rows only the summary is read.",
           "The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without colour.",
           "A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as \"Target, 150\". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a line's latest point or the plot's edge. It takes no press or focus.",
+          "A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as \"Release, 12 Sep\". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as \"Trend, 2,100 to 3,050\".",
           "The scale and the end figure are hidden from assistive tech: the same numbers are in the summary and the list.",
           "The fill under an area, the hairlines and the rule on the chosen row are decoration with no contrast minimum.",
           "The lines are one drawing whatever the number of points, rebuilt only for a new `rows` array or encoding; the chosen row's rule and dots are a second, small drawing, so a scrub never redraws the lines.",
@@ -1616,6 +3474,16 @@
           "name": "Goal",
           "title": "A goal drawn across the plot",
           "source": "import { LineChart } from '@liulidesign/charts/LineChart';\n\nconst weight = [\n  { week: '6 Oct', kg: 72.4 }, { week: '13 Oct', kg: 72.1 }, { week: '20 Oct', kg: 72.3 }, { week: '27 Oct', kg: 71.6 },\n  { week: '3 Nov', kg: 71.2 }, { week: '10 Nov', kg: 71.4 }, { week: '17 Nov', kg: 70.8 }, { week: '24 Nov', kg: 70.5 },\n];\nconst kilos = (value: number) => `${value.toFixed(1)} kg`;\n\n/** A goal across the plot: the range widens to hold it, and its label names it with its value. */\nexport function Goal() {\n  return (\n    <LineChart\n      rows={weight}\n      x=\"week\"\n      y=\"kg\"\n      label=\"Weight by week\"\n      title=\"Weight\"\n      description=\"Last 8 weeks\"\n      formatValue={kilos}\n      references={[{ value: 70, label: 'Goal' }]}\n      data-testid=\"goal\"\n    />\n  );\n}"
+        },
+        {
+          "name": "Marks",
+          "title": "The highest and lowest, from the data",
+          "source": "import { LineChart } from '@liulidesign/charts/LineChart';\n\nconst weight = [\n  { week: '6 Oct', kg: 72.4 }, { week: '13 Oct', kg: 72.1 }, { week: '20 Oct', kg: 72.3 }, { week: '27 Oct', kg: 71.6 },\n  { week: '3 Nov', kg: 71.2 }, { week: '10 Nov', kg: 71.4 }, { week: '17 Nov', kg: 70.8 }, { week: '24 Nov', kg: 70.5 },\n];\nconst kilos = (value: number) => `${value.toFixed(1)} kg`;\n\n/** The highest and lowest weeks, worked out from the data; they move as the data does. */\nexport function Marks() {\n  return (\n    <LineChart\n      rows={weight}\n      x=\"week\"\n      y=\"kg\"\n      label=\"Weight by week\"\n      title=\"Weight\"\n      description=\"Last 8 weeks\"\n      formatValue={kilos}\n      references={[{ auto: 'max' }, { auto: 'min' }]}\n      data-testid=\"marks\"\n    />\n  );\n}"
+        },
+        {
+          "name": "Events",
+          "title": "A release, an outage and the trend",
+          "source": "import { LineChart } from '@liulidesign/charts/LineChart';\n\nconst visits = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Sep`, visits: Math.round(1800 + index * 46 + ((index * 53) % 17) * 38 - (index % 7 > 4 ? 520 : 0)) }));\nconst day = [\n  { hour: '00:00', c: 11.2 }, { hour: '02:00', c: 10.4 }, { hour: '04:00', c: 9.8 }, { hour: '06:00', c: 10.1 }, { hour: '08:00', c: 12.6 },\n  { hour: '10:00', c: 15.9 }, { hour: '12:00', c: 18.7 }, { hour: '14:00', c: 20.3 }, { hour: '16:00', c: 19.6 }, { hour: '18:00', c: 17.0 },\n  { hour: '20:00', c: 14.4 }, { hour: '22:00', c: 12.5 },\n];\n\n/** What happened when: a release on the day it shipped, an outage over the days it ran, and the month's trend. */\nexport function Events() {\n  return (\n    <LineChart\n      rows={visits}\n      x=\"day\"\n      y=\"visits\"\n      label=\"Visits by day in September\"\n      title=\"Visits\"\n      description=\"September\"\n      references={[{ x: '12 Sep', label: 'Release' }, { x: '20 Sep', to: '22 Sep', label: 'Outage' }, { auto: 'trend' }]}\n      data-testid=\"events\"\n    />\n  );\n}"
         },
         {
           "name": "Area",
@@ -1666,6 +3534,11 @@
           "name": "Gaps",
           "title": "Missing readings",
           "source": "import { LineChart } from '@liulidesign/charts/LineChart';\n\nconst degrees = (value: number) => `${value.toFixed(1)}°`;\nconst readings = [\n  { hour: '06:00', c: 14.2 }, { hour: '07:00', c: 15.1 }, { hour: '08:00', c: null }, { hour: '09:00', c: null }, { hour: '10:00', c: 19.4 },\n  { hour: '11:00', c: 20.8 }, { hour: '12:00', c: 22.1 }, { hour: '13:00', c: null }, { hour: '14:00', c: 23.0 }, { hour: '15:00', c: 22.4 },\n];\n\n/** Hours without a reading are gaps, never zeros. */\nexport function Gaps() {\n  return <LineChart rows={readings} x=\"hour\" y=\"c\" label=\"Temperature by hour\" title=\"Temperature\" formatValue={degrees} data-testid=\"temperature\" />;\n}"
+        },
+        {
+          "name": "LogScale",
+          "title": "A count that grows a thousandfold, on a log scale",
+          "source": "import { LineChart } from '@liulidesign/charts/LineChart';\n\nconst signups = [\n  { month: 'Jan', users: 120 }, { month: 'Feb', users: 340 }, { month: 'Mar', users: 1_150 }, { month: 'Apr', users: 4_800 },\n  { month: 'May', users: 21_000 }, { month: 'Jun', users: 96_000 }, { month: 'Jul', users: 310_000 },\n];\n\n/** A count that grows a thousandfold: on a log scale each power of ten takes the same height, so steady growth is a straight line. */\nexport function LogScale() {\n  return <LineChart rows={signups} x=\"month\" y=\"users\" label=\"Users by month\" title=\"Users\" description=\"Since launch\" yScale=\"log\" data-testid=\"users\" />;\n}"
         }
       ],
       "gaps": [
@@ -1689,6 +3562,9 @@
           "needs": "a laid-out box's size, readable in render (`useBox`)",
           "today": "Dashes; a shape drawn in a stretched drawing would be distorted."
         }
+      ],
+      "limits": [
+        "A trend is not drawn on a log scale or a stack."
       ],
       "theming": {
         "classProps": [
@@ -1735,12 +3611,28 @@
               "title": "Three series, told apart by dash and colour"
             },
             {
+              "name": "Marks",
+              "title": "The highest and lowest, worked out from the data"
+            },
+            {
               "name": "Gaps",
               "title": "Missing readings stay gaps"
             },
             {
               "name": "Goal",
               "title": "A goal across the plot, named with its value"
+            },
+            {
+              "name": "Events",
+              "title": "A release and an outage marked where they happened, and the trend"
+            },
+            {
+              "name": "Errors",
+              "title": "Readings with their error bars"
+            },
+            {
+              "name": "LogScale",
+              "title": "A log scale: each power of ten the same height"
             }
           ],
           "sizes": [
@@ -1789,7 +3681,7 @@
       "status": "preview",
       "since": "2026-11-14",
       "summary": "Parts of one whole, as a ring or a solid pie, listed with their amounts in a legend that selects",
-      "description": "PieChart shows how one total divides into a few parts: spending by category, storage by kind. Its `nameField`, `valueField` and `keyField` are fields of the rows' own type (`Row`), so a misspelt one fails to compile. By default it is a ring with the total in its hole. The parts are named in a legend under it, with their amounts and shares, and a legend row or a tap on its slice chooses the part: the slice grows, the others step back, and the hole shows the chosen part; tapped again, the choice clears.",
+      "description": "PieChart shows how one total divides into a few parts: spending by category, storage by kind. Its `x`, `y` and `keyField` are fields of the rows' own type (`Row`), so a misspelt one fails to compile. By default it is a ring with the total in its hole. The parts are named in a legend under it, with their amounts and shares, and a legend row or a tap on its slice chooses the part: the slice grows, the others step back, and the hole shows the chosen part; tapped again, the choice clears.",
       "keywords": [
         "pie chart",
         "donut",
@@ -1803,19 +3695,31 @@
       ],
       "props": [
         {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
           "name": "rows",
           "type": "readonly Row[]",
           "required": true,
           "description": "The rows, one per part, in the order drawn clockwise from the top. Parts without a positive number are left out."
         },
         {
-          "name": "nameField",
+          "name": "x",
           "type": "ChartField<Row>",
           "required": true,
           "description": "The field that names each part: \"category\"."
         },
         {
-          "name": "valueField",
+          "name": "y",
           "type": "ChartField<Row>",
           "required": true,
           "description": "The field that holds each part's amount."
@@ -1824,19 +3728,7 @@
           "name": "keyField",
           "type": "ChartField<Row>",
           "required": false,
-          "description": "The field that identifies a row across updates and in `value`. By default `nameField`."
-        },
-        {
-          "name": "label",
-          "type": "string",
-          "required": true,
-          "description": "The chart's accessible name: \"Spending by category\"."
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false,
-          "description": ""
+          "description": "The field that identifies a row across updates and in `value`. By default `x`."
         },
         {
           "name": "description",
@@ -2137,22 +4029,22 @@
         {
           "name": "Spending",
           "title": "A ring with the total, selected through its legend",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { PieChart } from '@liulidesign/charts/PieChart';\n\nconst spending = [\n  { category: 'Rent', amount: 1450 }, { category: 'Food', amount: 620 }, { category: 'Transport', amount: 210 },\n  { category: 'Leisure', amount: 180 }, { category: 'Savings', amount: 400 },\n];\nconst dollars = (value: number) => `$${grouped(value)}`;\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\n\n/** A row in the legend chooses its part; the hole then shows that part in place of the total. */\nexport function Spending() {\n  const part = useLocal<string | null>(null);\n  return (\n    <PieChart\n      rows={spending}\n      nameField=\"category\"\n      valueField=\"amount\"\n      label=\"Spending by category\"\n      title=\"Spending\"\n      description=\"October\"\n      formatValue={dollars}\n      formatShare={percent}\n      bind={part}\n      data-testid=\"spending\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { PieChart } from '@liulidesign/charts/PieChart';\n\nconst spending = [\n  { category: 'Rent', amount: 1450 }, { category: 'Food', amount: 620 }, { category: 'Transport', amount: 210 },\n  { category: 'Leisure', amount: 180 }, { category: 'Savings', amount: 400 },\n];\nconst dollars = (value: number) => `$${grouped(value)}`;\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\n\n/** A row in the legend chooses its part; the hole then shows that part in place of the total. */\nexport function Spending() {\n  const part = useLocal<string | null>(null);\n  return (\n    <PieChart\n      rows={spending}\n      x=\"category\"\n      y=\"amount\"\n      label=\"Spending by category\"\n      title=\"Spending\"\n      description=\"October\"\n      formatValue={dollars}\n      formatShare={percent}\n      bind={part}\n      data-testid=\"spending\"\n    />\n  );\n}"
         },
         {
           "name": "Solid",
           "title": "A solid pie",
-          "source": "import { PieChart } from '@liulidesign/charts/PieChart';\n\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\nconst storage = [{ kind: 'Photos', gb: 38 }, { kind: 'Apps', gb: 21 }, { kind: 'Messages', gb: 9 }, { kind: 'Free', gb: 60 }];\nconst gigabytes = (value: number) => `${value} GB`;\n\nexport function Solid() {\n  return <PieChart rows={storage} nameField=\"kind\" valueField=\"gb\" label=\"Storage by kind\" title=\"Storage\" variant=\"pie\" formatValue={gigabytes} formatShare={percent} data-testid=\"storage\" />;\n}"
+          "source": "import { PieChart } from '@liulidesign/charts/PieChart';\n\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\nconst storage = [{ kind: 'Photos', gb: 38 }, { kind: 'Apps', gb: 21 }, { kind: 'Messages', gb: 9 }, { kind: 'Free', gb: 60 }];\nconst gigabytes = (value: number) => `${value} GB`;\n\nexport function Solid() {\n  return <PieChart rows={storage} x=\"kind\" y=\"gb\" label=\"Storage by kind\" title=\"Storage\" variant=\"pie\" formatValue={gigabytes} formatShare={percent} data-testid=\"storage\" />;\n}"
         },
         {
           "name": "Merged",
           "title": "Many parts, the small ones gathered",
-          "source": "import { PieChart } from '@liulidesign/charts/PieChart';\n\nconst grouped = (value: number) => String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\nconst languages = [\n  { language: 'English', readers: 4210 }, { language: 'Spanish', readers: 1870 }, { language: 'Chinese', readers: 1540 }, { language: 'Hindi', readers: 960 },\n  { language: 'French', readers: 610 }, { language: 'German', readers: 480 }, { language: 'Japanese', readers: 350 }, { language: 'Korean', readers: 190 },\n];\n\n/** Eight parts are too many to tell apart: the four largest keep a slice, the rest share one. */\nexport function Merged() {\n  return (\n    <PieChart\n      rows={languages}\n      nameField=\"language\"\n      valueField=\"readers\"\n      label=\"Readers by language\"\n      title=\"Readers by language\"\n      formatValue={grouped}\n      formatShare={percent}\n      otherLabel=\"Other\"\n      maxParts={4}\n      totalLabel=\"Readers\"\n      data-testid=\"languages\"\n    />\n  );\n}"
+          "source": "import { PieChart } from '@liulidesign/charts/PieChart';\n\nconst grouped = (value: number) => String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\nconst languages = [\n  { language: 'English', readers: 4210 }, { language: 'Spanish', readers: 1870 }, { language: 'Chinese', readers: 1540 }, { language: 'Hindi', readers: 960 },\n  { language: 'French', readers: 610 }, { language: 'German', readers: 480 }, { language: 'Japanese', readers: 350 }, { language: 'Korean', readers: 190 },\n];\n\n/** Eight parts are too many to tell apart: the four largest keep a slice, the rest share one. */\nexport function Merged() {\n  return (\n    <PieChart\n      rows={languages}\n      x=\"language\"\n      y=\"readers\"\n      label=\"Readers by language\"\n      title=\"Readers by language\"\n      formatValue={grouped}\n      formatShare={percent}\n      otherLabel=\"Other\"\n      maxParts={4}\n      totalLabel=\"Readers\"\n      data-testid=\"languages\"\n    />\n  );\n}"
         },
         {
           "name": "Months",
           "title": "Slices that move to new data",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { SegmentedControl } from '@liulidesign/core/SegmentedControl';\nimport { PieChart } from '@liulidesign/charts/PieChart';\n\nconst dollars = (value: number) => `$${grouped(value)}`;\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\nconst months = {\n  sep: [{ category: 'Rent', amount: 1450 }, { category: 'Food', amount: 540 }, { category: 'Transport', amount: 320 }, { category: 'Leisure', amount: 90 }, { category: 'Savings', amount: 650 }],\n  oct: spending,\n};\n\n/** New data moves each slice from where it was: switch the month and the parts grow and shrink into place. */\nexport function Months() {\n  const month = useLocal<'sep' | 'oct'>('oct');\n  return (\n    <view className=\"gap-4\">\n      <SegmentedControl label=\"Month\" items={[{ value: 'sep', label: 'September' }, { value: 'oct', label: 'October' }]} bind={month} size=\"sm\" className=\"w-64\" data-testid=\"month\" />\n      <PieChart\n        rows={months[month.value]}\n        nameField=\"category\"\n        valueField=\"amount\"\n        label=\"Spending by category\"\n        title=\"Spending\"\n        formatValue={dollars}\n        formatShare={percent}\n        data-testid=\"months\"\n      />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { SegmentedControl } from '@liulidesign/core/SegmentedControl';\nimport { PieChart } from '@liulidesign/charts/PieChart';\n\nconst dollars = (value: number) => `$${grouped(value)}`;\nconst percent = (share: number) => `${Math.round(share * 100)}%`;\nconst months = {\n  sep: [{ category: 'Rent', amount: 1450 }, { category: 'Food', amount: 540 }, { category: 'Transport', amount: 320 }, { category: 'Leisure', amount: 90 }, { category: 'Savings', amount: 650 }],\n  oct: spending,\n};\n\n/** New data moves each slice from where it was: switch the month and the parts grow and shrink into place. */\nexport function Months() {\n  const month = useLocal<'sep' | 'oct'>('oct');\n  return (\n    <view className=\"gap-4\">\n      <SegmentedControl label=\"Month\" items={[{ value: 'sep', label: 'September' }, { value: 'oct', label: 'October' }]} bind={month} size=\"sm\" className=\"w-64\" data-testid=\"month\" />\n      <PieChart\n        rows={months[month.value]}\n        x=\"category\"\n        y=\"amount\"\n        label=\"Spending by category\"\n        title=\"Spending\"\n        formatValue={dollars}\n        formatShare={percent}\n        data-testid=\"months\"\n      />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [
@@ -2236,6 +4128,1008 @@
             }
           ],
           "statesLayout": "stack"
+        }
+      }
+    },
+    {
+      "name": "RadarChart",
+      "import": "@liulidesign/charts/RadarChart",
+      "exports": [
+        "RadarChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "Several measures of one thing, or a few things compared, as shapes on a web",
+      "description": "RadarChart lays one spoke per row clockwise from the top and draws each series as a tinted shape whose corners sit at its values, over rings at round numbers. Up to four series overlap, each with its own outline; the legend shows and hides them. With `onChange` a tap near a spoke chooses it and its values are read out over the web. Give `domainMax` when scores share a scale, such as out of ten.",
+      "keywords": [
+        "radar chart",
+        "spider chart",
+        "web chart",
+        "star chart",
+        "skills",
+        "scores",
+        "profile",
+        "compare",
+        "chart",
+        "graph"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "The rows, one per spoke, laid clockwise from the top: three to twelve read well."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each spoke: \"skill\". Keep the names short; they sit round the web."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row> | readonly ChartSeries<Row>[]",
+          "required": true,
+          "description": "The field that holds each spoke's number, or up to four series drawn as shapes over each other."
+        },
+        {
+          "name": "keyField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field that identifies a row in `value`. By default `x`."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`)."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": "Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`)."
+        },
+        {
+          "name": "domainMax",
+          "type": "number",
+          "required": false,
+          "description": "The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value."
+        },
+        {
+          "name": "legendPosition",
+          "type": "ChartLegendPosition",
+          "required": false,
+          "description": "With several series, the legend names each and shows or hides it.",
+          "values": [
+            "none",
+            "top",
+            "bottom"
+          ],
+          "default": "'bottom'"
+        },
+        {
+          "name": "legendLabel",
+          "type": "string",
+          "required": false,
+          "description": "The legend's accessible name; by default the chart's `label`."
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen spoke's key; its values are read out over the web and its points marked."
+        },
+        {
+          "name": "onChange",
+          "type": "((key: string | null) => void)",
+          "required": false,
+          "description": "Makes a tap near a spoke choose it; runs with its key, or `null` when the chosen one is tapped again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": "Where the choice starts when the chart keeps it itself: give this instead of `value`; `onChange` still hears each choice."
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": "A View-local cell holding the chosen key, read and written instead of `value` with `onChange`; `onChange` still hears each choice."
+        },
+        {
+          "name": "hiddenSeries",
+          "type": "readonly string[]",
+          "required": false,
+          "description": "The series fields not drawn; their legend entries stay, struck through.",
+          "default": "[]"
+        },
+        {
+          "name": "onHiddenSeriesChange",
+          "type": "((fields: readonly string[]) => void)",
+          "required": false,
+          "description": "Makes each legend entry a button that shows or hides its series."
+        },
+        {
+          "name": "defaultHiddenSeries",
+          "type": "readonly string[]",
+          "required": false,
+          "description": "The series hidden at first when the chart keeps them itself: give this instead of `hiddenSeries`; the legend entries then toggle them."
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": "What to say when no spoke has a number. Defaults to \"No data\" in the page's language."
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": "A second, quieter line under `emptyLabel`: what to do next."
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": "With `error`: tries again."
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": "The words on the retry button. Defaults to \"Try again\" in the page's language."
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; the web is `<id>-web`, a legend entry `<id>-legend-<field>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "plot": "view",
+        "web": "view",
+        "drawing": "vector",
+        "axisLabel": "text",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the spokes in the reading list, and the legend entries when they can be pressed"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the spoke, or lets it go; shows or hides a series"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "first mark colour",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "second mark colour",
+            "pair": [
+              "chart-2",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "spoke names",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "The spokes are read in order as a list, each with every series' value; a spoke without a number reads as a dash.",
+          "Series are told apart by their outlines and the legend as well as by colour; their fills are light enough to see the others through."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Players",
+          "title": "Two players compared, a spoke chosen by a tap",
+          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { RadarChart } from '@liulidesign/charts/RadarChart';\n\nconst skills = [\n  { skill: 'Speed', ana: 8, ben: 6 }, { skill: 'Accuracy', ana: 6, ben: 9 }, { skill: 'Stamina', ana: 7, ben: 5 },\n  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defence', ana: 6, ben: 6 },\n];\nconst players: readonly ChartSeries<(typeof skills)[number]>[] = [{ field: 'ana', label: 'Ana' }, { field: 'ben', label: 'Ben' }];\n\n/** Two players' scores out of ten over each other: tap near a spoke to read both; the legend shows and hides each. */\nexport function Players() {\n  const skill = useLocal<string | null>(null);\n  return (\n    <RadarChart\n      rows={skills}\n      x=\"skill\"\n      y={players}\n      label=\"Scores by skill\"\n      title=\"Scores\"\n      description=\"Out of 10\"\n      domainMax={10}\n      bind={skill}\n      defaultHiddenSeries={[]}\n      data-testid=\"players\"\n    />\n  );\n}"
+        },
+        {
+          "name": "Single",
+          "title": "One series, its rim a round number",
+          "source": "import { RadarChart } from '@liulidesign/charts/RadarChart';\n\nconst coffee = [\n  { note: 'Acidity', score: 7.5 }, { note: 'Body', score: 6 }, { note: 'Sweetness', score: 8 }, { note: 'Bitterness', score: 3.5 }, { note: 'Aroma', score: 8.5 },\n];\n\n/** One series, its rim a round number above the largest score. */\nexport function Single() {\n  return <RadarChart rows={coffee} x=\"note\" y=\"score\" label=\"Tasting notes\" title=\"Tasting notes\" description=\"House blend\" size=\"sm\" data-testid=\"coffee\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "A spoke without a number is drawn at the centre.",
+        "Values below zero are drawn at the centre; the web starts at zero."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [
+          "--text-caption"
+        ],
+        "roles": [
+          "text",
+          "text-muted"
+        ]
+      },
+      "related": [
+        "Chart",
+        "BarChart",
+        "LineChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Measures on a web",
+        "order": 7,
+        "page": {
+          "lead": "Use a radar chart to compare a few things on several measures of one scale.",
+          "hero": "Players",
+          "variants": [
+            {
+              "name": "Single",
+              "title": "One series, its rim a round number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "SankeyChart",
+      "import": "@liulidesign/charts/SankeyChart",
+      "exports": [
+        "SankeyChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "Amounts flowing between stages, each flow a band as wide as its amount",
+      "description": "SankeyChart draws where an amount goes: visits from their sources to sign-up, a budget from income to spending. Each row is one flow, its source, its target and its amount; stages fall into columns by their flows, the first sources at the start and the final ends together at the end. Each stage is a bar as tall as what passes through it, in its own colour, and each flow a band in its source's colour; a flow that would loop back is left out. With `onChange` a tap chooses a stage: its flows stay full while the rest step back, and they are read out.",
+      "keywords": [
+        "sankey chart",
+        "sankey",
+        "flow chart",
+        "flows",
+        "funnel",
+        "budget",
+        "alluvial",
+        "chart",
+        "graph"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per flow: where it comes from, where it goes, and how much."
+        },
+        {
+          "name": "sourceField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "targetField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "valueField",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns an amount into words: a currency, say. By default the number as the page's language writes it."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "colorOf",
+          "type": "((name: string) => ChartColor | undefined)",
+          "required": false,
+          "description": "A stage's colour by its name; by default stages take the eight series colours in the order they first appear."
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen stage's name: its flows stay full while the rest step back, and they are read out."
+        },
+        {
+          "name": "onChange",
+          "type": "((name: string | null) => void)",
+          "required": false,
+          "description": "Makes a tap choose the stage under it; runs with its name, or `null` when the chosen one is tapped again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; the plot is `<id>-plot`, a stage's reading `<id>-stage-<name>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "plot": "view",
+        "drawing": "vector",
+        "name": "view",
+        "nameText": "text",
+        "nameValue": "text",
+        "target": "view",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the stages in the reading list"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the stage, or lets it go"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "stage bars",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "names",
+            "pair": [
+              "text",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Each stage is read with its amount and where it flows, or for a final stage where it came from.",
+          "The summary reads the number of stages and flows, all that enters, and the largest flow."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Visits",
+          "title": "Visits through a site, a stage chosen by a tap",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { SankeyChart } from '@liulidesign/charts/SankeyChart';\n\nconst visits = [\n  { from: 'Search', to: 'Home page', visits: 4200 }, { from: 'Search', to: 'Product page', visits: 2600 },\n  { from: 'Social', to: 'Home page', visits: 1800 }, { from: 'Social', to: 'Product page', visits: 900 },\n  { from: 'Email', to: 'Product page', visits: 1500 }, { from: 'Direct', to: 'Home page', visits: 2100 },\n  { from: 'Home page', to: 'Signed up', visits: 1900 }, { from: 'Home page', to: 'Left', visits: 6200 },\n  { from: 'Product page', to: 'Signed up', visits: 2400 }, { from: 'Product page', to: 'Left', visits: 2600 },\n];\n\n/** Where visits come from and where they end; tap a stage to follow its flows. */\nexport function Visits() {\n  const stage = useLocal<string | null>(null);\n  return (\n    <SankeyChart\n      rows={visits}\n      sourceField=\"from\"\n      targetField=\"to\"\n      valueField=\"visits\"\n      label=\"Visits from each source through the site to sign-up\"\n      title=\"Visits\"\n      description=\"Last 30 days\"\n      bind={stage}\n      data-testid=\"visits\"\n    />\n  );\n}"
+        },
+        {
+          "name": "Budget",
+          "title": "Income and spending through one budget",
+          "source": "import { SankeyChart } from '@liulidesign/charts/SankeyChart';\n\nconst budget = [\n  { from: 'Salary', to: 'Budget', amount: 4200 }, { from: 'Side work', to: 'Budget', amount: 800 },\n  { from: 'Budget', to: 'Rent', amount: 1600 }, { from: 'Budget', to: 'Savings', amount: 1500 },\n  { from: 'Budget', to: 'Other', amount: 900 }, { from: 'Budget', to: 'Food', amount: 700 },\n  { from: 'Budget', to: 'Transport', amount: 300 },\n];\n\n/** A month's money in and out through one budget. */\nexport function Budget() {\n  return <SankeyChart rows={budget} sourceField=\"from\" targetField=\"to\" valueField=\"amount\" label=\"A month's income and spending\" title=\"Budget\" size=\"sm\" data-testid=\"budget\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "A stage shorter than about 14 points has no name beside it; the reading list still names it.",
+        "Flows run start to end in every language."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [
+          "--text-caption"
+        ],
+        "roles": [
+          "text",
+          "text-muted"
+        ]
+      },
+      "related": [
+        "Chart",
+        "BarChart",
+        "PieChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Flows by stage",
+        "order": 12,
+        "page": {
+          "lead": "Use a sankey chart for an amount that flows between stages, each flow as wide as its amount.",
+          "hero": "Visits",
+          "variants": [
+            {
+              "name": "Budget",
+              "title": "Income and spending through one budget"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ScatterChart",
+      "import": "@liulidesign/charts/ScatterChart",
+      "exports": [
+        "ScatterChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "Points placed by two numbers, to show how one goes with the other",
+      "description": "ScatterChart places one point per row by two numeric fields, on round-numbered scales across and up with a hairline at each. Give `groupField` to colour points by group (the legend shows and hides each), or `sizeField` to draw bubbles whose area follows a third number. With `onChange` a tap chooses the nearest point; it is ringed and its numbers read out.",
+      "keywords": [
+        "scatter chart",
+        "scatter plot",
+        "bubble chart",
+        "xy chart",
+        "correlation",
+        "distribution",
+        "points",
+        "chart",
+        "graph"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per point. A row without a number on both axes is left out."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field read across: \"height\"."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field read up: \"weight\"."
+        },
+        {
+          "name": "xLabel",
+          "type": "string",
+          "required": false,
+          "description": "What the x axis measures, under it: \"Height (cm)\"."
+        },
+        {
+          "name": "yLabel",
+          "type": "string",
+          "required": false,
+          "description": "What the y axis measures, over it: \"Weight (kg)\"."
+        },
+        {
+          "name": "groupField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it."
+        },
+        {
+          "name": "sizeField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field that sizes each point by area, as a bubble."
+        },
+        {
+          "name": "keyField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field that names a point in its reading and readout, and identifies it in `value`. By default its place in `rows`."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatX",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns an x number into words. By default the number as the page's language writes it, compact on the scale from ten thousand."
+        },
+        {
+          "name": "formatY",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a y number into words. By default the number as the page's language writes it, compact on the scale from ten thousand."
+        },
+        {
+          "name": "formatSize",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns a size number into words in the readout and reading. By default the number as the page's language writes it."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": "Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`)."
+        },
+        {
+          "name": "xDomain",
+          "type": "readonly [number, number]",
+          "required": false,
+          "description": "The x range drawn, so charts that are compared share it. By default round numbers around the data."
+        },
+        {
+          "name": "yDomain",
+          "type": "readonly [number, number]",
+          "required": false,
+          "description": "The y range drawn. By default round numbers around the data."
+        },
+        {
+          "name": "xScale",
+          "type": "CartesianKind",
+          "required": false,
+          "description": "`log` places x by powers of ten, for values that span them; `time` reads x as instants (milliseconds since 1970) and marks round days, months or hours in the page's time zone.",
+          "values": [
+            "linear",
+            "log",
+            "time"
+          ],
+          "default": "'linear'"
+        },
+        {
+          "name": "yScale",
+          "type": "\"linear\" | \"log\"",
+          "required": false,
+          "description": "`log` places y by powers of ten.",
+          "values": [
+            "linear",
+            "log"
+          ],
+          "default": "'linear'"
+        },
+        {
+          "name": "legendPosition",
+          "type": "ChartLegendPosition",
+          "required": false,
+          "description": "",
+          "values": [
+            "none",
+            "top",
+            "bottom"
+          ],
+          "default": "'bottom'"
+        },
+        {
+          "name": "legendLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen point's key: it is ringed and read out."
+        },
+        {
+          "name": "onChange",
+          "type": "((key: string | null) => void)",
+          "required": false,
+          "description": "Makes a tap choose the nearest point; runs with its key, or `null` when the chosen one, or nothing near, is tapped."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "hiddenSeries",
+          "type": "readonly string[]",
+          "required": false,
+          "description": "The groups not drawn; their legend entries stay, struck through.",
+          "default": "[]"
+        },
+        {
+          "name": "onHiddenSeriesChange",
+          "type": "((groups: readonly string[]) => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "defaultHiddenSeries",
+          "type": "readonly string[]",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; the plot is `<id>-plot`, a legend entry `<id>-legend-<group>`, a point's reading `<id>-point-<key>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "drawing": "vector",
+        "target": "view",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the points in the reading list, and the legend entries when they can be pressed"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the point, or lets it go; shows or hides a group"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "first mark colour",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "scale labels",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "The summary gives the number of points, each axis's range and whether y tends to rise or fall with x.",
+          "Groups are told apart by colour and named in the legend and in each point's reading.",
+          "Points are drawn in one path per group (and per bubble size), so a thousand points cost a handful of paths."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Groups",
+          "title": "Three groups by colour, a point chosen by a tap",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { ScatterChart } from '@liulidesign/charts/ScatterChart';\n\nconst people = Array.from({ length: 36 }, (_, index) => {\n  const group = ['Rowers', 'Runners', 'Climbers'][index % 3];\n  const height = 158 + ((index * 37) % 34) + (group === 'Rowers' ? 8 : 0);\n  const weight = Math.round((height - 100) * (group === 'Runners' ? 0.82 : group === 'Rowers' ? 1.02 : 0.92) + ((index * 13) % 9) - 4);\n  return { id: `p${index + 1}`, height, weight, group };\n});\n\n/** Three groups by colour: tap a point to read it; the legend shows and hides a group. */\nexport function Groups() {\n  const point = useLocal<string | null>(null);\n  return (\n    <ScatterChart\n      rows={people}\n      x=\"height\"\n      y=\"weight\"\n      xLabel=\"Height (cm)\"\n      yLabel=\"Weight (kg)\"\n      groupField=\"group\"\n      keyField=\"id\"\n      label=\"Height and weight by sport\"\n      title=\"Height and weight\"\n      description=\"36 athletes\"\n      bind={point}\n      defaultHiddenSeries={[]}\n      data-testid=\"people\"\n    />\n  );\n}"
+        },
+        {
+          "name": "Bubbles",
+          "title": "Bubbles sized by a third number",
+          "source": "import { ScatterChart } from '@liulidesign/charts/ScatterChart';\n\nconst cities = [\n  { city: 'Northport', density: 4200, income: 52000, population: 820000 },\n  { city: 'Eastfield', density: 1800, income: 61000, population: 240000 },\n  { city: 'Lakeside', density: 2600, income: 47000, population: 410000 },\n  { city: 'Riverton', density: 6100, income: 68000, population: 1900000 },\n  { city: 'Hillcrest', density: 900, income: 39000, population: 95000 },\n  { city: 'Bayview', density: 3500, income: 58000, population: 610000 },\n  { city: 'Westgate', density: 5200, income: 72000, population: 1300000 },\n];\n\n/** Bubbles: each city's size is its population. */\nexport function Bubbles() {\n  return (\n    <ScatterChart\n      rows={cities}\n      x=\"density\"\n      y=\"income\"\n      sizeField=\"population\"\n      keyField=\"city\"\n      xLabel=\"People per km²\"\n      yLabel=\"Median income\"\n      label=\"Density, income and population by city\"\n      title=\"Cities\"\n      description=\"Bubble size is population\"\n      data-testid=\"cities\"\n    />\n  );\n}"
+        },
+        {
+          "name": "LogScale",
+          "title": "A log scale for numbers that span powers of ten",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { ScatterChart } from '@liulidesign/charts/ScatterChart';\n\nconst animals = [\n  { name: 'Bat', kg: 0.02, years: 20 }, { name: 'Mouse', kg: 0.03, years: 2 }, { name: 'Rat', kg: 0.3, years: 3 },\n  { name: 'Rabbit', kg: 2, years: 9 }, { name: 'Cat', kg: 4, years: 15 }, { name: 'Dog', kg: 20, years: 13 },\n  { name: 'Human', kg: 70, years: 80 }, { name: 'Horse', kg: 500, years: 30 }, { name: 'Elephant', kg: 5000, years: 70 },\n  { name: 'Whale', kg: 90000, years: 90 },\n];\n\n/** A log scale: x by powers of ten, for numbers that span them. */\nexport function LogScale() {\n  const animal = useLocal<string | null>(null);\n  return (\n    <ScatterChart rows={animals} x=\"kg\" y=\"years\" keyField=\"name\" xScale=\"log\" xLabel=\"Body mass (kg)\" yLabel=\"Lifespan (years)\"\n      label=\"Lifespan by body mass\" title=\"Lifespan by body mass\" bind={animal} data-testid=\"animals\" />\n  );\n}"
+        },
+        {
+          "name": "TimeScale",
+          "title": "A time scale on round days",
+          "source": "import { ScatterChart } from '@liulidesign/charts/ScatterChart';\n\nconst readings = Array.from({ length: 37 }, (_, index) => ({\n  at: start + index * 7_200_000,\n  celsius: Math.round((12 + 6 * Math.sin(((index % 12) - 3) * Math.PI / 6) + index / 12) * 10) / 10,\n}));\n\n/** A time scale: x as instants, marked on round days in the page's time zone. */\nexport function TimeScale() {\n  return (\n    <ScatterChart rows={readings} x=\"at\" y=\"celsius\" xScale=\"time\" yLabel=\"°C\" label=\"Temperature over three days\" title=\"Temperature\"\n      size=\"sm\" data-testid=\"readings\" />\n  );\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "Up to eight groups; rows in further groups are left out.",
+        "Bubble sizes fall into five steps by the square root of the number, so a bubble's area follows it."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [],
+        "roles": []
+      },
+      "related": [
+        "Chart",
+        "LineChart",
+        "Heatmap"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Two measures",
+        "order": 9,
+        "page": {
+          "lead": "Use a scatter chart to see whether two measures go together, and how points spread.",
+          "hero": "Groups",
+          "variants": [
+            {
+              "name": "Bubbles",
+              "title": "Bubbles sized by a third number"
+            },
+            {
+              "name": "LogScale",
+              "title": "A log scale for numbers that span powers of ten"
+            },
+            {
+              "name": "TimeScale",
+              "title": "A time scale on round days"
+            }
+          ]
         }
       }
     },
@@ -2877,6 +5771,603 @@
             {
               "name": "Dashboard",
               "title": "Four figures on a phone, two to a row"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "TreemapChart",
+      "import": "@liulidesign/charts/TreemapChart",
+      "exports": [
+        "TreemapChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "Parts of a whole as tiles, each as large as its amount, in groups",
+      "description": "TreemapChart shows what makes up a whole when there are too many parts for a pie: what fills a disk, where a budget goes. Each part is a tile as large as its amount, laid out as near square as it can be, largest first. With `groupField` the parts gather in regions of their own colour, each named in its corner. With `onChange` each tile is a button; the chosen one is firmer and the rest step back.",
+      "keywords": [
+        "treemap",
+        "tree map",
+        "storage",
+        "budget",
+        "hierarchy",
+        "part of whole",
+        "chart"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per part: a folder's size, a product's sales."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each part."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field of each part's amount."
+        },
+        {
+          "name": "groupField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The field that puts parts in groups: each group a region of its own colour, named in its corner."
+        },
+        {
+          "name": "keyField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The key field for `value`. By default `x`."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns an amount into words: \"2.4 GB\". By default the number as the page's language writes it."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "color",
+          "type": "ChartColor",
+          "required": false,
+          "description": "Without groups, the tiles' colour.",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen part's key: the rest step back."
+        },
+        {
+          "name": "onChange",
+          "type": "((key: string | null) => void)",
+          "required": false,
+          "description": "Makes each tile a button; runs with its key, or `null` when the chosen one is pressed again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; a tile is `<id>-tile-<key>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "plot": "view",
+        "group": "view",
+        "groupName": "text",
+        "tile": "view",
+        "name": "text",
+        "amount": "text"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the tiles, largest first within each group"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the tile, or lets it go"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "tile names",
+            "pair": [
+              "text",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Every tile is read with its share of the whole, even when too small to name itself.",
+          "The summary names the largest part and its share."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Storage",
+          "title": "What fills a disk, in groups, a tile chosen by a tap",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { TreemapChart } from '@liulidesign/charts/TreemapChart';\n\nconst storage = [\n  { kind: 'Media', item: 'Photos', gb: 48.2 },\n  { kind: 'Media', item: 'Videos', gb: 31.5 },\n  { kind: 'Media', item: 'Music', gb: 9.8 },\n  { kind: 'Apps', item: 'Games', gb: 22.4 },\n  { kind: 'Apps', item: 'Tools', gb: 6.1 },\n  { kind: 'Apps', item: 'Social', gb: 4.3 },\n  { kind: 'Documents', item: 'Projects', gb: 12.7 },\n  { kind: 'Documents', item: 'Mail', gb: 3.9 },\n  { kind: 'Documents', item: 'Notes', gb: 1.2 },\n  { kind: 'System', item: 'System files', gb: 14.6 },\n];\nconst gb = (value: number) => `${value.toFixed(1)} GB`;\n\n/** What fills the disk, in groups: tap a tile to bring it forward. */\nexport function Storage() {\n  const item = useLocal<string | null>(null);\n  return (\n    <TreemapChart rows={storage} x=\"item\" y=\"gb\" groupField=\"kind\" formatValue={gb} label=\"Storage used by kind\" title=\"Storage\" description=\"154.7 GB of 256 GB\"\n      bind={item} size=\"lg\" data-testid=\"storage\" />\n  );\n}"
+        },
+        {
+          "name": "Sales",
+          "title": "Units sold by product, one colour",
+          "source": "import { TreemapChart } from '@liulidesign/charts/TreemapChart';\n\nconst sales = [\n  { product: 'Laptops', units: 420 }, { product: 'Phones', units: 380 }, { product: 'Tablets', units: 160 },\n  { product: 'Monitors', units: 120 }, { product: 'Headphones', units: 90 }, { product: 'Cables', units: 40 },\n];\n\n/** Units sold by product, one colour. */\nexport function Sales() {\n  return <TreemapChart rows={sales} x=\"product\" y=\"units\" color={4} label=\"Units sold by product\" title=\"Units sold\" data-testid=\"sales\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "Parts of zero or less are left out.",
+        "One level of groups."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [
+          "--text-caption",
+          "--radius-segment"
+        ],
+        "roles": [
+          "focus",
+          "text",
+          "text-muted"
+        ]
+      },
+      "related": [
+        "Chart",
+        "PieChart",
+        "BarChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Parts as tiles",
+        "order": 17,
+        "page": {
+          "lead": "Use a treemap to show what makes up a whole when there are many parts.",
+          "hero": "Storage",
+          "variants": [
+            {
+              "name": "Sales",
+              "title": "Units sold by product, one colour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "WaterfallChart",
+      "import": "@liulidesign/charts/WaterfallChart",
+      "exports": [
+        "WaterfallChart"
+      ],
+      "category": "charts",
+      "status": "preview",
+      "since": "2026-12-03",
+      "summary": "A starting amount, the changes that move it, and the totals they reach",
+      "description": "WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingTone` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.",
+      "keywords": [
+        "waterfall chart",
+        "bridge chart",
+        "profit and loss",
+        "breakdown",
+        "running total",
+        "variance",
+        "chart",
+        "graph"
+      ],
+      "props": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "The heading above the plot, and the chart's accessible name unless `label` says more."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "description": "The chart's accessible name: what it shows (\"Revenue by month\"). Defaults to `title`."
+        },
+        {
+          "name": "rows",
+          "type": "readonly Row[]",
+          "required": true,
+          "description": "One row per step, in order: a starting amount, each change, and any totals between."
+        },
+        {
+          "name": "x",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field that names each step."
+        },
+        {
+          "name": "y",
+          "type": "ChartField<Row>",
+          "required": true,
+          "description": "The field of each step's change: up when positive, down when negative. A total with a number sets the running total, a starting amount; without one it shows the total so far."
+        },
+        {
+          "name": "totals",
+          "type": "readonly string[]",
+          "required": false,
+          "description": "The keys of the rows drawn from zero in the totals' colour: a starting amount, \"Gross profit\", \"Net\".",
+          "default": "[]"
+        },
+        {
+          "name": "keyField",
+          "type": "ChartField<Row>",
+          "required": false,
+          "description": "The key field for `totals` and `value`. By default `x`."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "formatValue",
+          "type": "((value: number) => string)",
+          "required": false,
+          "description": "Turns an amount into words: a currency, say. By default the number as the page's language writes it."
+        },
+        {
+          "name": "summarize",
+          "type": "ChartSummarize",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "risingTone",
+          "type": "ChartRisingTone",
+          "required": false,
+          "description": "By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other.",
+          "values": [
+            "green",
+            "red"
+          ]
+        },
+        {
+          "name": "totalColor",
+          "type": "ChartColor",
+          "required": false,
+          "description": "The totals' colour.",
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "default": "1"
+        },
+        {
+          "name": "value",
+          "type": "string | null",
+          "required": false,
+          "description": "The chosen step's key: its change and the total after it are read out."
+        },
+        {
+          "name": "onChange",
+          "type": "((key: string | null) => void)",
+          "required": false,
+          "description": "Makes a tap choose the step under it; runs with its key, or `null` when the chosen one is tapped again."
+        },
+        {
+          "name": "defaultValue",
+          "type": "string | null",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "bind",
+          "type": "Local<string | null>",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "size",
+          "type": "ChartSize",
+          "required": false,
+          "description": "",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "'md'"
+        },
+        {
+          "name": "isLoading",
+          "type": "boolean",
+          "required": false,
+          "description": "",
+          "default": "false"
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "emptyHint",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onRetry",
+          "type": "(() => void)",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "data-testid",
+          "type": "string",
+          "required": false,
+          "description": "On the chart; the plot is `<id>-plot`, a step's reading `<id>-step-<key>`."
+        }
+      ],
+      "otherProps": {},
+      "choices": [],
+      "parts": {
+        "drawing": "vector",
+        "target": "view",
+        "reading": "view"
+      },
+      "accessibility": {
+        "pattern": null,
+        "name": "label",
+        "description": [],
+        "states": [
+          {
+            "state": "pressed",
+            "from": "value"
+          },
+          {
+            "state": "busy",
+            "from": "isLoading"
+          }
+        ],
+        "keyboard": [
+          {
+            "keys": "Tab",
+            "effect": "Moves through the steps in the reading list"
+          },
+          {
+            "keys": "Enter or Space",
+            "effect": "Chooses the step, or lets it go"
+          }
+        ],
+        "contrast": [
+          {
+            "what": "rises",
+            "pair": [
+              "success-mark",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "falls",
+            "pair": [
+              "danger-mark",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
+          {
+            "what": "scale labels",
+            "pair": [
+              "text-muted",
+              "surface"
+            ],
+            "minimum": "4.5:1"
+          }
+        ],
+        "notes": [
+          "Each change is read signed, with the total after it, so rising and falling do not rest on colour.",
+          "The summary reads the steps, the end, and the largest rise and fall."
+        ]
+      },
+      "examples": [
+        {
+          "name": "Profit",
+          "title": "Revenue to net profit, a step chosen by a tap",
+          "source": "import { useLocal, useView } from '@lingxia/view';\nimport { numberFormat } from '../format';\nimport { WaterfallChart } from '@liulidesign/charts/WaterfallChart';\n\nconst quarter = [\n  { line: 'Revenue', amount: 48000 }, { line: 'Cost of sales', amount: -19500 }, { line: 'Gross profit', amount: null },\n  { line: 'Marketing', amount: -7200 }, { line: 'Salaries', amount: -12400 }, { line: 'Other income', amount: 2100 }, { line: 'Net', amount: null },\n];\n\n/** From revenue to net profit: revenue and the totals drawn from zero, each cost a fall. Tap a step to read it. */\nexport function Profit() {\n  const { language } = useView().env;\n  const line = useLocal<string | null>(null);\n  return (\n    <WaterfallChart\n      rows={quarter}\n      x=\"line\"\n      y=\"amount\"\n      totals={['Revenue', 'Gross profit', 'Net']}\n      label=\"Revenue to net profit this quarter\"\n      title=\"Profit\"\n      description=\"This quarter\"\n      formatValue={numberFormat(language, { currency: 'USD', notation: 'compact', maximumFractionDigits: 1 })}\n      bind={line}\n      data-testid=\"profit\"\n    />\n  );\n}"
+        },
+        {
+          "name": "Members",
+          "title": "Members won and lost from a starting count",
+          "source": "import { WaterfallChart } from '@liulidesign/charts/WaterfallChart';\n\nconst members = [\n  { month: 'Start', change: 1200 }, { month: 'Jan', change: 140 }, { month: 'Feb', change: -60 }, { month: 'Mar', change: 210 },\n  { month: 'Apr', change: -90 }, { month: 'May', change: 180 }, { month: 'Now', change: null },\n];\n\n/** Members won and lost month by month, without a currency, smaller. */\nexport function Members() {\n  return <WaterfallChart rows={members} x=\"month\" y=\"change\" totals={['Start', 'Now']} label=\"Members gained and lost each month\" title=\"Members\" size=\"sm\" data-testid=\"members\" />;\n}"
+        }
+      ],
+      "gaps": [],
+      "limits": [
+        "Up to six step names are written along the bottom; past that, every few."
+      ],
+      "theming": {
+        "classProps": [
+          {
+            "name": "className",
+            "on": "",
+            "description": ""
+          }
+        ],
+        "tokens": [],
+        "roles": []
+      },
+      "related": [
+        "Chart",
+        "BarChart",
+        "CandlestickChart"
+      ],
+      "gallery": {
+        "specimen": "Specimen",
+        "tagline": "Changes to a total",
+        "order": 14,
+        "page": {
+          "lead": "Use a waterfall chart to show how a starting amount is moved, step by step, to a total.",
+          "hero": "Profit",
+          "variants": [
+            {
+              "name": "Members",
+              "title": "Members won and lost from a starting count"
             }
           ]
         }

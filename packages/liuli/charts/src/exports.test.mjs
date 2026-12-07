@@ -11,7 +11,7 @@ test('the package root gives every chart', async () => {
         <page>
           <BarChart rows={rows} x="k" y="v" label="Bars" />
           <LineChart rows={rows} x="k" y="v" label="Line" />
-          <PieChart rows={rows} nameField="k" valueField="v" label="Pie" />
+          <PieChart rows={rows} x="k" y="v" label="Pie" />
           <Sparkline values={[1, 2]} label="Spark" />
           <Stat label="Total" value="3" />
         </page>

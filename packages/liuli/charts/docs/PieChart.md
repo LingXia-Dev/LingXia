@@ -8,7 +8,7 @@ Parts of one whole, as a ring or a solid pie, listed with their amounts in a leg
 import { PieChart } from '@liulidesign/charts/PieChart';
 ```
 
-PieChart shows how one total divides into a few parts: spending by category, storage by kind. Its `nameField`, `valueField` and `keyField` are fields of the rows' own type (`Row`), so a misspelt one fails to compile. By default it is a ring with the total in its hole. The parts are named in a legend under it, with their amounts and shares, and a legend row or a tap on its slice chooses the part: the slice grows, the others step back, and the hole shows the chosen part; tapped again, the choice clears.
+PieChart shows how one total divides into a few parts: spending by category, storage by kind. Its `x`, `y` and `keyField` are fields of the rows' own type (`Row`), so a misspelt one fails to compile. By default it is a ring with the total in its hole. The parts are named in a legend under it, with their amounts and shares, and a legend row or a tap on its slice chooses the part: the slice grows, the others step back, and the hole shows the chosen part; tapped again, the choice clears.
 
 ## Examples
 
@@ -31,8 +31,8 @@ export function Spending() {
   return (
     <PieChart
       rows={spending}
-      nameField="category"
-      valueField="amount"
+      x="category"
+      y="amount"
       label="Spending by category"
       title="Spending"
       description="October"
@@ -55,7 +55,7 @@ const storage = [{ kind: 'Photos', gb: 38 }, { kind: 'Apps', gb: 21 }, { kind: '
 const gigabytes = (value: number) => `${value} GB`;
 
 export function Solid() {
-  return <PieChart rows={storage} nameField="kind" valueField="gb" label="Storage by kind" title="Storage" variant="pie" formatValue={gigabytes} formatShare={percent} data-testid="storage" />;
+  return <PieChart rows={storage} x="kind" y="gb" label="Storage by kind" title="Storage" variant="pie" formatValue={gigabytes} formatShare={percent} data-testid="storage" />;
 }
 ```
 
@@ -76,8 +76,8 @@ export function Merged() {
   return (
     <PieChart
       rows={languages}
-      nameField="language"
-      valueField="readers"
+      x="language"
+      y="readers"
       label="Readers by language"
       title="Readers by language"
       formatValue={grouped}
@@ -113,8 +113,8 @@ export function Months() {
       <SegmentedControl label="Month" items={[{ value: 'sep', label: 'September' }, { value: 'oct', label: 'October' }]} bind={month} size="sm" className="w-64" data-testid="month" />
       <PieChart
         rows={months[month.value]}
-        nameField="category"
-        valueField="amount"
+        x="category"
+        y="amount"
         label="Spending by category"
         title="Spending"
         formatValue={dollars}
@@ -130,12 +130,12 @@ export function Months() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
+| `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | The rows, one per part, in the order drawn clockwise from the top. Parts without a positive number are left out. |
-| `nameField` (required) | `ChartField<Row>` |  | The field that names each part: "category". |
-| `valueField` (required) | `ChartField<Row>` |  | The field that holds each part's amount. |
-| `keyField` | `ChartField<Row>` |  | The field that identifies a row across updates and in `value`. By default `nameField`. |
-| `label` (required) | `string` |  | The chart's accessible name: "Spending by category". |
-| `title` | `string` |  |  |
+| `x` (required) | `ChartField<Row>` |  | The field that names each part: "category". |
+| `y` (required) | `ChartField<Row>` |  | The field that holds each part's amount. |
+| `keyField` | `ChartField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `formatShare` | `((share: number) => string)` |  | Turns a part of the whole, 0 to 1, into text for the legend: "32%". Without it the legend shows amounts only. |

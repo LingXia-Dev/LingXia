@@ -16,7 +16,7 @@ test('zh: a bar chart, a line, a pie and an empty chart, in Chinese sentences; o
     '共 3 个数值，从一月到三月。最低 12（一月），最高 30（二月）。');
   assert.equal(summary(await renderPage(page('<LineChart rows={rows} x="k" y="v" label="销量" />'), { env: { language: 'zh-CN' } })),
     '共 3 个数值，从一月到三月。最低 12（一月），最高 30（二月）。整体上升：起始 12，最新 21。');
-  assert.equal(summary(await renderPage(page('<PieChart rows={rows} nameField="k" valueField="v" label="占比" />'), { env: { language: 'zh-CN' } })),
+  assert.equal(summary(await renderPage(page('<PieChart rows={rows} x="k" y="v" label="占比" />'), { env: { language: 'zh-CN' } })),
     '共 3 项，合计 63。最大：二月，30，占 48%。最小：一月，12，占 19%。');
 });
 

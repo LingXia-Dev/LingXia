@@ -108,7 +108,7 @@ export function Legends() {
   return (
     <view className="gap-5">
       <ChartLegend label="Plans" items={plans} data-testid="squares" />
-      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState="shown" onItemPress={toggle} data-testid="lines" />
+      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState="shown" onItemClick={toggle} data-testid="lines" />
     </view>
   );
 }
@@ -133,8 +133,8 @@ export function Readout() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `label` (required) | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Drawn only as `title`. |
-| `title` | `string` |  | The heading above the plot. |
+| `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
+| `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `description` | `string` |  | One line under the title: the period, the unit. |
 | `summary` | `string` |  | The chart's finding in sentences, read after the name and not drawn. |
 | `readout` | `Child` |  | The selected datum, shown above the plot; a `ChartReadout`. |
@@ -163,7 +163,7 @@ export function Readout() {
 | `variant` | `ChartLegendVariant` | `'inline'` | `inline` wraps entries on a line; `list` gives each entry a row with its figures. |
 | `mark` | `"line" \| "square"` | `'square'` | `line` draws each swatch as a stroke with the entry's dash. |
 | `value` | `string \| null` |  | The entry shown as chosen. Lists only. |
-| `onItemPress` | `((key: string) => void)` |  | Makes each entry a button and runs with its key. |
+| `onItemClick` | `((key: string) => void)` |  | Makes each entry a button and runs with its key. |
 | `pressedState` | `"selected" \| "shown"` | `'selected'` | What a pressed entry means to assistive tech: `selected` picks one, `shown` toggles a series. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |

@@ -3,11 +3,11 @@ import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Skeleton } from '@liulidesign/core/Skeleton';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { roleOf, type ChartColor } from '../internal/data';
+import { roleOf, type ChartColor, type ChartNaming } from '../internal/data';
 import { circle } from '../internal/geometry';
 import { chartRecipe as r } from './Chart.recipe';
 
-export type { ChartColor, ChartDatum, ChartFacts, ChartField, ChartPointFact, ChartRecord, ChartReference, ChartRow, ChartSeries, ChartSeriesFacts, ChartSummarize } from '../internal/data';
+export type { ChartAutoMark, ChartColor, ChartNaming, ChartDatum, ChartFacts, ChartField, ChartPointFact, ChartRecord, ChartReference, ChartRow, ChartSeries, ChartSeriesFacts, ChartSpan, ChartSummarize } from '../internal/data';
 
 export type ChartSize = 'xs' | 'sm' | 'md' | 'lg';
 /** `fit` is for a plot of your own that has its own height, such as a single bar. */
@@ -15,11 +15,7 @@ export type ChartPlotSize = ChartSize | 'fit';
 export type ChartLegendVariant = 'inline' | 'list';
 export type ChartLegendPosition = 'top' | 'bottom' | 'none';
 
-export interface ChartProps {
-  /** The chart's accessible name: what it shows ("Revenue by month"). Drawn only as `title`. */
-  label: string;
-  /** The heading above the plot. */
-  title?: string;
+export type ChartProps = ChartNaming & {
   /** One line under the title: the period, the unit. */
   description?: string;
   /** The chart's finding in sentences, read after the name and not drawn. */
@@ -55,7 +51,7 @@ export interface ChartProps {
   className?: string;
   /** On the chart. */
   'data-testid'?: string;
-}
+};
 
 export type ChartPlotShape = 'block' | 'bars' | 'line' | 'ring' | 'disc';
 
@@ -101,7 +97,7 @@ function LoadingPlot({ shape, size }: { shape: ChartPlotShape; size: ChartPlotSi
 
 /** The frame a chart sits in: heading, summary, plot at a fixed height, legend, and the loading, empty and error states. */
 export function Chart({
-  label,
+  label: ownLabel,
   title,
   description,
   summary,
@@ -122,6 +118,7 @@ export function Chart({
   className,
   'data-testid': testId,
 }: ChartProps) {
+  const label = (ownLabel ?? title) as string;
   const isReady = !isLoading && error === undefined && !isEmpty;
   // The shortest plot has room for one line: the mark sits beside the words, and nothing else is drawn.
   const isSmall = size === 'xs';
@@ -199,7 +196,7 @@ export interface ChartLegendProps {
   /** The entry shown as chosen. Lists only. */
   value?: string | null;
   /** Makes each entry a button and runs with its key. */
-  onItemPress?: (key: string) => void;
+  onItemClick?: (key: string) => void;
   /** What a pressed entry means to assistive tech: `selected` picks one, `shown` toggles a series. @default 'selected' */
   pressedState?: 'selected' | 'shown';
   className?: string;
@@ -210,7 +207,7 @@ const lineBox = [0, 0, 16, 4] as const;
 
 /** The names of a chart's series or parts, each beside a swatch of its mark, in Liuli type. */
 export function ChartLegend({
-  label, items, variant = 'inline', mark = 'square', value: selectedKey, onItemPress, pressedState = 'selected', className, 'data-testid': testId,
+  label, items, variant = 'inline', mark = 'square', value: selectedKey, onItemClick, pressedState = 'selected', className, 'data-testid': testId,
 }: ChartLegendProps) {
   return (
     <view role="list" aria-label={label} data-testid={testId} className={cx(r.legend.variant[variant], className)}>
@@ -229,12 +226,12 @@ export function ChartLegend({
           variant === 'list' && item.detail !== undefined && <text key="detail" className={r.legendDetail.base}>{item.detail}</text>,
         ];
         const isSelected = selectedKey === item.key;
-        if (!onItemPress) return <view key={item.key} role="listitem" className={r.legendItem.variant[variant]}>{content}</view>;
+        if (!onItemClick) return <view key={item.key} role="listitem" className={r.legendItem.variant[variant]}>{content}</view>;
         return (
           <view key={item.key} role="listitem">
             <button
               aria-pressed={pressedState === 'shown' ? !isOff : isSelected}
-              onClick={() => onItemPress(item.key)}
+              onClick={() => onItemClick(item.key)}
               data-testid={testId === undefined ? undefined : `${testId}-${item.key}`}
               className={cx(r.legendItem.variant[variant], r.legendItem.pressable, isSelected && r.legendItem.selected)}
             >

@@ -1,7 +1,7 @@
-import { cx, useBox, useLocal, useView, type Color, type ColorRole, type PointerEvent, type VectorPath, type Local } from '@lingxia/view';
+import { cx, useBox, useLocal, useView, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
 import { Chart, ChartLegend, type ChartColor, type ChartField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf } from '../internal/data';
+import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
 import { box, circle, sector } from '../internal/geometry';
 import { remember } from '../internal/memo';
 import { pieChartRecipe as r } from './PieChart.recipe';
@@ -10,18 +10,15 @@ import { summarize as summarizeFacts } from '../summary';
 export type PieChartVariant = 'donut' | 'pie';
 
 /** `Row` is the app's own record type, so the fields named are its own and a typo fails to compile. */
-export interface PieChartProps<Row extends ChartRecord<Row> = ChartRow> {
+export type PieChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming & {
   /** The rows, one per part, in the order drawn clockwise from the top. Parts without a positive number are left out. */
   rows: readonly Row[];
   /** The field that names each part: "category". */
-  nameField: ChartField<Row>;
+  x: ChartField<Row>;
   /** The field that holds each part's amount. */
-  valueField: ChartField<Row>;
-  /** The field that identifies a row across updates and in `value`. By default `nameField`. */
+  y: ChartField<Row>;
+  /** The field that identifies a row across updates and in `value`. By default `x`. */
   keyField?: ChartField<Row>;
-  /** The chart's accessible name: "Spending by category". */
-  label: string;
-  title?: string;
   description?: string;
   /** Turns an amount into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). */
   formatValue?: (value: number) => string;
@@ -65,7 +62,7 @@ export interface PieChartProps<Row extends ChartRecord<Row> = ChartRow> {
   className?: string;
   /** On the chart; a legend row's button is `<id>-legend-<key>`. */
   'data-testid'?: string;
-}
+};
 
 // In the drawing's 100-unit box: the ring leaves room for a chosen slice to grow.
 const outer = 46;
@@ -81,10 +78,11 @@ export const otherKey = '__other';
 
 /** Parts of one whole, as a ring with the total in its hole and the parts listed under it. */
 export function PieChart<Row extends ChartRecord<Row>>({
-  rows, nameField: name, valueField: value, keyField, label, title, description, formatValue: format, formatShare, summarize, variant = 'donut', totalLabel: ownTotalLabel,
+  rows, x: name, y: value, keyField, label: ownLabel, title, description, formatValue: format, formatShare, summarize, variant = 'donut', totalLabel: ownTotalLabel,
   otherLabel, maxParts = 5, legendPosition = 'bottom', legendLabel, value: given, onChange, defaultValue, bind, size = 'md',
   isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: PieChartProps<Row>) {
+  const label = (ownLabel ?? title) as string;
   // Without `value`, a `defaultValue` makes the choice the chart's own.
   const own = useLocal<string | null>(defaultValue ?? null);
   const isOwn = given === undefined && defaultValue !== undefined;
@@ -130,7 +128,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   const centre = chosen ? [chosen.name, formatValue(chosen.amount)] : totalLabel !== null ? [totalLabel, formatValue(total)] : undefined;
   const ring = useBox();
   // A tap on a slice chooses it, as its legend entry does; the legend stays the way in for a keyboard and a screen reader.
-  const partAt = (event: PointerEvent) => {
+  const partAt = (event: PointerInputEvent) => {
     const side = Math.min(event.width, event.height);
     if (!(side > 0) || !total) return undefined;
     const [dx, dy] = [(event.x - event.width / 2) * (box / side), (event.y - event.height / 2) * (box / side)];
@@ -144,7 +142,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   const ringPointer = onSelect ? {
     // A drag up or down stays with the page.
     pointerAxis: 'x' as const,
-    onPointer: (event: PointerEvent) => {
+    onPointer: (event: PointerInputEvent) => {
       if (event.phase !== 'up') return;
       const part = partAt(event);
       if (part) onSelect(part.key === selectedKey ? null : part.key);
@@ -189,7 +187,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
             key: part.key, label: part.name, color: part.color, value: formatValue(part.amount), detail: formatShare?.(part.amount / total),
           }))}
           value={selectedKey}
-          onItemPress={onSelect && (key => onSelect(key === selectedKey ? null : key))}
+          onItemClick={onSelect && (key => onSelect(key === selectedKey ? null : key))}
           data-testid={testId === undefined ? undefined : `${testId}-legend`}
         />
       )}

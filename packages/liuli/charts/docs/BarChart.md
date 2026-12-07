@@ -8,7 +8,7 @@ Amounts by category, as bars on a zero line, with selection and grouped series. 
 import { BarChart } from '@liulidesign/charts/BarChart';
 ```
 
-BarChart compares amounts across a few categories: orders by weekday, sales by quarter. It takes rows and the names of the fields to draw, so the same rows can feed another chart or a table; the names are fields of the rows' own type (`Row`), so a misspelt one fails to compile. Each category can be pressed to read its value, several series stand side by side, and values below zero hang from the same line. A target or an average can be drawn across the bars as a named reference line. Bars grow from zero once the plot is laid out and move to new values, their figures with them; with reduced motion they are drawn at once.
+BarChart compares amounts across a few categories: orders by weekday, sales by quarter. It takes rows and the names of the fields to draw, so the same rows can feed another chart or a table; the names are fields of the rows' own type (`Row`), so a misspelt one fails to compile. Each category can be pressed to read its value, several series stand side by side, and values below zero hang from the same line. A target or an average can be drawn across the bars as a named reference line. With `lines`, up to two lines ride over standing bars: by default on their own scale at the end, so an amount and a rate share one chart, or with `linesScale="shared"` on the bars' scale, as a target does; each scale is titled by `barsLabel` and `linesLabel`. A series that names `lowField` and `highField` stands an error bar over each of its bars, on standing bars side by side; bars with error bars carry no figures. Bars grow from zero once the plot is laid out and move to new values, their figures with them; with reduced motion they are drawn at once.
 
 ## Examples
 
@@ -235,7 +235,7 @@ const week = [
   { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },
 ];
 
-/** A target and the week's average across the bars; each label keeps clear of the other and of the figures. */
+/** A target and the week's average, worked out from the bars; each label keeps clear of the other and of the figures. */
 export function Target() {
   return (
     <BarChart
@@ -245,7 +245,7 @@ export function Target() {
       label="Orders by weekday"
       title="Orders"
       description="This week"
-      references={[{ value: 160, label: 'Target' }, { value: 132, label: 'Average' }]}
+      references={[{ value: 160, label: 'Target' }, { auto: 'average' }]}
       data-testid="target"
     />
   );
@@ -280,6 +280,26 @@ export function Zone() {
       references={[{ value: 7, to: 9, label: 'Goal' }]}
       data-testid="sleep"
     />
+  );
+}
+```
+
+### A span of days and the trend over them all
+
+```tsx
+import { BarChart } from '@liulidesign/charts/BarChart';
+
+const week = [
+  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },
+  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },
+];
+const days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`, steps: 4200 + ((index * 37) % 11) * 610 + (index % 7 === 5 ? 3800 : 0) }));
+
+/** The month's trend over its days, and the week a step challenge ran. */
+export function Trend() {
+  return (
+    <BarChart rows={days} x="day" y="steps" label="Steps by day in June" title="Steps" description="June"
+      references={[{ x: '8 Jun', to: '14 Jun', label: 'Challenge' }, { auto: 'trend' }]} data-testid="trend" />
   );
 }
 ```
@@ -354,18 +374,107 @@ export function Month() {
 }
 ```
 
+### Money, the scale written short
+
+```tsx
+import { useView } from '@lingxia/view';
+import { numberFormat } from '../format';
+import { BarChart } from '@liulidesign/charts/BarChart';
+
+const revenue = months.map((month, index) => ({ month, revenue: 1180000 + index * 74300 + ((index * 5) % 7) * 41900 }));
+
+/** Money: the scale written short, "$2M"; the readout to the dollar. */
+export function Revenue() {
+  const { language } = useView().env;
+  return (
+    <BarChart rows={revenue} x="month" y="revenue" label="Revenue by month" title="Revenue" description="2026"
+      formatValue={numberFormat(language, { currency: 'USD', maximumFractionDigits: 0 })}
+      formatScale={numberFormat(language, { currency: 'USD', notation: 'compact' })} data-testid="revenue" />
+  );
+}
+```
+
+### With lines: an amount and a rate, each on its own scale
+
+```tsx
+import { useLocal, useView } from '@lingxia/view';
+import { numberFormat } from '../format';
+import { BarChart } from '@liulidesign/charts/BarChart';
+
+const halfYear = [
+  { month: 'Jan', orders: 1240, rate: 0.031 }, { month: 'Feb', orders: 1380, rate: 0.034 }, { month: 'Mar', orders: 1610, rate: 0.029 },
+  { month: 'Apr', orders: 1490, rate: 0.036 }, { month: 'May', orders: 1820, rate: 0.041 }, { month: 'Jun', orders: 2050, rate: 0.044 },
+];
+
+/** With `lines`: orders as bars on their scale, the conversion rate as a line on its own: tap a month to read both. */
+export function WithLines() {
+  const { language } = useView().env;
+  const month = useLocal<string | null>('May');
+  return (
+    <BarChart
+      rows={halfYear}
+      x="month"
+      y={[{ field: 'orders', label: 'Orders' }]}
+      lines={[{ field: 'rate', label: 'Conversion' }]}
+      barsLabel="Orders"
+      linesLabel="Conversion"
+      formatLines={numberFormat(language, { isPercent: true, maximumFractionDigits: 1 })}
+      label="Orders and conversion by month"
+      title="Orders"
+      description="First half"
+      bind={month}
+      defaultHiddenSeries={[]}
+      data-testid="combo"
+    />
+  );
+}
+```
+
+### With lines: two bar series and a target on one scale
+
+```tsx
+import { BarChart } from '@liulidesign/charts/BarChart';
+
+const week = [
+  { day: 'Mon', orders: 132 }, { day: 'Tue', orders: 148 }, { day: 'Wed', orders: 121 }, { day: 'Thu', orders: 163 },
+  { day: 'Fri', orders: 187 }, { day: 'Sat', orders: 96 }, { day: 'Sun', orders: 74 },
+];
+const weeks = Array.from({ length: 12 }, (_, index) => ({
+  week: `W${index + 1}`, online: 300 + ((index * 53) % 140), store: 220 + ((index * 31) % 90), target: 560 + index * 6,
+}));
+
+/** With `lines` on the bars' scale: two bar series and a target. */
+export function WithLinesShared() {
+  return (
+    <BarChart
+      rows={weeks}
+      x="week"
+      y={[{ field: 'online', label: 'Online' }, { field: 'store', label: 'In store' }]}
+      lines={[{ field: 'target', label: 'Target' }]}
+      linesScale="shared"
+      barsLabel="Sales"
+      label="Sales by week against target"
+      title="Weekly sales"
+      data-testid="weeks"
+    />
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
+| `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | The rows, one per category, in the order drawn. |
 | `x` (required) | `ChartField<Row>` |  | The field that names each category: "month". |
-| `y` (required) | `ChartField<Row> \| readonly ChartSeries<Row>[]` |  | The field that holds the number, or several series to draw side by side in each category. |
+| `y` (required) | `readonly ChartSeries<Row>[] \| ChartField<Row>` |  | The field that holds the number, or several series to draw side by side in each category. |
 | `keyField` | `ChartField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
-| `label` (required) | `string` |  | The chart's accessible name: "Orders by weekday". |
-| `title` | `string` |  |  |
+| `color` | `ChartColor` | `1` | The colour of a single `y` field; a series list gives each series its own. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read: units, separators, the locale. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
+| `formatScale` | `((value: number) => string)` |  | Turns a number on the scale into words. By default `formatValue` when given, else the number, compact once the values reach ten thousand ("40K"); build one with `numberFormat` from `@liulidesign/charts/format`. |
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
 | `xLabels` | `BarChartLabels` | `'fit'` | Category labels under the bars: `fit` writes as many as fit side by side, each under its bar; `all` every one, cut short where it is too long; `ends` the first and last. |
 | `valueLabels` | `BarChartValueLabels` | `'auto'` | How the chart shows its scale. `auto` writes each value over its bar up to eight bars of one series, and otherwise the top of the scale, a round number, above the plot; `always` writes every value of one series; `none` shows neither. |
@@ -381,7 +490,7 @@ export function Month() {
 | `hiddenSeries` | `readonly string[]` | `[]` | Series fields not drawn at present. |
 | `onHiddenSeriesChange` | `((fields: readonly string[]) => void)` |  | Makes each legend entry a button that shows or hides its series. |
 | `defaultHiddenSeries` | `readonly string[]` |  | The series hidden at first when the chart keeps them itself: give this instead of `hiddenSeries`; the legend entries then toggle them, and `onHiddenSeriesChange` still hears each change. |
-| `references` | `readonly ChartReference[]` | `[]` | Levels drawn across the plot as dashed lines, each named at the end edge with its value: a target, a limit. The range widens to hold them. |
+| `references` | `readonly ChartReference[]` | `[]` | Marks drawn on the plot, each named: a level across it (a target, or with `auto` a series' highest, lowest or average), with `to` a zone; a place along x (`x`, a row's x value) as a line down its bar, with `to` a span of bars; standing bars only; or `{ auto: 'trend' }`, the straight line that best fits a series. The range widens to hold them. |
 | `domainMin` | `number` |  | Widens the value range downward; zero is always in range. |
 | `domainMax` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
 | `size` | `ChartSize` | `'md'` |  |
@@ -392,7 +501,14 @@ export function Month() {
 | `onRetry` | `(() => void)` |  | With `error`: tries again. |
 | `retryLabel` | `string` |  | The words on the retry button. Defaults to "Try again" in the page's language. |
 | `className` | `string` |  |  |
-| `data-testid` | `string` |  | On the chart; a bar's button is `<id>-<key>`. |
+| `data-testid` | `string` |  | On the chart; a bar's button is `<id>-<key>`. With `lines`, the plot is `<id>-plot` and a category's reading `<id>-category-<key>`. |
+| `lines` | `ChartField<Row> \| readonly ChartSeries<Row>[]` |  | Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. |
+| `linesScale` | `"own" \| "shared"` | `'own'` | Whether the lines read against their own scale at the end, or the bars' one, as a target does. |
+| `barsLabel` | `string` |  | With `lines`, what the bars measure, over their scale at the start: "Orders". |
+| `linesLabel` | `string` |  | With `lines`, what the lines measure, over their scale at the end: "Conversion". |
+| `formatLines` | `((value: number) => string)` |  | Turns a line's number into words: a rate as a percent, say. By default the number as the page's language writes it. |
+
+- `formatScale` + `xLabels` + `valueLabels` + `toneOf` | `lines` + `linesScale` + `barsLabel` + `linesLabel` + `formatLines`: props from one side only.
 
 ## Anatomy
 
@@ -427,6 +543,7 @@ export function Month() {
 - With `summarize`, a sentence with the range, the lowest and highest values and the trend is read before the bars.
 - Choosing a category is reported as pressed on its button. Where the bars carry no figures (grouped bars, more than eight bars) a readout line above the plot shows the chosen category and announces it; where every bar carries its value there is no readout line.
 - A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as "Target, 160". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a figure or the plot's edge. The line lies under the bars and breaks around each figure it would cross. It takes no press or focus.
+- A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as "Release, 12 Sep". A trend (`{ auto: 'trend' }`) is a dashed line from the first point to the last, named where it ends and read as "Trend, 2,100 to 3,050".
 - Figures over the bars and the scale label are hidden from assistive tech: each category already reads its values.
 - The chosen category keeps its colour and the others step back to 30%, which is not a contrast claim: the pressed state and the readout say which is chosen.
 - A category's press target is its full-height slot, as wide as the plot divided by the number of categories: 41 px for seven bars at 360 pt, under 10 px for thirty. Past 36 categories the bars are not buttons.
@@ -461,11 +578,13 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Pass `summarize` so a screen reader gets the finding first.
 - Do: Keep to about twelve categories on a phone when each should be pressed.
 - Do: Give charts that are compared the same `domainMax`.
+- Do: With `lines`, title both scales with `barsLabel` and `linesLabel`; use `linesScale="shared"` for a line in the bars' own unit, such as a target.
 - Do: At large text, figures that would touch give way to the top of the scale, unless `valueLabels="always"`; their line grows with them.
 - Don't: Use bars for a trend over many points in time; use LineChart.
 - Don't: Draw more than three series side by side on a phone.
 - Don't: Colour single-series bars differently from each other; colour says which series.
 - Don't: Start a bar anywhere but zero; the chart does not let you.
+- Don't: Put two unrelated measures on two scales to suggest they move together.
 
 ## Not yet
 
@@ -475,5 +594,10 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | A tooltip by the bar. | nothing from the View | The value is over the bar, or in the readout above the plot, where a finger does not cover it. |
 | Fitted labels and scrubbing on a host built before `useBox` and `onPointer`. | a newer host | All category labels up to seven bars, the first and last beyond; a press on a bar. |
 | Series told apart without colour. | pattern fills | Position within the group, the legend's order, and each bar's spoken name. |
+
+## Limits
+
+- With `lines`, up to three bar series and two lines, standing and side by side; a line's own scale fits its values.
+- Places, spans and trends are drawn on standing bars without `lines`; a trend is not drawn on stacked bars.
 
 Related: Chart, LineChart, PieChart, Sparkline.

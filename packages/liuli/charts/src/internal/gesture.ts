@@ -1,4 +1,4 @@
-import type { PointerEvent } from '@lingxia/view';
+import type { PointerInputEvent } from '@lingxia/view';
 
 // One pointer at a time, so one press's state serves every chart on the page.
 const press = { x: 0, y: 0, index: -1, key: null as string | null, isSideways: false };
@@ -6,7 +6,7 @@ const press = { x: 0, y: 0, index: -1, key: null as string | null, isSideways: f
 const slop = 4;
 
 /** A press landed on datum `index` while `key` was chosen. */
-export function pressed(event: PointerEvent, index: number, key: string | null): void {
+export function pressed(event: PointerInputEvent, index: number, key: string | null): void {
   Object.assign(press, { x: event.x, y: event.y, index, key, isSideways: event.pointer !== 'touch' });
 }
 
@@ -14,7 +14,7 @@ export function pressed(event: PointerEvent, index: number, key: string | null):
  * Whether a move belongs to the chart: a finger must first travel further sideways than up or
  * down, since the page may still take the press for a scroll.
  */
-export function scrubbing(event: PointerEvent): boolean {
+export function scrubbing(event: PointerInputEvent): boolean {
   const [across, along] = [Math.abs(event.x - press.x), Math.abs(event.y - press.y)];
   if (!press.isSideways && across >= slop && across > along) press.isSideways = true;
   return press.isSideways;

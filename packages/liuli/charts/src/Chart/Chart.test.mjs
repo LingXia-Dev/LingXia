@@ -80,7 +80,7 @@ test('Spending: a sixth, seventh and eighth series take their own chart colours'
 
 test('states: loading draws a skeleton shaped like the plot; empty has a mark and a hint; an error has a mark and a retry', async () => {
   const loading = (await renderExample('Chart/Chart', 'StateLoading')).getByTestId('loading');
-  assert.ok(loading.props.accessibilityBusy ?? loading.props.ariaBusy ?? loading.props.busy, 'busy while loading');
+  assert.ok(loading.props.ariaBusy ?? loading.props.busy, 'busy while loading');
   const empty = await renderExample('Chart/Chart', 'StateEmpty');
   empty.getByText('No budget set yet');
   empty.getByText('Set one in Settings to track spending here.');

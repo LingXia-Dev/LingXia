@@ -34,7 +34,7 @@ export function render() {
 ```
 
 <!-- components:start -->
-6 components, each at its own import path, and all of their exports from `@liulidesign/charts`:
+17 components, each at its own import path, and all of their exports from `@liulidesign/charts`:
 
 | Import | Exports | What it is |
 | --- | --- | --- |
@@ -44,6 +44,17 @@ export function render() {
 | `@liulidesign/charts/LineChart` | LineChart | A number over time, as a line that fits its data or an area from zero, for up to five series |
 | `@liulidesign/charts/PieChart` | PieChart | Parts of one whole, as a ring or a solid pie, listed with their amounts in a legend that selects |
 | `@liulidesign/charts/Chart` | Chart, ChartLegend, ChartReadout | The frame every chart sits in: heading, plot, legend, readout and the loading, empty and error states |
+| `@liulidesign/charts/RadarChart` | RadarChart | Several measures of one thing, or a few things compared, as shapes on a web |
+| `@liulidesign/charts/Heatmap` | Heatmap | A number for each pair of two categories, or for each day, as shaded cells |
+| `@liulidesign/charts/ScatterChart` | ScatterChart | Points placed by two numbers, to show how one goes with the other |
+| `@liulidesign/charts/CandlestickChart` | CandlestickChart | Prices over time as candles: open, high, low and close |
+| `@liulidesign/charts/SankeyChart` | SankeyChart | Amounts flowing between stages, each flow a band as wide as its amount |
+| `@liulidesign/charts/FunnelChart` | FunnelChart | Stages that narrow in order, with the share kept from one to the next |
+| `@liulidesign/charts/WaterfallChart` | WaterfallChart | A starting amount, the changes that move it, and the totals they reach |
+| `@liulidesign/charts/GaugeChart` | GaugeChart | How far a measure has come against its scale: a dial, rings or bullet bars |
+| `@liulidesign/charts/BoxplotChart` | BoxplotChart | How values spread within each group: median, middle half, range and outliers |
+| `@liulidesign/charts/TreemapChart` | TreemapChart | Parts of a whole as tiles, each as large as its amount, in groups |
+| `@liulidesign/charts/ChartOverview` | ChartOverview | A whole series small, with a range that sets the part a chart shows |
 <!-- components:end -->
 
 | Import | What it is |
