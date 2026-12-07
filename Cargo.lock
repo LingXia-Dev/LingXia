@@ -4525,6 +4525,7 @@ dependencies = [
  "lingxia-example-echo",
  "lingxia-native-codegen",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 

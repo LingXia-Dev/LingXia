@@ -35,6 +35,20 @@ macro_rules! test_host {
     };
 }
 
+/// A [`TestStore`] whose apps reach the calling crate's routes, or `my_host`'s: a host crate's
+/// routes include those of the native extensions it links.
+#[cfg(feature = "standard")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! test_store {
+    () => {
+        $crate::testing::TestStore::__new(crate::__lingxia_install_routes)
+    };
+    ($krate:ident) => {
+        $crate::testing::TestStore::__new(::$krate::__lingxia_install_routes)
+    };
+}
+
 /// One lxapp session calling routes the way its pages do. Each one starts with fresh
 /// `LxAppState<T>` values.
 pub struct TestHost {
@@ -360,3 +374,84 @@ impl<E: DeserializeOwned, R: DeserializeOwned> TestStream<E, R> {
         }
     }
 }
+
+#[cfg(feature = "standard")]
+mod store {
+    use super::*;
+
+    /// A host's installed lxapps, from [`test_store!`](crate::test_store): [`TestStore::install`]
+    /// takes a package through the install path
+    /// a downloaded update takes and opens it with its Logic running, so a test drives the app as
+    /// the device would.
+    #[doc(hidden)]
+    pub struct TestStore(lxapp::host::testing::TestStore);
+
+    impl TestStore {
+        #[doc(hidden)]
+        pub fn __new(install_routes: fn()) -> Self {
+            static LOGIC: std::sync::Once = std::sync::Once::new();
+            LOGIC.call_once(lingxia_logic::register_logic_runtime);
+            install_routes();
+            Self(lxapp::host::testing::TestStore::new().expect("test store"))
+        }
+
+        /// Makes `appid` the host's home app, which reaches its extensions without a registry
+        /// grant. Once per process: a different home later panics.
+        pub fn home(self, appid: &str) -> Self {
+            let config = serde_json::json!({
+                "productName": "Test",
+                "productVersion": "1.0.0",
+                "homeAppId": appid,
+                "homeAppVersion": "1.0.0",
+            });
+            lingxia_host_config::AppConfig::parse_and_validate(&config.to_string())
+                .and_then(lingxia_host_config::set_app_config)
+                .expect("one home app per test process");
+            self
+        }
+
+        /// Answers each app's privileges from `provider`, as the host's registry would. Once
+        /// per process.
+        pub fn registry(
+            self,
+            provider: impl crate::provider::LxAppRegistryProvider + 'static,
+        ) -> Self {
+            crate::provider::register_lxapp_registry_provider(Box::new(provider));
+            self
+        }
+
+        /// Installs `package`, an lxapp build's output directory. A refused update keeps the
+        /// installed version open, as on a device; a refused first install is the error.
+        pub fn install(&self, package: impl AsRef<std::path::Path>) -> crate::Result<TestApp> {
+            self.0.install(package.as_ref()).map(|app| TestApp { app })
+        }
+
+        /// Closes the app's session, as leaving it does.
+        pub fn close(&self, app: TestApp) -> crate::Result<()> {
+            self.0.close(&app.app.appid)
+        }
+    }
+
+    /// An installed lxapp, open with its Logic running.
+    #[doc(hidden)]
+    pub struct TestApp {
+        app: Arc<LxApp>,
+    }
+
+    impl TestApp {
+        pub fn version(&self) -> String {
+            self.app.current_version()
+        }
+
+        /// Evaluates `script` in the app's Logic and awaits it; a throw keeps its code.
+        pub async fn eval<T: DeserializeOwned>(&self, script: &str) -> crate::Result<T> {
+            let value = self.app.eval_logic(script.to_string()).await.map_err(
+                |(lxapp::EvalError::Thrown(err) | lxapp::EvalError::Unavailable(err))| err,
+            )?;
+            serde_json::from_value(value).map_err(|err| crate::Error::invalid_data(err.to_string()))
+        }
+    }
+}
+#[cfg(feature = "standard")]
+#[doc(hidden)]
+pub use store::{TestApp, TestStore};

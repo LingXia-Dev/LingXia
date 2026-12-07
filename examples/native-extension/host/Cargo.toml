@@ -21,10 +21,15 @@ echo = { package = "lingxia-example-echo", path = "../echo" }
 
 [dev-dependencies]
 serde_json = { workspace = true }
+tempfile = "3"
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [build-dependencies]
 lingxia-native-codegen = { workspace = true }
+
+[[test]]
+name = "e2e"
+required-features = ["testing"]
 
 [[test]]
 name = "linked"

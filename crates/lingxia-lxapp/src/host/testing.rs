@@ -5,7 +5,7 @@ use crate::appservice::LxAppWorkers;
 use crate::lxapp::{AppSessionClass, LxApp, LxAppSessionStatus};
 use lingxia_platform::Platform;
 use std::any::Any;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 /// One lxapp session of `class` under its own data directory, removed on drop.
@@ -67,6 +67,72 @@ impl Drop for TestSession {
     fn drop(&mut self) {
         self.lxapp.lxapp_states.clear();
         crate::host::release_extension_states(&self.lxapp.appid, self.lxapp.session_id());
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// A host's installed lxapps under their own root: a package goes through the install path a
+/// downloaded update takes, then opens with its Logic running.
+#[doc(hidden)]
+pub struct TestStore {
+    manager: crate::lxapp::LxApps,
+    root: PathBuf,
+}
+
+impl TestStore {
+    pub fn new() -> lingxia_error::Result<Self> {
+        // The install records are process-wide; one store per process holds them.
+        static RECORDS: OnceLock<PathBuf> = OnceLock::new();
+        let records = RECORDS.get_or_init(|| {
+            let dir =
+                std::env::temp_dir().join(format!("lingxia-test-records-{}", uuid::Uuid::new_v4()));
+            crate::lxapp::metadata::init(dir.join("metadata.redb")).expect("install records");
+            dir
+        });
+        let root = records.join(uuid::Uuid::new_v4().to_string());
+        let dir = |name: &str| root.join(name).display().to_string();
+        let runtime = Platform::new(dir("data"), dir("cache"), "en-US".to_string())
+            .map_err(|err| lingxia_error::Error::internal(format!("test platform: {err}")))?;
+        let manager = crate::lxapp::LxApps::for_test(runtime, LxAppWorkers::init(4), 4);
+        Ok(Self { manager, root })
+    }
+
+    /// Installs `package`, an lxapp build's output directory, as a downloaded update and opens
+    /// the app. A refused update leaves the installed version open; a refused first install fails.
+    pub fn install(&self, package: &Path) -> lingxia_error::Result<Arc<LxApp>> {
+        let manifest = std::fs::read_to_string(package.join("lxapp.json"))?;
+        let manifest: serde_json::Value = serde_json::from_str(&manifest)
+            .map_err(|err| lingxia_error::Error::invalid_data(err.to_string()))?;
+        let field = |name: &str| {
+            manifest[name].as_str().map(str::to_string).ok_or_else(|| {
+                lingxia_error::Error::invalid_data(format!("lxapp.json has no {name}"))
+            })
+        };
+        let (appid, version) = (field("appId")?, field("version")?);
+        let channel = crate::default_channel();
+        std::fs::create_dir_all(&self.root)?;
+        let archive = self.root.join(format!("{appid}-{version}.lxapp"));
+        let encoder = zstd::stream::write::Encoder::new(std::fs::File::create(&archive)?, 0)?;
+        let mut builder = tar::Builder::new(encoder);
+        builder.append_dir_all(".", package)?;
+        builder.into_inner()?.finish()?;
+        crate::lxapp::metadata::downloaded_upsert(&appid, channel, &version, &archive, None)?;
+        let app = self.manager.ensure_lxapp(appid, channel)?;
+        app.set_status(LxAppSessionStatus::Opened);
+        app.ensure_app_service_running()?;
+        Ok(app)
+    }
+
+    /// Closes `appid`'s session as the host does when the user leaves it.
+    pub fn close(&self, appid: &str) -> lingxia_error::Result<()> {
+        #[cfg(target_vendor = "apple")]
+        let _headless = lingxia_platform::apple_host_stubs::headless_lifecycle();
+        self.manager.retire_lxapp(appid).map(|_| ())
+    }
+}
+
+impl Drop for TestStore {
+    fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
     }
 }

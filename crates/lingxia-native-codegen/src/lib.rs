@@ -2302,6 +2302,8 @@ export interface NativeChannel<In = unknown, Out = In> {
 }
 "#;
 
+// The extension host example's e2e fixture (`tests/echo-app/logic.js`) hand-copies this
+// client's calls rather than running it; keep the two in step.
 const LOGIC_DISPATCH_HELPER: &str = r#"interface LogicNativeBridge {
   invoke<R>(route: string, input?: unknown, pageId?: string): Promise<R>;
   invokeSync<R>(route: string, input?: unknown, pageId?: string): R;

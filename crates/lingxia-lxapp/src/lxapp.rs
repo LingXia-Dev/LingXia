@@ -520,6 +520,15 @@ fn first_evictable_appid(
 }
 
 impl LxApps {
+    #[cfg(feature = "testing")]
+    pub(crate) fn for_test(
+        runtime: Platform,
+        executor: Arc<LxAppWorkers>,
+        capacity: usize,
+    ) -> Self {
+        Self::new(runtime, executor, capacity)
+    }
+
     fn new(runtime: Platform, executor: Arc<LxAppWorkers>, capacity: usize) -> Self {
         info!("LxApps manager initialized with {} workers", capacity);
         let runtime = Arc::new(runtime);
