@@ -1,9 +1,9 @@
 //! Break opportunities inside addresses and URLs, which UAX #14 treats as one unbreakable word:
 //! without them a long one only breaks where `overflow-wrap` runs out of room, mid-letter.
 //!
-//! An email address breaks in rungs, so its parts read as one value: first only before its `@`;
-//! a paragraph whose lines still overflow is shaped again with the domain's dots open too
-//! ([`Rung::Dots`]), its `@` still starting a line, and `overflow-wrap` remains the last resort.
+//! An email address breaks in rungs, so it reads as one value: it moves whole while it fits a line
+//! ([`Rung::Whole`]); a paragraph where it does not is shaped again with its `@` and the domain's
+//! dots open ([`Rung::Dots`]), its `@` still starting a line, and `overflow-wrap` remains the last resort.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -12,15 +12,15 @@ use parley::{LineBreakContext, LineBreakOverrideFn};
 /// Which of an email address's breaks are open.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Rung {
-    /// Only before the `@`: the local part and the domain each stay whole.
-    At,
-    /// Also before each dot of the domain.
+    /// None: the address moves to the next line whole.
+    Whole,
+    /// Before the `@` and before each dot of the domain.
     Dots,
 }
 
-/// Each email address in `text`, as the byte offsets of its `@` and of its end: the spans
+/// Each email address in `text`, as the byte offsets of its start, its `@` and its end: the spans
 /// whose breaks come in rungs.
-pub(crate) fn email_spans(text: &str) -> Vec<(usize, usize)> {
+pub(crate) fn email_spans(text: &str) -> Vec<(usize, usize, usize)> {
     if !text.contains('@') {
         return Vec::new();
     }
@@ -34,7 +34,7 @@ pub(crate) fn email_spans(text: &str) -> Vec<(usize, usize)> {
         .filter(|&(start, end)| is_email(&chars[start..end]))
         .filter_map(|(start, end)| {
             let at = (start..end).find(|&i| chars[i] == '@')?;
-            Some((bytes[at], bytes[end]))
+            Some((bytes[start], bytes[at], bytes[end]))
         })
         .collect()
 }
@@ -89,7 +89,7 @@ fn tokens(chars: &[char]) -> impl Iterator<Item = (usize, usize)> + '_ {
 }
 
 /// Per char index `i`, the decision for the pair `(i - 1, i)`. In a URL: a break after `@`, `-`
-/// or a run of `/`, and before `.`. In an email address: before the `@`, and at [`Rung::Dots`]
+/// or a run of `/`, and before `.`. In an email address, at [`Rung::Dots`] only: before the `@` and
 /// before each dot of the domain. A break that would leave one or two letters alone at the end
 /// is dropped when an earlier break exists; every other pair inside the token is closed.
 /// Text outside those tokens defers to UAX #14.
@@ -121,7 +121,8 @@ fn decisions(chars: &[char], rung: Rung) -> Vec<Option<bool>> {
                 match (token[i - 1], token[i]) {
                     (b, '@') if !domain => {
                         domain = true;
-                        b.is_alphanumeric() || matches!(b, '.' | '_' | '-' | '+')
+                        rung == Rung::Dots
+                            && (b.is_alphanumeric() || matches!(b, '.' | '_' | '-' | '+'))
                     }
                     (b, '.') => domain && rung == Rung::Dots && b.is_alphanumeric(),
                     _ => false,
@@ -173,10 +174,10 @@ mod tests {
     }
 
     #[test]
-    fn an_address_breaks_before_the_at_first_and_then_before_the_domain_dots() {
+    fn an_address_is_whole_first_and_then_breaks_before_the_at_and_the_domain_dots() {
         assert_eq!(
-            rung("ana.maria@example.com", Rung::At),
-            ["ana.maria", "@example.com"]
+            rung("ana.maria@example.com", Rung::Whole),
+            ["ana.maria@example.com"]
         );
         assert_eq!(
             rung("ana.maria@example.com", Rung::Dots),

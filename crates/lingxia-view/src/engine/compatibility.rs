@@ -120,7 +120,9 @@ mod tests {
             super::super::supports(super::super::Feature::BoundedJobs)
         );
         for invalid in [
-            source(1, 102, vec![]),
+            // Equality both ways: a host of the previous ABI refuses this one's bundles, as this host refuses its.
+            source(ABI - 1, 102, vec![]),
+            source(ABI + 1, 102, vec![]),
             source(ABI, 999, vec![]),
             source(ABI, 102, vec!["unknown"]),
         ] {

@@ -135,3 +135,131 @@ fn a_default_seeds_an_unbound_control_once() {
     let frame = page.layout(300, 400, 1.0).unwrap();
     assert_eq!(frame.nodes[1].checked, Some(true));
 }
+
+#[test]
+fn track_placement_start_puts_the_track_before_the_label_text_or_children() {
+    let mut page = ViewSession::new(&super::source(
+        "function render(){const s=(id,at,...c)=>h('switch',{'aria-label':'Wifi','data-testid':id,trackPlacement:at,style:{width:300}},...c);return h('page',{},s('end',undefined,'Wifi'),s('start','start','Wifi'),s('composed','start',h('view',{'data-testid':'words',style:{height:20}})))}",
+    ))
+    .unwrap();
+    let display = page.layout(400, 600, 1.0).unwrap();
+    let node = |id: &str| {
+        display
+            .nodes
+            .iter()
+            .find(|node| node.test_id == id)
+            .unwrap()
+            .bounds
+    };
+    // The off track: the 52 x 32 rect inside each switch's box.
+    let track = |id: &str| {
+        let [x, y, w, h] = node(id);
+        display
+            .commands
+            .iter()
+            .find_map(|paint| match paint {
+                crate::scene::paint::Paint::Rect { bounds, .. }
+                    if bounds[2] == 52.0
+                        && bounds[3] == 32.0
+                        && bounds[0] >= x
+                        && bounds[0] + 52.0 <= x + w
+                        && bounds[1] >= y
+                        && bounds[1] + 32.0 <= y + h =>
+                {
+                    Some(bounds[0] - x)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        track("end"),
+        300.0 - 12.0 - 52.0,
+        "by default after the label"
+    );
+    assert_eq!(track("start"), 12.0, "before it");
+    assert_eq!(track("composed"), 12.0);
+    // The label's first glyph, from the switch's left edge.
+    let label = |id: &str| {
+        let [x, y, _, h] = node(id);
+        display
+            .commands
+            .iter()
+            .filter_map(|paint| match paint {
+                crate::scene::paint::Paint::Text { glyphs, .. } => glyphs.first(),
+                _ => None,
+            })
+            .find(|glyph| glyph.y >= y && glyph.y <= y + h)
+            .unwrap()
+            .x
+            - x
+    };
+    assert!(label("end") < 20.0, "{}", label("end"));
+    assert!(
+        label("start") >= 12.0 + 52.0 + 12.0,
+        "the label clears the track: {}",
+        label("start")
+    );
+    let [words, ..] = node("words");
+    assert_eq!(
+        words - node("composed")[0],
+        12.0 + 52.0 + 12.0,
+        "children lay out after the track"
+    );
+}
+
+#[test]
+fn a_right_to_left_page_mirrors_the_switch_track_and_the_checkbox_box() {
+    let mut page = ViewSession::new(&super::source(
+        "function render(){const s=(id,at,on)=>h('switch',{'aria-label':'Wifi','data-testid':id,trackPlacement:at,value:!!on,onChange(){},style:{width:300}},'Wifi');return h('page',{dir:'rtl'},s('end',undefined),s('start','start'),s('on',undefined,true),h('checkbox',{'aria-label':'Agree','data-testid':'box',style:{width:300}},'Agree'))}",
+    ))
+    .unwrap();
+    let display = page.layout(400, 600, 1.0).unwrap();
+    let node = |id: &str| {
+        display
+            .nodes
+            .iter()
+            .find(|node| node.test_id == id)
+            .unwrap()
+            .bounds
+    };
+    // The first rect of the given size inside a node's box, from its left edge.
+    let mark = |id: &str, size: [f32; 2]| {
+        let [x, y, w, h] = node(id);
+        display
+            .commands
+            .iter()
+            .find_map(|paint| match paint {
+                crate::scene::paint::Paint::Rect { bounds, .. }
+                    if bounds[2] == size[0]
+                        && bounds[3] == size[1]
+                        && bounds[0] >= x
+                        && bounds[0] + size[0] <= x + w
+                        && bounds[1] >= y
+                        && bounds[1] + size[1] <= y + h =>
+                {
+                    Some(bounds[0] - x)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(mark("end", [52.0, 32.0]), 12.0, "the end is the left");
+    assert_eq!(
+        mark("start", [52.0, 32.0]),
+        300.0 - 12.0 - 52.0,
+        "the start is the right"
+    );
+    assert_eq!(
+        mark("box", [24.0, 24.0]),
+        300.0 - 12.0 - 24.0,
+        "the box sits at the start, inside its padding"
+    );
+    // The thumb, 4 inside the 32-high track: off toward the start, on toward the end.
+    assert_eq!(
+        mark("end", [24.0, 24.0]),
+        12.0 + 52.0 - 4.0 - 24.0,
+        "off is the right"
+    );
+    assert_eq!(mark("on", [24.0, 24.0]), 12.0 + 4.0, "on is the left");
+}

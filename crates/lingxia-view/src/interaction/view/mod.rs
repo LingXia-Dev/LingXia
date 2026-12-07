@@ -16,6 +16,7 @@ use std::sync::Arc;
 mod accessibility;
 mod automation;
 mod crossing;
+mod file_drop;
 mod scrub;
 pub use automation::AutomationAct;
 mod effects;
@@ -24,6 +25,9 @@ mod number;
 mod pinch;
 mod pointer;
 mod pointers;
+mod reorder;
+mod select_scroll;
+pub(crate) use reorder::{handle_place, place_in};
 mod wheel;
 pub use wheel::{Magnify, WHEEL_IDLE, Wheel, WheelPhase};
 
@@ -32,7 +36,7 @@ use effects::press;
 pub use effects::{
     AccessibilityEffect, Dispatch, Effect, PinchReport, PointerReport, Sample, WheelReport,
 };
-pub use keyboard::Key;
+pub use keyboard::{CHAR_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
 pub use pointer::{Modifiers, Pointer, PointerKind, PointerPhase};
 
 /// What drove the last input. Core owns it so every platform agrees on when focus is visible:
@@ -63,7 +67,6 @@ struct Activation {
     scale: f32,
     point: Option<[f32; 2]>,
     word: bool,
-    selection: Option<i64>,
     keyboard: bool,
 }
 
@@ -82,11 +85,15 @@ struct Gesture {
     context: Option<usize>,
     /// A selectable static text under the press, for long-press selection.
     selectable: Option<usize>,
+    /// A text or view `interestFor` under a finger: a long press shows its hint.
+    hint: Option<usize>,
     /// A fine pointer is dragging a selection across `selectable` text.
     selecting: bool,
     /// The innermost `drag` element under the press, and whether the finger moves it.
     drag: Option<String>,
     holding: bool,
+    /// The `onReorder` child under the press; a long press or a moved handle lifts it.
+    reorder: Option<reorder::ReorderPress>,
     /// Where the scrolled region was when the finger took it, for `snap-always`.
     scroll_from: f32,
     /// Same-axis scrolls inside and around the held element, and the one that moved last.
@@ -95,12 +102,17 @@ struct Gesture {
     mover: Option<String>,
     /// A finger or button is down.
     touching: bool,
+    /// The press opened a menu: it may slide onto an item and release there.
+    menu: bool,
 }
 
 impl Gesture {
     /// A press, menu or text target held by index: unchanged frames keep the indices valid.
     fn holds_targets(&self) -> bool {
-        self.pressed.is_some() || self.context.is_some() || self.selectable.is_some()
+        self.pressed.is_some()
+            || self.context.is_some()
+            || self.selectable.is_some()
+            || self.hint.is_some()
     }
 }
 
@@ -118,11 +130,24 @@ pub struct ViewInteraction {
     frame: Option<Arc<PresentedFrame>>,
     scroll: ScrollModel,
     drag: crate::interaction::drag::DragModel,
+    reorder: crate::interaction::reorder::ReorderModel,
+    /// When the host last stepped a reorder: the edge scroll moves by the time since.
+    reorder_clock: Option<std::time::Duration>,
+    /// A selection end dragged by a handle or the mouse, for the edge scroll it drives.
+    select_scroll: Option<select_scroll::SelectDrag>,
+    /// When the host last stepped that edge scroll.
+    select_clock: Option<std::time::Duration>,
+    /// The frame a key or assistive move was sent from: another waits for the new order.
+    reorder_sent: Option<(CommitTicket, std::time::Instant)>,
+    /// A key or assistive move under way: its grip is revealed and keeps focus at its new place.
+    reorder_moving: Option<reorder::Moving>,
     reach: ReachTracker,
     ids: SemanticIds,
     slider: SliderInput,
     /// The slider whose `onPressChange` last heard true: identity, handle and its commit.
     slider_press: Option<(String, u64, CommitTicket)>,
+    /// The `repeat` button held past the long-press time: identity, `onClick` handle and commit.
+    repeating: Option<(String, u64, CommitTicket)>,
     gesture: Gesture,
     keyboard_focus: Option<usize>,
     /// Whether `keyboard_focus` shows its ring: false after a pointer moved focus.
@@ -160,6 +185,8 @@ pub struct ViewInteraction {
     moved: bool,
     /// Elements with a crossing callback the fine pointer is over, outermost first.
     pointer_over: Vec<crossing::Over>,
+    /// The `onDrop` element a file drag is over.
+    drop_over: Option<file_drop::Over>,
     /// The `onPointer` element a pointer went down on.
     scrub: Option<scrub::Scrub>,
     /// The `onPointer` element the fine pointer is over, and where.
@@ -181,6 +208,10 @@ pub struct ViewInteraction {
     contract_logged: std::collections::HashSet<(crate::semantics::contract::Rule, String, String)>,
     /// Last seen `focusRequest` counter per element identity, so each request fires once.
     focus_requests: std::collections::HashMap<String, u64>,
+    /// The keys the page's `useKeyCommand`s bind.
+    key_commands: Vec<Key>,
+    /// The last command chord and when it arrived, to run a held one once.
+    last_key_command: Option<(Key, std::time::Instant)>,
 }
 
 /// What a presentation produced besides pixels.
@@ -220,10 +251,49 @@ impl ViewInteraction {
             })
     }
 
+    /// The cursor a mouse or pen at logical `point` shows: a held press or drag keeps its
+    /// element's, wherever the pointer goes. `None` off the page or over a `<webview>`.
+    pub fn cursor(&self, point: Option<[f32; 2]>) -> Option<crate::interaction::cursor::Cursor> {
+        use crate::interaction::cursor::Cursor;
+        let frame = self.frame.as_ref()?;
+        let node = |identity: &str| frame.index_of(identity).map(|index| &frame.nodes[index]);
+        if self.reorder.lifted() {
+            return Some(Cursor::Grabbing);
+        }
+        if self.gesture.touching {
+            if self.gesture.holding
+                && let Some(drag) = self.gesture.drag.as_deref()
+            {
+                return Some(
+                    node(drag)
+                        .and_then(|node| node.cursor_active)
+                        .unwrap_or(Cursor::Grabbing),
+                );
+            }
+            if self.gesture.selecting {
+                return Some(Cursor::Text);
+            }
+            let held = self
+                .scrub
+                .as_ref()
+                .and_then(|scrub| node(&scrub.identity))
+                .or_else(|| {
+                    self.gesture
+                        .pressed
+                        .and_then(|index| frame.nodes.get(index))
+                });
+            if let Some(held) = held {
+                return Some(held.cursor_active.unwrap_or(held.cursor));
+            }
+        }
+        frame.cursor_at(point?)
+    }
+
     /// Scroll and drag offsets to request with the next frame.
     pub fn offsets(&self) -> HashMap<String, f32> {
         let mut offsets = self.scroll.snapshot();
         self.drag.snapshot_into(&mut offsets);
+        self.reorder.snapshot_into(&mut offsets);
         offsets
     }
 
@@ -492,6 +562,7 @@ impl ViewInteraction {
         self.pending_focus = None;
         self.activation = None;
         let mut effects = self.cancel_press();
+        self.end_repeat(&mut effects);
         effects.push(Effect::StopFling);
         let mut reported = self.scrub_cancel();
         // A held drag element is let go where it is, as a cancelled finger lets it go.
@@ -504,6 +575,12 @@ impl ViewInteraction {
             } else {
                 self.drag.resume(&identity);
             }
+        }
+        self.select_scroll = None;
+        // A lifted reorder child goes back to its place; no drop is reported.
+        if self.reorder.lifted() {
+            self.reorder.cancel();
+            effects.push(Effect::Redraw);
         }
         reported |= self.pinch_cancel();
         reported |= self.cancel_pointers();
@@ -705,12 +782,37 @@ impl ViewInteraction {
             };
             self.gesture.context = refind(self.gesture.context);
             self.gesture.selectable = refind(self.gesture.selectable);
+            // A press waiting to lift follows its container and child by identity, so a page that
+            // re-renders during the hold (a clock, a streaming reply) still lifts the row.
+            self.gesture.reorder = self.gesture.reorder.take().and_then(|press| {
+                let old = previous.as_ref()?;
+                let item = *old.nodes[press.container]
+                    .reorder
+                    .as_ref()?
+                    .items
+                    .get(press.place)?;
+                let container = next.index_of(&old.nodes[press.container].identity)?;
+                let held = &old.nodes[item].identity;
+                let place = next.nodes[container]
+                    .reorder
+                    .as_ref()?
+                    .items
+                    .iter()
+                    .position(|each| next.nodes[*each].identity == *held)?;
+                Some(reorder::ReorderPress {
+                    container,
+                    place,
+                    handle: press.handle,
+                })
+            });
             if rebound.is_none() {
                 self.gesture.pressed = None;
                 effects.push(Effect::ClearPress);
+                self.end_repeat(&mut effects);
                 // The timer still serves a menu, a selection or a hold that followed the relayout.
                 if self.gesture.context.is_none()
                     && self.gesture.selectable.is_none()
+                    && self.gesture.reorder.is_none()
                     && !self.hold_armed()
                 {
                     effects.push(Effect::CancelLongPress);
@@ -719,6 +821,7 @@ impl ViewInteraction {
             if rebound.is_some()
                 || self.gesture.context.is_some()
                 || self.gesture.selectable.is_some()
+                || self.gesture.reorder.is_some()
             {
                 self.gesture.pressed_commit = Some(next.commit);
             }
@@ -767,6 +870,11 @@ impl ViewInteraction {
         if self.drag.accept(&next) {
             effects.push(Effect::Redraw);
         }
+        if self.reorder.accept(&next, requested_offsets) {
+            effects.push(Effect::Redraw);
+        }
+        let moved = self.reorder_moved(&next);
+        effects.extend(moved);
         let Reached { edges, more } = self.reach.presented(&next);
         let reach = (!edges.is_empty() || more).then(|| Dispatch::Reach {
             commit: next.commit,
@@ -915,16 +1023,10 @@ impl ViewInteraction {
 
     // ---- pointer -------------------------------------------------------
 
-    fn activate(
-        &mut self,
-        index: usize,
-        point: Option<[f32; 2]>,
-        word: bool,
-        selection: Option<i64>,
-    ) -> Vec<Effect> {
+    fn activate(&mut self, index: usize, point: Option<[f32; 2]>, word: bool) -> Vec<Effect> {
         self.slider.cancel();
         let released = self.sync_slider_press();
-        let mut effects = self.activate_target(index, point, word, selection);
+        let mut effects = self.activate_target(index, point, word);
         effects.extend(released);
         effects
     }
@@ -934,7 +1036,6 @@ impl ViewInteraction {
         index: usize,
         point: Option<[f32; 2]>,
         word: bool,
-        selection: Option<i64>,
     ) -> Vec<Effect> {
         let Some(frame) = self.frame.clone() else {
             return Vec::new();
@@ -942,6 +1043,10 @@ impl ViewInteraction {
         let Some(node) = frame.node(index).filter(|node| frame::visible(node)) else {
             return Vec::new();
         };
+        // Enter, Space, a tab's arrival or a reader's Click on one of these does nothing.
+        if node.aria_disabled || node.read_only || node.reorder_handle {
+            return Vec::new();
+        }
         self.pending_focus = None;
         self.slider.cancel();
         // A select opens the View's picker; the choice returns as the select's own choice.
@@ -956,34 +1061,20 @@ impl ViewInteraction {
             });
             return vec![Effect::Dispatch];
         }
-        let mut effects = Vec::new();
-        if let Some(point) = point {
-            effects.extend(self.dismiss_plots(frame.outside_plot_selections(point)));
-        }
         self.invoker = Some(node.identity.to_string());
+        // A finger in an editor's touch band lands outside its box; the caret goes to the nearest point inside.
+        let point = if frame::editable(node) {
+            point.map(|point| inside(node.visible_bounds, point))
+        } else {
+            point
+        };
         self.activation = Some(Activation {
             node: node.clone(),
             commit: frame.commit,
             scale: frame.scale,
             point,
             word,
-            selection,
             keyboard: false,
-        });
-        effects.push(Effect::Dispatch);
-        effects
-    }
-
-    fn dismiss_plots(&mut self, identities: Vec<String>) -> Vec<Effect> {
-        let Some(frame) = &self.frame else {
-            return Vec::new();
-        };
-        if identities.is_empty() {
-            return Vec::new();
-        }
-        self.dispatches.push(Dispatch::DismissPlots {
-            commit: frame.commit,
-            identities,
         });
         vec![Effect::Dispatch]
     }
@@ -999,19 +1090,6 @@ impl ViewInteraction {
         let Some(frame) = self.frame.clone() else {
             return Vec::new();
         };
-        for dispatch in &mut dispatches {
-            if let Dispatch::DismissPlots { commit, identities } = dispatch
-                && *commit != frame.commit
-            {
-                identities.retain(|identity| {
-                    frame
-                        .index_of(identity)
-                        .is_some_and(|i| frame::plot_can_clear(&frame.nodes[i]))
-                });
-                *commit = frame.commit;
-            }
-        }
-        dispatches.retain(|dispatch| !matches!(dispatch, Dispatch::DismissPlots { identities, .. } if identities.is_empty()));
         if let Some(activation) = self.activation.take() {
             // The same control by identity when its content changed since the tap (a toggle's
             // label, say): a newer frame must not cost the user the input.
@@ -1035,23 +1113,11 @@ impl ViewInteraction {
                         word: activation.word,
                         keyboard: activation.keyboard,
                     });
-                } else if frame::plot_enabled(node) {
-                    let (mode, index) = match (activation.selection, activation.point) {
-                        (Some(selection), _) => (2, selection),
-                        (None, Some(_)) => (0, -1),
-                        (None, None) => (1, -1),
-                    };
-                    dispatches.push(Dispatch::Plot {
-                        commit: frame.commit,
-                        identity: node.identity.to_string(),
-                        mode,
-                        point: activation.point.unwrap_or([0.0; 2]),
-                        index,
-                    });
                 } else if let Some(handle) = node.on_click.filter(|handle| *handle != 0) {
                     dispatches.push(Dispatch::Click {
                         commit: frame.commit,
                         handle,
+                        point: activation.point,
                     });
                 } else {
                     self.dropped.push(DroppedActivation {
@@ -1083,4 +1149,13 @@ impl ViewInteraction {
     }
 
     // ---- sliders -------------------------------------------------------
+}
+
+/// `point` moved the least to lie inside `[x, y, w, h]`, half a point in from its edges.
+fn inside([x, y, w, h]: [f32; 4], [px, py]: [f32; 2]) -> [f32; 2] {
+    let clamp = |value: f32, start: f32, size: f32| {
+        let inset = (size / 2.0).min(0.5);
+        value.clamp(start + inset, start + size - inset)
+    };
+    [clamp(px, x, w), clamp(py, y, h)]
 }

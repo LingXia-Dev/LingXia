@@ -1156,3 +1156,40 @@ fn a_full_report_set_stays_silent_instead_of_reporting_every_frame() {
     assert!(!page.canvas_report("VIEW_CANVAS: one more".into()));
     assert!(!page.canvas_report("VIEW_CANVAS: one more".into()));
 }
+
+/// Static chart paths against a ticking label: what re-encoding unchanged paths each frame
+/// costs. Run with `--release --ignored --nocapture`.
+#[test]
+#[ignore]
+fn static_chart_path_cost() {
+    let page = |charts: usize| {
+        ViewSession::new(&source(&format!(
+            "const line=Array.from({{length:200}},(_,i)=>`${{i?'L':'M'}}${{i*1.6}} ${{80+60*Math.sin(i/9)}}`).join(' ');\
+             function render(){{const n=useLocal(0);globalThis.tick=()=>n.set(n.value+1);\
+             return h('view',{{}},h('text',{{}},String(n.value)),\
+             ...Array.from({{length:{charts}}},(_,c)=>h('vector',{{key:c,'aria-hidden':true,style:{{width:320,height:160}},\
+             viewBox:[0,0,320,160],paths:[{{d:line,stroke:'#2563eb',strokeWidth:2}},{{d:line+' L318 160 L0 160 Z',fill:'#2563eb22'}}]}})))}}"
+        )))
+        .unwrap()
+    };
+    for charts in [0, 4, 16] {
+        let mut page = page(charts);
+        page.layout(360, 3000, 2.0).unwrap();
+        let frames = 30;
+        let (mut prepare, mut raster) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+        for _ in 0..frames {
+            page.eval("tick()").unwrap();
+            let started = std::time::Instant::now();
+            let display = page.prepare_native(360, 3000, 2.0, true, None, Ok).unwrap();
+            prepare += started.elapsed();
+            let started = std::time::Instant::now();
+            display.rasterize().unwrap();
+            raster += started.elapsed();
+        }
+        println!(
+            "{charts} charts: prepare {:?}, rasterize {:?} per frame",
+            prepare / frames,
+            raster / frames
+        );
+    }
+}

@@ -7,8 +7,23 @@ use crate::platform::PlatformAdapter;
 use std::sync::Arc;
 use std::time::Duration;
 
+// What a hint waits unless its `openDelay` and `closeDelay` say otherwise.
 const SHOW: Duration = Duration::from_millis(500);
 const HIDE: Duration = Duration::from_millis(250);
+
+/// The wait before showing (`[0]`) or hiding (`[1]`) the hint of the trigger at `identity`.
+fn delay(
+    nodes: &[crate::scene::node::NodeSnapshot],
+    identity: Option<&str>,
+    show: bool,
+) -> Duration {
+    identity
+        .and_then(|identity| nodes.iter().find(|node| &*node.identity == identity))
+        .and_then(|node| node.interest_delay[usize::from(!show)])
+        .map_or(if show { SHOW } else { HIDE }, |ms| {
+            Duration::from_millis(u64::from(ms))
+        })
+}
 
 #[derive(Default)]
 pub(super) struct Interest {
@@ -174,6 +189,13 @@ impl<A: PlatformAdapter> Inner<A> {
         self.interest_changed();
     }
 
+    /// A finger held on a hover-only trigger: its hint shows now, as the hold was the wait. It
+    /// closes as any hint does, on a press elsewhere.
+    pub(super) fn interest_held(self: &Arc<Self>, trigger: String) {
+        self.main().interest.hovered = Some(trigger);
+        self.interest_after(Some(Duration::ZERO));
+    }
+
     pub(super) fn interest_focused(self: &Arc<Self>, trigger: Option<String>) {
         {
             let mut main = self.main();
@@ -186,7 +208,12 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     fn interest_changed(self: &Arc<Self>) {
-        let (wanted, token) = {
+        self.interest_after(None);
+    }
+
+    /// Acts on the wanted trigger after `wait`, else after the hint's own delay.
+    fn interest_after(self: &Arc<Self>, wait: Option<Duration>) {
+        let (wanted, token, delay) = {
             let mut main = self.main();
             let interest = &mut main.interest;
             interest.timer += 1;
@@ -199,9 +226,17 @@ impl<A: PlatformAdapter> Inner<A> {
             if wanted.is_none() && interest.shown.is_none() {
                 return;
             }
-            (wanted, interest.timer)
+            let (timer, trigger) = (
+                interest.timer,
+                wanted.clone().or_else(|| interest.shown.clone()),
+            );
+            let nodes = main
+                .interaction
+                .frame()
+                .map_or(&[][..], |frame| &frame.nodes[..]);
+            let delay = wait.unwrap_or_else(|| delay(nodes, trigger.as_deref(), wanted.is_some()));
+            (wanted, timer, delay)
         };
-        let delay = if wanted.is_some() { SHOW } else { HIDE };
         let (inner, page) = (self.clone(), self.lifecycle.page());
         self.adapter.post_after(
             delay,

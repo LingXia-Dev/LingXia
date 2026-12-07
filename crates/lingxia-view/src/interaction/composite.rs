@@ -107,8 +107,9 @@ impl Composite {
             (Self::Menu | Self::ListBox | Self::Tree, Key::Down) => Move::Next,
             (Self::TabList | Self::Toolbar | Self::RadioGroup, Key::Left) => left,
             (Self::TabList | Self::Toolbar | Self::RadioGroup, Key::Right) => right,
-            (Self::RadioGroup, Key::Up) => Move::Previous,
-            (Self::RadioGroup, Key::Down) => Move::Next,
+            // Up and Down too, so a column of buttons moves the way it reads.
+            (Self::RadioGroup | Self::Toolbar, Key::Up) => Move::Previous,
+            (Self::RadioGroup | Self::Toolbar, Key::Down) => Move::Next,
             // A grid's Home and End are its row's ends; they matched above.
             (Self::Grid, Key::Left) => left,
             (Self::Grid, Key::Right) => right,
@@ -199,7 +200,9 @@ impl Composites {
             .filter(|index| {
                 self.container_of(*index)
                     .is_some_and(|(owner, _)| owner == container)
-                    && clickable(&frame.nodes[*index])
+                    // An `aria-disabled` item stays on the arrows' path; its press does nothing.
+                    && (clickable(&frame.nodes[*index])
+                        || super::frame::acts(&frame.nodes[*index]).any(super::frame::Acts::STILL))
                     && super::keyboard::candidate(frame, *index, &revealable)
             })
             .collect()

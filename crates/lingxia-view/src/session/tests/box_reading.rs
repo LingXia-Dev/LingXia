@@ -79,20 +79,20 @@ fn a_box_costs_one_more_frame_and_then_settles() {
 }
 
 #[test]
-fn text_button_scroll_vector_and_plot_report_a_box_and_a_remounted_element_reports_again() {
+fn text_button_scroll_and_vector_report_a_box_and_a_remounted_element_reports_again() {
     let worker = ViewWorker::spawn("test-box-tags").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = page(
         &platform,
         &worker,
-        "function render(){const seen=useLocal(''),shown=useLocal(true);const on=t=>s=>{if(s.width>0&&s.height>0)seen.set(seen.value+t)};return h('page',{},h('button',{'data-testid':'flip',onClick(){shown.set(!shown.value)}},'F'),shown.value&&h('text',{key:'t',onLayout:on('T')},'Text'),h('scroll',{onLayout:on('S'),style:{height:40}},h('view',{style:{height:200}})),h('vector',{onLayout:on('V'),paths:[{d:'M0 0L10 10',stroke:'#000000'}],style:{width:20,height:20}}),h('plot',{onLayout:on('P'),kind:'bar',values:[1,2],'aria-label':'P',style:{height:60}}),h('button',{onLayout:on('B'),onClick(){}},'Go'),h('text',{'data-testid':'seen-'+seen.value.split('').sort().join('')},'s'))}",
+        "function render(){const seen=useLocal(''),shown=useLocal(true);const on=t=>s=>{if(s.width>0&&s.height>0)seen.set(seen.value+t)};return h('page',{},h('button',{'data-testid':'flip',onClick(){shown.set(!shown.value)}},'F'),shown.value&&h('text',{key:'t',onLayout:on('T')},'Text'),h('scroll',{onLayout:on('S'),style:{height:40}},h('view',{style:{height:200}})),h('vector',{onLayout:on('V'),paths:[{d:'M0 0L10 10',stroke:'#000000'}],style:{width:20,height:20}}),h('button',{onLayout:on('B'),onClick(){}},'Go'),h('text',{'data-testid':'seen-'+seen.value.split('').sort().join('')},'s'))}",
     );
-    assert_eq!(count(&host, "seen-BPSTV"), 1, "each element reported once");
+    assert_eq!(count(&host, "seen-BSTV"), 1, "each element reported once");
     click(&platform, &host, "flip");
-    assert_eq!(count(&host, "seen-BPSTV"), 1, "unmounting reports nothing");
+    assert_eq!(count(&host, "seen-BSTV"), 1, "unmounting reports nothing");
     click(&platform, &host, "flip");
     assert_eq!(
-        count(&host, "seen-BPSTTV"),
+        count(&host, "seen-BSTTV"),
         1,
         "mounted again, the text reports again"
     );
@@ -141,6 +141,46 @@ fn a_box_delivers_its_content_widths_to_the_page() {
         "function render(){const box=useBox();const b=box.value;return h('page',{},h('view',{box,style:{width:300}},h('text',{style:{fontSize:16}},'Hello wonderful world')),h('text',{'data-testid':'fits-'+(b?String(b.minContentWidth>0&&b.maxContentWidth>b.minContentWidth&&b.maxContentWidth<b.width):'none')},'f'))}",
     );
     assert_eq!(count(&host, "fits-true"), 1);
+}
+
+#[test]
+fn a_box_says_whether_its_text_is_cut() {
+    let worker = ViewWorker::spawn("test-box-truncated").unwrap();
+    let platform = Platform::new(&[&worker]);
+    // A clamped paragraph, a one-line label cut with an ellipsis, and a short text that fits;
+    // pressing widens the clamped one until it fits.
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){const a=useBox(),b=useBox(),c=useBox(),wide=useLocal(false);const cut=x=>x.value?String(x.value.truncated):'none';return h('page',{},h('text',{box:a,style:{width:wide.value?2000:120,fontSize:16,lineClamp:2}},'A long paragraph that cannot fit two lines of this narrow box, so it is clamped'),h('text',{box:b,style:{width:80,fontSize:16,whiteSpace:'nowrap',textOverflow:'ellipsis'}},'A label longer than its box'),h('text',{box:c,style:{width:200,fontSize:16,lineClamp:2}},'Short'),h('button',{'data-testid':'widen',onClick:()=>wide.set(true)},'Widen'),h('text',{'data-testid':'cut-'+cut(a)+'-'+cut(b)+'-'+cut(c)},'r'))}",
+    );
+    assert_eq!(count(&host, "cut-true-true-false"), 1);
+    click(&platform, &host, "widen");
+    assert_eq!(
+        count(&host, "cut-false-true-false"),
+        1,
+        "wide enough, it is whole again"
+    );
+}
+
+#[test]
+fn a_box_reports_a_cut_that_flips_alone_and_not_an_empty_last_line() {
+    let worker = ViewWorker::spawn("test-box-truncated-flip").unwrap();
+    let platform = Platform::new(&[&worker]);
+    // A fixed box whose clamp opens: only the flag changes, the rest overflowing it. Then a line ending in a newline,
+    // clamped to one line: the empty line after it holds nothing to lose.
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){const a=useBox(),b=useBox(),open=useLocal(false);const cut=x=>x.value?String(x.value.truncated):'none';return h('page',{},h('text',{box:a,style:{width:120,height:60,fontSize:16,lineClamp:open.value?20:2}},'A long paragraph that cannot fit two lines of this narrow box, so it is clamped'),h('text',{box:b,style:{width:200,fontSize:16,lineClamp:1,whiteSpace:'pre-line'}},'Hello\\n'),h('button',{'data-testid':'open',onClick:()=>open.set(true)},'Open'),h('text',{'data-testid':'cut-'+cut(a)+'-'+cut(b)},'r'))}",
+    );
+    assert_eq!(count(&host, "cut-true-false"), 1);
+    click(&platform, &host, "open");
+    assert_eq!(
+        count(&host, "cut-false-false"),
+        1,
+        "the same box, no longer cut"
+    );
 }
 
 #[cfg(feature = "hot-swap")]

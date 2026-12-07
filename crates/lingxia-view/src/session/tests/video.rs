@@ -43,7 +43,7 @@ impl Player for Fake {
 fn video_events_reach_a_page_that_committed_since_it_last_presented() {
     install(|_| Ok(Box::new(Fake::default())));
     let module = crate::session::tests::source(
-        "function render(){const clip=useVideo();return h('view',{},h('video',{player:clip,src:'clip.mp4',style:{width:160,height:90}}),h('text',{'data-testid':'duration'},clip.duration===null?'none':String(clip.duration)))}",
+        "function render(){const clip=useVideo();return h('view',{},h('video',{ref:clip,src:'clip.mp4',style:{width:160,height:90}}),h('text',{'data-testid':'duration'},clip.duration===null?'none':String(clip.duration)))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.layout(200, 200, 1.0).unwrap();
@@ -71,12 +71,21 @@ fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
     use crate::renderer::gpu::video::{command, status};
     install(|_| Ok(Box::new(Fake::default())));
     let module = crate::session::tests::source(
-        "function render(){const held=useVideo();return h('video',{player:held,src:'held.mp4',style:{width:160,height:90}})}",
+        "function render(){const held=useVideo();return h('video',{ref:held,src:'held.mp4',style:{width:160,height:90}})}",
     );
     let mut page = ViewSession::new(&module).unwrap();
-    page.layout(200, 200, 1.0).unwrap();
+    let display = page.layout(200, 200, 1.0).unwrap();
     let scope = page.video_scope();
-    let key = crate::scene::video::key(scope, "name:held");
+    let player: String = display
+        .commands
+        .iter()
+        .find_map(|paint| match paint {
+            crate::scene::paint::Paint::Video { player, .. } => Some(player.to_string()),
+            _ => None,
+        })
+        .expect("a video is drawn");
+    // A drawn video carries its renderer key, scope included.
+    let key = player;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while status(&key).and_then(|s| s.duration).is_none() {
         assert!(

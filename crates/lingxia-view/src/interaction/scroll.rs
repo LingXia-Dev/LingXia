@@ -304,6 +304,13 @@ impl ScrollModel {
         (self.reported.insert(id.to_owned(), index) != Some(index)).then_some((handle, index))
     }
 
+    /// How far a region scrolls; 0 for an unknown one.
+    pub fn max_offset(&self, id: &str) -> f32 {
+        self.regions
+            .get(id)
+            .map_or(0.0, |region| region.max_offset.max(0.0))
+    }
+
     /// Put one region at `offset`, clamped; nothing hands over to ancestors.
     pub fn scroll_to(&mut self, id: &str, offset: f32) -> bool {
         let Some(region) = self.regions.get(id) else {
@@ -568,10 +575,41 @@ impl ScrollModel {
                 low = low.max(root.bounds[axis] + before_edge);
                 high = high.min(root.bounds[axis] + root.bounds[axis + 2] - after_edge);
             }
+            // Sticky boxes this scroll holds on this axis cover its edge beside the target: a
+            // table's pinned first column, a section header. A reveal stops clear of them.
+            for node in frame.nodes.iter() {
+                if node
+                    .sticky
+                    .as_ref()
+                    .and_then(|sticky| sticky[axis].as_deref())
+                    != Some(current.as_str())
+                    || node.identity == target.identity
+                    || super::frame::descends(target, node)
+                    || super::frame::descends(node, target)
+                {
+                    continue;
+                }
+                let b = node.bounds;
+                if b[cross] >= end[cross] || b[cross] + b[cross + 2] <= start[cross] {
+                    continue;
+                }
+                // Only stuck at an edge it holds to, its inset from that edge.
+                let (from, to) = (b[axis], b[axis] + b[axis + 2]);
+                let [before, after] = match region.axis {
+                    ScrollAxis::Horizontal => [node.sticky_insets[3], node.sticky_insets[1]],
+                    ScrollAxis::Vertical => [node.sticky_insets[0], node.sticky_insets[2]],
+                };
+                if before.is_some_and(|inset| from <= low + inset + 0.5) && to > low {
+                    low = low.max(to);
+                } else if after.is_some_and(|inset| to >= high - inset - 0.5) && from < high {
+                    high = high.min(from);
+                }
+            }
             let high = high.max(low);
-            let delta = if block_start && region.axis == ScrollAxis::Vertical {
-                start[axis] - low
-            } else if start[axis] < low || end[axis] - start[axis] > high - low {
+            let delta = if (block_start && region.axis == ScrollAxis::Vertical)
+                || start[axis] < low
+                || end[axis] - start[axis] > high - low
+            {
                 start[axis] - low
             } else {
                 (end[axis] - high).max(0.0)

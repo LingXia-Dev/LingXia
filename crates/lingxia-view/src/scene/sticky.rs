@@ -5,8 +5,9 @@
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Sticky {
     /// The nearest ancestor scrolling along x, and along y: a header in a sideways table
-    /// sticks to the page's vertical scroll, not the table's.
-    pub scroll: [usize; 2],
+    /// sticks to the page's vertical scroll, not the table's. With none on an axis the box
+    /// stays in its static place there, as in CSS.
+    pub scroll: [Option<usize>; 2],
     pub insets: [Option<f32>; 4],
     /// The parent's content box in unscrolled coordinates.
     pub container: Option<[f32; 4]>,
@@ -45,30 +46,35 @@ fn axis(
 }
 
 impl Sticky {
-    /// The offset for a box at `natural` (already scrolled with its ancestors).
+    /// The offset for a box at `natural` (already scrolled with its ancestors), against each
+    /// axis's scroll viewport; an axis without one does not move.
     pub fn shift(
         &self,
         natural: [f32; 4],
-        [x_view, y_view]: [[f32; 4]; 2],
+        [x_view, y_view]: [Option<[f32; 4]>; 2],
         container: Option<[f32; 4]>,
     ) -> [f32; 2] {
         let [top, right, bottom, left] = self.insets;
         let [x_bound, y_bound] = self.contained;
         [
-            axis(
-                [natural[0], natural[2]],
-                [x_view[0], x_view[2]],
-                left,
-                right,
-                container.filter(|_| x_bound).map(|c| [c[0], c[0] + c[2]]),
-            ),
-            axis(
-                [natural[1], natural[3]],
-                [y_view[1], y_view[3]],
-                top,
-                bottom,
-                container.filter(|_| y_bound).map(|c| [c[1], c[1] + c[3]]),
-            ),
+            x_view.map_or(0.0, |view| {
+                axis(
+                    [natural[0], natural[2]],
+                    [view[0], view[2]],
+                    left,
+                    right,
+                    container.filter(|_| x_bound).map(|c| [c[0], c[0] + c[2]]),
+                )
+            }),
+            y_view.map_or(0.0, |view| {
+                axis(
+                    [natural[1], natural[3]],
+                    [view[1], view[3]],
+                    top,
+                    bottom,
+                    container.filter(|_| y_bound).map(|c| [c[1], c[1] + c[3]]),
+                )
+            }),
         ]
     }
 }
@@ -80,12 +86,12 @@ mod tests {
     #[test]
     fn sticks_to_the_viewport_until_its_container_leaves() {
         let sticky = Sticky {
-            scroll: [0, 0],
+            scroll: [Some(0), Some(0)],
             insets: [Some(0.0), None, None, None],
             container: None,
             contained: [true, true],
         };
-        let viewport = [[0.0, 100.0, 300.0, 400.0]; 2];
+        let viewport = [Some([0.0, 100.0, 300.0, 400.0]); 2];
         assert_eq!(
             sticky.shift([0.0, 150.0, 300.0, 40.0], viewport, None),
             [0.0, 0.0]
@@ -110,6 +116,11 @@ mod tests {
         assert_eq!(
             bottom.shift([0.0, 480.0, 300.0, 40.0], viewport, None),
             [0.0, -30.0]
+        );
+        // Nothing scrolls vertically: even a bottom inset past the edge leaves it in place.
+        assert_eq!(
+            bottom.shift([0.0, 480.0, 300.0, 40.0], [viewport[0], None], None),
+            [0.0, 0.0]
         );
     }
 }

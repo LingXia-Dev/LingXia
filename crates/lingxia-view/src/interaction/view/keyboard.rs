@@ -18,9 +18,9 @@ pub enum Key {
     PageDown,
     /// Presses the focused control as `Activate` does, except a link, which only Enter opens.
     Space,
-    /// Backspace inside an editor with `onKeyDown.Backspace`.
+    /// Backspace inside an editor with `keys.Backspace`.
     Backspace,
-    /// Shift+Tab inside an editor with `onKeyDown['Shift+Tab']`.
+    /// Shift+Tab inside an editor with `keys['Shift+Tab']`.
     ShiftTab,
     /// Menu key or Shift+F10: opens the focused element's `onContextMenu`.
     ContextMenu,
@@ -28,73 +28,152 @@ pub enum Key {
     ModHome,
     /// Ctrl+End (Command on Apple): a grid's last cell; elsewhere what End does.
     ModEnd,
-    /// Modifier shortcut (`Mod+B`, `Mod+I`, `Mod+K`, `Mod+1`…`Mod+4`, `Mod+0`, `Mod+/`).
+    /// `Mod+Shift+ArrowUp`, for an editor's `keys` or a page's `useKeyCommand` only, as are
+    /// the three after it.
+    ModShiftUp,
+    ModShiftDown,
+    /// `Alt+ArrowUp` (Option on Apple).
+    AltUp,
+    AltDown,
+    /// Shift+Enter inside an editor with `keys['Shift+Enter']`.
+    ShiftEnter,
+    /// `Mod+Enter`, for an editor's `keys` or a page's `useKeyCommand` only, as is the one after it.
+    ModEnter,
+    ModShiftEnter,
+    /// Modifier shortcut (`Mod+B`, `Mod+I`, `Mod+K`, `Mod+1`…`Mod+4`, `Mod+0`, `Mod+/`); a letter
+    /// is upper case. Also a page's `useKeyCommand`.
     Mod(char),
+    /// `Mod+Shift+<ch>`: a page's `useKeyCommand`, or a letter an editor's `keys` lists.
+    ModShift(char),
     /// A printable character: digits into the time picker, letters to a select's type-ahead.
     Char(char),
 }
 
-/// Codes 0..=16 name the keys in declaration order, Tab to ModEnd; a printable character
-/// travels as `CHAR_BASE + its code point`; a `Mod+<ch>` shortcut travels as `MOD_BASE + ch`.
+/// Codes 0..=23 name the keys in declaration order, Tab to ModShiftEnter; a printable character
+/// travels as `CHAR_BASE + its code point`; a `Mod+<ch>` shortcut travels as `MOD_BASE + ch`
+/// and `Mod+Shift+<ch>` as `MOD_SHIFT_BASE + ch`, `ch` the unshifted character of the key.
 pub const CHAR_BASE: i64 = 0x1_0000;
 pub const MOD_BASE: i64 = 0x20_0000;
+pub const MOD_SHIFT_BASE: i64 = 0x40_0000;
+
+/// The keys `useKeyCommand` binds after `Mod+` or `Mod+Shift+`. A, C, V, X, Y and Z are left to
+/// editing (select all, copy, paste, cut, redo, undo).
+pub const COMMAND_KEYS: &str = "BDEFGHIJKLMNOPQRSTUW0123456789/,.";
+/// What `useKeyCommand` binds after `Mod+Shift+` besides `COMMAND_KEYS`: editing has no use for
+/// them (paste as plain text and copy-as are the app's).
+const SHIFT_COMMAND_KEYS: &str = "CV";
+
+/// The named-key chords an editor's `keys` may list and `useKeyCommand` binds.
+const NAMED_CHORDS: [(&str, Key); 6] = [
+    ("Mod+Shift+ArrowUp", Key::ModShiftUp),
+    ("Mod+Shift+ArrowDown", Key::ModShiftDown),
+    ("Alt+ArrowUp", Key::AltUp),
+    ("Alt+ArrowDown", Key::AltDown),
+    ("Mod+Enter", Key::ModEnter),
+    ("Mod+Shift+Enter", Key::ModShiftEnter),
+];
+
+/// The keys an editor's `keys` may list besides every `useKeyCommand` chord and `Mod+Shift+<A-Z>`.
+const EDITING_KEYS: [(&str, Key); 12] = [
+    ("ArrowUp", Key::Up),
+    ("ArrowDown", Key::Down),
+    ("Enter", Key::Activate),
+    ("Shift+Enter", Key::ShiftEnter),
+    ("Escape", Key::Escape),
+    ("Home", Key::Home),
+    ("End", Key::End),
+    ("PageUp", Key::PageUp),
+    ("PageDown", Key::PageDown),
+    ("Backspace", Key::Backspace),
+    ("Tab", Key::Tab),
+    ("Shift+Tab", Key::ShiftTab),
+];
 
 impl Key {
-    /// A key of an editor's `onKeyDown` map, by its DOM name.
+    /// A key of an editor's `keys` map, by its DOM name.
     pub fn from_editor_name(name: &str) -> Option<Key> {
-        Some(match name {
-            "ArrowUp" => Key::Up,
-            "ArrowDown" => Key::Down,
-            "Enter" => Key::Activate,
-            "Escape" => Key::Escape,
-            "Home" => Key::Home,
-            "End" => Key::End,
-            "PageUp" => Key::PageUp,
-            "PageDown" => Key::PageDown,
-            "Backspace" => Key::Backspace,
-            "Tab" => Key::Tab,
-            "Shift+Tab" => Key::ShiftTab,
-            "Mod+B" => Key::Mod('B'),
-            "Mod+I" => Key::Mod('I'),
-            "Mod+K" => Key::Mod('K'),
-            "Mod+1" => Key::Mod('1'),
-            "Mod+2" => Key::Mod('2'),
-            "Mod+3" => Key::Mod('3'),
-            "Mod+4" => Key::Mod('4'),
-            "Mod+0" => Key::Mod('0'),
-            "Mod+/" => Key::Mod('/'),
-            _ => return None,
-        })
+        if let Some((_, key)) = EDITING_KEYS.iter().find(|(editing, _)| *editing == name) {
+            return Some(*key);
+        }
+        if let Some(letter) = name
+            .strip_prefix("Mod+Shift+")
+            .and_then(single)
+            .filter(char::is_ascii_uppercase)
+        {
+            return Some(Key::ModShift(letter));
+        }
+        Key::from_command_name(name)
     }
 
-    fn editor_name(self) -> Option<&'static str> {
-        Some(match self {
-            Key::Up => "ArrowUp",
-            Key::Down => "ArrowDown",
-            Key::Activate => "Enter",
-            Key::Escape => "Escape",
-            Key::Home => "Home",
-            Key::End => "End",
-            Key::PageUp => "PageUp",
-            Key::PageDown => "PageDown",
-            Key::Backspace => "Backspace",
-            Key::Tab => "Tab",
-            Key::ShiftTab => "Shift+Tab",
-            Key::Mod('B') => "Mod+B",
-            Key::Mod('I') => "Mod+I",
-            Key::Mod('K') => "Mod+K",
-            Key::Mod('1') => "Mod+1",
-            Key::Mod('2') => "Mod+2",
-            Key::Mod('3') => "Mod+3",
-            Key::Mod('4') => "Mod+4",
-            Key::Mod('0') => "Mod+0",
-            Key::Mod('/') => "Mod+/",
-            _ => return None,
-        })
+    fn named_chord(name: &str) -> Option<Key> {
+        NAMED_CHORDS
+            .iter()
+            .find(|(chord, _)| *chord == name)
+            .map(|(_, key)| *key)
+    }
+
+    /// A chord the platform's editing would otherwise read: offered to an editor's `keys`
+    /// and the page's key commands only.
+    pub(super) fn chord(self) -> bool {
+        matches!(
+            self,
+            Key::Mod(_)
+                | Key::ModShift(_)
+                | Key::ModShiftUp
+                | Key::ModShiftDown
+                | Key::AltUp
+                | Key::AltDown
+                | Key::ModEnter
+                | Key::ModShiftEnter
+        )
+    }
+
+    fn editor_name(self) -> Option<String> {
+        if let Key::ModShift(letter) = self
+            && letter.is_ascii_uppercase()
+        {
+            return Some(format!("Mod+Shift+{letter}"));
+        }
+        match EDITING_KEYS.iter().find(|(_, key)| *key == self) {
+            Some((name, _)) => Some((*name).to_owned()),
+            None => self.command_name(),
+        }
+    }
+
+    /// A page key command by its name (`Mod+K`, `Mod+Shift+P`, `Alt+ArrowUp`).
+    pub fn from_command_name(name: &str) -> Option<Key> {
+        if let Some(key) = Key::named_chord(name) {
+            return Some(key);
+        }
+        let key = match name.strip_prefix("Mod+Shift+") {
+            Some(rest) => Key::ModShift(single(rest)?),
+            None => Key::Mod(single(name.strip_prefix("Mod+")?)?),
+        };
+        key.command_name().map(|_| key)
+    }
+
+    pub(super) fn command_name(self) -> Option<String> {
+        match self {
+            Key::Mod(key) if COMMAND_KEYS.contains(key) => Some(format!("Mod+{key}")),
+            Key::ModShift(key)
+                if COMMAND_KEYS.contains(key) || SHIFT_COMMAND_KEYS.contains(key) =>
+            {
+                Some(format!("Mod+Shift+{key}"))
+            }
+            key => NAMED_CHORDS
+                .iter()
+                .find(|(_, chord)| *chord == key)
+                .map(|(name, _)| (*name).to_owned()),
+        }
     }
 
     /// The key a platform adapter sends as `code`, or `None` for one the View does not use.
     pub fn from_code(code: i64) -> Option<Key> {
+        let chord = |base: i64| {
+            char::from_u32(u32::try_from(code.checked_sub(base)?).ok()?)
+                .filter(|c| !c.is_control())
+                .map(|c| c.to_ascii_uppercase())
+        };
         Some(match code {
             0 => Key::Tab,
             1 => Key::Up,
@@ -113,16 +192,27 @@ impl Key {
             14 => Key::ContextMenu,
             15 => Key::ModHome,
             16 => Key::ModEnd,
-            _ if code >= MOD_BASE => Key::Mod(
-                char::from_u32(u32::try_from(code.checked_sub(MOD_BASE)?).ok()?)
-                    .filter(|c| !c.is_control())?,
-            ),
+            17 => Key::ModShiftUp,
+            18 => Key::ModShiftDown,
+            19 => Key::AltUp,
+            20 => Key::AltDown,
+            21 => Key::ShiftEnter,
+            22 => Key::ModEnter,
+            23 => Key::ModShiftEnter,
+            _ if code >= MOD_SHIFT_BASE => Key::ModShift(chord(MOD_SHIFT_BASE)?),
+            _ if code >= MOD_BASE => Key::Mod(chord(MOD_BASE)?),
             _ => Key::Char(
                 char::from_u32(u32::try_from(code.checked_sub(CHAR_BASE)?).ok()?)
                     .filter(|c| !c.is_control())?,
             ),
         })
     }
+}
+
+/// The one character `text` holds.
+fn single(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    chars.next().filter(|_| chars.next().is_none())
 }
 
 impl ViewInteraction {
@@ -201,8 +291,9 @@ impl ViewInteraction {
 
     /// A dialog or menu that opened takes keyboard focus on its first control; one that closed
     /// returns it to what had it before. A pointer moves that focus too, without a ring.
-    /// A top-layer popover takes no focus on open; on close it returns focus to its invoker
-    /// when focus was inside it or is gone, as HTML does.
+    /// A top-layer popover takes no focus on open, nor does a dialog popover with
+    /// `autoFocus={false}`; on close it returns focus to its invoker when focus was inside it or
+    /// is gone, as HTML does.
     fn track_dialogs(&mut self, page: PageTicket) -> Vec<Effect> {
         let Some(frame) = self.frame.clone() else {
             return Vec::new();
@@ -270,8 +361,19 @@ impl ViewInteraction {
                         .index_of(identity)
                         .is_some_and(|index| frame.nodes[index].states[2] == Some(true))
             });
+            // A focus the page asked for inside it, in the commit that opened it, stays.
+            let asked = self.keyboard_focus.is_some_and(|focus| {
+                let focus = &frame.nodes[focus].identity;
+                focus.starts_with(&*dialog) && focus.as_bytes().get(dialog.len()) == Some(&b'/')
+            });
+            // Closing returns focus to what opened it, not to the control asked for inside.
+            let before = if asked {
+                self.invoker.clone()
+            } else {
+                before.clone()
+            };
             self.dialogs.push((dialog.to_string(), opener.or(before)));
-            if let Some(first) = overlay.and_then(|overlay| {
+            if let Some(first) = overlay.filter(|_| !asked).and_then(|overlay| {
                 navigation::first_inside(
                     &frame,
                     overlay,
@@ -362,11 +464,11 @@ impl ViewInteraction {
             }));
         }
         if pending.activate {
-            effects.extend(self.activate(index, None, false, None));
+            effects.extend(self.activate(index, None, false));
         } else if pending.edit && text_editor(&frame.nodes[index]) {
             // Tab onto a text editor starts editing, as a click does: caret, IME and
             // the focused styles. A date or time editor keeps its picker for a deliberate press.
-            effects.extend(self.activate(index, None, false, None));
+            effects.extend(self.activate(index, None, false));
             if let Some(activation) = &mut self.activation {
                 activation.keyboard = true;
             }
@@ -375,9 +477,10 @@ impl ViewInteraction {
     }
 
     /// A hardware key while an editor owns focus, offered before the editor and its input method
-    /// see it. Taken when the editor's `onKeyDown` lists it and nothing is being composed; an
+    /// see it. Taken when the editor's `keys` lists it and nothing is being composed; an
     /// Escape the page did not list closes the topmost overlay. Otherwise the editor keeps it.
-    pub fn editor_key(&mut self, key: Key) -> (bool, Vec<Effect>) {
+    /// `repeat` is the platform's auto-repeat flag, when it gives one.
+    pub fn editor_key(&mut self, key: Key, repeat: Option<bool>) -> (bool, Vec<Effect>) {
         if self.inert {
             return (false, Vec::new());
         }
@@ -396,11 +499,21 @@ impl ViewInteraction {
             .as_ref()
             .and_then(|input| input.edit.as_ref())
             .is_some_and(|edit| edit.composition.is_some());
-        if composing {
+        // Backspace is the page's only at the start: elsewhere the editor deletes a whole
+        // character and repeats while held, which a handler cannot.
+        let at_start = editor
+            .input
+            .as_ref()
+            .and_then(|input| input.edit.as_ref())
+            .is_none_or(|edit| edit.selection == [0, 0]);
+        if composing || (key == Key::Backspace && !at_start) {
             return (false, Vec::new());
         }
         if self.editor_key_dispatch(&frame, editor, key) {
             return (true, vec![Effect::Dispatch]);
+        }
+        if let Some(effects) = self.key_command(&frame, key, repeat) {
+            return (true, effects);
         }
         if key == Key::Escape
             && let Some(effects) = self.close_request()
@@ -410,7 +523,7 @@ impl ViewInteraction {
         (false, Vec::new())
     }
 
-    /// Queues `key` for `editor`'s `onKeyDown` when its map lists it.
+    /// Queues `key` for `editor`'s `keys` when its map lists it.
     pub(super) fn editor_key_dispatch(
         &mut self,
         frame: &PresentedFrame,
@@ -430,6 +543,56 @@ impl ViewInteraction {
             key: name,
         });
         true
+    }
+
+    /// The keys the page's `useKeyCommand`s bind, by name; the View sends them on change.
+    pub fn set_key_commands(&mut self, names: &[String]) {
+        self.key_commands = names
+            .iter()
+            .filter_map(|name| Key::from_command_name(name))
+            .collect();
+    }
+
+    /// Queues `key` for the page's `useKeyCommand` when one binds it. Not while the View's own
+    /// picker or a fullscreen player covers the page: the page does not own those. `None` when
+    /// it is not taken.
+    pub(super) fn key_command(
+        &mut self,
+        frame: &PresentedFrame,
+        key: Key,
+        repeat: Option<bool>,
+    ) -> Option<Vec<Effect>> {
+        if !self.key_commands.contains(&key) {
+            return None;
+        }
+        let name = key.command_name()?;
+        let covered = frame.nodes.iter().any(|node| {
+            (node.test_id == "lx-picker" || node.test_id.starts_with("lx-fullscreen-"))
+                && frame::visible(node)
+        });
+        if covered {
+            return None;
+        }
+        // A held chord arrives again at the key-repeat rate; it runs once, and its repeats are
+        // taken so they reach nothing else. Where a platform gives no repeat flag, the same
+        // chord within 150 ms of the last is a repeat.
+        let held = match repeat {
+            Some(repeat) => repeat,
+            None => {
+                let now = std::time::Instant::now();
+                let held = self.last_key_command.is_some_and(|(last, at)| {
+                    last == key && now.duration_since(at) < std::time::Duration::from_millis(150)
+                });
+                self.last_key_command = Some((key, now));
+                held
+            }
+        };
+        if held {
+            return Some(Vec::new());
+        }
+        self.dispatches
+            .push(super::Dispatch::KeyCommand { key: name });
+        Some(vec![Effect::Dispatch])
     }
 
     /// Hardware keys while no editor owns focus. Returns whether the key was consumed.
@@ -464,8 +627,25 @@ impl ViewInteraction {
                 return (false, Vec::new());
             }
             Key::Space => Key::Activate,
+            Key::Mod(key) if shift => Key::ModShift(key),
             key => key,
         };
+        // With an editor focused, its own path offered the chord already: a decline there
+        // (an input method composing) stands.
+        let editing = frame.nodes.iter().any(|node| {
+            node.input
+                .as_ref()
+                .is_some_and(|input| input.edit_token.is_some())
+        });
+        if key.chord() {
+            return match (!editing)
+                .then(|| self.key_command(&frame, key, Some(repeat)))
+                .flatten()
+            {
+                Some(effects) => (true, effects),
+                None => (false, Vec::new()),
+            };
+        }
         self.origin = super::FocusOrigin::Keyboard;
         // The View's picker takes the keys while it is open: arrows, pages, Return, Escape, digits.
         if frame.nodes.iter().any(|node| node.test_id == "lx-picker") {
@@ -546,6 +726,12 @@ impl ViewInteraction {
             }
             return (false, Vec::new());
         }
+        // Arrows, Home and End on a focused reorder handle move its child.
+        if let Some(index) = origin
+            && let Some(effects) = self.reorder_key(index, key)
+        {
+            return (true, effects);
+        }
         if let Some(index) = origin
             && let Some(node) = frame.node(index).filter(|node| frame::slider_enabled(node))
         {
@@ -577,7 +763,7 @@ impl ViewInteraction {
         {
             let forward = (key == Key::Right) != frame.nodes[container].rtl;
             if forward && frame.nodes[index].states[2] == Some(false) {
-                return (true, self.activate(index, None, false, None));
+                return (true, self.activate(index, None, false));
             }
             if !forward && self.in_submenu(&frame, index) {
                 self.dispatches.push(super::Dispatch::Escape);
@@ -595,7 +781,7 @@ impl ViewInteraction {
             if frame.nodes[index].states[2] == Some(!forward)
                 && frame::clickable(&frame.nodes[index])
             {
-                return (true, self.activate(index, None, false, None));
+                return (true, self.activate(index, None, false));
             }
         }
         // A grid that pages (a calendar's months) hears PageUp and PageDown itself.
@@ -742,10 +928,11 @@ impl ViewInteraction {
             if let Some(index) = self.keyboard_focus {
                 return (
                     true,
-                    if repeat {
+                    // A held key repeats only a `repeat` button's press.
+                    if repeat && !frame.nodes.get(index).is_some_and(|node| node.repeat) {
                         Vec::new()
                     } else {
-                        self.activate(index, None, false, None)
+                        self.activate(index, None, false)
                     },
                 );
             }

@@ -4,6 +4,7 @@ mod acts_tests;
 pub mod chrome;
 pub mod composite;
 pub(crate) mod content_hash;
+pub mod cursor;
 pub mod drag;
 #[cfg(test)]
 mod drag_tests;
@@ -18,6 +19,9 @@ pub mod keyboard;
 #[cfg(test)]
 mod policy_tests;
 pub mod reach;
+pub mod reorder;
+#[cfg(test)]
+mod reorder_tests;
 mod reveal;
 pub mod scroll;
 pub mod slider;

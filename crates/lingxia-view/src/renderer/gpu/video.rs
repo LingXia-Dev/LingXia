@@ -3990,19 +3990,18 @@ mod view_tests {
     #[test]
     fn auto_reads_the_box_in_device_pixels_under_its_transform() {
         let module = crate::session::tests::source(
-            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{player:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{player:b,src:'b.mp4',style:{width:160,height:90}})))}",
+            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{ref:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{ref:b,src:'b.mp4',style:{width:160,height:90}})))}",
         );
         let mut page = ViewSession::new(&module).unwrap();
         let display = page.layout(400, 600, 2.0).unwrap();
         let views = super::views(&display);
-        let px = |key: &str| {
-            views
-                .iter()
-                .find(|(player, _)| player.ends_with(key))
-                .map(|(_, (px, _))| px.map(f32::round))
-                .unwrap()
-        };
-        assert_eq!(px(":a"), [320.0, 180.0]);
-        assert_eq!(px(":b"), [480.0, 270.0], "a scaled box shows more pixels");
+        // Players are named by their hook's site, so compare the two boxes as a set.
+        let mut px: Vec<[f32; 2]> = views.values().map(|(px, _)| px.map(f32::round)).collect();
+        px.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        assert_eq!(
+            px,
+            [[320.0, 180.0], [480.0, 270.0]],
+            "a scaled box shows more pixels"
+        );
     }
 }

@@ -281,3 +281,146 @@ fn every_native_filled_mark_takes_the_solid_accent_roles() {
         }
     }
 }
+
+/// The price range upright, 200 tall, its thumbs at 20 and 60.
+fn upright(platform: &Platform, worker: &Arc<ViewWorker>) -> ViewHost<Fake> {
+    let host = platform.host(
+        worker,
+        &source(
+            "function render(){const r=useLocal([20,60]);return h('page',{},h('slider',{'data-testid':'price','aria-label':'Price',thumbLabels:['From','To'],values:r.value,step:10,orientation:'vertical',style:{height:200},onChange(v){r.set(v)}}),h('text',{'data-testid':'now'},r.value.join('-')))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    host
+}
+
+/// A pointer `up` of the way up the slider's box and `across` of the way over it.
+fn upright_pointer(
+    platform: &Platform,
+    host: &ViewHost<Fake>,
+    phase: PointerPhase,
+    across: f32,
+    up: f32,
+) {
+    let node = query(host, "price");
+    let at = |key: &str| node["rect"][key].as_f64().unwrap() as f32;
+    host.pointer(Pointer {
+        phase,
+        x: (at("left") + at("width") * across) * 2.0,
+        y: (at("top") + at("height") * (1.0 - up)) * 2.0,
+        slop: 8.0,
+        velocity: [0.0; 2],
+        min_fling: 50.0,
+        ..Default::default()
+    });
+    run_frames(platform, host, 6);
+}
+
+fn upright_tap(platform: &Platform, host: &ViewHost<Fake>, up: f32) {
+    upright_pointer(platform, host, PointerPhase::Down, 0.5, up);
+    upright_pointer(platform, host, PointerPhase::Up, 0.5, up);
+}
+
+#[test]
+fn an_upright_pair_runs_up_from_min_and_keeps_every_rule_of_the_pair() {
+    let worker = ViewWorker::spawn("test-range-upright").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = upright(&platform, &worker);
+    let box_of = |id: &str| {
+        let node = query(&host, id);
+        ["left", "top", "width", "height"].map(|key| node["rect"][key].as_f64().unwrap())
+    };
+    assert_eq!(box_of("price")[2..], [48.0, 200.0], "unsized, a thumb wide");
+    assert_eq!(
+        box_of("price-lower"),
+        box_of("price"),
+        "the thumbs share one box"
+    );
+    assert_eq!(box_of("price-upper"), box_of("price"));
+    upright_tap(&platform, &host, 0.02);
+    assert_eq!(values(&host), [0, 60], "the bottom is min, the lower's");
+    upright_tap(&platform, &host, 0.98);
+    assert_eq!(values(&host), [0, 100], "the top is max, the upper's");
+    upright_tap(&platform, &host, 0.4);
+    let [lower, upper] = values(&host);
+    assert!(
+        lower > 0 && upper == 100,
+        "below the middle the lower is nearer"
+    );
+    // Dragged up past the upper, the lower stops there.
+    upright_pointer(&platform, &host, PointerPhase::Down, 0.5, 0.4);
+    for up in [0.5, 0.7, 0.9, 0.99] {
+        upright_pointer(&platform, &host, PointerPhase::Move, 0.5, up);
+    }
+    upright_pointer(&platform, &host, PointerPhase::Up, 0.5, 0.99);
+    assert_eq!(values(&host), [100, 100], "they meet and do not cross");
+    upright_tap(&platform, &host, 0.3);
+    assert_eq!(values(&host)[1], 100);
+    let before = values(&host);
+    // Across the track, a drag is the page's.
+    upright_pointer(&platform, &host, PointerPhase::Down, 0.5, 0.5);
+    upright_pointer(&platform, &host, PointerPhase::Move, 0.9, 0.505);
+    upright_pointer(&platform, &host, PointerPhase::Move, 1.4, 0.51);
+    upright_pointer(&platform, &host, PointerPhase::Up, 1.4, 0.51);
+    assert_eq!(values(&host), before, "a sideways drag leaves both values");
+}
+
+#[test]
+fn on_an_upright_pair_up_and_right_raise_the_focused_thumb_and_each_reads_upright() {
+    let worker = ViewWorker::spawn("test-range-upright-keys").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = upright(&platform, &worker);
+    let focused = |id: &str| query(&host, id)["focused"].as_bool().unwrap_or(false);
+    key(&platform, &host, Key::Tab);
+    assert!(focused("price-lower"), "the bottom thumb is the first stop");
+    key(&platform, &host, Key::Up);
+    assert_eq!(values(&host), [30, 60], "up raises");
+    key(&platform, &host, Key::Right);
+    assert_eq!(values(&host), [40, 60], "right raises");
+    key(&platform, &host, Key::Down);
+    assert_eq!(values(&host), [30, 60]);
+    key(&platform, &host, Key::Tab);
+    assert!(focused("price-upper"), "the top thumb is the next stop");
+    key(&platform, &host, Key::Up);
+    assert_eq!(values(&host), [30, 70]);
+    key(&platform, &host, Key::End);
+    assert_eq!(values(&host), [30, 100]);
+    let nodes = host.semantics(|projection, _| {
+        let projection = projection.unwrap();
+        (0..projection.frame.nodes.len())
+            .filter_map(|index| projection.ids.id(index).and_then(|id| projection.node(id)))
+            .map(|node| {
+                (
+                    node.role,
+                    node.name.clone(),
+                    node.range.clone(),
+                    node.vertical,
+                )
+            })
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        nodes
+            .iter()
+            .any(|(role, name, _, vertical)| *role == Role::Group && name == "Price" && !vertical),
+        "{nodes:?}"
+    );
+    let sliders: Vec<_> = nodes
+        .iter()
+        .filter(|(role, ..)| *role == Role::Slider)
+        .map(|(_, name, range, vertical)| (name.as_str(), range.as_ref().unwrap().value, *vertical))
+        .collect();
+    assert_eq!(
+        sliders,
+        [("From", 30.0, true), ("To", 100.0, true)],
+        "each thumb is upright, with its own name and value, bottom first"
+    );
+    assert_eq!(
+        query(&host, "price-upper")["attributes"]["aria-orientation"],
+        "vertical",
+        "{}",
+        query(&host, "price-upper")
+    );
+}

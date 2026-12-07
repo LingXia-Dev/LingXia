@@ -968,7 +968,8 @@ async function nativeTestRuntime(generated) {
     builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, ({ path }) => fresh.has(path) ? { contents: fresh.get(path), loader: 'js' } : undefined);
   } };
   const result = await build({ stdin: { contents: entry, resolveDir: packageRoot }, bundle: true, write: false, format: 'iife',
-    target: 'es2020', legalComments: 'none', absWorkingDir: packageRoot, plugins: [plugin] });
+    // Module comments name the linked path, not where a symlinked node_modules happens to point.
+    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin] });
   // Checkpointed as the page compiler links it: a stopped page keeps the state its cleanup would clear.
   const { insertCheckpoints } = await import(pathToFileURL(join(packageRoot, 'compiler/checkpoints.mjs')).href);
   return header + insertCheckpoints(result.outputFiles[0].text).code;

@@ -28,6 +28,8 @@ mod frame_stats;
 mod glide;
 #[cfg(feature = "hot-swap")]
 mod hot_swap;
+mod reorder;
+mod select_scroll;
 #[cfg(feature = "hot-swap")]
 pub use hot_swap::{SwapReporter, set_swap_reporter};
 mod autoclose;
@@ -493,6 +495,8 @@ struct Main<F> {
     frame_measures: Vec<(u64, u64)>,
     /// Element ids the View asked to reveal, each with the frame that must show first.
     reveals: Vec<(u64, String, bool)>,
+    /// A handler's `haptic()` that the frame it caused carries.
+    haptic_due: bool,
     /// The frame just prepared changed a box some `onLayout` reads.
     boxes_due: bool,
     /// The frame just prepared moved an `onVisibleChange` child short of a report.
@@ -518,6 +522,10 @@ struct Main<F> {
     snaps: snap::Snaps,
     clock: clock::Clock,
     drags: drag::Drags,
+    /// The host steps an `onReorder` lift, drop or return.
+    reorder_stepping: bool,
+    /// The host steps the edge scroll of a held selection end.
+    select_scroll_stepping: bool,
     /// User activations reported dropped, and clicks that ran a callback, for frame metrics.
     dropped_activations: u64,
     activations: u64,
@@ -562,6 +570,14 @@ struct Main<F> {
     /// hover was last found on: a frame that moves content under it finds the hover again.
     hover_point: Option<[f32; 2]>,
     hover_frame: Option<(
+        crate::session::lifecycle::CommitTicket,
+        std::collections::HashMap<String, f32>,
+    )>,
+    /// Where a mouse or pen last was (device pixels), the cursor the host was last given, and
+    /// the commit and offsets it was found on.
+    cursor_point: Option<[f32; 2]>,
+    cursor_shown: Option<crate::interaction::cursor::Cursor>,
+    cursor_frame: Option<(
         crate::session::lifecycle::CommitTicket,
         std::collections::HashMap<String, f32>,
     )>,
@@ -764,6 +780,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     chrome_generation: 0,
                     frame_measures: Vec::new(),
                     reveals: Vec::new(),
+                    haptic_due: false,
                     boxes_due: false,
                     visible_unsettled: false,
                     pointer_busy: false,
@@ -779,6 +796,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     snaps: Default::default(),
                     clock: Default::default(),
                     drags: Default::default(),
+                    reorder_stepping: false,
+                    select_scroll_stepping: false,
                     dropped_activations: 0,
                     activations: 0,
                     chrome: None,
@@ -805,6 +824,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     styled_hover: None,
                     hover_point: None,
                     hover_frame: None,
+                    cursor_point: None,
+                    cursor_shown: None,
+                    cursor_frame: None,
                     interest: Default::default(),
                     autoclose: Default::default(),
                     styled_focus: (None, false),
@@ -880,6 +902,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn set_visible(&self, visible: bool) {
         if !visible {
             self.inner.main().hover_point = None;
+            self.inner.main().cursor_point = None;
+            self.inner.sync_cursor();
             self.inner.pointer_hovered(None, None);
             self.inner.lose_interest();
             self.inner.pointer_crossing(None, true);
@@ -1355,6 +1379,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
         };
         self.inner.deliver(effects);
         self.inner.snap_later();
+        if event.kind != crate::interaction::view::PointerKind::Touch {
+            self.inner.main().cursor_point = Some([event.x, event.y]);
+            self.inner.sync_cursor();
+        }
         handled
     }
 
@@ -1384,6 +1412,74 @@ impl<A: PlatformAdapter> ViewHost<A> {
         }
         self.inner.main().hover_point = point;
         self.inner.hover_at(point, true);
+        self.inner.main().cursor_point = point;
+        self.inner.sync_cursor();
+    }
+
+    /// A file drag from the desktop moved to `point` (device pixels), or left the page
+    /// (`None`): the `onDrop` element under it hears `onDropOver`. True when one takes a drop
+    /// there, so the platform can show the drag as a copy.
+    pub fn file_drag(&self, point: Option<[f32; 2]>) -> bool {
+        let point = if self.inner.lifecycle.accepts_input() {
+            point.and_then(|point| self.logical(point))
+        } else {
+            None
+        };
+        let (accepted, effects) = self.inner.main().interaction.file_drag(point);
+        self.inner.deliver(effects);
+        accepted
+    }
+
+    /// Files dropped at `point` (device pixels); `drop` is the frame contract's `FileDrop`,
+    /// each file already copied into the app's temp storage. True when an `onDrop` element
+    /// took them.
+    pub fn file_drop(&self, point: [f32; 2], drop: &str) -> Result<bool, String> {
+        use crate::session::files;
+        // A refused drop still ends the drag: its target stops looking like one.
+        let parsed = serde_json::from_str::<files::FileDrop>(drop)
+            .map_err(|_| "VIEW_INPUT: invalid file drop".to_owned())
+            .and_then(|drop| {
+                files::check(&drop.files)?;
+                let omitted = files::omits(
+                    &drop.omitted.clone().unwrap_or_default(),
+                    &["files"],
+                    "files",
+                )?;
+                Ok((drop, omitted))
+            });
+        let (drop, omitted) = match parsed {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                self.file_drag(None);
+                return Err(error);
+            }
+        };
+        let point = self
+            .inner
+            .lifecycle
+            .accepts_input()
+            .then(|| self.logical(point))
+            .flatten();
+        let Some(point) = point else {
+            self.file_drag(None);
+            return Ok(false);
+        };
+        let payload = serde_json::json!({
+            "files": drop.files,
+            "omitted": if omitted { vec!["files"] } else { Vec::new() },
+        })
+        .to_string();
+        let (taken, effects) = self.inner.main().interaction.file_drop(point, payload);
+        self.inner.deliver(effects);
+        Ok(taken)
+    }
+
+    /// A device-pixel point in the presented frame's logical pixels; `None` without a frame.
+    fn logical(&self, [x, y]: [f32; 2]) -> Option<[f32; 2]> {
+        let main = self.inner.main();
+        let scale = main.interaction.frame()?.scale;
+        let scale = if scale > 0.0 { scale } else { 1.0 };
+        Some([x / scale, y / scale])
     }
 
     /// A wheel or trackpad scroll; returns whether a region moved.
@@ -1434,6 +1530,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
             return false;
         }
         self.inner.input_now();
+        // Mod+A reaches the page only with no editor focused: with a static selection it
+        // selects every text that selection could reach.
+        if key == Key::Mod('A') && !shift && self.select_all_text() {
+            return true;
+        }
         let page = self.inner.lifecycle.page();
         let (handled, effects) = self.inner.main().interaction.key(key, shift, repeat, page);
         self.inner.deliver(effects);
@@ -1443,11 +1544,16 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// A hardware key while an editor has focus; call it before the editor or its input method
     /// handles the key. True when the page or an open overlay took it.
     pub fn editor_key(&self, key: Key) -> bool {
+        self.editor_key_repeating(key, None)
+    }
+
+    /// [`Self::editor_key`] with the platform's auto-repeat flag, so a held page chord runs once.
+    pub fn editor_key_repeating(&self, key: Key, repeat: Option<bool>) -> bool {
         if !self.inner.lifecycle.accepts_input() {
             return false;
         }
         self.inner.input_now();
-        let (handled, effects) = self.inner.main().interaction.editor_key(key);
+        let (handled, effects) = self.inner.main().interaction.editor_key(key, repeat);
         self.inner.deliver(effects);
         handled
     }
@@ -1496,6 +1602,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
             self.cancel();
             // Not every platform reports the pointer leaving a window that lost focus.
             self.inner.main().hover_point = None;
+            self.inner.main().cursor_point = None;
+            self.inner.sync_cursor();
             self.inner.pointer_hovered(None, None);
             self.inner.lose_interest();
             self.inner.pointer_crossing(None, true);
@@ -1505,6 +1613,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// A selection handle drag started or ended; the menu hides while dragging and
     /// an editor's menu returns on release.
     pub fn text_handle_drag(&self, active: bool) {
+        if !active {
+            self.inner.main().interaction.text_handle_released();
+        }
         self.inner.set_handle_drag(active);
     }
 
@@ -1557,17 +1668,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     true
                 }
                 MenuAction::SelectAll => {
-                    let length = self
-                        .snapshot()
-                        .and_then(|s| {
-                            s.frame
-                                .nodes
-                                .iter()
-                                .find(|n| n.identity == identity)
-                                .map(|n| n.text.encode_utf16().count())
-                        })
-                        .unwrap_or(0);
-                    self.set_text_selection(identity, 0, length as u32);
+                    let identity = identity.to_string();
+                    self.inner
+                        .change_text_selection(move |session| session.select_all_texts(&identity));
                     true
                 }
                 _ => false,
@@ -2203,13 +2306,38 @@ impl<A: PlatformAdapter> ViewHost<A> {
     }
 
     /// Drag the static-text selection's anchor (0) or focus (1) end to a logical point.
+    /// Held near the edge of a scroll around its text, the end scrolls it until the handle is
+    /// let go (`text_handle_drag(false)`) or moves away.
     pub fn move_text_selection(&self, identity: String, which: u8, point: [f32; 2]) {
+        let point = self
+            .inner
+            .main()
+            .interaction
+            .text_handle_moved(which, point);
         self.inner.change_text_selection(move |session| {
             session.move_text_selection(&identity, which as usize, point)
         });
+        self.inner.select_scroll_later();
     }
 
-    /// Select UTF-16 `start..end` of a selectable text node (accessibility, Select all).
+    /// Select All from the static-text selection: every selectable text in its root (the
+    /// dialog or popover it is in, else the page). False when there is no such selection.
+    pub fn select_all_text(&self) -> bool {
+        let Some(identity) = self.snapshot().and_then(|s| {
+            s.frame
+                .nodes
+                .iter()
+                .find(|n| n.input.is_none() && n.text_selection.is_some())
+                .map(|n| n.identity.to_string())
+        }) else {
+            return false;
+        };
+        self.inner
+            .change_text_selection(move |session| session.select_all_texts(&identity));
+        true
+    }
+
+    /// Select UTF-16 `start..end` of a selectable text node (accessibility).
     pub fn set_text_selection(&self, identity: String, start: u32, end: u32) {
         self.inner.change_text_selection(move |session| {
             session.set_text_selection(&identity, start, end)
@@ -2966,6 +3094,25 @@ fn input_time(pin: Option<u64>, now: Duration, time: Option<Duration>) -> (Durat
 }
 
 impl<A: PlatformAdapter> Inner<A> {
+    /// Tell the host the cursor a mouse or pen shows, when it changed.
+    fn sync_cursor(&self) {
+        let next = {
+            let mut main = self.main();
+            let point = main.cursor_point.map(|[x, y]| {
+                let scale = main.interaction.frame().map_or(1.0, |frame| frame.scale);
+                let scale = if scale > 0.0 { scale } else { 1.0 };
+                [x / scale, y / scale]
+            });
+            let next = point.and_then(|point| main.interaction.cursor(Some(point)));
+            if next == main.cursor_shown {
+                return;
+            }
+            main.cursor_shown = next;
+            next
+        };
+        self.adapter.cursor(next);
+    }
+
     /// Find what the fine pointer at `point` hovers on the presented frame.
     fn hover_at(self: &Arc<Self>, point: Option<[f32; 2]>, moved: bool) {
         let (identity, trigger) = {

@@ -82,13 +82,26 @@ impl MenuState {
         let selected = nodes
             .iter()
             .find(|node| node.input.is_none() && node.text_selection.is_some());
-        if selected.is_none_or(|node| self.requested.as_deref() != Some(&*node.identity)) {
+        // A selection across texts marks each with its part; the first carries the geometry.
+        let spans = |identity: Option<&str>| {
+            nodes.iter().any(|node| {
+                node.input.is_none()
+                    && node.selection_range.is_some()
+                    && identity.is_none_or(|identity| *node.identity == *identity)
+                    && selected.is_some_and(|carrier| carrier.identity != node.identity)
+            })
+        };
+        if selected.is_none()
+            || self.requested.as_deref().is_some_and(|requested| {
+                selected.is_some_and(|node| *node.identity != *requested) && !spans(Some(requested))
+            })
+        {
             self.requested = None;
         }
         if let Some(node) = selected.filter(|_| !self.fine || self.requested.is_some()) {
             let selection = node.text_selection.as_ref().unwrap();
             let mut actions = Vec::new();
-            if node.selection_range.is_some_and(|[a, b]| a != b) {
+            if node.selection_range.is_some_and(|[a, b]| a != b) || spans(None) {
                 actions.push(MenuAction::Copy);
             }
             actions.push(MenuAction::SelectAll);
@@ -240,7 +253,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 .iter()
                 .rev()
                 .find(|n| {
-                    n.input.is_none() && n.text_selection.is_some() && inside(n.visible_bounds)
+                    n.input.is_none() && n.selection_range.is_some() && inside(n.visible_bounds)
                 })
                 .map(|n| n.identity.clone());
             let editor = nodes

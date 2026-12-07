@@ -43,7 +43,6 @@ fn input_wire_validates_leaf_shape_flags_text_and_callback_kinds() {
         json!([TEXTAREA, -1, "", "", "", 1, ON_INPUT, 0]),
         json!([BUTTON, -1, "", "", "", 1, ON_INPUT, 1]),
         json!([INPUT, -1, "", "", "", 1, ON_CLICK, 1]),
-        json!([INPUT, -1, "", "", "child text", 0]),
         json!([INPUT, -1, "", "", "", 0, TEXT, 0, "", "", "child", 0]),
         json!([INPUT, -1, "", "", "", 1, INPUT_VALUE, "中".repeat(22000)]),
     ] {

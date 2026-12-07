@@ -70,7 +70,30 @@ fn an_inner_scroll_owns_its_sticky_and_the_outer_scroll_only_carries_it() {
 }
 
 #[test]
-fn sticky_needs_a_scroll_and_stays_out_of_list_rows() {
+fn a_sticky_with_no_scroll_on_an_axis_stays_in_place_there() {
+    // No scroll at all: laid out where a static box would be, every inset ignored.
+    let alone = display(
+        "h('view',{},h('view',{style:{height:150}}),h('text',{'data-testid':'h',style:{position:'sticky',top:0,bottom:0,left:20,height:30}},'x'))",
+    );
+    let h = alone.nodes.iter().find(|n| n.test_id == "h").unwrap();
+    assert_eq!([h.bounds[0], h.bounds[1]], [0.0, 150.0]);
+    assert_eq!(h.sticky, Some([None, None]));
+    // A vertical scroll only: `left` holds nothing sideways, `top` still sticks.
+    let base = display(
+        "h('scroll',{'data-testid':'s',style:{height:100}},h('text',{'data-testid':'h',style:{position:'sticky',top:0,left:20,height:30}},'x'),h('view',{style:{height:400}}))",
+    );
+    let moved = scrolled(&base, &[("s", 50.0)]);
+    let h = moved.nodes.iter().find(|n| n.test_id == "h").unwrap();
+    assert_eq!([h.bounds[0], h.bounds[1]], [0.0, 0.0]);
+    let scroll = base.nodes.iter().find(|n| n.test_id == "s").unwrap();
+    assert_eq!(
+        h.sticky,
+        Some([None, Some(scroll.scroll.as_ref().unwrap().id.clone())])
+    );
+}
+
+#[test]
+fn sticky_insets_are_pixels_and_a_sticky_box_takes_no_transform() {
     let fails = |render: &str| {
         let source =
             crate::session::tests::source(&format!("function render(){{return {render}}}"));
@@ -81,13 +104,68 @@ fn sticky_needs_a_scroll_and_stays_out_of_list_rows() {
             .unwrap()
     };
     assert!(
-        fails("h('view',{},h('text',{style:{position:'sticky',top:0}},'x'))")
-            .contains("ancestor scroll")
-    );
-    assert!(
         fails("h('scroll',{},h('text',{style:{position:'sticky',top:'10%'}},'x'))")
             .contains("pixel insets")
     );
+}
+
+/// A table scrolling sideways around a vertical list of rows: each row's first cell holds
+/// the left edge while the rest of the row passes under it, and moves with its row.
+const TABLE: &str = "h('scroll',{'data-testid':'x',dir:DIR,style:{overflowX:'auto',height:200}},h('view',{style:{width:600}},h(listTag,{'data-testid':'y',count:20,height:()=>40,style:{height:200},row:(i)=>h('view',{style:{flexDirection:'row',height:40,width:600}},h('text',{'data-testid':'lead'+i,style:{position:'sticky',insetInlineStart:0,width:100,height:40,backgroundColor:'#ffffff'}},'Name '+i),h('text',{'data-testid':'rest'+i,style:{width:500,height:40}},'Figures '+i))})))";
+
+fn table(direction: &str) -> crate::DisplayList {
+    display(&TABLE.replace("DIR", &format!("'{direction}'")))
+}
+
+fn left(display: &crate::DisplayList, id: &str) -> f32 {
+    display
+        .nodes
+        .iter()
+        .find(|n| n.test_id == id)
+        .unwrap()
+        .bounds[0]
+}
+
+#[test]
+fn a_tables_first_column_holds_its_edge_over_a_nested_list() {
+    let base = table("ltr");
+    assert_eq!((left(&base, "lead0"), left(&base, "rest0")), (0.0, 100.0));
+    let sideways = scrolled(&base, &[("x", 100.0)]);
+    assert_eq!(
+        (left(&sideways, "lead0"), left(&sideways, "rest0")),
+        (0.0, 0.0)
+    );
+    assert_eq!(
+        left(&sideways, "lead1"),
+        0.0,
+        "every built row's cell holds"
+    );
+    // The list scrolls its rows; each cell moves with its row and keeps the edge.
+    let both = scrolled(&base, &[("x", 100.0), ("y", 60.0)]);
+    assert_eq!((left(&both, "lead1"), top(&both, "lead1")), (0.0, -20.0));
+    assert_eq!(top(&both, "rest1"), -20.0);
+    // Stuck, the cell paints over the row's figures that pass under it.
+    let order = |id: &str| {
+        sideways
+            .nodes
+            .iter()
+            .find(|n| n.test_id == id)
+            .unwrap()
+            .order
+    };
+    assert!(order("lead0") > order("rest0"));
+}
+
+#[test]
+fn right_to_left_the_first_column_holds_the_right_edge() {
+    let base = table("rtl");
+    // The row starts at the right: its first cell is at 100..200 in a 200-wide viewport.
+    assert_eq!(left(&base, "lead0"), 100.0);
+    let sideways = scrolled(&base, &[("x", 100.0)]);
+    assert_eq!(left(&sideways, "lead0"), 100.0);
+    // The figures (500 wide) moved right by 100 and now pass under it: they span -300..200.
+    assert_eq!(left(&base, "rest0"), -400.0);
+    assert_eq!(left(&sideways, "rest0"), -300.0);
 }
 
 #[test]

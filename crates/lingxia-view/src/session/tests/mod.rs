@@ -4,6 +4,7 @@ mod canvas;
 mod checked_style;
 mod decoration;
 mod drag;
+mod editor_runs;
 mod flex_direction;
 mod host;
 mod images;
@@ -15,7 +16,10 @@ mod list_end_resize;
 mod lowered;
 mod popover_room;
 mod refusal;
+mod reorder;
+mod scroll_edge_extent;
 mod side_style;
+mod spotlight;
 mod surface_lines;
 #[cfg(feature = "gpu")]
 mod video;
@@ -56,45 +60,6 @@ fn unchanged_geometry_rebinds_callbacks_and_failed_candidates_preserve_old_handl
     assert_eq!(page.frame_metrics().layout_passes, 1);
     page.layout(300, 100, 1.0).unwrap();
     assert_eq!(page.frame_metrics().layout_passes, 1);
-}
-
-#[test]
-fn unchanged_plots_rebind_selection_without_layout_or_leaking_failed_callbacks() {
-    for kind in ["bar", "line", "pie"] {
-        let module = source(&format!(
-            "globalThis.rev=0;globalThis.observed='';globalThis.values=[10,20];globalThis.selected=-1;function render(){{const revision=++globalThis.rev;return h('plot',{{kind:'{kind}',values:globalThis.values,colors:['#123456'],'aria-label':'Series',selectedIndex:globalThis.selected,onSelect:index=>{{globalThis.observed=revision+':'+index}},style:{{width:200,height:100}}}})}}"
-        ));
-        let mut page = ViewSession::new(&module).unwrap();
-        let first = page.layout(240, 160, 1.0).unwrap();
-        let old = first.nodes[0].plot.as_ref().unwrap().on_select.unwrap();
-        let old_generation = page.generation();
-        let next = page.layout(240, 160, 1.0).unwrap();
-        let current = next.nodes[0].plot.as_ref().unwrap().on_select.unwrap();
-        assert_ne!(old, current);
-        assert_eq!(page.frame_metrics().layout_passes, 0, "{kind}");
-        assert_eq!(
-            first.rasterize().unwrap().pixels.data_as_u8_slice(),
-            next.rasterize().unwrap().pixels.data_as_u8_slice()
-        );
-        assert!(!page.number_event(old_generation, old, 0.0).unwrap());
-        assert!(page.number_event(page.generation(), current, 1.0).unwrap());
-        page.eval("if(globalThis.observed!=='2:1')throw Error('stale selection')")
-            .unwrap();
-        let generation = page.generation();
-        let failed: Result<(), String> = page.prepare_native(240, 160, 1.0, true, None, |_| {
-            Err("candidate failure".into())
-        });
-        assert!(failed.is_err());
-        assert_eq!(page.generation(), generation);
-        assert!(page.number_event(generation, current, 0.0).unwrap());
-        page.eval("if(globalThis.observed!=='2:0')throw Error('failed callback leaked')")
-            .unwrap();
-        for update in ["globalThis.selected=1", "globalThis.values=[20,10]"] {
-            page.eval(update).unwrap();
-            page.layout(240, 160, 1.0).unwrap();
-            assert_eq!(page.frame_metrics().layout_passes, 1);
-        }
-    }
 }
 
 #[test]
@@ -956,7 +921,7 @@ fn composing_uses_native_layout_and_commits_back_to_local_state() {
     use crate::text::input::Edit;
     for search in [false, true] {
         let module = source(
-            "let renders=0;function render(){renders++;const draft=useLocal(''),sent=useLocal('');return h('view',{},h('input',{key:'draft',bind:draft,autoFocus:true,onSubmit:v=>sent.set(v)}),h('text',{},draft.value+'|'+sent.value+'|'+renders))}",
+            "let renders=0;function render(){renders++;const draft=useLocal(''),sent=useLocal('');return h('view',{},h('input',{key:'draft',bind:draft,autoFocus:true,onSubmit:e=>sent.set(e.value)}),h('text',{},draft.value+'|'+sent.value+'|'+renders))}",
         );
         let module = if search {
             module.replace("h('input',{", "h('input',{type:'search',")
@@ -2052,6 +2017,8 @@ mod presence;
 mod scales;
 #[path = "select.rs"]
 mod select;
+#[path = "selection_reach.rs"]
+mod selection_reach;
 mod size_transition;
 #[path = "text_selection.rs"]
 mod text_selection;
@@ -2127,14 +2094,14 @@ fn a_handler_that_throws_reports_its_own_message() {
 #[test]
 fn a_value_handler_that_throws_reports_like_a_press() {
     let module = source(
-        "function render(){return h('plot',{kind:'bar',values:[1,2],'aria-label':'Series',onSelect:()=>{missingSelect()},style:{width:200,height:100}})}",
+        "function render(){return h('slider',{'aria-label':'Level',min:0,max:10,value:1,onChange:()=>{missingSelect()},style:{width:200,height:40}})}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.loud = true;
     let frame = page.layout(240, 160, 1.0).unwrap();
-    let select = frame.nodes[0].plot.as_ref().unwrap().on_select.unwrap();
+    let change = frame.nodes[0].range.as_ref().unwrap().on_change.unwrap();
     let error = page
-        .number_event(page.generation(), select, 1.0)
+        .number_event(page.generation(), change, 2.0)
         .unwrap_err();
     assert!(error.contains("missingSelect"), "{error}");
 }
@@ -2398,11 +2365,11 @@ fn a_click_refused_for_a_superseded_frame_is_recorded_for_the_host() {
     assert!(page.take_clicks().is_empty());
     // By control, the same tap re-resolves to its current callback; a gone control drops it.
     let identity = first.nodes[0].identity.clone();
-    assert!(page.click_control(old, handle, &identity).unwrap());
+    assert!(page.click_control(old, handle, &identity, None).unwrap());
     assert_eq!(page.layout(100, 50, 1.0).unwrap().nodes[0].text, "n 2");
     let clicks = page.take_clicks();
     assert_eq!((clicks[0].reresolved, clicks[0].outcome), (true, Ok(true)));
-    assert!(!page.click_control(old, handle, "/gone").unwrap());
+    assert!(!page.click_control(old, handle, "/gone", None).unwrap());
     assert_eq!(page.take_clicks()[0].outcome, Err("the control is gone"));
 }
 
@@ -3074,4 +3041,95 @@ fn a_pressed_opaque_fill_deepens_in_light_and_dark_and_a_clear_one_takes_the_lay
             "dark={dark}: a pressed bg-surface field keeps its fill"
         );
     }
+}
+
+#[test]
+fn a_press_names_the_text_with_an_id_under_it_and_the_offset_there() {
+    let module = source(
+        "function render(){const at=useLocal('none');return h('view',{},h('button',{onClick:e=>at.set(e.text?`${e.text.id}:${e.text.offset}`:'none'),style:{width:300}},h('text',{id:'body'},'abcdefghij')),h('view',{},h('button',{onClick:e=>at.set(e.text?'leak':'apart')},'Other')),h('text',{},at.value))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let frame = page.layout(400, 200, 1.0).unwrap();
+    let button = frame.nodes.iter().position(|n| n.tag == "button").unwrap();
+    let text = frame
+        .nodes
+        .iter()
+        .position(|n| n.tag == "text" && n.text == "abcdefghij")
+        .unwrap();
+    let [x, y, w, h] = frame.nodes[text].bounds;
+    let (commit, handle, identity) = (
+        page.generation(),
+        frame.nodes[button].on_click.unwrap(),
+        frame.nodes[button].identity.clone(),
+    );
+    let shown = |page: &mut ViewSession| {
+        let frame = page.layout(400, 200, 1.0).unwrap();
+        frame.nodes.last().unwrap().text.clone()
+    };
+    // Past the middle of the text: the caret there sits after half its letters.
+    assert!(
+        page.click_control(commit, handle, &identity, Some([x + w * 0.52, y + h / 2.0]))
+            .unwrap()
+    );
+    let half = shown(&mut page);
+    assert!(matches!(half.as_str(), "body:5" | "body:6"), "{half}");
+    assert!(
+        page.click_control(commit, handle, &identity, Some([x + w - 0.5, y + h / 2.0]))
+            .unwrap()
+    );
+    assert_eq!(shown(&mut page), "body:10");
+    assert!(page.click_control(commit, handle, &identity, None).unwrap());
+    assert_eq!(shown(&mut page), "none", "a key press names no text");
+    // A control elsewhere pressed at the same point names no text outside its own parent.
+    let frame = page.layout(400, 200, 1.0).unwrap();
+    let other = frame
+        .nodes
+        .iter()
+        .filter(|n| n.tag == "button")
+        .nth(1)
+        .unwrap();
+    let (handle, identity) = (other.on_click.unwrap(), other.identity.clone());
+    assert!(
+        page.click_control(
+            page.generation(),
+            handle,
+            &identity,
+            Some([x + 1.0, y + h / 2.0])
+        )
+        .unwrap()
+    );
+    assert_eq!(shown(&mut page), "apart");
+}
+
+#[test]
+fn rows_loaded_above_a_scrolled_list_leave_the_row_the_reader_sees_in_place() {
+    let module = source(
+        "globalThis.items=Array.from({length:40},(_,i)=>'r'+i);function render(){return h(listTag,{style:{height:120},count:items.length,itemKeys:items,height:()=>40,row:i=>h('text',{key:items[i],'data-testid':items[i],style:{height:40}},items[i])})}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let first = page.layout(200, 120, 1.0).unwrap();
+    let scroll = first.nodes[0].scroll.as_ref().unwrap().id.clone();
+    let at = |page: &mut ViewSession, rebuild: bool, offset: f32| {
+        let display = page
+            .prepare_native(
+                200,
+                120,
+                1.0,
+                rebuild,
+                Some(&HashMap::from([(scroll.clone(), offset)])),
+                Ok,
+            )
+            .unwrap();
+        let top = display
+            .nodes
+            .iter()
+            .find(|node| node.test_id == "r10")
+            .map(|node| node.bounds[1]);
+        (top, display.nodes[0].scroll.as_ref().unwrap().offset)
+    };
+    let (before, _) = at(&mut page, false, 410.0);
+    page.eval("items.unshift('n0','n1','n2')").unwrap();
+    let (after, offset) = at(&mut page, true, 410.0);
+    assert_eq!(after, before, "r10 stays where the reader saw it");
+    assert_eq!(offset, 410.0 + 3.0 * 40.0);
 }

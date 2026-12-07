@@ -73,13 +73,106 @@ pub(crate) struct Inputs {
     selection_due: Vec<(u64, String)>,
 }
 
-/// A static-text selection: byte offsets into the node's display text.
+/// A static-text selection: the anchor in one selectable text, the focus in the same or a
+/// later or earlier one; every selectable text between them in tree order is selected too.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TextSelection {
+    pub anchor: TextEnd,
+    pub focus: TextEnd,
+}
+
+/// One end of a static-text selection: a byte offset into a node's display text.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TextEnd {
     pub identity: String,
     pub text: String,
-    pub anchor: usize,
-    pub focus: usize,
+    pub at: usize,
+}
+
+impl TextSelection {
+    /// Whether `identity` holds an end: the node the platform drives handles through.
+    pub fn ends_in(&self, identity: &str) -> bool {
+        self.anchor.identity == identity || self.focus.identity == identity
+    }
+
+    /// Each selectable text the selection covers, in tree order, with its selected bytes;
+    /// `None` when an end left the page or its text changed.
+    pub(crate) fn parts(
+        &self,
+        nodes: &[crate::scene::node::NodeSnapshot],
+        selectables: &[Option<std::sync::Arc<crate::scene::retained::SelectableText>>],
+    ) -> Option<Vec<(usize, std::ops::Range<usize>)>> {
+        let text = |index: usize| {
+            nodes[index].selectable?;
+            selectables.get(index)?.as_deref()
+        };
+        let index = |end: &TextEnd| {
+            let index = nodes.iter().position(|n| n.identity == end.identity)?;
+            let shown = &text(index)?.text;
+            (*shown == end.text && shown.is_char_boundary(end.at)).then_some(index)
+        };
+        let (anchor, focus) = (index(&self.anchor)?, index(&self.focus)?);
+        if anchor == focus {
+            let (a, f) = (self.anchor.at, self.focus.at);
+            return Some(vec![(anchor, a.min(f)..a.max(f))]);
+        }
+        let (first, last) = if anchor < focus {
+            (&self.anchor, &self.focus)
+        } else {
+            (&self.focus, &self.anchor)
+        };
+        let (from, to) = (anchor.min(focus), anchor.max(focus));
+        let panels = Panels::new(nodes);
+        Some(
+            (from..=to)
+                // A panel declared between the ends, or inert text, is not part of it.
+                .filter(|&index| index == from || index == to || panels.joins(from, index))
+                .filter_map(|index| {
+                    let length = text(index)?.text.len();
+                    let start = if index == from { first.at } else { 0 };
+                    let end = if index == to { last.at } else { length };
+                    Some((index, start..end))
+                })
+                .collect(),
+        )
+    }
+}
+
+/// The top-layer panel (dialog, popover) each node sits in, by identity prefix: a selection
+/// stays inside one, or outside every one.
+pub(crate) struct Panels<'a> {
+    nodes: &'a [crate::scene::node::NodeSnapshot],
+    panels: Vec<&'a str>,
+}
+
+impl<'a> Panels<'a> {
+    pub(crate) fn new(nodes: &'a [crate::scene::node::NodeSnapshot]) -> Self {
+        let panels = nodes
+            .iter()
+            .filter(|node| node.panel)
+            .map(|node| &*node.identity)
+            .collect();
+        Self { nodes, panels }
+    }
+
+    /// The innermost panel holding node `index`; `None` on the page outside every panel.
+    pub(crate) fn of(&self, index: usize) -> Option<&'a str> {
+        let identity = &*self.nodes[index].identity;
+        self.panels
+            .iter()
+            .copied()
+            .filter(|panel| {
+                identity.len() > panel.len()
+                    && identity.starts_with(panel)
+                    && identity.as_bytes()[panel.len()] == b'/'
+            })
+            .max_by_key(|panel| panel.len())
+    }
+
+    /// Whether a selection anchored in `anchor` may take node `index`: not inert, same panel.
+    pub(crate) fn joins(&self, anchor: usize, index: usize) -> bool {
+        !self.nodes[index].inert && self.of(index) == self.of(anchor)
+    }
 }
 
 impl Inputs {
@@ -176,12 +269,14 @@ impl Inputs {
                 .iter()
                 .find(|(id, _)| *id == field::SELECTION_REQUEST)
                 .and_then(|(_, v)| {
-                    let [seq, start, end] = v.as_array()?.as_slice() else {
+                    let parts = v.as_array()?;
+                    let [seq, start, end] = parts.get(..3)? else {
                         return None;
                     };
                     Some((
                         seq.as_u64()?,
                         [start.as_u64()? as u32, end.as_u64()? as u32],
+                        parts.len() == 4,
                     ))
                 });
             if !self.entries.contains_key(&*id) {
@@ -199,7 +294,7 @@ impl Inputs {
                         focus_request,
                         repick: false,
                         picker_request,
-                        selection_request: selection_request.map_or(0, |(seq, _)| seq),
+                        selection_request: selection_request.map_or(0, |(seq, ..)| seq),
                         pending_selection: None,
                         chose_selection: false,
                         on_selection_change: None,
@@ -254,15 +349,25 @@ impl Inputs {
             if entry.editor.uncontrolled() != controlled.is_none() {
                 std::sync::Arc::make_mut(&mut entry.editor).set_uncontrolled(controlled.is_none());
             }
+            let focused = self.focused.as_deref() == Some(&*id);
+            let fresh = selection_request.filter(|(seq, ..)| *seq > entry.selection_request);
             if let Some(value) = controlled {
-                renderer.edit_text(&mut entry.editor, &[Edit::Value(value.into())])?;
+                // `replaceRange` on the focused editor: its value and selection as one undo step.
+                let edit = match fresh {
+                    Some((_, selection, true)) if focused => Edit::PageValue {
+                        value: value.into(),
+                        selection,
+                    },
+                    _ => Edit::Value(value.into()),
+                };
+                renderer.edit_text(&mut entry.editor, &[edit])?;
             }
             // After the value: `replaceRange` sends its text and the caret after it together.
-            if let Some((seq, range)) = selection_request
-                && seq > entry.selection_request
-            {
+            if let Some((seq, range, page_edit)) = fresh {
                 entry.selection_request = seq;
-                entry.pending_selection = Some(range);
+                if !(page_edit && focused && controlled.is_some()) {
+                    entry.pending_selection = Some(range);
+                }
             }
             if self.focused.as_deref() == Some(&*id)
                 && let Some(range) = entry.pending_selection.take()
@@ -281,15 +386,71 @@ impl Inputs {
             return;
         }
         let ids = identities(records);
-        for (record, id) in records.iter_mut().zip(ids) {
-            if let Some(entry) = self.entries.get(&*id) {
-                let value = serde_json::Value::String(entry.editor.snapshot().text);
-                if !record.has(field::INPUT_VALUE) {
-                    // A shown form made from no value would cover the user's own text.
-                    record.fields.remove(field::DISPLAY_VALUE);
-                }
-                record.fields.set(field::INPUT_VALUE, value);
+        let mut runs: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (index, record) in records.iter().enumerate() {
+            if record.tag == tag::SPAN
+                && let Some(parent) = record.parent
+                && matches!(records[parent].tag, tag::INPUT | tag::TEXTAREA)
+            {
+                runs.entry(parent).or_default().push(index);
             }
+        }
+        for (index, id) in ids.into_iter().enumerate() {
+            let Some(entry) = self.entries.get(&*id) else {
+                continue;
+            };
+            let text = entry.editor.text();
+            if let Some(members) = runs.get(&index) {
+                let logic = records[index]
+                    .string(field::INPUT_VALUE)
+                    .unwrap_or("")
+                    .to_owned();
+                let mut texts: Vec<String> = members
+                    .iter()
+                    .map(|member| records[*member].text.to_string())
+                    .collect();
+                let spelled = texts.concat() == logic;
+                let groups = spelled.then(|| group_members(records, members));
+                if !spelled {
+                    warn_unspelled();
+                } else if text != logic {
+                    // Typing shows before Logic re-renders: its runs follow the text until then.
+                    let (steps, scattered) = entry.editor.steps_from(&logic);
+                    if scattered {
+                        texts.iter_mut().for_each(String::clear);
+                    } else {
+                        let shorthand: Vec<bool> = members
+                            .iter()
+                            .map(|member| records[*member].has(field::SHORTHAND))
+                            .collect();
+                        let mut from = logic.as_str();
+                        for step in steps {
+                            carry_runs(&mut texts, &shorthand, from, step);
+                            from = step;
+                        }
+                    }
+                    for (member, text) in members.iter().zip(&texts) {
+                        records[*member].text = text.as_str().into();
+                    }
+                }
+                if let Some(groups) = groups {
+                    mark_revealed(
+                        records,
+                        members,
+                        &texts,
+                        &groups,
+                        entry.editor.focused_selection(),
+                    );
+                }
+            }
+            let record = &mut records[index];
+            if !record.has(field::INPUT_VALUE) {
+                // A shown form made from no value would cover the user's own text.
+                record.fields.remove(field::DISPLAY_VALUE);
+            }
+            record
+                .fields
+                .set(field::INPUT_VALUE, serde_json::Value::String(text.into()));
         }
     }
 
@@ -407,13 +568,28 @@ impl Inputs {
         Ok(())
     }
 
+    /// The editor's text changed since the layout, or its selection reveals other shorthand.
     pub fn needs_layout(&self, display: &DisplayList) -> bool {
-        display.nodes.iter().any(|node| {
-            node.input.as_ref().is_some_and(|input| {
-                self.entries
-                    .get(&*node.identity)
-                    .is_some_and(|entry| entry.editor.snapshot().text != input.value)
-            })
+        display.nodes.iter().enumerate().any(|(index, node)| {
+            let (Some(input), Some(entry)) =
+                (node.input.as_ref(), self.entries.get(&*node.identity))
+            else {
+                return false;
+            };
+            entry.editor.text() != input.value
+                || display
+                    .retained
+                    .inputs
+                    .get(index)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|shaped| {
+                        let shown = &shaped.shown;
+                        !shown.shorthand.is_empty()
+                            && crate::text::editing::hidden_runs(
+                                &shown.shorthand,
+                                entry.editor.focused_selection(),
+                            ) != shown.hidden
+                    })
         })
     }
 
@@ -463,13 +639,18 @@ impl Inputs {
             .and_then(|node| node.input.as_ref()?.geometry.as_ref());
         let rect =
             |r: &[f32; 4]| serde_json::json!({"x": r[0], "y": r[1], "width": r[2], "height": r[3]});
-        let payload = serde_json::json!({
+        let mut payload = serde_json::json!({
             "start": start,
             "end": end,
             "caret": geometry.map(|g| rect(&g.caret)),
             "rects": geometry.map_or_else(Vec::new, |g| g.selection.iter().map(rect).collect()),
-        })
-        .to_string();
+        });
+        // An editor scrolled out has no layout to say: no line rather than a false first one.
+        if let Some(geometry) = geometry {
+            payload["line"] = geometry.line[0].into();
+            payload["lineCount"] = geometry.line[1].into();
+        }
+        let payload = payload.to_string();
         if payload != entry.reported_selection {
             entry.reported_selection = payload.clone();
             self.selection_due.push((handle, payload));
@@ -619,10 +800,12 @@ impl Inputs {
         edits: &[Edit],
         renderer: &mut Renderer,
     ) -> Result<Option<String>, String> {
-        if edits
-            .iter()
-            .any(|e| matches!(e, Edit::Focus | Edit::Blur | Edit::Value(_)))
-        {
+        if edits.iter().any(|e| {
+            matches!(
+                e,
+                Edit::Focus | Edit::Blur | Edit::Value(_) | Edit::PageValue { .. }
+            )
+        }) {
             return Err("VIEW_INPUT: host edit cannot change control state".into());
         }
         // Edits go one at a time below when rules trim them, so the batch limit is checked here.
@@ -710,6 +893,118 @@ impl Inputs {
         } else {
             Ok(())
         }
+    }
+}
+
+/// Each run's shorthand group as the first and last run it spans, read in Logic's value, so
+/// it follows the runs as they are carried through typing.
+fn group_members(records: &[Record], members: &[usize]) -> Vec<Option<[usize; 2]>> {
+    let mut at = 0;
+    let bounds: Vec<[u64; 2]> = members
+        .iter()
+        .map(|member| {
+            let start = at;
+            at += records[*member].text.encode_utf16().count() as u64;
+            [start, at]
+        })
+        .collect();
+    members
+        .iter()
+        .enumerate()
+        .map(|(own, member)| {
+            let group = records[*member].fields.get(field::SHORTHAND)?.as_array()?;
+            let [start, end] = [group.first()?.as_u64()?, group.get(1)?.as_u64()?];
+            let first = bounds[..=own]
+                .iter()
+                .position(|b| b[0] >= start)
+                .unwrap_or(own);
+            let last = bounds[own..]
+                .iter()
+                .rposition(|b| b[1] <= end)
+                .map_or(own, |i| own + i);
+            Some([first, last])
+        })
+        .collect()
+}
+
+/// Writes each shorthand run's group in the drawn text, a third element where the selection
+/// touches it: the paragraph leaves out the rest.
+fn mark_revealed(
+    records: &mut [Record],
+    members: &[usize],
+    texts: &[String],
+    groups: &[Option<[usize; 2]>],
+    selection: Option<[u32; 2]>,
+) {
+    let mut at = 0;
+    let bounds: Vec<[u32; 2]> = texts
+        .iter()
+        .map(|text| {
+            let start = at;
+            at += text.encode_utf16().count() as u32;
+            [start, at]
+        })
+        .collect();
+    for (member, group) in members.iter().zip(groups) {
+        let Some([first, last]) = *group else {
+            continue;
+        };
+        let range = [bounds[first][0], bounds[last][1]];
+        let mut value = vec![range[0], range[1]];
+        if crate::text::editing::touches(range, selection) {
+            value.push(1);
+        }
+        let value = serde_json::json!(value);
+        if records[*member].fields.get(field::SHORTHAND) != Some(&value) {
+            records[*member].fields.set(field::SHORTHAND, value);
+        }
+    }
+}
+
+/// Runs that do not spell their editor's value draw plain; the runtime never sends them.
+fn warn_unspelled() {
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        log::warn!(target: "lingxia_view", "VIEW_INPUT: an editor's runs do not spell its value; drawn plain");
+    }
+}
+
+/// Moves `runs`, which spell `old`, through the one change that makes `new`: runs before and
+/// after it keep their text, a deletion shortens each run it crosses, and the inserted text goes
+/// into the run that holds it; at a boundary the run before it unless that is shorthand, then
+/// the run after it unless that is shorthand, else the run before.
+fn carry_runs(runs: &mut [String], shorthand: &[bool], old: &str, new: &str) {
+    let (prefix, suffix) = crate::text::input::common_ends(old, new);
+    let (start, end) = (prefix, old.len() - suffix);
+    let inserted = &new[prefix..new.len() - suffix];
+    let mut at = 0;
+    let bounds: Vec<(usize, usize)> = runs
+        .iter()
+        .map(|run| {
+            let range = (at, at + run.len());
+            at += run.len();
+            range
+        })
+        .collect();
+    let plain = |i: &usize| !shorthand.get(*i).copied().unwrap_or(false);
+    let before = bounds.iter().rposition(|&(a, b)| a < b && b == start);
+    let after = bounds.iter().position(|&(a, b)| a < b && a == end);
+    let target = bounds
+        .iter()
+        .position(|&(a, b)| a < start && start < b)
+        .or(before.filter(plain))
+        .or(after.filter(plain).filter(|_| start == end))
+        .or(before)
+        .or_else(|| bounds.iter().position(|&(_, b)| b > end))
+        .or(bounds.len().checked_sub(1));
+    for (index, (run, &(a, b))) in runs.iter_mut().zip(&bounds).enumerate() {
+        let clamp = |x: usize| x.clamp(a, b);
+        let mut next = old[a..clamp(start)].to_owned();
+        if Some(index) == target {
+            next.push_str(inserted);
+        }
+        next.push_str(&old[clamp(end)..b]);
+        *run = next;
     }
 }
 
@@ -1001,14 +1296,239 @@ mod tests {
         assert!(inputs.check_budget().is_ok());
     }
 
+    /// A textarea holding `value` styled by `runs`, focused with the caret at `caret`.
+    fn styled(value: &str, runs: &[&str], caret: u32) -> (Inputs, Vec<Record>, String, Renderer) {
+        let runs: Vec<_> = runs.iter().map(|run| (*run, None)).collect();
+        marked(value, &runs, caret)
+    }
+
+    /// As `styled`, each run with its shorthand group if it has one.
+    fn marked(
+        value: &str,
+        runs: &[(&str, Option<[u32; 2]>)],
+        caret: u32,
+    ) -> (Inputs, Vec<Record>, String, Renderer) {
+        let record = |tag, parent, text: &str, fields: Vec<(usize, serde_json::Value)>| Record {
+            tag,
+            parent,
+            key: "".into(),
+            test_id: "".into(),
+            text: text.into(),
+            fields: fields.into(),
+            refused: Vec::new(),
+            identity: Default::default(),
+        };
+        let mut records = vec![
+            record(tag::VIEW, None, "", Vec::new()),
+            record(
+                tag::TEXTAREA,
+                Some(0),
+                "",
+                vec![(field::INPUT_VALUE, serde_json::json!(value))],
+            ),
+        ];
+        records.extend(runs.iter().map(|(run, group)| {
+            let fields = group
+                .map(|group| vec![(field::SHORTHAND, serde_json::json!(group))])
+                .unwrap_or_default();
+            record(tag::SPAN, Some(1), run, fields)
+        }));
+        let mut renderer = Renderer::default();
+        let mut inputs = Inputs::default();
+        inputs.reconcile(&records, &mut renderer).unwrap();
+        let id = identities(&records)[1].to_string();
+        inputs.entries.get_mut(&id).unwrap().sized = true;
+        inputs.focus(&id, &mut renderer).unwrap();
+        let at = Edit::Selection {
+            anchor: caret,
+            focus: caret,
+        };
+        inputs.edit(&id, &[at], &mut renderer).unwrap();
+        (inputs, records, id, renderer)
+    }
+
+    /// The run texts drawn this frame, Logic's runs carried to the editor's text.
+    fn drawn(inputs: &Inputs, records: &[Record]) -> Vec<String> {
+        let mut shown = records.to_vec();
+        inputs.apply_values(&mut shown);
+        shown[2..].iter().map(|r| r.text.to_string()).collect()
+    }
+
+    fn composing(text: &str) -> Edit {
+        Edit::Replace {
+            text: text.into(),
+            cursor: 1,
+            composing: true,
+        }
+    }
+
+    #[test]
+    fn typing_carries_the_runs_until_logic_sends_its_own() {
+        let runs = ["a ", "bold", " c"];
+        let typed = |caret: u32, text: &str| {
+            let (mut inputs, records, id, mut renderer) = styled("a bold c", &runs, caret);
+            inputs.edit(&id, &[replace(text)], &mut renderer).unwrap();
+            drawn(&inputs, &records)
+        };
+        // Inside a run it grows that run.
+        assert_eq!(typed(4, "X"), ["a ", "boXld", " c"]);
+        // At a boundary it joins the run before; at the start, the first run.
+        assert_eq!(typed(2, "X"), ["a X", "bold", " c"]);
+        assert_eq!(typed(6, "X"), ["a ", "boldX", " c"]);
+        assert_eq!(typed(0, "X"), ["Xa ", "bold", " c"]);
+        assert_eq!(typed(8, "X"), ["a ", "bold", " cX"]);
+        // Deleting across runs shortens each; an emptied one stays, empty.
+        let (mut inputs, records, id, mut renderer) = styled("a bold c", &runs, 1);
+        let select = Edit::Selection {
+            anchor: 1,
+            focus: 7,
+        };
+        inputs
+            .edit(&id, std::slice::from_ref(&select), &mut renderer)
+            .unwrap();
+        inputs.edit(&id, &[replace("")], &mut renderer).unwrap();
+        assert_eq!(drawn(&inputs, &records), ["a", "", "c"]);
+        // Typing over a selection that ends in the next run.
+        let (mut inputs, records, id, mut renderer) = styled("a bold c", &runs, 3);
+        let over = Edit::Selection {
+            anchor: 3,
+            focus: 7,
+        };
+        inputs.edit(&id, &[over], &mut renderer).unwrap();
+        inputs.edit(&id, &[replace("Z")], &mut renderer).unwrap();
+        assert_eq!(drawn(&inputs, &records), ["a ", "bZ", "c"]);
+        // Two keystrokes in two places before Logic hears either: each step carries apart.
+        let (mut inputs, records, id, mut renderer) = styled("a bold c", &runs, 1);
+        inputs.edit(&id, &[replace("X")], &mut renderer).unwrap();
+        let end = Edit::Selection {
+            anchor: 9,
+            focus: 9,
+        };
+        inputs.edit(&id, &[end], &mut renderer).unwrap();
+        inputs.edit(&id, &[replace("Y")], &mut renderer).unwrap();
+        assert_eq!(drawn(&inputs, &records), ["aX ", "bold", " cY"]);
+        // Logic's runs for the new text replace the carried ones as they are.
+        let mut caught = records.clone();
+        caught[1]
+            .fields
+            .set(field::INPUT_VALUE, serde_json::json!("aX bold cY"));
+        for (record, run) in caught[2..].iter_mut().zip(["aX", " bold", " cY"]) {
+            record.text = run.into();
+        }
+        inputs.reconcile(&caught, &mut renderer).unwrap();
+        assert_eq!(drawn(&inputs, &caught), ["aX", " bold", " cY"]);
+    }
+
+    /// Each run's text and its group as drawn, `+` where the selection shows it.
+    fn groups(inputs: &Inputs, records: &[Record]) -> Vec<String> {
+        let mut shown = records.to_vec();
+        inputs.apply_values(&mut shown);
+        shown[2..]
+            .iter()
+            .map(
+                |r| match r.fields.get(field::SHORTHAND).and_then(|v| v.as_array()) {
+                    Some(g) => format!(
+                        "{}{:?}{}",
+                        r.text,
+                        [g[0].as_u64().unwrap(), g[1].as_u64().unwrap()],
+                        if g.len() == 3 { "+" } else { "" }
+                    ),
+                    None => r.text.to_string(),
+                },
+            )
+            .collect()
+    }
+
+    #[test]
+    fn typing_at_a_boundary_keeps_out_of_shorthand_and_groups_follow_the_runs() {
+        // "a **b** c": the group is the bold span, 2..7.
+        let runs = [
+            ("a ", None),
+            ("**", Some([2, 7])),
+            ("b", None),
+            ("**", Some([2, 7])),
+            (" c", None),
+        ];
+        let typed = |caret: u32, text: &str| {
+            let (mut inputs, records, id, mut renderer) = marked("a **b** c", &runs, caret);
+            inputs.edit(&id, &[replace(text)], &mut renderer).unwrap();
+            groups(&inputs, &records)
+        };
+        // plain/shorthand: the plain run before takes it; the group shows at its edge.
+        assert_eq!(typed(2, "X"), ["a X", "**[3, 8]+", "b", "**[3, 8]+", " c"]);
+        // shorthand/plain inside the group: the bold text after the opener.
+        assert_eq!(typed(4, "X"), ["a ", "**[2, 8]+", "Xb", "**[2, 8]+", " c"]);
+        // plain/shorthand at the closer: the bold text before it.
+        assert_eq!(typed(5, "X"), ["a ", "**[2, 8]+", "bX", "**[2, 8]+", " c"]);
+        // shorthand/plain past the closer: the plain run after, and the caret leaves the group.
+        assert_eq!(typed(7, "X"), ["a ", "**[2, 7]", "b", "**[2, 7]", "X c"]);
+        // Away from the group it hides; a deletion across it shortens each run and the group.
+        let (mut inputs, records, id, mut renderer) = marked("a **b** c", &runs, 9);
+        assert_eq!(groups(&inputs, &records)[1], "**[2, 7]");
+        let select = Edit::Selection {
+            anchor: 1,
+            focus: 3,
+        };
+        inputs
+            .edit(&id, &[select, replace("")], &mut renderer)
+            .unwrap();
+        assert_eq!(
+            groups(&inputs, &records),
+            ["a", "*[1, 5]+", "b", "**[1, 5]+", " c"]
+        );
+        // Blurred, every group hides.
+        inputs.blur(&mut renderer).unwrap();
+        assert!(
+            groups(&inputs, &records)
+                .iter()
+                .all(|run| !run.ends_with('+'))
+        );
+    }
+
+    #[test]
+    fn a_composition_inside_a_bold_run_is_drawn_in_it() {
+        let (mut inputs, records, id, mut renderer) = styled("a bold c", &["a ", "bold", " c"], 4);
+        inputs.edit(&id, &[composing("n")], &mut renderer).unwrap();
+        inputs.edit(&id, &[composing("ni")], &mut renderer).unwrap();
+        assert_eq!(drawn(&inputs, &records), ["a ", "bonild", " c"]);
+        let commit = Edit::Replace {
+            text: "你".into(),
+            cursor: 1,
+            composing: false,
+        };
+        inputs.edit(&id, &[commit], &mut renderer).unwrap();
+        assert_eq!(drawn(&inputs, &records), ["a ", "bo你ld", " c"]);
+        assert_eq!(text(&inputs, &id), "a bo你ld c");
+    }
+
+    #[test]
+    fn a_batch_that_edits_two_places_draws_plain_until_logic_answers() {
+        let (mut inputs, records, id, mut renderer) = styled("a bold c", &["a ", "bold", " c"], 1);
+        let edits = [
+            replace("X"),
+            Edit::Selection {
+                anchor: 9,
+                focus: 9,
+            },
+            replace("Y"),
+        ];
+        inputs.edit(&id, &edits, &mut renderer).unwrap();
+        assert_eq!(text(&inputs, &id), "aX bold cY");
+        // Runs that no longer spell the text: the paragraph is drawn plain.
+        assert_eq!(drawn(&inputs, &records), ["", "", ""]);
+    }
+
     #[test]
     fn clear_drops_the_text_selection_and_queued_reports() {
         let (mut inputs, _, _) = editors(1, None);
-        inputs.text_selection = Some(TextSelection {
+        let end = |at| TextEnd {
             identity: "t".into(),
             text: "text".into(),
-            anchor: 0,
-            focus: 2,
+            at,
+        };
+        inputs.text_selection = Some(TextSelection {
+            anchor: end(0),
+            focus: end(2),
         });
         inputs.committed.push((1, "v".into()));
         inputs.selection_due.push((2, "{}".into()));

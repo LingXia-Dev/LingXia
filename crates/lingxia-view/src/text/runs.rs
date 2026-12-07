@@ -1,14 +1,18 @@
 //! Rich text: a `<text>` whose children are `<span>` and `<link>` runs, shaped
-//! as one paragraph with per-run styles.
-use crate::protocol::{Record, tag};
+//! as one paragraph with per-run styles; an editor's `<span>` runs style its value.
+use crate::protocol::{Record, field, tag};
+use crate::text::editing::Shorthand;
 use crate::text::style::{Collapse, TextStyle};
 use std::ops::Range;
 
 /// One paragraph's display text and the byte range each run record covers.
 pub(crate) struct Paragraph {
     pub text: String,
-    /// Run record index and its range in `text`, in order.
+    /// Run record index and its range in `text`, in order; a hidden run has none.
     pub runs: Vec<(usize, Range<usize>)>,
+    /// An editor's shorthand runs, and those left out of `text`.
+    pub shorthand: Vec<Shorthand>,
+    pub hidden: Vec<[u32; 2]>,
 }
 
 impl Paragraph {
@@ -69,6 +73,9 @@ pub(crate) fn paragraphs(records: &[Record], styles: &[TextStyle]) -> Vec<Option
             if members.is_empty() {
                 return None;
             }
+            if matches!(records[index].tag, tag::INPUT | tag::TEXTAREA) {
+                return editor_paragraph(records, index, &members);
+            }
             let mut collapser = Collapser {
                 mode: styles[index].collapse,
                 out: String::new(),
@@ -93,9 +100,72 @@ pub(crate) fn paragraphs(records: &[Record], styles: &[TextStyle]) -> Vec<Option
             Some(Paragraph {
                 text: collapser.out,
                 runs: ranges,
+                shorthand: Vec::new(),
+                hidden: Vec::new(),
             })
         })
         .collect()
+}
+
+/// An editor's runs over its value, as typed: no collapsing, no transform, a single-line
+/// editor's line breaks as spaces, hidden shorthand left out. `None` (drawn plain) when they do
+/// not spell the value, or when a mask or a display form is drawn instead of it.
+fn editor_paragraph(records: &[Record], index: usize, members: &[usize]) -> Option<Paragraph> {
+    let record = &records[index];
+    let value = record.string(field::INPUT_VALUE).unwrap_or("");
+    if value.is_empty()
+        || record.number(field::SECURE) == Some(1.0)
+        || record.has(field::DISPLAY_VALUE)
+    {
+        return None;
+    }
+    let mut spelled = 0;
+    let mut units = 0;
+    let mut text = String::with_capacity(value.len());
+    let mut ranges = Vec::with_capacity(members.len());
+    let mut shorthand = Vec::new();
+    let mut hidden: Vec<[u32; 2]> = Vec::new();
+    for &member in members {
+        let run = &*records[member].text;
+        if !value[spelled..].starts_with(run) {
+            return None;
+        }
+        spelled += run.len();
+        let own = [units, units + run.encode_utf16().count() as u32];
+        units = own[1];
+        // `apply_values` marks a group the selection touches with a third element.
+        if let Some(group) = records[member]
+            .fields
+            .get(field::SHORTHAND)
+            .and_then(|v| v.as_array())
+        {
+            let at = |i: usize| group.get(i).and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            shorthand.push(Shorthand {
+                run: own,
+                group: [at(0), at(1)],
+            });
+            if group.len() < 3 && own[0] < own[1] {
+                match hidden.last_mut() {
+                    Some(last) if last[1] == own[0] => last[1] = own[1],
+                    _ => hidden.push(own),
+                }
+                continue;
+            }
+        }
+        let start = text.len();
+        if record.tag == tag::INPUT {
+            text.push_str(&crate::text::style::single_line(run));
+        } else {
+            text.push_str(run);
+        }
+        ranges.push((member, start..text.len()));
+    }
+    (spelled == value.len()).then_some(Paragraph {
+        text,
+        runs: ranges,
+        shorthand,
+        hidden,
+    })
 }
 
 #[cfg(test)]

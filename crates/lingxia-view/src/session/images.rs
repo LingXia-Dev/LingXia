@@ -85,8 +85,33 @@ impl ViewSession {
         result: Result<(), crate::scene::image::ImageError>,
     ) {
         if self.image_requests().contains(&resource) {
+            if result.is_err() {
+                self.note_natural(&resource.source, [0.0; 2]);
+            }
             self.image_status.insert(resource, result);
         }
+    }
+
+    /// Records a picture's own size; an unsized `<image>` showing it lays out again, with no
+    /// View render. Returns whether one does.
+    fn note_natural(&mut self, src: &str, size: [f32; 2]) -> bool {
+        if self.renderer.natural.get(src) == Some(&size) {
+            return false;
+        }
+        self.renderer.natural.insert(src.to_owned(), size);
+        let shown = self
+            .input_records
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|record| {
+                record.tag == tag::IMAGE
+                    && [field::IMAGE_SRC, field::IMAGE_PLACEHOLDER]
+                        .into_iter()
+                        .any(|id| record.string(id) == Some(src))
+            });
+        self.input_dirty |= shown;
+        shown
     }
 
     /// Called after `presented` reached the screen; newly mounted consumers also receive cached
@@ -166,6 +191,8 @@ impl ViewSession {
         if !self.image_sources.contains(src) {
             return Ok(false);
         }
+        let [width, height] = bitmap.source_size();
+        self.note_natural(src, [width as f32, height as f32]);
         // Only painted sources are bound, each decoded to its box. Past the visible budget
         // the source fails (`onError`, placeholder); the process cache only evicts.
         let retained: usize = self
@@ -198,6 +225,7 @@ impl ViewSession {
     }
     pub(super) fn commit_images(&mut self, wanted: std::collections::HashSet<String>) {
         self.images.retain(|src, _| wanted.contains(src));
+        self.renderer.natural.retain(|src, _| wanted.contains(src));
         self.image_sources = wanted;
         self.retain_image_lifecycle();
     }

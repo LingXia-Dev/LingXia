@@ -1,3 +1,4 @@
+use crate::layout::list::decode_item_keys;
 use crate::protocol::{field, tag};
 use crate::{
     DisplayList,
@@ -13,16 +14,52 @@ pub(crate) struct Request {
     end: usize,
     leading: f64,
     trailing: f64,
+    /// A row the engine pins outside the window, built too: one lifted to reorder, or one a key
+    /// moved; `pinned_spacer` is the extent of the rows between it and the window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pinned: Option<usize>,
+    #[serde(rename = "pinnedSpacer", skip_serializing_if = "Option::is_none")]
+    pinned_spacer: Option<f64>,
 }
 
 impl Request {
     fn matches(&self, other: &Self) -> bool {
         self.start == other.start
             && self.end == other.end
+            && self.pinned == other.pinned
             && (self.leading as f32 - other.leading as f32).abs() < 0.01
             && (self.trailing as f32 - other.trailing as f32).abs() < 0.01
     }
+
+    /// Also build row `pinned`: next to the window it widens it, apart from it the spacers split
+    /// around it.
+    fn pinning(mut self, metrics: &ListMetrics, pinned: Option<usize>) -> Self {
+        let Some(keep) = pinned.filter(|keep| *keep < metrics.len() && self.start < self.end)
+        else {
+            return self;
+        };
+        let before = |row: usize| metrics.spacers(row..row).0;
+        if keep + 1 == self.start {
+            self.start = keep;
+            self.leading = before(keep);
+        } else if keep == self.end {
+            self.end = keep + 1;
+            self.trailing = metrics.spacers(0..keep + 1).1;
+        } else if keep < self.start {
+            self.pinned_spacer = Some(before(self.start) - before(keep + 1));
+            self.leading = before(keep);
+            self.pinned = Some(keep);
+        } else if keep > self.end {
+            self.pinned_spacer = Some(before(keep) - before(self.end));
+            self.trailing = metrics.spacers(0..keep + 1).1;
+            self.pinned = Some(keep);
+        }
+        self
+    }
 }
+
+/// Rows the engine pins built, by list id.
+pub(crate) type Pinned = HashMap<String, usize>;
 
 #[derive(Clone)]
 pub(crate) struct ListState {
@@ -42,6 +79,8 @@ pub(crate) struct ListState {
     end: f32,
     /// This frame resized an end-anchored list that rested at its end: it stays there.
     held_at_end: bool,
+    /// The rows' `itemKeys` as last laid out, so a keyed insert or removal keeps the reader's row.
+    keys: Option<serde_json::Value>,
 }
 
 pub(crate) type Lists = HashMap<String, ListState>;
@@ -113,6 +152,7 @@ pub(crate) fn anchor_windows(
     moved: &HashMap<String, String>,
     windows: &mut Windows,
     offsets: &mut HashMap<String, f32>,
+    pinned: &Pinned,
 ) -> Result<(), String> {
     for (id, encoded) in moved {
         let (Some(state), Some(node)) = (
@@ -134,7 +174,8 @@ pub(crate) fn anchor_windows(
         };
         windows.insert(
             id.clone(),
-            request(state, [node.bounds, node.visible_bounds], target)?,
+            request(state, [node.bounds, node.visible_bounds], target)?
+                .pinning(&state.metrics, pinned.get(id).copied()),
         );
         offsets.insert(id.clone(), target);
     }
@@ -166,12 +207,15 @@ fn request(
         end: window.rows.end,
         leading: window.leading,
         trailing: window.trailing,
+        pinned: None,
+        pinned_spacer: None,
     })
 }
 
 pub(crate) fn scroll_windows(
     display: &DisplayList,
     lists: &Lists,
+    pinned: &Pinned,
 ) -> Result<Option<Windows>, String> {
     let mut windows = current(lists);
     let mut changed = false;
@@ -183,7 +227,8 @@ pub(crate) fn scroll_windows(
             continue;
         };
         // At rest: a moving animation never shifts a window.
-        let desired = request(state, display.at_rest(index), scroll.offset)?;
+        let desired = request(state, display.at_rest(index), scroll.offset)?
+            .pinning(&state.metrics, pinned.get(&scroll.id).copied());
         changed |= !desired.matches(&state.window);
         windows.insert(scroll.id.clone(), desired);
     }
@@ -197,6 +242,7 @@ pub(crate) fn reconcile(
     display: &mut DisplayList,
     lists: &mut Lists,
     offsets: &mut HashMap<String, f32>,
+    pinned: &Pinned,
 ) -> Result<Option<Windows>, String> {
     let mut glides = Vec::new();
     let mut alive = HashSet::new();
@@ -240,6 +286,8 @@ pub(crate) fn reconcile(
                         end: 0,
                         leading: 0.0,
                         trailing: 0.0,
+                        pinned: None,
+                        pinned_spacer: None,
                     },
                     anchor: None,
                     next_anchor: None,
@@ -247,6 +295,7 @@ pub(crate) fn reconcile(
                     height: node.bounds[3],
                     end: f32::INFINITY,
                     held_at_end: false,
+                    keys: None,
                 },
             );
         }
@@ -257,7 +306,20 @@ pub(crate) fn reconcile(
             state.measurement_dirty = false;
         }
         state.padding = padding;
-        position = state.metrics.resize(count, position, viewport)?;
+        let keys = record.get(field::LIST_ITEM_KEYS);
+        position = match (&state.keys, keys) {
+            // At its start a list keeps none, as in CSS: rows added at the top show.
+            (Some(old), Some(new)) if old != new && position > 0.0 => {
+                let (old, new) = (decode_item_keys(old)?, decode_item_keys(new)?);
+                if new.len() == count {
+                    state.metrics.rekey(&old, &new, position, viewport)?
+                } else {
+                    state.metrics.resize(count, position, viewport)?
+                }
+            }
+            _ => state.metrics.resize(count, position, viewport)?,
+        };
+        state.keys = keys.cloned();
         let rows: Vec<(usize, f64)> = records
             .iter()
             .enumerate()
@@ -322,19 +384,32 @@ pub(crate) fn reconcile(
             offsets.insert(id.clone(), target);
             changed = true;
         }
-        let mut desired = request(state, [node.bounds, node.visible_bounds], target)?;
-        let start = rows.first().map(|r| r.0).unwrap_or(desired.start);
-        let end = rows.last().map(|r| r.0 + 1).unwrap_or(start);
+        let mut desired = request(state, [node.bounds, node.visible_bounds], target)?
+            .pinning(&state.metrics, pinned.get(&id).copied());
+        // A pinned row apart from the window is the one whose neighbour is not the next row.
+        let mut built: Vec<usize> = rows.iter().map(|r| r.0).collect();
+        let mut keep = None;
+        if built.len() > 1 && built[1] != built[0] + 1 {
+            keep = Some(built.remove(0));
+        } else if built.len() > 1 && built[built.len() - 1] != built[built.len() - 2] + 1 {
+            keep = built.pop();
+        }
+        let start = built.first().copied().unwrap_or(desired.start);
+        let end = built.last().map(|r| r + 1).unwrap_or(start);
         let actual = Request {
             start,
             end,
             leading: record.number(field::LIST_LEADING).unwrap_or(0.0) as f64,
             trailing: record.number(field::LIST_TRAILING).unwrap_or(0.0) as f64,
+            pinned: keep,
+            pinned_spacer: None,
         };
         // A rendered window a few rows wider than needed, with spacers that still fit the
         // measurements, is kept: rendering it again would only drop those rows.
         let (leading, trailing) = state.metrics.spacers(actual.start..actual.end);
         if !moved
+            && actual.pinned.is_none()
+            && desired.pinned.is_none()
             && actual.start <= desired.start
             && actual.end >= desired.end
             && (desired.start - actual.start) + (actual.end - desired.end) <= SPARE_ROWS

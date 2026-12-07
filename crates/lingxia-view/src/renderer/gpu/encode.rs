@@ -365,22 +365,13 @@ impl DisplayList {
                         context.pop_clip();
                     }
                 }
-                Paint::Area {
-                    points,
-                    range,
-                    color,
-                } => {
-                    context.set_paint(area_gradient(*range, *color));
-                    context.fill_path(&area_path(points));
-                }
                 Paint::Stroke {
-                    round,
                     color: [r, g, b, a],
                     points,
                     width,
                 } => {
                     context.set_paint(AlphaColor::<Srgb>::from_rgba8(*r, *g, *b, *a));
-                    context.set_stroke(check_stroke(*width, *round));
+                    context.set_stroke(check_stroke(*width));
                     context.stroke_path(&check_path(points));
                 }
                 Paint::Clip(shape) => push_clip(context, &snapped_clip(shape, transform)),

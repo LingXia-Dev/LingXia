@@ -67,7 +67,7 @@ fn a_covered_page_parks_its_metal_surface_and_draws_again() {
         return;
     }
     let module = format!(
-        "// LingXia View module; {{\"viewAbi\":3,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}})}}\n__lingxiaPublish(render);\n}})",
+        "// LingXia View module; {{\"viewAbi\":4,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}})}}\n__lingxiaPublish(render);\n}})",
         include_str!("../src/session/tests/runtime.js")
     );
     let mut page = ViewSession::new(&module).unwrap();

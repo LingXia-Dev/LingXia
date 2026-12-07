@@ -62,6 +62,9 @@ struct Geometry {
     anchor: Option<[f64; 4]>,
     caret: Option<[f64; 4]>,
     content_bounds: Option<[f64; 4]>,
+    /// A static selection whose ends lie in different texts: the clips over each end.
+    #[serde(default)]
+    end_clips: Option<[Vec<Clip>; 2]>,
 }
 
 #[derive(Default, Deserialize)]
@@ -94,6 +97,49 @@ impl ChromeNode {
             .as_ref()
             .and_then(|input| input.geometry.as_ref())
             .or(self.text_selection.as_ref())
+    }
+
+    /// A static-text selection may span several texts: its ends and their handles live
+    /// anywhere in its content, bounded only by the clips the texts share.
+    fn spans_texts(&self) -> bool {
+        self.input
+            .as_ref()
+            .is_none_or(|input| input.geometry.is_none())
+            && self.text_selection.is_some()
+    }
+
+    /// Whether a handle at a logical point shows: an end in another text shows through
+    /// that text's own clips, which differ from this node's when the ends are in different
+    /// scrolls.
+    fn shows(&self, which: usize, x: f64, y: f64) -> bool {
+        if let Some(ends) = self.end_clips() {
+            return all_inside(ends[which].iter(), x, y);
+        }
+        if self.spans_texts() && !inside(self.bounds, 0.0, None, x, y) {
+            within_clips(self, x, y)
+        } else {
+            contains(self, x, y, false)
+        }
+    }
+
+    fn end_clips(&self) -> Option<&[Vec<Clip>; 2]> {
+        self.text_selection
+            .as_ref()
+            .filter(|_| self.spans_texts())?
+            .end_clips
+            .as_ref()
+    }
+
+    /// The clips a dragged static-selection end stays inside: those over both ends, so an
+    /// end can cross between scrolls their common ancestors hold.
+    fn drag_clips(&self) -> Vec<&Clip> {
+        match self.end_clips() {
+            Some([anchor, caret]) => anchor
+                .iter()
+                .filter(|clip| caret.iter().any(|other| other.bounds == clip.bounds))
+                .collect(),
+            None => self.clips.iter().collect(),
+        }
     }
 }
 
@@ -211,9 +257,11 @@ fn inside(
 
 /// Whether chrome anchored at a logical point shows through every ancestor clip.
 pub fn within_clips(node: &ChromeNode, x: f64, y: f64) -> bool {
-    node.clips
-        .iter()
-        .all(|clip| inside(clip.bounds, clip.radius, clip.radii.as_ref(), x, y))
+    all_inside(node.clips.iter(), x, y)
+}
+
+fn all_inside<'a>(mut clips: impl Iterator<Item = &'a Clip>, x: f64, y: f64) -> bool {
+    clips.all(|clip| inside(clip.bounds, clip.radius, clip.radii.as_ref(), x, y))
 }
 
 /// Whether chrome anchored at a logical point would show: inside the node's
@@ -281,14 +329,14 @@ pub fn endpoint(node: &ChromeNode, which: usize) -> Option<Endpoint> {
         && center <= cl + cw
         && bottom > ct
         && bottom <= ct + ch + 0.5
-        && contains(node, center, bottom - 0.5, false);
+        && node.shows(which.min(1), center, bottom - 0.5);
     visible.then_some([center, bottom, middle])
 }
 
 /// The handle a touch at a logical point grabs: which end and its endpoint.
 /// The anchor handle exists only for a range selection.
 pub fn handle_hit(node: &ChromeNode, x: f64, y: f64, collapsed: bool) -> Option<(usize, Endpoint)> {
-    if !within_clips(node, x, y) {
+    if node.end_clips().is_none() && !within_clips(node, x, y) {
         return None;
     }
     let mut best = HANDLE_RADIUS * HANDLE_RADIUS;
@@ -320,12 +368,27 @@ pub struct DragPoint {
     pub visible: bool,
 }
 
-/// `None` when the editor has no visible content left; the drag ends.
+/// `None` when the editor has no visible content left; the drag ends. A static-text
+/// selection's end may leave its text for another, so only the clips bound it.
 pub fn drag_point(node: &ChromeNode, x: f64, y: f64) -> Option<DragPoint> {
-    let [bl, bt, bw, bh] = node.visible_bounds?;
     let [cl, ct, cw, ch] = node.geometry()?.content_bounds?;
-    let (left, top) = (bl.max(cl), bt.max(ct));
-    let (right, bottom) = ((bl + bw).min(cl + cw), (bt + bh).min(ct + ch));
+    let (mut left, mut top, mut right, mut bottom) = if node.spans_texts() {
+        (f64::MIN, f64::MIN, f64::MAX, f64::MAX)
+    } else {
+        let [bl, bt, bw, bh] = node.visible_bounds?;
+        (
+            bl.max(cl),
+            bt.max(ct),
+            (bl + bw).min(cl + cw),
+            (bt + bh).min(ct + ch),
+        )
+    };
+    if node.spans_texts() {
+        for [l, t, w, h] in node.drag_clips().into_iter().filter_map(|clip| clip.bounds) {
+            (left, top) = (left.max(l), top.max(t));
+            (right, bottom) = (right.min(l + w), bottom.min(t + h));
+        }
+    }
     if right - left < 1.0 || bottom - top < 1.0 {
         return None;
     }
@@ -345,7 +408,11 @@ pub fn drag_point(node: &ChromeNode, x: f64, y: f64) -> Option<DragPoint> {
     Some(DragPoint {
         point,
         edge: [axis(x, cl, cw), axis(y, ct, ch)],
-        visible: contains(node, point[0], point[1], false),
+        visible: if node.end_clips().is_some() {
+            all_inside(node.drag_clips().into_iter(), point[0], point[1])
+        } else {
+            node.shows(0, point[0], point[1])
+        },
     })
 }
 

@@ -93,6 +93,17 @@ pub(crate) fn check_reserve(record: &Record) -> f32 {
     }
 }
 
+/// `trackPlacement="start"`: the switch's track sits before its label.
+pub(crate) fn track_start(record: &Record) -> bool {
+    record.tag == tag::SWITCH && record.number(field::TRACK_START) == Some(1.0)
+}
+
+/// Whether a checkbox's box or a switch's track sits on the left: at the line's start for a
+/// checkbox and a `trackPlacement="start"` switch, else at its end, mirrored under `rtl`.
+pub(crate) fn mark_on_left(record: &Record, rtl: bool) -> bool {
+    (record.tag == tag::CHECKBOX || track_start(record)) != rtl
+}
+
 /// A switch with element children: they lay out beside its track, which they never cover.
 pub(crate) fn composed_switch(records: &[Record], index: usize) -> bool {
     // Records come in tree order, so a first child follows its parent.
@@ -168,20 +179,30 @@ fn keyword(record: &Record, field: usize) -> Option<Dimension> {
 /// a fixed box to the top-layer box it sits in (so it paints and takes presses above that
 /// layer's backdrop), else to the root; every other record keeps its tree parent.
 pub(crate) fn layout_parents(records: &[Record]) -> Vec<Option<usize>> {
-    records
-        .iter()
-        .map(|record| {
-            record.parent.map(|parent| {
-                if record.number(field::TOP_LAYER).is_some() {
-                    0
-                } else if record.string(field::POSITION) == Some("fixed") {
-                    top_layer_of(records, parent).unwrap_or(0)
-                } else {
-                    parent
-                }
+    (0..records.len())
+        .map(|index| {
+            let record = &records[index];
+            let parent = record.parent?;
+            Some(if record.number(field::TOP_LAYER).is_some() {
+                0
+            } else if record.string(field::POSITION) == Some("fixed") {
+                top_layer_of(records, parent).unwrap_or(0)
+            } else {
+                flow_parent(records, index)?
             })
         })
         .collect()
+}
+
+/// Whether a record is `display: contents`: its children lay out as its parent's.
+pub(crate) fn is_contents(record: &Record) -> bool {
+    record.string(field::DISPLAY) == Some("contents")
+}
+
+/// The box record `index` is a flex or grid item of: its parent, past `contents` ancestors.
+pub(crate) fn flow_parent(records: &[Record], index: usize) -> Option<usize> {
+    std::iter::successors(records[index].parent, |&at| records[at].parent)
+        .find(|&at| !is_contents(&records[at]))
 }
 
 /// The top-layer box holding record `index`, itself included.
@@ -305,13 +326,14 @@ fn replaced_size<T: taffy::style_helpers::FromLength>(record: &Record, axis: usi
 fn in_flow(record: &Record) -> bool {
     record.number(field::TOP_LAYER).is_none()
         && !matches!(record.string(field::POSITION), Some("absolute" | "fixed"))
-        && record.string(field::DISPLAY) != Some("none")
+        && !matches!(record.string(field::DISPLAY), Some("none" | "contents"))
 }
 
 /// `parent`'s in-flow children, in order.
 fn in_flow_children(records: &[Record], parent: usize) -> impl Iterator<Item = usize> + '_ {
-    (parent + 1..records.len())
-        .filter(move |&index| records[index].parent == Some(parent) && in_flow(&records[index]))
+    (parent + 1..records.len()).filter(move |&index| {
+        flow_parent(records, index) == Some(parent) && in_flow(&records[index])
+    })
 }
 
 /// The first and last in-flow children of a page root: only they reach its top and bottom edges.
@@ -322,7 +344,7 @@ fn page_flow_ends(records: &[Record]) -> Option<(usize, usize)> {
     let first = in_flow_children(records, 0).next()?;
     let last = (first..records.len())
         .rev()
-        .find(|&index| records[index].parent == Some(0) && in_flow(&records[index]))?;
+        .find(|&index| flow_parent(records, index) == Some(0) && in_flow(&records[index]))?;
     Some((first, last))
 }
 
@@ -387,8 +409,9 @@ pub(crate) fn node_style(
     let left = |physical, start, end| side(record, physical, start, end, true, rtl);
     let right = |physical, start, end| side(record, physical, start, end, false, rtl);
     let page = index == 0 && record.tag == tag::PAGE;
+    let parent = flow_parent(records, index);
     let keyboard_above = safe.keyboard > safe.insets[2];
-    let bleed_mode = (record.parent == Some(0) && records[0].tag == tag::PAGE)
+    let bleed_mode = (parent == Some(0) && records[0].tag == tag::PAGE)
         .then(|| record.string(field::BLEED))
         .flatten();
     let out_of_flow = matches!(record.string(field::POSITION), Some("absolute" | "fixed"));
@@ -503,7 +526,7 @@ pub(crate) fn node_style(
             && record.fields.iter().any(|(id, _)| *id == b)
     };
     // Scrolling regions fill the space a page leaves them unless sized explicitly.
-    let fills = record.parent.is_some_and(|p| records[p].tag == tag::PAGE)
+    let fills = parent.is_some_and(|p| records[p].tag == tag::PAGE)
         && matches!(record.tag, tag::SCROLL | tag::LIST)
         && [
             field::GROW,
@@ -526,7 +549,7 @@ pub(crate) fn node_style(
         .iter()
         .any(|id| record.fields.iter().any(|(field, _)| field == id))
             || (record.string(field::ALIGN_SELF) == Some("stretch")
-                && record.parent.is_some_and(|p| lays_out_in_row(&records[p]))));
+                && parent.is_some_and(|p| lays_out_in_row(&records[p]))));
     let padding = record.number(field::PADDING).unwrap_or(
         if matches!(
             record.tag,
@@ -623,18 +646,23 @@ pub(crate) fn node_style(
     padding_bottom += bleed[2];
     padding_left += bleed[3];
     let composed_switch = composed_switch(records, index);
+    let vertical_slider = record.tag == tag::SLIDER && record.number(field::VERTICAL) == Some(1.0);
     if composed_switch {
-        padding_right += check_reserve(record);
+        if mark_on_left(record, rtl) {
+            padding_left += check_reserve(record);
+        } else {
+            padding_right += check_reserve(record);
+        }
     }
     let display = record.string(field::DISPLAY);
     // `block` children stretch down a column; inline boxes shrink to content.
     let block = matches!(display, Some("block" | "inline-block"));
-    let in_row = record.parent.is_some_and(|p| lays_out_in_row(&records[p]));
+    let in_row = parent.is_some_and(|p| lays_out_in_row(&records[p]));
     let inline = matches!(display, Some("inline-flex" | "inline-block"));
     let scroll = scrolls(record);
     let scroll_y = scrolls_along(record, 1);
-    let in_scroll = record.parent.is_some_and(|p| scrolls(&records[p]));
-    let in_scroll_y = record.parent.is_some_and(|p| scrolls_along(&records[p], 1));
+    let in_scroll = parent.is_some_and(|p| scrolls(&records[p]));
+    let in_scroll_y = parent.is_some_and(|p| scrolls_along(&records[p], 1));
     let asked = record.number(field::ALIGN_SAFE).unwrap_or(0.0) as u64;
     let safe_for = |bit: u64, scrolling: bool| scrolling || asked & bit != 0;
     // A replaced element keeps its own size unless it asks to stretch across its line
@@ -647,15 +675,19 @@ pub(crate) fn node_style(
     // Its line runs across a flex column; in a row or a grid cell, `align-self` is vertical.
     let stretched_across = stretched
         && !in_row
-        && record
-            .parent
-            .is_some_and(|p| records[p].string(field::DISPLAY) != Some("grid"));
+        && parent.is_some_and(|p| records[p].string(field::DISPLAY) != Some("grid"));
     let stretched_down = stretched && !bleed_horizontal && !stretched_across;
+    // An `<image>` keeps its picture's size where its parent would stretch it, unless it asks.
+    let own_size = |items: usize| {
+        record.tag == tag::IMAGE
+            && !out_of_flow
+            && parent.is_none_or(|p| matches!(records[p].string(items), None | Some("stretch")))
+    };
     let border = record.number(field::BORDER_WIDTH).unwrap_or(0.0);
     let [border_top, border_right, border_bottom, border_left] =
         border_edges(record, rtl).map(|id| record.number(id).unwrap_or(border));
     let mut style = Style {
-        display: if display == Some("none") {
+        display: if matches!(display, Some("none" | "contents")) {
             Display::None
         } else if display == Some("grid") {
             Display::Grid
@@ -747,7 +779,8 @@ pub(crate) fn node_style(
             }),
         justify_self: record
             .string(field::JUSTIFY_SELF)
-            .map(|value| cross_alignment(value, safe_for(safe::JUSTIFY_SELF, in_scroll))),
+            .map(|value| cross_alignment(value, safe_for(safe::JUSTIFY_SELF, in_scroll)))
+            .or(own_size(field::JUSTIFY_ITEMS).then_some(AlignItems::FLEX_START)),
         align_content: record
             .string(field::ALIGN_CONTENT)
             .map_or(AlignContent::NORMAL, |value| {
@@ -812,7 +845,8 @@ pub(crate) fn node_style(
             .string(field::ALIGN_SELF)
             .map(|value| cross_alignment(value, safe_for(safe::ALIGN_SELF, in_scroll)))
             .or(inline.then_some(AlignItems::FLEX_START))
-            .or(bleed_horizontal.then_some(AlignItems::STRETCH)),
+            .or(bleed_horizontal.then_some(AlignItems::STRETCH))
+            .or(own_size(field::ALIGN).then_some(AlignItems::FLEX_START)),
         justify_content: record.string(field::JUSTIFY).map_or(
             JustifyContent::NORMAL,
             |value| match (value, safe_for(safe::JUSTIFY, scroll)) {
@@ -852,7 +886,9 @@ pub(crate) fn node_style(
         min_size: Size {
             width: dimension(record, field::MIN_WIDTH)
                 .or_else(|| keyword(record, field::MIN_WIDTH_KEYWORD))
-                .unwrap_or(if record.tag == tag::SLIDER {
+                .unwrap_or(if vertical_slider {
+                    length(44.0)
+                } else if record.tag == tag::SLIDER {
                     length(120.0)
                 } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH) {
                     length(
@@ -885,6 +921,8 @@ pub(crate) fn node_style(
                         && record.number(field::HEIGHT_AUTO) != Some(1.0)
                     {
                         length(48.0)
+                    } else if vertical_slider {
+                        length(120.0)
                     } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::SLIDER) {
                         length(44.0)
                     } else if (scroll_y && !in_scroll_y)
@@ -920,12 +958,13 @@ pub(crate) fn node_style(
                     .or_else(|| keyword(record, field::WIDTH_KEYWORD))
                     .unwrap_or(if page || index == 0 {
                         length(width as f32 / scale)
+                    } else if vertical_slider && !spans(field::INSET_LEFT, field::INSET_RIGHT) {
+                        // Its track runs down: it keeps a thumb's width rather than stretching across.
+                        length(48.0)
                     } else if spans(field::INSET_LEFT, field::INSET_RIGHT) || stretched_across {
                         auto()
                     } else if record.tag == tag::VECTOR {
                         length(24.0)
-                    } else if record.tag == tag::IMAGE {
-                        length(64.0)
                     } else if record.tag == tag::VIDEO
                         && dimension::<Dimension>(record, field::HEIGHT).is_none()
                         && keyword(record, field::HEIGHT_KEYWORD).is_none()
@@ -945,7 +984,7 @@ pub(crate) fn node_style(
                 } else if record.number(field::HEIGHT_AUTO) == Some(1.0) || record.tag == tag::INPUT
                 {
                     auto()
-                } else if record.tag == tag::SLIDER {
+                } else if record.tag == tag::SLIDER && !vertical_slider {
                     length(48.0)
                 } else if record.tag == tag::TEXTAREA && record.number(field::ROWS).is_none() {
                     length(120.0)
@@ -955,8 +994,6 @@ pub(crate) fn node_style(
                     auto()
                 } else if record.tag == tag::VECTOR {
                     length(24.0)
-                } else if record.tag == tag::IMAGE {
-                    length(64.0)
                 } else if matches!(record.tag, tag::WEBVIEW | tag::CANVAS)
                     && record.number(field::ASPECT_RATIO).is_none()
                 {

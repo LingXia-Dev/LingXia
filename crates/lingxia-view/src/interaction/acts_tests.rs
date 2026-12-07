@@ -14,6 +14,8 @@ enum Way {
     Drag,
     Interest,
     Crossing,
+    AriaDisabled,
+    ReadOnly,
 }
 
 fn element(tag: &'static str, way: Way) -> NodeSnapshot {
@@ -91,6 +93,9 @@ fn element(tag: &'static str, way: Way) -> NodeSnapshot {
         }
         Way::Interest => node.interest_for = Some("tip".into()),
         Way::Crossing => node.on_pointer = [Some(3), None],
+        // The runtime sends neither kind a press handler.
+        Way::AriaDisabled => node.aria_disabled = true,
+        Way::ReadOnly => node.read_only = true,
     }
     node
 }
@@ -133,6 +138,15 @@ fn every_kind_and_way_to_act_has_one_decided_answer() {
         ("view", Bare, (T, F, F, F, F)),
         ("view", Drag, (T, T, T, F, F)),
         ("view", Crossing, (T, F, F, F, F)),
+        // `aria-disabled` reads disabled, keeps its Tab stop and swallows the press.
+        ("button", AriaDisabled, (F, T, T, F, F)),
+        ("link", AriaDisabled, (F, T, T, F, F)),
+        // A read-only check is enabled and focusable; its press changes nothing.
+        ("checkbox", ReadOnly, (T, T, T, F, F)),
+        ("switch", ReadOnly, (T, T, T, F, F)),
+        // Text and views take interest by hover alone: no Tab stop, nothing to press.
+        ("text", Interest, (T, F, F, F, F)),
+        ("view", Interest, (T, F, F, F, F)),
     ];
     let mut wrong = Vec::new();
     for &(tag, way, expected) in table {

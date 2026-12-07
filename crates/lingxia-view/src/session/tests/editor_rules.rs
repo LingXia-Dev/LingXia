@@ -124,6 +124,50 @@ fn attribute_wire_is_bounded_and_tag_specific() {
     assert!(one(tag::INPUT, field::INPUT_STEP, json!(0)).is_err());
     assert!(one(tag::TEXTAREA, field::KEYBOARD, json!("search")).is_err());
     assert!(one(tag::INPUT, field::SPELL_CHECK, json!(1)).is_ok());
+    let days = |value| one(tag::INPUT, field::DISABLED_DAYS, value);
+    assert!(days(json!({"weekdays": [6, 7], "dates": ["2026-12-25"]})).is_ok());
+    for bad in [
+        json!({"weekdays": [0]}),
+        json!({"weekdays": [8]}),
+        json!({"dates": ["2026-13-01"]}),
+        json!({"holidays": []}),
+        json!([6]),
+    ] {
+        assert!(days(bad).is_err());
+    }
+    assert!(one(tag::TEXTAREA, field::DISABLED_DAYS, json!({})).is_err());
+}
+
+#[test]
+fn a_date_picker_opens_with_the_editor_s_disabled_days() {
+    let mut page = ViewSession::new(&super::source(
+        "function render(){const d=useLocal('');return h('view',{},h('input',{'data-testid':'d',type:'date',bind:d,'aria-label':'Day',disabledDays:{weekdays:[6,7],dates:['2026-12-24']}}))}",
+    ))
+    .unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let identity = frame
+        .nodes
+        .iter()
+        .find(|n| n.test_id == "d")
+        .unwrap()
+        .identity
+        .clone();
+    page.focus_input(page.generation(), &identity)
+        .unwrap()
+        .unwrap();
+    assert!(page.open_picker_now(&identity, Some("2026-12-21")).unwrap());
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let enabled = |day: &str| {
+        frame
+            .nodes
+            .iter()
+            .find(|n| n.test_id == format!("lx-picker-day-{day}"))
+            .map(|n| n.on_click.is_some())
+            .unwrap()
+    };
+    assert!(enabled("2026-12-23"));
+    assert!(!enabled("2026-12-24"), "a listed date");
+    assert!(!enabled("2026-12-26"), "a Saturday");
 }
 
 #[test]

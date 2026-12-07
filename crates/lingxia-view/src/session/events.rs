@@ -7,6 +7,15 @@ impl ViewSession {
         generation: lifecycle::CommitTicket,
         handle: u64,
     ) -> Result<bool, String> {
+        self.click_naming(generation, handle, None)
+    }
+
+    fn click_naming(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        handle: u64,
+        text: Option<(String, u32)>,
+    ) -> Result<bool, String> {
         if handle == 0 {
             return Ok(false);
         }
@@ -18,7 +27,7 @@ impl ViewSession {
             );
             return Ok(false);
         }
-        let ran = self.dispatch_handle(handle)?;
+        let ran = self.dispatch_handle(handle, text)?;
         self.record_click(generation, false, Ok(ran));
         Ok(ran)
     }
@@ -33,7 +42,7 @@ impl ViewSession {
         if handle == 0 || !self.presented_commit(generation) {
             return Ok(false);
         }
-        self.dispatch_handle(handle)
+        self.dispatch_handle(handle, None)
     }
 
     /// A tap on `identity` in the presented frame. If a newer View superseded that frame,
@@ -44,9 +53,13 @@ impl ViewSession {
         generation: lifecycle::CommitTicket,
         handle: u64,
         identity: &str,
+        point: Option<[f32; 2]>,
     ) -> Result<bool, String> {
+        let text = point
+            .filter(|_| handle != 0 && !identity.is_empty())
+            .and_then(|point| self.text_at(identity, point));
         if handle == 0 || self.presented_commit(generation) || identity.is_empty() {
-            return self.click(generation, handle);
+            return self.click_naming(generation, handle, text);
         }
         let current = self.retained.as_ref().and_then(|retained| {
             retained
@@ -57,7 +70,7 @@ impl ViewSession {
         });
         match current {
             Some(Some(handle)) if handle != 0 => {
-                let ran = self.dispatch_handle(handle)?;
+                let ran = self.dispatch_handle(handle, text)?;
                 self.record_click(generation, true, Ok(ran));
                 Ok(ran)
             }
@@ -119,9 +132,18 @@ impl ViewSession {
     }
 
     /// An `onFocus` or `onBlur`: the handler hears whether focus shows.
-    pub(super) fn dispatch_focus(&mut self, handle: u64, visible: bool) -> Result<bool, String> {
+    pub(super) fn dispatch_focus(
+        &mut self,
+        handle: u64,
+        visible: bool,
+        related: Option<&str>,
+    ) -> Result<bool, String> {
+        let related = related
+            .map(|id| serde_json::to_string(id).map_err(|e| e.to_string()))
+            .transpose()?
+            .unwrap_or_else(|| "undefined".into());
         let call = format!(
-            "__lingxiaDispatch({handle},{visible},{})",
+            "__lingxiaDispatch({handle},{visible},{},{related})",
             self.event_time()
         );
         self.send_loudness()?;
@@ -134,14 +156,21 @@ impl ViewSession {
         Ok(ran)
     }
 
-    pub(super) fn dispatch_handle(&mut self, handle: u64) -> Result<bool, String> {
+    pub(super) fn dispatch_handle(
+        &mut self,
+        handle: u64,
+        text: Option<(String, u32)>,
+    ) -> Result<bool, String> {
         // An unbound control's press changes its own value; its callback hears the new one.
         let pressed = self.uncontrolled.press(handle);
         let call = match &pressed {
             Some(value) => format!("__lingxiaDispatch({handle},{value})"),
             None => format!(
-                "__lingxiaDispatch({handle},undefined,{})",
-                self.event_time()
+                "__lingxiaDispatch({handle},undefined,{},{})",
+                self.event_time(),
+                text.map_or("undefined".into(), |(id, offset)| {
+                    serde_json::json!({ "id": id, "offset": offset }).to_string()
+                })
             ),
         };
         self.send_loudness()?;
@@ -253,9 +282,11 @@ impl ViewSession {
         // An eighth of a point: a re-render that nudges the size settles.
         let size = |node: &crate::scene::node::NodeSnapshot| {
             let [min, max] = node.intrinsic.unwrap_or_default();
-            [node.content_box[2], node.content_box[3], min, max].map(|v| (v * 8.0).round() / 8.0)
+            let sizes = [node.content_box[2], node.content_box[3], min, max]
+                .map(|v| (v * 8.0).round() / 8.0);
+            (sizes, node.truncated)
         };
-        let observed: HashMap<&str, [f32; 4]> = retained
+        let observed: HashMap<&str, ([f32; 4], bool)> = retained
             .nodes
             .iter()
             .filter(|node| node.on_layout.is_some())
@@ -317,8 +348,8 @@ impl ViewSession {
             };
             self.boxes.insert(identity, size);
             let payload = format!(
-                r#"{{"width":{},"height":{},"minContentWidth":{},"maxContentWidth":{}}}"#,
-                size[0], size[1], size[2], size[3]
+                r#"{{"width":{},"height":{},"minContentWidth":{},"maxContentWidth":{},"truncated":{}}}"#,
+                size.0[0], size.0[1], size.0[2], size.0[3], size.1
             );
             ran |= self.text_event(self.generation, handle, &payload)?;
         }
@@ -373,11 +404,51 @@ impl ViewSession {
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .map(|node| node.on_press);
         match current {
-            Some(Some(handle)) => self.dispatch_handle(handle),
+            Some(Some(handle)) => self.dispatch_handle(handle, None),
             Some(None) => Ok(false),
-            None if self.presented_commit(generation) => self.dispatch_handle(handle),
+            None if self.presented_commit(generation) => self.dispatch_handle(handle, None),
             None => Ok(false),
         }
+    }
+
+    /// A `repeat` button held past the long-press time presses its current `onClick` and starts
+    /// repeating it; let go, the repetition ends, even for a button gone since.
+    pub fn repeat_press(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        handle: u64,
+        identity: &str,
+        held: bool,
+    ) -> Result<bool, String> {
+        if !held {
+            return self.execute(|| {
+                self.context
+                    .eval(Source::from_bytes(
+                        "typeof __lingxiaEndRepeat === 'function' && (__lingxiaEndRepeat(), false)",
+                    ))
+                    .map_err(|e| crate::engine::js_error(&self.context, e))
+            });
+        }
+        let current = self
+            .retained
+            .as_ref()
+            .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
+            .map(|node| node.on_click);
+        let handle = match current {
+            Some(Some(handle)) => handle,
+            None if self.presented_commit(generation) => handle,
+            _ => return Ok(false),
+        };
+        let pressed = self.dispatch_handle(handle, None)?;
+        let repeating: bool = self.execute(|| {
+            self.context
+                .eval(Source::from_bytes(
+                    format!("typeof __lingxiaRepeatPress === 'function' && __lingxiaRepeatPress({handle})")
+                        .as_bytes(),
+                ))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        Ok(pressed || repeating)
     }
 
     /// A fine pointer crossed `identity`'s box. A re-render renumbers callbacks without a new
@@ -395,14 +466,53 @@ impl ViewSession {
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .map(|node| node.on_pointer[usize::from(!enter)]);
         match current {
-            Some(Some(handle)) => self.dispatch_handle(handle),
+            Some(Some(handle)) => self.dispatch_handle(handle, None),
             Some(None) => Ok(false),
-            None if self.presented_commit(generation) => self.dispatch_handle(handle),
+            None if self.presented_commit(generation) => self.dispatch_handle(handle, None),
             None => Ok(false),
         }
     }
 
-    /// A key the editor `identity` lists in `onKeyDown`, through its current callback.
+    /// A file drag on `identity`: its `onDrop` (`over` absent) with `payload`, or its
+    /// `onDropOver` with `{over}`; the element's current callback, as for a pointer crossing.
+    pub fn file_drop_event(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        handle: u64,
+        identity: &str,
+        over: Option<bool>,
+        payload: &str,
+    ) -> Result<bool, String> {
+        let slot = usize::from(over.is_some());
+        let current = self
+            .retained
+            .as_ref()
+            .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
+            .map(|node| node.on_drop[slot]);
+        let handle = match current {
+            Some(Some(handle)) => handle,
+            None if self.presented_commit(generation) => handle,
+            _ => return Ok(false),
+        };
+        let payload = match over {
+            Some(over) => serde_json::json!({ "over": over }).to_string(),
+            None => payload.to_owned(),
+        };
+        let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        let time = self.event_time();
+        self.send_loudness()?;
+        let ran: bool = self.execute(|| {
+            self.context
+                .eval(Source::from_bytes(
+                    format!("__lingxiaDispatch({handle},{encoded},{time})").as_bytes(),
+                ))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        self.take_handler_failure()?;
+        Ok(ran)
+    }
+
+    /// A key the editor `identity` lists in `keys`, through its current callback.
     /// When the handler returns `false`, the key passes through to default editor handling.
     pub fn editor_key(
         &mut self,
@@ -506,6 +616,56 @@ impl ViewSession {
         }
     }
 
+    /// An `onReorder` drop: the container's handler in the newest View while its children still
+    /// stand in `order`, the identities the drop counted places in (for a `<List>`, the row it
+    /// moves, still at `from`); otherwise it is dropped, as its places would move other rows.
+    pub fn reorder_event(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        handle: u64,
+        identity: &str,
+        order: &[String],
+        payload: &str,
+    ) -> Result<bool, String> {
+        if self.presented_commit(generation) {
+            return self.text_event(generation, handle, payload);
+        }
+        let current = self.retained.as_ref().and_then(|retained| {
+            let reorder = retained
+                .nodes
+                .iter()
+                .find(|node| node.identity == identity)?
+                .reorder
+                .as_ref()?;
+            let same = if reorder.rows.is_some() {
+                let from = serde_json::from_str::<serde_json::Value>(payload).ok()?["from"]
+                    .as_u64()? as u32;
+                let [moved] = order else {
+                    return None;
+                };
+                reorder.items.iter().any(|item| {
+                    retained
+                        .nodes
+                        .get(*item)
+                        .is_some_and(|n| n.list_row == Some(from) && *n.identity == **moved)
+                })
+            } else {
+                reorder.items.len() == order.len()
+                    && reorder.items.iter().zip(order).all(|(item, was)| {
+                        retained
+                            .nodes
+                            .get(*item)
+                            .is_some_and(|n| *n.identity == **was)
+                    })
+            };
+            same.then_some(reorder.handle)
+        });
+        match current {
+            Some(handle) => self.text_event(self.generation, handle, payload),
+            None => Ok(false),
+        }
+    }
+
     /// An `onPointer`, `onPinch` or `onWheel` report: the element's handler in the newest View,
     /// else the one it was sent through.
     pub fn input_report(
@@ -530,51 +690,6 @@ impl ViewSession {
             Some(None) => Ok(false),
             None => self.text_event(generation, handle, payload),
         }
-    }
-
-    /// Resolve and dispatch selection against committed geometry and callback identity.
-    pub fn select_plot(
-        &mut self,
-        generation: lifecycle::CommitTicket,
-        identity: &str,
-        selection: crate::PlotSelection,
-    ) -> Result<bool, String> {
-        self.check_input_active()?;
-        let Some(generation) = self.input_commit(generation, identity, false) else {
-            return Ok(false);
-        };
-        if self.input_dirty || self.pending_inputs.is_some() {
-            return Ok(false);
-        }
-        let Some(node) = self
-            .input_hits
-            .as_ref()
-            .and_then(|hits| hits.plot_node(identity))
-        else {
-            return Ok(false);
-        };
-        let plot = node.plot.as_ref().unwrap();
-        let Some(handle) = plot.on_select.filter(|handle| *handle != 0) else {
-            return Ok(false);
-        };
-        let index = match selection {
-            crate::PlotSelection::Point(point) => {
-                if point.iter().any(|value| !value.is_finite()) {
-                    return Ok(false);
-                }
-                node.hit_test_plot(point).map_or(-1, |index| index as i64)
-            }
-            crate::PlotSelection::Next => plot.next_selection().map_or(-1, |index| index as i64),
-            crate::PlotSelection::Index(index) => index,
-        };
-        if !(index == -1 && plot.selected_index >= 0)
-            && !usize::try_from(index)
-                .ok()
-                .is_some_and(|index| plot.selectable(index))
-        {
-            return Ok(false);
-        }
-        self.number_event(generation, handle, index as f64)
     }
 
     /// A slider's value from the presented frame; one a newer render overtook goes to the

@@ -1,16 +1,27 @@
 //! Scroll edge events. Only presented frames deliver them: `onScrollEdge` once per change of
-//! being at an edge.
+//! being at an edge, and again for an edge it is still at when the content's extent changes.
 use super::frame::{PresentedFrame, visible};
 use std::collections::HashMap;
 
 // One worker batch; remaining edges are delivered with a later presented frame.
 const BATCH: usize = 32;
+// Extent changes below this are layout rounding, not new content.
+const EXTENT_EPSILON: f32 = 0.5;
 
 #[derive(Default)]
 pub struct ReachTracker {
+    told: HashMap<String, Told>,
+}
+
+#[derive(Default)]
+struct Told {
     /// What `onScrollEdge` last told the page, per edge; `None` until told, so a new scroll
     /// reports both edges it starts at.
-    told: HashMap<String, [Option<bool>; 2]>,
+    at: [Option<bool>; 2],
+    /// The content's extent on the scroll axis in the last frame.
+    extent: Option<f32>,
+    /// Edges owed a repeat report since the extent changed.
+    owed: [bool; 2],
 }
 
 /// An `onScrollEdge` call, with the scroll it came from so a newer View can rebind it.
@@ -48,20 +59,39 @@ impl ReachTracker {
             {
                 alive_told.push(scroll.id.clone());
                 let told = self.told.entry(scroll.id.clone()).or_default();
+                // A load that changed nothing reports nothing, so it cannot loop.
+                if told
+                    .extent
+                    .is_none_or(|last| (last - scroll.extent).abs() >= EXTENT_EPSILON)
+                {
+                    told.owed = [told.extent.is_some(); 2];
+                    told.extent = Some(scroll.extent);
+                }
                 for (edge, name) in ["start", "end"].into_iter().enumerate() {
-                    if told[edge] == Some(at[edge]) {
+                    if told.at[edge] == Some(at[edge]) && !(told.owed[edge] && at[edge]) {
+                        told.owed[edge] = false;
                         continue;
                     }
                     if edges.len() == BATCH {
                         more = true;
                         continue;
                     }
+                    told.owed[edge] = false;
+                    // Told again for an edge it is still at: the content's extent changed.
+                    let reason = if told.at[edge] == Some(at[edge]) {
+                        "layout"
+                    } else {
+                        "scroll"
+                    };
                     edges.push(Edge {
                         handle,
                         identity: node.identity.to_string(),
-                        payload: format!(r#"{{"edge":"{name}","at":{}}}"#, at[edge]),
+                        payload: format!(
+                            r#"{{"edge":"{name}","at":{},"reason":"{reason}"}}"#,
+                            at[edge]
+                        ),
                     });
-                    told[edge] = Some(at[edge]);
+                    told.at[edge] = Some(at[edge]);
                 }
             }
         }

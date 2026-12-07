@@ -2,8 +2,7 @@
 //! actions, relations and geometry. Adapters map it to OS APIs and nothing else.
 use super::ids::SemanticIds;
 use crate::interaction::frame::{
-    PresentedFrame, clickable, editable, plot_can_clear, plot_enabled, slider_enabled, steppable,
-    visible, zoomable,
+    PresentedFrame, clickable, editable, slider_enabled, steppable, visible, zoomable,
 };
 use crate::scene::node::{NodeSnapshot, ScrollAxis};
 use serde::Serialize;
@@ -87,11 +86,6 @@ pub enum Action {
     SetText,
     SetSelection,
     SetProgress,
-    ClearSelection,
-    SelectItem {
-        index: usize,
-        label: String,
-    },
     ShowOnScreen,
     /// Copy the selection: selected static text, or an editor's (not a secure one).
     Copy,
@@ -109,6 +103,9 @@ pub enum Action {
     /// An `onPinch` element's zoom actions; platforms label them from the SDK catalogue.
     ZoomIn,
     ZoomOut,
+    /// A `reorderHandle`'s child one place earlier or later; labelled from the SDK catalogue.
+    MoveBackward,
+    MoveForward,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -152,6 +149,9 @@ pub struct SemanticNode {
     pub mixed: bool,
     pub scrollable: bool,
     pub range: Option<Range>,
+    /// A slider whose track runs up, `aria-orientation="vertical"`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub vertical: bool,
     pub text_field: Option<TextField>,
     /// Virtual id of the containing container.
     pub parent: Option<u32>,
@@ -163,7 +163,7 @@ pub struct SemanticNode {
     pub heading_level: Option<u8>,
     /// A tree item's depth, 1..32.
     pub level: Option<u8>,
-    /// `page`, `step` or `true`: the current item of its set, for the adapters to speak.
+    /// `page`, `step`, `location`, `date` or `true`: the current item of its set, for the adapters to speak.
     pub current: Option<String>,
     /// `polite` or `assertive`: announce text changes.
     pub live_region: Option<String>,
@@ -197,6 +197,12 @@ pub struct SemanticNode {
     pub invalid: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
+    /// A header's `ascending` or `descending`; absent when unsorted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort: Option<String>,
+    /// Focusable and shown, but presses and edits change nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -218,16 +224,12 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
             || node.input.is_some()
             || matches!(node.tag, "image" | "video" | "webview" | "canvas")
             || node.drag.is_some()
+            || node.reorder_handle
             || !node.aria_actions.is_empty()
             || node.panel
             || node.tab_index == Some(-1)
             || steppable(node)
-            || zoomable(node)
-            || (node.tag == "plot"
-                && node
-                    .accessibility_label
-                    .as_deref()
-                    .is_some_and(|l| !l.is_empty())))
+            || zoomable(node))
 }
 
 fn masked(input: &crate::scene::node::InputSnapshot) -> String {
@@ -490,7 +492,7 @@ impl Projection<'_> {
                 "menuitemradio" => Role::MenuItemRadio,
                 _ => Role::Status,
             }
-        } else if button {
+        } else if button || node.reorder_handle {
             Role::Button
         } else if zoomable(node) {
             // A named group with the zoom actions: never adjustable, whose swipes would step it.
@@ -502,7 +504,7 @@ impl Projection<'_> {
             Role::Video
         } else if node.tag == "webview" {
             Role::WebView
-        } else if matches!(node.tag, "image" | "plot" | "canvas") {
+        } else if matches!(node.tag, "image" | "canvas") {
             Role::Image
         } else if node.panel {
             Role::Group
@@ -551,14 +553,20 @@ impl Projection<'_> {
                 | Role::MenuItemCheckBox
                 | Role::MenuItemRadio
         ) && !label.is_empty())
-            || (input.is_some() && !label.is_empty())
+            || ((input.is_some() || node.reorder_handle) && !label.is_empty())
         {
             label
         } else {
             node.text.clone()
         };
         // Enabled is what the author wrote: a control without a handler is enabled but does nothing.
-        let mut enabled = !node.disabled && !node.inert && input.is_none_or(|input| input.enabled);
+        // `aria-disabled` reads disabled and stays a reader and Tab stop.
+        let mut enabled = !node.disabled
+            && !node.aria_disabled
+            && !node.inert
+            && input.is_none_or(|input| input.enabled);
+        // A read-only editor is selected and copied but never written.
+        let read_only = node.read_only || input.is_some_and(|input| input.attributes.read_only);
         let mut actions = Vec::new();
         let mut focusable = button
             || check
@@ -593,7 +601,7 @@ impl Projection<'_> {
                 actions.push(Action::ScrollBackward);
             }
         }
-        // A spinbutton editor steps through the Up and Down handlers its page gave `onKeyDown`.
+        // A spinbutton editor steps through the Up and Down handlers its page gave `keys`.
         if spin && let Some((_, keys)) = &node.key_map {
             use crate::interaction::view::Key;
             if keys.contains(&Key::Up) {
@@ -640,22 +648,6 @@ impl Projection<'_> {
             }
         }
         let mut clickable = (clickable(node) || editable(node)) && node.range.is_none();
-        if plot_enabled(node) {
-            focusable = true;
-            clickable = true;
-            if plot_can_clear(node) {
-                actions.push(Action::ClearSelection);
-            }
-            let plot = node.plot.as_ref().unwrap();
-            for (item, value) in plot.values.iter().enumerate() {
-                if plot.selectable(item) {
-                    actions.push(Action::SelectItem {
-                        index: item,
-                        label: format!("Select item {}: {value}", item + 1),
-                    });
-                }
-            }
-        }
         if let Some(scroll) = &node.scroll {
             if scroll.offset < scroll.max_offset {
                 actions.push(Action::ScrollForward);
@@ -665,8 +657,11 @@ impl Projection<'_> {
             }
         }
         let text_field = input.map(|input| {
-            if input.enabled {
+            let writable = input.enabled && !input.attributes.read_only;
+            if writable {
                 actions.push(Action::SetText);
+            }
+            if input.enabled {
                 actions.push(Action::SetSelection);
             }
             let selected = input
@@ -677,7 +672,7 @@ impl Projection<'_> {
                 if selected {
                     actions.push(Action::Copy);
                 }
-                if input.enabled {
+                if writable {
                     if selected {
                         actions.push(Action::Cut);
                     }
@@ -712,6 +707,18 @@ impl Projection<'_> {
             if node.on_wheel_event.is_some() && !actions.contains(&Action::ScrollForward) {
                 actions.push(Action::ScrollForward);
                 actions.push(Action::ScrollBackward);
+            }
+        }
+        if let Some((container, place)) = crate::interaction::view::handle_place(self.frame, index)
+            && let Some((place, count)) =
+                crate::interaction::view::place_in(self.frame, container, place)
+        {
+            focusable = true;
+            if place > 0 {
+                actions.push(Action::MoveBackward);
+            }
+            if place + 1 < count {
+                actions.push(Action::MoveForward);
             }
         }
         for (position, target) in self.action_targets(node).into_iter().enumerate() {
@@ -806,6 +813,7 @@ impl Projection<'_> {
                         value: (at + 1) as f64,
                     })
                 }),
+            vertical: node.range.as_ref().is_some_and(|range| range.vertical),
             text_field,
             parent,
             children,
@@ -847,6 +855,8 @@ impl Projection<'_> {
             autocomplete: node.autocomplete.clone(),
             invalid: node.states[4],
             required: node.states[5],
+            sort: node.aria_sort.clone(),
+            read_only: read_only.then_some(true),
         })
     }
 

@@ -365,30 +365,6 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             finite_within(value, 1024.0),
             "VIEW_STYLE: invalid letter spacing",
         ),
-        field::PLOT_MARKER_EMPHASIS_SCALE => ensure(
-            value
-                .as_f64()
-                .is_some_and(|v| v.is_finite() && (1.0..=4.0).contains(&v)),
-            "VIEW_PLOT: invalid marker emphasis scale",
-        ),
-        field::PLOT_PIE_LAYOUT => ensure(value.is_object(), "VIEW_PLOT: invalid pie layout"),
-        field::PLOT_DOMAIN_MIN | field::PLOT_DOMAIN_MAX => {
-            ensure(finite_within(value, 1e9), "VIEW_PLOT: invalid domain bound")
-        }
-        field::ON_PLOT_SELECT => ensure(handle(value), "VIEW_PLOT: invalid selection callback"),
-        field::PLOT_SELECTED_INDEX => ensure(
-            value.as_i64().is_some_and(|v| (-1..128).contains(&v)),
-            "VIEW_PLOT: invalid selected index",
-        ),
-        field::PLOT_SMOOTH | field::PLOT_AREA => ensure(
-            matches!(value.as_u64(), Some(0 | 1)),
-            "VIEW_PLOT: invalid boolean property",
-        ),
-        field::PLOT_KIND => ensure(bounded_str(value, 64), "VIEW_PLOT: invalid kind"),
-        field::PLOT_VALUES | field::PLOT_COLORS => ensure(
-            value.as_array().is_some_and(|arr| arr.len() <= 256),
-            "VIEW_PLOT: invalid encoded property",
-        ),
         field::TEXT_LINES => ensure(
             value.as_u64().is_some_and(|v| (1..=1024).contains(&v)),
             "VIEW_TEXT: lines must be an integer between 1 and 1024 on text",
@@ -463,25 +439,67 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                     && options.iter().all(|option| {
                         option["value"].as_str().is_some_and(|v| !v.is_empty())
                             && option["label"].is_string()
+                            && (option.get("group").is_none()
+                                || option["group"].as_str().is_some_and(|g| {
+                                    // The picker names a group by it, as an `aria-label`.
+                                    !g.trim().is_empty() && g.len() <= 1024 && !g.contains('\0')
+                                }))
                     })
+                    && groups_together(options)
             }),
             "VIEW_SELECT: invalid options",
         ),
         field::ON_SELECT => ensure(handle(value), "VIEW_SELECT: invalid handle"),
+        field::DISABLED_DAYS => ensure(
+            value.as_object().is_some_and(|days| {
+                days.keys().all(|key| key == "weekdays" || key == "dates")
+                    && days.get("weekdays").is_none_or(|weekdays| {
+                        weekdays.as_array().is_some_and(|weekdays| {
+                            weekdays.len() <= 7
+                                && weekdays.iter().all(|day| {
+                                    day.as_u64().is_some_and(|day| (1..=7).contains(&day))
+                                })
+                        })
+                    })
+                    && days.get("dates").is_none_or(|dates| {
+                        dates.as_array().is_some_and(|dates| {
+                            dates.len() <= 366
+                                && dates.iter().all(|date| {
+                                    date.as_str().is_some_and(|date| {
+                                        crate::interaction::input_rules::iso(date, "date")
+                                    })
+                                })
+                        })
+                    })
+            }),
+            "VIEW_INPUT: invalid disabledDays",
+        ),
         field::ROWS | field::MAX_ROWS => ensure(
             value.as_u64().is_some_and(|v| (1..=100).contains(&v)),
             "VIEW_INPUT: rows and maxRows must be 1..100",
         ),
-        // `[request, start, end]`: a counter and a UTF-16 range.
+        // `[request, start, end]`: a counter and a UTF-16 range; a fourth `1` says the value that
+        // comes with it is the page's own edit (`replaceRange`), one undo step.
         field::SELECTION_REQUEST => ensure(
             value.as_array().is_some_and(|parts| {
-                parts.len() == 3
-                    && parts
+                (parts.len() == 3 || (parts.len() == 4 && parts[3] == 1))
+                    && parts[..3]
                         .iter()
                         .all(|v| v.as_u64().is_some_and(|v| v <= MAX_HANDLE))
                     && parts[1].as_u64() <= parts[2].as_u64()
             }),
             "VIEW_INPUT: invalid selection request",
+        ),
+        // `[start, end]`: UTF-16 offsets into the editor's value; `decode` checks the value.
+        field::SHORTHAND => ensure(
+            value.as_array().is_some_and(|parts| {
+                parts.len() == 2
+                    && parts
+                        .iter()
+                        .all(|v| v.as_u64().is_some_and(|v| v <= u32::MAX as u64))
+                    && parts[0].as_u64() <= parts[1].as_u64()
+            }),
+            "VIEW_FIELD: invalid shorthand group",
         ),
         field::FOCUS_REQUEST | field::PICKER_REQUEST => ensure(
             value.as_u64().is_some_and(|v| v <= MAX_HANDLE),
@@ -494,6 +512,17 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         field::CLOSE_AFTER => ensure(
             value.as_u64().is_some_and(|v| (1..=60_000).contains(&v)),
             "VIEW_PROP: closeAfter must be 1..60000 ms",
+        ),
+        // `{open?, close?}`: a half left out keeps the host's default.
+        field::INTEREST_DELAY => ensure(
+            value.as_object().is_some_and(|delay| {
+                !delay.is_empty()
+                    && delay.iter().all(|(key, ms)| {
+                        matches!(key.as_str(), "open" | "close")
+                            && ms.as_u64().is_some_and(|ms| ms <= 10_000)
+                    })
+            }),
+            "VIEW_PROP: openDelay and closeDelay must be 0..10000 ms",
         ),
         field::MAX_LENGTH => ensure(
             value.as_u64().is_some_and(|v| (1..=65536).contains(&v)),
@@ -583,7 +612,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 .is_some_and(|n| n <= crate::layout::list::MAX_ROWS as u64),
             "VIEW_LIST: invalid count",
         ),
-        field::LIST_LEADING | field::LIST_TRAILING => ensure(
+        field::LIST_LEADING | field::LIST_TRAILING | field::LIST_PINNED_SPACER => ensure(
             value
                 .as_f64()
                 .is_some_and(|v| v.is_finite() && (0.0..=1_638_400_000.0).contains(&v)),
@@ -791,6 +820,9 @@ fn number(id: usize, value: &Value) -> Result<(), String> {
     if id == field::FONT_SIZE && value == 0.0 {
         return Err("VIEW_STYLE: font size must be positive".into());
     }
+    if id == field::SPOTLIGHT && value > 64.0 {
+        return Err("VIEW_PROP: spotlight takes 0..64 points".into());
+    }
     if (matches!(id, field::BACKDROP_BLUR | field::FILTER_BLUR) && value > 64.0)
         || (id == field::BACKDROP_SATURATION && value > 16.0)
     {
@@ -901,4 +933,44 @@ fn drag(value: &Value) -> bool {
         && (value["release"].is_null()
             || crate::animation::transition::TransitionDef::decode_release(&value["release"])
                 .is_ok())
+}
+
+/// A select's groups each come as one run: a group that ended, even at an ungrouped option, does
+/// not start again.
+fn groups_together(options: &[Value]) -> bool {
+    let mut ended: Vec<&str> = Vec::new();
+    let mut current: Option<&str> = None;
+    options.iter().all(|option| {
+        let group = option["group"].as_str();
+        if group != current {
+            ended.extend(current);
+            if group.is_some_and(|g| ended.contains(&g)) {
+                return false;
+            }
+            current = group;
+        }
+        true
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_select_group_is_one_run() {
+        let run = |groups: &[Option<&str>]| {
+            let options: Vec<_> = groups
+                .iter()
+                .map(|group| match group {
+                    Some(group) => json!({"value": "v", "label": "l", "group": group}),
+                    None => json!({"value": "v", "label": "l"}),
+                })
+                .collect();
+            super::groups_together(&options)
+        };
+        assert!(run(&[None, Some("a"), Some("a"), Some("b"), None, None]));
+        assert!(!run(&[Some("a"), Some("b"), Some("a")]));
+        assert!(!run(&[Some("a"), None, Some("a")]));
+    }
 }

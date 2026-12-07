@@ -37,7 +37,7 @@ fn semantic(frame: &PresentedFrame, test_id: &str) -> Option<SemanticNode> {
 #[test]
 fn authored_roles_project_with_levels_positions_and_names() {
     let frame = frame(
-        "h('view',{},h('text',{'data-testid':'h',role:'heading',headingLevel:3},'Plans'),h('text',{'data-testid':'h2',role:'heading'},'Default'),h('view',{'data-testid':'list',role:'list','aria-label':'Bills'},h('view',{style:{flexDirection:'row'},'data-testid':'a',role:'listitem'},h('text',{},'Water')),h('view',{style:{flexDirection:'row'},'data-testid':'b',role:'listitem'},h('text',{},'Power'))),h('view',{'data-testid':'d',role:'menu','aria-label':'Confirm'},h('button',{'data-testid':'ok',onClick(){}},'OK')))",
+        "h('view',{},h('text',{'data-testid':'h',role:'heading','aria-level':3},'Plans'),h('text',{'data-testid':'h2',role:'heading'},'Default'),h('view',{'data-testid':'list',role:'list','aria-label':'Bills'},h('view',{style:{flexDirection:'row'},'data-testid':'a',role:'listitem'},h('text',{},'Water')),h('view',{style:{flexDirection:'row'},'data-testid':'b',role:'listitem'},h('text',{},'Power'))),h('view',{'data-testid':'d',role:'menu','aria-label':'Confirm'},h('button',{'data-testid':'ok',onClick(){}},'OK')))",
     );
     let heading = semantic(&frame, "h").unwrap();
     assert_eq!(
@@ -212,6 +212,8 @@ fn projected_roles_match_the_schema_vocabulary() {
         Role::MenuItemCheckBox,
         Role::MenuItemRadio,
         Role::WebView,
+        Role::ColumnHeader,
+        Role::RowHeader,
     ]
     .iter()
     .map(|role| {
@@ -531,4 +533,90 @@ fn the_current_item_carries_aria_current_to_the_adapters() {
         Some("true")
     );
     assert_eq!(semantic(&frame, "other").unwrap().current, None);
+}
+
+fn bounds(frame: &PresentedFrame, test_id: &str) -> [f32; 4] {
+    frame
+        .nodes
+        .iter()
+        .find(|n| n.test_id == test_id)
+        .unwrap()
+        .bounds
+}
+
+const PAIRS: &str = "h('view',{role:'list',style:{display:'grid',gridTemplateColumns:'fit-content(40%) minmax(0,1fr)',columnGap:12,rowGap:4,width:300}},\
+    ...LABELS.map((k,i)=>h('view',{key:k,'data-testid':'p'+i,role:'listitem','aria-label':k,style:{display:'contents'}},\
+    h('text',{'data-testid':'k'+i},k),h('text',{'data-testid':'v'+i},'Value '+i))))";
+
+#[test]
+fn contents_pairs_share_one_label_column_as_wide_as_the_widest_label() {
+    let pairs = frame(&PAIRS.replace("LABELS", "['ID','Last modified','Owner']"));
+    let widest = (0..3)
+        .map(|i| bounds(&pairs, &format!("k{i}"))[2])
+        .fold(0.0, f32::max);
+    assert!(widest > 0.0 && widest < 120.0);
+    for i in 0..3 {
+        assert_eq!(
+            bounds(&pairs, &format!("v{i}"))[0],
+            widest + 12.0,
+            "value {i} starts past the column"
+        );
+    }
+    // A label past 40% of the list is held to it, and wraps there.
+    let capped = frame(&PAIRS.replace(
+        "LABELS",
+        "['ID','The date this file was last changed by anyone']",
+    ));
+    assert_eq!(bounds(&capped, "v1")[0], 120.0 + 12.0);
+    assert_eq!(bounds(&capped, "v0")[0], 120.0 + 12.0);
+}
+
+#[test]
+fn a_contents_pair_answers_for_its_cells_and_the_gap_between_them() {
+    let frame = self::frame(&PAIRS.replace("LABELS", "['ID','Owner']"));
+    let [kx, ky, kw, kh] = bounds(&frame, "k1");
+    let [vx, vy, vw, vh] = bounds(&frame, "v1");
+    let pair = bounds(&frame, "p1");
+    assert_eq!(
+        pair,
+        [
+            kx,
+            ky.min(vy),
+            vx + vw - kx,
+            (ky + kh).max(vy + vh) - ky.min(vy)
+        ]
+    );
+    let node = semantic(&frame, "p1").unwrap();
+    assert_eq!(node.role, Role::ListItem);
+    assert_eq!(node.name, "Owner");
+    let mut ids = SemanticIds::default();
+    ids.update(frame.nodes.iter().map(|n| n.identity.as_ref()));
+    let projection = Projection {
+        frame: &frame,
+        ids: &ids,
+        keyboard_focus: None,
+        inert: false,
+        drags: None,
+        obscured: [0.0; 4],
+        touch_target: 0.0,
+    };
+    let index = frame.nodes.iter().position(|n| n.test_id == "p1").unwrap();
+    assert_eq!(
+        projection.hit([kx + kw + 6.0, ky + kh / 2.0], 0.0),
+        ids.id(index),
+        "a point in the column gap is the pair's"
+    );
+}
+
+#[test]
+fn a_contents_pair_leaves_its_positioned_child_out_of_its_area() {
+    let frame = frame(
+        "h('view',{style:{display:'grid',gridTemplateColumns:'fit-content(40%) minmax(0,1fr)',width:300}},\
+         h('view',{'data-testid':'p',role:'listitem','aria-label':'Owner',style:{display:'contents'}},\
+         h('text',{'data-testid':'k'},'Owner'),h('text',{'data-testid':'v'},'Ada'),\
+         h('view',{style:{position:'absolute',top:200,left:0,width:10,height:10}})))",
+    );
+    let [kx, ky, _, kh] = bounds(&frame, "k");
+    let [vx, _, vw, _] = bounds(&frame, "v");
+    assert_eq!(bounds(&frame, "p"), [kx, ky, vx + vw - kx, kh]);
 }

@@ -194,6 +194,46 @@ fn a_menu_opened_from_the_keyboard_focuses_its_first_item_and_returns_focus_on_c
 }
 
 #[test]
+fn a_dialog_popover_with_auto_focus_off_leaves_focus_on_its_invoker() {
+    let page = || vec![button("/a", 0.0), button("/more", 50.0)];
+    let with_panel = |auto_focus: bool| {
+        let mut nodes = page();
+        let mut panel = node("/layer/panel", "view", [0.0, 100.0, 200.0, 80.0]);
+        panel.panel = true;
+        panel.role = Some("dialog".into());
+        panel.no_auto_focus = !auto_focus;
+        nodes.extend([panel, button("/layer/panel/item", 110.0)]);
+        nodes
+    };
+    // By default a dialog popover takes focus on its first control.
+    let mut taken = ViewInteraction::default();
+    present(&mut taken, page(), 1);
+    tab(&mut taken);
+    tab(&mut taken);
+    assert_eq!(ring(&present(&mut taken, with_panel(true), 2)), Some(3));
+    // With autoFocus off, focus stays on "more"; Tab goes in, and closing hands it back.
+    let mut kept = ViewInteraction::default();
+    present(&mut kept, page(), 1);
+    tab(&mut kept);
+    assert_eq!(tab(&mut kept), Some(1));
+    assert_eq!(ring(&present(&mut kept, with_panel(false), 2)), Some(1));
+    assert_eq!(tab(&mut kept), Some(3));
+    assert_eq!(ring(&present(&mut kept, page(), 3)), Some(1));
+    // Still open and later in node order, it does not hide a menu that opens under it.
+    let mut both = ViewInteraction::default();
+    present(&mut both, page(), 1);
+    tab(&mut both);
+    present(&mut both, with_panel(false), 2);
+    let mut menu = node("/menu", "view", [0.0, 200.0, 200.0, 80.0]);
+    menu.panel = true;
+    menu.role = Some("menu".into());
+    let mut nodes = page();
+    nodes.extend([menu, button("/menu/item", 210.0)]);
+    nodes.extend(with_panel(false).split_off(2));
+    assert_eq!(ring(&present(&mut both, nodes, 3)), Some(3));
+}
+
+#[test]
 fn a_menu_takes_home_end_wrapping_arrows_and_type_ahead() {
     use super::policy_tests::node;
     use super::view::*;
@@ -387,6 +427,12 @@ fn a_radio_group_stops_on_its_checked_radio_and_a_toolbar_on_its_last_focused_co
         clicks(&mut interaction).is_empty(),
         "a toolbar only moves focus"
     );
+    assert_eq!(
+        press(&mut interaction, "b-0", "ArrowDown"),
+        Some(6),
+        "down moves on, for a toolbar laid out as a column"
+    );
+    assert_eq!(press(&mut interaction, "b-1", "ArrowUp"), Some(5));
     assert_eq!(press(&mut interaction, "b-0", "ArrowRight"), Some(6));
     assert_eq!(tab(&mut interaction), Some(8));
     let back = interaction.key(Key::Tab, true, false, PageTicket::new(1)).1;
@@ -642,4 +688,66 @@ fn arrows_on_a_select_left_with_no_options_do_nothing() {
         assert!(handled && effects.is_empty());
     }
     assert!(interaction.take_dispatch().is_empty());
+}
+
+#[test]
+fn a_focus_request_inside_an_opening_dialog_wins_over_its_first_control() {
+    let panel = || {
+        let mut node = dialog("/d");
+        node.panel = true;
+        node.modal = false;
+        node
+    };
+    let open = |request: Option<u64>| {
+        let mut slider = button("/d/slider", 270.0);
+        slider.focus_request = request;
+        vec![
+            button("/open", 0.0),
+            panel(),
+            button("/d/heading-action", 220.0),
+            slider,
+        ]
+    };
+    // Asked for in the commit that opens it, as a trigger's own handler would.
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![button("/open", 0.0)], 1);
+    tap(&mut interaction, 10.0);
+    present(&mut interaction, open(Some(1)), 2);
+    assert_eq!(interaction.keyboard_focus(), Some(3), "same commit");
+    present(&mut interaction, vec![button("/open", 0.0)], 3);
+    assert_eq!(
+        interaction.keyboard_focus(),
+        Some(0),
+        "closing returns focus to the opener"
+    );
+    // Asked for once it is open, as onOpenChange would.
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![button("/open", 0.0)], 1);
+    tap(&mut interaction, 10.0);
+    present(&mut interaction, open(None), 2);
+    assert_eq!(interaction.keyboard_focus(), Some(2));
+    present(&mut interaction, open(Some(1)), 3);
+    assert_eq!(interaction.keyboard_focus(), Some(3), "next commit");
+}
+
+#[test]
+fn a_held_key_repeats_only_a_repeat_buttons_press() {
+    let mut plus = button("/plus", 50.0);
+    plus.repeat = true;
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![button("/once", 0.0), plus], 1);
+    let held = |interaction: &mut ViewInteraction| {
+        let (_, effects) = interaction.key(Key::Activate, false, true, PageTicket::new(1));
+        effects.contains(&Effect::Dispatch)
+    };
+    assert_eq!(tab(&mut interaction), Some(0));
+    assert!(
+        !held(&mut interaction),
+        "a plain button presses once per key"
+    );
+    assert_eq!(tab(&mut interaction), Some(1));
+    assert!(
+        held(&mut interaction),
+        "a repeat button presses on each repeat"
+    );
 }

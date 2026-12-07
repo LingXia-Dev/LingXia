@@ -78,6 +78,8 @@ pub(crate) struct InputLayout {
     pub(crate) text_offset_y: f32,
     pub(crate) content_size: [f32; 2],
     pub(crate) color: [u8; 4],
+    /// Where the value's offsets are drawn in `layout`.
+    pub(crate) shown: crate::text::editing::ShownMap,
 }
 
 /// A box's ring strokes in `commands`, empty when it has none, so one can fade in.
@@ -323,7 +325,6 @@ impl RetainedLayout {
                                     | field::ON_SUBMIT
                                     | field::ON_CHECKED_CHANGE
                                     | field::ON_SLIDER_CHANGE
-                                    | field::ON_PLOT_SELECT
                                     | field::ON_IMAGE_LOAD
                                     | field::ON_IMAGE_ERROR
                             ) || a.1 == b.1) => {}
@@ -358,9 +359,6 @@ impl RetainedLayout {
                 && range.on_change.is_some()
             {
                 range.on_change = handle(46);
-            }
-            if let Some(plot) = &mut node.plot {
-                plot.on_select = handle(56);
             }
         }
         Some(Arc::new(next))
@@ -432,13 +430,14 @@ impl RetainedLayout {
                 node.text_selection = None;
                 node.input = None;
                 node.select = None;
-                node.plot = None;
                 node.range = None;
                 node.webview = None;
                 node.scroll_parent = None;
                 if let Some(drag) = node.drag.as_mut() {
                     drag.ghost = true;
                 }
+                node.reorder = None;
+                node.reorder_handle = false;
                 let new_index = next.nodes.len();
                 next.identity_index
                     .entry(node.identity.clone())
@@ -716,18 +715,42 @@ impl RetainedLayout {
         let mut spans = Vec::new();
         let mut open: Option<(usize, usize, usize)> = None;
         let mut chrome_slots = false;
-        // A drag element off its resting point moves every frame: its subtree is a span too.
+        // A drag element off its resting point moves every frame: its subtree is a span too, as
+        // is a reorder child input moved.
+        let reorder_axis = |index: usize| {
+            self.parents[index]
+                .and_then(|parent| self.nodes[parent].reorder.as_ref())
+                .map(|reorder| reorder.axis)
+        };
+        let reordered = |index: usize| {
+            reorder_axis(index).and_then(|_| {
+                offsets
+                    .get(&crate::scene::node::ReorderSnapshot::key(
+                        &self.nodes[index].identity,
+                    ))
+                    .copied()
+            })
+        };
+        let lifted = |index: usize| {
+            reorder_axis(index).is_some()
+                && offsets.contains_key(&crate::scene::node::ReorderSnapshot::lift_key(
+                    &self.nodes[index].identity,
+                ))
+        };
         let dragged: Vec<bool> = self
             .nodes
             .iter()
-            .map(|node| {
+            .enumerate()
+            .map(|(index, node)| {
                 node.drag.as_ref().is_some_and(|drag| {
                     offsets
                         .get(&crate::scene::node::DragSnapshot::key(&node.identity))
                         .is_some_and(|at| *at != drag.rest())
-                })
+                }) || reordered(index).is_some_and(|at| at != 0.0)
+                    || lifted(index)
             })
             .collect();
+        let mut order = std::borrow::Cow::Borrowed(&self.order);
         if !visuals.is_empty() || dragged.contains(&true) {
             let mut sizes = vec![1usize; count];
             for index in (0..count).rev() {
@@ -735,7 +758,26 @@ impl RetainedLayout {
                     sizes[parent] += sizes[index];
                 }
             }
-            for (position, &index) in self.order.iter().enumerate() {
+            // A lifted reorder child paints after its siblings, so it slides over them.
+            if let Some(child) = (0..count).find(|index| lifted(*index))
+                && let Some(parent) = self.parents[child]
+                && let Some(at) = self.order.iter().position(|index| *index == child)
+                && let Some(from) = self.order.iter().position(|index| *index == parent)
+            {
+                let end = from + sizes[parent];
+                let block = at..at + sizes[child];
+                if block.end <= end
+                    && self.order[block.clone()]
+                        .iter()
+                        .all(|index| descends_from(&self.parents, *index, child))
+                {
+                    let raised = order.to_mut();
+                    let moved: Vec<usize> = raised.drain(block.clone()).collect();
+                    let at = end - moved.len();
+                    raised.splice(at..at, moved);
+                }
+            }
+            for (position, &index) in order.iter().enumerate() {
                 subtree_end[index] = position + sizes[index];
             }
         }
@@ -755,7 +797,7 @@ impl RetainedLayout {
             });
             commands.push(Paint::Transform(last_transform(&parent_layers)));
         };
-        for (position, &index) in self.order.iter().enumerate() {
+        for (position, &index) in order.iter().enumerate() {
             if let Some(span) = open.filter(|(_, _, end)| position >= *end) {
                 close(
                     &mut commands,
@@ -788,13 +830,13 @@ impl RetainedLayout {
             if let Some(sticky) = &self.stickies[index] {
                 // Each axis's scroll is composed already; its content box is that axis's viewport.
                 let viewports = sticky.scroll.map(|scroll| {
-                    let scroll = &nodes[scroll];
+                    let scroll = &nodes[scroll?];
                     let insets = scroll
                         .scroll
                         .as_ref()
                         .map(|s| s.content_insets)
                         .unwrap_or_default();
-                    snap_to_pixels(
+                    Some(snap_to_pixels(
                         [
                             scroll.bounds[0] + insets[3],
                             scroll.bounds[1] + insets[0],
@@ -802,7 +844,7 @@ impl RetainedLayout {
                             (scroll.bounds[3] - insets[0] - insets[2]).max(0.0),
                         ],
                         self.scale,
-                    )
+                    ))
                 });
                 let mut natural = self.nodes[index].bounds;
                 natural[0] -= translation[0];
@@ -931,6 +973,9 @@ impl RetainedLayout {
                 }
                 translation[drag.axis.index()] -= at;
             }
+            if let (Some(axis), Some(at)) = (reorder_axis(index), reordered(index)) {
+                translation[axis.index()] -= at;
+            }
             let composed = blocked.as_ref().is_some_and(|blocked| blocked[index]);
             if composed
                 && let Some(moved) = visuals
@@ -949,7 +994,32 @@ impl RetainedLayout {
                 translation = [translation[0] - moved[0], translation[1] - moved[1]];
                 extra = [extra[0] - moved[0], extra[1] - moved[1]];
             }
+            // The target is composed already: the page precedes the top layer in paint order.
+            let hole = self.nodes[index].spotlight.as_ref().and_then(|spotlight| {
+                let &target = self.identity_index.get(spotlight.target.as_str())?;
+                let shown = intersect(anchor_box(&nodes, target), nodes[target].visible_bounds);
+                (shown[2] > 0.0 && shown[3] > 0.0).then(|| {
+                    let pad = spotlight.padding;
+                    // Corners concentric with the target's own.
+                    ClipSnapshot {
+                        bounds: [
+                            shown[0] - pad,
+                            shown[1] - pad,
+                            shown[2] + 2.0 * pad,
+                            shown[3] + 2.0 * pad,
+                        ],
+                        radius: nodes[target].radius + pad,
+                        radii: nodes[target]
+                            .radii
+                            .map(|radii| radii.map(|[x, y]| [x + pad, y + pad])),
+                        transform: None,
+                    }
+                })
+            });
             let node = &mut nodes[index];
+            if let Some(spotlight) = &mut node.spotlight {
+                spotlight.hole = hole;
+            }
             node.order = position as u32;
             let mut desired = parent.map(|p| child_layers[p].clone()).unwrap_or_default();
             let world_clip = parent.map(|p| clips[p]).unwrap_or(viewport);
@@ -1438,47 +1508,7 @@ impl RetainedLayout {
                             }
                         }
                     }
-                    Paint::Area {
-                        points,
-                        range,
-                        color,
-                    } => {
-                        let (mut left, mut right, mut top, mut bottom) = (
-                            f32::INFINITY,
-                            f32::NEG_INFINITY,
-                            f32::INFINITY,
-                            f32::NEG_INFINITY,
-                        );
-                        for &[x, y] in points {
-                            let sx = x - translation[0];
-                            let sy = y - translation[1];
-                            left = left.min(sx);
-                            right = right.max(sx);
-                            top = top.min(sy);
-                            bottom = bottom.max(sy);
-                        }
-                        let visible = intersect([left, top, right - left, bottom - top], clip);
-                        if visible[2] > 0.0
-                            && visible[3] > 0.0
-                            && node.clips.iter().all(|shape| shape.intersects(visible))
-                        {
-                            let shifted = if translation == [0.0, 0.0] {
-                                points.clone()
-                            } else {
-                                points
-                                    .iter()
-                                    .map(|[x, y]| [x - translation[0], y - translation[1]])
-                                    .collect()
-                            };
-                            painted.push(Paint::Area {
-                                points: shifted,
-                                range: range.map(|y| y - translation[1]),
-                                color: *color,
-                            });
-                        }
-                    }
                     Paint::Stroke {
-                        round,
                         color,
                         points,
                         width,
@@ -1519,7 +1549,6 @@ impl RetainedLayout {
                                     .collect()
                             };
                             painted.push(Paint::Stroke {
-                                round: *round,
                                 color: *color,
                                 points: shifted,
                                 width: *width,
@@ -1592,16 +1621,36 @@ impl RetainedLayout {
                         bounds[1] -= translation[1];
                         let bounds = resized(bounds);
                         let visible = intersect(bounds, clip);
+                        let color = tint(color, background, paint_style.background);
                         if visible[2] > 0.0
                             && visible[3] > 0.0
                             && node.clips.iter().all(|shape| shape.intersects(visible))
                         {
-                            painted.push(Paint::Rect {
-                                corners: *corners,
-                                color: tint(color, background, paint_style.background),
-                                bounds,
-                                radius: *radius,
-                            });
+                            match node.spotlight.as_ref().and_then(|s| s.hole) {
+                                // Wound against the box, the hole stays unfilled.
+                                Some(hole) => {
+                                    let mut path = ClipSnapshot {
+                                        bounds,
+                                        radius: *radius,
+                                        radii: *corners,
+                                        transform: None,
+                                    }
+                                    .path();
+                                    path.extend(hole.path().reverse_subpaths());
+                                    painted.push(Paint::Vector {
+                                        path: Arc::new(path),
+                                        color,
+                                        gradient: None,
+                                        bounds,
+                                    });
+                                }
+                                None => painted.push(Paint::Rect {
+                                    corners: *corners,
+                                    color,
+                                    bounds,
+                                    radius: *radius,
+                                }),
+                            }
                         }
                     }
                     Paint::Image {
@@ -1620,6 +1669,16 @@ impl RetainedLayout {
                             && node.clips.iter().all(|shape| shape.intersects(visible))
                         {
                             painted.push(Paint::Image {
+                                src: src.clone(),
+                                bounds,
+                                radius: *radius,
+                                fit: *fit,
+                                position: *position,
+                            });
+                        } else if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
+                            // An unsized `<image>` is empty until its picture's size is known:
+                            // it draws nothing but still asks for the picture.
+                            unseen_media.push(Paint::Image {
                                 src: src.clone(),
                                 bounds,
                                 radius: *radius,
@@ -1824,7 +1883,6 @@ impl RetainedLayout {
                         | "checkbox"
                         | "switch"
                         | "slider"
-                        | "plot"
                 )
             });
             if let Some(inner) = inner_clip {
@@ -1846,7 +1904,7 @@ impl RetainedLayout {
                     Some(commands.len() + background..commands.len() + painted.len()),
                 ));
             }
-            if self.selectables[index].is_some() {
+            if self.selectables[index].is_some() && node.selectable.is_some() {
                 selectable_paints.push((index, commands.len()));
             }
             commands.append(&mut painted);
@@ -1890,9 +1948,7 @@ impl RetainedLayout {
             if matrix == Affine::IDENTITY {
                 continue;
             }
-            if node.plot.is_some() {
-                node.local_frame = Some((node.control_bounds.unwrap_or(node.bounds), matrix));
-            } else if node.on_pointer_event.is_some()
+            if node.on_pointer_event.is_some()
                 || node.on_pinch_event.is_some()
                 || node.on_wheel_event.is_some()
             {
@@ -2080,6 +2136,11 @@ fn translation_of(
         translate: t.translate,
         ..Default::default()
     }
+}
+
+/// Whether `index` is `ancestor` or lies in its subtree.
+pub(crate) fn descends_from(parents: &[Option<usize>], index: usize, ancestor: usize) -> bool {
+    std::iter::successors(Some(index), |at| parents[*at]).any(|at| at == ancestor)
 }
 
 /// `bounds` less a composed `translation`, then moved `by` a drag offset along its axis.

@@ -313,8 +313,22 @@ pub fn run(task: impl FnOnce() + Send + 'static) {
     push(Job::Run(Box::new(task)), false);
 }
 
+/// Runs `task` on the render thread ahead of queued work, without waiting for it.
+pub fn run_ahead(task: impl FnOnce() + Send + 'static) {
+    push(Job::Run(Box::new(task)), true);
+}
+
 /// Runs `task` on the render thread ahead of queued work and waits for it.
 pub fn run_now<T: Send + 'static>(task: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    run_now_within(None, task)
+}
+
+/// [`run_now`] waiting at most `limit`: `None` past it, and `task` still runs, its result
+/// dropped. A main thread asks this way whatever the render thread may be blocked on.
+pub fn run_now_within<T: Send + 'static>(
+    limit: Option<std::time::Duration>,
+    task: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
     LazyLock::force(&QUEUE);
     match THREAD.get() {
         // Waiting on itself would never return.
@@ -330,7 +344,10 @@ pub fn run_now<T: Send + 'static>(task: impl FnOnce() -> T + Send + 'static) -> 
         })),
         true,
     );
-    receiver.recv().ok()
+    match limit {
+        Some(limit) => receiver.recv_timeout(limit).ok(),
+        None => receiver.recv().ok(),
+    }
 }
 
 #[cfg(test)]
@@ -340,6 +357,29 @@ mod tests {
     fn run_now_from_the_render_thread_runs_inline_instead_of_waiting_on_itself() {
         let nested = run_now(|| run_now(|| 7));
         assert_eq!(nested, Some(Some(7)));
+    }
+
+    #[test]
+    fn a_bounded_wait_gives_up_on_a_busy_render_thread_and_the_task_still_runs() {
+        let (started, running) = channel::<()>();
+        let (open, gate) = channel::<()>();
+        run(move || {
+            let _ = started.send(());
+            let _ = gate.recv();
+        });
+        running.recv().unwrap();
+        let (ran, done) = channel();
+        let asked = std::time::Instant::now();
+        let answer = run_now_within(Some(Duration::from_millis(20)), move || {
+            let _ = ran.send(());
+            7
+        });
+        assert_eq!(answer, None, "the busy thread does not answer in time");
+        assert!(asked.elapsed() < Duration::from_secs(1));
+        open.send(()).unwrap();
+        done.recv_timeout(Duration::from_secs(5))
+            .expect("the task runs once the thread is free");
+        assert_eq!(run_now_within(Some(Duration::from_secs(5)), || 8), Some(8));
     }
     use super::*;
     use std::collections::HashSet;

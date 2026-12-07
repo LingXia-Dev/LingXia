@@ -117,6 +117,8 @@ impl ViewInteraction {
                 self.origin = super::FocusOrigin::Pointer;
                 self.slider.cancel();
                 self.pending_focus = None;
+                // A repetition whose release never arrived ends before a new press starts.
+                self.end_repeat(&mut effects);
                 effects.extend(self.cancel_press());
                 effects.push(Effect::StopFling);
                 effects.push(Effect::ClearFocusRing);
@@ -136,26 +138,66 @@ impl ViewInteraction {
                     target: frame.scroll_hit(point),
                     drag: reached_drag.or_else(|| self.drag.hit(&frame, point)),
                     touching: true,
+                    reorder: Self::reorder_press(&frame, point),
                     // A mouse asks with its secondary button instead.
                     context: (!self.fine_pointer)
                         .then(|| frame.context_menu_hit(point))
                         .flatten(),
                     ..Default::default()
                 };
+                // Under a mouse a menu opens on the press, so the pointer can slide onto an item
+                // and release; a finger keeps open-on-release, so a scroll may start there.
+                if event.kind == PointerKind::Mouse
+                    && let Some(index) = self.gesture.pressed
+                    && frame.node(index).is_some_and(|node| {
+                        node.menu_trigger && node.on_click.is_some() && !node.aria_disabled
+                    })
+                {
+                    self.gesture.menu = true;
+                    effects.push(press(&frame, index));
+                    effects.push(Effect::Clicked);
+                    effects.extend(self.activate(index, Some(point), false));
+                    effects.push(Effect::Claim { exclusive: true });
+                    return (true, effects);
+                }
+                // Touch has no hover: a held finger shows a text or view hint, unless the
+                // finger selects text or asks for a menu there.
+                if !self.fine_pointer
+                    && self.gesture.pressed.is_none()
+                    && self.gesture.context.is_none()
+                    && frame.selectable_hit(point).is_none()
+                {
+                    self.gesture.hint = frame
+                        .interest_hit(point, None)
+                        .filter(|index| frame::acts(&frame.nodes[*index]).any(frame::Acts::HINT));
+                }
                 let pressed = self.gesture.pressed;
                 self.slider
                     .begin(pressed.and_then(|index| frame.node(index)), point);
+                // On touch a held child lifts; a handle lifts once it moves, under any pointer.
+                let reorder = self
+                    .gesture
+                    .reorder
+                    .filter(|press| press.handle || event.kind == PointerKind::Touch);
+                if let Some(press) = reorder {
+                    effects.push(if press.handle {
+                        Effect::Claim { exclusive: true }
+                    } else {
+                        Effect::ArmLongPress
+                    });
+                }
                 if pressed.is_none()
+                    && reorder.is_none()
                     && self.gesture.target.is_none()
                     && self.gesture.drag.is_none()
-                    && frame.outside_plot_selections(point).is_empty()
                     && frame.selectable_hit(point).is_none()
                     && !frame.has_text_selection()
                     && self.gesture.context.is_none()
+                    && self.gesture.hint.is_none()
                 {
                     return (false, effects);
                 }
-                if self.gesture.context.is_some() {
+                if self.gesture.context.is_some() || self.gesture.hint.is_some() {
                     effects.push(Effect::ArmLongPress);
                 }
                 if self.gesture.target.is_some() {
@@ -168,7 +210,9 @@ impl ViewInteraction {
                     }) {
                         effects.push(press(&frame, index));
                     }
-                    if frame.node(index).is_some_and(frame::editable) {
+                    if frame.node(index).is_some_and(|node| {
+                        frame::editable(node) || (node.repeat && node.on_click.is_some())
+                    }) {
                         effects.push(Effect::ArmLongPress);
                     } else if frame.node(index).is_some_and(|node| node.tag == "link")
                         && let Some(text) = frame.selectable_hit(point)
@@ -188,7 +232,49 @@ impl ViewInteraction {
                 }
             }
             PointerPhase::Move => {
+                if self.gesture.menu {
+                    if (event.x - self.gesture.down[0]).abs() > event.slop
+                        || (event.y - self.gesture.down[1]).abs() > event.slop
+                    {
+                        self.gesture.moved = true;
+                    }
+                    if self.gesture.moved {
+                        let item = menu_item(&frame, point, self.touch_target);
+                        if item != self.gesture.pressed {
+                            effects.extend(self.cancel_press());
+                            if let Some(index) = item {
+                                effects.push(press(&frame, index));
+                                self.gesture.pressed_commit = Some(frame.commit);
+                            }
+                            self.gesture.pressed = item;
+                        }
+                    }
+                    return (true, effects);
+                }
+                if self.reorder.lifted() {
+                    return (true, self.reorder_follow(point));
+                }
+                if self.gesture.reorder.is_some_and(|press| press.handle)
+                    && !self.gesture.long_pressed
+                    && !self.gesture.dragging
+                    && ((event.x - self.gesture.down[0]).abs() > event.slop
+                        || (event.y - self.gesture.down[1]).abs() > event.slop)
+                {
+                    let lifted = self.reorder_lift(point);
+                    if !lifted.is_empty() {
+                        effects.extend(lifted);
+                        effects.extend(self.reorder_follow(point));
+                        return (true, effects);
+                    }
+                }
                 if self.gesture.long_pressed {
+                    // A held repeat button stops when the pointer slides off it.
+                    if self.repeating.is_some()
+                        && frame.press_hit(point, self.touch_target) != self.gesture.pressed
+                    {
+                        self.end_repeat(&mut effects);
+                        effects.extend(self.cancel_press());
+                    }
                     return (true, effects);
                 }
                 let scale = frame.scale;
@@ -196,7 +282,7 @@ impl ViewInteraction {
                     // A dragged slider stays pressed, so `active:thumb:` holds until release.
                     effects.push(Effect::CancelLongPress);
                     if let Some(node) = self.slider.gesture_node().cloned()
-                        && let Some(value) = slider::value_at(&node, point[0])
+                        && let Some(value) = slider::value_at(&node, point)
                     {
                         effects.extend(self.propose_number_node(&node, value, page));
                     }
@@ -215,20 +301,25 @@ impl ViewInteraction {
                     && frame.nodes.get(index).is_some_and(|node| {
                         node.selectable.is_some()
                             && (self.gesture.pressed_commit == Some(frame.commit)
-                                || node.text_selection.is_some())
+                                || node.selection_range.is_some())
                     })
                 {
                     // Selection repaints present new frames; the text stays where it was.
                     let commit = frame.commit;
-                    if !self.gesture.selecting {
+                    let fresh = !self.gesture.selecting;
+                    if fresh {
                         self.gesture.selecting = true;
                         effects.extend(self.cancel_press());
                     }
+                    let identity = frame.nodes[index].identity.to_string();
+                    let to =
+                        self.select_drag_moved(select_scroll::End::Mouse(identity.clone()), point);
                     self.dispatches.push(Dispatch::DragSelectText {
                         commit,
-                        identity: frame.nodes[index].identity.to_string(),
+                        identity,
                         from: self.logical(self.gesture.down[0], self.gesture.down[1]),
-                        to: point,
+                        to,
+                        fresh,
                     });
                     effects.push(Effect::Dispatch);
                     return (true, effects);
@@ -335,19 +426,43 @@ impl ViewInteraction {
                 }
             }
             PointerPhase::Up => {
+                if self.gesture.menu {
+                    // Released on an item after sliding: that item runs; anywhere else, or
+                    // without a slide, the menu stays open.
+                    self.gesture.menu = false;
+                    self.gesture.touching = false;
+                    effects.extend(self.cancel_press());
+                    if self.gesture.moved
+                        && let Some(index) = menu_item(&frame, point, self.touch_target)
+                    {
+                        effects.push(Effect::Clicked);
+                        effects.extend(self.activate(index, Some(point), false));
+                    }
+                    effects.push(Effect::Claim { exclusive: false });
+                    return (true, effects);
+                }
+                if self.reorder.lifted() {
+                    self.reorder.release();
+                    self.gesture.touching = false;
+                    effects.extend(self.cancel_press());
+                    effects.extend([Effect::Redraw, Effect::Claim { exclusive: false }]);
+                    return (true, effects);
+                }
                 if self.slider.has_gesture() {
                     let node = self.slider.end();
                     effects.extend(self.cancel_press());
                     effects.push(Effect::StopFling);
                     if let Some(node) = node
-                        && let Some(value) = slider::value_at(&node, point[0])
+                        && let Some(value) = slider::value_at(&node, point)
                     {
                         effects.extend(self.propose_number_node(&node, value, page));
                     }
                     effects.push(Effect::Claim { exclusive: false });
                     return (true, effects);
                 }
-                let target = self.gesture.pressed;
+                // Its repetition was the press: the release adds none.
+                let repeated = self.end_repeat(&mut effects);
+                let target = self.gesture.pressed.filter(|_| !repeated);
                 let same_frame = self.gesture.pressed_commit == Some(frame.commit);
                 effects.extend(self.cancel_press());
                 self.gesture.touching = false;
@@ -423,7 +538,16 @@ impl ViewInteraction {
                     same_frame && frame.press_hit(point, self.touch_target) == Some(*index)
                 }) {
                     effects.push(Effect::Clicked);
-                    effects.extend(self.activate(index, Some(point), false, None));
+                    let activated = self.activate(index, Some(point), false);
+                    // A switch a finger flips ticks as the platform's own does; a key, a reader or
+                    // a mouse flips it silently.
+                    if event.kind == PointerKind::Touch
+                        && activated.contains(&Effect::Dispatch)
+                        && frame.node(index).is_some_and(|node| node.tag == "switch")
+                    {
+                        effects.push(Effect::Haptic);
+                    }
+                    effects.extend(activated);
                 } else if !self.gesture.moved
                     && !self.gesture.long_pressed
                     && frame.has_text_selection()
@@ -438,13 +562,18 @@ impl ViewInteraction {
                     && frame.press_hit(point, self.touch_target).is_none()
                 {
                     effects.push(Effect::Clicked);
-                    effects.extend(self.dismiss_plots(frame.outside_plot_selections(point)));
                 }
                 self.gesture.dragging = false;
                 effects.push(Effect::Claim { exclusive: false });
             }
             PointerPhase::Cancel => {
                 self.gesture.touching = false;
+                self.gesture.menu = false;
+                if self.reorder.lifted() {
+                    self.reorder.cancel();
+                    effects.push(Effect::Redraw);
+                }
+                self.end_repeat(&mut effects);
                 if let Some(identity) = self.gesture.drag.clone() {
                     if self.gesture.holding {
                         self.gesture.holding = false;
@@ -465,6 +594,21 @@ impl ViewInteraction {
             }
         }
         (true, effects)
+    }
+
+    /// Ends a held repeat button's repetition; true when one was repeating.
+    pub(super) fn end_repeat(&mut self, effects: &mut Vec<Effect>) -> bool {
+        let Some((identity, handle, commit)) = self.repeating.take() else {
+            return false;
+        };
+        self.dispatches.push(Dispatch::RepeatPress {
+            commit,
+            handle,
+            identity,
+            held: false,
+        });
+        effects.push(Effect::Dispatch);
+        true
     }
 
     /// Queues `onContextMenu` for node `index`; false when it has no handler.
@@ -510,6 +654,9 @@ impl ViewInteraction {
         if let Some(effects) = self.hold() {
             return effects;
         }
+        if let Some(effects) = self.reorder_long_press(&frame) {
+            return effects;
+        }
         let mut effects = self.long_press_taken(&frame);
         // A recognised long press takes the finger: an `onPointer` report under it ends.
         if self.gesture.long_pressed && self.scrub_cancel() {
@@ -522,6 +669,29 @@ impl ViewInteraction {
         &mut self,
         frame: &crate::interaction::frame::PresentedFrame,
     ) -> Vec<Effect> {
+        // A held repeat button presses now and then again until it lifts; its own press wins
+        // over a menu or hint an ancestor offers, not over an ancestor's `pointerHold`.
+        if let (Some(index), Some(commit)) = (self.gesture.pressed, self.gesture.pressed_commit)
+            && commit == frame.commit
+            && !self.gesture.moved
+            && let Some(node) = frame.nodes.get(index).filter(|node| node.repeat)
+            && let Some(handle) = node.on_click
+        {
+            self.gesture.long_pressed = true;
+            let identity = node.identity.to_string();
+            self.repeating = Some((identity.clone(), handle, commit));
+            self.dispatches.push(Dispatch::RepeatPress {
+                commit,
+                handle,
+                identity,
+                held: true,
+            });
+            return vec![
+                Effect::Clicked,
+                Effect::Dispatch,
+                Effect::Claim { exclusive: true },
+            ];
+        }
         // A held finger asks for the element's menu: the press does not click, and what the
         // finger does next neither scrolls nor drags.
         if let Some(index) = self.gesture.context
@@ -537,6 +707,18 @@ impl ViewInteraction {
                 effects.extend([Effect::Haptic, Effect::Dispatch]);
             }
             return effects;
+        }
+        if let Some(index) = self.gesture.hint
+            && self.gesture.touching
+            && !self.gesture.moved
+            && !self.gesture.dragging
+            && self.gesture.pressed_commit == Some(frame.commit)
+        {
+            self.gesture.long_pressed = true;
+            self.dispatches.push(Dispatch::ShowHint {
+                identity: frame.nodes[index].identity.to_string(),
+            });
+            return vec![Effect::Haptic, Effect::Dispatch];
         }
         let link = self
             .gesture
@@ -585,7 +767,7 @@ impl ViewInteraction {
         let mut effects = self.cancel_press();
         effects.push(Effect::Haptic);
         let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
-        effects.extend(self.activate(index, Some(point), true, None));
+        effects.extend(self.activate(index, Some(point), true));
         effects
     }
 
@@ -643,4 +825,17 @@ impl ViewInteraction {
     }
 
     // ---- activation ----------------------------------------------------
+}
+
+/// The menu item under `point` that a slid press may release on.
+fn menu_item(frame: &PresentedFrame, point: [f32; 2], touch_target: f32) -> Option<usize> {
+    frame.press_hit(point, touch_target).filter(|index| {
+        frame.node(*index).is_some_and(|node| {
+            node.on_click.is_some()
+                && node
+                    .role
+                    .as_deref()
+                    .is_some_and(|role| role.starts_with("menuitem"))
+        })
+    })
 }

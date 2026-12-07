@@ -152,3 +152,27 @@ fn an_editor_s_focus_always_shows() {
         "a+v a-v "
     );
 }
+
+#[test]
+fn a_select_hears_focus_and_blur_and_each_event_names_where_focus_went_or_came_from() {
+    let mut page = ViewSession::new(&super::source(
+        "function render(){const d=useLocal(''),t=useLocal(''),log=useLocal('');const say=s=>e=>log.set(log.value+s+(e.relatedId??'')+' ');return h('view',{},h('select',{'data-testid':'s',id:'plan','aria-label':'Plan',options:[{value:'m',label:'Monthly'}],onFocus:say('s+'),onBlur:say('s-')}),h('button',{'data-testid':'save',id:'save',onClick(){},onFocus:say('save+'),onBlur:say('save-'),style:{width:80,height:40}},'Save'),h('input',{'data-testid':'d',id:'day',type:'date',bind:d,'aria-label':'Day',onFocus:say('d+'),onBlur:say('d-')}),h('input',{'data-testid':'t',id:'hour',type:'time',bind:t,'aria-label':'Time',onFocus:say('t+'),onBlur:say('t-')}),h('text',{'data-testid':'log'},log.value||'-'))}",
+    ))
+    .unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let [s, save, d, t] = ["s", "save", "d", "t"].map(|id| node(&frame, id).identity.clone());
+    let log = |page: &mut ViewSession| {
+        node(&page.layout(300, 400, 1.0).unwrap(), "log")
+            .text
+            .clone()
+    };
+    page.set_control_focus_visible(Some(&s), true).unwrap();
+    assert_eq!(log(&mut page), "s+ ");
+    page.set_control_focus_visible(Some(&save), true).unwrap();
+    assert_eq!(log(&mut page), "s+ s-save save+plan ");
+    page.set_control_focus_visible(None, true).unwrap();
+    // A field of two parts: the first blurs knowing focus stayed inside.
+    page.focus_input(page.generation(), &d).unwrap().unwrap();
+    page.focus_input(page.generation(), &t).unwrap().unwrap();
+    assert_eq!(log(&mut page), "s+ s-save save+plan save- d+ d-hour t+day ");
+}

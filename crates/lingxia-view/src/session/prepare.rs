@@ -336,6 +336,11 @@ impl ViewSession {
         self.offsets_revision = Some(revision);
     }
 
+    /// The `<List>` rows the interaction keeps built outside their windows, for the next frames.
+    pub fn set_pinned_rows(&mut self, pinned: HashMap<String, usize>) {
+        self.pinned_rows = pinned;
+    }
+
     /// Like `prepare_view_animated`, sampling at `sample` (when the frame is expected on
     /// screen). With `ahead`, the frame builds on the newest unpresented frame instead of
     /// replacing it; at most one frame may wait under it.
@@ -594,7 +599,11 @@ impl ViewSession {
                 .into_owned();
             metrics.compose_us += crate::session::metrics::micros(started);
             // Windows and popover sides follow the layout at rest; animations only paint.
-            window_only = crate::layout::list_layout::scroll_windows(&display, &self.lists)?;
+            window_only = crate::layout::list_layout::scroll_windows(
+                &display,
+                &self.lists,
+                &self.pinned_rows,
+            )?;
             // A scroll that flipped a popover restyles its `side-*:` paint, without the View.
             let flipped = (display.flipped != self.renderer.flipped
                 && self
@@ -633,8 +642,13 @@ impl ViewSession {
                         self.input_records.as_deref().unwrap_or_default(),
                         &display,
                     );
+                    let anchors = crate::layout::scroll_anchor::capture(
+                        self.input_records.as_deref().unwrap_or_default(),
+                        &display,
+                    );
                     let started = std::time::Instant::now();
                     let frame = build(display)?;
+                    self.anchors = anchors;
                     self.canvas_frames.shown = canvases;
                     metrics.build_us += crate::session::metrics::micros(started);
                     let time = self.event_time();
@@ -666,6 +680,7 @@ impl ViewSession {
         };
         let mut prepared_js = !native_input;
         let mut revealed = HashMap::new();
+        let mut anchors = None;
         let mut keyboard_reveal = self.keyboard_reveal.clone();
         let mut active_shown = self.active_shown.clone();
         let mut visible = Vec::new();
@@ -916,11 +931,28 @@ impl ViewSession {
                 } {
                     continue;
                 }
+                // Layout that moved above what a plain scroll showed keeps that in place; held
+                // like a reveal until the host has the offset.
+                let anchored = crate::layout::scroll_anchor::apply(
+                    &self.anchors,
+                    &records,
+                    &display,
+                    &offsets,
+                    |id| revealed.contains_key(id),
+                );
+                if !anchored.is_empty() {
+                    let mut candidate = offsets.clone();
+                    candidate.extend(anchored.iter().map(|(id, to)| (id.clone(), *to)));
+                    display = display.retained.compose(&candidate)?;
+                    offsets = candidate;
+                    revealed.extend(anchored);
+                }
                 if let Some(windows) = crate::layout::list_layout::reconcile(
                     &records,
                     &mut display,
                     &mut lists,
                     &mut offsets,
+                    &self.pinned_rows,
                 )? {
                     let encoded = serde_json::to_string(
                         &serde_json::to_string(&windows).map_err(|e| e.to_string())?,
@@ -977,6 +1009,7 @@ impl ViewSession {
                     metrics.chrome_snapshot = self.chrome.attach(&mut display);
                     visible = crate::session::visibility::measure(&display);
                     canvases = super::canvas::shown(&records, &display);
+                    anchors = Some(crate::layout::scroll_anchor::capture(&records, &display));
                     let started = std::time::Instant::now();
                     let frame = build(display)?;
                     metrics.build_us += crate::session::metrics::micros(started);
@@ -1054,6 +1087,9 @@ impl ViewSession {
                 }
                 self.retained = Some(retained);
                 self.lists = lists;
+                if let Some(anchors) = anchors {
+                    self.anchors = anchors;
+                }
                 // What waited for this layout: chains to flatten, pictures to take.
                 self.canvas_settle(true)?;
                 let time = self.event_time();
@@ -1211,6 +1247,7 @@ impl ViewSession {
                     &moved,
                     &mut windows,
                     offsets,
+                    &self.pinned_rows,
                 )?;
             }
             let encoded =

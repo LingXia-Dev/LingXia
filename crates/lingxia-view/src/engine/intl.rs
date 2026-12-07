@@ -17,6 +17,10 @@ thread_local! {
     /// Parsed once per isolate thread; every page context shares it.
     static DATA: Result<IntlData, String> =
         IntlData::try_from_static_blob(lingxia_i18n::intl::INTL_DATA)
+            .and_then(|data| match lingxia_i18n::intl::CJ_DICTIONARY {
+                Some(dictionary) => data.with_supplement(dictionary),
+                None => Ok(data),
+            })
             .map_err(|e| format!("the embedded locale data does not load: {e}"));
 }
 
@@ -101,5 +105,31 @@ mod tests {
         );
         assert_eq!(read("(1234.5).toLocaleString('de')"), "1.234,5");
         assert_eq!(read("new Intl.PluralRules('ar').select(2)"), "two");
+    }
+
+    #[test]
+    fn a_page_segments_text_with_the_embedded_rules() {
+        if !<super::super::Active as super::super::Engine>::PAGE_INTL {
+            return;
+        }
+        let runtime = super::super::RongJS::runtime();
+        let context = runtime.context();
+        install(&context).unwrap();
+        let read = |script: &str| -> String { context.eval(Source::from_bytes(script)).unwrap() };
+        let split = |granularity: &str, text: &str| {
+            read(&format!(
+                "[...new Intl.Segmenter('zh', {{ granularity: '{granularity}' }}).segment('{text}')]\
+                 .map((d) => d.segment).join('|')"
+            ))
+        };
+        assert_eq!(split("grapheme", "a👨‍👩‍👧🇨🇳"), "a|👨‍👩‍👧|🇨🇳");
+        assert_eq!(split("sentence", "你好。走吧！"), "你好。|走吧！");
+        assert_eq!(split("word", "Hi, you"), "Hi|,| |you");
+        let words = if lingxia_i18n::intl::CJ_DICTIONARY.is_some() {
+            "我们|今天|去|北京"
+        } else {
+            "我|们|今|天|去|北|京"
+        };
+        assert_eq!(split("word", "我们今天去北京"), words);
     }
 }

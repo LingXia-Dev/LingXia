@@ -83,9 +83,39 @@ fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
         let wire = json!([tag, -1, "", "", "", 1, protocol::field::DISPLAY, "none"]);
         assert!(protocol::decode_strict(wire.as_array().unwrap()).is_ok());
     }
+    // `contents` is a view's alone, and takes no box style or input of its own.
+    let contents = |tag: usize, extra: &[serde_json::Value]| {
+        let mut wire = vec![
+            json!(tag),
+            json!(-1),
+            json!(""),
+            json!(""),
+            json!(""),
+            json!(1 + extra.len() / 2),
+        ];
+        wire.extend([json!(protocol::field::DISPLAY), json!("contents")]);
+        wire.extend_from_slice(extra);
+        protocol::decode_strict(&wire)
+    };
+    assert!(contents(0, &[]).is_ok());
+    assert!(contents(0, &[json!(protocol::field::COLOR), json!("#ff0000")]).is_ok());
+    assert!(
+        contents(2, &[])
+            .unwrap_err()
+            .contains("applies only to <view>")
+    );
+    assert!(
+        contents(0, &[json!(protocol::field::PADDING), json!(4)])
+            .unwrap_err()
+            .contains("draws no box")
+    );
+    assert!(
+        contents(0, &[json!(protocol::field::ON_POINTER), json!(3)])
+            .unwrap_err()
+            .contains("draws no box to press")
+    );
     for (field, value) in [
         (protocol::field::FLEX_DIRECTION, "sideways"),
-        (protocol::field::DISPLAY, "contents"),
         (protocol::field::DISPLAY, "table"),
     ] {
         assert!(
