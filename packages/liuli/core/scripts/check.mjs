@@ -92,7 +92,7 @@ function answers(file, report) {
 // The gallery's hand-written pages are specimens too; its generated ones repeat the examples.
 const galleryDir = resolve(core, '../gallery');
 if (basename(core) === 'core' && existsSync(galleryDir)) {
-  for (const path of ['content', 'shared'].flatMap(dir => walk(join(galleryDir, dir))).filter(path => path.endsWith('.tsx'))) {
+  for (const path of ['content', 'components'].flatMap(dir => walk(join(galleryDir, dir))).filter(path => path.endsWith('.tsx'))) {
     const text = readFileSync(path, 'utf8');
     if (text.startsWith('// Generated')) continue;
     const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
