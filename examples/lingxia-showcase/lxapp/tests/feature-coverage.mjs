@@ -11,7 +11,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lxappPages } from '@lingxia/view/compiler';
+// The page finder alone: CI runs this check without an npm install.
+import { lxappPages } from '../../../../packages/lingxia-view/compiler/pages.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const examples = join(here, '../../..');

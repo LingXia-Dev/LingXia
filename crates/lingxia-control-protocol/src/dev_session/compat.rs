@@ -427,7 +427,10 @@ mod tests {
         let err = check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &behind))
             .unwrap_err()
             .message;
-        assert!(err.contains("npm install @lingxia/webview@~0.25.0"), "{err}");
+        assert!(
+            err.contains("npm install @lingxia/webview@~0.25.0"),
+            "{err}"
+        );
         let ahead = [Component::new("@lingxia/webview", "0.26.0")];
         let err = check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &ahead))
             .unwrap_err()
@@ -442,7 +445,10 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(!err.contains("raise"), "{err}");
-        assert!(err.contains("npm install @lingxia/webview@~0.25.0"), "{err}");
+        assert!(
+            err.contains("npm install @lingxia/webview@~0.25.0"),
+            "{err}"
+        );
     }
 
     #[test]
