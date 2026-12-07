@@ -647,7 +647,10 @@ internal class LxAppPane(
         }
         layoutCapsuleButton()
         if (!isMain) return
-        if (column == 0 && !activity.asideDocked()) {
+        // A full-bleed page (no navigation bar) reaches the top edge, as in portrait; a band
+        // over it would cut the page with a strip of the column's colour.
+        val fullBleed = navigationBar?.visibility != View.VISIBLE
+        if ((column == 0 || fullBleed) && !activity.asideDocked()) {
             val band = activity.statusBand?.takeIf { it.visibility == View.VISIBLE } ?: return
             band.visibility = View.GONE
             applyStatusBarGlyphs(NativeApi.getNavigationBarState(appId, currentWebView?.getCurrentPath() ?: ""))
@@ -696,10 +699,10 @@ internal class LxAppPane(
                     TabBarState.Position.RIGHT -> Gravity.END
                     else -> Gravity.START
                 }
-                // Add top margin to avoid status bar for vertical TabBars
-                topMargin = statusInset()
+                // The column runs to the top edge in its own colour; its items keep below the status bar.
+                topMargin = 0
                 bottomMargin = 0
-                tabBar.setPadding(0, 0, 0, 0)
+                tabBar.setPadding(0, statusInset(), 0, 0)
             } else {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
                 height = tabBarSizePx
@@ -717,10 +720,9 @@ internal class LxAppPane(
                         TabBarState.Position.RIGHT -> Gravity.END
                         else -> Gravity.START
                     }
-                    // Add top margin to avoid status bar for vertical TabBars
-                    topMargin = statusInset()
+                    topMargin = 0
                     bottomMargin = 0
-                    tabBar.setPadding(0, 0, 0, 0)
+                    tabBar.setPadding(0, statusInset(), 0, 0)
                 }
             } else {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tabBarSizePx).apply {
