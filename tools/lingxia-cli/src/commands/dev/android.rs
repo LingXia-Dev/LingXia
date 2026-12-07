@@ -28,9 +28,9 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
     ctx.device = Some(device_id);
     let build_targets = vec![build_target];
     let stop_requested = ctx.stop_requested.clone();
-    let mut server = start_platform_server(&ctx, "127.0.0.1", platform_name, None)?;
+    let (mut server, ports) = start_forwarded_server(&ctx, platform_name)?;
     let host_ws_url = server.ws_url();
-    let device_ws_url = loopback_ws_url(server.port());
+    let device_ws_url = loopback_ws_url(ports.device);
     let session = server.session().clone();
 
     let run_result = (|| -> Result<()> {
@@ -48,7 +48,7 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
                 "{}",
                 format!("Step 1/{steps}: Preparing dev connection...").bold()
             );
-            let _forward = DevPortForward::android(ctx.device.as_deref(), server.port())?;
+            let _forward = DevPortForward::android(ctx.device.as_deref(), ports)?;
             let _session_registration = log_store::register_session(
                 &ctx.project_root,
                 &session,
@@ -65,7 +65,7 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
                     restart: false,
                 })?;
             } else {
-                print_installed_waiting(&application_id, server.port());
+                print_installed_waiting(&application_id, ports.device);
             }
             print_mobile_dev_started("Android", &[]);
             ctx.watch_embedded_lxapps(&mut server);
@@ -121,7 +121,7 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
 
         // Step 3: Port reverse
         println!("{}", "Step 3/4: Preparing dev connection...".bold());
-        let _forward = DevPortForward::android(ctx.device.as_deref(), server.port())?;
+        let _forward = DevPortForward::android(ctx.device.as_deref(), ports)?;
 
         println!();
 

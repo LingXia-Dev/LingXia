@@ -232,6 +232,31 @@ fn persistent_device_token() -> Result<String> {
 
 /// The dev server: on its fixed port, which an `--installed` app must find, so a busy port
 /// fails it rather than moving.
+/// A phone reached through a reverse rule. The app dials a port fixed by its application
+/// id, so an app built from any checkout of the project finds this session; the rule
+/// carries it to whatever port the server got here, so a busy port strands no app either.
+fn start_forwarded_server(
+    ctx: &DevContext,
+    platform_name: &str,
+) -> Result<(server::DevServerHandle, forward::Ports)> {
+    let application_id = ctx
+        .config
+        .resolved_package_id_with_suffix(platform_name, &ctx.resolved_env)?;
+    let server = server::start_server_fixed_with_stop(
+        &ctx.project_root,
+        "127.0.0.1",
+        platform_name,
+        ctx.resolved_env.version,
+        ctx.stop_requested.clone(),
+        None,
+    )?;
+    let ports = forward::Ports {
+        device: server::dev_port(&application_id, platform_name),
+        host: server.port(),
+    };
+    Ok((server, ports))
+}
+
 fn start_platform_server(
     ctx: &DevContext,
     host: &str,
@@ -291,10 +316,6 @@ fn print_installed_waiting(app_id: &str, port: u16) {
         "  {} Waiting for {} to connect on port {port}: open it, or bring it to the front, on the phone.",
         "•".cyan(),
         app_id.cyan()
-    );
-    println!(
-        "    An app built from another checkout of this project dials a different port and \
-         never connects here."
     );
 }
 

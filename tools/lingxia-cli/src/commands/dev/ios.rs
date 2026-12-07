@@ -71,6 +71,10 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
                 })?;
             } else {
                 print_installed_waiting(&bundle_id, server.port());
+                println!(
+                    "    An app built from another checkout of this project dials a different \
+                     port and never connects here."
+                );
             }
             print_mobile_dev_started("iOS", &[("Bundle ID", bundle_id.as_str())]);
             ctx.watch_embedded_lxapps(&mut server);

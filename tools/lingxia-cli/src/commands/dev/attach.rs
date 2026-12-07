@@ -6,7 +6,7 @@
 //! closing it (Ctrl+C, or this process dying) drops the attach. The host's own
 //! bundles keep watching.
 
-use super::forward::DevPortForward;
+use super::forward::{DevPortForward, Ports};
 use super::lxapp_watch::read_app_id;
 use super::{
     PlatformType, log_store, loopback_ws_url, persistent_device_token, platform,
@@ -161,9 +161,21 @@ fn host_and_attach(request: AttachRequest, port: u16) -> Result<()> {
         PlatformType::Android => {
             let (device_id, _) =
                 platform::android::resolve_dev_device_target(request.device.as_deref())?;
-            Some(DevPortForward::android(Some(&device_id), port)?)
+            Some(DevPortForward::android(
+                Some(&device_id),
+                Ports {
+                    device: port,
+                    host: port,
+                },
+            )?)
         }
-        PlatformType::Harmony => Some(DevPortForward::harmony(request.device.as_deref(), port)?),
+        PlatformType::Harmony => Some(DevPortForward::harmony(
+            request.device.as_deref(),
+            Ports {
+                device: port,
+                host: port,
+            },
+        )?),
         _ => None,
     };
     let host_ws_url = match auth_token.as_deref() {
