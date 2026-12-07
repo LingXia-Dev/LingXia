@@ -1,20 +1,9 @@
 /** RGB samples of an 8-bit, non-interlaced RGB or RGBA PNG, as screenshots return. Rows below
- * `lastRow(width)` and columns past `lastColumn(width)` are not unfiltered: a filter reads only the
+ * `lastRow(width, height)` and columns past `lastColumn(width)` are not unfiltered: a filter reads only the
  * pixels left of and above its own, so a check that samples near the top left pays for that part only. */
-export async function decodePng(base64: string, lastRow: (width: number) => number = () => Infinity,
+export async function decodePng(base64: string, lastRow: (width: number, height: number) => number = () => Infinity,
   lastColumn: (width: number) => number = () => Infinity): Promise<{ width: number; height: number; at(x: number, y: number): number[] }> {
-  const table = new Uint8Array(128);
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c, i) => { table[c.charCodeAt(0)] = i; });
-  const clean = base64.replace(/=+$/, '');
-  const bytes = new Uint8Array(Math.floor(clean.length * 3 / 4));
-  for (let i = 0, o = 0, bits = 0, acc = 0; i < clean.length; i++) {
-    acc = ((acc << 6) | table[clean.charCodeAt(i)]) & 0xffffff;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes[o++] = (acc >> bits) & 255;
-    }
-  }
+  const bytes = base64Bytes(base64);
   const view = new DataView(bytes.buffer);
   let width = 0, height = 0, channels = 4;
   const idat: Uint8Array[] = [];
@@ -36,7 +25,7 @@ export async function decodePng(base64: string, lastRow: (width: number) => numb
   void writer.close();
   const raw = new Uint8Array(await new Response(inflate.readable).arrayBuffer());
   const stride = width * channels;
-  const rows = Math.min(height, lastRow(width) + 1);
+  const rows = Math.min(height, lastRow(width, height) + 1);
   const columns = Math.min(width, lastColumn(width) + 1);
   const span = columns * channels;
   const pixels = new Uint8Array(stride * rows);
@@ -64,4 +53,23 @@ export async function decodePng(base64: string, lastRow: (width: number) => numb
       return [...pixels.subarray((y * width + x) * channels, (y * width + x) * channels + 3)];
     },
   };
+}
+
+/** The engine's own decoder where it has one: a byte loop over a phone screenshot takes seconds. */
+function base64Bytes(base64: string): Uint8Array {
+  const native = (Uint8Array as unknown as { fromBase64?: (text: string) => Uint8Array }).fromBase64;
+  if (native) return native(base64);
+  const table = new Uint8Array(128);
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c, i) => { table[c.charCodeAt(0)] = i; });
+  const clean = base64.replace(/=+$/, '');
+  const bytes = new Uint8Array(Math.floor(clean.length * 3 / 4));
+  for (let i = 0, o = 0, bits = 0, acc = 0; i < clean.length; i++) {
+    acc = ((acc << 6) | table[clean.charCodeAt(i)]) & 0xffffff;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes[o++] = (acc >> bits) & 255;
+    }
+  }
+  return bytes;
 }
