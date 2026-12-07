@@ -3,34 +3,28 @@ import { ActionSheet } from '@liulidesign/core/ActionSheet';
 import { Avatar } from '@liulidesign/core/Avatar';
 import { Badge } from '@liulidesign/core/Badge';
 import { Banner } from '@liulidesign/core/Banner';
-import { BottomSheet } from '@liulidesign/core/BottomSheet';
 import { Breadcrumb } from '@liulidesign/core/Breadcrumb';
 import { Button } from '@liulidesign/core/Button';
 import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
 import { Calendar } from '@liulidesign/core/Calendar';
 import { Card } from '@liulidesign/core/Card';
 import { Carousel } from '@liulidesign/core/Carousel';
-import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
+import { Checkbox } from '@liulidesign/core/Checkbox';
 import { CheckboxList } from '@liulidesign/core/CheckboxList';
-import { CircularProgress } from '@liulidesign/core/CircularProgress';
 import { CodeBlock } from '@liulidesign/core/Code';
 import { Combobox } from '@liulidesign/core/Combobox';
 import { CommandPalette } from '@liulidesign/core/CommandPalette';
 import { Composer } from '@liulidesign/core/Composer';
-import { ContextMenu } from '@liulidesign/core/ContextMenu';
+import { CopyButton } from '@liulidesign/core/CopyButton';
 import { DateInput } from '@liulidesign/core/DateInput';
 import { DateRangeInput } from '@liulidesign/core/DateRangeInput';
-import { DateTimeInput } from '@liulidesign/core/DateTimeInput';
 import { Details } from '@liulidesign/core/Details';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Divider } from '@liulidesign/core/Divider';
-import { Drawer } from '@liulidesign/core/Drawer';
-import { DropdownMenu } from '@liulidesign/core/DropdownMenu';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Field } from '@liulidesign/core/Field';
 import { FileInput } from '@liulidesign/core/FileInput';
 import { FormLayout } from '@liulidesign/core/FormLayout';
-import { HoverCard } from '@liulidesign/core/HoverCard';
 import { Icon } from '@liulidesign/core/Icon';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { InfoTip } from '@liulidesign/core/InfoTip';
@@ -40,6 +34,7 @@ import { Kbd } from '@liulidesign/core/Kbd';
 import { Lightbox } from '@liulidesign/core/Lightbox';
 import { ListInput } from '@liulidesign/core/ListInput';
 import { Markdown } from '@liulidesign/core/Markdown';
+import { Menu } from '@liulidesign/core/Menu';
 import { MessageBubble } from '@liulidesign/core/MessageBubble';
 import { MetadataList } from '@liulidesign/core/MetadataList';
 import { MultiSelect } from '@liulidesign/core/MultiSelect';
@@ -49,7 +44,7 @@ import { OverflowList } from '@liulidesign/core/OverflowList';
 import { PageControl } from '@liulidesign/core/PageControl';
 import { Pagination } from '@liulidesign/core/Pagination';
 import { Popover } from '@liulidesign/core/Popover';
-import { ProgressBar } from '@liulidesign/core/ProgressBar';
+import { Progress } from '@liulidesign/core/Progress';
 import { QRCode } from '@liulidesign/core/QRCode';
 import { RadioGroup } from '@liulidesign/core/RadioGroup';
 import { SearchField } from '@liulidesign/core/SearchField';
@@ -69,15 +64,12 @@ import { Thumbnail } from '@liulidesign/core/Thumbnail';
 import { TimeInput } from '@liulidesign/core/TimeInput';
 import { Timer } from '@liulidesign/core/Timer';
 import { Timestamp } from '@liulidesign/core/Timestamp';
-import { Toast } from '@liulidesign/core/Toast';
 import { ToggleButton } from '@liulidesign/core/ToggleButton';
-import { ToggleButtonGroup } from '@liulidesign/core/ToggleButtonGroup';
 import { Token } from '@liulidesign/core/Token';
 import { Tokenizer } from '@liulidesign/core/Tokenizer';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { TreeList } from '@liulidesign/core/TreeList';
 import { playground as ActionSheetFixture } from '../../core/src/ActionSheet/ActionSheet.examples';
-import { playground as BottomSheetFixture } from '../../core/src/BottomSheet/BottomSheet.examples';
 import { playground as BreadcrumbFixture } from '../../core/src/Breadcrumb/Breadcrumb.examples';
 import { playground as ButtonGroupFixture } from '../../core/src/ButtonGroup/ButtonGroup.examples';
 import { playground as CardFixture } from '../../core/src/Card/Card.examples';
@@ -86,20 +78,18 @@ import { playground as CheckboxListFixture } from '../../core/src/CheckboxList/C
 import { playground as ComboboxFixture } from '../../core/src/Combobox/Combobox.examples';
 import { playground as CommandPaletteFixture } from '../../core/src/CommandPalette/CommandPalette.examples';
 import { playground as ComposerFixture } from '../../core/src/Composer/Composer.examples';
-import { playground as ContextMenuFixture } from '../../core/src/ContextMenu/ContextMenu.examples';
+import { playground as CopyButtonFixture } from '../../core/src/CopyButton/CopyButton.examples';
 import { playground as DateRangeInputFixture } from '../../core/src/DateRangeInput/DateRangeInput.examples';
 import { playground as DetailsFixture } from '../../core/src/Details/Details.examples';
 import { playground as DialogFixture } from '../../core/src/Dialog/Dialog.examples';
-import { playground as DrawerFixture } from '../../core/src/Drawer/Drawer.examples';
-import { playground as DropdownMenuFixture } from '../../core/src/DropdownMenu/DropdownMenu.examples';
 import { playground as FieldFixture } from '../../core/src/Field/Field.examples';
 import { playground as FileInputFixture } from '../../core/src/FileInput/FileInput.examples';
 import { playground as FormLayoutFixture } from '../../core/src/FormLayout/FormLayout.examples';
-import { playground as HoverCardFixture } from '../../core/src/HoverCard/HoverCard.examples';
 import { playground as InputGroupFixture } from '../../core/src/InputGroup/InputGroup.examples';
 import { playground as KbdFixture } from '../../core/src/Kbd/Kbd.examples';
 import { playground as LightboxFixture } from '../../core/src/Lightbox/Lightbox.examples';
 import { playground as ListInputFixture } from '../../core/src/ListInput/ListInput.examples';
+import { playground as MenuFixture } from '../../core/src/Menu/Menu.examples';
 import { playground as MetadataListFixture } from '../../core/src/MetadataList/MetadataList.examples';
 import { playground as MultiSelectFixture } from '../../core/src/MultiSelect/MultiSelect.examples';
 import { playground as NavListFixture } from '../../core/src/NavList/NavList.examples';
@@ -114,7 +104,6 @@ import { playground as SelectFixture } from '../../core/src/Select/Select.exampl
 import { playground as StepperFixture } from '../../core/src/Stepper/Stepper.examples';
 import { playground as TableFixture } from '../../core/src/Table/Table.examples';
 import { playground as TabsFixture } from '../../core/src/Tabs/Tabs.examples';
-import { playground as ToggleButtonGroupFixture } from '../../core/src/ToggleButtonGroup/ToggleButtonGroup.examples';
 import { playground as TokenizerFixture } from '../../core/src/Tokenizer/Tokenizer.examples';
 import { playground as TooltipFixture } from '../../core/src/Tooltip/Tooltip.examples';
 import { playground as TreeListFixture } from '../../core/src/TreeList/TreeList.examples';
@@ -298,12 +287,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "startIcon",
+        "name": "icon",
         "required": false,
         "kind": "choice",
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -318,6 +308,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -334,6 +325,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -351,12 +343,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -378,12 +373,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -405,12 +402,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -447,7 +447,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "component": "Banner",
     "defaults": {
       "title": "Storage almost full",
-      "message": "You have used 9.6 of 10 GB.",
+      "description": "You have used 9.6 of 10 GB.",
       "tone": "warning"
     },
     "controls": [
@@ -482,7 +482,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "message",
+        "name": "description",
         "required": false,
         "kind": "text"
       },
@@ -501,81 +501,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
     ],
     "fixed": [],
     "binds": {}
-  },
-  {
-    "name": "BottomSheet",
-    "component": "BottomSheet",
-    "defaults": {
-      "isOpen": false,
-      "label": "Move to"
-    },
-    "controls": [
-      {
-        "name": "isOpen",
-        "required": true,
-        "kind": "boolean"
-      },
-      {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "isLabelHidden",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "description",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "hasCloseButton",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "closeLabel",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "dismissOn",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "any",
-          "closeRequest",
-          "none"
-        ]
-      },
-      {
-        "name": "detents",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "expandable",
-          "fit"
-        ]
-      },
-      {
-        "name": "initialDetent",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "full",
-          "half"
-        ]
-      }
-    ],
-    "fixed": [
-      "children"
-    ],
-    "binds": {
-      "isOpen": "onOpenChange"
-    },
-    "opener": "Move note"
   },
   {
     "name": "Breadcrumb",
@@ -613,8 +538,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "variant": "primary",
       "size": "md",
       "isDisabled": false,
-      "isLoading": false,
-      "isFloating": false
+      "isLoading": false
     },
     "controls": [
       {
@@ -652,6 +576,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -666,6 +591,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -682,6 +608,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -699,12 +626,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -726,12 +656,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -753,12 +685,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -793,6 +728,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -807,6 +743,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -823,6 +760,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -840,12 +778,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -867,12 +808,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -894,12 +837,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -926,16 +872,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "zoom-in",
           "zoom-out"
         ]
-      },
-      {
-        "name": "isIconOnly",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "isFloating",
-        "required": false,
-        "kind": "boolean"
       },
       {
         "name": "width",
@@ -1025,6 +961,24 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
+        "name": "orientation",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "horizontal",
+          "vertical"
+        ]
+      },
+      {
+        "name": "overflow",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "menu",
+          "wrap"
+        ]
+      },
+      {
         "name": "isDisabled",
         "required": false,
         "kind": "boolean"
@@ -1071,7 +1025,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       },
       {
         "name": "today",
-        "required": true,
+        "required": false,
         "kind": "text"
       },
       {
@@ -1083,6 +1037,21 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "next",
           "previous"
         ]
+      },
+      {
+        "name": "hasWeekNumbers",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "minRangeSpan",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "maxRangeSpan",
+        "required": false,
+        "kind": "number"
       }
     ],
     "fixed": [],
@@ -1128,23 +1097,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "component": "Carousel",
     "defaults": {
       "label": "Photos of the house",
-      "dots": "over"
+      "dots": "over",
+      "value": 0
     },
     "controls": [
-      {
-        "name": "index",
-        "required": false,
-        "kind": "number"
-      },
       {
         "name": "label",
         "required": true,
         "kind": "text"
-      },
-      {
-        "name": "defaultIndex",
-        "required": false,
-        "kind": "number"
       },
       {
         "name": "dots",
@@ -1186,11 +1146,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "pageLabel",
       "children"
     ],
-    "binds": {}
+    "binds": {
+      "value": "onChange"
+    }
   },
   {
-    "name": "CheckboxInput",
-    "component": "CheckboxInput",
+    "name": "Checkbox",
+    "component": "Checkbox",
     "defaults": {
       "value": false,
       "label": "Email me a weekly summary",
@@ -1256,6 +1218,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "isIndeterminate",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "isReadOnly",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [],
@@ -1291,7 +1258,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "selectAllLabel",
+        "name": "hasRequiredMark",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "optionalLabel",
         "required": false,
         "kind": "text"
       },
@@ -1301,6 +1273,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
+        "name": "disabledMessage",
+        "required": false,
+        "kind": "text"
+      },
+      {
         "name": "size",
         "required": false,
         "kind": "choice",
@@ -1309,6 +1286,39 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "md",
           "lg"
         ]
+      },
+      {
+        "name": "hasSelectAll",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "selectAllLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "variant",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "divided",
+          "list"
+        ]
+      },
+      {
+        "name": "orientation",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "horizontal",
+          "vertical"
+        ]
+      },
+      {
+        "name": "isReadOnly",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [
@@ -1318,62 +1328,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "binds": {
       "value": "onChange"
     }
-  },
-  {
-    "name": "CircularProgress",
-    "component": "CircularProgress",
-    "defaults": {
-      "label": "Steps today",
-      "value": 72,
-      "valueLabel": "72%",
-      "size": "lg",
-      "tone": "accent"
-    },
-    "controls": [
-      {
-        "name": "value",
-        "required": false,
-        "kind": "number"
-      },
-      {
-        "name": "max",
-        "required": false,
-        "kind": "number"
-      },
-      {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "valueLabel",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "size",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "sm",
-          "md",
-          "lg"
-        ]
-      },
-      {
-        "name": "tone",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "accent",
-          "danger",
-          "success",
-          "warning"
-        ]
-      }
-    ],
-    "fixed": [],
-    "binds": {}
   },
   {
     "name": "Code",
@@ -1398,6 +1352,20 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "isDiff",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "contextLines",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "diffLayout",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "split",
+          "unified"
+        ]
       },
       {
         "name": "isWrapped",
@@ -1425,7 +1393,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
+        "name": "isCopyable",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
         "name": "maxHeight",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "collapsedLines",
         "required": false,
         "kind": "number"
       },
@@ -1442,11 +1420,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Combobox",
     "component": "Combobox",
     "defaults": {
-      "value": "",
+      "value": null,
       "label": "Country",
       "placeholder": "Choose a country",
       "searchLabel": "Search countries",
-      "emptyLabel": "No country matches"
+      "noMatchesLabel": "No country matches"
     },
     "controls": [
       {
@@ -1525,7 +1503,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "emptyLabel",
+        "name": "noMatchesLabel",
         "required": false,
         "kind": "text"
       },
@@ -1564,12 +1542,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "isOpen": false,
       "label": "Search commands",
       "placeholder": "Type a command or a place",
-      "emptyLabel": "No commands match"
+      "noMatchesLabel": "No commands match"
     },
     "controls": [
       {
         "name": "isOpen",
-        "required": true,
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "isInline",
+        "required": false,
         "kind": "boolean"
       },
       {
@@ -1588,7 +1571,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "emptyLabel",
+        "name": "noMatchesLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "promptLabel",
         "required": false,
         "kind": "text"
       }
@@ -1628,6 +1616,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
+        "name": "longPasteLength",
+        "required": false,
+        "kind": "number"
+      },
+      {
         "name": "sendLabel",
         "required": false,
         "kind": "text"
@@ -1656,26 +1649,43 @@ export const playgroundEntries: PlaygroundEntry[] = [
     }
   },
   {
-    "name": "ContextMenu",
-    "component": "ContextMenu",
+    "name": "CopyButton",
+    "component": "CopyButton",
     "defaults": {
-      "label": "Trip to the coast"
+      "label": "Copy link"
     },
     "controls": [
       {
         "name": "label",
-        "required": true,
+        "required": false,
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "size",
         "required": false,
-        "kind": "boolean"
+        "kind": "choice",
+        "options": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      {
+        "name": "variant",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "destructive",
+          "ghost",
+          "link",
+          "primary",
+          "secondary",
+          "tonal"
+        ]
       }
     ],
     "fixed": [
-      "menu",
-      "children"
+      "text"
     ],
     "binds": {}
   },
@@ -1683,7 +1693,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "DateInput",
     "component": "DateInput",
     "defaults": {
-      "value": "",
+      "value": null,
       "label": "Start date"
     },
     "controls": [
@@ -1738,7 +1748,27 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
+        "name": "hasTime",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
         "name": "placeholder",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "step",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "dateLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "timeLabel",
         "required": false,
         "kind": "text"
       },
@@ -1828,7 +1858,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       },
       {
         "name": "today",
-        "required": true,
+        "required": false,
         "kind": "text"
       },
       {
@@ -1857,6 +1887,16 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
+        "name": "minRangeSpan",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "maxRangeSpan",
+        "required": false,
+        "kind": "number"
+      },
+      {
         "name": "hasCloseButton",
         "required": false,
         "kind": "boolean"
@@ -1868,110 +1908,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
       }
     ],
     "fixed": [
-      "value",
-      "format"
+      "value"
     ],
-    "binds": {
-      "value": "onChange"
-    }
-  },
-  {
-    "name": "DateTimeInput",
-    "component": "DateTimeInput",
-    "defaults": {
-      "value": "2026-11-19T09:30",
-      "label": "Meeting",
-      "dateLabel": "Date",
-      "timeLabel": "Time"
-    },
-    "controls": [
-      {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "isLabelHidden",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "description",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "isRequired",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "hasRequiredMark",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "optionalLabel",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "isDisabled",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "disabledMessage",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "size",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "sm",
-          "md",
-          "lg"
-        ]
-      },
-      {
-        "name": "dateLabel",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "timeLabel",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "minDate",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "maxDate",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "timeStep",
-        "required": false,
-        "kind": "number"
-      },
-      {
-        "name": "hasClear",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "clearLabel",
-        "required": false,
-        "kind": "text"
-      }
-    ],
-    "fixed": [],
     "binds": {
       "value": "onChange"
     }
@@ -1995,12 +1933,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "startIcon",
+        "name": "icon",
         "required": false,
         "kind": "choice",
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -2015,6 +1954,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -2031,6 +1971,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -2048,12 +1989,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -2075,12 +2019,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -2102,12 +2048,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -2193,7 +2142,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isAlert",
+        "name": "hasScrollingContent",
         "required": false,
         "kind": "boolean"
       },
@@ -2218,6 +2167,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
+        "name": "placement",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "bottom",
+          "center",
+          "end",
+          "start"
+        ]
+      },
+      {
         "name": "size",
         "required": false,
         "kind": "choice",
@@ -2226,6 +2186,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "md",
           "lg",
           "full"
+        ]
+      },
+      {
+        "name": "detents",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "expandable",
+          "fit"
         ]
       }
     ],
@@ -2271,139 +2240,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
     ],
     "fixed": [],
     "binds": {}
-  },
-  {
-    "name": "Drawer",
-    "component": "Drawer",
-    "defaults": {
-      "isOpen": false,
-      "label": "Filters"
-    },
-    "controls": [
-      {
-        "name": "isOpen",
-        "required": true,
-        "kind": "boolean"
-      },
-      {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "isLabelHidden",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "description",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "hasCloseButton",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "closeLabel",
-        "required": false,
-        "kind": "text"
-      },
-      {
-        "name": "side",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "end",
-          "start"
-        ]
-      },
-      {
-        "name": "size",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "sm",
-          "md",
-          "lg"
-        ]
-      },
-      {
-        "name": "dismissOn",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "any",
-          "closeRequest",
-          "none"
-        ]
-      }
-    ],
-    "fixed": [
-      "children",
-      "actions"
-    ],
-    "binds": {
-      "isOpen": "onOpenChange"
-    },
-    "opener": "Show filters"
-  },
-  {
-    "name": "DropdownMenu",
-    "component": "DropdownMenu",
-    "defaults": {
-      "isOpen": false,
-      "label": "Sort by"
-    },
-    "controls": [
-      {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "size",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "sm",
-          "md",
-          "lg"
-        ]
-      },
-      {
-        "name": "isOpen",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "placement",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "bottom",
-          "top"
-        ]
-      },
-      {
-        "name": "alignment",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "center",
-          "end",
-          "start"
-        ]
-      }
-    ],
-    "fixed": [
-      "menu",
-      "children"
-    ],
-    "binds": {
-      "isOpen": "onOpenChange"
-    }
   },
   {
     "name": "EmptyState",
@@ -2507,7 +2343,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "defaults": {
       "label": "Documents",
       "pickLabel": "Choose files",
-      "hint": "PDF or image, up to 25 MB each"
+      "description": "PDF or image, up to 25 MB each"
     },
     "controls": [
       {
@@ -2564,16 +2400,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "pickLabel",
         "required": false,
         "kind": "text"
-      },
-      {
-        "name": "isMultiple",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "hint",
-        "required": false,
-        "kind": "text"
       }
     ],
     "fixed": [
@@ -2589,41 +2415,30 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "FormLayout",
     "component": "FormLayout",
     "defaults": {},
-    "controls": [],
-    "fixed": [
-      "columns",
-      "children",
-      "actions"
-    ],
-    "binds": {}
-  },
-  {
-    "name": "HoverCard",
-    "component": "HoverCard",
-    "defaults": {
-      "label": "About Ana Lima"
-    },
     "controls": [
       {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "placement",
+        "name": "labels",
         "required": false,
         "kind": "choice",
         "options": [
-          "bottom",
-          "end",
-          "start",
-          "top"
+          "above",
+          "beside"
+        ]
+      },
+      {
+        "name": "marks",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "optional",
+          "required"
         ]
       }
     ],
     "fixed": [
-      "content",
-      "children"
+      "columns",
+      "children",
+      "actions"
     ],
     "binds": {}
   },
@@ -2642,6 +2457,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -2656,6 +2472,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -2672,6 +2489,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -2689,12 +2507,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -2716,12 +2537,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -2743,12 +2566,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -2816,6 +2642,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -2830,6 +2657,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -2846,6 +2674,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -2863,12 +2692,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -2890,12 +2722,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -2917,12 +2751,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -2996,6 +2833,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "isLoading",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "hasTooltip",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [],
@@ -3059,11 +2901,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
     },
     "controls": [
       {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
         "name": "size",
         "required": false,
         "kind": "choice",
@@ -3072,6 +2909,46 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "md",
           "lg"
         ]
+      },
+      {
+        "name": "label",
+        "required": true,
+        "kind": "text"
+      },
+      {
+        "name": "isDisabled",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "isLabelHidden",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "description",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "isRequired",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "hasRequiredMark",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "optionalLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "disabledMessage",
+        "required": false,
+        "kind": "text"
       }
     ],
     "fixed": [
@@ -3140,6 +3017,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -3154,6 +3032,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -3170,6 +3049,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -3187,12 +3067,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -3214,12 +3097,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -3241,12 +3126,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -3319,14 +3207,10 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "component": "Lightbox",
     "defaults": {
       "isOpen": false,
-      "label": "Photos of the house"
+      "label": "Photos of the house",
+      "value": 0
     },
     "controls": [
-      {
-        "name": "index",
-        "required": false,
-        "kind": "number"
-      },
       {
         "name": "isOpen",
         "required": true,
@@ -3338,9 +3222,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "defaultIndex",
+        "name": "isAutoPlay",
         "required": false,
-        "kind": "number"
+        "kind": "boolean"
       },
       {
         "name": "closeLabel",
@@ -3364,10 +3248,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
       }
     ],
     "fixed": [
-      "images",
+      "items",
       "pageLabel"
     ],
     "binds": {
+      "value": "onChange",
       "isOpen": "onOpenChange"
     },
     "opener": "View photos"
@@ -3470,7 +3355,22 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
+        "name": "taskDoneLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "taskOpenLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
         "name": "isSelectable",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "isCodeCopyable",
         "required": false,
         "kind": "boolean"
       },
@@ -3486,6 +3386,81 @@ export const playgroundEntries: PlaygroundEntry[] = [
     ],
     "fixed": [],
     "binds": {}
+  },
+  {
+    "name": "Menu",
+    "component": "Menu",
+    "defaults": {
+      "isOpen": false,
+      "label": "Sort by"
+    },
+    "controls": [
+      {
+        "name": "label",
+        "required": true,
+        "kind": "text"
+      },
+      {
+        "name": "hasCloseOnSelect",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "openOn",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "context",
+          "press"
+        ]
+      },
+      {
+        "name": "size",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      {
+        "name": "isOpen",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "placement",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "bottom",
+          "top"
+        ]
+      },
+      {
+        "name": "alignment",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "center",
+          "end",
+          "start"
+        ]
+      },
+      {
+        "name": "isDisabled",
+        "required": false,
+        "kind": "boolean"
+      }
+    ],
+    "fixed": [
+      "items",
+      "children"
+    ],
+    "binds": {
+      "isOpen": "onOpenChange"
+    }
   },
   {
     "name": "MessageBubble",
@@ -3569,6 +3544,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "rows",
           "stacked"
         ]
+      },
+      {
+        "name": "maxItems",
+        "required": false,
+        "kind": "number"
       }
     ],
     "fixed": [
@@ -3643,6 +3623,26 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "addLabel",
         "required": false,
         "kind": "text"
+      },
+      {
+        "name": "hasSearch",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "hasSelectAll",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "selectAllLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "maxTokens",
+        "required": false,
+        "kind": "number"
       }
     ],
     "fixed": [
@@ -3666,6 +3666,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "label",
         "required": true,
         "kind": "text"
+      },
+      {
+        "name": "isRail",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [
@@ -3825,7 +3830,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "component": "PageControl",
     "defaults": {
       "label": "Welcome steps",
-      "count": 4,
+      "pageCount": 4,
       "value": 0
     },
     "controls": [
@@ -3835,7 +3840,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "count",
+        "name": "pageCount",
         "required": true,
         "kind": "number"
       },
@@ -3909,6 +3914,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "auto",
           "compact",
+          "input",
           "pages"
         ]
       },
@@ -3936,7 +3942,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "component": "Popover",
     "defaults": {
       "isOpen": false,
-      "label": "View options",
       "title": "Show in the list"
     },
     "controls": [
@@ -3951,12 +3956,51 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "label",
-        "required": true,
-        "kind": "text"
+        "name": "openOn",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "interest",
+          "press"
+        ]
+      },
+      {
+        "name": "hasCloseButton",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "hasAutoFocus",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "isModal",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "isDisabled",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "openDelay",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "closeDelay",
+        "required": false,
+        "kind": "number"
       },
       {
         "name": "title",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "label",
         "required": false,
         "kind": "text"
       },
@@ -3991,8 +4035,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
     }
   },
   {
-    "name": "ProgressBar",
-    "component": "ProgressBar",
+    "name": "Progress",
+    "component": "Progress",
     "defaults": {
       "label": "Uploading photos",
       "value": 40,
@@ -4017,23 +4061,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
         "name": "valueLabel",
         "required": false,
         "kind": "text"
-      },
-      {
-        "name": "size",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "sm",
-          "md"
-        ]
       },
       {
         "name": "tone",
@@ -4044,6 +4074,30 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "danger",
           "success",
           "warning"
+        ]
+      },
+      {
+        "name": "shape",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "bar",
+          "ring"
+        ]
+      },
+      {
+        "name": "isLabelHidden",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "size",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "sm",
+          "md",
+          "lg"
         ]
       }
     ],
@@ -4159,6 +4213,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "choice",
         "options": [
           "card",
+          "divided",
           "list"
         ]
       },
@@ -4170,6 +4225,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "horizontal",
           "vertical"
         ]
+      },
+      {
+        "name": "isReadOnly",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [
@@ -4205,6 +4265,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
+        "name": "description",
+        "required": false,
+        "kind": "text"
+      },
+      {
         "name": "clearLabel",
         "required": false,
         "kind": "text"
@@ -4223,6 +4288,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "isLoading",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "searchDelay",
+        "required": false,
+        "kind": "number"
       },
       {
         "name": "hasAutoFocus",
@@ -4296,6 +4366,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "sm",
           "md"
         ]
+      },
+      {
+        "name": "layout",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "fill",
+          "hug"
+        ]
       }
     ],
     "fixed": [
@@ -4309,7 +4388,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Select",
     "component": "Select",
     "defaults": {
-      "value": "",
+      "value": null,
       "label": "Country",
       "placeholder": "Choose a country"
     },
@@ -4443,9 +4522,44 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
+        "name": "isDisabled",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
         "name": "isLabelHidden",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "description",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "isRequired",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "hasRequiredMark",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "optionalLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "disabledMessage",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "minStepsBetweenThumbs",
+        "required": false,
+        "kind": "number"
       },
       {
         "name": "valueLabel",
@@ -4453,14 +4567,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "secondaryValue",
+        "name": "hasValueBubble",
         "required": false,
-        "kind": "number"
+        "kind": "boolean"
       },
       {
-        "name": "description",
+        "name": "bufferedValue",
         "required": false,
-        "kind": "text"
+        "kind": "number"
       },
       {
         "name": "min",
@@ -4487,6 +4601,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
+        "name": "orientation",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "horizontal",
+          "vertical"
+        ]
+      },
+      {
         "name": "variant",
         "required": false,
         "kind": "choice",
@@ -4494,16 +4617,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "row",
           "standalone"
         ]
-      },
-      {
-        "name": "isDisabled",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "disabledMessage",
-        "required": false,
-        "kind": "text"
       }
     ],
     "fixed": [],
@@ -4576,6 +4689,21 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
+        "name": "doneLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "upcomingLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "errorLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
         "name": "orientation",
         "required": false,
         "kind": "choice",
@@ -4627,7 +4755,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "isReadOnly",
         "required": false,
         "kind": "boolean"
       },
@@ -4664,18 +4792,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Table",
     "component": "Table",
     "defaults": {
-      "label": "Invoices",
-      "keyField": "id"
+      "label": "Invoices"
     },
     "controls": [
       {
-        "name": "label",
-        "required": true,
-        "kind": "text"
+        "name": "hasMore",
+        "required": false,
+        "kind": "boolean"
       },
       {
-        "name": "keyField",
-        "required": false,
+        "name": "label",
+        "required": true,
         "kind": "text"
       },
       {
@@ -4685,6 +4812,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "auto",
           "columns",
+          "scroll",
           "stacked"
         ]
       },
@@ -4703,12 +4831,22 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
-        "name": "isHeaderSticky",
+        "name": "emptyLabel",
         "required": false,
-        "kind": "boolean"
+        "kind": "text"
       },
       {
-        "name": "emptyLabel",
+        "name": "emptyHint",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "error",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "retryLabel",
         "required": false,
         "kind": "text"
       },
@@ -4716,12 +4854,18 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "isLoading",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "isPresorted",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [
       "value",
       "columns",
-      "rows"
+      "rows",
+      "keyField"
     ],
     "binds": {
       "value": "onChange"
@@ -4739,15 +4883,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "label",
         "required": true,
         "kind": "text"
-      },
-      {
-        "name": "variant",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "segmented",
-          "underline"
-        ]
       },
       {
         "name": "tabWidth",
@@ -4922,6 +5057,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "hasCount",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "isReadOnly",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [],
@@ -5011,7 +5151,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "email",
           "number",
           "password",
-          "search",
           "tel",
           "text"
         ]
@@ -5110,6 +5249,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -5124,6 +5264,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -5140,6 +5281,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -5157,12 +5299,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -5184,12 +5329,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -5211,12 +5358,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -5323,7 +5473,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "TimeInput",
     "component": "TimeInput",
     "defaults": {
-      "value": "",
+      "value": null,
       "label": "Reminder"
     },
     "controls": [
@@ -5424,7 +5574,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "controls": [
       {
         "name": "seconds",
-        "required": true,
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "since",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "until",
+        "required": false,
         "kind": "number"
       },
       {
@@ -5485,45 +5645,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "binds": {}
   },
   {
-    "name": "Toast",
-    "component": "Toast",
-    "defaults": {
-      "message": "Changes saved",
-      "tone": "success"
-    },
-    "controls": [
-      {
-        "name": "message",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "tone",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "danger",
-          "info",
-          "neutral",
-          "success",
-          "warning"
-        ]
-      },
-      {
-        "name": "isBusy",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "dismissLabel",
-        "required": false,
-        "kind": "text"
-      }
-    ],
-    "fixed": [],
-    "binds": {}
-  },
-  {
     "name": "ToggleButton",
     "component": "ToggleButton",
     "defaults": {
@@ -5538,6 +5659,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -5552,6 +5674,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -5568,6 +5691,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -5585,12 +5709,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -5612,12 +5739,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -5639,12 +5768,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -5679,6 +5811,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -5693,6 +5826,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -5709,6 +5843,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -5726,12 +5861,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -5753,12 +5891,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -5780,12 +5920,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -5859,52 +6002,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
     }
   },
   {
-    "name": "ToggleButtonGroup",
-    "component": "ToggleButtonGroup",
-    "defaults": {
-      "label": "Pen",
-      "selectionMode": "single",
-      "value": "fine"
-    },
-    "controls": [
-      {
-        "name": "selectionMode",
-        "required": true,
-        "kind": "choice",
-        "options": [
-          "multiple",
-          "single"
-        ]
-      },
-      {
-        "name": "label",
-        "required": true,
-        "kind": "text"
-      },
-      {
-        "name": "size",
-        "required": false,
-        "kind": "choice",
-        "options": [
-          "sm",
-          "md",
-          "lg"
-        ]
-      },
-      {
-        "name": "isDisabled",
-        "required": false,
-        "kind": "boolean"
-      }
-    ],
-    "fixed": [
-      "items"
-    ],
-    "binds": {
-      "value": "onChange"
-    }
-  },
-  {
     "name": "Token",
     "component": "Token",
     "defaults": {
@@ -5931,6 +6028,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "options": [
           "add",
           "add-circle",
+          "add-reaction",
           "align-center",
           "align-end",
           "align-start",
@@ -5945,6 +6043,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "bold",
           "bolt",
           "bookmark",
+          "bookmark-filled",
           "calendar",
           "camera",
           "cancel",
@@ -5961,6 +6060,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "clock",
           "close",
           "cloud",
+          "cloud-filled",
           "code",
           "collapse",
           "compass",
@@ -5978,12 +6078,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "filter",
           "flag",
           "folder",
+          "folder-filled",
           "formula",
           "forward",
           "globe",
           "grid",
+          "grip",
           "heading",
           "heart",
+          "heart-filled",
           "help",
           "hidden",
           "highlight",
@@ -6005,12 +6108,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "mail",
           "menu",
           "message",
+          "message-filled",
           "microphone",
           "more",
           "more-vertical",
           "mute",
           "note",
           "notifications",
+          "notifications-filled",
           "notifications-off",
           "palette",
           "pause",
@@ -6032,12 +6137,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "settings",
           "share",
           "shield",
+          "shield-filled",
+          "sidebar",
           "sign-in",
           "sign-out",
           "sliders",
           "sort",
           "sparkles",
           "star",
+          "star-filled",
           "stop",
           "strikethrough",
           "subscript",
@@ -6150,6 +6258,26 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "placeholder",
         "required": false,
         "kind": "text"
+      },
+      {
+        "name": "isLoading",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "maxEntries",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "hasClear",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "clearLabel",
+        "required": false,
+        "kind": "text"
       }
     ],
     "fixed": [
@@ -6164,7 +6292,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Tooltip",
     "component": "Tooltip",
     "defaults": {
-      "content": "Undo"
+      "content": "Undo",
+      "isOpen": false
     },
     "controls": [
       {
@@ -6182,12 +6311,34 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "start",
           "top"
         ]
+      },
+      {
+        "name": "isOpen",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "isDisabled",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "openDelay",
+        "required": false,
+        "kind": "number"
+      },
+      {
+        "name": "closeDelay",
+        "required": false,
+        "kind": "number"
       }
     ],
     "fixed": [
       "children"
     ],
-    "binds": {}
+    "binds": {
+      "isOpen": "onOpenChange"
+    }
   },
   {
     "name": "TreeList",
@@ -6206,6 +6357,15 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "hasLineGuides",
         "required": false,
         "kind": "boolean"
+      },
+      {
+        "name": "density",
+        "required": false,
+        "kind": "choice",
+        "options": [
+          "comfortable",
+          "compact"
+        ]
       }
     ],
     "fixed": [
@@ -6224,43 +6384,38 @@ export function PlaygroundSubject({ name, props, set }: { name: string; props: P
   if (name === "Avatar") return <Avatar {...(props as any)} />;
   if (name === "Badge") return <Badge {...(props as any)} />;
   if (name === "Banner") return <Banner {...(props as any)} />;
-  if (name === "BottomSheet") return <BottomSheet {...(BottomSheetFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "Breadcrumb") return <Breadcrumb {...(BreadcrumbFixture() as any)} {...(props as any)} />;
   if (name === "Button") return <Button {...(props as any)} />;
   if (name === "ButtonGroup") return <ButtonGroup {...(ButtonGroupFixture() as any)} {...(props as any)} />;
   if (name === "Calendar") return <Calendar {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Card") return <Card {...(CardFixture() as any)} {...(props as any)} />;
-  if (name === "Carousel") return <Carousel {...(CarouselFixture() as any)} {...(props as any)} />;
-  if (name === "CheckboxInput") return <CheckboxInput {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
+  if (name === "Carousel") return <Carousel {...(CarouselFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
+  if (name === "Checkbox") return <Checkbox {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "CheckboxList") return <CheckboxList {...(CheckboxListFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "CircularProgress") return <CircularProgress {...(props as any)} />;
   if (name === "Code") return <CodeBlock {...(props as any)} />;
   if (name === "Combobox") return <Combobox {...(ComboboxFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "CommandPalette") return <CommandPalette {...(CommandPaletteFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "Composer") return <Composer {...(ComposerFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "ContextMenu") return <ContextMenu {...(ContextMenuFixture() as any)} {...(props as any)} />;
+  if (name === "CopyButton") return <CopyButton {...(CopyButtonFixture() as any)} {...(props as any)} />;
   if (name === "DateInput") return <DateInput {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "DateRangeInput") return <DateRangeInput {...(DateRangeInputFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "DateTimeInput") return <DateTimeInput {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Details") return <Details {...(DetailsFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "Dialog") return <Dialog {...(DialogFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "Divider") return <Divider {...(props as any)} />;
-  if (name === "Drawer") return <Drawer {...(DrawerFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
-  if (name === "DropdownMenu") return <DropdownMenu {...(DropdownMenuFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "EmptyState") return <EmptyState {...(props as any)} />;
   if (name === "Field") return <Field {...(FieldFixture() as any)} {...(props as any)} />;
   if (name === "FileInput") return <FileInput {...(FileInputFixture() as any)} {...(props as any)} />;
   if (name === "FormLayout") return <FormLayout {...(FormLayoutFixture() as any)} {...(props as any)} />;
-  if (name === "HoverCard") return <HoverCard {...(HoverCardFixture() as any)} {...(props as any)} />;
   if (name === "Icon") return <Icon {...(props as any)} />;
   if (name === "IconButton") return <IconButton {...(props as any)} />;
   if (name === "InfoTip") return <InfoTip {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "InputGroup") return <InputGroup {...(InputGroupFixture() as any)} {...(props as any)} />;
   if (name === "Item") return <Item {...(props as any)} />;
   if (name === "Kbd") return <Kbd {...(KbdFixture() as any)} {...(props as any)} />;
-  if (name === "Lightbox") return <Lightbox {...(LightboxFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "Lightbox") return <Lightbox {...(LightboxFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "ListInput") return <ListInput {...(ListInputFixture() as any)} {...(props as any)} />;
   if (name === "Markdown") return <Markdown {...(props as any)} />;
+  if (name === "Menu") return <Menu {...(MenuFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "MessageBubble") return <MessageBubble {...(props as any)} />;
   if (name === "MetadataList") return <MetadataList {...(MetadataListFixture() as any)} {...(props as any)} />;
   if (name === "MultiSelect") return <MultiSelect {...(MultiSelectFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
@@ -6270,7 +6425,7 @@ export function PlaygroundSubject({ name, props, set }: { name: string; props: P
   if (name === "PageControl") return <PageControl {...(PageControlFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Pagination") return <Pagination {...(PaginationFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Popover") return <Popover {...(PopoverFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
-  if (name === "ProgressBar") return <ProgressBar {...(props as any)} />;
+  if (name === "Progress") return <Progress {...(props as any)} />;
   if (name === "QRCode") return <QRCode {...(props as any)} />;
   if (name === "RadioGroup") return <RadioGroup {...(RadioGroupFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "SearchField") return <SearchField {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
@@ -6290,12 +6445,10 @@ export function PlaygroundSubject({ name, props, set }: { name: string; props: P
   if (name === "TimeInput") return <TimeInput {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Timer") return <Timer {...(props as any)} />;
   if (name === "Timestamp") return <Timestamp {...(props as any)} />;
-  if (name === "Toast") return <Toast {...(props as any)} />;
   if (name === "ToggleButton") return <ToggleButton {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "ToggleButtonGroup") return <ToggleButtonGroup {...(ToggleButtonGroupFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Token") return <Token {...(props as any)} />;
   if (name === "Tokenizer") return <Tokenizer {...(TokenizerFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "Tooltip") return <Tooltip {...(TooltipFixture() as any)} {...(props as any)} />;
+  if (name === "Tooltip") return <Tooltip {...(TooltipFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
   if (name === "TreeList") return <TreeList {...(TreeListFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   return null;
 }

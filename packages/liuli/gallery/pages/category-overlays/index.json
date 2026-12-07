@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Overlays" } }
+{ "navigationBar": { "title": { "message": "category.overlays.title" } } }

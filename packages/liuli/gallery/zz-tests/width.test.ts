@@ -15,7 +15,7 @@ const specimens: { page: string; ids: string[]; open?: { tap: string; ids: strin
   { page: 'date-range-input', ids: ['stay'], open: { tap: 'stay', ids: ['stay-calendar'] } },
   { page: 'message-bubble', ids: ['searched', 'delete'] },
   { page: 'citation', ids: ['answer'] },
-  { page: 'conversation-scroll-button', ids: ['messages'] },
+  { page: 'jump-to-latest', ids: ['messages'] },
   { page: 'composer', ids: ['reply', 'prompt'] },
 ];
 

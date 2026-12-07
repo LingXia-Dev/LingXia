@@ -1,4 +1,4 @@
-import { useLocal, useView } from '@lingxia/view';
+import { t, useLocal, useView } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { ItemList } from '@liulidesign/core/Item';
 import { CodeBlock } from '@liulidesign/core/Code';
@@ -27,8 +27,8 @@ function Control({ control, value, onChange }: { control: PlaygroundControl; val
         value={typeof value === 'number' ? value : null}
         onChange={next => onChange(next ?? undefined)}
         min={0}
-        decrementLabel={`Lower ${control.name}`}
-        incrementLabel={`Raise ${control.name}`}
+        decrementLabel={t('content.playground.lower', { name: control.name })}
+        incrementLabel={t('content.playground.raise', { name: control.name })}
         size="sm"
         data-testid={testId}
       />
@@ -39,7 +39,7 @@ function Control({ control, value, onChange }: { control: PlaygroundControl; val
         label={control.name}
         value={typeof value === 'string' ? value : ''}
         onChange={next => onChange(next === '' && !control.required ? undefined : next)}
-        placeholder={control.required ? undefined : 'Not set'}
+        placeholder={control.required ? undefined : t('content.playground.notSet')}
         autoCapitalize="none"
         size="sm"
         data-testid={testId}
@@ -50,7 +50,7 @@ function Control({ control, value, onChange }: { control: PlaygroundControl; val
     return (
       // Segments carry no visible label of their own; this one matches the fields around it.
       <view className="gap-1.5">
-        <text aria-hidden className="pb-0.5 text-caption font-medium text-text">{control.name}</text>
+        <text aria-hidden translate="no" className="pb-0.5 text-caption font-medium text-text">{control.name}</text>
         <SegmentedControl label={control.name} items={options} value={String(value)} onChange={onChange} size="sm" data-testid={testId} />
       </view>
     );
@@ -59,12 +59,12 @@ function Control({ control, value, onChange }: { control: PlaygroundControl; val
     return (
       <Combobox
         label={control.name}
-        value={typeof value === 'string' ? value : ''}
-        onChange={next => onChange(next === '' ? undefined : next)}
-        placeholder="Not set"
+        value={typeof value === 'string' ? value : null}
+        onChange={next => onChange(next ?? undefined)}
+        placeholder={t('content.playground.notSet')}
         items={options}
-        searchLabel={`Search ${control.name}`}
-        emptyLabel="No match"
+        searchLabel={t('content.playground.searchProp', { name: control.name })}
+        noMatchesLabel={t('content.playground.noMatch')}
         size="sm"
         data-testid={testId}
       />
@@ -72,9 +72,9 @@ function Control({ control, value, onChange }: { control: PlaygroundControl; val
   return (
     <Select
       label={control.name}
-      value={typeof value === 'string' ? value : ''}
-      onChange={next => onChange(next === '' ? undefined : next)}
-      placeholder="Not set"
+      value={typeof value === 'string' ? value : null}
+      onChange={next => onChange(next ?? undefined)}
+      placeholder={t('content.playground.notSet')}
       items={options}
       size="sm"
       data-testid={testId}
@@ -103,7 +103,7 @@ const kindOrder = { text: 0, number: 1, choice: 2, boolean: 3 };
 
 
 export function Content() {
-  const chosen = useLocal('Button');
+  const chosen = useLocal<string | null>('Button');
   const edits = useLocal<Record<string, PlaygroundProps>>({});
   const entry = playgroundEntries.find(each => each.name === chosen.value) ?? playgroundEntries[0];
   const props = edits.value[entry.name] ?? entry.defaults;
@@ -127,12 +127,12 @@ export function Content() {
   // Every component is in the list, so it is searched.
   const picker = (
     <Combobox
-      label="Component"
+      label={t('content.playground.component')}
       isLabelHidden={!isWide}
       bind={chosen}
       items={playgroundEntries.map(each => ({ value: each.name, label: each.name }))}
-      searchLabel="Search components"
-      emptyLabel="No component by that name"
+      searchLabel={t('home.search')}
+      noMatchesLabel={t('content.playground.noComponent')}
       data-testid="playground-component"
     />
   );
@@ -146,15 +146,15 @@ export function Content() {
       </view>
     </Stage>
   );
-  const code = <CodeBlock code={codeFor(entry.component, props, entry.controls.map(each => each.name), entry.fixed, entry.binds)} label={`${entry.component} code`} data-testid="playground-code" />;
+  const code = <CodeBlock code={codeFor(entry.component, props, entry.controls.map(each => each.name), entry.fixed, entry.binds)} label={t('content.playground.codeOf', { component: entry.component })} data-testid="playground-code" />;
   const form = (
-    <PageSection title="Props">
+    <PageSection title={t('content.playground.props')}>
       <view className="gap-4">
         {fields.map(row)}
         {/* On-off props are rows of one list, as in a settings screen, so their larger labels read as a group of their own. */}
-        {flags.length > 0 && <ItemList label="On or off">{flags.map(row)}</ItemList>}
+        {flags.length > 0 && <ItemList label={t('content.playground.onOrOff')}>{flags.map(row)}</ItemList>}
         <view className="flex-row">
-          <Button label="Reset" size="sm" width="content" isDisabled={edits.value[entry.name] === undefined} onClick={reset} data-testid="playground-reset" />
+          <Button label={t('content.playground.reset')} size="sm" width="content" isDisabled={edits.value[entry.name] === undefined} onClick={reset} data-testid="playground-reset" />
         </view>
       </view>
     </PageSection>
@@ -162,7 +162,7 @@ export function Content() {
   if (isWide)
     return (
       <view className="gap-8">
-        <text className="text-body text-muted">Pick a component and change its props. It is redrawn as you go, and the code is what you would write.</text>
+        <text className="text-body text-muted">{t('content.playground.lead')}</text>
         <view className="grid grid-cols-2 gap-x-8">
           <view className="gap-4">
             {picker}
@@ -180,7 +180,7 @@ export function Content() {
       <scroll className="grow basis-0 min-h-0">
         <view className="gap-8 pt-3 pb-6">
           {form}
-          <PageSection title="Code">{code}</PageSection>
+          <PageSection title={t('content.playground.code')}>{code}</PageSection>
         </view>
       </scroll>
     </view>

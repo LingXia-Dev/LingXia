@@ -1,3 +1,4 @@
+import { t, type MessageKey } from '@lingxia/view';
 import { DensityProvider } from '@liulidesign/core/density';
 import { Held, Said } from '@liulidesign/core/internal/example';
 import { Item, ItemList } from '@liulidesign/core/Item';
@@ -7,17 +8,17 @@ import { PageSection, Stage, StageGrid } from '../components/Layout';
 
 // Every number on this page is a token from tokens.css or Tailwind's 4-point step.
 
-const corners = [
-  { name: 'Checkbox', value: '6', shape: 'size-10 rounded-checkbox' },
-  { name: 'Control', value: '10, a segment inside 8', shape: 'h-10 rounded-control p-0.5', inner: 'grow w-1/2 rounded-segment border border-line bg-surface' },
-  { name: 'Container', value: '14', shape: 'h-16 rounded-container' },
-  { name: 'Dialog', value: '20', shape: 'h-20 rounded-dialog' },
+const corners: { name: MessageKey; value: string | { key: MessageKey }; shape: string; inner?: string }[] = [
+  { name: 'content.shapeAndSpacing.checkbox', value: '6', shape: 'size-10 rounded-checkbox' },
+  { name: 'content.shapeAndSpacing.control', value: { key: 'content.shapeAndSpacing.controlValue' }, shape: 'h-10 rounded-control p-0.5', inner: 'grow w-1/2 rounded-segment border border-line bg-surface' },
+  { name: 'content.shapeAndSpacing.container', value: '14', shape: 'h-16 rounded-container' },
+  { name: 'content.motion.dialog', value: '20', shape: 'h-20 rounded-dialog' },
 ];
 
-const heights = [
-  { name: 'Small', value: '32', bar: 'h-control-sm' },
-  { name: 'Medium', value: '40', bar: 'h-control-md' },
-  { name: 'Large', value: '48', bar: 'h-control-lg' },
+const heights: { name: MessageKey; value: string; bar: string }[] = [
+  { name: 'content.shapeAndSpacing.small', value: '32', bar: 'h-control-sm' },
+  { name: 'content.shapeAndSpacing.medium', value: '40', bar: 'h-control-md' },
+  { name: 'content.shapeAndSpacing.large', value: '48', bar: 'h-control-lg' },
 ];
 
 const steps = [
@@ -32,16 +33,16 @@ const steps = [
   { step: '10', px: '40', bar: 'w-10' },
 ];
 
-const rhythm = [
-  { name: 'Page gutter', value: '16' },
-  { name: 'Between sections', value: '32' },
-  { name: 'Inside a card or stage', value: '20' },
-  { name: 'Between controls in a group', value: '12' },
-  { name: 'Label to its control', value: '8' },
-  { name: 'Control to its help text', value: '6' },
+const rhythm = () => [
+  { name: t('content.shapeAndSpacing.pageGutter'), value: '16' },
+  { name: t('content.shapeAndSpacing.betweenSections'), value: '32' },
+  { name: t('content.shapeAndSpacing.insideCard'), value: '20' },
+  { name: t('content.shapeAndSpacing.betweenControls'), value: '12' },
+  { name: t('content.shapeAndSpacing.labelToControl'), value: '8' },
+  { name: t('content.shapeAndSpacing.controlToHelp'), value: '6' },
 ];
 
-const roles = [{ value: 'editor', label: 'Editor' }, { value: 'viewer', label: 'Viewer' }];
+const roles = () => [{ value: 'editor', label: t('content.shapeAndSpacing.editor') }, { value: 'viewer', label: t('content.shapeAndSpacing.viewer') }];
 
 /** The same short form and list, for the density comparison; ids keep the two copies apart. */
 function Sample({ id }: { id: string }) {
@@ -49,11 +50,11 @@ function Sample({ id }: { id: string }) {
     <Said>
       {say => (
         <view className="gap-4">
-          <Held value="Ana Lima">{(name, set) => <TextInput label="Name" value={name} onChange={set} data-testid={`${id}-name`} />}</Held>
-          <Held value="editor">{(role, set) => <Select label="Role" value={role} onChange={set} items={roles} data-testid={`${id}-role`} />}</Held>
-          <ItemList label="Members">
-            <Item label="Kai Chen" description="Editor" hasChevron onClick={() => say('Opened Kai Chen')} data-testid={`${id}-row`} />
-            <Item label="Mira Patel" description="Viewer" hasChevron onClick={() => say('Opened Mira Patel')} />
+          <Held value="Ana Lima">{(name, set) => <TextInput label={t('content.shapeAndSpacing.name')} value={name} onChange={set} data-testid={`${id}-name`} />}</Held>
+          <Held value={'editor' as string | null}>{(role, set) => <Select label={t('content.shapeAndSpacing.role')} value={role} onChange={set} items={roles()} data-testid={`${id}-role`} />}</Held>
+          <ItemList label={t('content.shapeAndSpacing.members')}>
+            <Item label="Kai Chen" description={t('content.shapeAndSpacing.editor')} hasChevron onClick={() => say(t('content.shapeAndSpacing.opened', { name: 'Kai Chen' }))} data-testid={`${id}-row`} />
+            <Item label="Mira Patel" description={t('content.shapeAndSpacing.viewer')} hasChevron onClick={() => say(t('content.shapeAndSpacing.opened', { name: 'Mira Patel' }))} />
           </ItemList>
         </view>
       )}
@@ -64,34 +65,32 @@ function Sample({ id }: { id: string }) {
 export function Content() {
   return (
     <>
-      <text className="text-body text-muted">
-        Corners are named for what the shape is, not how big it is. Heights and gaps come from a 4-point step.
-      </text>
-      <PageSection title="Corners">
+      <text className="text-body text-muted">{t('content.shapeAndSpacing.lead')}</text>
+      <PageSection title={t('content.shapeAndSpacing.corners')}>
         <StageGrid>
           {corners.map(corner => (
-            <Stage key={corner.name} caption={`${corner.name} · ${corner.value}`}>
+            <Stage key={corner.name} caption={`${t(corner.name)} · ${typeof corner.value === 'string' ? corner.value : t(corner.value.key)}`}>
               <view className={`border border-line bg-accent-soft ${corner.shape}`}>
-                {'inner' in corner && <view className={corner.inner} />}
+                {corner.inner !== undefined && <view className={corner.inner} />}
               </view>
             </Stage>
           ))}
         </StageGrid>
       </PageSection>
-      <PageSection title="Control heights">
-        <Stage caption="Buttons, inputs and menu triggers share these three, medium by default; the host gives a shorter control a finger-sized target">
+      <PageSection title={t('content.shapeAndSpacing.controlHeights')}>
+        <Stage caption={t('content.shapeAndSpacing.controlHeightsCaption')}>
           <view className="gap-3">
             {heights.map(height => (
               <view key={height.name} className={`flex-row items-center justify-between rounded-control border border-line-strong px-4 ${height.bar}`}>
-                <text className="text-body text-text">{height.name}</text>
+                <text className="text-body text-text">{t(height.name)}</text>
                 <text className="text-footnote text-muted">{height.value}</text>
               </view>
             ))}
           </view>
         </Stage>
       </PageSection>
-      <PageSection title="Spacing steps">
-        <Stage caption="Class step, then points">
+      <PageSection title={t('content.shapeAndSpacing.spacingSteps')}>
+        <Stage caption={t('content.shapeAndSpacing.spacingStepsCaption')}>
           {steps.map(step => (
             <view key={step.step} className="flex-row items-center gap-3">
               <text className="w-8 text-footnote text-muted">{step.step}</text>
@@ -101,36 +100,34 @@ export function Content() {
           ))}
         </Stage>
       </PageSection>
-      <PageSection title="Focus">
-        <text className="text-body text-muted">
-          Keyboard focus follows the shape. A control that is a row (a list item, a disclosure, a menu item, an underline tab, a checkbox, radio or switch row) fills with a rounded wash. A control that is a box (a button, a select, a text field, a radio card, a segment, a thumb) takes a ring that follows its corners.
-        </text>
+      <PageSection title={t('content.shapeAndSpacing.focus')}>
+        <text className="text-body text-muted">{t('content.shapeAndSpacing.focusLead')}</text>
         <StageGrid>
-          <Stage caption="A row: a rounded fill">
+          <Stage caption={t('content.shapeAndSpacing.focusRow')}>
             <view className="-mx-2 h-control-md flex-row items-center rounded-control bg-text/7 px-2">
-              <text className="text-body text-text">Notifications</text>
+              <text className="text-body text-text">{t('content.shapeAndSpacing.notifications')}</text>
             </view>
           </Stage>
-          <Stage caption="A box: an offset ring">
+          <Stage caption={t('content.shapeAndSpacing.focusBox')}>
             <view className="min-h-control-md items-center justify-center rounded-control border border-line-strong ring-2 ring-focus ring-offset-2">
-              <text className="text-body text-text">Save</text>
+              <text className="text-body text-text">{t('content.motion.save')}</text>
             </view>
           </Stage>
         </StageGrid>
       </PageSection>
-      <PageSection title="Density">
-        <Stage caption="Comfortable, the default: 40-point fields and roomy rows">
+      <PageSection title={t('content.shapeAndSpacing.density')}>
+        <Stage caption={t('content.shapeAndSpacing.comfortable')}>
           <Sample id="comfortable" />
         </Stage>
-        <Stage caption="Compact, inside a DensityProvider: for dense desktop screens with a pointer, not a phone default. A control's label and value step down one size with it; row text does not change">
+        <Stage caption={t('content.shapeAndSpacing.compact')}>
           <DensityProvider value="compact">
             <Sample id="compact" />
           </DensityProvider>
         </Stage>
       </PageSection>
-      <PageSection title="Rhythm">
+      <PageSection title={t('content.shapeAndSpacing.rhythm')}>
         <view className="rounded-container border border-line bg-surface divide-y divide-line">
-          {rhythm.map(entry => (
+          {rhythm().map(entry => (
             <view key={entry.name} className="flex-row items-center justify-between gap-3 px-4 py-3">
               <text className="text-body text-text">{entry.name}</text>
               <text className="text-body text-muted">{entry.value}</text>

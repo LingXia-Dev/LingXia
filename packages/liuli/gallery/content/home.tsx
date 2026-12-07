@@ -1,29 +1,35 @@
 import type { ConfiguredPageName } from '@lingxia/logic';
-import { useLocal } from '@lingxia/view';
+import { t, useLocal } from '@lingxia/view';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Item, ItemList } from '@liulidesign/core/Item';
-import { TextInput } from '@liulidesign/core/TextInput';
+import { SearchField } from '@liulidesign/core/SearchField';
 import { entries, galleryCategories, packageStatus, version, type GalleryCategory, type GalleryEntry } from '../components/catalog.generated';
 import { Masthead } from '../components/Layout';
+import { categoryDescription, categoryTitle, entryName, entrySummary } from '../components/text';
 
 // A table of contents: search, then the system in three groups, one row a category. Everything it
 // lists comes from components/catalog.generated.ts, so a new component needs no edit here.
 
 const byId = new Map(galleryCategories.map(category => [category.id, category]));
 const guides = new Set(['foundations', 'patterns']);
-const groups: { title: string; rows: GalleryCategory[] }[] = [
-  { title: 'Foundations', rows: galleryCategories.filter(category => category.id === 'foundations') },
-  { title: 'Components', rows: galleryCategories.filter(category => !guides.has(category.id)) },
-  { title: 'Patterns', rows: galleryCategories.filter(category => category.id === 'patterns') },
+const groups: { id: 'foundations' | 'components' | 'patterns'; rows: GalleryCategory[] }[] = [
+  { id: 'foundations' as const, rows: galleryCategories.filter(category => category.id === 'foundations') },
+  { id: 'components' as const, rows: galleryCategories.filter(category => !guides.has(category.id)) },
+  { id: 'patterns' as const, rows: galleryCategories.filter(category => category.id === 'patterns') },
 ].filter(group => group.rows.length > 0);
+const groupTitle = (id: 'foundations' | 'components' | 'patterns') =>
+  id === 'foundations' ? t('home.group.foundations') : id === 'components' ? t('home.group.components') : t('home.group.patterns');
 // A group of one is named by its heading, so its row says what the group holds.
-const rowLabel: Record<string, string> = { foundations: 'Guides', patterns: 'Screens' };
+const rowLabel = (category: GalleryCategory) =>
+  category.id === 'foundations' ? t('home.row.guides') : category.id === 'patterns' ? t('home.row.screens') : categoryTitle(category);
 
-/** Whole words of the query, each found in the name, the summary or a keyword. */
+/** Whole words of the query, each found in the name, the summary, a keyword or the category, in English or as shown. */
 function matches(query: string): GalleryEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return entries.filter(entry => {
-    const haystack = [entry.name, entry.summary, ...entry.keywords, byId.get(entry.category)?.title ?? ''].join(' ').toLowerCase();
+    const category = byId.get(entry.category);
+    const shown = [entryName(entry), entrySummary(entry), category ? categoryTitle(category) : ''];
+    const haystack = [entry.name, entry.summary, ...entry.keywords, category?.title ?? '', ...shown].join(' ').toLowerCase();
     return words.every(word => haystack.includes(word));
   });
 }
@@ -42,25 +48,21 @@ export function Content({ onSelect, hasMasthead = true }: { onSelect?: (page: st
     <view className="w-full max-w-[640px] gap-6">
       <view className="gap-4">
         {hasMasthead && <Masthead version={version} status={packageStatus} />}
-        <TextInput
-          value={query.value}
-          onChange={next => query.set(next)}
-          label="Search components"
+        <SearchField
+          bind={query}
+          label={t('home.search')}
           isLabelHidden
-          placeholder="Search components"
-          type="search"
-          hasClear
-          clearLabel="Clear search"
+          placeholder={t('home.search')}
           data-testid="home-search"
         />
       </view>
       {found === null ? groups.map(group => (
-        <ItemList key={group.title} title={group.title}>
+        <ItemList key={group.id} title={groupTitle(group.id)}>
           {group.rows.map(category => (
             <Item
               key={category.id}
-              label={rowLabel[category.id] ?? category.title}
-              description={category.description}
+              label={rowLabel(category)}
+              description={categoryDescription(category)}
               startIcon={category.icon}
               endContent={<text className="text-footnote text-muted tabular-nums">{String(category.count)}</text>}
               hasChevron
@@ -70,12 +72,12 @@ export function Content({ onSelect, hasMasthead = true }: { onSelect?: (page: st
           ))}
         </ItemList>
       )) : found.length ? (
-        <ItemList title={found.length === 1 ? '1 result' : `${found.length} results`}>
+        <ItemList title={t('home.results', { count: found.length })}>
           {found.map(entry => (
             <Item
               key={entry.page}
-              label={entry.name}
-              description={entry.summary}
+              label={entryName(entry)}
+              description={entrySummary(entry)}
               startIcon={byId.get(entry.category)?.icon}
               hasChevron
               {...open(entry.page)}
@@ -84,7 +86,7 @@ export function Content({ onSelect, hasMasthead = true }: { onSelect?: (page: st
           ))}
         </ItemList>
       ) : (
-        <EmptyState title="Nothing matches" description={`No component, guide or pattern matches “${query.value.trim()}”.`} data-testid="home-no-results" />
+        <EmptyState title={t('home.noMatches')} description={t('home.noMatchesDetail', { query: query.value.trim() })} data-testid="home-no-results" />
       )}
     </view>
   );

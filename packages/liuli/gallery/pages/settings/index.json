@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Settings" } }
+{ "navigationBar": { "title": { "message": "guide.settings.title" } } }

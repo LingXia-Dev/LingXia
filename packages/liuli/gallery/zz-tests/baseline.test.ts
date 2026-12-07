@@ -9,7 +9,7 @@ test.configure({ tags: ['baseline'] });
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 // Pages that move by themselves are left out: a video's poster and first frame come from the network
 // in their own time, on its page and on its tile in the Media category.
-const moving = new Set(['video-player', 'video-controls', 'category-media', 'carousel', 'motion', 'skeleton']);
+const moving = new Set(['video-player', 'category-media', 'carousel', 'motion', 'skeleton']);
 // Left out until it opens the same way twice: on every other open its list rests at its start, not its end.
 const unsteady = new Set<string>([]);
 const pages = ['home', ...galleryCategories.map(category => category.page), ...entries.map(entry => entry.page)]

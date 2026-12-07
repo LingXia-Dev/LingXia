@@ -1,46 +1,48 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Storage, Parts, Below, Beside, Sizes, StateClosed, StatePressed, StateOpen, InForm } from '../../core/src/InfoTip/InfoTip.examples';
+import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
+import { doc } from '../components/docText';
 
 export function Content() {
   return (
     <>
-      <Lead text={"Use an info tip for a short note that explains what is beside it. Tap the info button to open it."}>
+      <Lead text={doc("InfoTip.lead", "Use an info tip for a short note that explains what is beside it. Tap the info button to open it.")}>
         <Storage />
       </Lead>
-      <PageSection title="Parts">
-        <Stage caption={"The note over its button"} bare>
+      <PageSection title={t('section.parts')}>
+        <Stage caption={doc("InfoTip.examples.Parts", "The note over its button")} bare>
           <Parts />
         </Stage>
       </PageSection>
-      <PageSection title={"Variants"}>
-        <Stage caption={"Opening below, where there is no room above"}>
+      <PageSection title={t('section.variants')}>
+        <Stage caption={doc("InfoTip.examples.Below", "Opening below, where there is no room above")}>
           <Below />
         </Stage>
-        <Stage caption={"At the side of the button"}>
+        <Stage caption={doc("InfoTip.examples.Beside", "At the side of the button")}>
           <Beside />
         </Stage>
       </PageSection>
-      <PageSection title={"Sizes"}>
-        <Stage caption={"Small and medium"}>
+      <PageSection title={t('section.sizes')}>
+        <Stage caption={doc("InfoTip.examples.Sizes", "Small and medium")}>
           <Sizes />
         </Stage>
       </PageSection>
-      <PageSection title={"States"} note={"Each state is set by its props so you can see it. Nothing here is waiting, missing or broken."}>
+      <PageSection title={t('section.states')} note={t('section.statesNote')}>
         <StageGrid>
-          <Stage caption={"State: Closed"}>
+          <Stage caption={t('section.stateCaption', { title: doc("InfoTip.examples.StateClosed", "Closed") })}>
             <StateClosed />
           </Stage>
-          <Stage caption={"State: Pressed"}>
+          <Stage caption={t('section.stateCaption', { title: doc("InfoTip.examples.StatePressed", "Pressed") })}>
             <StatePressed />
           </Stage>
-          <Stage caption={"State: Open"}>
+          <Stage caption={t('section.stateCaption', { title: doc("InfoTip.examples.StateOpen", "Open") })}>
             <StateOpen />
           </Stage>
         </StageGrid>
       </PageSection>
-      <PageSection title={"In context"}>
-        <Stage caption={"Next to a field label"}>
+      <PageSection title={t('section.inContext')}>
+        <Stage caption={doc("InfoTip.examples.InForm", "Next to a field label")}>
           <InForm />
         </Stage>
       </PageSection>

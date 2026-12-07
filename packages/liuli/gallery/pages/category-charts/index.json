@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Charts" } }
+{ "navigationBar": { "title": { "message": "category.charts.title" } } }

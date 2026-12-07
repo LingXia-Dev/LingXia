@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Foundations" } }
+{ "navigationBar": { "title": { "message": "category.foundations.title" } } }

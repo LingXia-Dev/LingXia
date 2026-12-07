@@ -1,8 +1,8 @@
-import { useLocal, useView, type Child, type VectorPath } from '@lingxia/view';
+import { t, useLocal, useView, type Child, type VectorPath } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
-import { ProgressBar, Spinner } from '@liulidesign/core/ProgressBar';
+import { Progress, Spinner } from '@liulidesign/core/Progress';
 import { PageSection } from '../components/Layout';
 
 const file: VectorPath[] = [{ d: 'M7 3.5h6.5L18 8v12.5H7zM13.5 3.5V8H18', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinejoin: 'round' }];
@@ -45,26 +45,26 @@ export function Content() {
     <>
       <view className="flex-row items-center justify-between gap-3">
         {/* Beside the sidebar the workspace already shows the page's title. */}
-        {isWide ? <view /> : <text role="heading" headingLevel={1} className="text-title font-semibold tracking-tight text-text">Uploads</text>}
-        <Badge label={active === 0 ? 'Idle' : `${active} active`} tone={active === 0 ? 'neutral' : 'info'} data-testid="active" />
+        {isWide ? <view /> : <text role="heading" aria-level={1} className="text-title font-semibold tracking-tight text-text">{t('guide.uploads.title')}</text>}
+        <Badge label={active === 0 ? t('content.uploads.idle') : t('content.uploads.active', { count: active })} tone={active === 0 ? 'neutral' : 'info'} data-testid="active" />
       </view>
 
-      <PageSection title="In progress">
-        <view role="list" aria-label="In progress" className="gap-3" data-testid="in-progress">
+      <PageSection title={t('content.uploads.inProgress')}>
+        <view role="list" aria-label={t('content.uploads.inProgress')} className="gap-3" data-testid="in-progress">
           <view role="listitem">
             <Card padding="sm">
               <view className="gap-3">
                 <Heading
                   name="Site photos.zip"
-                  detail={photosDone ? '182 MB' : `${sent.value} of 182 MB`}
-                  status={photosDone ? <Badge label="Uploaded" tone="success" size="sm" /> : paused.value ? <Badge label="Paused" tone="warning" size="sm" /> : undefined}
+                  detail={photosDone ? '182 MB' : t('content.uploads.sentOf', { sent: sent.value, total: 182 })}
+                  status={photosDone ? <Badge label={t('content.uploads.uploaded')} tone="success" size="sm" /> : paused.value ? <Badge label={t('content.uploads.paused')} tone="warning" size="sm" /> : undefined}
                 />
                 {!photosDone && (
                   <>
-                    <ProgressBar label="Site photos.zip" isLabelHidden value={sent.value} max={182} data-testid="photos" />
+                    <Progress label="Site photos.zip" isLabelHidden value={sent.value} max={182} data-testid="photos" />
                     <view className="flex-row justify-end gap-2">
-                      <Button label={paused.value ? 'Resume' : 'Pause'} size="sm" variant="ghost" onClick={() => paused.set(!paused.value)} data-testid="pause" />
-                      <Button label="Send more" size="sm" isDisabled={paused.value} onClick={() => sent.set(Math.min(182, sent.value + 22))} data-testid="send-more" />
+                      <Button label={paused.value ? t('content.uploads.resume') : t('content.uploads.pause')} size="sm" variant="ghost" onClick={() => paused.set(!paused.value)} data-testid="pause" />
+                      <Button label={t('content.uploads.sendMore')} size="sm" isDisabled={paused.value} onClick={() => sent.set(Math.min(182, sent.value + 22))} data-testid="send-more" />
                     </view>
                   </>
                 )}
@@ -77,8 +77,8 @@ export function Content() {
               <view className="gap-3">
                 <Heading name="Interview.mov" detail="1.4 GB" />
                 <view className="flex-row items-center gap-2">
-                  <Spinner label="Waiting" isLabelHidden size="sm" />
-                  <text className="text-footnote text-muted">Waiting for Wi-Fi</text>
+                  <Spinner label={t('content.uploads.waiting')} isLabelHidden size="sm" />
+                  <text className="text-footnote text-muted">{t('content.uploads.waitingForWifi')}</text>
                 </view>
               </view>
             </Card>
@@ -89,14 +89,14 @@ export function Content() {
               <view className="gap-3">
                 <Heading
                   name="Budget 2026.xlsx"
-                  detail={retried.value ? 'Trying again' : 'The connection dropped'}
-                  status={retried.value ? undefined : <Badge label="Failed" tone="danger" size="sm" />}
+                  detail={retried.value ? t('content.uploads.tryingAgain') : t('content.uploads.connectionDropped')}
+                  status={retried.value ? undefined : <Badge label={t('content.uploads.failed')} tone="danger" size="sm" />}
                 />
                 {retried.value ? (
-                  <ProgressBar label="Budget 2026.xlsx" isLabelHidden data-testid="budget" />
+                  <Progress label="Budget 2026.xlsx" isLabelHidden data-testid="budget" />
                 ) : (
                   <view className="flex-row justify-end">
-                    <Button label="Retry" size="sm" onClick={() => retried.set(true)} data-testid="retry" />
+                    <Button label={t('content.uploads.retry')} size="sm" onClick={() => retried.set(true)} data-testid="retry" />
                   </view>
                 )}
               </view>
@@ -105,11 +105,11 @@ export function Content() {
         </view>
       </PageSection>
 
-      <PageSection title="Done today">
-        <view role="list" aria-label="Done today" data-testid="done-today">
+      <PageSection title={t('content.uploads.doneToday')}>
+        <view role="list" aria-label={t('content.uploads.doneToday')} data-testid="done-today">
           <view role="listitem">
             <Card padding="sm">
-              <Heading name="Quarterly report.pdf" detail="4.2 MB · 09:12" status={<Badge label="Uploaded" tone="success" size="sm" />} />
+              <Heading name="Quarterly report.pdf" detail="4.2 MB · 09:12" status={<Badge label={t('content.uploads.uploaded')} tone="success" size="sm" />} />
             </Card>
           </view>
         </view>

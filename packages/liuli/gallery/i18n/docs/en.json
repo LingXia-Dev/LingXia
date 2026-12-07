@@ -1,0 +1,3114 @@
+{
+  "ActionSheet.examples.Parts": {
+    "text": "The title, the actions, then Cancel apart",
+    "source": "f6996a5b"
+  },
+  "ActionSheet.examples.Untitled": {
+    "text": "No drawn title",
+    "source": "225b5d70"
+  },
+  "ActionSheet.examples.WithMessage": {
+    "text": "A question with its consequence spelled out",
+    "source": "b7ac9bf8"
+  },
+  "ActionSheet.lead": {
+    "text": "Use an action sheet to ask what to do with one thing; Cancel is always there.",
+    "source": "378e78cc"
+  },
+  "ActionSheet.tagline": {
+    "text": "Pick what to do",
+    "source": "603ffd58"
+  },
+  "AudioPlayer.examples.Failed": {
+    "text": "Failed",
+    "source": "5579c3d4"
+  },
+  "AudioPlayer.examples.Podcast": {
+    "text": "A podcast with chapters",
+    "source": "6b6ce572"
+  },
+  "AudioPlayer.examples.VoiceMessage": {
+    "text": "One line",
+    "source": "0163ceef"
+  },
+  "AudioPlayer.lead": {
+    "text": "Use AudioPlayer to draw an lx.audio player: Logic plays, the page shows where it is and calls back.",
+    "source": "4813b190"
+  },
+  "AudioPlayer.tagline": {
+    "text": "Draw a player",
+    "source": "c46c1f5d"
+  },
+  "Avatar.examples.Group": {
+    "text": "Overlapping, with the rest as a count",
+    "source": "a67103dd"
+  },
+  "Avatar.examples.Hues": {
+    "text": "A hue from the name, so people without a picture are told apart",
+    "source": "a7a6b5e5"
+  },
+  "Avatar.examples.Presence": {
+    "text": "A status dot: online, away, busy, and offline as a hollow dot",
+    "source": "515ebb42"
+  },
+  "Avatar.examples.Sizes": {
+    "text": "Extra small, small, medium and large",
+    "source": "e59dac24"
+  },
+  "Avatar.examples.StateFailed": {
+    "text": "A picture that failed",
+    "source": "7b0ed4c0"
+  },
+  "Avatar.examples.StateInitials": {
+    "text": "No picture",
+    "source": "0f965e54"
+  },
+  "Avatar.examples.StateOverflow": {
+    "text": "Past the group's max",
+    "source": "ad193db5"
+  },
+  "Avatar.examples.StatePicture": {
+    "text": "A picture",
+    "source": "8d7930b6"
+  },
+  "Avatar.examples.Teams": {
+    "text": "A rounded square for a team or a workspace, a circle for a person",
+    "source": "499d390e"
+  },
+  "Avatar.examples.Unread": {
+    "text": "A count on the top end edge",
+    "source": "03085766"
+  },
+  "Avatar.examples.WithName": {
+    "text": "Beside the name it stands for",
+    "source": "aa55406a"
+  },
+  "Avatar.lead": {
+    "text": "Use an avatar to show who did something or who is here, next to their name or in a group.",
+    "source": "0de72a3b"
+  },
+  "Avatar.tagline": {
+    "text": "Who, at a glance",
+    "source": "0a027fab"
+  },
+  "Badge.examples.Hues": {
+    "text": "A category takes one of eight hues: a dot in the hue on its soft fill",
+    "source": "4035ba65"
+  },
+  "Badge.examples.Sizes": {
+    "text": "Small and medium, with an icon",
+    "source": "789d0ffc"
+  },
+  "Badge.examples.Solid": {
+    "text": "Solid, for the one label that must stand out",
+    "source": "34c80780"
+  },
+  "Badge.examples.Tones": {
+    "text": "Soft, in six tones",
+    "source": "3178a293"
+  },
+  "Badge.lead": {
+    "text": "Use a badge to mark the status or kind of the thing beside it, in a word or two.",
+    "source": "76c0e840"
+  },
+  "Badge.tagline": {
+    "text": "A status label",
+    "source": "7a918d10"
+  },
+  "Banner.examples.Collapsible": {
+    "text": "Collapsible: the title stays, the rest opens on demand",
+    "source": "cd1c4f8e"
+  },
+  "Banner.examples.Failure": {
+    "text": "A failure, worded by its code",
+    "source": "858e72ef"
+  },
+  "Banner.examples.OverList": {
+    "text": "Above the list it is about",
+    "source": "da3cd57d"
+  },
+  "Banner.examples.StateDismissible": {
+    "text": "Dismissible",
+    "source": "f67f53c7"
+  },
+  "Banner.examples.StateTitleOnly": {
+    "text": "A title only",
+    "source": "62330020"
+  },
+  "Banner.examples.StateWithAction": {
+    "text": "With an action",
+    "source": "eaca516a"
+  },
+  "Banner.examples.StateWithMessage": {
+    "text": "With a message",
+    "source": "ae4fde01"
+  },
+  "Banner.examples.Tones": {
+    "text": "Neutral, info, success, warning and danger",
+    "source": "67ee9a93"
+  },
+  "Banner.lead": {
+    "text": "Use a banner to say something about the page or the account that people should act on or know.",
+    "source": "a603a331"
+  },
+  "Banner.tagline": {
+    "text": "Stays until fixed",
+    "source": "3ef01f53"
+  },
+  "BarChart.examples.Errors": {
+    "text": "Means with their intervals as error bars",
+    "source": "175f4ed5"
+  },
+  "BarChart.examples.Grouped": {
+    "text": "Two series side by side; the legend shows and hides each",
+    "source": "dbbb81bd"
+  },
+  "BarChart.examples.Month": {
+    "text": "Thirty bars: narrower, with the labels that fit",
+    "source": "dba7189f"
+  },
+  "BarChart.examples.Signed": {
+    "text": "Above and below zero, on one line",
+    "source": "c965cb69"
+  },
+  "BarChart.examples.Sizes": {
+    "text": "Small without labels, and large",
+    "source": "b3c03bbb"
+  },
+  "BarChart.examples.StateEmpty": {
+    "text": "With no data",
+    "source": "07d7b498"
+  },
+  "BarChart.examples.StateError": {
+    "text": "After a failure",
+    "source": "9daea7c8"
+  },
+  "BarChart.examples.StateLoading": {
+    "text": "While loading",
+    "source": "473c58de"
+  },
+  "BarChart.examples.StateSelected": {
+    "text": "One chosen",
+    "source": "256ac48b"
+  },
+  "BarChart.examples.Target": {
+    "text": "A target and an average, their labels clear of the figures",
+    "source": "a905fadd"
+  },
+  "BarChart.examples.Trend": {
+    "text": "The trend across the bars, and the week a challenge ran",
+    "source": "9cf12ed6"
+  },
+  "BarChart.examples.WithLines": {
+    "text": "With lines: orders and conversion, each on its own scale",
+    "source": "c43a64da"
+  },
+  "BarChart.examples.WithLinesShared": {
+    "text": "With lines on the bars' scale: sales against a target",
+    "source": "a52961fe"
+  },
+  "BarChart.lead": {
+    "text": "Use a bar chart to compare amounts across a few categories.",
+    "source": "dd009dc9"
+  },
+  "BarChart.tagline": {
+    "text": "Compare amounts",
+    "source": "5f5e9db9"
+  },
+  "BoxplotChart.examples.Delivery": {
+    "text": "Days to deliver by courier, smaller",
+    "source": "cc95294c"
+  },
+  "BoxplotChart.lead": {
+    "text": "Use a box plot to compare how values spread within groups, not only their middle.",
+    "source": "2d18685b"
+  },
+  "BoxplotChart.tagline": {
+    "text": "Spread by group",
+    "source": "6224eb40"
+  },
+  "Breadcrumb.examples.Deep": {
+    "text": "Six levels: the middle three fold into a menu",
+    "source": "7b3bbdb7"
+  },
+  "Breadcrumb.examples.Narrow": {
+    "text": "Too wide for its column: the middle levels fold, and open out given the room",
+    "source": "4fe8d1bb"
+  },
+  "Breadcrumb.examples.Pages": {
+    "text": "Levels that are pages of the app, as links",
+    "source": "3533c947"
+  },
+  "Breadcrumb.examples.Siblings": {
+    "text": "A workspace and a branch, each switched from a menu after its name, the current one checked",
+    "source": "dba1e39d"
+  },
+  "Breadcrumb.lead": {
+    "text": "Use a breadcrumb to show where a page sits in a hierarchy and to go back up it.",
+    "source": "f6fdd4f4"
+  },
+  "Breadcrumb.tagline": {
+    "text": "The way back up",
+    "source": "86be641f"
+  },
+  "Button.examples.AsyncAction": {
+    "text": "Waiting on a Logic action",
+    "source": "4666d50a"
+  },
+  "Button.examples.DisabledWithReason": {
+    "text": "A form footer that waits for consent",
+    "source": "0e7b510d"
+  },
+  "Button.examples.Floating": {
+    "text": "Floating: one main action over content that scrolls",
+    "source": "e55b1420"
+  },
+  "Button.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "Button.examples.StateBusy": {
+    "text": "While busy",
+    "source": "46b7d56f"
+  },
+  "Button.examples.StateDefault": {
+    "text": "Default",
+    "source": "19dc307e"
+  },
+  "Button.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Button.examples.StateSecondaryDisabled": {
+    "text": "Disabled, secondary",
+    "source": "fef32f15"
+  },
+  "Button.examples.ToPage": {
+    "text": "Going to a page with `to`: a link drawn as a button",
+    "source": "c9ac05dd"
+  },
+  "Button.examples.VariantDestructive": {
+    "text": "Destructive, for loss",
+    "source": "38b46c29"
+  },
+  "Button.examples.VariantLink": {
+    "text": "Link, a quiet way out beside a form",
+    "source": "1e600cca"
+  },
+  "Button.examples.VariantsEveryday": {
+    "text": "Primary for the main action, secondary and ghost for the rest",
+    "source": "7dd5c20a"
+  },
+  "Button.examples.VariantTonal": {
+    "text": "A quiet filled button for a card's own action",
+    "source": "63dd204e"
+  },
+  "Button.examples.WithIcons": {
+    "text": "An icon before the label for the kind of action, after it for where it leads",
+    "source": "2ebc455d"
+  },
+  "Button.lead": {
+    "text": "Use a button to start an action: save, send, delete or open a dialog. Keep one primary button per view.",
+    "source": "53a3043e"
+  },
+  "Button.tagline": {
+    "text": "Starts an action",
+    "source": "73bcd7b3"
+  },
+  "ButtonGroup.examples.Attached": {
+    "text": "Attached: actions of one kind share edges",
+    "source": "fc1683fe"
+  },
+  "ButtonGroup.examples.IconsAttached": {
+    "text": "Attached icon buttons",
+    "source": "dc0d6663"
+  },
+  "ButtonGroup.examples.Overflow": {
+    "text": "Kept to one line: what does not fit moves into a More menu",
+    "source": "a617aa96"
+  },
+  "ButtonGroup.examples.Sizes": {
+    "text": "The group sets the size of its buttons",
+    "source": "d3300106"
+  },
+  "ButtonGroup.examples.StateDisabled": {
+    "text": "Disabled, all at once",
+    "source": "cbb6a822"
+  },
+  "ButtonGroup.examples.Toolbar": {
+    "text": "A toolbar: clusters split by a hairline, the labelled action in the end lane",
+    "source": "671205fb"
+  },
+  "ButtonGroup.examples.Vertical": {
+    "text": "Stacked and attached: one shape, each button as wide as the widest",
+    "source": "af222345"
+  },
+  "ButtonGroup.lead": {
+    "text": "Use a button group for actions on the same thing, so they read and are reached as one set.",
+    "source": "58700655"
+  },
+  "ButtonGroup.tagline": {
+    "text": "Buttons together",
+    "source": "9f2643f8"
+  },
+  "Calendar.examples.Booking": {
+    "text": "Week numbers, and a span of two to seven days: once it starts, days too near or too far are out",
+    "source": "12fc6245"
+  },
+  "Calendar.examples.MondayFirst": {
+    "text": "A timetable's week, Monday first for every user",
+    "source": "1553c99c"
+  },
+  "Calendar.examples.Stay": {
+    "text": "A span: the first press starts it, the second ends it; past days cannot be chosen",
+    "source": "fffd6488"
+  },
+  "Calendar.examples.Weekdays": {
+    "text": "Days the app rules out are dimmed",
+    "source": "4f31ba0d"
+  },
+  "Calendar.lead": {
+    "text": "Use a calendar where people choose a day, or a span of days, by looking at a month.",
+    "source": "0380c047"
+  },
+  "Calendar.tagline": {
+    "text": "A month of days",
+    "source": "deb30d12"
+  },
+  "CandlestickChart.examples.RedUp": {
+    "text": "Rising periods in red",
+    "source": "1b1bc867"
+  },
+  "CandlestickChart.lead": {
+    "text": "Use a candlestick chart for a price over periods, with each period's open, high, low and close.",
+    "source": "8adbd3fa"
+  },
+  "CandlestickChart.tagline": {
+    "text": "Price candles",
+    "source": "562561b0"
+  },
+  "Card.examples.Choice": {
+    "text": "Choosing a plan",
+    "source": "c0243773"
+  },
+  "Card.examples.Floating": {
+    "text": "Floating, over a map or a picture",
+    "source": "c6a29fa4"
+  },
+  "Card.examples.Several": {
+    "text": "Choosing topics to follow",
+    "source": "725339a7"
+  },
+  "Card.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Card.examples.StateSelected": {
+    "text": "Selected",
+    "source": "ef233294"
+  },
+  "Card.examples.StateUnselected": {
+    "text": "Clickable",
+    "source": "40f4683b"
+  },
+  "Card.examples.ToPage": {
+    "text": "Going to a page, with a Like button of its own",
+    "source": "f2b3abd1"
+  },
+  "Card.examples.Variants": {
+    "text": "Outlined, raised and sunken",
+    "source": "63188832"
+  },
+  "Card.lead": {
+    "text": "Use a card to group content that belongs together, and a clickable card when the whole card opens or chooses something.",
+    "source": "57303bf7"
+  },
+  "Card.tagline": {
+    "text": "Related content",
+    "source": "8adc5c0d"
+  },
+  "Carousel.examples.Looping": {
+    "text": "Buttons over the edges; past the last photo comes the first",
+    "source": "b1761293"
+  },
+  "Carousel.examples.Rail": {
+    "text": "A rail of 160-point cards that stops on each",
+    "source": "572cbff2"
+  },
+  "Carousel.examples.Welcome": {
+    "text": "Content pages, with the page shared with a button",
+    "source": "a9c90da4"
+  },
+  "Carousel.lead": {
+    "text": "Use a carousel for a few like things to swipe through.",
+    "source": "eb3fec29"
+  },
+  "Carousel.tagline": {
+    "text": "Swipe through a few",
+    "source": "861b1055"
+  },
+  "Chart.examples.Legends": {
+    "text": "Squares for bars and slices, strokes for lines; the second can hide a series",
+    "source": "ede18bef"
+  },
+  "Chart.examples.Readout": {
+    "text": "The readout: the chosen datum in words and figures",
+    "source": "6ecf89bc"
+  },
+  "Chart.examples.Spending": {
+    "text": "Eight parts, each in its own chart colour",
+    "source": "c5186bbc"
+  },
+  "Chart.examples.StateEmpty": {
+    "text": "With no data",
+    "source": "07d7b498"
+  },
+  "Chart.examples.StateError": {
+    "text": "After a failure",
+    "source": "9daea7c8"
+  },
+  "Chart.examples.StateLoading": {
+    "text": "While loading",
+    "source": "473c58de"
+  },
+  "Chart.lead": {
+    "text": "Use the chart frame around a plot of your own, so it reads and behaves like Liuli's charts.",
+    "source": "a3b16d57"
+  },
+  "Chart.tagline": {
+    "text": "A chart's frame",
+    "source": "02eaac23"
+  },
+  "ChartOverview.lead": {
+    "text": "Use an overview under a chart of a long series, so people can zoom into part of it and move along.",
+    "source": "c5ac4d3c"
+  },
+  "ChartOverview.tagline": {
+    "text": "Zoom and pan",
+    "source": "b4944534"
+  },
+  "Checkbox.examples.Controlled": {
+    "text": "Terms on a sign-up form, with an error",
+    "source": "0f424b88"
+  },
+  "Checkbox.examples.Saved": {
+    "text": "Saved by an action: busy while it runs, undone with a note if it fails",
+    "source": "01b2e4c2"
+  },
+  "Checkbox.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "Checkbox.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Checkbox.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "Checkbox.examples.StateMixed": {
+    "text": "Mixed",
+    "source": "b9a8ef98"
+  },
+  "Checkbox.examples.StateOff": {
+    "text": "Off",
+    "source": "0dc6b4aa"
+  },
+  "Checkbox.examples.StateOn": {
+    "text": "On",
+    "source": "60e47df0"
+  },
+  "Checkbox.examples.StateReadOnly": {
+    "text": "Read only, on",
+    "source": "dec185c0"
+  },
+  "Checkbox.lead": {
+    "text": "Use a checkbox for one on/off choice that takes effect when the form is sent.",
+    "source": "ee98d47c"
+  },
+  "Checkbox.tagline": {
+    "text": "One on/off choice",
+    "source": "346b003d"
+  },
+  "CheckboxList.examples.AtLeastOne": {
+    "text": "A rule about the group, shown while the choice breaks it",
+    "source": "fdd4e41c"
+  },
+  "CheckboxList.examples.Divided": {
+    "text": "Rows ruled apart, for a longer list in settings",
+    "source": "b22c0e73"
+  },
+  "CheckboxList.examples.Inline": {
+    "text": "Horizontal, for two or three short options",
+    "source": "df05f973"
+  },
+  "CheckboxList.examples.SelectAll": {
+    "text": "A box that chooses all, with a dash while some are chosen",
+    "source": "0ff9c341"
+  },
+  "CheckboxList.examples.Sizes": {
+    "text": "Small and large",
+    "source": "693cacfa"
+  },
+  "CheckboxList.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "CheckboxList.examples.WithEndContent": {
+    "text": "Something at the end of each option: a size, a price",
+    "source": "ee8d5de7"
+  },
+  "CheckboxList.examples.WithUnavailable": {
+    "text": "An option that cannot be chosen stays in the list, with its reason",
+    "source": "78ed4ab6"
+  },
+  "CheckboxList.lead": {
+    "text": "Use a checkbox list when a question has a few answers and any number of them can be chosen.",
+    "source": "c5f24993"
+  },
+  "CheckboxList.tagline": {
+    "text": "Choose any number",
+    "source": "bf6300bb"
+  },
+  "Citation.lead": {
+    "text": "Use citations to show which source backs each claim of an answer.",
+    "source": "f902b51b"
+  },
+  "Citation.tagline": {
+    "text": "An answer's sources",
+    "source": "64e88afc"
+  },
+  "Code.examples.Capped": {
+    "text": "A long file, capped at 160 points",
+    "source": "b83c3c72"
+  },
+  "Code.examples.Diff": {
+    "text": "A change, with signs and tints",
+    "source": "b1a92ab1"
+  },
+  "Code.examples.DiffFolded": {
+    "text": "A whole file: unchanged runs fold into a row that shows them",
+    "source": "29115f23"
+  },
+  "Code.examples.DiffSplit": {
+    "text": "Old beside new, on a wide screen",
+    "source": "2a56f20d"
+  },
+  "Code.examples.Folded": {
+    "text": "A long file folded to six lines, the rest a press away",
+    "source": "952394e7"
+  },
+  "Code.examples.InSentence": {
+    "text": "Code, inside a sentence",
+    "source": "a284a7fc"
+  },
+  "Code.examples.Numbered": {
+    "text": "Line numbers from 41, two lines marked",
+    "source": "08aefc3d"
+  },
+  "Code.examples.Plain": {
+    "text": "No header; long lines scroll sideways",
+    "source": "a94d0c99"
+  },
+  "Code.examples.Wrapped": {
+    "text": "Long lines wrapped at the width",
+    "source": "a8e60e89"
+  },
+  "Code.lead": {
+    "text": "Use code for text that must be read or typed exactly.",
+    "source": "cace928d"
+  },
+  "Code.tagline": {
+    "text": "Code, as written",
+    "source": "397b22b7"
+  },
+  "Combobox.examples.Assignee": {
+    "text": "A second line for options with similar names; one that cannot be chosen is dimmed",
+    "source": "63678f80"
+  },
+  "Combobox.examples.Clearable": {
+    "text": "Clearable: the clear button takes the choice back",
+    "source": "8534ff8b"
+  },
+  "Combobox.examples.OwnMatching": {
+    "text": "The app matches by its own rule: a code finds its airport",
+    "source": "b345ed66"
+  },
+  "Combobox.examples.Shipping": {
+    "text": "In a form",
+    "source": "c68d6961"
+  },
+  "Combobox.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "Combobox.examples.StateChosen": {
+    "text": "Chosen",
+    "source": "b5b81be3"
+  },
+  "Combobox.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Combobox.examples.StateEmpty": {
+    "text": "Nothing chosen",
+    "source": "f7af63e0"
+  },
+  "Combobox.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "Combobox.examples.WithIcons": {
+    "text": "An icon before each option, found by its mark as well as its name",
+    "source": "58b725bd"
+  },
+  "Combobox.lead": {
+    "text": "Use a combobox to choose one option from a list too long to scan, by typing part of its name.",
+    "source": "d3ee152d"
+  },
+  "Combobox.tagline": {
+    "text": "Search, then choose",
+    "source": "1b4a523b"
+  },
+  "CommandPalette.examples.Inline": {
+    "text": "In the page: faces, a status, words before anything is typed",
+    "source": "77e857e1"
+  },
+  "CommandPalette.lead": {
+    "text": "Use a command palette to reach any command or place by typing.",
+    "source": "cca3c3ee"
+  },
+  "CommandPalette.tagline": {
+    "text": "Find and run",
+    "source": "9e5d24fa"
+  },
+  "CommentThread.examples.Pins": {
+    "text": "Pins on a picture, each opening its thread",
+    "source": "1922d6f8"
+  },
+  "CommentThread.examples.Resolved": {
+    "text": "Resolved: folded, with a way to reopen",
+    "source": "6596f15f"
+  },
+  "CommentThread.lead": {
+    "text": "Use a comment thread for a discussion on one thing that is settled and put away.",
+    "source": "7af935d1"
+  },
+  "CommentThread.tagline": {
+    "text": "Threads and pins",
+    "source": "7a52b141"
+  },
+  "Composer.examples.Attached": {
+    "text": "What is attached sits inside, over the text",
+    "source": "8e00c5c0"
+  },
+  "Composer.examples.RowWithAttach": {
+    "text": "With a way to attach: attach, text and send in one row",
+    "source": "0faa1997"
+  },
+  "Composer.examples.StateDisabled": {
+    "text": "Disabled, with the reason",
+    "source": "a3870aaa"
+  },
+  "Composer.examples.StateSending": {
+    "text": "Sending: the button is busy, the draft stays",
+    "source": "7a37bb2f"
+  },
+  "Composer.examples.Stoppable": {
+    "text": "Sending what can be stopped: the button is Stop",
+    "source": "1e9e45c6"
+  },
+  "Composer.examples.Triggers": {
+    "text": "An assistant's composer: / for commands and @ for people at the caret, a voice button before send",
+    "source": "9e2947f2"
+  },
+  "Composer.examples.WithAttach": {
+    "text": "Past one line the text takes the full width, to five lines; the buttons go under it",
+    "source": "2171abcd"
+  },
+  "Composer.lead": {
+    "text": "Use a composer to write and send a message.",
+    "source": "7d67b3fa"
+  },
+  "Composer.tagline": {
+    "text": "Write and send",
+    "source": "98b6dca9"
+  },
+  "CopyButton.examples.Inline": {
+    "text": "An icon button beside a value",
+    "source": "ee341c73"
+  },
+  "CopyButton.lead": {
+    "text": "Use a copy button beside text people will paste somewhere else: a link, a code, an address.",
+    "source": "c387bba9"
+  },
+  "CopyButton.tagline": {
+    "text": "Copy to paste",
+    "source": "eacf7e72"
+  },
+  "DateInput.examples.Clearable": {
+    "text": "Clearable: the clear button empties the day",
+    "source": "55fc9ece"
+  },
+  "DateInput.examples.ClearableWithTime": {
+    "text": "With a time, clearable: one clear button for both parts",
+    "source": "62aab257"
+  },
+  "DateInput.examples.Meeting": {
+    "text": "A day and a time side by side in a narrow row; each keeps room for its whole value",
+    "source": "8369778d"
+  },
+  "DateInput.examples.Narrow": {
+    "text": "With a time in a narrow place, the time goes under the date",
+    "source": "fbc105b6"
+  },
+  "DateInput.examples.Reminder": {
+    "text": "With a time: one value, two parts",
+    "source": "ddeffeaa"
+  },
+  "DateInput.examples.Required": {
+    "text": "With a time, empty and required, with an error",
+    "source": "38fe3abb"
+  },
+  "DateInput.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "DateInput.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "DateInput.examples.StateDisabledWithTime": {
+    "text": "Disabled with a time, with the reason",
+    "source": "d84ec3ca"
+  },
+  "DateInput.examples.StateEmpty": {
+    "text": "Empty",
+    "source": "d1571f8e"
+  },
+  "DateInput.examples.StateFilled": {
+    "text": "Filled",
+    "source": "270c42e9"
+  },
+  "DateInput.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "DateInput.examples.Trip": {
+    "text": "A trip: leave, then return",
+    "source": "14cf6b13"
+  },
+  "DateInput.lead": {
+    "text": "Use a date field to take one day, picked from a month.",
+    "source": "bcb7dda6"
+  },
+  "DateInput.tagline": {
+    "text": "One day",
+    "source": "4d2ae895"
+  },
+  "DateRangeInput.examples.Clearable": {
+    "text": "Clearable: the clear button empties the span",
+    "source": "0b77946c"
+  },
+  "DateRangeInput.examples.Empty": {
+    "text": "Nothing chosen yet, with a placeholder",
+    "source": "60712f74"
+  },
+  "DateRangeInput.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "DateRangeInput.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "DateRangeInput.lead": {
+    "text": "Use a date range input when a form needs a first and a last day.",
+    "source": "4816b249"
+  },
+  "DateRangeInput.tagline": {
+    "text": "From a day to a day",
+    "source": "7c020274"
+  },
+  "Details.examples.Accordion": {
+    "text": "An accordion: one row open at a time",
+    "source": "cd5ea4cd"
+  },
+  "Details.examples.Independent": {
+    "text": "A group whose rows open on their own",
+    "source": "7c5ac055"
+  },
+  "Details.examples.Sections": {
+    "text": "An icon and a second line on each row; the app holds which is open; one row is disabled",
+    "source": "618fb37a"
+  },
+  "Details.examples.StateClosed": {
+    "text": "Closed",
+    "source": "3201cae5"
+  },
+  "Details.examples.StateOpen": {
+    "text": "Open",
+    "source": "538b10e9"
+  },
+  "Details.examples.WithForm": {
+    "text": "A field inside: what is typed is kept while the row is closed",
+    "source": "7c0c043a"
+  },
+  "Details.lead": {
+    "text": "Use details for content some people need and most do not: an answer, advanced settings, the fine print.",
+    "source": "02e6a2ff"
+  },
+  "Details.tagline": {
+    "text": "More, behind a row",
+    "source": "084a9e37"
+  },
+  "Dialog.examples.Alert": {
+    "text": "AlertDialog runs the action: loading, then a failure to retry",
+    "source": "a2402c3f"
+  },
+  "Dialog.examples.Ask": {
+    "text": "A one-line confirm from a handler, answered true or false",
+    "source": "6e037a91"
+  },
+  "Dialog.examples.Beside": {
+    "text": "Non-modal: no scrim, the page stays in use",
+    "source": "02298635"
+  },
+  "Dialog.examples.Comments": {
+    "text": "Expandable: opens halfway, drags up",
+    "source": "47e87434"
+  },
+  "Dialog.examples.Detents": {
+    "text": "Its own detents: a quarter, half and most of the screen",
+    "source": "7a119370"
+  },
+  "Dialog.examples.Filters": {
+    "text": "At the end edge, beside the list it filters",
+    "source": "4de4a720"
+  },
+  "Dialog.examples.Form": {
+    "text": "A short task: renaming",
+    "source": "d35ef584"
+  },
+  "Dialog.examples.Full": {
+    "text": "Full screen, for a task with its own content",
+    "source": "b469ce28"
+  },
+  "Dialog.examples.Hero": {
+    "text": "A picture above the title, for a dialog that introduces something",
+    "source": "909371cb"
+  },
+  "Dialog.examples.History": {
+    "text": "Its body handed to a List that pages in from its end",
+    "source": "cda4bcc2"
+  },
+  "Dialog.examples.MoveTo": {
+    "text": "At the bottom, in reach of a thumb",
+    "source": "cd58ebe0"
+  },
+  "Dialog.examples.Navigation": {
+    "text": "At the start edge, narrow, for an app's places",
+    "source": "402b0700"
+  },
+  "Dialog.examples.Parts": {
+    "text": "Title, then the body, then the actions with the main one last",
+    "source": "d0d1fba4"
+  },
+  "Dialog.examples.Required": {
+    "text": "A question that must be answered",
+    "source": "d5b345ea"
+  },
+  "Dialog.examples.TallForm": {
+    "text": "A form taller than the sheet, its actions kept in view",
+    "source": "b8c2e1ee"
+  },
+  "Dialog.lead": {
+    "text": "Use a dialog for a decision or a short task that must be finished before going on: centred, beside the page, or at the bottom in reach of a thumb.",
+    "source": "f9b1f180"
+  },
+  "Dialog.tagline": {
+    "text": "A decision, on top",
+    "source": "20ee9954"
+  },
+  "Divider.examples.Labelled": {
+    "text": "A word on the line",
+    "source": "3136979c"
+  },
+  "Divider.examples.Vertical": {
+    "text": "Upright, between items in a row",
+    "source": "b25f161a"
+  },
+  "Divider.lead": {
+    "text": "Use a divider where two blocks would otherwise read as one.",
+    "source": "3dc69eee"
+  },
+  "Divider.tagline": {
+    "text": "A line between",
+    "source": "f619211a"
+  },
+  "EmptyState.examples.InCard": {
+    "text": "Inside a card",
+    "source": "7cb62b74"
+  },
+  "EmptyState.examples.NoResults": {
+    "text": "No results, with a way back",
+    "source": "58b4f5db"
+  },
+  "EmptyState.examples.Sizes": {
+    "text": "Small for a card or list, medium for a page",
+    "source": "3122f149"
+  },
+  "EmptyState.examples.StateTitleOnly": {
+    "text": "A title only",
+    "source": "62330020"
+  },
+  "EmptyState.examples.StateWithAction": {
+    "text": "With an action",
+    "source": "eaca516a"
+  },
+  "EmptyState.examples.StateWithPicture": {
+    "text": "With a picture",
+    "source": "270ae140"
+  },
+  "EmptyState.lead": {
+    "text": "Use an empty state when a list or page has nothing to show yet, to say why and offer the way forward.",
+    "source": "60b43999"
+  },
+  "EmptyState.tagline": {
+    "text": "Nothing here yet",
+    "source": "c652a1ba"
+  },
+  "Field.examples.Info": {
+    "text": "A note behind an info button beside the label",
+    "source": "6e96c7ba"
+  },
+  "Field.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Field.examples.StateError": {
+    "text": "With an error",
+    "source": "42e1ff96"
+  },
+  "Field.examples.StateHelp": {
+    "text": "With help",
+    "source": "0af8fe28"
+  },
+  "Field.examples.StateWarning": {
+    "text": "Warning",
+    "source": "37c4fc8f"
+  },
+  "Field.lead": {
+    "text": "Use a field to give a control Liuli's label, help text and status when Liuli has no component for it yet.",
+    "source": "2d713eee"
+  },
+  "Field.tagline": {
+    "text": "Label, help, status",
+    "source": "0b32a9cc"
+  },
+  "FileInput.examples.Empty": {
+    "text": "Empty and required, with an error",
+    "source": "ca8e2fb9"
+  },
+  "FileInput.examples.StateDisabled": {
+    "text": "Disabled, with the reason",
+    "source": "a3870aaa"
+  },
+  "FileInput.lead": {
+    "text": "Use a file input to collect files with a form.",
+    "source": "bab08b94"
+  },
+  "FileInput.tagline": {
+    "text": "Choose files",
+    "source": "1964f5bf"
+  },
+  "FormLayout.examples.Profile": {
+    "text": "Where most fields are optional, the required one is starred",
+    "source": "eb705871"
+  },
+  "FormLayout.examples.Settings": {
+    "text": "Labels beside their controls, where there is room",
+    "source": "a537f204"
+  },
+  "FormLayout.lead": {
+    "text": "Use a form layout to set a form's fields at one rhythm and put its buttons after them.",
+    "source": "8b9ea5fc"
+  },
+  "FormLayout.tagline": {
+    "text": "Fields in a rhythm",
+    "source": "efb51850"
+  },
+  "FunnelChart.examples.Hiring": {
+    "text": "A hiring round, smaller, in the second colour",
+    "source": "09fd207f"
+  },
+  "FunnelChart.lead": {
+    "text": "Use a funnel chart for a process people move through in order, and where they drop out.",
+    "source": "5f4aa669"
+  },
+  "FunnelChart.tagline": {
+    "text": "Stages that narrow",
+    "source": "96a4cb1a"
+  },
+  "GaugeChart.examples.Bullets": {
+    "text": "Sales by region on shaded ranges, each against its goal",
+    "source": "abfa2049"
+  },
+  "GaugeChart.examples.Rings": {
+    "text": "Three goals as rings",
+    "source": "3db3d292"
+  },
+  "GaugeChart.lead": {
+    "text": "Use a gauge chart to show how far a measure has come against its scale.",
+    "source": "689d23ad"
+  },
+  "GaugeChart.tagline": {
+    "text": "Progress on a scale",
+    "source": "e8fdff52"
+  },
+  "Heatmap.examples.Calendar": {
+    "text": "A calendar of days, one column a week",
+    "source": "5ba857e9"
+  },
+  "Heatmap.lead": {
+    "text": "Use a heatmap to see where a number peaks across two dimensions, or across the days of a year.",
+    "source": "532c16f3"
+  },
+  "Heatmap.tagline": {
+    "text": "Shaded cells",
+    "source": "1ca498df"
+  },
+  "Icon.examples.Colours": {
+    "text": "An icon takes the colour of the text around it",
+    "source": "e130f527"
+  },
+  "Icon.examples.Custom": {
+    "text": "An icon of your own, the default close, then a set that redraws close and keeps the rest",
+    "source": "28892b8a"
+  },
+  "Icon.examples.Everything": {
+    "text": "The whole set, by name",
+    "source": "ccdd32f5"
+  },
+  "Icon.examples.Filled": {
+    "text": "Closed shapes, filled",
+    "source": "ea959419"
+  },
+  "Icon.examples.Inline": {
+    "text": "Inline: the size of the text around it, in a title and in a footnote",
+    "source": "28bdb786"
+  },
+  "Icon.examples.Labelled": {
+    "text": "Alone, it needs a label; beside text that says the same, it stays silent",
+    "source": "dbc1f49d"
+  },
+  "Icon.examples.Mirrored": {
+    "text": "Left to right above, right to left below: the first three turn round, the search glass does not",
+    "source": "6aa72a94"
+  },
+  "Icon.examples.Sizes": {
+    "text": "16, 20 and 24",
+    "source": "ea2be84d"
+  },
+  "Icon.lead": {
+    "text": "Use an icon to make an action or a kind of thing quick to spot, beside the word that names it.",
+    "source": "e6237582"
+  },
+  "Icon.tagline": {
+    "text": "Icons by meaning",
+    "source": "ae3a93e9"
+  },
+  "IconButton.examples.InRows": {
+    "text": "At the end of a row, named with the row it acts on",
+    "source": "e34805b7"
+  },
+  "IconButton.examples.Sizes": {
+    "text": "32, 40 and 48 points square",
+    "source": "c794aec1"
+  },
+  "IconButton.examples.StateBusy": {
+    "text": "While busy",
+    "source": "46b7d56f"
+  },
+  "IconButton.examples.StateDefault": {
+    "text": "Default",
+    "source": "19dc307e"
+  },
+  "IconButton.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "IconButton.examples.Variants": {
+    "text": "Primary, secondary, quiet and destructive; quiet by default",
+    "source": "19b16e59"
+  },
+  "IconButton.lead": {
+    "text": "Use an icon button for an action people know by its icon, where a word would crowd the row.",
+    "source": "7fb4045d"
+  },
+  "IconButton.tagline": {
+    "text": "An icon that acts",
+    "source": "7c33e611"
+  },
+  "InfoTip.examples.Below": {
+    "text": "Opening below, where there is no room above",
+    "source": "1342399a"
+  },
+  "InfoTip.examples.Beside": {
+    "text": "At the side of the button",
+    "source": "aba50160"
+  },
+  "InfoTip.examples.InForm": {
+    "text": "Next to a field label",
+    "source": "48f54138"
+  },
+  "InfoTip.examples.Parts": {
+    "text": "The note over its button",
+    "source": "04979574"
+  },
+  "InfoTip.examples.Sizes": {
+    "text": "Small and medium",
+    "source": "c3fb0b70"
+  },
+  "InfoTip.examples.StateClosed": {
+    "text": "Closed",
+    "source": "3201cae5"
+  },
+  "InfoTip.examples.StateOpen": {
+    "text": "Open",
+    "source": "538b10e9"
+  },
+  "InfoTip.examples.StatePressed": {
+    "text": "Pressed",
+    "source": "705293c5"
+  },
+  "InfoTip.lead": {
+    "text": "Use an info tip for a short note that explains what is beside it. Tap the info button to open it.",
+    "source": "27e3bfe6"
+  },
+  "InfoTip.tagline": {
+    "text": "A note on demand",
+    "source": "14545a38"
+  },
+  "InputGroup.examples.Checked": {
+    "text": "Help and a status for the group as a whole",
+    "source": "6714c283"
+  },
+  "InputGroup.examples.Invite": {
+    "text": "A field and its action",
+    "source": "a318c2df"
+  },
+  "InputGroup.examples.Sizes": {
+    "text": "The group sets the size of its controls",
+    "source": "05827d77"
+  },
+  "InputGroup.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "InputGroup.examples.Website": {
+    "text": "Fixed text before the field",
+    "source": "b1940a90"
+  },
+  "InputGroup.lead": {
+    "text": "Use an input group when a field needs fixed text, a choice or an action joined to it to make one value.",
+    "source": "11c27196"
+  },
+  "InputGroup.tagline": {
+    "text": "Joined fields",
+    "source": "02285efd"
+  },
+  "Item.examples.Compact": {
+    "text": "Compact rows under a heading",
+    "source": "642e02c8"
+  },
+  "Item.examples.Destructive": {
+    "text": "Destructive, for a row that deletes",
+    "source": "d702543a"
+  },
+  "Item.examples.Disabled": {
+    "text": "Disabled, with the reason",
+    "source": "a3870aaa"
+  },
+  "Item.examples.Links": {
+    "text": "Rows that go to a page, each one link",
+    "source": "7ed31853"
+  },
+  "Item.examples.Reorder": {
+    "text": "Long press a row, or drag its grip, to put it in order",
+    "source": "130f5b6e"
+  },
+  "Item.examples.RightToLeft": {
+    "text": "Right to left: the row mirrors, the action ends it on the left",
+    "source": "eacbb207"
+  },
+  "Item.examples.Selection": {
+    "text": "Choosing one, the chosen row selected",
+    "source": "1e4ee595"
+  },
+  "Item.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Item.examples.StatePressable": {
+    "text": "Pressable",
+    "source": "dfe03eec"
+  },
+  "Item.examples.StateSelected": {
+    "text": "Selected",
+    "source": "ef233294"
+  },
+  "Item.examples.Swipe": {
+    "text": "Drag a row aside for its actions; the list has a heading and a line under it",
+    "source": "45cf3ba2"
+  },
+  "Item.examples.TitledLists": {
+    "text": "A list title on the card's edge, as a Section heading",
+    "source": "d11da13f"
+  },
+  "Item.examples.Values": {
+    "text": "Read-only, with a value at the end",
+    "source": "8dc37987"
+  },
+  "Item.examples.WithControl": {
+    "text": "Holding its own control",
+    "source": "adb27f57"
+  },
+  "Item.examples.WithFacts": {
+    "text": "Several facts under a name, each wrapping within itself",
+    "source": "a8c5a995"
+  },
+  "Item.examples.WithRemove": {
+    "text": "A row with a remove button of its own",
+    "source": "29894a9a"
+  },
+  "Item.examples.WithStatus": {
+    "text": "A status beside the name",
+    "source": "c8e2b526"
+  },
+  "Item.examples.WithStop": {
+    "text": "An action that ends something at once, in danger",
+    "source": "08e87527"
+  },
+  "Item.lead": {
+    "text": "Use an item for one row of a list: a setting, a message, a file.",
+    "source": "656395bb"
+  },
+  "Item.tagline": {
+    "text": "One row of a list",
+    "source": "3b300d99"
+  },
+  "JinshuDiff.examples.Block": {
+    "text": "Block",
+    "source": "bd074002"
+  },
+  "JinshuDiff.examples.Inline": {
+    "text": "Inline",
+    "source": "ef921554"
+  },
+  "JinshuDiff.examples.NoChanges": {
+    "text": "No changes",
+    "source": "a2c6becb"
+  },
+  "JinshuDiff.lead": {
+    "text": "Use JinshuDiff to show what changed between two versions of a document.",
+    "source": "407e3d70"
+  },
+  "JinshuDiff.tagline": {
+    "text": "What changed",
+    "source": "e8345543"
+  },
+  "JinshuEditor.examples.AskAgent": {
+    "text": "Handing blocks to the app's agent",
+    "source": "f1de9ac0"
+  },
+  "JinshuEditor.examples.ReadOnly": {
+    "text": "Read-only",
+    "source": "fab49a4a"
+  },
+  "JinshuEditor.lead": {
+    "text": "Use JinshuEditor to let people, and the app's agent, edit a structured document in place.",
+    "source": "134fe8d6"
+  },
+  "JinshuEditor.tagline": {
+    "text": "A document, edited",
+    "source": "5e42bb0c"
+  },
+  "JinshuView.examples.Attachments": {
+    "text": "Files, inline or attached",
+    "source": "a599bf06"
+  },
+  "JinshuView.examples.Course": {
+    "text": "Video and audio held to a policy",
+    "source": "2e69794a"
+  },
+  "JinshuView.examples.Loading": {
+    "text": "Loading",
+    "source": "53af8357"
+  },
+  "JinshuView.examples.Resume": {
+    "text": "Continue where the reader stopped",
+    "source": "d10f3c06"
+  },
+  "JinshuView.examples.Unavailable": {
+    "text": "Unavailable",
+    "source": "da4baaa9"
+  },
+  "JinshuView.lead": {
+    "text": "Use JinshuView to show a structured document for reading: a lesson, an article, a handbook.",
+    "source": "067c2cc1"
+  },
+  "JinshuView.tagline": {
+    "text": "A document, read",
+    "source": "091a9f51"
+  },
+  "JumpToLatest.lead": {
+    "text": "Use it with a List that grows while it is read, such as a conversation or a log.",
+    "source": "72986e76"
+  },
+  "JumpToLatest.tagline": {
+    "text": "Back to the latest",
+    "source": "24efe3cb"
+  },
+  "Kbd.examples.Hint": {
+    "text": "In a line of help, one size up",
+    "source": "7cf18a05"
+  },
+  "Kbd.lead": {
+    "text": "Use Kbd to show the keys of a shortcut beside the action it runs.",
+    "source": "04cba318"
+  },
+  "Kbd.tagline": {
+    "text": "Keys of a shortcut",
+    "source": "6733cfe5"
+  },
+  "Lightbox.examples.Single": {
+    "text": "One picture: no count and no dots",
+    "source": "af2d1d07"
+  },
+  "Lightbox.examples.WithVideo": {
+    "text": "Pictures and a video: it pauses when a swipe moves on",
+    "source": "997e532f"
+  },
+  "Lightbox.lead": {
+    "text": "Use a lightbox to look at pictures whole.",
+    "source": "7cf57f83"
+  },
+  "Lightbox.tagline": {
+    "text": "A picture, whole",
+    "source": "7e0d1271"
+  },
+  "LineChart.examples.Area": {
+    "text": "An area: an amount, measured from zero",
+    "source": "a08b2628"
+  },
+  "LineChart.examples.Errors": {
+    "text": "Readings with their error bars",
+    "source": "ad25b374"
+  },
+  "LineChart.examples.Events": {
+    "text": "A release and an outage marked where they happened, and the trend",
+    "source": "aaee516f"
+  },
+  "LineChart.examples.Gaps": {
+    "text": "Missing readings stay gaps",
+    "source": "f744296a"
+  },
+  "LineChart.examples.Goal": {
+    "text": "A goal across the plot, named with its value",
+    "source": "cf1cbe26"
+  },
+  "LineChart.examples.LogScale": {
+    "text": "A log scale: each power of ten the same height",
+    "source": "db42df02"
+  },
+  "LineChart.examples.Marks": {
+    "text": "The highest and lowest, worked out from the data",
+    "source": "d19e8b6c"
+  },
+  "LineChart.examples.Selected": {
+    "text": "Drag across the plot, or use the arrow keys, to read a month",
+    "source": "93732de0"
+  },
+  "LineChart.examples.Series": {
+    "text": "Three series, told apart by dash and colour",
+    "source": "c8b2151b"
+  },
+  "LineChart.examples.Sizes": {
+    "text": "Small without labels, and large",
+    "source": "b3c03bbb"
+  },
+  "LineChart.examples.Smooth": {
+    "text": "Smoothed: through every reading, never beyond one",
+    "source": "0c565a27"
+  },
+  "LineChart.examples.StateEmpty": {
+    "text": "With no data",
+    "source": "07d7b498"
+  },
+  "LineChart.examples.StateError": {
+    "text": "After a failure",
+    "source": "9daea7c8"
+  },
+  "LineChart.examples.StateLoading": {
+    "text": "While loading",
+    "source": "473c58de"
+  },
+  "LineChart.examples.StateSingle": {
+    "text": "With one value: a dot, since one point makes no line",
+    "source": "6a696eba"
+  },
+  "LineChart.lead": {
+    "text": "Use a line chart to show how a number moves over time.",
+    "source": "e9017016"
+  },
+  "LineChart.tagline": {
+    "text": "A number over time",
+    "source": "3a1a6b1e"
+  },
+  "Link.examples.Disabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Link.examples.InBody": {
+    "text": "At the size of the text around it",
+    "source": "669daca7"
+  },
+  "Link.examples.ToWebsite": {
+    "text": "To a website: an arrow after the words",
+    "source": "4a747ebe"
+  },
+  "Link.lead": {
+    "text": "Use a link for words in a sentence that lead to another page.",
+    "source": "b3112690"
+  },
+  "Link.tagline": {
+    "text": "Words that lead on",
+    "source": "e1a4d818"
+  },
+  "ListDetail.lead": {
+    "text": "Use ListDetail when choosing a row in a list opens its record: side by side on a wide or unfolded screen, one over the other on a phone, with Back.",
+    "source": "837613b6"
+  },
+  "ListDetail.tagline": {
+    "text": "List and detail",
+    "source": "ac5fa07d"
+  },
+  "ListInput.examples.LineItems": {
+    "text": "Columns: fields side by side, headed once and lined up down the rows",
+    "source": "2d86b832"
+  },
+  "ListInput.examples.Links": {
+    "text": "Empty and required: the error says what to add",
+    "source": "74a635e1"
+  },
+  "ListInput.examples.Ordered": {
+    "text": "Ordered: drag a row by its grip, or move it with the arrow keys",
+    "source": "3ca65bc1"
+  },
+  "ListInput.examples.StateDisabled": {
+    "text": "Disabled, with the reason",
+    "source": "a3870aaa"
+  },
+  "ListInput.lead": {
+    "text": "Use a list input when one field holds several values that are typed, not picked.",
+    "source": "1159649f"
+  },
+  "ListInput.tagline": {
+    "text": "Rows to add",
+    "source": "ae52b096"
+  },
+  "LogStream.examples.Empty": {
+    "text": "Nothing logged yet",
+    "source": "44631b4a"
+  },
+  "LogStream.examples.Plain": {
+    "text": "Without the toolbar or times",
+    "source": "17a2feae"
+  },
+  "LogStream.lead": {
+    "text": "Use a log stream to show what a program writes while it runs.",
+    "source": "da655204"
+  },
+  "LogStream.tagline": {
+    "text": "Live logs",
+    "source": "1440021e"
+  },
+  "Markdown.examples.Article": {
+    "text": "Footnotes, listed at the end as they are cited",
+    "source": "0632cdeb"
+  },
+  "Markdown.examples.Comment": {
+    "text": "Small, for a comment or a card",
+    "source": "78164971"
+  },
+  "Markdown.examples.Picture": {
+    "text": "Pictures between paragraphs; one that cannot load reads as its description",
+    "source": "601f411d"
+  },
+  "Markdown.examples.Reference": {
+    "text": "Inline code, a code block, a table and a quote",
+    "source": "6b411161"
+  },
+  "Markdown.lead": {
+    "text": "Use Markdown to show text someone wrote: a message, a note, a help page.",
+    "source": "ab7a2717"
+  },
+  "Markdown.tagline": {
+    "text": "Written text, shown",
+    "source": "85b16918"
+  },
+  "Menu.examples.Checkable": {
+    "text": "Checkbox and radio rows",
+    "source": "f69c4037"
+  },
+  "Menu.examples.Context": {
+    "text": "Hold a row, or click it with the secondary button",
+    "source": "6978f9e8"
+  },
+  "Menu.examples.ContextSubmenu": {
+    "text": "A submenu that takes the docked sheet",
+    "source": "d52e2ede"
+  },
+  "Menu.examples.Controlled": {
+    "text": "Opened from code, under its trigger",
+    "source": "778d4553"
+  },
+  "Menu.examples.EveryRow": {
+    "text": "A link row, a submenu, a group and dividers",
+    "source": "194abb0b"
+  },
+  "Menu.examples.Grouped": {
+    "text": "Named groups, for a menu with more than one kind of row",
+    "source": "63678738"
+  },
+  "Menu.examples.InList": {
+    "text": "A menu on every row",
+    "source": "f206670b"
+  },
+  "Menu.examples.InSentence": {
+    "text": "On a link in a sentence",
+    "source": "8776102c"
+  },
+  "Menu.examples.More": {
+    "text": "Icon only, at the end of a row",
+    "source": "1711d1cd"
+  },
+  "Menu.examples.Repeatable": {
+    "text": "Rows that keep the menu open while a value beside it changes",
+    "source": "60a26675"
+  },
+  "Menu.examples.Shortcuts": {
+    "text": "Shortcuts at the trailing edge, muted",
+    "source": "cc1a8476"
+  },
+  "Menu.examples.ShortcutsRtl": {
+    "text": "Right to left: the shortcuts mirror to the left edge",
+    "source": "9fe07962"
+  },
+  "Menu.examples.Sizes": {
+    "text": "Small, medium and large triggers",
+    "source": "3b1d4f46"
+  },
+  "Menu.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Menu.examples.StateEnabled": {
+    "text": "Default",
+    "source": "19dc307e"
+  },
+  "Menu.examples.StateMixed": {
+    "text": "Mixed: a row for a set, partly on",
+    "source": "1e898a6c"
+  },
+  "Menu.examples.Submenu": {
+    "text": "A submenu at the side of its row, with one of its own",
+    "source": "eb5e8436"
+  },
+  "Menu.examples.Value": {
+    "text": "Showing the current choice",
+    "source": "a99ffb6d"
+  },
+  "Menu.lead": {
+    "text": "Use a menu for a short list of actions that do not need to stay on screen, or as a shortcut to the actions for one thing.",
+    "source": "f257ff9c"
+  },
+  "Menu.tagline": {
+    "text": "A menu of actions",
+    "source": "06ed9697"
+  },
+  "MessageBubble.examples.Conversation": {
+    "text": "MessageNote, MessageDivider, MessageActions and MessageTyping in a conversation",
+    "source": "ff2ec900"
+  },
+  "MessageBubble.examples.Links": {
+    "text": "Web and e-mail addresses in the text, as links the app opens",
+    "source": "817708c2"
+  },
+  "MessageBubble.examples.Reactions": {
+    "text": "Reactions in MessageActions: each a count to press, and a row of emoji to add one",
+    "source": "b0c75240"
+  },
+  "MessageBubble.examples.Reasoning": {
+    "text": "MessageReasoning: how an assistant got to its answer, one line until opened; a spinner while it is still thinking",
+    "source": "f52e4634"
+  },
+  "MessageBubble.examples.States": {
+    "text": "On its way, sent, and not sent with a way to try again",
+    "source": "b8b7ae99"
+  },
+  "MessageBubble.examples.Tokens": {
+    "text": "Mentions, topics and commands in the text; a mention opens",
+    "source": "025128d1"
+  },
+  "MessageBubble.examples.ToolCalls": {
+    "text": "MessageToolCall: each step with a tool on one line, its details behind it; a step that waits asks to be allowed",
+    "source": "d21a57ad"
+  },
+  "MessageBubble.lead": {
+    "text": "Use a message bubble for each message of a conversation.",
+    "source": "927e35ae"
+  },
+  "MessageBubble.tagline": {
+    "text": "A message",
+    "source": "68e0c3c3"
+  },
+  "MetadataList.examples.Shortened": {
+    "text": "The first facts, and the rest a press away",
+    "source": "9904006d"
+  },
+  "MetadataList.examples.Stacked": {
+    "text": "Each label over its value, two to a line",
+    "source": "2e55e13b"
+  },
+  "MetadataList.lead": {
+    "text": "Use a metadata list for the facts about one record.",
+    "source": "14782603"
+  },
+  "MetadataList.tagline": {
+    "text": "Labels and values",
+    "source": "ac989edb"
+  },
+  "MultiSelect.examples.Empty": {
+    "text": "Empty and required, with an error",
+    "source": "ca8e2fb9"
+  },
+  "MultiSelect.examples.StateDisabled": {
+    "text": "Disabled, with the reason",
+    "source": "a3870aaa"
+  },
+  "MultiSelect.examples.Team": {
+    "text": "A long list: search it, choose all; past three, the rest are counted",
+    "source": "228c742b"
+  },
+  "MultiSelect.examples.WithIconsAndDescriptions": {
+    "text": "An icon and a second line in the list; the token keeps the name",
+    "source": "14028da2"
+  },
+  "MultiSelect.lead": {
+    "text": "Use a multi-select to choose several things from a long list.",
+    "source": "9bfff269"
+  },
+  "MultiSelect.tagline": {
+    "text": "Several of many",
+    "source": "5aa0da57"
+  },
+  "NavList.examples.Closed": {
+    "text": "A section that starts closed",
+    "source": "47b8208b"
+  },
+  "NavList.examples.Icons": {
+    "text": "Rows that lead with an icon",
+    "source": "a793a357"
+  },
+  "NavList.examples.Rail": {
+    "text": "A sidebar that folds to a rail of icons; its header and footer stay put",
+    "source": "9335e08e"
+  },
+  "NavList.lead": {
+    "text": "Use a nav list for the column of places beside a workspace.",
+    "source": "8e244879"
+  },
+  "NavList.tagline": {
+    "text": "A sidebar of places",
+    "source": "8e8662ab"
+  },
+  "NumberInput.examples.Budget": {
+    "text": "Formatted once left, and checked then",
+    "source": "b4519312"
+  },
+  "NumberInput.examples.Price": {
+    "text": "A typed number: a currency sign, no steppers, marked optional",
+    "source": "3c710043"
+  },
+  "NumberInput.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "NumberInput.examples.StateAtMinimum": {
+    "text": "At the minimum",
+    "source": "de23865b"
+  },
+  "NumberInput.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "NumberInput.examples.StateEmpty": {
+    "text": "Empty",
+    "source": "d1571f8e"
+  },
+  "NumberInput.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "NumberInput.examples.Weight": {
+    "text": "A unit after the number, and steps of a tenth",
+    "source": "139f93cf"
+  },
+  "NumberInput.lead": {
+    "text": "Use a number input for an amount people type or nudge: a count, a weight, a price.",
+    "source": "f3d0afd6"
+  },
+  "NumberInput.tagline": {
+    "text": "A number, by steps",
+    "source": "27c6f043"
+  },
+  "Outline.examples.Progress": {
+    "text": "Each section done, in progress or locked",
+    "source": "0f8e3a2c"
+  },
+  "Outline.lead": {
+    "text": "Use an outline to let people see a long page's sections and move between them.",
+    "source": "141779cf"
+  },
+  "Outline.tagline": {
+    "text": "Contents, progress",
+    "source": "5ae2ea18"
+  },
+  "OverflowList.examples.FromStart": {
+    "text": "Folding from the start of a path",
+    "source": "f90a2b9c"
+  },
+  "OverflowList.examples.Tags": {
+    "text": "Tags, then a count",
+    "source": "0de89f97"
+  },
+  "OverflowList.lead": {
+    "text": "Use an overflow list when a line of tags or actions must keep to one row at any width.",
+    "source": "602e8a02"
+  },
+  "OverflowList.tagline": {
+    "text": "One line, the rest",
+    "source": "60100c18"
+  },
+  "PageControl.examples.OnMedia": {
+    "text": "Over a picture, in the on-media tone",
+    "source": "e1fda22a"
+  },
+  "PageControl.lead": {
+    "text": "Use a page control to show which of a few pages is in view.",
+    "source": "8e9973e6"
+  },
+  "PageControl.tagline": {
+    "text": "Which page of a few",
+    "source": "1a80005f"
+  },
+  "Pagination.examples.Compact": {
+    "text": "The arrows and the position",
+    "source": "d2c94a2f"
+  },
+  "Pagination.examples.Cursor": {
+    "text": "A cursor: no count, Next stops where nothing follows",
+    "source": "ea0e9d18"
+  },
+  "Pagination.examples.Jump": {
+    "text": "A page to type: go straight to it",
+    "source": "64b49fec"
+  },
+  "Pagination.examples.Narrow": {
+    "text": "Page numbers at 280 and 232 points: fewer neighbours, then the position",
+    "source": "260ea1b8"
+  },
+  "Pagination.examples.Pages": {
+    "text": "Page numbers: first, last, the current page and its neighbours",
+    "source": "349a280e"
+  },
+  "Pagination.examples.PageSize": {
+    "text": "Rows per page, keeping the first row in view",
+    "source": "07e9adcc"
+  },
+  "Pagination.lead": {
+    "text": "Use pagination under a table or list that is shown a page at a time.",
+    "source": "4e2da829"
+  },
+  "Pagination.tagline": {
+    "text": "A page at a time",
+    "source": "af955dd0"
+  },
+  "PieChart.examples.Merged": {
+    "text": "Eight parts: four keep a slice, the rest share a neutral one",
+    "source": "b72581dc"
+  },
+  "PieChart.examples.Sizes": {
+    "text": "Small and large, the legend left out",
+    "source": "c62ef7d7"
+  },
+  "PieChart.examples.Solid": {
+    "text": "A solid pie, when no total is needed",
+    "source": "d99b9b17"
+  },
+  "PieChart.examples.StateEmpty": {
+    "text": "With no data",
+    "source": "07d7b498"
+  },
+  "PieChart.examples.StateError": {
+    "text": "After a failure",
+    "source": "9daea7c8"
+  },
+  "PieChart.examples.StateLoading": {
+    "text": "While loading",
+    "source": "473c58de"
+  },
+  "PieChart.examples.StateSelected": {
+    "text": "One chosen",
+    "source": "256ac48b"
+  },
+  "PieChart.examples.StateWhole": {
+    "text": "One part",
+    "source": "6676af4c"
+  },
+  "PieChart.lead": {
+    "text": "Use a pie chart to show how one total divides into a few parts.",
+    "source": "04e8adf0"
+  },
+  "PieChart.tagline": {
+    "text": "Parts of a whole",
+    "source": "35f7b3c2"
+  },
+  "Popover.examples.Beside": {
+    "text": "At the side of the trigger; it flips or drops below when there is no room",
+    "source": "1307a984"
+  },
+  "Popover.examples.InSentence": {
+    "text": "On a link in a sentence",
+    "source": "8776102c"
+  },
+  "Popover.examples.Parts": {
+    "text": "The trigger, then the panel with its title",
+    "source": "c64c6bba"
+  },
+  "Popover.examples.Person": {
+    "text": "Shown on interest: who a name is",
+    "source": "35a82115"
+  },
+  "Popover.examples.Rename": {
+    "text": "A short form: modal, with a close button",
+    "source": "9457e448"
+  },
+  "Popover.examples.Share": {
+    "text": "Above, lined up with the trigger's end",
+    "source": "3d28428b"
+  },
+  "Popover.examples.Term": {
+    "text": "Shown on interest, beside a term in small text",
+    "source": "2822cee3"
+  },
+  "Popover.examples.TextSize": {
+    "text": "Opening on its slider, past a reset button",
+    "source": "41ff03f9"
+  },
+  "Popover.lead": {
+    "text": "Use a popover for a few controls or lines that belong to the button that opens them.",
+    "source": "e90d3192"
+  },
+  "Popover.tagline": {
+    "text": "A panel beside it",
+    "source": "8b63f76d"
+  },
+  "Progress.examples.Compact": {
+    "text": "Thin, under its own heading",
+    "source": "d3b6f614"
+  },
+  "Progress.examples.Goal": {
+    "text": "A goal marked on a meter",
+    "source": "89dea120"
+  },
+  "Progress.examples.Indeterminate": {
+    "text": "Amount unknown",
+    "source": "900cd6ab"
+  },
+  "Progress.examples.LoadingMessage": {
+    "text": "With its label shown, for a panel or a page that is loading",
+    "source": "922be2bc"
+  },
+  "Progress.examples.Ring": {
+    "text": "A ring, where a bar has no room",
+    "source": "75927975"
+  },
+  "Progress.examples.RingInRows": {
+    "text": "Uploads, each with its ring",
+    "source": "14e706c8"
+  },
+  "Progress.examples.RingSizes": {
+    "text": "Rings: small (24), medium (48) and large (80)",
+    "source": "fdab3d2d"
+  },
+  "Progress.examples.RingTones": {
+    "text": "Rings in a tone",
+    "source": "da73c044"
+  },
+  "Progress.examples.Sizes": {
+    "text": "Small and medium tracks",
+    "source": "e1fe0c4c"
+  },
+  "Progress.examples.Spinners": {
+    "text": "Spinner, for a short wait",
+    "source": "c37ce455"
+  },
+  "Progress.examples.SpinnerTones": {
+    "text": "Extra large over media; muted beside quiet text",
+    "source": "949220d3"
+  },
+  "Progress.examples.StateDone": {
+    "text": "Done",
+    "source": "8dd31791"
+  },
+  "Progress.examples.StateHalf": {
+    "text": "Halfway",
+    "source": "6bd7b693"
+  },
+  "Progress.examples.StateStarted": {
+    "text": "Started",
+    "source": "97b5823e"
+  },
+  "Progress.examples.StateUnknown": {
+    "text": "Unknown",
+    "source": "cc200e59"
+  },
+  "Progress.examples.Tones": {
+    "text": "A tone for a meter: reached, nearly full, over",
+    "source": "762df641"
+  },
+  "Progress.examples.Transfer": {
+    "text": "A transfer's progress",
+    "source": "6fb11324"
+  },
+  "Progress.lead": {
+    "text": "Use a progress bar for a task that takes a while, a ring where a bar has no room, and a spinner for a short wait.",
+    "source": "9c2c1d35"
+  },
+  "Progress.tagline": {
+    "text": "Progress, or a wait",
+    "source": "64b05495"
+  },
+  "QRCode.examples.Link": {
+    "text": "A link, with the address under it",
+    "source": "611efa62"
+  },
+  "QRCode.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "QRCode.lead": {
+    "text": "Use a QR code to hand a link or a code to a phone held up to the screen.",
+    "source": "2b432b5f"
+  },
+  "QRCode.tagline": {
+    "text": "A code for a camera",
+    "source": "96c7d7bc"
+  },
+  "RadarChart.examples.Single": {
+    "text": "One series, its rim a round number",
+    "source": "98944dce"
+  },
+  "RadarChart.lead": {
+    "text": "Use a radar chart to compare a few things on several measures of one scale.",
+    "source": "0a22f296"
+  },
+  "RadarChart.tagline": {
+    "text": "Measures on a web",
+    "source": "073d0618"
+  },
+  "RadioGroup.examples.Divided": {
+    "text": "Divided rows, each led by an icon",
+    "source": "870d9d3a"
+  },
+  "RadioGroup.examples.Inline": {
+    "text": "Horizontal, for two or three short options",
+    "source": "df05f973"
+  },
+  "RadioGroup.examples.Plain": {
+    "text": "A plain list with help text",
+    "source": "dc0bc46a"
+  },
+  "RadioGroup.examples.Plans": {
+    "text": "Cards: the whole card chooses",
+    "source": "a686ad8a"
+  },
+  "RadioGroup.examples.Required": {
+    "text": "A required question, after a failed send",
+    "source": "2f4256b5"
+  },
+  "RadioGroup.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "RadioGroup.examples.StateDefault": {
+    "text": "Default",
+    "source": "19dc307e"
+  },
+  "RadioGroup.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "RadioGroup.examples.StateDisabledOption": {
+    "text": "A disabled option",
+    "source": "0d2d5e8d"
+  },
+  "RadioGroup.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "RadioGroup.lead": {
+    "text": "Use radios to pick one option from a short list when seeing every option helps the choice.",
+    "source": "2de79c63"
+  },
+  "RadioGroup.tagline": {
+    "text": "One of a few",
+    "source": "83ea481d"
+  },
+  "SankeyChart.examples.Budget": {
+    "text": "Income and spending through one budget",
+    "source": "5bdbd01d"
+  },
+  "SankeyChart.lead": {
+    "text": "Use a sankey chart for an amount that flows between stages, each flow as wide as its amount.",
+    "source": "6fb0de25"
+  },
+  "SankeyChart.tagline": {
+    "text": "Flows by stage",
+    "source": "80d3d0e5"
+  },
+  "ScatterChart.examples.Bubbles": {
+    "text": "Bubbles sized by a third number",
+    "source": "ace6b1a3"
+  },
+  "ScatterChart.examples.LogScale": {
+    "text": "A log scale for numbers that span powers of ten",
+    "source": "7e31444a"
+  },
+  "ScatterChart.examples.TimeScale": {
+    "text": "A time scale on round days",
+    "source": "caa6d48b"
+  },
+  "ScatterChart.lead": {
+    "text": "Use a scatter chart to see whether two measures go together, and how points spread.",
+    "source": "9712d5b2"
+  },
+  "ScatterChart.tagline": {
+    "text": "Two measures",
+    "source": "0d1b0916"
+  },
+  "Schedule.examples.Agenda": {
+    "text": "A list: the week's events under their days, the view a phone opens on",
+    "source": "6234afc6"
+  },
+  "Schedule.examples.Day": {
+    "text": "One day, read only",
+    "source": "5e63f82d"
+  },
+  "Schedule.examples.Month": {
+    "text": "A month: each day's first two events and how many more",
+    "source": "f86937e5"
+  },
+  "Schedule.lead": {
+    "text": "Use a schedule to show events across a day, a week or a month.",
+    "source": "2e910d7a"
+  },
+  "Schedule.tagline": {
+    "text": "Events in time",
+    "source": "04c11250"
+  },
+  "SearchField.examples.FiltersEmpty": {
+    "text": "With filters, none yet",
+    "source": "3ae95ffe"
+  },
+  "SearchField.examples.Labelled": {
+    "text": "With its label shown, among other fields",
+    "source": "884e5247"
+  },
+  "SearchField.examples.Loading": {
+    "text": "A spinner in the magnifier's place while a search runs elsewhere",
+    "source": "2227435a"
+  },
+  "SearchField.examples.Orders": {
+    "text": "With filters: type a status, or tap the filter button",
+    "source": "8ea713f6"
+  },
+  "SearchField.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "SearchField.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "SearchField.examples.StateEmpty": {
+    "text": "Empty",
+    "source": "d1571f8e"
+  },
+  "SearchField.examples.StateFilled": {
+    "text": "With text and a result",
+    "source": "ed7ead37"
+  },
+  "SearchField.examples.StateNothing": {
+    "text": "Nothing found",
+    "source": "4a09827a"
+  },
+  "SearchField.lead": {
+    "text": "Use a search field above a list or a catalogue, so people can narrow it by typing.",
+    "source": "4bc96bff"
+  },
+  "SearchField.tagline": {
+    "text": "Find in a list",
+    "source": "4c7a7f8e"
+  },
+  "Section.examples.Nested": {
+    "text": "Sections inside a section, their headings a level down",
+    "source": "b6279473"
+  },
+  "Section.lead": {
+    "text": "Use a section to give a part of a page its heading.",
+    "source": "9e4bb007"
+  },
+  "Section.tagline": {
+    "text": "A titled part",
+    "source": "967a383f"
+  },
+  "SegmentedControl.examples.Appearance": {
+    "text": "At the end of a setting row",
+    "source": "652e0f80"
+  },
+  "SegmentedControl.examples.Filter": {
+    "text": "Filtering a list",
+    "source": "2641459e"
+  },
+  "SegmentedControl.examples.Hug": {
+    "text": "As wide as its segments, above what it sorts",
+    "source": "2faac823"
+  },
+  "SegmentedControl.examples.Icons": {
+    "text": "A view switcher of icons alone, and icons beside labels",
+    "source": "2d12789a"
+  },
+  "SegmentedControl.examples.Sizes": {
+    "text": "Small and medium",
+    "source": "c3fb0b70"
+  },
+  "SegmentedControl.examples.StateDisabled": {
+    "text": "A disabled segment",
+    "source": "96c3d55d"
+  },
+  "SegmentedControl.examples.StateFive": {
+    "text": "Five choices",
+    "source": "21bfcedd"
+  },
+  "SegmentedControl.examples.StateTwo": {
+    "text": "Two choices",
+    "source": "d8eca401"
+  },
+  "SegmentedControl.lead": {
+    "text": "Use a segmented control to set one value from a few short choices, applied at once.",
+    "source": "a6fb0fd2"
+  },
+  "SegmentedControl.tagline": {
+    "text": "One of a few",
+    "source": "83ea481d"
+  },
+  "Select.examples.Grouped": {
+    "text": "A time zone, grouped by region",
+    "source": "f41e0c16"
+  },
+  "Select.examples.Required": {
+    "text": "Inviting someone, after a send with no role",
+    "source": "7243723f"
+  },
+  "Select.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "Select.examples.StateChosen": {
+    "text": "Chosen",
+    "source": "b5b81be3"
+  },
+  "Select.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Select.examples.StateEmpty": {
+    "text": "Nothing chosen",
+    "source": "f7af63e0"
+  },
+  "Select.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "Select.lead": {
+    "text": "Use a select when there are too many options to show at once, or the choice matters less than the space.",
+    "source": "699f96d6"
+  },
+  "Select.tagline": {
+    "text": "One of many",
+    "source": "6681bb77"
+  },
+  "Skeleton.examples.CardLoading": {
+    "text": "A card loading",
+    "source": "88643b42"
+  },
+  "Skeleton.examples.Shapes": {
+    "text": "Lines, a circle and a block",
+    "source": "6087cb2e"
+  },
+  "Skeleton.lead": {
+    "text": "Use skeletons where content is about to appear, shaped like it, so the page keeps its layout while it loads.",
+    "source": "bdc3b13f"
+  },
+  "Skeleton.tagline": {
+    "text": "Content on its way",
+    "source": "4e963b6a"
+  },
+  "Slider.examples.DisabledWithReason": {
+    "text": "Disabled, with the reason in place of the help text",
+    "source": "43c6bde6"
+  },
+  "Slider.examples.InList": {
+    "text": "As a row in a list, beside Item rows",
+    "source": "61ac9e1c"
+  },
+  "Slider.examples.Marks": {
+    "text": "Marks: ticks under the track, labelled where it helps",
+    "source": "8f3e40ee"
+  },
+  "Slider.examples.Position": {
+    "text": "A position in a recording, with what has loaded",
+    "source": "c57d8105"
+  },
+  "Slider.examples.Range": {
+    "text": "A range: two thumbs that stop at each other, each with its own name",
+    "source": "f5dd7f7b"
+  },
+  "Slider.examples.SaveOnRelease": {
+    "text": "Saving once, when the drag ends",
+    "source": "631c3147"
+  },
+  "Slider.examples.Sizes": {
+    "text": "Small for dense rows and media, medium by default",
+    "source": "d9fa1995"
+  },
+  "Slider.examples.StateDefault": {
+    "text": "Default",
+    "source": "19dc307e"
+  },
+  "Slider.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Slider.examples.Stepped": {
+    "text": "Whole steps, named in words",
+    "source": "b9df0a6e"
+  },
+  "Slider.examples.Vertical": {
+    "text": "Vertical: faders that run up from their minimum",
+    "source": "790be853"
+  },
+  "Slider.examples.VerticalRange": {
+    "text": "A vertical range: the bottom thumb is the lower end",
+    "source": "9a5de1d2"
+  },
+  "Slider.lead": {
+    "text": "Use a slider when the value is easier to feel than to type: a volume, a size, a place in a recording.",
+    "source": "de5a58d8"
+  },
+  "Slider.tagline": {
+    "text": "A value on a track",
+    "source": "d9f18ace"
+  },
+  "Sparkline.examples.Gaps": {
+    "text": "Missing readings stay gaps",
+    "source": "f744296a"
+  },
+  "Sparkline.examples.InRows": {
+    "text": "In list rows, between the name and the figure",
+    "source": "826a029d"
+  },
+  "Sparkline.examples.Sizes": {
+    "text": "Small for rows, medium by default, large on its own",
+    "source": "fbc07fa3"
+  },
+  "Sparkline.examples.Smooth": {
+    "text": "Smooth: rounded, never past its data",
+    "source": "87f16092"
+  },
+  "Sparkline.examples.StateEmpty": {
+    "text": "No values",
+    "source": "eae92d94"
+  },
+  "Sparkline.examples.StateFlat": {
+    "text": "No change",
+    "source": "a3b7709a"
+  },
+  "Sparkline.examples.StateMarked": {
+    "text": "Latest value marked",
+    "source": "9487b0e5"
+  },
+  "Sparkline.examples.StateSingle": {
+    "text": "One value",
+    "source": "2ca24382"
+  },
+  "Sparkline.examples.Tones": {
+    "text": "Tones; positive and negative are claims about the data",
+    "source": "552cda95"
+  },
+  "Sparkline.examples.Variants": {
+    "text": "Line, area and bars",
+    "source": "64b08b97"
+  },
+  "Sparkline.lead": {
+    "text": "Use a sparkline beside a figure to show which way it has been going.",
+    "source": "c8be97fa"
+  },
+  "Sparkline.tagline": {
+    "text": "A trend at a glance",
+    "source": "68a0c951"
+  },
+  "Split.examples.DocumentSheetSplit": {
+    "text": "Comments in a sheet on a phone",
+    "source": "472a40cc"
+  },
+  "Split.lead": {
+    "text": "Use Split for the main content and a companion beside it: side by side on a wide screen, one above the other on a half-open fold, stacked or in a sheet on a phone.",
+    "source": "149ae6b7"
+  },
+  "Split.tagline": {
+    "text": "Primary and aside",
+    "source": "6b6f2ea4"
+  },
+  "Stat.examples.Dashboard": {
+    "text": "Four figures on a phone, two to a row",
+    "source": "e9d61406"
+  },
+  "Stat.examples.Plain": {
+    "text": "A figure alone",
+    "source": "dae2e00b"
+  },
+  "Stat.examples.Sizes": {
+    "text": "Small for cards two to a row, medium by default",
+    "source": "5df701c9"
+  },
+  "Stat.examples.StateDown": {
+    "text": "Down",
+    "source": "a4995035"
+  },
+  "Stat.examples.StateFlat": {
+    "text": "No change",
+    "source": "a3b7709a"
+  },
+  "Stat.examples.StateLoading": {
+    "text": "While loading",
+    "source": "473c58de"
+  },
+  "Stat.examples.StateUp": {
+    "text": "Up",
+    "source": "42f35940"
+  },
+  "Stat.examples.Tones": {
+    "text": "Down can be good news and up bad: the tone is set apart from the direction",
+    "source": "1cb1cdba"
+  },
+  "Stat.lead": {
+    "text": "Use a stat for a number people come back to check, with how it changed since last time.",
+    "source": "24cc24f7"
+  },
+  "Stat.tagline": {
+    "text": "A number to watch",
+    "source": "621d2bbd"
+  },
+  "StatusDot.examples.DotOnly": {
+    "text": "The dot alone, named by its word",
+    "source": "7da923dc"
+  },
+  "StatusDot.examples.Hues": {
+    "text": "A hue for a category: which calendar an event is on",
+    "source": "35c0ee0d"
+  },
+  "StatusDot.examples.Live": {
+    "text": "A halo for a state that is live right now",
+    "source": "070174ac"
+  },
+  "StatusDot.examples.Tones": {
+    "text": "Success, warning, danger, info, the accent, and neutral as a ring",
+    "source": "e760eed9"
+  },
+  "StatusDot.lead": {
+    "text": "Use a status dot to say how something stands, in a row or a column of like things.",
+    "source": "a9e937f4"
+  },
+  "StatusDot.tagline": {
+    "text": "A dot and a word",
+    "source": "1119cb8b"
+  },
+  "Stepper.examples.Across": {
+    "text": "Horizontal, for up to four short labels",
+    "source": "e040c6bb"
+  },
+  "Stepper.examples.Narrow": {
+    "text": "Four steps on a phone: the step in progress and how far along",
+    "source": "280f4980"
+  },
+  "Stepper.examples.NeedsAttention": {
+    "text": "A step to fix, and a finished step that cannot be gone back to",
+    "source": "80cb85e2"
+  },
+  "Stepper.examples.Setup": {
+    "text": "An optional step, and how long each takes",
+    "source": "42dac48c"
+  },
+  "Stepper.lead": {
+    "text": "Use a stepper for a task with a known number of steps done in order.",
+    "source": "0db1273f"
+  },
+  "Stepper.tagline": {
+    "text": "Steps of a task",
+    "source": "5a58e8ab"
+  },
+  "Switch.examples.InList": {
+    "text": "As rows in a list, beside an Item",
+    "source": "aec33882"
+  },
+  "Switch.examples.LabelHidden": {
+    "text": "With its label hidden, in a row that names it",
+    "source": "e2f48cb9"
+  },
+  "Switch.examples.Saved": {
+    "text": "Saved by an action: busy while it runs, undone with a note if it fails",
+    "source": "01b2e4c2"
+  },
+  "Switch.examples.SavedLabelHidden": {
+    "text": "Label hidden, when the action fails: a mark beside it, or a line in its Item",
+    "source": "fc54adaa"
+  },
+  "Switch.examples.Sizes": {
+    "text": "Small (36 by 20) for dense rows, medium (44 by 26) by default",
+    "source": "5243b25d"
+  },
+  "Switch.examples.StateDisabledOff": {
+    "text": "Disabled, off",
+    "source": "abfaeb96"
+  },
+  "Switch.examples.StateDisabledOn": {
+    "text": "Disabled, on",
+    "source": "5ce86f1c"
+  },
+  "Switch.examples.StateOff": {
+    "text": "Off",
+    "source": "0dc6b4aa"
+  },
+  "Switch.examples.StateOn": {
+    "text": "On",
+    "source": "60e47df0"
+  },
+  "Switch.examples.StateReadOnlyOn": {
+    "text": "Read only, on",
+    "source": "dec185c0"
+  },
+  "Switch.examples.WithInfo": {
+    "text": "With an info button: the words beside the track, which alone flips it",
+    "source": "914c6eed"
+  },
+  "Switch.lead": {
+    "text": "Use a switch for a setting that takes effect the moment it flips. On a form that is sent later, use a checkbox.",
+    "source": "4b50c4c3"
+  },
+  "Switch.tagline": {
+    "text": "On or off, at once",
+    "source": "e3328412"
+  },
+  "Table.examples.BulkActions": {
+    "text": "Check rows, then act on them from the bar that counts them",
+    "source": "968ac43f"
+  },
+  "Table.examples.ColumnVisibility": {
+    "text": "A Columns menu over the headings shows or hides the columns that can go",
+    "source": "95824e4f"
+  },
+  "Table.examples.Expandable": {
+    "text": "A disclosure at each row's start shows its lines under it",
+    "source": "f8efb0e9"
+  },
+  "Table.examples.Grouped": {
+    "text": "Invoices under a heading for each status",
+    "source": "3936c384"
+  },
+  "Table.examples.LazyTree": {
+    "text": "Each department fetches its teams as it opens, with a loading line until they arrive",
+    "source": "b0c166c0"
+  },
+  "Table.examples.Loading": {
+    "text": "Placeholder rows while the rows load",
+    "source": "78abf2d6"
+  },
+  "Table.examples.LoadingStacked": {
+    "text": "Stacked placeholders, checkboxes in place",
+    "source": "f8cc8bb7"
+  },
+  "Table.examples.LoadMore": {
+    "text": "A log without a known end: more rows load as the reader reaches the last",
+    "source": "c06c94bf"
+  },
+  "Table.examples.Members": {
+    "text": "Four columns: stacked where they do not fit, in columns where they do",
+    "source": "f4a1679b"
+  },
+  "Table.examples.MembersColumns": {
+    "text": "The same table held in columns; on a phone its text columns are too narrow",
+    "source": "1ba87c2b"
+  },
+  "Table.examples.Pressable": {
+    "text": "Rows that open a record, the open one selected; a cell drawn as a badge",
+    "source": "abe5e2b5"
+  },
+  "Table.examples.Reorder": {
+    "text": "Rows put in order by the grip at each row's end",
+    "source": "0a027633"
+  },
+  "Table.examples.Resizable": {
+    "text": "Drag a heading's end edge, or step it with the arrow keys, to widen its column",
+    "source": "debbb7f0"
+  },
+  "Table.examples.RowMenu": {
+    "text": "Each row's actions: a button at each row's end; a long press or secondary click opens the same menu",
+    "source": "2dc61d28"
+  },
+  "Table.examples.Scrolling": {
+    "text": "Compact rows that scroll under the headings",
+    "source": "8908d13f"
+  },
+  "Table.examples.Selectable": {
+    "text": "A checkbox on each row and one for all, for a bulk action",
+    "source": "2c603a14"
+  },
+  "Table.examples.SelectableStacked": {
+    "text": "Stacked records, each with its checkbox at the start",
+    "source": "865ff930"
+  },
+  "Table.examples.Sortable": {
+    "text": "Headings that sort the rows, a second press the other way",
+    "source": "bd90dd0f"
+  },
+  "Table.examples.SortControlled": {
+    "text": "The order held by the page",
+    "source": "a7ead752"
+  },
+  "Table.examples.SortStacked": {
+    "text": "Stacked records, sorted from one menu",
+    "source": "831f27de"
+  },
+  "Table.examples.StateEmpty": {
+    "text": "With no rows",
+    "source": "6278f0e5"
+  },
+  "Table.examples.StateFailed": {
+    "text": "Rows that could not load",
+    "source": "4d28c08b"
+  },
+  "Table.examples.Totals": {
+    "text": "Column summaries under the headings: a count and a total",
+    "source": "b1881081"
+  },
+  "Table.examples.Tree": {
+    "text": "Departments and their teams, each level set in and sorted on its own",
+    "source": "a9aa59b2"
+  },
+  "Table.examples.Wide": {
+    "text": "Seven columns that scroll sideways, the checkbox and plan held at the start",
+    "source": "059beab1"
+  },
+  "Table.lead": {
+    "text": "Use a table for records that share the same fields, when people compare them across rows.",
+    "source": "3960d656"
+  },
+  "Table.tagline": {
+    "text": "Rows and columns",
+    "source": "3a13f21e"
+  },
+  "Tabs.examples.Fitted": {
+    "text": "Six tabs as wide as their labels; the row scrolls and the chosen tab is brought into view",
+    "source": "39dae60c"
+  },
+  "Tabs.examples.Icons": {
+    "text": "Icons and a count; icon-only tabs",
+    "source": "c15ad909"
+  },
+  "Tabs.examples.StateDisabled": {
+    "text": "A disabled tab",
+    "source": "e5deba73"
+  },
+  "Tabs.examples.StateUnderline": {
+    "text": "Default",
+    "source": "19dc307e"
+  },
+  "Tabs.lead": {
+    "text": "Use tabs to switch one area between a few peers. Each tab is a place, not an action.",
+    "source": "f684ec94"
+  },
+  "Tabs.tagline": {
+    "text": "A few peer views",
+    "source": "2bd88ff0"
+  },
+  "TextArea.examples.CheckedOnLeave": {
+    "text": "Checked when the writer leaves it",
+    "source": "01d22871"
+  },
+  "TextArea.examples.Counted": {
+    "text": "A character count against the limit",
+    "source": "f7873cbb"
+  },
+  "TextArea.examples.Invalid": {
+    "text": "Required, with an error",
+    "source": "55519065"
+  },
+  "TextArea.examples.ReadOnly": {
+    "text": "Read-only",
+    "source": "fab49a4a"
+  },
+  "TextArea.examples.Reply": {
+    "text": "A reply box that sends on Return",
+    "source": "dbeed318"
+  },
+  "TextArea.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "TextArea.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "TextArea.examples.StateEmpty": {
+    "text": "Empty",
+    "source": "d1571f8e"
+  },
+  "TextArea.examples.StateFilled": {
+    "text": "Filled",
+    "source": "270c42e9"
+  },
+  "TextArea.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "TextArea.lead": {
+    "text": "Use a text area when the answer may run to several lines: a note, a comment, a reply.",
+    "source": "fbaef192"
+  },
+  "TextArea.tagline": {
+    "text": "Several lines",
+    "source": "302367f4"
+  },
+  "TextInput.examples.Adornments": {
+    "text": "A currency sign, a web address start and a unit; the last field is marked optional",
+    "source": "ba1c3f8b"
+  },
+  "TextInput.examples.Checking": {
+    "text": "While checking",
+    "source": "54ac0ac6"
+  },
+  "TextInput.examples.Disabled": {
+    "text": "A fixed value, with the reason",
+    "source": "8f87a6f0"
+  },
+  "TextInput.examples.Plain": {
+    "text": "Label and placeholder",
+    "source": "1c7bf225"
+  },
+  "TextInput.examples.ReadOnly": {
+    "text": "Read-only",
+    "source": "fab49a4a"
+  },
+  "TextInput.examples.Rename": {
+    "text": "Renaming in place: Escape keeps the old name",
+    "source": "755bc660"
+  },
+  "TextInput.examples.Search": {
+    "text": "Controlled, with an icon and a clear button",
+    "source": "c03de34c"
+  },
+  "TextInput.examples.ShareLink": {
+    "text": "A copy button inside the box",
+    "source": "9bc3a8d7"
+  },
+  "TextInput.examples.SignIn": {
+    "text": "Signing in: the password field shows its text on request",
+    "source": "12911834"
+  },
+  "TextInput.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "TextInput.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "TextInput.examples.StateEmpty": {
+    "text": "Empty",
+    "source": "d1571f8e"
+  },
+  "TextInput.examples.StateFilled": {
+    "text": "Filled",
+    "source": "270c42e9"
+  },
+  "TextInput.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "TextInput.lead": {
+    "text": "Use a text input for one line the person types: a name, an email, a code or a search.",
+    "source": "8ddf02d3"
+  },
+  "TextInput.tagline": {
+    "text": "One line of text",
+    "source": "41546547"
+  },
+  "Thumbnail.examples.Attachments": {
+    "text": "Attachments: one still uploading, each with a remove button",
+    "source": "d4d81f1c"
+  },
+  "Thumbnail.examples.InRows": {
+    "text": "At the start of a row",
+    "source": "2a991bfb"
+  },
+  "Thumbnail.examples.Sizes": {
+    "text": "Small (48), medium (72), large (96), and large at 4:3",
+    "source": "68907957"
+  },
+  "Thumbnail.examples.Strip": {
+    "text": "A strip, with the one in view ringed",
+    "source": "a2f1b4f8"
+  },
+  "Thumbnail.lead": {
+    "text": "Use a thumbnail to stand for a picture, a file or an album.",
+    "source": "ded82f74"
+  },
+  "Thumbnail.tagline": {
+    "text": "A small picture",
+    "source": "1a587da5"
+  },
+  "TimeInput.examples.Clearable": {
+    "text": "Clearable: the clear button empties the time",
+    "source": "16c4ea55"
+  },
+  "TimeInput.examples.QuietHours": {
+    "text": "Quiet hours",
+    "source": "721abce4"
+  },
+  "TimeInput.examples.Sizes": {
+    "text": "Small, medium and large",
+    "source": "6094bcf5"
+  },
+  "TimeInput.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "TimeInput.examples.StateEmpty": {
+    "text": "Empty",
+    "source": "d1571f8e"
+  },
+  "TimeInput.examples.StateFilled": {
+    "text": "Filled",
+    "source": "270c42e9"
+  },
+  "TimeInput.examples.StateInvalid": {
+    "text": "Invalid",
+    "source": "fc7c63d0"
+  },
+  "TimeInput.lead": {
+    "text": "Use a time field to take a time of day, in the user's own clock.",
+    "source": "92e4a2f0"
+  },
+  "TimeInput.tagline": {
+    "text": "A time of day",
+    "source": "ac3fc6b4"
+  },
+  "Timer.examples.Inline": {
+    "text": "Small and medium, in a line of text; hours appear from an hour on",
+    "source": "e23b21d5"
+  },
+  "Timer.examples.SelfCounting": {
+    "text": "Counting by itself, up from a start or down to a deadline",
+    "source": "f56654c1"
+  },
+  "Timer.lead": {
+    "text": "Use a timer to show a length of time that changes: a countdown, a recording.",
+    "source": "6217d783"
+  },
+  "Timer.tagline": {
+    "text": "Minutes and seconds",
+    "source": "022bf57e"
+  },
+  "Timestamp.examples.Formats": {
+    "text": "Relative, date, time, and date with time",
+    "source": "6e1e41ee"
+  },
+  "Timestamp.lead": {
+    "text": "Use a timestamp to say when something happened.",
+    "source": "b67b2d7c"
+  },
+  "Timestamp.tagline": {
+    "text": "When it happened",
+    "source": "9391b1bb"
+  },
+  "Toast.examples.Faces": {
+    "text": "A message, success, busy, with Undo, and danger with Retry",
+    "source": "13b8020b"
+  },
+  "Toast.examples.Progress": {
+    "text": "A count updated in place, busy until done",
+    "source": "840ddf13"
+  },
+  "Toast.examples.Tones": {
+    "text": "Info, success, warning and danger, one at a time",
+    "source": "fac30893"
+  },
+  "Toast.lead": {
+    "text": "Use a toast to confirm an action that worked, or to offer to undo it.",
+    "source": "eb400897"
+  },
+  "Toast.tagline": {
+    "text": "Just happened",
+    "source": "b15f3740"
+  },
+  "ToggleButton.examples.Group": {
+    "text": "Attached in a ButtonGroup, sized by it",
+    "source": "60fa2bcd"
+  },
+  "ToggleButton.examples.Icons": {
+    "text": "An icon beside the label, an icon that changes when on, and icon-only",
+    "source": "8f683f42"
+  },
+  "ToggleButton.examples.Sizes": {
+    "text": "Small, medium and large, on",
+    "source": "2daf386c"
+  },
+  "ToggleButton.examples.StateDisabled": {
+    "text": "Disabled, off",
+    "source": "abfaeb96"
+  },
+  "ToggleButton.examples.StateDisabledOn": {
+    "text": "Disabled, on",
+    "source": "5ce86f1c"
+  },
+  "ToggleButton.examples.StateOff": {
+    "text": "Off",
+    "source": "0dc6b4aa"
+  },
+  "ToggleButton.examples.StateOn": {
+    "text": "On",
+    "source": "60e47df0"
+  },
+  "ToggleButton.examples.Toolbar": {
+    "text": "Ghost, in a toolbar beside icon buttons",
+    "source": "841a74b5"
+  },
+  "ToggleButton.examples.WordWrap": {
+    "text": "A view option beside what it changes",
+    "source": "f7e35176"
+  },
+  "ToggleButton.lead": {
+    "text": "Use a toggle button to turn one option on or off right where it applies.",
+    "source": "15a36fc3"
+  },
+  "ToggleButton.tagline": {
+    "text": "Stays down while on",
+    "source": "6542b523"
+  },
+  "Token.examples.Filters": {
+    "text": "Pressable, as filters that toggle",
+    "source": "e38c694c"
+  },
+  "Token.examples.Labels": {
+    "text": "A hue for a category: the labels on an issue",
+    "source": "32de2221"
+  },
+  "Token.examples.Sizes": {
+    "text": "Small (24) and medium (32), plain and removable",
+    "source": "9611951f"
+  },
+  "Token.examples.StateDisabled": {
+    "text": "Disabled",
+    "source": "bfce9925"
+  },
+  "Token.lead": {
+    "text": "Use a token for one thing someone chose: a recipient, a tag, a filter.",
+    "source": "aa2c80c3"
+  },
+  "Token.tagline": {
+    "text": "A chosen thing",
+    "source": "e6d16842"
+  },
+  "Tokenizer.examples.Empty": {
+    "text": "Empty and required, with an error",
+    "source": "ca8e2fb9"
+  },
+  "Tokenizer.examples.StateDisabled": {
+    "text": "Disabled, with the reason",
+    "source": "a3870aaa"
+  },
+  "Tokenizer.examples.Tags": {
+    "text": "Free tags, in the small size",
+    "source": "316f5c78"
+  },
+  "Tokenizer.examples.Topics": {
+    "text": "Suggestions while typing, five at most, cleared at once",
+    "source": "54e67b84"
+  },
+  "Tokenizer.lead": {
+    "text": "Use a tokenizer to enter several words of the user's own.",
+    "source": "ccd53d13"
+  },
+  "Tokenizer.tagline": {
+    "text": "Words into tokens",
+    "source": "d7ed2a72"
+  },
+  "Tooltip.examples.InSentence": {
+    "text": "On a link in a sentence",
+    "source": "8776102c"
+  },
+  "Tooltip.examples.Labelled": {
+    "text": "Off while the labels are drawn: isDisabled",
+    "source": "5fc3e31f"
+  },
+  "Tooltip.examples.OnWords": {
+    "text": "On words: wrapped in one plain button",
+    "source": "1f4e7229"
+  },
+  "Tooltip.examples.Parts": {
+    "text": "The hint",
+    "source": "4af50b0d"
+  },
+  "Tooltip.lead": {
+    "text": "Use a tooltip to name a trigger in words; an icon button names itself. Rest a pointer on the trigger, or long-press it on a phone.",
+    "source": "54f6af81"
+  },
+  "Tooltip.tagline": {
+    "text": "A hint on hover",
+    "source": "2bc48ca8"
+  },
+  "TopBar.examples.WithSearch": {
+    "text": "A search field at the middle",
+    "source": "cc19790f"
+  },
+  "TopBar.lead": {
+    "text": "Use TopBar on a page that draws its own header: a way back, its title, a search field or a filter at the middle, its actions at the end.",
+    "source": "44497391"
+  },
+  "TopBar.tagline": {
+    "text": "A page's own header",
+    "source": "5fb95c86"
+  },
+  "Tour.lead": {
+    "text": "Use a tour to point out a few things the first time someone arrives.",
+    "source": "5322bcd0"
+  },
+  "Tour.tagline": {
+    "text": "Point things out",
+    "source": "b2aee106"
+  },
+  "TransferList.examples.Columns": {
+    "text": "A short list without the searches",
+    "source": "436e572f"
+  },
+  "TransferList.lead": {
+    "text": "Use a transfer list when people pick many items and need to see both sides.",
+    "source": "492ebf79"
+  },
+  "TransferList.tagline": {
+    "text": "Move between lists",
+    "source": "f0275be5"
+  },
+  "TreeList.examples.Described": {
+    "text": "A second line, a status and a button at the end",
+    "source": "79a728f8"
+  },
+  "TreeList.examples.Guides": {
+    "text": "A hairline down each open branch",
+    "source": "49540b3b"
+  },
+  "TreeList.examples.Outline": {
+    "text": "Without icons, three levels deep",
+    "source": "e71e2d1c"
+  },
+  "TreeList.examples.People": {
+    "text": "Compact, an avatar before each name",
+    "source": "3d888ef9"
+  },
+  "TreeList.lead": {
+    "text": "Use a tree for things inside things: folders, an outline.",
+    "source": "aa21c9b2"
+  },
+  "TreeList.tagline": {
+    "text": "Nested, in place",
+    "source": "41c26192"
+  },
+  "TreemapChart.examples.Sales": {
+    "text": "Units sold by product, one colour",
+    "source": "fd084bc4"
+  },
+  "TreemapChart.lead": {
+    "text": "Use a treemap to show what makes up a whole when there are many parts.",
+    "source": "6144d376"
+  },
+  "TreemapChart.tagline": {
+    "text": "Parts as tiles",
+    "source": "264fa58a"
+  },
+  "VideoPlayer.examples.Captions": {
+    "text": "Captions over the picture",
+    "source": "13e2db89"
+  },
+  "VideoPlayer.examples.UnderThePicture": {
+    "text": "Controls under the picture",
+    "source": "7647dcec"
+  },
+  "VideoPlayer.lead": {
+    "text": "Use VideoPlayer to show a video with standard controls.",
+    "source": "db5a0841"
+  },
+  "VideoPlayer.tagline": {
+    "text": "Watch a video",
+    "source": "4db06c40"
+  },
+  "WaterfallChart.examples.Members": {
+    "text": "Members won and lost from a starting count",
+    "source": "87b436bf"
+  },
+  "WaterfallChart.lead": {
+    "text": "Use a waterfall chart to show how a starting amount is moved, step by step, to a total.",
+    "source": "a978fd40"
+  },
+  "WaterfallChart.tagline": {
+    "text": "Changes to a total",
+    "source": "a74a2502"
+  },
+  "WebView.examples.FullScreenWithActions": {
+    "text": "Full-screen expansion with a footer action",
+    "source": "aa36144e"
+  },
+  "WebView.lead": {
+    "text": "Use WebView to embed a web page or map inline and expand it into a sheet or full screen without reloading.",
+    "source": "a47d019e"
+  },
+  "WebView.tagline": {
+    "text": "Embed a web page",
+    "source": "df99be62"
+  }
+}

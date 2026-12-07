@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Colour" } }
+{ "navigationBar": { "title": { "message": "guide.colour.title" } } }

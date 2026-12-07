@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Gestures" } }
+{ "navigationBar": { "title": { "message": "guide.gestures.title" } } }

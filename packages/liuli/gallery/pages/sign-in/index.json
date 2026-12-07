@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Sign in" } }
+{ "navigationBar": { "title": { "message": "guide.signIn.title" } } }

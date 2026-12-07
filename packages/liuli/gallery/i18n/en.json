@@ -1,0 +1,1974 @@
+{
+  "masthead.tagline": {
+    "defaultMessage": "LingXia's design system for GPU pages.",
+    "description": "The sentence under Liuli's name at the top of the home page."
+  },
+  "status.preview": {
+    "defaultMessage": "Preview",
+    "description": "The package's release status, after its version number: not yet stable."
+  },
+  "status.stable": {
+    "defaultMessage": "Stable",
+    "description": "The package's release status, after its version number."
+  },
+  "home.search": {
+    "defaultMessage": "Search components",
+    "description": "Label and placeholder of the home page's search field."
+  },
+  "home.group.foundations": {
+    "defaultMessage": "Foundations",
+    "description": "Heading of the home page's group of guides to colour, type, shape and motion."
+  },
+  "home.group.components": {
+    "defaultMessage": "Components",
+    "description": "Heading of the home page's group of component categories."
+  },
+  "home.group.patterns": {
+    "defaultMessage": "Patterns",
+    "description": "Heading of the home page's group of whole example screens."
+  },
+  "home.row.guides": {
+    "defaultMessage": "Guides",
+    "description": "The one row under Foundations on the home page: it opens the guides."
+  },
+  "home.row.screens": {
+    "defaultMessage": "Screens",
+    "description": "The one row under Patterns on the home page: it opens the example screens."
+  },
+  "home.results": {
+    "defaultMessage": "{count, plural, one {# result} other {# results}}",
+    "description": "Heading of the search results; count = how many matched."
+  },
+  "home.noMatches": {
+    "defaultMessage": "Nothing matches",
+    "description": "Title shown when a search finds nothing."
+  },
+  "home.noMatchesDetail": {
+    "defaultMessage": "No component, guide or pattern matches “{query}”.",
+    "description": "Line under Nothing matches; query = what was searched for."
+  },
+  "count.components": {
+    "defaultMessage": "{count, plural, one {# component} other {# components}}",
+    "description": "Heading over a category page's tiles; count = how many components it holds."
+  },
+  "count.guides": {
+    "defaultMessage": "{count, plural, one {# guide} other {# guides}}",
+    "description": "Heading over the Foundations page's tiles; count = how many guides."
+  },
+  "count.patterns": {
+    "defaultMessage": "{count, plural, one {# pattern} other {# patterns}}",
+    "description": "Heading over the Patterns page's tiles; count = how many example screens."
+  },
+  "workspace.overview": {
+    "defaultMessage": "Overview",
+    "description": "The first entry of the wide-window gallery list: the home page's contents."
+  },
+  "workspace.list": {
+    "defaultMessage": "Gallery",
+    "description": "Accessible name of the wide-window gallery's side list."
+  },
+  "workspace.nav": {
+    "defaultMessage": "Gallery pages",
+    "description": "Accessible name of the list of every gallery page."
+  },
+  "content.colour.lead": {
+    "defaultMessage": "Components never name a colour, only a role. The theme gives each role a light and a dark value, so this page changes with the appearance.",
+    "description": "The opening paragraph of the Colour guide."
+  },
+  "content.colour.surfaces": {
+    "defaultMessage": "Surfaces",
+    "description": "Section heading on the Colour guide: the surface roles."
+  },
+  "content.colour.canvasUse": {
+    "defaultMessage": "The page behind everything",
+    "description": "The use under the canvas role on the Colour guide's swatch list."
+  },
+  "content.colour.surfaceUse": {
+    "defaultMessage": "Cards, stages and inputs",
+    "description": "The use under the surface role on the Colour guide's swatch list."
+  },
+  "content.colour.surfaceRaisedUse": {
+    "defaultMessage": "Raised cards and segment thumbs",
+    "description": "The use under the surface-raised role on the Colour guide's swatch list."
+  },
+  "content.colour.surfaceOverlayUse": {
+    "defaultMessage": "Menus, popovers, dialogs and sheets",
+    "description": "The use under the surface-overlay role on the Colour guide's swatch list."
+  },
+  "content.colour.surfaceSunkenUse": {
+    "defaultMessage": "Wells inside a surface",
+    "description": "The use under the surface-sunken role on the Colour guide's swatch list."
+  },
+  "content.colour.scrimUse": {
+    "defaultMessage": "Dims the page behind a modal dialog",
+    "description": "The use under the scrim role on the Colour guide's swatch list."
+  },
+  "content.colour.text": {
+    "defaultMessage": "Text",
+    "description": "Section heading on the Colour guide: the text roles."
+  },
+  "content.colour.textUse": {
+    "defaultMessage": "Body text and titles",
+    "description": "The use under the text role on the Colour guide's swatch list."
+  },
+  "content.colour.textMutedUse": {
+    "defaultMessage": "Secondary text and captions",
+    "description": "The use under the text-muted role on the Colour guide's swatch list."
+  },
+  "content.colour.textFaintUse": {
+    "defaultMessage": "Placeholders and hints",
+    "description": "The use under the text-faint role on the Colour guide's swatch list."
+  },
+  "content.colour.selectionUse": {
+    "defaultMessage": "Selected text",
+    "description": "The use under the selection role on the Colour guide's swatch list."
+  },
+  "content.colour.lines": {
+    "defaultMessage": "Lines",
+    "description": "Section heading on the Colour guide: the line roles (dividers, borders, focus)."
+  },
+  "content.colour.lineUse": {
+    "defaultMessage": "Dividers between rows",
+    "description": "The use under the line role on the Colour guide's swatch list."
+  },
+  "content.colour.lineStrongUse": {
+    "defaultMessage": "Input borders, 3:1 on a surface",
+    "description": "The use under the line-strong role on the Colour guide's swatch list. 3:1 is a contrast ratio."
+  },
+  "content.colour.focusUse": {
+    "defaultMessage": "The ring around a focused control",
+    "description": "The use under the focus role on the Colour guide's swatch list."
+  },
+  "content.colour.accent": {
+    "defaultMessage": "Accent",
+    "description": "Section heading on the Colour guide: the accent roles."
+  },
+  "content.colour.accentUse": {
+    "defaultMessage": "Links, selection and marks; text that reads on any surface",
+    "description": "The use under the accent role on the Colour guide's swatch list."
+  },
+  "content.colour.accentSolidUse": {
+    "defaultMessage": "Controls that are pressed or switched: the primary button, checked marks, the Switch track; with on-accent-solid",
+    "description": "The use under the accent-solid role on the Colour guide's swatch list. Switch and on-accent-solid are names: keep them."
+  },
+  "content.colour.accentSoftUse": {
+    "defaultMessage": "Quiet highlights, with on-accent-soft",
+    "description": "The use under the accent-soft role on the Colour guide's swatch list. on-accent-soft is a role name: keep it."
+  },
+  "content.colour.knobUse": {
+    "defaultMessage": "Switch and slider thumbs, white in both appearances",
+    "description": "The use under the knob role on the Colour guide's swatch list."
+  },
+  "content.colour.status": {
+    "defaultMessage": "Status",
+    "description": "Section heading on the Colour guide: the status roles (danger, warning, success)."
+  },
+  "content.colour.statusNote": {
+    "defaultMessage": "Each status has three tones: the status colour for words and filled badges, its mark for dots and shapes, its soft for fills behind text. A mark is never used for text.",
+    "description": "Note under the Status heading of the Colour guide; mark and soft name role suffixes."
+  },
+  "content.colour.dangerUse": {
+    "defaultMessage": "Errors, in words",
+    "description": "The use under the danger role on the Colour guide's swatch list."
+  },
+  "content.colour.dangerSolidUse": {
+    "defaultMessage": "The destructive button, with on-danger-solid",
+    "description": "The use under the danger-solid role on the Colour guide's swatch list. on-danger-solid is a role name: keep it."
+  },
+  "content.colour.dangerMarkUse": {
+    "defaultMessage": "A dot or a shape that says danger",
+    "description": "The use under the danger-mark role on the Colour guide's swatch list."
+  },
+  "content.colour.dangerSoftUse": {
+    "defaultMessage": "Behind an error label",
+    "description": "The use under the danger-soft role on the Colour guide's swatch list."
+  },
+  "content.colour.warningUse": {
+    "defaultMessage": "Something needs a look, in words",
+    "description": "The use under the warning role on the Colour guide's swatch list."
+  },
+  "content.colour.warningMarkUse": {
+    "defaultMessage": "A dot or a shape that says take care",
+    "description": "The use under the warning-mark role on the Colour guide's swatch list."
+  },
+  "content.colour.warningSoftUse": {
+    "defaultMessage": "Behind a warning label",
+    "description": "The use under the warning-soft role on the Colour guide's swatch list."
+  },
+  "content.colour.successUse": {
+    "defaultMessage": "Done, or healthy, in words",
+    "description": "The use under the success role on the Colour guide's swatch list."
+  },
+  "content.colour.successMarkUse": {
+    "defaultMessage": "A dot or a shape that says all is well",
+    "description": "The use under the success-mark role on the Colour guide's swatch list."
+  },
+  "content.colour.successSoftUse": {
+    "defaultMessage": "Behind a success label",
+    "description": "The use under the success-soft role on the Colour guide's swatch list."
+  },
+  "content.colour.appColours": {
+    "defaultMessage": "App colours",
+    "description": "Section heading on the Colour guide: colours an app defines in its own theme."
+  },
+  "content.colour.appColoursNote": {
+    "defaultMessage": "Colours an app owns go in its theme's colors, each with a light and a dark value and a use the build proves. They become classes like the roles: bg-sunrise, text-on-sunrise, from-sunrise.",
+    "description": "Note under App colours on the Colour guide. `colors` is a theme field and the bg-…/text-…/from-… names are class names: keep them."
+  },
+  "content.colour.trailUse": {
+    "defaultMessage": "graphic: a route on a map, 3:1 on the surfaces it sits on",
+    "description": "The use under the app colour trail on the Colour guide. The leading word is the theme's use value (graphic): keep it."
+  },
+  "content.colour.climbUse": {
+    "defaultMessage": "text: metres gained, 4.5:1 on the surface",
+    "description": "The use under the app colour climb on the Colour guide. The leading word is the theme's use value (text): keep it."
+  },
+  "content.colour.sunriseUse": {
+    "defaultMessage": "fill: a band that carries words, with on-sunrise",
+    "description": "The use under the app colour sunrise on the Colour guide. The leading word is the theme's use value (fill): keep it."
+  },
+  "content.colour.duskUse": {
+    "defaultMessage": "fill: with on-dusk",
+    "description": "The use under the app colour dusk on the Colour guide. The leading word is the theme's use value (fill): keep it."
+  },
+  "content.colour.goldenHour": {
+    "defaultMessage": "Golden hour",
+    "description": "Sample words on a sunrise-to-dusk gradient band on the Colour guide; short."
+  },
+  "content.colour.gradientNote": {
+    "defaultMessage": "A gradient between app colours; its words are measured against every stop",
+    "description": "What the sunrise-to-dusk gradient sample on the Colour guide shows: text contrast is checked at each colour stop."
+  },
+  "content.colour.data": {
+    "defaultMessage": "Data",
+    "description": "Section heading on the Colour guide: the chart series colours."
+  },
+  "content.colour.dataNote": {
+    "defaultMessage": "chart-1 to chart-5: chart series, in this order",
+    "description": "Caption under the five chart colour bars on the Colour guide; chart-1 and chart-5 are role names: keep them."
+  },
+  "content.conversation.yesterday": {
+    "defaultMessage": "Yesterday",
+    "description": "Yesterday, as a short date: a day divider between messages, or when a request arrived in a list. Short."
+  },
+  "content.conversation.coastOnSaturday": {
+    "defaultMessage": "Are we still on for the coast on Saturday?",
+    "description": "A sample chat message from Kai on the Conversation screen, between two friends planning a Saturday trip to the coast; casual."
+  },
+  "content.conversation.bringTheTent": {
+    "defaultMessage": "I can drive if you bring the tent.",
+    "description": "A sample chat message from Kai on the Conversation screen, between two friends planning a Saturday trip to the coast; casual."
+  },
+  "content.conversation.tentPacked": {
+    "defaultMessage": "Yes! The tent is packed.",
+    "description": "A sample chat message from the reader on the Conversation screen, between two friends planning a Saturday trip to the coast; casual."
+  },
+  "content.conversation.leavingAtEight": {
+    "defaultMessage": "Leaving at eight from the east gate?",
+    "description": "A sample chat message from the reader on the Conversation screen, between two friends planning a Saturday trip to the coast; casual."
+  },
+  "content.conversation.today": {
+    "defaultMessage": "Today",
+    "description": "Day divider between messages on the Conversation screen."
+  },
+  "content.conversation.eightWorks": {
+    "defaultMessage": "Eight works. The directions are at https://example.com/maps/place/east-gate-car-park-level-two",
+    "description": "A sample chat message from Kai on the Conversation screen, between two friends planning a Saturday trip to the coast; casual. Keep the link exactly as it is: it shows how a long link wraps."
+  },
+  "content.conversation.roadPastPier": {
+    "defaultMessage": "Got it. Is the road past the pier open again?",
+    "description": "A sample chat message from the reader on the Conversation screen, between two friends planning a Saturday trip to the coast; casual."
+  },
+  "content.conversation.openedOnMonday": {
+    "defaultMessage": "It opened on Monday.",
+    "description": "A sample chat message from Kai on the Conversation screen, between two friends planning a Saturday trip to the coast; casual."
+  },
+  "content.conversation.seeTheCar": {
+    "defaultMessage": "Can you see the car?",
+    "description": "A sample chat message from the reader on the Conversation screen, between two friends planning a Saturday trip to the coast; casual. This one failed to send."
+  },
+  "content.conversation.online": {
+    "defaultMessage": "Online",
+    "description": "Status under the contact's name at the top of the Conversation screen."
+  },
+  "content.conversation.details": {
+    "defaultMessage": "Conversation details",
+    "description": "Spoken label of the info button at the top of the Conversation screen."
+  },
+  "content.conversation.openedDetails": {
+    "defaultMessage": "Opened the conversation details",
+    "description": "Status line under the Conversation screen after the info button is pressed (the demo opens nothing)."
+  },
+  "content.conversation.messagesWith": {
+    "defaultMessage": "Messages with {name}",
+    "description": "Spoken name of the message list on the Conversation screen; name = the contact."
+  },
+  "content.conversation.notSent": {
+    "defaultMessage": "Not sent",
+    "description": "Under a message that failed to send on the Conversation screen."
+  },
+  "content.conversation.sendAgain": {
+    "defaultMessage": "Send again",
+    "description": "Spoken label of the retry button beside a message that failed to send."
+  },
+  "content.conversation.messageTo": {
+    "defaultMessage": "Message to {name}",
+    "description": "Spoken label of the message field on the Conversation screen; name = the contact's full name."
+  },
+  "content.conversation.messagePlaceholder": {
+    "defaultMessage": "Message {name}",
+    "description": "Placeholder of the message field on the Conversation screen; name = the contact's first name. Short."
+  },
+  "content.conversation.attach": {
+    "defaultMessage": "Attach a file",
+    "description": "Spoken label of the paper-clip button in the message field."
+  },
+  "content.conversation.openedFilePicker": {
+    "defaultMessage": "Opened the file picker",
+    "description": "Status line under the Conversation screen after the attach button is pressed (the demo opens nothing)."
+  },
+  "content.dashboard.weekday": {
+    "defaultMessage": "{day, select, mon {Mon} tue {Tue} wed {Wed} thu {Thu} fri {Fri} sat {Sat} other {Sun}}",
+    "description": "A day's short name under a bar of the Dashboard screen's revenue chart; day = mon…sun. Short."
+  },
+  "content.dashboard.novemberDay": {
+    "defaultMessage": "{day} Nov",
+    "description": "A short date in November, under a bar of the Dashboard's revenue chart or at the end of a request's row; day = 1…30. Short."
+  },
+  "content.dashboard.month": {
+    "defaultMessage": "{month, select, jan {Jan} feb {Feb} mar {Mar} apr {Apr} may {May} jun {Jun} jul {Jul} aug {Aug} sep {Sep} oct {Oct} nov {Nov} other {Dec}}",
+    "description": "A month's short name under the Dashboard screen's revenue chart; month = jan…dec. Short."
+  },
+  "content.dashboard.vsLastWeek": {
+    "defaultMessage": "vs last week",
+    "description": "What a Dashboard figure's change is measured against, under the figure."
+  },
+  "content.dashboard.vsOctober": {
+    "defaultMessage": "vs October",
+    "description": "What a Dashboard figure's change is measured against, under the figure."
+  },
+  "content.dashboard.vs2025": {
+    "defaultMessage": "vs 2025",
+    "description": "What a Dashboard figure's change is measured against, under the figure."
+  },
+  "content.dashboard.web": {
+    "defaultMessage": "Web",
+    "description": "A sales channel, under a bar of the Dashboard's orders-by-channel chart: the website. Short."
+  },
+  "content.dashboard.app": {
+    "defaultMessage": "App",
+    "description": "A sales channel, under a bar of the Dashboard's orders-by-channel chart: the mobile app. Short."
+  },
+  "content.dashboard.shops": {
+    "defaultMessage": "Shops",
+    "description": "A sales channel, under a bar of the Dashboard's orders-by-channel chart: physical shops. Short."
+  },
+  "content.dashboard.partners": {
+    "defaultMessage": "Partners",
+    "description": "A sales channel, under a bar of the Dashboard's orders-by-channel chart: resellers. Short."
+  },
+  "content.dashboard.last7Days": {
+    "defaultMessage": "Last 7 days",
+    "description": "The span of the Dashboard's channel chart and top-products table."
+  },
+  "content.dashboard.last30Days": {
+    "defaultMessage": "Last 30 days",
+    "description": "The span of the Dashboard's channel chart and top-products table."
+  },
+  "content.dashboard.yearSoFar": {
+    "defaultMessage": "2026 so far",
+    "description": "The span of the Dashboard's channel chart and top-products table: this year to date."
+  },
+  "content.dashboard.linenShirt": {
+    "defaultMessage": "Linen shirt",
+    "description": "A sample product in the Dashboard's top-products table."
+  },
+  "content.dashboard.canvasTote": {
+    "defaultMessage": "Canvas tote",
+    "description": "A sample product in the Dashboard's top-products table: a canvas tote bag."
+  },
+  "content.dashboard.woolBeanie": {
+    "defaultMessage": "Wool beanie",
+    "description": "A sample product in the Dashboard's top-products table."
+  },
+  "content.dashboard.leatherBelt": {
+    "defaultMessage": "Leather belt",
+    "description": "A sample product in the Dashboard's top-products table."
+  },
+  "content.dashboard.rainJacket": {
+    "defaultMessage": "Rain jacket",
+    "description": "A sample product in the Dashboard's top-products table."
+  },
+  "content.dashboard.inStock": {
+    "defaultMessage": "In stock",
+    "description": "Badge in the Stock column of the Dashboard's top-products table. Short."
+  },
+  "content.dashboard.lowStock": {
+    "defaultMessage": "Low",
+    "description": "Badge in the Stock column of the Dashboard's top-products table: few left. Short."
+  },
+  "content.dashboard.soldOut": {
+    "defaultMessage": "Sold out",
+    "description": "Badge in the Stock column of the Dashboard's top-products table. Short."
+  },
+  "content.dashboard.points": {
+    "defaultMessage": "{value} pt",
+    "description": "A change in a rate, in percentage points, beside the Dashboard's refund rate; value = a number like 0.3."
+  },
+  "content.dashboard.deltaWords": {
+    "defaultMessage": "{name} {direction, select, flat {unchanged} up {up {change}} other {down {change}}} {versus}",
+    "description": "What a screen reader says for a Dashboard figure's change: name = the figure (Revenue), change = 3.2% or 0.3 pt, versus = the 'vs last week' text."
+  },
+  "content.dashboard.revenue": {
+    "defaultMessage": "Revenue",
+    "description": "Name of the Dashboard's revenue figure, chart title and table column."
+  },
+  "content.dashboard.orders": {
+    "defaultMessage": "Orders",
+    "description": "Name of the Dashboard's order-count figure."
+  },
+  "content.dashboard.averageOrder": {
+    "defaultMessage": "Average order",
+    "description": "Name of the Dashboard's average order value figure."
+  },
+  "content.dashboard.refundRate": {
+    "defaultMessage": "Refund rate",
+    "description": "Name of the Dashboard's refund rate figure."
+  },
+  "content.dashboard.overThePeriod": {
+    "defaultMessage": "{name} over the period",
+    "description": "Spoken name of the small trend line in a Dashboard figure; name = the figure (Revenue)."
+  },
+  "content.dashboard.sales": {
+    "defaultMessage": "Sales",
+    "description": "Heading of the Dashboard screen."
+  },
+  "content.dashboard.store": {
+    "defaultMessage": "Linden Street store · all channels",
+    "description": "What the Dashboard screen covers, under its heading: one sample shop, every sales channel."
+  },
+  "content.dashboard.period": {
+    "defaultMessage": "Period",
+    "description": "Spoken label of the Dashboard's week/month/year switch."
+  },
+  "content.dashboard.week": {
+    "defaultMessage": "Week",
+    "description": "A segment of the Dashboard's period switch. Short."
+  },
+  "content.dashboard.monthPeriod": {
+    "defaultMessage": "Month",
+    "description": "A segment of the Dashboard's period switch. Short."
+  },
+  "content.dashboard.year": {
+    "defaultMessage": "Year",
+    "description": "A segment of the Dashboard's period switch. Short."
+  },
+  "content.dashboard.revenueByDay": {
+    "defaultMessage": "Revenue by day",
+    "description": "Spoken name of the Dashboard's revenue chart."
+  },
+  "content.dashboard.byMonth": {
+    "defaultMessage": "By month",
+    "description": "Under the title of the Dashboard's revenue chart, in the year view."
+  },
+  "content.dashboard.byDay": {
+    "defaultMessage": "By day",
+    "description": "Under the title of the Dashboard's revenue chart, in the week and month views."
+  },
+  "content.dashboard.ordersByChannel": {
+    "defaultMessage": "Orders by channel",
+    "description": "Title and spoken name of the Dashboard's channel bar chart."
+  },
+  "content.dashboard.topProducts": {
+    "defaultMessage": "Top products",
+    "description": "Heading and spoken name of the Dashboard's best-selling products table."
+  },
+  "content.dashboard.product": {
+    "defaultMessage": "Product",
+    "description": "Column header in the Dashboard's top-products table."
+  },
+  "content.dashboard.stock": {
+    "defaultMessage": "Stock",
+    "description": "Column header in the Dashboard's top-products table: whether it is in stock."
+  },
+  "content.dashboard.sold": {
+    "defaultMessage": "Sold",
+    "description": "Column header in the Dashboard's top-products table: units sold. Short."
+  },
+  "content.elevation.flat": {
+    "defaultMessage": "Flat",
+    "description": "Name of the lowest elevation level on the Elevation guide: no shadow."
+  },
+  "content.elevation.flatUse": {
+    "defaultMessage": "Cards and lists: a hairline, no shadow",
+    "description": "What the Flat level is for, on the Elevation guide."
+  },
+  "content.elevation.resting": {
+    "defaultMessage": "Resting",
+    "description": "Name of an elevation level on the Elevation guide: a card resting on the page with a contact shadow."
+  },
+  "content.elevation.restingUse": {
+    "defaultMessage": "A raised card: a contact shadow, one surface step up in dark",
+    "description": "What the Resting level is for, on the Elevation guide; in the dark appearance its surface is one step lighter."
+  },
+  "content.elevation.raised": {
+    "defaultMessage": "Raised",
+    "description": "Name of an elevation level on the Elevation guide: things that float over the page, like menus."
+  },
+  "content.elevation.raisedUse": {
+    "defaultMessage": "Menus and anything that floats over the page: a further step up in dark",
+    "description": "What the Raised level is for, on the Elevation guide."
+  },
+  "content.elevation.lead": {
+    "defaultMessage": "Most of the page stays flat; cards rest on it with a contact shadow, and only overlays (menus, popovers, dialogs, sheets) float with the raised shadow. A shadow says a thing sits above the page and will go away; each one is a tight contact shadow under a wide soft one, over a hairline that keeps the edge in dark.",
+    "description": "The opening paragraph of the Elevation guide."
+  },
+  "content.elevation.twoLevels": {
+    "defaultMessage": "The two levels",
+    "description": "Section heading on the Elevation guide: raised and modal side by side."
+  },
+  "content.elevation.menuOverPage": {
+    "defaultMessage": "A menu over the page",
+    "description": "Caption under the Raised sample on the Elevation guide."
+  },
+  "content.elevation.modal": {
+    "defaultMessage": "Modal",
+    "description": "Name of the highest elevation level on the Elevation guide: dialogs over a scrim."
+  },
+  "content.elevation.dialogOverScrim": {
+    "defaultMessage": "A dialog over the scrim",
+    "description": "Caption under the Modal sample on the Elevation guide; the scrim is the dimming layer behind a dialog."
+  },
+  "content.elevation.whenToUse": {
+    "defaultMessage": "When to use each",
+    "description": "Section heading on the Elevation guide: each level with what it is for."
+  },
+  "content.elevation.modalUse": {
+    "defaultMessage": "Dialogs, over a scrim that dims the page",
+    "description": "What the Modal level is for, on the Elevation guide."
+  },
+  "content.gestures.harbour": {
+    "defaultMessage": "Harbour",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.orchard": {
+    "defaultMessage": "Orchard",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.ridge": {
+    "defaultMessage": "Ridge",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.market": {
+    "defaultMessage": "Market",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.lighthouse": {
+    "defaultMessage": "Lighthouse",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.vineyard": {
+    "defaultMessage": "Vineyard",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.oldTown": {
+    "defaultMessage": "Old town",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.dunes": {
+    "defaultMessage": "Dunes",
+    "description": "A sample place on the swipeable card deck of the Gestures guide; short, one or two words."
+  },
+  "content.gestures.places": {
+    "defaultMessage": "Places",
+    "description": "Spoken name of the swipeable card deck on the Gestures guide."
+  },
+  "content.gestures.placeOf": {
+    "defaultMessage": "{place}, {index} of {total}",
+    "description": "What a screen reader says for the card deck on the Gestures guide: the place and its position."
+  },
+  "content.gestures.indexOf": {
+    "defaultMessage": "{index} of {total}",
+    "description": "Position under the place name on the Gestures guide's card deck. Short."
+  },
+  "content.gestures.previous": {
+    "defaultMessage": "Previous",
+    "description": "Spoken label of the button that shows the previous card on the Gestures guide."
+  },
+  "content.gestures.next": {
+    "defaultMessage": "Next",
+    "description": "Spoken label of the button that shows the next card on the Gestures guide."
+  },
+  "content.gestures.sent": {
+    "defaultMessage": "Sent",
+    "description": "Status under the record button on the Gestures guide after a voice message is sent."
+  },
+  "content.gestures.discarded": {
+    "defaultMessage": "Discarded",
+    "description": "Status under the record button on the Gestures guide after the recording is thrown away."
+  },
+  "content.gestures.releaseToDiscard": {
+    "defaultMessage": "Release to discard",
+    "description": "Status under the record button while the finger has slid up far enough to cancel."
+  },
+  "content.gestures.recording": {
+    "defaultMessage": "Recording",
+    "description": "Status under the record button while it records."
+  },
+  "content.gestures.holdToRecord": {
+    "defaultMessage": "Hold to record",
+    "description": "Status under the record button before anything happens."
+  },
+  "content.gestures.record": {
+    "defaultMessage": "Record",
+    "description": "Spoken label of the microphone button on the Gestures guide."
+  },
+  "content.gestures.clip": {
+    "defaultMessage": "Clip {index}",
+    "description": "Title of a sample full-screen video page in the Gestures guide's feed; index = 1, 2, 3."
+  },
+  "content.gestures.clipState": {
+    "defaultMessage": "{paused, select, true {Paused} other {Playing}} · {position}{fast, select, true { · 2×} other {}}",
+    "description": "Playback line under a clip in the Gestures guide's feed; position = 0:30, and 2× shows while held for fast play."
+  },
+  "content.gestures.clips": {
+    "defaultMessage": "Clips",
+    "description": "Spoken name of the full-screen feed on the Gestures guide."
+  },
+  "content.gestures.bayAtSunrise": {
+    "defaultMessage": "The bay at sunrise",
+    "description": "Spoken name of the zoomable photo on the Gestures guide."
+  },
+  "content.gestures.zoomOut": {
+    "defaultMessage": "Zoom out",
+    "description": "Spoken label of the zoom-out button under the photo."
+  },
+  "content.gestures.zoomIn": {
+    "defaultMessage": "Zoom in",
+    "description": "Spoken label of the zoom-in button under the photo."
+  },
+  "content.gestures.whole": {
+    "defaultMessage": "Whole",
+    "description": "Button under the photo that zooms back out to show the whole picture. Short."
+  },
+  "content.gestures.lead": {
+    "defaultMessage": "useGesture hears what one finger does on a surface: a tap, a double tap, a hold, a pan or a swipe. usePanZoom zooms and pans a picture by pinch, double tap, drag and the wheel. Both run in the View, one event per frame.",
+    "description": "The opening paragraph of the Gestures guide; useGesture, usePanZoom and View are API names: keep them."
+  },
+  "content.gestures.shortcut": {
+    "defaultMessage": "A gesture is a shortcut. Each swipe has a button that does the same, each hold a press that toggles, and a feed of full-screen pages is a snapping scroll, which follows the finger.",
+    "description": "The second paragraph of the Gestures guide."
+  },
+  "content.gestures.swipe": {
+    "defaultMessage": "Swipe",
+    "description": "Section heading on the Gestures guide."
+  },
+  "content.gestures.swipeNote": {
+    "defaultMessage": "24 pt at 400 pt/s, or 96 pt at any speed. The arrow keys and a screen reader step it too",
+    "description": "Note under the Swipe heading: how far and fast a finger must move to count as a swipe. pt is points."
+  },
+  "content.gestures.swipeCaption": {
+    "defaultMessage": "Swipe the card sideways, or use the buttons",
+    "description": "Caption above the card deck on the Gestures guide."
+  },
+  "content.gestures.hold": {
+    "defaultMessage": "Hold",
+    "description": "Section heading on the Gestures guide: long press."
+  },
+  "content.gestures.holdNote": {
+    "defaultMessage": "The system's long-press time, with a tick; the button under it does not click",
+    "description": "Note under the Hold heading: a hold lasts the system's long-press time and gives a haptic tick."
+  },
+  "content.gestures.holdCaption": {
+    "defaultMessage": "Hold to record, slide up to discard, release to send. A press toggles",
+    "description": "Caption above the record button on the Gestures guide."
+  },
+  "content.gestures.feed": {
+    "defaultMessage": "Taps in a feed",
+    "description": "Section heading on the Gestures guide: taps on full-screen pages of a feed."
+  },
+  "content.gestures.feedNote": {
+    "defaultMessage": "Each page keeps no axis, so the scroll around it pages",
+    "description": "Note under Taps in a feed: a page claims no drag direction, so the surrounding scroll turns the pages."
+  },
+  "content.gestures.feedCaption": {
+    "defaultMessage": "Tap to pause, double tap a half to skip 10 s, hold for 2×, swipe up for the next clip",
+    "description": "Caption above the feed on the Gestures guide."
+  },
+  "content.gestures.zoomAndPan": {
+    "defaultMessage": "Zoom and pan",
+    "description": "Section heading on the Gestures guide."
+  },
+  "content.gestures.zoomNote": {
+    "defaultMessage": "Up to 4×; past a limit or an edge it springs back",
+    "description": "Note under Zoom and pan on the Gestures guide."
+  },
+  "content.gestures.zoomCaption": {
+    "defaultMessage": "Pinch, double tap, drag while zoomed, or use the buttons",
+    "description": "Caption above the zoomable photo on the Gestures guide."
+  },
+  "content.motion.save": {
+    "defaultMessage": "Save",
+    "description": "A sample Save button, on the Motion guide's press demo and the Shape and spacing guide's focus sample."
+  },
+  "content.motion.saved": {
+    "defaultMessage": "Saved",
+    "description": "Status line after the sample Save button is pressed on the Motion guide."
+  },
+  "content.motion.preview": {
+    "defaultMessage": "Preview",
+    "description": "A sample secondary button on the Motion guide's press demo."
+  },
+  "content.motion.openedPreview": {
+    "defaultMessage": "Opened the preview",
+    "description": "Status line after the sample Preview button is pressed (the demo opens nothing)."
+  },
+  "content.motion.backupFinished": {
+    "defaultMessage": "Backup finished",
+    "description": "Title of the sample panel that fades in on the Motion guide."
+  },
+  "content.motion.backupDetail": {
+    "defaultMessage": "3,214 notes are on this device and in the cloud.",
+    "description": "Second line of the sample panel that fades in on the Motion guide, in a notes app."
+  },
+  "content.motion.replay": {
+    "defaultMessage": "Replay",
+    "description": "Button that plays the panel's entrance again on the Motion guide."
+  },
+  "content.motion.openDialog": {
+    "defaultMessage": "Open dialog",
+    "description": "Button that opens the sample dialog on the Motion guide."
+  },
+  "content.motion.turnOnBackups": {
+    "defaultMessage": "Turn on backups?",
+    "description": "Title of the sample dialog on the Motion guide, in a notes app."
+  },
+  "content.motion.backupsDescription": {
+    "defaultMessage": "Your notes are copied to the cloud every night.",
+    "description": "Body of the sample backups dialog on the Motion guide."
+  },
+  "content.motion.notNow": {
+    "defaultMessage": "Not now",
+    "description": "Button that closes the sample backups dialog without turning backups on."
+  },
+  "content.motion.turnOn": {
+    "defaultMessage": "Turn on",
+    "description": "Primary button of the sample backups dialog."
+  },
+  "content.motion.openMenu": {
+    "defaultMessage": "Open menu",
+    "description": "Button that opens the sample menu on the Motion guide."
+  },
+  "content.motion.rename": {
+    "defaultMessage": "Rename",
+    "description": "Item of a sample menu: rename the thing."
+  },
+  "content.motion.duplicate": {
+    "defaultMessage": "Duplicate",
+    "description": "Item of the sample menu on the Motion guide: make a copy."
+  },
+  "content.motion.moveToFolder": {
+    "defaultMessage": "Move to folder",
+    "description": "Item of the sample menu on the Motion guide."
+  },
+  "content.motion.chose": {
+    "defaultMessage": "Chose {item}",
+    "description": "Status line after a sample menu item is chosen; item = the item's text."
+  },
+  "content.motion.lead": {
+    "defaultMessage": "Motion is short and eases out: it confirms a touch or shows where something came from, then gets out of the way.",
+    "description": "The opening paragraph of the Motion guide."
+  },
+  "content.motion.timing": {
+    "defaultMessage": "What appears on its own, a dialog or a new panel, rises 8 px as it fades in, in duration-base (200 ms). What opens from something, a menu, a popover, a tooltip or suggestions, slides 4 px out from it as it fades, in duration-fast (150 ms); nothing that holds a scroll or a field scales.",
+    "description": "The second paragraph of the Motion guide; duration-base and duration-fast are token names: keep them."
+  },
+  "content.motion.press": {
+    "defaultMessage": "Press",
+    "description": "Section heading on the Motion guide: how a pressed control responds."
+  },
+  "content.motion.pressCaption": {
+    "defaultMessage": "The fill changes in 150 ms, ease-out. Press and hold to see it",
+    "description": "Caption of the press demo on the Motion guide; ease-out is a timing curve name: keep it."
+  },
+  "content.motion.enter": {
+    "defaultMessage": "Enter",
+    "description": "Section heading on the Motion guide: how a new panel appears."
+  },
+  "content.motion.enterCaption": {
+    "defaultMessage": "Fades in and rises 8 px in 200 ms (duration-base), ease-out",
+    "description": "Caption of the entrance demo on the Motion guide."
+  },
+  "content.motion.dialog": {
+    "defaultMessage": "Dialog",
+    "description": "Dialog, as a section heading on the Motion guide and a corner name on the Shape and spacing guide."
+  },
+  "content.motion.dialogCaption": {
+    "defaultMessage": "Rises 8 px as it fades, and leaves the same way, in 200 ms (duration-base)",
+    "description": "Caption of the dialog demo on the Motion guide."
+  },
+  "content.motion.menu": {
+    "defaultMessage": "Menu",
+    "description": "Section heading on the Motion guide."
+  },
+  "content.motion.menuCaption": {
+    "defaultMessage": "Slides 4 px out from its trigger as it fades, in 150 ms (duration-fast)",
+    "description": "Caption of the menu demo on the Motion guide; the trigger is the button that opens it."
+  },
+  "content.motion.waiting": {
+    "defaultMessage": "Waiting",
+    "description": "Section heading on the Motion guide: progress of unknown length."
+  },
+  "content.motion.waitingCaption": {
+    "defaultMessage": "An unknown amount sweeps the track every 1.2 s",
+    "description": "Caption of the indeterminate progress bar on the Motion guide."
+  },
+  "content.motion.preparingExport": {
+    "defaultMessage": "Preparing the export",
+    "description": "Spoken label of the sample progress bar on the Motion guide."
+  },
+  "content.listAndDetail.design": {
+    "defaultMessage": "Design",
+    "description": "A sample team, under the sender's name in the List and detail screen's requests. One word."
+  },
+  "content.listAndDetail.engineering": {
+    "defaultMessage": "Engineering",
+    "description": "A sample team, under the sender's name in the List and detail screen's requests. One word."
+  },
+  "content.listAndDetail.support": {
+    "defaultMessage": "Support",
+    "description": "A sample team, under the sender's name in the List and detail screen's requests. One word."
+  },
+  "content.listAndDetail.sales": {
+    "defaultMessage": "Sales",
+    "description": "A sample team, under the sender's name in the List and detail screen's requests. One word."
+  },
+  "content.listAndDetail.monday": {
+    "defaultMessage": "Mon",
+    "description": "When a request arrived (Monday), at the end of its row in the List and detail screen. Short."
+  },
+  "content.listAndDetail.dayOfNovember": {
+    "defaultMessage": "{day} November",
+    "description": "The date a request is needed by, on the List and detail screen; day of November."
+  },
+  "content.listAndDetail.dayOfDecember": {
+    "defaultMessage": "{day} December",
+    "description": "The date a request is needed by, on the List and detail screen; day of December."
+  },
+  "content.listAndDetail.r218Subject": {
+    "defaultMessage": "Two more seats for the research tool",
+    "description": "Subject of a sample spending request in the inbox of the List and detail screen; short, one line."
+  },
+  "content.listAndDetail.r218Amount": {
+    "defaultMessage": "€16 a month",
+    "description": "The amount of a sample request on the List and detail screen: a monthly cost."
+  },
+  "content.listAndDetail.r218Body": {
+    "defaultMessage": "We have **two researchers** starting on the 1st and the current plan has no seats left.\n\n- Plan: Team, billed yearly\n- Cost: €16 a month more\n- Needed by: 28 November\n\nI can cover it from the tools budget if that is easier.",
+    "description": "Body of a sample spending request on the List and detail screen, written by a colleague. It is Markdown: keep the ** bold, - list, 1. list, - [x] checklist and > quote marks. Team is a plan name."
+  },
+  "content.listAndDetail.r217Subject": {
+    "defaultMessage": "Conference travel, Lisbon",
+    "description": "Subject of a sample spending request in the inbox of the List and detail screen; short, one line."
+  },
+  "content.listAndDetail.r217Body": {
+    "defaultMessage": "Three days at the systems conference in March. Flights and hotel come to about **€1,180**.\n\n1. Flights booked by 15 December are a third cheaper\n2. The talk I submitted was accepted\n\n> Finance asked for the agenda; it is attached to the ticket.",
+    "description": "Body of a sample spending request on the List and detail screen, written by a colleague. It is Markdown: keep the ** bold, - list, 1. list, - [x] checklist and > quote marks."
+  },
+  "content.listAndDetail.r214Subject": {
+    "defaultMessage": "Replace the shared headset",
+    "description": "Subject of a sample spending request in the inbox of the List and detail screen; short, one line."
+  },
+  "content.listAndDetail.r214Body": {
+    "defaultMessage": "The headset at the support desk drops calls. A wired replacement is **€89**.\n\n- [x] Checked the warranty: expired in May\n- [x] Tried another cable\n- [ ] Order placed",
+    "description": "Body of a sample spending request on the List and detail screen, written by a colleague. It is Markdown: keep the ** bold, - list, 1. list, - [x] checklist and > quote marks."
+  },
+  "content.listAndDetail.r209Subject": {
+    "defaultMessage": "Customer dinner, 4 December",
+    "description": "Subject of a sample spending request in the inbox of the List and detail screen; short, one line."
+  },
+  "content.listAndDetail.r209Body": {
+    "defaultMessage": "Dinner for six with the Northwind team after the renewal call. Budget asked: **€420**.",
+    "description": "Body of a sample spending request on the List and detail screen, written by a colleague. It is Markdown: keep the ** bold, - list, 1. list, - [x] checklist and > quote marks. Northwind is a company name."
+  },
+  "content.listAndDetail.r204Subject": {
+    "defaultMessage": "Second monitor",
+    "description": "Subject of a sample spending request in the inbox of the List and detail screen; short, one line."
+  },
+  "content.listAndDetail.r204Body": {
+    "defaultMessage": "A 27-inch monitor for the build station, **€310**. The current one flickers on wake.",
+    "description": "Body of a sample spending request on the List and detail screen, written by a colleague. It is Markdown: keep the ** bold, - list, 1. list, - [x] checklist and > quote marks."
+  },
+  "content.listAndDetail.submitted": {
+    "defaultMessage": "Submitted",
+    "description": "Status badge of a request that waits for a decision, on the List and detail screen. Short."
+  },
+  "content.listAndDetail.inReview": {
+    "defaultMessage": "In review",
+    "description": "Status badge of a request being looked at, on the List and detail screen. Short."
+  },
+  "content.listAndDetail.approved": {
+    "defaultMessage": "Approved",
+    "description": "Status badge of an approved request, on the List and detail screen. Short."
+  },
+  "content.listAndDetail.rowDescription": {
+    "defaultMessage": "{unread, select, true {Unread · } other {}}{from} · {team}",
+    "description": "Second line of a request's row: whether it is unread, then the sender and their team."
+  },
+  "content.listAndDetail.moreActions": {
+    "defaultMessage": "More actions",
+    "description": "Spoken name of the share and print buttons above an open request."
+  },
+  "content.listAndDetail.share": {
+    "defaultMessage": "Share",
+    "description": "Spoken label of the share button above an open request."
+  },
+  "content.listAndDetail.shared": {
+    "defaultMessage": "Shared {subject}",
+    "description": "Status line after the share button is pressed; subject = the request's subject."
+  },
+  "content.listAndDetail.print": {
+    "defaultMessage": "Print",
+    "description": "Spoken label of the print button above an open request."
+  },
+  "content.listAndDetail.printed": {
+    "defaultMessage": "Printed {subject}",
+    "description": "Status line after the print button is pressed; subject = the request's subject."
+  },
+  "content.listAndDetail.details": {
+    "defaultMessage": "Details",
+    "description": "Heading of the facts at the end of an open request."
+  },
+  "content.listAndDetail.requestDetails": {
+    "defaultMessage": "Request details",
+    "description": "Spoken name of the list of facts at the end of an open request."
+  },
+  "content.listAndDetail.reference": {
+    "defaultMessage": "Reference",
+    "description": "Label of a request's reference number in its details."
+  },
+  "content.listAndDetail.received": {
+    "defaultMessage": "Received",
+    "description": "Label of when a request arrived, in its details."
+  },
+  "content.listAndDetail.amount": {
+    "defaultMessage": "Amount",
+    "description": "Label of how much a request asks for, in its details."
+  },
+  "content.listAndDetail.neededBy": {
+    "defaultMessage": "Needed by",
+    "description": "Label of the date a request is needed by, in its details."
+  },
+  "content.listAndDetail.searchRequests": {
+    "defaultMessage": "Search requests",
+    "description": "Spoken label of the search field above the requests."
+  },
+  "content.listAndDetail.search": {
+    "defaultMessage": "Search",
+    "description": "Placeholder of the search field above the requests. Short."
+  },
+  "content.listAndDetail.clear": {
+    "defaultMessage": "Clear",
+    "description": "Spoken label of the button that empties the search field."
+  },
+  "content.listAndDetail.results": {
+    "defaultMessage": "{shown} of {total} requests",
+    "description": "What a screen reader says after a search: how many requests match out of all."
+  },
+  "content.listAndDetail.requests": {
+    "defaultMessage": "Requests",
+    "description": "Heading of the List and detail screen, and the spoken name of its list."
+  },
+  "content.listAndDetail.noMatches": {
+    "defaultMessage": "No requests match",
+    "description": "Title shown when a search on the List and detail screen finds nothing."
+  },
+  "content.listAndDetail.noMatchesHint": {
+    "defaultMessage": "Try a name, a team or a word from the subject.",
+    "description": "Hint under No requests match."
+  },
+  "content.listAndDetail.noneSelected": {
+    "defaultMessage": "No request selected",
+    "description": "Title of the empty detail pane before a request is chosen."
+  },
+  "content.listAndDetail.noneSelectedHint": {
+    "defaultMessage": "Choose a request from the list.",
+    "description": "Hint under No request selected."
+  },
+  "content.listAndDetail.approve": {
+    "defaultMessage": "Approve",
+    "description": "Primary button under an open request."
+  },
+  "content.listAndDetail.ask": {
+    "defaultMessage": "Ask a question",
+    "description": "Button under an open request: send it back with a question."
+  },
+  "content.listAndDetail.unread": {
+    "defaultMessage": "{count} unread",
+    "description": "Badge beside the Requests heading; count = unread requests. Short."
+  },
+  "content.playground.lower": {
+    "defaultMessage": "Lower {name}",
+    "description": "Spoken label of the minus button of a number prop on the Playground; name = the prop's name, as in code."
+  },
+  "content.playground.raise": {
+    "defaultMessage": "Raise {name}",
+    "description": "Spoken label of the plus button of a number prop on the Playground; name = the prop's name, as in code."
+  },
+  "content.playground.notSet": {
+    "defaultMessage": "Not set",
+    "description": "Placeholder of an optional prop's field on the Playground while it has no value. Short."
+  },
+  "content.playground.searchProp": {
+    "defaultMessage": "Search {name}",
+    "description": "Spoken label of the search field inside a long list of a prop's values; name = the prop's name, as in code."
+  },
+  "content.playground.noMatch": {
+    "defaultMessage": "No match",
+    "description": "Shown when a search of a prop's values finds nothing. Short."
+  },
+  "content.playground.component": {
+    "defaultMessage": "Component",
+    "description": "Label of the Playground's component picker."
+  },
+  "content.playground.noComponent": {
+    "defaultMessage": "No component by that name",
+    "description": "Shown when a search of the component picker finds nothing."
+  },
+  "content.playground.codeOf": {
+    "defaultMessage": "{component} code",
+    "description": "Spoken name of the code block on the Playground; component = a component name such as Button."
+  },
+  "content.playground.props": {
+    "defaultMessage": "Props",
+    "description": "Heading of the Playground's prop fields. Props is the React term for a component's inputs."
+  },
+  "content.playground.onOrOff": {
+    "defaultMessage": "On or off",
+    "description": "Spoken name of the group of on/off props on the Playground."
+  },
+  "content.playground.reset": {
+    "defaultMessage": "Reset",
+    "description": "Button that puts every prop on the Playground back to its default."
+  },
+  "content.playground.lead": {
+    "defaultMessage": "Pick a component and change its props. It is redrawn as you go, and the code is what you would write.",
+    "description": "The opening paragraph of the Playground on a wide screen."
+  },
+  "content.playground.code": {
+    "defaultMessage": "Code",
+    "description": "Heading of the Playground's code block on a phone."
+  },
+  "content.settings.free": {
+    "defaultMessage": "Free",
+    "description": "Name of the free plan of the sample notes app on the Settings screen, as a choice and as a badge. Short."
+  },
+  "content.settings.freeDescription": {
+    "defaultMessage": "Up to 3 notebooks, on one device",
+    "description": "What the free plan includes, on the Settings screen's plan choice."
+  },
+  "content.settings.proPrice": {
+    "defaultMessage": "Pro · €4 a month",
+    "description": "The Pro plan and its price, on the Settings screen's plan choice."
+  },
+  "content.settings.proDescription": {
+    "defaultMessage": "Unlimited notebooks, sync across devices",
+    "description": "What the Pro plan includes, on the Settings screen's plan choice."
+  },
+  "content.settings.teamPrice": {
+    "defaultMessage": "Team · €8 a person",
+    "description": "The Team plan and its price per person, on the Settings screen's plan choice."
+  },
+  "content.settings.teamDescription": {
+    "defaultMessage": "Shared notebooks and admin controls",
+    "description": "What the Team plan includes, on the Settings screen's plan choice."
+  },
+  "content.settings.pro": {
+    "defaultMessage": "Pro",
+    "description": "Name of the Pro plan, in the badge beside the account on the Settings screen. Short."
+  },
+  "content.settings.team": {
+    "defaultMessage": "Team",
+    "description": "Name of the Team plan, in the badge beside the account on the Settings screen. Short."
+  },
+  "content.settings.system": {
+    "defaultMessage": "System",
+    "description": "Appearance choice on the Settings screen: follow the device's light or dark setting. Short."
+  },
+  "content.settings.light": {
+    "defaultMessage": "Light",
+    "description": "Appearance choice on the Settings screen. Short."
+  },
+  "content.settings.dark": {
+    "defaultMessage": "Dark",
+    "description": "Appearance choice on the Settings screen. Short."
+  },
+  "content.settings.daily": {
+    "defaultMessage": "Daily",
+    "description": "How often the email digest is sent, on the Settings screen. Short."
+  },
+  "content.settings.weekly": {
+    "defaultMessage": "Weekly",
+    "description": "How often the email digest is sent, on the Settings screen. Short."
+  },
+  "content.settings.never": {
+    "defaultMessage": "Never",
+    "description": "Email digest choice on the Settings screen: send none. Short."
+  },
+  "content.settings.thisDevice": {
+    "defaultMessage": "This device",
+    "description": "Under the device in use, in the Settings screen's signed-in devices."
+  },
+  "content.settings.activeToday": {
+    "defaultMessage": "Active today",
+    "description": "Under a device in the Settings screen's signed-in devices."
+  },
+  "content.settings.activeDaysAgo": {
+    "defaultMessage": "Active 3 days ago",
+    "description": "Under a device in the Settings screen's signed-in devices."
+  },
+  "content.settings.account": {
+    "defaultMessage": "Account",
+    "description": "Heading of the account row on the Settings screen."
+  },
+  "content.settings.plan": {
+    "defaultMessage": "Plan",
+    "description": "Heading and spoken label of the plan choice on the Settings screen."
+  },
+  "content.settings.general": {
+    "defaultMessage": "General",
+    "description": "Heading of the general settings on the Settings screen."
+  },
+  "content.settings.appearance": {
+    "defaultMessage": "Appearance",
+    "description": "Setting on the Settings screen: light, dark or follow the system."
+  },
+  "content.settings.appearanceHelp": {
+    "defaultMessage": "System follows the device",
+    "description": "Help under Appearance: the System choice follows the device's own setting."
+  },
+  "content.settings.emailDigest": {
+    "defaultMessage": "Email digest",
+    "description": "Setting on the Settings screen: how often a summary email is sent."
+  },
+  "content.settings.emailDigestHelp": {
+    "defaultMessage": "What changed in your notes",
+    "description": "Help under Email digest: what the email contains."
+  },
+  "content.settings.textSize": {
+    "defaultMessage": "Text size",
+    "description": "Slider on the Settings screen."
+  },
+  "content.settings.textSizeValue": {
+    "defaultMessage": "{size, select, smallest {Smallest} small {Small} large {Large} largest {Largest} other {Default}}",
+    "description": "The Text size slider's current step, beside it on the Settings screen. Short."
+  },
+  "content.settings.offlineNotes": {
+    "defaultMessage": "Offline notes",
+    "description": "Row on the Settings screen: notes kept on the device."
+  },
+  "content.settings.synced": {
+    "defaultMessage": "Synced",
+    "description": "Badge on the Offline notes row: they are up to date. Short."
+  },
+  "content.settings.mobileData": {
+    "defaultMessage": "Sync over mobile data",
+    "description": "Switch on the Settings screen."
+  },
+  "content.settings.devices": {
+    "defaultMessage": "Signed-in devices",
+    "description": "Heading of the device list on the Settings screen."
+  },
+  "content.settings.devicesFooter": {
+    "defaultMessage": "Signing a device out removes its offline copy.",
+    "description": "Note under the Settings screen's device list."
+  },
+  "content.settings.deviceActions": {
+    "defaultMessage": "{device} actions",
+    "description": "Spoken label of a device's more button and its menu; device = a device name such as iPhone 15."
+  },
+  "content.settings.choseRename": {
+    "defaultMessage": "Chose Rename for {device}",
+    "description": "Status line after Rename is chosen in a device's menu (the demo renames nothing); Rename is that menu item's text."
+  },
+  "content.settings.signOut": {
+    "defaultMessage": "Sign out",
+    "description": "Sign out: a destructive item in a device's menu on the Settings screen, and the button after signing in on the Sign in screen."
+  },
+  "content.settings.dangerZone": {
+    "defaultMessage": "Danger zone",
+    "description": "Heading of the account deletion row on the Settings screen."
+  },
+  "content.settings.deletionScheduled": {
+    "defaultMessage": "Deletion scheduled",
+    "description": "Row on the Settings screen once the account is set to be deleted."
+  },
+  "content.settings.deletionScheduledDetail": {
+    "defaultMessage": "Your account goes in 30 days",
+    "description": "Under Deletion scheduled: when the account is deleted."
+  },
+  "content.settings.cancel": {
+    "defaultMessage": "Cancel",
+    "description": "Button on the Deletion scheduled row that stops the deletion. Short."
+  },
+  "content.settings.deleteAccount": {
+    "defaultMessage": "Delete account",
+    "description": "Destructive row on the Settings screen that asks to delete the account."
+  },
+  "content.settings.deleteAccountDetail": {
+    "defaultMessage": "Removes your notes from every device",
+    "description": "Under Delete account on the Settings screen."
+  },
+  "content.settings.deleteTitle": {
+    "defaultMessage": "Delete your account?",
+    "description": "Title of the confirmation dialog for deleting the account."
+  },
+  "content.settings.deleteDescription": {
+    "defaultMessage": "Your notes leave every device after 30 days. Until then you can sign in to cancel.",
+    "description": "Body of the confirmation dialog for deleting the account."
+  },
+  "content.settings.delete": {
+    "defaultMessage": "Delete",
+    "description": "Destructive confirm button of the delete-account dialog. Short."
+  },
+  "content.settings.keepAccount": {
+    "defaultMessage": "Keep account",
+    "description": "Cancel button of the delete-account dialog."
+  },
+  "content.shapeAndSpacing.checkbox": {
+    "defaultMessage": "Checkbox",
+    "description": "Name of a corner radius on the Shape and spacing guide, named for the shape that uses it; a number follows it."
+  },
+  "content.shapeAndSpacing.control": {
+    "defaultMessage": "Control",
+    "description": "Name of a corner radius on the Shape and spacing guide, named for the shape that uses it; a number follows it."
+  },
+  "content.shapeAndSpacing.controlValue": {
+    "defaultMessage": "10, a segment inside 8",
+    "description": "The Control corner's radius on the Shape and spacing guide: 10, and 8 for a segment inside it."
+  },
+  "content.shapeAndSpacing.container": {
+    "defaultMessage": "Container",
+    "description": "Name of a corner radius on the Shape and spacing guide, named for the shape that uses it; a number follows it."
+  },
+  "content.shapeAndSpacing.small": {
+    "defaultMessage": "Small",
+    "description": "Name of the smallest control height on the Shape and spacing guide. Short."
+  },
+  "content.shapeAndSpacing.medium": {
+    "defaultMessage": "Medium",
+    "description": "Name of the middle control height on the Shape and spacing guide. Short."
+  },
+  "content.shapeAndSpacing.large": {
+    "defaultMessage": "Large",
+    "description": "Name of the largest control height on the Shape and spacing guide. Short."
+  },
+  "content.shapeAndSpacing.pageGutter": {
+    "defaultMessage": "Page gutter",
+    "description": "A spacing on the Shape and spacing guide's rhythm list: the margin at the page's sides."
+  },
+  "content.shapeAndSpacing.betweenSections": {
+    "defaultMessage": "Between sections",
+    "description": "A spacing on the Shape and spacing guide's rhythm list."
+  },
+  "content.shapeAndSpacing.insideCard": {
+    "defaultMessage": "Inside a card or stage",
+    "description": "A spacing on the Shape and spacing guide's rhythm list: a card's padding."
+  },
+  "content.shapeAndSpacing.betweenControls": {
+    "defaultMessage": "Between controls in a group",
+    "description": "A spacing on the Shape and spacing guide's rhythm list."
+  },
+  "content.shapeAndSpacing.labelToControl": {
+    "defaultMessage": "Label to its control",
+    "description": "A spacing on the Shape and spacing guide's rhythm list."
+  },
+  "content.shapeAndSpacing.controlToHelp": {
+    "defaultMessage": "Control to its help text",
+    "description": "A spacing on the Shape and spacing guide's rhythm list."
+  },
+  "content.shapeAndSpacing.editor": {
+    "defaultMessage": "Editor",
+    "description": "A member's role in the sample form and list of the density comparison."
+  },
+  "content.shapeAndSpacing.viewer": {
+    "defaultMessage": "Viewer",
+    "description": "A member's role in the sample form and list of the density comparison."
+  },
+  "content.shapeAndSpacing.name": {
+    "defaultMessage": "Name",
+    "description": "Label of the sample name field in the density comparison."
+  },
+  "content.shapeAndSpacing.role": {
+    "defaultMessage": "Role",
+    "description": "Label of the sample role picker in the density comparison."
+  },
+  "content.shapeAndSpacing.members": {
+    "defaultMessage": "Members",
+    "description": "Spoken name of the sample member list in the density comparison."
+  },
+  "content.shapeAndSpacing.opened": {
+    "defaultMessage": "Opened {name}",
+    "description": "Status line after a sample member row is pressed (the demo opens nothing); name = a person."
+  },
+  "content.shapeAndSpacing.lead": {
+    "defaultMessage": "Corners are named for what the shape is, not how big it is. Heights and gaps come from a 4-point step.",
+    "description": "The opening paragraph of the Shape and spacing guide."
+  },
+  "content.shapeAndSpacing.corners": {
+    "defaultMessage": "Corners",
+    "description": "Section heading on the Shape and spacing guide: corner radii."
+  },
+  "content.shapeAndSpacing.controlHeights": {
+    "defaultMessage": "Control heights",
+    "description": "Section heading on the Shape and spacing guide."
+  },
+  "content.shapeAndSpacing.controlHeightsCaption": {
+    "defaultMessage": "Buttons, inputs and menu triggers share these three, medium by default; the host gives a shorter control a finger-sized target",
+    "description": "Caption of the control heights on the Shape and spacing guide; the host app enlarges the touch area of a small control."
+  },
+  "content.shapeAndSpacing.spacingSteps": {
+    "defaultMessage": "Spacing steps",
+    "description": "Section heading on the Shape and spacing guide: the spacing scale."
+  },
+  "content.shapeAndSpacing.spacingStepsCaption": {
+    "defaultMessage": "Class step, then points",
+    "description": "Caption of the spacing scale: each row shows the class step (as in gap-4), then its size in points."
+  },
+  "content.shapeAndSpacing.focus": {
+    "defaultMessage": "Focus",
+    "description": "Section heading on the Shape and spacing guide: the keyboard focus indicator."
+  },
+  "content.shapeAndSpacing.focusLead": {
+    "defaultMessage": "Keyboard focus follows the shape. A control that is a row (a list item, a disclosure, a menu item, an underline tab, a checkbox, radio or switch row) fills with a rounded wash. A control that is a box (a button, a select, a text field, a radio card, a segment, a thumb) takes a ring that follows its corners.",
+    "description": "Paragraph under Focus on the Shape and spacing guide."
+  },
+  "content.shapeAndSpacing.focusRow": {
+    "defaultMessage": "A row: a rounded fill",
+    "description": "Caption of the row focus sample on the Shape and spacing guide."
+  },
+  "content.shapeAndSpacing.notifications": {
+    "defaultMessage": "Notifications",
+    "description": "Text of a sample settings row that shows the row focus style."
+  },
+  "content.shapeAndSpacing.focusBox": {
+    "defaultMessage": "A box: an offset ring",
+    "description": "Caption of the box focus sample on the Shape and spacing guide: a ring with a gap around the control."
+  },
+  "content.shapeAndSpacing.density": {
+    "defaultMessage": "Density",
+    "description": "Section heading on the Shape and spacing guide: comfortable and compact sizing."
+  },
+  "content.shapeAndSpacing.comfortable": {
+    "defaultMessage": "Comfortable, the default: 40-point fields and roomy rows",
+    "description": "Caption of the comfortable density sample."
+  },
+  "content.shapeAndSpacing.compact": {
+    "defaultMessage": "Compact, inside a DensityProvider: for dense desktop screens with a pointer, not a phone default. A control's label and value step down one size with it; row text does not change",
+    "description": "Caption of the compact density sample; DensityProvider is a component name: keep it."
+  },
+  "content.shapeAndSpacing.rhythm": {
+    "defaultMessage": "Rhythm",
+    "description": "Section heading on the Shape and spacing guide: the spacings that recur on a page."
+  },
+  "content.signIn.enterEmail": {
+    "defaultMessage": "Enter your email.",
+    "description": "Error under the empty email field of the Sign in screen."
+  },
+  "content.signIn.emailLike": {
+    "defaultMessage": "Enter an email like {example}.",
+    "description": "Error under the email field when what was typed is not an email address; example = ana@example.com."
+  },
+  "content.signIn.enterPassword": {
+    "defaultMessage": "Enter your password.",
+    "description": "Error under the empty password field of the Sign in screen."
+  },
+  "content.signIn.passwordTooShort": {
+    "defaultMessage": "Passwords here are at least 8 characters.",
+    "description": "Error under the password field when it is too short."
+  },
+  "content.signIn.youreIn": {
+    "defaultMessage": "You're in",
+    "description": "Heading of the card shown after signing in on the Sign in screen."
+  },
+  "content.signIn.signedIn": {
+    "defaultMessage": "Signed in",
+    "description": "Badge beside the heading after signing in. Short."
+  },
+  "content.signIn.signedInAs": {
+    "defaultMessage": "Signed in as {email}. Your notes are syncing.",
+    "description": "Text of the card shown after signing in; email = the address that signed in."
+  },
+  "content.signIn.welcomeBack": {
+    "defaultMessage": "Welcome back",
+    "description": "Heading of the Sign in screen."
+  },
+  "content.signIn.lead": {
+    "defaultMessage": "Sign in to sync your notes across devices.",
+    "description": "Line under the Sign in screen's heading, in a sample notes app."
+  },
+  "content.signIn.email": {
+    "defaultMessage": "Email",
+    "description": "Label of the email field on the Sign in screen."
+  },
+  "content.signIn.emailPlaceholder": {
+    "defaultMessage": "ana@example.com",
+    "description": "Placeholder of the email field on the Sign in screen: a sample address. Keep it an address at example.com."
+  },
+  "content.signIn.password": {
+    "defaultMessage": "Password",
+    "description": "Label of the password field on the Sign in screen."
+  },
+  "content.signIn.passwordHelp": {
+    "defaultMessage": "At least 8 characters.",
+    "description": "Help under the password field on the Sign in screen."
+  },
+  "content.signIn.rememberMe": {
+    "defaultMessage": "Remember me",
+    "description": "Checkbox on the Sign in screen: stay signed in."
+  },
+  "content.signIn.rememberHelp": {
+    "defaultMessage": "On this device only.",
+    "description": "Help under Remember me."
+  },
+  "content.signIn.forgotPassword": {
+    "defaultMessage": "Forgot password?",
+    "description": "Link-style button under Sign in."
+  },
+  "content.signIn.sentResetLink": {
+    "defaultMessage": "Sent a password reset link",
+    "description": "Status line after Forgot password? is pressed (the demo sends nothing)."
+  },
+  "content.signIn.newToNotes": {
+    "defaultMessage": "New to Notes?",
+    "description": "Question before the Create an account link at the foot of the Sign in screen; Notes is the sample app's name."
+  },
+  "content.signIn.createAccount": {
+    "defaultMessage": "Create an account",
+    "description": "Link at the foot of the Sign in screen, after New to Notes?."
+  },
+  "content.signIn.openedCreateAccount": {
+    "defaultMessage": "Opened Create an account",
+    "description": "Status line after the Create an account link is pressed (the demo opens nothing)."
+  },
+  "content.typography.semibold": {
+    "defaultMessage": "Semibold",
+    "description": "A font weight name (600) on the Typography guide."
+  },
+  "content.typography.medium": {
+    "defaultMessage": "Medium",
+    "description": "A font weight name (500) on the Typography guide."
+  },
+  "content.typography.regular": {
+    "defaultMessage": "Regular",
+    "description": "A font weight name (400) on the Typography guide."
+  },
+  "content.typography.displaySample": {
+    "defaultMessage": "Good morning",
+    "description": "Sample text set in one step of the type scale on the Typography guide, as a notes app would show it. The largest size: a greeting."
+  },
+  "content.typography.titleSample": {
+    "defaultMessage": "Delete this note?",
+    "description": "Sample text set in one step of the type scale on the Typography guide, as a notes app would show it. A dialog title."
+  },
+  "content.typography.calloutSample": {
+    "defaultMessage": "Back up your notes",
+    "description": "Sample text set in one step of the type scale on the Typography guide, as a notes app would show it. A callout."
+  },
+  "content.typography.bodySample": {
+    "defaultMessage": "Keep a copy on another device in case this one is lost.",
+    "description": "Sample text set in one step of the type scale on the Typography guide, as a notes app would show it. Body text."
+  },
+  "content.typography.footnoteSample": {
+    "defaultMessage": "Edited yesterday at 18:40",
+    "description": "Sample text set in one step of the type scale on the Typography guide, as a notes app would show it. A footnote."
+  },
+  "content.typography.captionSample": {
+    "defaultMessage": "Beta",
+    "description": "Sample text set in one step of the type scale on the Typography guide, as a notes app would show it. A small tag. One word."
+  },
+  "content.typography.regularUse": {
+    "defaultMessage": "Reading text",
+    "description": "What the Regular weight is for, on the Typography guide."
+  },
+  "content.typography.mediumUse": {
+    "defaultMessage": "Labels and names",
+    "description": "What the Medium weight is for, on the Typography guide."
+  },
+  "content.typography.semiboldUse": {
+    "defaultMessage": "Titles",
+    "description": "What the Semibold weight is for, on the Typography guide."
+  },
+  "content.typography.textSample": {
+    "defaultMessage": "What the person reads first",
+    "description": "Sample text in the text role on the Typography guide, saying what the role is for."
+  },
+  "content.typography.textMutedSample": {
+    "defaultMessage": "Help, captions and second lines",
+    "description": "Sample text in the text-muted role on the Typography guide, saying what the role is for."
+  },
+  "content.typography.textFaintSample": {
+    "defaultMessage": "Placeholders and the least important hints",
+    "description": "Sample text in the text-faint role on the Typography guide, saying what the role is for."
+  },
+  "content.typography.lead": {
+    "defaultMessage": "Six sizes, each with its own line height, in the system typeface. Body is the default; reach for the others to set a hierarchy, not for emphasis.",
+    "description": "The opening paragraph of the Typography guide; Body is the name of a type step: keep it."
+  },
+  "content.typography.scale": {
+    "defaultMessage": "Scale",
+    "description": "Section heading on the Typography guide: the type scale."
+  },
+  "content.typography.weights": {
+    "defaultMessage": "Weights",
+    "description": "Section heading on the Typography guide: font weights."
+  },
+  "content.typography.weightsCaption": {
+    "defaultMessage": "Three weights; nothing lighter or heavier",
+    "description": "Caption of the font weights on the Typography guide."
+  },
+  "content.typography.textColour": {
+    "defaultMessage": "Text colour",
+    "description": "Section heading on the Typography guide: the colour roles for text."
+  },
+  "content.typography.textColourCaption": {
+    "defaultMessage": "Three roles carry all text on a surface",
+    "description": "Caption of the text colour roles on the Typography guide."
+  },
+  "content.typography.ownTypeface": {
+    "defaultMessage": "Your own typeface",
+    "description": "Section heading on the Typography guide: using a custom font."
+  },
+  "content.typography.ownTypefaceCaption": {
+    "defaultMessage": "Liuli names no typeface, so its components take the page's",
+    "description": "Caption under Your own typeface; Liuli is the design system's name."
+  },
+  "content.typography.ownTypefaceHow": {
+    "defaultMessage": "Bundle the font file, declare it with @font-face in your theme, point ‑‑font‑sans at it and set font‑sans on each page. Text inherits its family from the page, so every Liuli component follows.",
+    "description": "How to use a custom font, on the Typography guide. @font-face, --font-sans and font-sans are code: keep them, with their non-breaking hyphens."
+  },
+  "content.uploads.idle": {
+    "defaultMessage": "Idle",
+    "description": "Badge beside the Uploads heading when nothing is uploading. Short."
+  },
+  "content.uploads.active": {
+    "defaultMessage": "{count} active",
+    "description": "Badge beside the Uploads heading; count = uploads running now. Short."
+  },
+  "content.uploads.inProgress": {
+    "defaultMessage": "In progress",
+    "description": "Heading and spoken name of the list of running uploads."
+  },
+  "content.uploads.sentOf": {
+    "defaultMessage": "{sent} of {total} MB",
+    "description": "How much of a file has been sent, under its name; sent and total are megabytes."
+  },
+  "content.uploads.uploaded": {
+    "defaultMessage": "Uploaded",
+    "description": "Badge beside a file that finished uploading. Short."
+  },
+  "content.uploads.paused": {
+    "defaultMessage": "Paused",
+    "description": "Badge beside a paused upload. Short."
+  },
+  "content.uploads.resume": {
+    "defaultMessage": "Resume",
+    "description": "Button that resumes a paused upload."
+  },
+  "content.uploads.pause": {
+    "defaultMessage": "Pause",
+    "description": "Button that pauses an upload."
+  },
+  "content.uploads.sendMore": {
+    "defaultMessage": "Send more",
+    "description": "Demo button that moves an upload forward by one step, since the page runs no timer."
+  },
+  "content.uploads.waiting": {
+    "defaultMessage": "Waiting",
+    "description": "Spoken label of the spinner beside an upload that has not started."
+  },
+  "content.uploads.waitingForWifi": {
+    "defaultMessage": "Waiting for Wi-Fi",
+    "description": "Why an upload has not started: it waits for a Wi-Fi connection."
+  },
+  "content.uploads.tryingAgain": {
+    "defaultMessage": "Trying again",
+    "description": "Under a failed upload's name while it is retried."
+  },
+  "content.uploads.connectionDropped": {
+    "defaultMessage": "The connection dropped",
+    "description": "Under a failed upload's name: why it failed."
+  },
+  "content.uploads.failed": {
+    "defaultMessage": "Failed",
+    "description": "Badge beside an upload that failed. Short."
+  },
+  "content.uploads.retry": {
+    "defaultMessage": "Retry",
+    "description": "Button that retries a failed upload."
+  },
+  "content.uploads.doneToday": {
+    "defaultMessage": "Done today",
+    "description": "Heading and spoken name of the list of uploads finished today."
+  },
+  "category.foundations.title": {
+    "defaultMessage": "Foundations",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.foundations.description": {
+    "defaultMessage": "Colour, type, shape and motion",
+    "description": "The line under Foundations on the home page; one short line on a phone."
+  },
+  "category.foundations.lead": {
+    "defaultMessage": "The colour roles, type, shape, elevation and motion every component draws from.",
+    "description": "The sentence that opens the Foundations page."
+  },
+  "category.actions.title": {
+    "defaultMessage": "Actions",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.actions.description": {
+    "defaultMessage": "Buttons and toggles",
+    "description": "The line under Actions on the home page; one short line on a phone."
+  },
+  "category.actions.lead": {
+    "defaultMessage": "Buttons that start something, or turn a setting on and off.",
+    "description": "The sentence that opens the Actions page."
+  },
+  "category.inputs.title": {
+    "defaultMessage": "Inputs",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.inputs.description": {
+    "defaultMessage": "Text, dates and amounts",
+    "description": "The line under Inputs on the home page; one short line on a phone."
+  },
+  "category.inputs.lead": {
+    "defaultMessage": "Fields a person types into or sets: text, dates, times and amounts.",
+    "description": "The sentence that opens the Inputs page."
+  },
+  "category.selection.title": {
+    "defaultMessage": "Selection",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.selection.description": {
+    "defaultMessage": "One, several, on or off",
+    "description": "The line under Selection on the home page; one short line on a phone."
+  },
+  "category.selection.lead": {
+    "defaultMessage": "Controls for choosing among options: one, several, or on and off.",
+    "description": "The sentence that opens the Selection page."
+  },
+  "category.navigation.title": {
+    "defaultMessage": "Navigation",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.navigation.description": {
+    "defaultMessage": "Tabs, steps and pages",
+    "description": "The line under Navigation on the home page; one short line on a phone."
+  },
+  "category.navigation.lead": {
+    "defaultMessage": "Ways to move between views, through a set, and through the steps of a task.",
+    "description": "The sentence that opens the Navigation page."
+  },
+  "category.feedback.title": {
+    "defaultMessage": "Feedback",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.feedback.description": {
+    "defaultMessage": "Status and progress",
+    "description": "The line under Feedback on the home page; one short line on a phone."
+  },
+  "category.feedback.lead": {
+    "defaultMessage": "Status, progress and confirmation, from a badge to a toast.",
+    "description": "The sentence that opens the Feedback page."
+  },
+  "category.overlays.title": {
+    "defaultMessage": "Overlays",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.overlays.description": {
+    "defaultMessage": "Dialogs, sheets and menus",
+    "description": "The line under Overlays on the home page; one short line on a phone."
+  },
+  "category.overlays.lead": {
+    "defaultMessage": "Surfaces that float over the page: dialogs, sheets, menus and popovers.",
+    "description": "The sentence that opens the Overlays page."
+  },
+  "category.content.title": {
+    "defaultMessage": "Content",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.content.description": {
+    "defaultMessage": "Cards, rows and tables",
+    "description": "The line under Content on the home page; one short line on a phone."
+  },
+  "category.content.lead": {
+    "defaultMessage": "Containers, rows and tables that hold what the app shows.",
+    "description": "The sentence that opens the Content page."
+  },
+  "category.charts.title": {
+    "defaultMessage": "Charts",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.charts.description": {
+    "defaultMessage": "Figures and small charts",
+    "description": "The line under Charts on the home page; one short line on a phone."
+  },
+  "category.charts.lead": {
+    "defaultMessage": "Figures and small charts that show numbers at a glance.",
+    "description": "The sentence that opens the Charts page."
+  },
+  "category.media.title": {
+    "defaultMessage": "Media and embeds",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.media.description": {
+    "defaultMessage": "Pictures, video, audio and web pages",
+    "description": "The line under Media and embeds on the home page; one short line on a phone."
+  },
+  "category.media.lead": {
+    "defaultMessage": "Pictures, video, audio, and web pages embedded in a page.",
+    "description": "The sentence that opens the Media and embeds page."
+  },
+  "category.documents.title": {
+    "defaultMessage": "Documents",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.documents.description": {
+    "defaultMessage": "Read, edit and compare",
+    "description": "The line under Documents on the home page; one short line on a phone."
+  },
+  "category.documents.lead": {
+    "defaultMessage": "Structured documents that people and the app's agent read, edit and compare: a lesson, an article, a handbook.",
+    "description": "The sentence that opens the Documents page."
+  },
+  "category.patterns.title": {
+    "defaultMessage": "Patterns",
+    "description": "A gallery category: its home row, workspace heading and page title."
+  },
+  "category.patterns.description": {
+    "defaultMessage": "Whole screens, put together",
+    "description": "The line under Patterns on the home page; one short line on a phone."
+  },
+  "category.patterns.lead": {
+    "defaultMessage": "Whole screens built from the components: forms, settings, lists with their records, and dashboards.",
+    "description": "The sentence that opens the Patterns page."
+  },
+  "guide.colour.title": {
+    "defaultMessage": "Colour",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.colour.tagline": {
+    "defaultMessage": "Theme colour roles",
+    "description": "The line on the Colour tile; one line of a half-width phone tile."
+  },
+  "guide.colour.summary": {
+    "defaultMessage": "The theme's colour roles and what each is for",
+    "description": "What a search result for Colour says it holds."
+  },
+  "guide.typography.title": {
+    "defaultMessage": "Typography",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.typography.tagline": {
+    "defaultMessage": "Sizes and weights",
+    "description": "The line on the Typography tile; one line of a half-width phone tile."
+  },
+  "guide.typography.summary": {
+    "defaultMessage": "Six type sizes, their line heights and weights",
+    "description": "What a search result for Typography says it holds."
+  },
+  "guide.shapeAndSpacing.title": {
+    "defaultMessage": "Shape & spacing",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.shapeAndSpacing.tagline": {
+    "defaultMessage": "Corners and heights",
+    "description": "The line on the Shape & spacing tile; one line of a half-width phone tile."
+  },
+  "guide.shapeAndSpacing.summary": {
+    "defaultMessage": "Corner radii, control heights, spacing steps and focus shapes",
+    "description": "What a search result for Shape & spacing says it holds."
+  },
+  "guide.elevation.title": {
+    "defaultMessage": "Elevation",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.elevation.tagline": {
+    "defaultMessage": "Raised and modal",
+    "description": "The line on the Elevation tile; one line of a half-width phone tile."
+  },
+  "guide.elevation.summary": {
+    "defaultMessage": "Flat, resting, raised and modal surfaces",
+    "description": "What a search result for Elevation says it holds."
+  },
+  "guide.motion.title": {
+    "defaultMessage": "Motion",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.motion.tagline": {
+    "defaultMessage": "Enter, move, react",
+    "description": "The line on the Motion tile; one line of a half-width phone tile."
+  },
+  "guide.motion.summary": {
+    "defaultMessage": "How things enter, move and respond, and reduced motion",
+    "description": "What a search result for Motion says it holds."
+  },
+  "guide.gestures.title": {
+    "defaultMessage": "Gestures",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.gestures.tagline": {
+    "defaultMessage": "Tap, hold, swipe",
+    "description": "The line on the Gestures tile; one line of a half-width phone tile."
+  },
+  "guide.gestures.summary": {
+    "defaultMessage": "Taps, holds, swipes and pinch zoom on a surface, each with a control that does the same",
+    "description": "What a search result for Gestures says it holds."
+  },
+  "guide.playground.title": {
+    "defaultMessage": "Playground",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.playground.tagline": {
+    "defaultMessage": "Change the props",
+    "description": "The line on the Playground tile; one line of a half-width phone tile."
+  },
+  "guide.playground.summary": {
+    "defaultMessage": "Set a component's props and see it redrawn, with the code to copy",
+    "description": "What a search result for Playground says it holds."
+  },
+  "guide.signIn.title": {
+    "defaultMessage": "Sign in",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.signIn.tagline": {
+    "defaultMessage": "A form that checks",
+    "description": "The line on the Sign in tile; one line of a half-width phone tile."
+  },
+  "guide.signIn.summary": {
+    "defaultMessage": "A sign-in form that validates and reports errors",
+    "description": "What a search result for Sign in says it holds."
+  },
+  "guide.settings.title": {
+    "defaultMessage": "Settings",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.settings.tagline": {
+    "defaultMessage": "Rows and a confirm",
+    "description": "The line on the Settings tile; one line of a half-width phone tile."
+  },
+  "guide.settings.summary": {
+    "defaultMessage": "A settings screen of rows, switches and a confirmation",
+    "description": "What a search result for Settings says it holds."
+  },
+  "guide.uploads.title": {
+    "defaultMessage": "Uploads",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.uploads.tagline": {
+    "defaultMessage": "Long-running work",
+    "description": "The line on the Uploads tile; one line of a half-width phone tile."
+  },
+  "guide.uploads.summary": {
+    "defaultMessage": "Long-running work with progress, failure and retry",
+    "description": "What a search result for Uploads says it holds."
+  },
+  "guide.listAndDetail.title": {
+    "defaultMessage": "List & detail",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.listAndDetail.tagline": {
+    "defaultMessage": "A list and a record",
+    "description": "The line on the List & detail tile; one line of a half-width phone tile."
+  },
+  "guide.listAndDetail.summary": {
+    "defaultMessage": "A list of records beside the open one: two panes on a wide screen, one at a time on a phone",
+    "description": "What a search result for List & detail says it holds."
+  },
+  "guide.dashboard.title": {
+    "defaultMessage": "Dashboard",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.dashboard.tagline": {
+    "defaultMessage": "Figures and charts",
+    "description": "The line on the Dashboard tile; one line of a half-width phone tile."
+  },
+  "guide.dashboard.summary": {
+    "defaultMessage": "A period's figures, their charts and a table, laid out for a phone and for a desk",
+    "description": "What a search result for Dashboard says it holds."
+  },
+  "guide.conversation.title": {
+    "defaultMessage": "Conversation",
+    "description": "A guide page: its tile, workspace entry and page title."
+  },
+  "guide.conversation.tagline": {
+    "defaultMessage": "Messages, a reply",
+    "description": "The line on the Conversation tile; one line of a half-width phone tile."
+  },
+  "guide.conversation.summary": {
+    "defaultMessage": "Messages in runs with day breaks, one that failed with a way to send it again, and a composer that keeps the newest in view",
+    "description": "What a search result for Conversation says it holds."
+  },
+  "section.parts": {
+    "defaultMessage": "Parts",
+    "description": "A component page heading: the labelled anatomy of the component."
+  },
+  "section.variants": {
+    "defaultMessage": "Variants",
+    "description": "A component page heading: the forms the component takes."
+  },
+  "section.sizes": {
+    "defaultMessage": "Sizes",
+    "description": "A component page heading: the component at each size."
+  },
+  "section.states": {
+    "defaultMessage": "States",
+    "description": "A component page heading: the component in each of its states."
+  },
+  "section.statesNote": {
+    "defaultMessage": "Each state is set by its props so you can see it. Nothing here is waiting, missing or broken.",
+    "description": "The note under States: the specimens are staged, so none reads as the page failing."
+  },
+  "section.inContext": {
+    "defaultMessage": "In context",
+    "description": "A component page heading: the component inside a realistic screen."
+  },
+  "section.stateCaption": {
+    "defaultMessage": "State: {title}",
+    "description": "Over a staged state on a component page. title = what the state is, such as \"Disabled\"."
+  },
+  "section.barChart.states": {
+    "defaultMessage": "Selected, loading, empty and error",
+    "description": "The States heading of the BarChart page."
+  },
+  "section.barChart.statesNote": {
+    "defaultMessage": "What the chart shows in each state. These are staged examples: nothing here is waiting or broken.",
+    "description": "The note under the BarChart page's states; they are staged, so none reads as the page failing."
+  },
+  "section.chart.states": {
+    "defaultMessage": "Loading, empty and error",
+    "description": "The States heading of the Chart page."
+  },
+  "section.chart.statesNote": {
+    "defaultMessage": "What the chart shows in place of its plot. These are staged examples: nothing here is waiting or broken.",
+    "description": "The note under the Chart page's states; they are staged, so none reads as the page failing."
+  },
+  "section.lineChart.states": {
+    "defaultMessage": "Selected, loading, empty and error",
+    "description": "The States heading of the LineChart page."
+  },
+  "section.lineChart.statesNote": {
+    "defaultMessage": "What the chart shows in each state. These are staged examples: nothing here is waiting or broken.",
+    "description": "The note under the LineChart page's states; they are staged, so none reads as the page failing."
+  },
+  "section.pieChart.states": {
+    "defaultMessage": "Selected, loading, empty and error",
+    "description": "The States heading of the PieChart page."
+  },
+  "section.pieChart.statesNote": {
+    "defaultMessage": "What the chart shows in each state. These are staged examples: nothing here is waiting or broken.",
+    "description": "The note under the PieChart page's states; they are staged, so none reads as the page failing."
+  }
+}

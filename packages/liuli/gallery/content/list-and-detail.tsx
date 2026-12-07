@@ -1,4 +1,4 @@
-import { useLocal, useView } from '@lingxia/view';
+import { t, useLocal, useView, type MessageKey } from '@lingxia/view';
 import { Avatar } from '@liulidesign/core/Avatar';
 import { hueFor } from '@liulidesign/core/hue';
 import { Badge } from '@liulidesign/core/Badge';
@@ -27,30 +27,34 @@ interface Request {
   body: string;
 }
 
-const requests: Request[] = [
+// Built while rendering, so every word follows the page's language; names and figures read the same in each.
+const requests = (): Request[] => [
   {
-    id: 'r-218', from: 'Ana Lima', team: 'Design', subject: 'Two more seats for the research tool', when: '09:42', status: 'Submitted', amount: '€16 a month', neededBy: '28 November',
-    body: 'We have **two researchers** starting on the 1st and the current plan has no seats left.\n\n- Plan: Team, billed yearly\n- Cost: €16 a month more\n- Needed by: 28 November\n\nI can cover it from the tools budget if that is easier.',
+    id: 'r-218', from: 'Ana Lima', team: t('content.listAndDetail.design'), subject: t('content.listAndDetail.r218Subject'), when: '09:42', status: 'Submitted',
+    amount: t('content.listAndDetail.r218Amount'), neededBy: t('content.listAndDetail.dayOfNovember', { day: 28 }), body: t('content.listAndDetail.r218Body'),
   },
   {
-    id: 'r-217', from: 'Kai Chen', team: 'Engineering', subject: 'Conference travel, Lisbon', when: 'Yesterday', status: 'In review', amount: '€1,180', neededBy: '15 December',
-    body: 'Three days at the systems conference in March. Flights and hotel come to about **€1,180**.\n\n1. Flights booked by 15 December are a third cheaper\n2. The talk I submitted was accepted\n\n> Finance asked for the agenda; it is attached to the ticket.',
+    id: 'r-217', from: 'Kai Chen', team: t('content.listAndDetail.engineering'), subject: t('content.listAndDetail.r217Subject'), when: t('content.conversation.yesterday'), status: 'In review',
+    amount: '€1,180', neededBy: t('content.listAndDetail.dayOfDecember', { day: 15 }), body: t('content.listAndDetail.r217Body'),
   },
   {
-    id: 'r-214', from: 'Mira Patel', team: 'Support', subject: 'Replace the shared headset', when: 'Mon', status: 'Approved', amount: '€89', neededBy: '20 November',
-    body: 'The headset at the support desk drops calls. A wired replacement is **€89**.\n\n- [x] Checked the warranty: expired in May\n- [x] Tried another cable\n- [ ] Order placed',
+    id: 'r-214', from: 'Mira Patel', team: t('content.listAndDetail.support'), subject: t('content.listAndDetail.r214Subject'), when: t('content.listAndDetail.monday'), status: 'Approved',
+    amount: '€89', neededBy: t('content.listAndDetail.dayOfNovember', { day: 20 }), body: t('content.listAndDetail.r214Body'),
   },
   {
-    id: 'r-209', from: 'Sam Ortiz', team: 'Sales', subject: 'Customer dinner, 4 December', when: '8 Nov', status: 'Approved', amount: '€420', neededBy: '4 December',
-    body: 'Dinner for six with the Northwind team after the renewal call. Budget asked: **€420**.',
+    id: 'r-209', from: 'Sam Ortiz', team: t('content.listAndDetail.sales'), subject: t('content.listAndDetail.r209Subject'), when: t('content.dashboard.novemberDay', { day: 8 }), status: 'Approved',
+    amount: '€420', neededBy: t('content.listAndDetail.dayOfDecember', { day: 4 }), body: t('content.listAndDetail.r209Body'),
   },
   {
-    id: 'r-204', from: 'Tomás Reis', team: 'Engineering', subject: 'Second monitor', when: '5 Nov', status: 'In review', amount: '€310', neededBy: '30 November',
-    body: 'A 27-inch monitor for the build station, **€310**. The current one flickers on wake.',
+    id: 'r-204', from: 'Tomás Reis', team: t('content.listAndDetail.engineering'), subject: t('content.listAndDetail.r204Subject'), when: t('content.dashboard.novemberDay', { day: 5 }), status: 'In review',
+    amount: '€310', neededBy: t('content.listAndDetail.dayOfNovember', { day: 30 }), body: t('content.listAndDetail.r204Body'),
   },
 ];
 
 const tone = { Submitted: 'accent', 'In review': 'warning', Approved: 'success' } as const;
+const statusText: Record<Request['status'], MessageKey> = {
+  Submitted: 'content.listAndDetail.submitted', 'In review': 'content.listAndDetail.inReview', Approved: 'content.listAndDetail.approved',
+};
 
 /** One request, as a row of the list. */
 function Row({ request, isUnread, isSelected, onOpen }: { request: Request; isUnread: boolean; isSelected?: boolean; onOpen: () => void }) {
@@ -58,7 +62,7 @@ function Row({ request, isUnread, isSelected, onOpen }: { request: Request; isUn
     <Item
       label={request.subject}
       // An unread request says so in words, for a screen reader, and carries a dot, for the eye.
-      description={`${isUnread ? 'Unread · ' : ''}${request.from} · ${request.team}`}
+      description={t('content.listAndDetail.rowDescription', { unread: String(isUnread), from: request.from, team: request.team })}
       startContent={<Avatar name={request.from} hue={hueFor(request.from)} size="sm" isDecorative />}
       endContent={(
         <view className="items-end gap-1.5">
@@ -82,14 +86,14 @@ function Detail({ request }: { request: Request }) {
         <view className="gap-5">
           <view className="gap-3">
             <view className="flex-row items-center gap-2">
-              <Badge label={request.status} tone={tone[request.status]} />
+              <Badge label={t(statusText[request.status])} tone={tone[request.status]} />
               <view className="grow" />
-              <ButtonGroup label="More actions">
-                <IconButton label="Share" icon="share" size="sm" onClick={() => say(`Shared ${request.subject}`)} />
-                <IconButton label="Print" icon="print" size="sm" onClick={() => say(`Printed ${request.subject}`)} />
+              <ButtonGroup label={t('content.listAndDetail.moreActions')}>
+                <IconButton label={t('content.listAndDetail.share')} icon="share" size="sm" onClick={() => say(t('content.listAndDetail.shared', { subject: request.subject }))} />
+                <IconButton label={t('content.listAndDetail.print')} icon="print" size="sm" onClick={() => say(t('content.listAndDetail.printed', { subject: request.subject }))} />
               </ButtonGroup>
             </view>
-            <text role="heading" headingLevel={2} className="text-title font-semibold tracking-tight text-text">{request.subject}</text>
+            <text role="heading" aria-level={2} className="text-title font-semibold tracking-tight text-text">{request.subject}</text>
             <view className="flex-row items-center gap-3">
               <Avatar name={request.from} hue={hueFor(request.from)} isDecorative />
               <view className="gap-0.5">
@@ -98,16 +102,16 @@ function Detail({ request }: { request: Request }) {
               </view>
             </view>
           </view>
-          <Markdown source={request.body} topHeadingLevel={3} taskLabels={{ done: 'Done', open: 'Not done' }} />
+          <Markdown source={request.body} topHeadingLevel={3} />
           <Divider />
-          <Section title="Details" headingLevel={3}>
+          <Section title={t('content.listAndDetail.details')} headingLevel={3}>
             <MetadataList
-              label="Request details"
+              label={t('content.listAndDetail.requestDetails')}
               items={[
-                { key: 'reference', label: 'Reference', value: request.id.toUpperCase() },
-                { key: 'received', label: 'Received', value: request.when },
-                { key: 'amount', label: 'Amount', value: request.amount },
-                { key: 'needed', label: 'Needed by', value: request.neededBy },
+                { id: 'reference', label: t('content.listAndDetail.reference'), value: request.id.toUpperCase() },
+                { id: 'received', label: t('content.listAndDetail.received'), value: request.when },
+                { id: 'amount', label: t('content.listAndDetail.amount'), value: request.amount },
+                { id: 'needed', label: t('content.listAndDetail.neededBy'), value: request.neededBy },
               ]}
               data-testid="details"
             />
@@ -127,7 +131,7 @@ export function Content() {
   const read = useLocal<readonly string[]>([]);
   const isUnread = (request: Request) => request.status === 'Submitted' && !read.value.includes(request.id);
   const show = (id: string) => { open.set(id); if (!read.value.includes(id)) read.set([...read.value, id]); };
-  const all = requests.map(request => ({ ...request, status: decided.value[request.id] ?? request.status }));
+  const all = requests().map(request => ({ ...request, status: decided.value[request.id] ?? request.status }));
   const typed = query.value.trim().toLowerCase();
   const shown = all.filter(request => `${request.subject} ${request.from} ${request.team}`.toLowerCase().includes(typed));
   const isWide = env.sizeClass === 'regular';
@@ -140,10 +144,10 @@ export function Content() {
 
   const list = (selected?: string) => (
     <view className="gap-3">
-      <SearchField label="Search requests" isLabelHidden value={query.value} onChange={query.set} placeholder="Search" clearLabel="Clear" resultsLabel={`${shown.length} of ${all.length} requests`} isResultsLabelHidden data-testid="search" />
+      <SearchField label={t('content.listAndDetail.searchRequests')} isLabelHidden value={query.value} onChange={query.set} placeholder={t('content.listAndDetail.search')} clearLabel={t('content.listAndDetail.clear')} resultsLabel={t('content.listAndDetail.results', { shown: shown.length, total: all.length })} isResultsLabelHidden data-testid="search" />
       {shown.length > 0
-        ? <ItemList label="Requests" isFlush={isWide}>{shown.map(request => <Row key={request.id} request={request} isUnread={isNew(request)} isSelected={selected === undefined ? undefined : request.id === selected} onOpen={() => show(request.id)} />)}</ItemList>
-        : <EmptyState title="No requests match" description="Try a name, a team or a word from the subject." size="sm" />}
+        ? <ItemList label={t('content.listAndDetail.requests')} isFlush={isWide}>{shown.map(request => <Row key={request.id} request={request} isUnread={isNew(request)} isSelected={selected === undefined ? undefined : request.id === selected} onOpen={() => show(request.id)} />)}</ItemList>
+        : <EmptyState title={t('content.listAndDetail.noMatches')} description={t('content.listAndDetail.noMatchesHint')} size="sm" />}
     </view>
   );
 
@@ -152,8 +156,8 @@ export function Content() {
     <ListDetail
       value={current?.id ?? null}
       onChange={open.set}
-      listLabel="Requests"
-      listWidth={340}
+      listLabel={t('content.listAndDetail.requests')}
+      paneWidth={340}
       contentWidth="prose"
       // On a phone the panes bring the page gutter themselves.
       className={isWide ? undefined : '-mx-4'}
@@ -162,12 +166,12 @@ export function Content() {
       <ListDetail.List>{list(isWide ? current?.id : undefined)}</ListDetail.List>
       <ListDetail.Detail
         title={current?.subject}
-        placeholder={<EmptyState title="No request selected" description="Choose a request from the list." />}
+        placeholder={<EmptyState title={t('content.listAndDetail.noneSelected')} description={t('content.listAndDetail.noneSelectedHint')} />}
         // The decision stays in view under a record of any length.
         actions={current ? (
           <>
-            <Button label="Approve" variant="primary" isDisabled={current.status === 'Approved'} onClick={() => decide('Approved')} data-testid="approve" />
-            <Button label="Ask a question" onClick={() => decide('In review')} data-testid="ask" />
+            <Button label={t('content.listAndDetail.approve')} variant="primary" isDisabled={current.status === 'Approved'} onClick={() => decide('Approved')} data-testid="approve" />
+            <Button label={t('content.listAndDetail.ask')} onClick={() => decide('In review')} data-testid="ask" />
           </>
         ) : undefined}
       >
@@ -181,8 +185,8 @@ export function Content() {
       {/* On a phone an open record's back button is the header: the place is named once. */}
       {(isWide || !current) && (
         <view className="flex-row items-center justify-between gap-3">
-          <text role="heading" headingLevel={1} className="text-title font-semibold tracking-tight text-text">Requests</text>
-          {unread > 0 && <Badge label={`${unread} unread`} tone="accent" />}
+          <text role="heading" aria-level={1} className="text-title font-semibold tracking-tight text-text">{t('content.listAndDetail.requests')}</text>
+          {unread > 0 && <Badge label={t('content.listAndDetail.unread', { count: unread })} tone="accent" />}
         </view>
       )}
       {isWide ? <view className="h-[560px] overflow-hidden rounded-container border border-line">{split}</view> : split}

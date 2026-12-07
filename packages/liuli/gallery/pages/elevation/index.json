@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Elevation" } }
+{ "navigationBar": { "title": { "message": "guide.elevation.title" } } }

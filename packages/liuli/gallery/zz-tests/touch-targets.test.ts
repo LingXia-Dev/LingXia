@@ -21,8 +21,8 @@ test('text-input: a finger just outside a 32 pt field focuses it', {
   expect(Math.round((await small.boundingBox()).height)).toBe(30);
 });
 
-test('checkbox-input: a small checkbox row already meets the touch target', {
-  id: 'TOUCH-TARGET-CHECKBOX-001', start: { page: 'checkbox-input' }, timeout: 60_000,
+test('checkbox: a small checkbox row already meets the touch target', {
+  id: 'TOUCH-TARGET-CHECKBOX-001', start: { page: 'checkbox' }, timeout: 60_000,
   reason: 'a Liuli checkbox presses as its whole row; the 20 pt box case is a host test',
 }, async (t) => {
   const view = t.app.view;

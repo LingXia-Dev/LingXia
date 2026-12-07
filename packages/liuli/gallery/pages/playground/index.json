@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Playground" } }
+{ "navigationBar": { "title": { "message": "guide.playground.title" } } }
