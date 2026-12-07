@@ -19,6 +19,11 @@ on:
           - auto
           - automation-full
           - automation-windows
+      base:
+        description: Branch the work merges into; the release-note check covers only commits past it
+        required: false
+        default: main
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -1130,7 +1135,7 @@ jobs:
         run: |
           # The merge base has to be in local history or the range widens to
           # most of the repo; a shallow checkout does not have it.
-          base='${{ github.base_ref || 'main' }}'
+          base='${{ github.base_ref || inputs.base || 'main' }}'
           git fetch --no-tags --unshallow origin "$base" 2>/dev/null \
             || git fetch --no-tags origin "$base"
           node scripts/ci/check-release-notes.mjs "origin/$base" HEAD
