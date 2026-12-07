@@ -40,6 +40,8 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
             {
                 manifest.insert("renderer".to_string(), Value::String("gpu".to_string()));
             }
+            // It may raise minRuntime, so the checks below read the raised floor.
+            crate::versions::check_native_extensions(&mut value)?;
             let min_runtime = crate::versions::lxapp_min_runtime(&value)?;
             crate::versions::ensure_build_target(&min_runtime)?;
             reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
@@ -786,6 +788,46 @@ mod tests {
             problems[0].contains("@liulidesign/charts 0.1.0 needs @lingxia/view >=0.32.0 <0.33.0"),
             "{}",
             problems[0]
+        );
+    }
+
+    #[test]
+    fn a_built_manifest_needing_native_extensions_needs_a_runtime_that_checks_them() {
+        let built = |manifest: &str| {
+            let temp = tempdir().unwrap();
+            let project = make_project(temp.path());
+            write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
+            write_file(temp.path(), "lxapp.json", manifest);
+            fs::create_dir_all(&project.output_dir).unwrap();
+            write_root_manifest(&project).unwrap();
+            let text = fs::read_to_string(project.output_dir.join("lxapp.json")).unwrap();
+            let manifest: Value = serde_json::from_str(&text).unwrap();
+            manifest["minRuntime"].as_str().unwrap().to_string()
+        };
+        let needs = r#""nativeExtensions": { "com.foo.scanner": "1.2" }"#;
+        assert_eq!(
+            built(&format!(
+                r#"{{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0", {needs} }}"#
+            )),
+            "0.32.0"
+        );
+        assert_eq!(
+            built(r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0" }"#),
+            "0.25.0"
+        );
+        let temp = tempdir().unwrap();
+        let project = make_project(temp.path());
+        write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
+        write_file(
+            temp.path(),
+            "lxapp.json",
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0", "nativeExtensions": { "com.foo.scanner": "1.2.beta" } }"#,
+        );
+        fs::create_dir_all(&project.output_dir).unwrap();
+        let err = write_root_manifest(&project).unwrap_err().to_string();
+        assert!(
+            err.contains("nativeExtensions") && err.contains("1.2.beta"),
+            "{err}"
         );
     }
 

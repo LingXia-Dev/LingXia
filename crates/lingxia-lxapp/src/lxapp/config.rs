@@ -72,6 +72,12 @@ pub(crate) struct LxAppConfig {
     #[serde(default)]
     pub minRuntime: Option<String>,
 
+    /// The native extensions this lxapp calls, by id, each with the lowest version it needs as
+    /// `major.minor`: the host must link one of that major at that minor or later. A
+    /// compatibility requirement checked at install, never a grant.
+    #[serde(default)]
+    pub(crate) nativeExtensions: BTreeMap<String, String>,
+
     /// Logic entry configuration.
     ///
     /// - omitted => defaults to `logic.js`
@@ -126,6 +132,47 @@ impl LxAppConfig {
         };
         lingxia_update::ensure_runtime_satisfies(required, runtime_version, appid, &self.version)
             .map_err(|error| crate::error::requires_runtime_upgrade(error.to_string()))
+    }
+
+    /// Business code 6002, naming the extension, when this host does not link a native extension
+    /// the package needs at the line it needs.
+    pub(crate) fn ensure_extensions_linked(&self, appid: &str) -> Result<(), lingxia_error::Error> {
+        match self.unmet_extension(crate::host::linked_extension_version) {
+            Some(unmet) => Err(crate::error::requires_runtime_upgrade(format!(
+                "{appid}@{} {unmet}; update the host app",
+                self.version
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// The first requirement `linked` (an id's linked version) does not meet, described.
+    fn unmet_extension(&self, linked: impl Fn(&str) -> Option<&'static str>) -> Option<String> {
+        self.nativeExtensions.iter().find_map(|(id, wanted)| {
+            let (major, minor) = extension_line(wanted)?;
+            let Some(have) = linked(id) else {
+                return Some(format!(
+                    "needs native extension {id} {major}.{minor}, which this host does not link"
+                ));
+            };
+            // Under 0 every minor may break, as Cargo reads it.
+            let meets = Version::parse(have).is_ok_and(|have| {
+                have.major == major
+                    && if major == 0 {
+                        have.minor == minor
+                    } else {
+                        have.minor >= minor
+                    }
+            });
+            (!meets).then(|| {
+                let accepted = if major == 0 {
+                    format!("{major}.{minor}.x")
+                } else {
+                    format!("{major}.{minor} or a later {major}.x")
+                };
+                format!("needs native extension {id} {accepted}, and this host links {have}")
+            })
+        })
     }
 
     /// Create AppConfig from serde_json::Value
@@ -235,6 +282,19 @@ impl LxAppConfig {
                     )
                 })?;
                 *min_runtime = trimmed.to_string();
+            }
+        }
+
+        for (id, wanted) in &self.nativeExtensions {
+            if !is_extension_id(id) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" key {id:?} must be an extension id such as "com.example.scanner""#
+                )));
+            }
+            if extension_line(wanted).is_none() {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" {id:?} needs a version as "major.minor", not {wanted:?}"#
+                )));
             }
         }
 
@@ -453,6 +513,30 @@ pub(crate) fn is_safe_plugin_component(value: &str) -> bool {
         && Path::new(value)
             .components()
             .all(|component| matches!(component, Component::Normal(_)))
+}
+
+/// `major.minor`, or `major.minor.patch` with the patch ignored: patches never gate.
+fn extension_line(version: &str) -> Option<(u32, u32)> {
+    let mut parts = version.trim().split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    match (parts.next(), parts.next()) {
+        (None, _) => Some((major, minor)),
+        (Some(patch), None) if patch.parse::<u32>().is_ok() => Some((major, minor)),
+        _ => None,
+    }
+}
+
+/// Reverse-DNS: two or more dot-separated labels of `[a-z][a-z0-9-]*`.
+fn is_extension_id(id: &str) -> bool {
+    let labels: Vec<&str> = id.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|label| {
+            label.starts_with(|c: char| c.is_ascii_lowercase())
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
 }
 
 #[cfg(test)]
@@ -730,5 +814,69 @@ mod tests {
             "pages": [{"name":"home","path":"lxplugin/com.example.pay/index"}]
         }));
         assert!(reserved_page.is_err());
+    }
+
+    fn with_extensions(extensions: serde_json::Value) -> Result<LxAppConfig, serde_json::Error> {
+        LxAppConfig::from_value(serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{ "name": "home", "path": "pages/home/index.html" }],
+            "nativeExtensions": extensions,
+        }))
+    }
+
+    #[test]
+    fn native_extensions_need_an_id_and_a_line() {
+        let config = with_extensions(serde_json::json!({ "com.foo.scanner": "1.2" })).unwrap();
+        assert_eq!(config.nativeExtensions["com.foo.scanner"], "1.2");
+        assert!(with_extensions(serde_json::json!({ "com.foo.scanner": "1.2.7" })).is_ok());
+        for (extensions, named) in [
+            (serde_json::json!({ "scanner": "1.2" }), "scanner"),
+            (
+                serde_json::json!({ "com.Foo.scanner": "1.2" }),
+                "com.Foo.scanner",
+            ),
+            (serde_json::json!({ "com.foo.scanner": "^1.2" }), "^1.2"),
+            (serde_json::json!({ "com.foo.scanner": "1" }), "\"1\""),
+            (
+                serde_json::json!({ "com.foo.scanner": "1.2.beta" }),
+                "1.2.beta",
+            ),
+            (
+                serde_json::json!({ "com.foo.scanner": "1.99999999999" }),
+                "1.99999999999",
+            ),
+        ] {
+            let err = with_extensions(extensions).unwrap_err().to_string();
+            assert!(
+                err.contains("nativeExtensions") && err.contains(named),
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_requirement_needs_the_same_major_at_that_minor_or_later() {
+        let config = with_extensions(serde_json::json!({ "com.foo.scanner": "1.2.9" })).unwrap();
+        let against = |linked: Option<&'static str>| config.unmet_extension(|_| linked);
+        assert_eq!(against(Some("1.2.0")), None, "the patch never gates");
+        assert_eq!(against(Some("1.7.3")), None);
+        let older = against(Some("1.1.9")).expect("an older minor");
+        assert!(
+            older.contains("com.foo.scanner 1.2") && older.contains("links 1.1.9"),
+            "{older}"
+        );
+        assert!(
+            against(Some("2.4.0")).is_some(),
+            "a newer major is another API"
+        );
+        let zero = with_extensions(serde_json::json!({ "com.foo.scanner": "0.3" })).unwrap();
+        assert_eq!(zero.unmet_extension(|_| Some("0.3.4")), None);
+        let broke = zero
+            .unmet_extension(|_| Some("0.9.0"))
+            .expect("a 0.x minor may break");
+        assert!(broke.contains("0.3.x"), "{broke}");
+        let missing = against(None).expect("not linked");
+        assert!(missing.contains("does not link"), "{missing}");
     }
 }

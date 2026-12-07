@@ -868,10 +868,16 @@ impl LxApps {
                     e
                 )
                 .with_appid(appid.clone());
-                // Installation commits metadata last, so the previous bundle is
-                // still available. Rebuild through the normal constructor: restart
-                // has already retired the old session, and first installs with no
-                // usable bundle must still fail setup.
+                // A first install has nothing to fall back to: its apply error, such as a
+                // refusal, is the answer rather than a missing bundle.
+                if metadata::get(&appid, release_type).ok().flatten().is_none()
+                    && lxapp_bundle_source_for(&appid).is_none()
+                {
+                    return Err(e);
+                }
+                // Installation commits metadata last, so the previous bundle is still
+                // available. Rebuild through the normal constructor: restart has already
+                // retired the old session.
             }
         } else if let Some(app_arc) = self.lxapps.get(&appid) {
             return Ok(app_arc.clone());
@@ -2915,6 +2921,9 @@ impl LxApp {
         if let Err(error) = config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)
         {
             error!("Loading despite runtime floor: {}", error).with_appid(self.appid.clone());
+        }
+        if let Err(error) = config.ensure_extensions_linked(&self.appid) {
+            error!("Loading despite native extensions: {}", error).with_appid(self.appid.clone());
         }
 
         let mut tabbar = config

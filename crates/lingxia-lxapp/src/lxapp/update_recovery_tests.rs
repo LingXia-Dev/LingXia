@@ -372,3 +372,40 @@ fn failed_first_install_does_not_publish_a_session() {
     assert!(metadata::get(&f.appid, f.channel).unwrap().is_none());
     f.assert_download_discarded();
 }
+
+#[test]
+fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_install() {
+    #[cfg(target_vendor = "apple")]
+    let _host = crate::apple_host_stubs::headless_lifecycle();
+    static LINKED: &[(&str, &str)] = &[("com.test.recovery-scanner", "1.4.0")];
+    crate::host::register_linked_extensions(LINKED);
+    let staged = |f: &Fixture, line: &str| {
+        f.stage_update(Some(serde_json::json!({
+            "appId": f.appid, "version": "1.1.0", "logic": false,
+            "pages": [{"name": "home", "path": "pages/home/index"}],
+            "nativeExtensions": { "com.test.recovery-scanner": line },
+        })));
+    };
+
+    let refused = Fixture::new();
+    let installed = refused.install_previous();
+    staged(&refused, "1.5");
+    let app = refused
+        .manager
+        .ensure_lxapp(refused.appid.clone(), refused.channel)
+        .unwrap();
+    assert_eq!(app.lxapp_dir, installed);
+    assert_eq!(app.current_version(), "1.0.0");
+    refused.assert_download_discarded();
+    refused.manager.retire_lxapp(&refused.appid).unwrap();
+
+    let accepted = Fixture::new();
+    accepted.install_previous();
+    staged(&accepted, "1.2");
+    let app = accepted
+        .manager
+        .ensure_lxapp(accepted.appid.clone(), accepted.channel)
+        .unwrap();
+    assert_eq!(app.current_version(), "1.1.0");
+    accepted.manager.retire_lxapp(&accepted.appid).unwrap();
+}

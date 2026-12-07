@@ -85,6 +85,38 @@ fn is_valid_id(id: &str) -> bool {
         })
 }
 
+/// A `nativeExtensions` entry's `major.minor` (a patch is allowed and never gates), refused as
+/// the runtime refuses it: an id that is no extension's, or a line that is no version.
+pub fn requirement(id: &str, line: &str) -> Result<(u32, u32)> {
+    if !is_valid_id(id) {
+        bail!(
+            "`{id}` is no native extension id: two or more dot-separated labels of [a-z][a-z0-9-]*"
+        );
+    }
+    let mut parts = line.trim().split('.').map(str::parse::<u32>);
+    let numbers = (parts.next(), parts.next(), parts.next(), parts.next());
+    match numbers {
+        (Some(Ok(major)), Some(Ok(minor)), None | Some(Ok(_)), None) => Ok((major, minor)),
+        _ => bail!("`{id}` needs {line:?}, which is not `major.minor`"),
+    }
+}
+
+/// Whether linked `version` meets `major.minor`: the same major at that minor or later; under
+/// 0, where every minor may break, that minor exactly.
+pub fn meets(version: &str, (major, minor): (u32, u32)) -> bool {
+    let mut parts = version.trim().split('.').map(str::parse::<u32>);
+    match (parts.next(), parts.next()) {
+        (Some(Ok(have_major)), Some(Ok(have_minor))) if have_major == major => {
+            if major == 0 {
+                have_minor == minor
+            } else {
+                have_minor >= minor
+            }
+        }
+        _ => false,
+    }
+}
+
 /// The `cargo::metadata` lines an extension's build script prints for its dependents.
 pub(crate) fn metadata_lines(manifest: &ExtensionManifest, version: &str) -> Vec<String> {
     [
@@ -380,6 +412,32 @@ mod tests {
                     scan = { package = \"foo-scanner\", path = \"s\" }\n";
         let linked = linked_extensions(vars, host, Some(root)).unwrap();
         assert_eq!(linked[0].krate, "scan");
+    }
+
+    #[test]
+    fn a_requirement_is_an_extension_id_and_a_version_line() {
+        assert_eq!(requirement("com.foo.scanner", "1.2").unwrap(), (1, 2));
+        assert_eq!(requirement("com.foo.scanner", "1.2.7").unwrap(), (1, 2));
+        for (id, line, named) in [
+            ("scanner", "1.2", "scanner"),
+            ("com.Foo.scanner", "1.2", "com.Foo.scanner"),
+            ("com.foo.scanner", "1.2.beta", "1.2.beta"),
+            ("com.foo.scanner", "^1.2", "^1.2"),
+            ("com.foo.scanner", "1", "\"1\""),
+            // Wider than the runtime's u32 reads it.
+            ("com.foo.scanner", "1.99999999999", "1.99999999999"),
+        ] {
+            let err = requirement(id, line).unwrap_err().to_string();
+            assert!(err.contains(named), "{err}");
+        }
+    }
+
+    #[test]
+    fn a_line_is_met_by_its_major_at_that_minor_or_later_and_a_zero_major_by_that_minor() {
+        assert!(meets("1.2.0", (1, 2)) && meets("1.7.3", (1, 2)));
+        assert!(!meets("1.1.9", (1, 2)) && !meets("2.4.0", (1, 2)));
+        assert!(meets("0.3.5", (0, 3)));
+        assert!(!meets("0.9.0", (0, 3)), "a 0.x minor may break");
     }
 
     #[test]
