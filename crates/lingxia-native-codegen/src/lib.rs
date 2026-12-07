@@ -85,25 +85,32 @@ impl CallerClass {
 /// Writes one set of clients for every route under `sources` (each a crate's `src/`; the
 /// first is the lxapp's own crate) that `caller` may call into `dir`: the Logic client, and
 /// `view` if given. Stale clients, or all of them when there are no routes, are removed. A
-/// route name or DTO name two crates both define fails with both places. Returns warnings
-/// for the caller to print.
+/// route name two crates both define fails with both places; a DTO name they define with
+/// different shapes is qualified by crate in every crate but the first. Returns warnings for
+/// the caller to print.
 pub fn generate_clients(
     sources: &[PathBuf],
     dir: &Path,
     view: Option<ViewClient>,
     caller: CallerClass,
 ) -> Result<Vec<String>> {
-    let mut manifest = NativeManifest::default();
+    let mut crates = Vec::new();
     for (index, src) in sources.iter().enumerate() {
         let mut crate_manifest = scan_dir(src)?;
+        let dir_name = src
+            .parent()
+            .and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned());
         // The lxapp's own crate keeps bare file names; another crate's are prefixed by its directory.
-        if let Some(name) = src.parent().and_then(Path::file_name).filter(|_| index > 0) {
-            relabel(
-                &mut crate_manifest,
-                &format!("{}/src/", name.to_string_lossy()),
-            );
+        if let Some(name) = dir_name.as_deref().filter(|_| index > 0) {
+            relabel(&mut crate_manifest, &format!("{name}/src/"));
         }
         external::resolve(&mut crate_manifest, src)?;
+        crates.push((src.parent().unwrap_or(src).to_path_buf(), crate_manifest));
+    }
+    qualify_colliding_dtos(&mut crates)?;
+    let mut manifest = NativeManifest::default();
+    for (_, crate_manifest) in crates {
         merge_crate(&mut manifest, crate_manifest)?;
     }
     manifest
@@ -161,6 +168,156 @@ fn merge_crate(into: &mut NativeManifest, from: NativeManifest) -> Result<()> {
         into.uses.entry(name).or_insert(path);
     }
     Ok(())
+}
+
+/// Two crates, such as two vendors' extensions, may each export a DTO `Options` of their own:
+/// every crate after the first then names its `Options` as `<Package>Options`, so neither has
+/// to rename and the clients keep both.
+fn qualify_colliding_dtos(crates: &mut [(PathBuf, NativeManifest)]) -> Result<()> {
+    let mut shapes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (_, manifest) in crates.iter() {
+        for (name, def) in defs(manifest) {
+            shapes.entry(name).or_default().insert(def.shape());
+        }
+    }
+    for (crate_dir, manifest) in crates.iter_mut().skip(1) {
+        let colliding: Vec<String> = defs(manifest)
+            .into_iter()
+            .map(|(name, _)| name)
+            .filter(|name| shapes.get(name).is_some_and(|shapes| shapes.len() > 1))
+            .collect();
+        if colliding.is_empty() {
+            continue;
+        }
+        let prefix = dto_qualifier(&package_name(crate_dir)?);
+        let renames: BTreeMap<String, String> = colliding
+            .into_iter()
+            .map(|name| (name.clone(), format!("{prefix}{name}")))
+            .collect();
+        rename_dtos(manifest, &renames);
+    }
+    Ok(())
+}
+
+/// The `[package] name` of the crate at `crate_dir`. A registry or git checkout's directory
+/// carries a version or revision, so only the manifest names the crate.
+fn package_name(crate_dir: &Path) -> Result<String> {
+    let path = crate_dir.join("Cargo.toml");
+    let text = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+    let table: toml::Table =
+        toml::from_str(&text).with_context(|| format!("parse {}", path.display()))?;
+    table
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str)
+        .map(str::to_string)
+        .with_context(|| format!("{} has no [package] name", path.display()))
+}
+
+/// `bar-pay` → `BarPay`: PascalCase words, keeping only ASCII letters and digits.
+fn dto_qualifier(package: &str) -> String {
+    package
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_ascii_uppercase().to_string() + chars.as_str()
+            })
+        })
+        .collect()
+}
+
+fn defs(manifest: &NativeManifest) -> Vec<(String, Def)> {
+    let structs = manifest
+        .structs
+        .iter()
+        .map(|(name, def)| (name.clone(), Def::Struct(def.clone())));
+    let enums = manifest
+        .enums
+        .iter()
+        .map(|(name, def)| (name.clone(), Def::Enum(def.clone())));
+    let aliases = manifest
+        .aliases
+        .iter()
+        .map(|(name, def)| (name.clone(), Def::Alias(def.clone())));
+    structs.chain(enums).chain(aliases).collect()
+}
+
+/// Renames DTOs and every type in the crate that names them.
+fn rename_dtos(manifest: &mut NativeManifest, renames: &BTreeMap<String, String>) {
+    let ty = |ty: &mut String| *ty = rename_type(ty, renames);
+    let key = |name: String| renames.get(&name).cloned().unwrap_or(name);
+    for route in &mut manifest.routes {
+        [
+            &mut route.input,
+            &mut route.output,
+            &mut route.error,
+            &mut route.event,
+            &mut route.channel_in,
+            &mut route.channel_out,
+        ]
+        .into_iter()
+        .flatten()
+        .for_each(ty);
+    }
+    let fields = |fields: &mut Vec<StructField>| fields.iter_mut().for_each(|f| ty(&mut f.ty));
+    manifest.structs = std::mem::take(&mut manifest.structs)
+        .into_iter()
+        .map(|(name, mut def)| {
+            match &mut def.kind {
+                StructDefKind::Named(named) => fields(named),
+                StructDefKind::Tuple(elems) => elems.iter_mut().for_each(ty),
+                StructDefKind::Unit => {}
+            }
+            (key(name), def)
+        })
+        .collect();
+    manifest.enums = std::mem::take(&mut manifest.enums)
+        .into_iter()
+        .map(|(name, mut def)| {
+            for variant in &mut def.variants {
+                match &mut variant.payload {
+                    VariantPayload::Unit => {}
+                    VariantPayload::Newtype(inner) => ty(inner),
+                    VariantPayload::Tuple(elems) => elems.iter_mut().for_each(ty),
+                    VariantPayload::Struct(named) => fields(named),
+                }
+            }
+            (key(name), def)
+        })
+        .collect();
+    manifest.aliases = std::mem::take(&mut manifest.aliases)
+        .into_iter()
+        .map(|(name, mut def)| {
+            ty(&mut def.target);
+            (key(name), def)
+        })
+        .collect();
+    manifest.native_errors = std::mem::take(&mut manifest.native_errors)
+        .into_iter()
+        .map(key)
+        .collect();
+    manifest.conflicts = std::mem::take(&mut manifest.conflicts)
+        .into_iter()
+        .map(|(name, locs)| (key(name), locs))
+        .collect();
+}
+
+/// `ty` with every identifier `renames` names replaced.
+fn rename_type(ty: &str, renames: &BTreeMap<String, String>) -> String {
+    let mut out = String::with_capacity(ty.len());
+    let mut word = String::new();
+    for c in ty.chars().map(Some).chain([None]) {
+        match c {
+            Some(c) if c.is_alphanumeric() || c == '_' => word.push(c),
+            _ => {
+                out.push_str(renames.get(&word).unwrap_or(&word));
+                word.clear();
+                out.extend(c);
+            }
+        }
+    }
+    out
 }
 
 /// Prefixes the file of every place a crate's own scan names.
@@ -3646,6 +3803,61 @@ mod tests {
     }
 
     #[test]
+    fn two_crates_may_each_define_a_dto_of_one_name() {
+        let root = std::env::temp_dir().join(format!("lx-dto-qualify-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(
+            "app/src/lib.rs",
+            r#"
+            #[derive(Deserialize)] pub struct Options { pub id: String }
+            #[lingxia::native("app.open")]
+            fn open(input: Options) -> lingxia::Result<()> { todo!() }
+            "#,
+        );
+        // A registry checkout: the directory carries the version, the manifest the name.
+        write(
+            "bar-pay-1.4.0/Cargo.toml",
+            "[package]\nname = \"bar-pay\"\nversion = \"1.4.0\"\n",
+        );
+        write(
+            "bar-pay-1.4.0/src/lib.rs",
+            r#"
+            #[derive(Deserialize)] pub struct Options { pub amount: u32 }
+            #[derive(Deserialize)] pub struct Order { pub options: Vec<Options> }
+            #[derive(Serialize)] pub struct Receipt { pub id: String }
+            #[lingxia::native("pay.start")]
+            fn start(input: Order) -> lingxia::Result<Receipt> { todo!() }
+            "#,
+        );
+        let out = root.join("out");
+        generate_clients(
+            &[root.join("app/src"), root.join("bar-pay-1.4.0/src")],
+            &out,
+            None,
+            CallerClass::StandardApp,
+        )
+        .unwrap();
+        let logic = fs::read_to_string(out.join(LOGIC_CLIENT)).unwrap();
+        assert!(logic.contains("export interface Options"), "{logic}");
+        assert!(logic.contains("export interface BarPayOptions"), "{logic}");
+        assert!(logic.contains("options: BarPayOptions[]"), "{logic}");
+        assert!(logic.contains("export interface Receipt"), "{logic}");
+        assert!(!logic.contains("BarPayReceipt"), "{logic}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_dto_qualifier_is_an_identifier() {
+        assert_eq!(dto_qualifier("bar-pay"), "BarPay");
+        assert_eq!(dto_qualifier("foo_scanner2"), "FooScanner2");
+    }
+
+    #[test]
     fn ext_is_refused_outside_a_native_extension() {
         let manifest = scan_source(
             r#"
@@ -3868,7 +4080,7 @@ mod tests {
     }
 
     #[test]
-    fn library_crates_join_one_client_and_collisions_name_both_crates() {
+    fn library_crates_join_one_client_and_a_route_collision_names_both_crates() {
         let root = std::env::temp_dir().join(format!("lingxia-native-libs-{}", std::process::id()));
         let write = |path: &str, text: &str| {
             let path = root.join(path);
@@ -3931,14 +4143,13 @@ mod tests {
             "host/src/lib.rs",
             "#[derive(serde::Serialize)] pub struct Note { pub title: String }\n#[lingxia::native(\"app.note\")]\npub fn note() -> Note { todo!() }\n",
         );
-        let err = format!(
-            "{:#}",
-            generate_clients(&[host, notes], &out, None, CallerClass::StandardApp).unwrap_err()
-        );
+        generate_clients(&[host, notes], &out, None, CallerClass::StandardApp).unwrap();
+        let logic = fs::read_to_string(out.join(LOGIC_CLIENT)).unwrap();
         let _ = fs::remove_dir_all(&root);
         assert!(
-            err.contains("`Note`") && err.contains("notes-core/src/lib.rs"),
-            "{err}"
+            logic.contains("export interface Note ")
+                && logic.contains("export interface NotesCoreNote"),
+            "{logic}"
         );
     }
 
