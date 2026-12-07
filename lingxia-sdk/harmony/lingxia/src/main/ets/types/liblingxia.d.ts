@@ -137,7 +137,7 @@ declare module 'liblingxia.so' {
    * @param dataDir - Data directory path
    * @param cacheDir - Cache directory path
    * @param resourceManager - HarmonyOS resource manager (optional)
-   * @param locale - System locale (e.g., "zh-CN", "en-US")
+   * @param languages - The user's preferred languages, `,`-joined, most preferred first
    * @returns Home LxApp ID or null if failed
    */
   export function lingxiaInit(
@@ -145,7 +145,7 @@ declare module 'liblingxia.so' {
     dataDir: string,
     cacheDir: string,
     resourceManager: resourceManager.ResourceManager | null,
-    locale: string,
+    languages: string,
     hostAppearanceDark: boolean
   ): string | null;
 
@@ -157,7 +157,8 @@ declare module 'liblingxia.so' {
   /** `graceToken` names a suspend delay to end via `endBackgroundGrace`; 0 for none. */
   export function onHostForegroundChanged(foreground: boolean, graceToken: number): void;
 
-  export function onHostLocaleChanged(locale: string): void;
+  /** `languages`: the user's preferred languages, `,`-joined, most preferred first. */
+  export function onHostLocaleChanged(languages: string): void;
 
   export function onHostRegionChanged(timeZone: string, hourCycle: string, firstWeekday: number): void;
 
@@ -675,8 +676,8 @@ declare module 'liblingxia.so' {
   export function gpuPageRetry(token: number): void;
   /** The recovery panel's Back; false when the page could not leave. */
   export function gpuPageBack(token: number): boolean;
-  /** The localized phrases GPU page accessibility speaks. */
-  export function gpuPageAccessibilityStrings(suggestions: string, level: string, mixed: string): void;
+  /** The localized phrases GPU page accessibility speaks: a JSON object by phrase name. */
+  export function gpuPageAccessibilityStrings(phrases: string): void;
   /** A drag ArkWeb yielded at its page's edge: phase 0 down, 1 move, 2 up, 3 cancel; vp, vp/s. */
   export function gpuPageWebHandoff(token: number, phase: number, x: number, y: number, vx: number, vy: number): void;
   /** Back: true when the page closed its own top layer. */

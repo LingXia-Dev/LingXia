@@ -104,16 +104,16 @@ pub fn lingxia_init(
     #[napi(ts_arg_type = "resourceManager.ResourceManager | null")] resource_manager: Option<
         Object,
     >,
-    locale: String,
+    languages: String,
     host_appearance_dark: bool,
 ) -> Option<String> {
     crate::logging::init();
 
     log::info!(
-        "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, locale: {}",
+        "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, languages: {}",
         data_dir,
         cache_dir,
-        locale
+        languages
     );
 
     // Initialize TSFN
@@ -138,7 +138,7 @@ pub fn lingxia_init(
         cache_dir.to_string(),
         env,
         resource_manager,
-        locale,
+        languages,
     ) {
         Ok(platform) => platform,
         Err(e) => {
@@ -193,9 +193,10 @@ pub fn on_host_foreground_changed(foreground: bool, grace_token: u32) {
 }
 
 #[napi]
-pub fn on_host_locale_changed(locale: String) {
-    if let Err(error) = lxapp::refresh_display_language_system(&locale) {
-        log::warn!("Ignoring invalid HarmonyOS host locale '{locale}': {error}");
+pub fn on_host_locale_changed(languages: String) {
+    let list = lingxia_platform::traits::app_runtime::split_languages(&languages);
+    if let Err(error) = lxapp::refresh_display_language_system(&list) {
+        log::warn!("Ignoring invalid HarmonyOS host languages '{languages}': {error}");
     }
 }
 

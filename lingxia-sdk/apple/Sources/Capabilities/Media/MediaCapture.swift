@@ -105,8 +105,9 @@ final class PhotoCaptureViewController: UIViewController {
     }
 
     private func configureSession(completion: (() -> Void)? = nil) {
+        let reply = MainActorReply(completion)
         sessionQueue.async {
-            self.configureSessionOnQueue(completion: completion)
+            self.configureSessionOnQueue(completion: reply.value)
         }
     }
 

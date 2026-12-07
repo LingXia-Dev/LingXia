@@ -218,7 +218,8 @@ private final class StreamVideoLayerView: UIView {
     }
 }
 
-private final class StreamDecoderSession {
+// Its state is touched on `decodeQueue` and the main queue by explicit hops, not by isolation.
+private final class StreamDecoderSession: @unchecked Sendable {
     private final class WeakRef<T: AnyObject> {
         weak var value: T?
         init(_ value: T) {
@@ -494,8 +495,11 @@ private final class StreamDecoderSession {
                 return
             }
             self.applyVideoSampleAttachments(sampleBuffer, isSync: keyframe || self.inferKeyframe(data: sampleData))
-            self.videoLayerView.displayLayer.enqueue(sampleBuffer)
-            self.maybeResyncTimebase(to: sampleBuffer.presentationTimeStamp)
+            let presentation = sampleBuffer.presentationTimeStamp
+            // A fresh buffer, read by nothing else once enqueued.
+            nonisolated(unsafe) let handoff = sampleBuffer
+            self.videoLayerView.displayLayer.enqueue(handoff)
+            self.maybeResyncTimebase(to: presentation)
 
             self.videoEnqueueCount &+= 1
             if #available(iOS 11.0, *) {
@@ -1682,8 +1686,11 @@ private final class StreamDecoderSession {
             ) else { return }
             self.lastEnqueuedVideoPtsMs = normalizedPts
             self.applyVideoSampleAttachments(sampleBuffer, isSync: true)
-            videoLayerView.displayLayer.enqueue(sampleBuffer)
-            self.maybeResyncTimebase(to: sampleBuffer.presentationTimeStamp)
+            let presentation = sampleBuffer.presentationTimeStamp
+            // A fresh buffer, read by nothing else once enqueued.
+            nonisolated(unsafe) let handoff = sampleBuffer
+            videoLayerView.displayLayer.enqueue(handoff)
+            self.maybeResyncTimebase(to: presentation)
             self.maybeNotifyPlay()
             if playRequested {
                 if timelineResetPending {

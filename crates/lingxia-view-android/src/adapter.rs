@@ -35,9 +35,34 @@ pub trait ImageLoader: Send + Sync + 'static {
         let _ = (owner, bytes, extension);
         Err("VIEW_CANVAS: this host keeps no pictures".into())
     }
+    /// Any thread: copies a pasted or dropped file, open as `file`, into the owner page's app
+    /// temp storage; answers the frame contract's `HostFile` JSON.
+    fn import_file(
+        &self,
+        owner: i64,
+        file: &std::fs::File,
+        name: &str,
+        mime: &str,
+    ) -> Result<String, String> {
+        let _ = (owner, file, name, mime);
+        Err("VIEW_INPUT: this host keeps no files".into())
+    }
 }
 
 static IMAGE_LOADER: OnceLock<Arc<dyn ImageLoader>> = OnceLock::new();
+
+/// See [`ImageLoader::import_file`].
+pub(crate) fn import_file(
+    owner: i64,
+    file: &std::fs::File,
+    name: &str,
+    mime: &str,
+) -> Result<String, String> {
+    match IMAGE_LOADER.get().filter(|_| owner != 0) {
+        Some(loader) => loader.import_file(owner, file, name, mime),
+        None => Err("VIEW_INPUT: no file importer for this page".into()),
+    }
+}
 
 /// Install the process image loader; the first call wins.
 pub fn set_image_loader(loader: Arc<dyn ImageLoader>) {
@@ -991,6 +1016,21 @@ impl HostEvents for AndroidAdapter {
                 jni_str!("textMenu"),
                 jni_sig!("(Ljava/lang/String;)V"),
                 &[JValue::Object(&menu)],
+            )?;
+            Ok(())
+        })
+    }
+    fn cursor(&self, cursor: Option<lingxia_view::interaction::cursor::Cursor>) {
+        self.java(|env, platform| {
+            let name = match cursor {
+                Some(cursor) => JObject::from(env.new_string(cursor.name())?),
+                None => JObject::null(),
+            };
+            env.call_method(
+                platform,
+                jni_str!("cursor"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&name)],
             )?;
             Ok(())
         })

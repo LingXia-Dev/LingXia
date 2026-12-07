@@ -267,7 +267,6 @@ public struct GpuFrameNode: Decodable, Sendable {
     public let checked: Bool?
     public let mixed: Bool?
     public let range: GpuFrameSlider?
-    public let plot: GpuFramePlot?
     public let scrollParent: String?
     public let accessibilityLabel: String?
     public let accessibilityHidden: Bool?
@@ -305,7 +304,6 @@ public struct GpuFrameNode: Decodable, Sendable {
         case checked = "checked"
         case mixed = "mixed"
         case range = "range"
-        case plot = "plot"
         case scrollParent = "scrollParent"
         case accessibilityLabel = "accessibilityLabel"
         case accessibilityHidden = "accessibilityHidden"
@@ -406,40 +404,6 @@ public struct GpuFrameSlider: Decodable, Sendable {
     }
 }
 
-/// `Plot` in the frame contract.
-public struct GpuFramePlot: Decodable, Sendable {
-    public let kind: String
-    public let values: [Double]
-    public let domain: [Double]
-    public let pieLayout: GpuFramePieLayout
-    public let selectedIndex: Int64
-    public let onSelect: UInt64?
-
-    enum CodingKeys: String, CodingKey {
-        case kind = "kind"
-        case values = "values"
-        case domain = "domain"
-        case pieLayout = "pieLayout"
-        case selectedIndex = "selectedIndex"
-        case onSelect = "onSelect"
-    }
-}
-
-/// `PieLayout` in the frame contract.
-public struct GpuFramePieLayout: Decodable, Sendable {
-    public let center: [Double]
-    public let innerRadius: Double
-    public let outerRadius: Double
-    public let emphasisScale: Double
-
-    enum CodingKeys: String, CodingKey {
-        case center = "center"
-        case innerRadius = "innerRadius"
-        case outerRadius = "outerRadius"
-        case emphasisScale = "emphasisScale"
-    }
-}
-
 /// `Select` in the frame contract.
 public struct GpuFrameSelect: Decodable, Sendable {
     public let options: [GpuFrameSelectOption]
@@ -458,11 +422,13 @@ public struct GpuFrameSelectOption: Decodable, Sendable {
     public let value: String
     public let label: String
     public let enabled: Bool
+    public let group: String?
 
     enum CodingKeys: String, CodingKey {
         case value = "value"
         case label = "label"
         case enabled = "enabled"
+        case group = "group"
     }
 }
 
@@ -612,6 +578,8 @@ public struct GpuFrameSemanticNode: Decodable, Sendable {
     public let required: Bool?
     public let controls: [UInt32]?
     public let autocomplete: String?
+    public let sort: String?
+    public let readOnly: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id = "id"
@@ -651,6 +619,8 @@ public struct GpuFrameSemanticNode: Decodable, Sendable {
         case required = "required"
         case controls = "controls"
         case autocomplete = "autocomplete"
+        case sort = "sort"
+        case readOnly = "readOnly"
     }
 }
 
@@ -753,6 +723,7 @@ public struct GpuFrameInputRequest: Decodable, Sendable {
     public let text: String?
     public let html: String?
     public let plain: Bool?
+    public let files: [GpuFrameHostFile]?
     public let omitted: [String]?
 
     enum CodingKeys: String, CodingKey {
@@ -768,6 +739,33 @@ public struct GpuFrameInputRequest: Decodable, Sendable {
         case text = "text"
         case html = "html"
         case plain = "plain"
+        case files = "files"
+        case omitted = "omitted"
+    }
+}
+
+/// `HostFile` in the frame contract.
+public struct GpuFrameHostFile: Codable, Sendable {
+    public let path: String
+    public let type: String
+    public let name: String?
+    public let size: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case path = "path"
+        case type = "type"
+        case name = "name"
+        case size = "size"
+    }
+}
+
+/// `FileDrop` in the frame contract.
+public struct GpuFrameFileDrop: Codable, Sendable {
+    public let files: [GpuFrameHostFile]
+    public let omitted: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case files = "files"
         case omitted = "omitted"
     }
 }
@@ -874,6 +872,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
     public let attributes: GpuJSON?
     public let resolvedStyle: GpuFrameAutomationResolvedStyle?
     public let opacity: Float?
+    public let sticky: GpuFrameAutomationSticky?
 
     enum CodingKeys: String, CodingKey {
         case exists = "exists"
@@ -908,6 +907,18 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
         case attributes = "attributes"
         case resolvedStyle = "resolvedStyle"
         case opacity = "opacity"
+        case sticky = "sticky"
+    }
+}
+
+/// `AutomationSticky` in the frame contract.
+public struct GpuFrameAutomationSticky: Decodable, Sendable {
+    public let x: String?
+    public let y: String?
+
+    enum CodingKeys: String, CodingKey {
+        case x = "x"
+        case y = "y"
     }
 }
 
@@ -1477,6 +1488,7 @@ public enum GpuFrameInputLimits {
     public static let clipboardItems = 128
     public static let pasteHtmlBytes = 2097152
     public static let pasteRequestBytes = 6291456
+    public static let transferFiles = 64
 }
 
 /// A JSON key named at run time, for request encoders.
@@ -1496,7 +1508,7 @@ public enum GpuFrameInputRequestMessage: Encodable, Sendable {
     case query(identity: String, token: UInt64)
     case blur(identity: String, token: UInt64)
     case edit(identity: String, token: UInt64, edits: [GpuFrameInputEditMessage], submit: Bool)
-    case paste(identity: String, token: UInt64, text: String, html: String?, plain: Bool, omitted: [String]?)
+    case paste(identity: String, token: UInt64, text: String, html: String?, plain: Bool, files: [GpuFrameHostFile]?, omitted: [String]?)
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: GpuFrameKey.self)
@@ -1532,13 +1544,14 @@ public enum GpuFrameInputRequestMessage: Encodable, Sendable {
             try container.encode(token, forKey: GpuFrameKey("token"))
             try container.encode(edits, forKey: GpuFrameKey("edits"))
             try container.encode(submit, forKey: GpuFrameKey("submit"))
-        case .paste(let identity, let token, let text, let html, let plain, let omitted):
+        case .paste(let identity, let token, let text, let html, let plain, let files, let omitted):
             try container.encode("paste", forKey: GpuFrameKey("op"))
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(token, forKey: GpuFrameKey("token"))
             try container.encode(text, forKey: GpuFrameKey("text"))
             try container.encode(html, forKey: GpuFrameKey("html"))
             try container.encode(plain, forKey: GpuFrameKey("plain"))
+            try container.encode(files, forKey: GpuFrameKey("files"))
             try container.encode(omitted, forKey: GpuFrameKey("omitted"))
         }
     }

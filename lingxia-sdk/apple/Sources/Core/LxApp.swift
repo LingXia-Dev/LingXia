@@ -277,11 +277,9 @@ final class LxAppCore {
         // Get platform-specific directory configuration
         let directoryConfig = LxAppDirectoryFactory.createDirectoryConfig()
 
-        // Get system locale
-        let locale = Locale.current.identifier
-
         LxAppDevBundles.waitPumpingRunLoop()
-        let initResult = lingxiaInit(directoryConfig.dataPath, directoryConfig.cachesPath, locale)
+        let initResult = lingxiaInit(
+            directoryConfig.dataPath, directoryConfig.cachesPath, Locale.lingxiaPreferredLanguages)
 
         if initResult.ok {
             LxAppHostFormFactor.applyPadFlag()

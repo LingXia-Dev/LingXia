@@ -29,7 +29,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct Platform {
     pub data_dir: String,
     pub cache_dir: String,
-    pub locale: String,
+    /// Preferred languages, `,`-joined, most preferred first.
+    pub languages: String,
 }
 
 unsafe impl Send for Platform {}
@@ -96,12 +97,12 @@ impl crate::traits::update::UpdateService for Platform {
 
 impl Platform {
     /// Create a new Platform instance
-    pub fn new(data_dir: String, cache_dir: String, locale: String) -> Result<Self, Error> {
+    pub fn new(data_dir: String, cache_dir: String, languages: String) -> Result<Self, Error> {
         super::device::prewarm_platform_market_name();
         Ok(Platform {
             data_dir,
             cache_dir,
-            locale,
+            languages,
         })
     }
 }
@@ -156,7 +157,11 @@ impl AppRuntime for Platform {
     }
 
     fn get_system_locale(&self) -> &str {
-        &self.locale
+        crate::traits::app_runtime::first_language(&self.languages)
+    }
+
+    fn preferred_languages(&self) -> Vec<String> {
+        crate::traits::app_runtime::split_languages(&self.languages)
     }
 
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {

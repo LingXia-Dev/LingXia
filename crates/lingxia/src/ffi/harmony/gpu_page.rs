@@ -300,6 +300,9 @@ impl Shell for Bridge {
     fn text_menu(&self, token: i64, menu: &str) {
         arkts(token, "textMenu", menu);
     }
+    fn cursor(&self, token: i64, cursor: &str) {
+        arkts(token, "cursor", cursor);
+    }
     fn selection_handles(&self, token: i64, handles: &str) {
         arkts(token, "selectionHandles", handles);
     }
@@ -829,10 +832,11 @@ pub fn gpu_page_back(token: i64) -> bool {
     gpu_page::go_back(token)
 }
 
-/// The localized phrases GPU page accessibility speaks, from ArkTS resources.
+/// The localized phrases GPU page accessibility speaks, from ArkTS resources: a JSON object
+/// by phrase name.
 #[napi]
-pub fn gpu_page_accessibility_strings(suggestions: String, level: String, mixed: String) {
-    lingxia_view_harmony::set_accessibility_strings(suggestions, level, mixed);
+pub fn gpu_page_accessibility_strings(phrases: String) {
+    lingxia_view_harmony::set_accessibility_strings(&phrases);
 }
 
 /// A drag ArkWeb yielded at its page's edge (`phase` 0 down, 1 move, 2 up, 3 cancel), vp.

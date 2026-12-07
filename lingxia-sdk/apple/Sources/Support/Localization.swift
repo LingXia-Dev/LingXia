@@ -1,5 +1,13 @@
 import Foundation
 
+extension Locale {
+    /// The user's preferred languages, `,`-joined, most preferred first, as the runtime reads them.
+    static var lingxiaPreferredLanguages: String {
+        let list = Locale.preferredLanguages
+        return list.isEmpty ? Locale.current.identifier : list.joined(separator: ",")
+    }
+}
+
 /// Localization helper for LingXia SDK. `string(_:)`/`.localized` are
 /// SDK-internal — the full internal key space is not a public contract.
 /// Host apps building native chrome get a curated surface via `L10n.AppMenu`

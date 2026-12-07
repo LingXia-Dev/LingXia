@@ -510,4 +510,13 @@ impl lingxia_view_android::ImageLoader for Images {
     fn write_picture(&self, owner: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
         gpu_page::write_picture(owner, bytes, extension)
     }
+    fn import_file(
+        &self,
+        owner: i64,
+        file: &std::fs::File,
+        name: &str,
+        mime: &str,
+    ) -> Result<String, String> {
+        gpu_page::import_file(owner, lxapp::GpuFileSource::Open(file), name, mime)
+    }
 }

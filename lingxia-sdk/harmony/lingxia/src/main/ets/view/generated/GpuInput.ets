@@ -6,4 +6,5 @@ export class GpuInputLimits {
   static readonly CLIPBOARD_ITEMS: number = 128;
   static readonly PASTE_HTML_BYTES: number = 2097152;
   static readonly PASTE_REQUEST_BYTES: number = 6291456;
+  static readonly TRANSFER_FILES: number = 64;
 }

@@ -238,6 +238,57 @@ impl Element {
         ) || (node.pressed.is_some() && node.role == Role::Button)
     }
 
+    /// Host text for a localizer `key`, else `fallback`.
+    fn phrase(&self, key: &str, fallback: &str) -> String {
+        on_page(self.hwnd, |page| {
+            page.host().adapter().shell.text(key, fallback)
+        })
+        .unwrap_or_else(|| fallback.to_owned())
+    }
+
+    /// What Narrator reads after the state UIA carries itself, in order: sort, current, and
+    /// read-only where no `IsReadOnly` says it.
+    fn item_status(&self, node: &SemanticNode) -> String {
+        let mut parts = Vec::new();
+        match node.sort.as_deref() {
+            Some("ascending") => {
+                parts.push(self.phrase("gpu.a11y_sorted_ascending", "Sorted ascending"))
+            }
+            Some("descending") => {
+                parts.push(self.phrase("gpu.a11y_sorted_descending", "Sorted descending"))
+            }
+            _ => {}
+        }
+        if let Some(current) = node.current.as_deref() {
+            parts.push(match current {
+                "page" => self.phrase("gpu.a11y_current_page", "Current page"),
+                "step" => self.phrase("gpu.a11y_current_step", "Current step"),
+                "location" => self.phrase("gpu.a11y_current_location", "Current location"),
+                "date" => self.phrase("gpu.a11y_current_date", "Current date"),
+                _ => self.phrase("gpu.a11y_current", "Current"),
+            });
+        }
+        if node.read_only == Some(true) && node.text_field.is_none() {
+            parts.push(self.phrase("gpu.a11y_read_only", "Read only"));
+        }
+        parts.join(", ")
+    }
+
+    /// ARIA states for clients that read them: `sort`, `current`, `readonly`.
+    fn aria_properties(node: &SemanticNode) -> String {
+        let mut parts = Vec::new();
+        if let Some(sort) = &node.sort {
+            parts.push(format!("sort={sort}"));
+        }
+        if let Some(current) = &node.current {
+            parts.push(format!("current={current}"));
+        }
+        if node.read_only == Some(true) {
+            parts.push("readonly=true".to_owned());
+        }
+        parts.join(";")
+    }
+
     fn selects(node: &SemanticNode) -> bool {
         matches!(
             node.role,
@@ -269,7 +320,8 @@ fn control_type(role: Role) -> UIA_CONTROLTYPE_ID {
         Role::Tab => UIA_TabItemControlTypeId,
         Role::Status => UIA_StatusBarControlTypeId,
         Role::Grid => UIA_DataGridControlTypeId,
-        Role::GridCell | Role::ColumnHeader | Role::RowHeader => UIA_DataItemControlTypeId,
+        Role::GridCell => UIA_DataItemControlTypeId,
+        Role::ColumnHeader | Role::RowHeader => UIA_HeaderItemControlTypeId,
         Role::Menu => UIA_MenuControlTypeId,
         Role::MenuItem | Role::MenuItemCheckBox | Role::MenuItemRadio => UIA_MenuItemControlTypeId,
         Role::Toolbar => UIA_ToolBarControlTypeId,
@@ -372,6 +424,22 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
                 .map_or_else(VARIANT::default, |(_, count)| VARIANT::from(count as i32)),
             UIA_IsDialogPropertyId => {
                 VARIANT::from(matches!(node.role, Role::Dialog | Role::AlertDialog))
+            }
+            UIA_ItemStatusPropertyId => {
+                let status = self.item_status(&node);
+                if status.is_empty() {
+                    VARIANT::default()
+                } else {
+                    text(status.as_str())
+                }
+            }
+            UIA_AriaPropertiesPropertyId => {
+                let properties = Element::aria_properties(&node);
+                if properties.is_empty() {
+                    VARIANT::default()
+                } else {
+                    text(properties.as_str())
+                }
             }
             _ => VARIANT::default(),
         })
@@ -499,6 +567,9 @@ impl IInvokeProvider_Impl for Element_Impl {
 
 impl IToggleProvider_Impl for Element_Impl {
     fn Toggle(&self) -> Result<()> {
+        if self.node()?.read_only == Some(true) {
+            return Err(Error::from_hresult(HRESULT(UIA_E_ELEMENTNOTENABLED as i32)));
+        }
         self.act(AccessibilityAction::Click)
     }
 
@@ -534,11 +605,21 @@ impl ISelectionItemProvider_Impl for Element_Impl {
 
     fn SelectionContainer(&self) -> Result<IRawElementProviderSimple> {
         let node = self.node()?;
+        // An option inside a picker group still belongs to the listbox around the groups.
         let container = on_page(self.hwnd, |page| {
-            Tree::of(page).parents.get(&node.id).copied()
+            let tree = Tree::of(page);
+            let mut at = node.parent.or_else(|| tree.parents.get(&node.id).copied());
+            while let Some(id) = at
+                && tree.nodes.get(&id).is_some_and(|n| n.role == Role::Group)
+            {
+                at = tree.nodes[&id]
+                    .parent
+                    .or_else(|| tree.parents.get(&id).copied());
+            }
+            at
         })
         .flatten();
-        match node.parent.or(container) {
+        match container {
             Some(id) => Ok(self.at(Some(id)).into()),
             None => none(),
         }
@@ -563,7 +644,7 @@ impl IValueProvider_Impl for Element_Impl {
 
     fn IsReadOnly(&self) -> Result<BOOL> {
         let node = self.node()?;
-        Ok((!node.enabled || node.text_field.is_none()).into())
+        Ok((node.read_only == Some(true) || !node.enabled || node.text_field.is_none()).into())
     }
 }
 

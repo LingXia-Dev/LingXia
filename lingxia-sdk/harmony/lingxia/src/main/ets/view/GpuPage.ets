@@ -1,4 +1,5 @@
 import { PathShape, window } from '@kit.ArkUI';
+import { pointer } from '@kit.InputKit';
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { common, Configuration, EnvironmentCallback } from '@kit.AbilityKit';
@@ -334,12 +335,22 @@ export struct GpuPage {
   private static readonly KEEP_WAITING = 2;
 
   private keyboardFocus: () => boolean = () => this.getUIContext().getFocusController().isActive();
+  private cursor: (name: string) => void = (name: string) => {
+    const cursors = this.getUIContext().getCursorController();
+    const style = pointerStyle(name);
+    if (style === undefined) {
+      cursors.restoreDefault();
+    } else {
+      cursors.setCursor(style);
+    }
+  };
   /** The system's reduce-motion setting changed: the page's `reducedMotion` follows. */
   private onReduceMotion: (reduced: boolean) => void = (_reduced: boolean) => this.remeasure();
 
   aboutToAppear(): void {
     this.gone = false;
     this.page.keyboardFocus = this.keyboardFocus;
+    this.page.cursor = this.cursor;
     WebViewManager.addUiCallback(this.webViewUiCallback);
     if (!this.page.mounted) {
       this.page.mounted = gpuPageMount(this.page.token, this.page.content);
@@ -432,6 +443,9 @@ export struct GpuPage {
     if (this.page.keyboardFocus === this.keyboardFocus) {
       this.page.keyboardFocus = null;
     }
+    if (this.page.cursor === this.cursor) {
+      this.page.cursor = null;
+    }
     const win = this.win;
     const onAvoidArea = this.onAvoidArea;
     const onWindowVisible = this.onWindowVisible;
@@ -491,8 +505,22 @@ export struct GpuPage {
 
   /** Phrases the native accessibility provider speaks, in the current language. */
   private accessibilityStrings(): void {
-    gpuPageAccessibilityStrings(this.text($r('app.string.lx_gpu_a11y_suggestions')),
-      this.text($r('app.string.lx_gpu_a11y_level')), this.text($r('app.string.lx_gpu_a11y_mixed')));
+    const phrases: Record<string, string> = {
+      'suggestions': this.text($r('app.string.lx_gpu_a11y_suggestions')),
+      'level': this.text($r('app.string.lx_gpu_a11y_level')),
+      'mixed': this.text($r('app.string.lx_gpu_a11y_mixed')),
+      'expanded': this.text($r('app.string.lx_gpu_a11y_expanded')),
+      'collapsed': this.text($r('app.string.lx_gpu_a11y_collapsed')),
+      'sortedAscending': this.text($r('app.string.lx_gpu_a11y_sorted_ascending')),
+      'sortedDescending': this.text($r('app.string.lx_gpu_a11y_sorted_descending')),
+      'currentPage': this.text($r('app.string.lx_gpu_a11y_current_page')),
+      'currentStep': this.text($r('app.string.lx_gpu_a11y_current_step')),
+      'currentLocation': this.text($r('app.string.lx_gpu_a11y_current_location')),
+      'currentDate': this.text($r('app.string.lx_gpu_a11y_current_date')),
+      'current': this.text($r('app.string.lx_gpu_a11y_current')),
+      'readOnly': this.text($r('app.string.lx_gpu_a11y_read_only')),
+    };
+    gpuPageAccessibilityStrings(JSON.stringify(phrases));
   }
 
   private appText(name: string): string {
@@ -832,5 +860,19 @@ export struct GpuPage {
       this.trackOnScreen();
       this.remeasure();
     })
+  }
+}
+
+/** A `cursor` wire name as a system pointer style; empty and `default` restore the default. */
+function pointerStyle(name: string): pointer.PointerStyle | undefined {
+  switch (name) {
+    case 'pointer': return pointer.PointerStyle.HAND_POINTING;
+    case 'text': return pointer.PointerStyle.TEXT_CURSOR;
+    case 'grab': return pointer.PointerStyle.HAND_OPEN;
+    case 'grabbing': return pointer.PointerStyle.HAND_GRABBING;
+    case 'crosshair': return pointer.PointerStyle.CROSS;
+    case 'col-resize': return pointer.PointerStyle.RESIZE_LEFT_RIGHT;
+    case 'row-resize': return pointer.PointerStyle.RESIZE_UP_DOWN;
+    default: return undefined;
   }
 }

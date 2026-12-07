@@ -136,7 +136,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
     cache_dir: JString<'a>,
     asset_manager: JObject<'a>,
     application_context: JObject<'a>,
-    locale: JString<'a>,
+    languages: JString<'a>,
 ) -> JString<'a> {
     env.with_env(|env| -> Result<JString, jni::errors::Error> {
         // Cache app/library classes here (Java -> native entrypoint) so `FindClass` resolves via
@@ -155,13 +155,13 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
         #[cfg(feature = "standard")]
         overlay::initialize(env)?;
         let cache_dir_str: String = cache_dir.try_to_string(env)?;
-        let locale_str: String = locale.try_to_string(env)?;
+        let languages_str: String = languages.try_to_string(env)?;
 
         log::info!(
-            "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, locale: {}",
+            "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, languages: {}",
             data_dir_str,
             cache_dir_str,
-            locale_str
+            languages_str
         );
 
         let platform = unsafe {
@@ -171,7 +171,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
                 application_context.as_raw(),
                 data_dir_str,
                 cache_dir_str,
-                locale_str,
+                languages_str,
             )
         }
         .map_err(|_| jni::errors::Error::JniCall(jni::errors::JniError::Unknown))?;
@@ -209,7 +209,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_prepareDevBundles<'a>(
     cache_dir: JString<'a>,
     asset_manager: JObject<'a>,
     application_context: JObject<'a>,
-    locale: JString<'a>,
+    languages: JString<'a>,
 ) {
     env.with_env(|env| -> Result<(), jni::errors::Error> {
         #[cfg(feature = "devtool")]
@@ -221,7 +221,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_prepareDevBundles<'a>(
                     application_context.as_raw(),
                     data_dir.try_to_string(env)?,
                     cache_dir.try_to_string(env)?,
-                    locale.try_to_string(env)?,
+                    languages.try_to_string(env)?,
                 )
             }
             .map_err(|_| jni::errors::Error::JniCall(jni::errors::JniError::Unknown))?;
@@ -234,7 +234,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_prepareDevBundles<'a>(
             cache_dir,
             asset_manager,
             application_context,
-            locale,
+            languages,
         );
         Ok(())
     })
@@ -622,12 +622,13 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostAppearanceChanged(
 pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostLocaleChanged(
     mut env: EnvUnowned,
     _class: JClass,
-    locale: JString,
+    languages: JString,
 ) {
     env.with_env(|env| -> Result<(), jni::errors::Error> {
-        let locale: String = locale.try_to_string(env)?;
-        if let Err(error) = lxapp::refresh_display_language_system(&locale) {
-            log::warn!("Ignoring invalid Android host locale '{locale}': {error}");
+        let languages: String = languages.try_to_string(env)?;
+        let list = lingxia_platform::traits::app_runtime::split_languages(&languages);
+        if let Err(error) = lxapp::refresh_display_language_system(&list) {
+            log::warn!("Ignoring invalid Android host languages '{languages}': {error}");
         }
         Ok(())
     })

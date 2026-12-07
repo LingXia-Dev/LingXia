@@ -343,6 +343,10 @@ impl AppRuntime for Platform {
         &self.locale
     }
 
+    fn preferred_languages(&self) -> Vec<String> {
+        vec![self.locale.clone()]
+    }
+
     fn show_lxapp(&self, _request: ShowLxApp) -> Result<(), Error> {
         not_supported("show_lxapp")
     }

@@ -17,9 +17,9 @@ enum LxAppDevBundles {
         started = true
         finished.enter()
         let directories = LxAppDirectoryFactory.createDirectoryConfig()
-        let locale = Locale.current.identifier
+        let languages = Locale.lingxiaPreferredLanguages
         DispatchQueue.global(qos: .userInitiated).async {
-            lingxiaPrepareDevBundles(directories.dataPath, directories.cachesPath, locale)
+            lingxiaPrepareDevBundles(directories.dataPath, directories.cachesPath, languages)
             finished.leave()
         }
     }

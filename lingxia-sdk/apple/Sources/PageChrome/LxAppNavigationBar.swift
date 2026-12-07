@@ -15,13 +15,42 @@ final class NavigationBarStateManager: ObservableObject {
 
     private init() {}
 
+    /// The page's own state, before a GPU page's palette paints it.
+    private var rawState: NavigationBarState?
+
+    private func publish(_ state: NavigationBarState?) {
+        rawState = state
+        currentState = painted(state)
+    }
+
+    #if os(iOS)
+    /// A GPU page's palette; while that page is on screen the bar and the capsule take it.
+    var chrome: GpuHostChrome? {
+        didSet { if chrome != oldValue { currentState = painted(rawState) } }
+    }
+
+    func painted(_ state: NavigationBarState?) -> NavigationBarState? {
+        guard let chrome, var state else { return state }
+        state.background_color = chrome.bar.toARGB()
+        state.foreground_color = chrome.content.toARGB()
+        state.divider_color = chrome.barLine.toARGB()
+        // The capsule sits on the bar: the same roles, its press a wash of the content colour.
+        state.capsule_background_color = chrome.bar.toARGB()
+        state.capsule_foreground_color = chrome.content.toARGB()
+        state.capsule_divider_color = chrome.barLine.toARGB()
+        state.capsule_interaction_color = chrome.content.withAlphaComponent(0.12).toARGB()
+        return state
+    }
+    #else
+    func painted(_ state: NavigationBarState?) -> NavigationBarState? { state }
+    #endif
+
     func updateState(appId: String, path: String) {
         guard !appId.isEmpty, !path.isEmpty else {
-            currentState = nil
+            publish(nil)
             return
         }
-        let newState = lingxia.getNavigationBarState(appId, path)
-        currentState = newState
+        publish(lingxia.getNavigationBarState(appId, path))
         currentAppId = appId
     }
 
@@ -39,8 +68,8 @@ final class NavigationBarStateManager: ObservableObject {
         }
 
         let path = lxAppManager.getCurrentPath()
-        let newState = lingxia.getNavigationBarState(appId, path)
-        currentState = newState
+        publish(lingxia.getNavigationBarState(appId, path))
+        let newState = currentState
 
         // Force immediate UI update on main thread
         DispatchQueue.main.async {
@@ -404,7 +433,18 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
         refreshHeight()
     }
 
+    /// A GPU page's palette; while that page is on screen it paints the bar and the capsule.
+    var chrome: GpuHostChrome? {
+        didSet {
+            guard chrome != oldValue else { return }
+            NavigationBarStateManager.shared.chrome = chrome
+            updateWithState(NavigationBarStateManager.shared.currentState)
+        }
+    }
+
+    /// Takes the manager's state, or the page's own from Rust: either way painted by the shown palette.
     func updateWithState(_ state: NavigationBarState?) {
+        let state = NavigationBarStateManager.shared.painted(state)
         NavigationBarStateManager.shared.currentState = state
 
         let showNavbar = state?.show_navbar ?? false

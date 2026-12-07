@@ -21,7 +21,7 @@ use tokio::sync::oneshot;
 #[cfg(feature = "automation")]
 pub(crate) mod automation;
 mod images;
-pub(crate) use images::{load_image, video_url, write_picture};
+pub(crate) use images::{import_file, load_image, video_url, write_picture};
 #[cfg(any(
     target_os = "android",
     target_os = "ios",

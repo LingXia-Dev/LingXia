@@ -2,7 +2,7 @@
 //! The window procedure finds its page through this thread's registry.
 use crate::Page;
 use lingxia_view::interaction::view::{
-    Key, Modifiers, Pointer, PointerKind, PointerPhase, Wheel, WheelPhase,
+    Key, MOD_BASE, MOD_SHIFT_BASE, Modifiers, Pointer, PointerKind, PointerPhase, Wheel, WheelPhase,
 };
 use lingxia_view::platform::Clock;
 use std::cell::RefCell;
@@ -22,9 +22,10 @@ use windows::Win32::UI::Input::Ime::{
     ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU,
-    VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE,
+    TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE,
+    VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT,
+    VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::Input::Pointer::{
     GetPointerInfoHistory, GetPointerPenInfo, GetPointerPenInfoHistory, GetPointerType,
@@ -32,18 +33,53 @@ use windows::Win32::UI::Input::Pointer::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, GetClassNameW, GetClientRect,
-    GetMessageTime, GetSystemMetrics, IDC_ARROW, IsWindowVisible, LoadCursorW, PT_PEN, PT_TOUCH,
-    RegisterClassW, RegisterWindowMessageW, SM_CXDRAG, WINDOW_EX_STYLE, WINDOW_STYLE,
+    GetMessageTime, GetSystemMetrics, HTCLIENT, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM,
+    IDC_SIZEALL, IDC_SIZENS, IDC_SIZEWE, IsWindowVisible, LoadCursorW, PT_PEN, PT_TOUCH,
+    RegisterClassW, RegisterWindowMessageW, SM_CXDRAG, SetCursor, WINDOW_EX_STYLE, WINDOW_STYLE,
     WM_CAPTURECHANGED, WM_CHAR, WM_DESTROY, WM_DPICHANGED_AFTERPARENT, WM_ERASEBKGND,
     WM_GETDLGCODE, WM_GETOBJECT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT,
     WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_POINTERCAPTURECHANGED,
-    WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE, WM_TIMER,
-    WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
+    WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS,
+    WM_SIZE, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::w;
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
+
+/// A page cursor as a small code for the window procedure; 0 for none.
+pub(crate) fn cursor_code(cursor: Option<lingxia_view::interaction::cursor::Cursor>) -> u8 {
+    use lingxia_view::interaction::cursor::Cursor;
+    match cursor {
+        None => 0,
+        Some(Cursor::Default) => 1,
+        Some(Cursor::Pointer) => 2,
+        Some(Cursor::Text) => 3,
+        Some(Cursor::Grab) => 4,
+        Some(Cursor::Grabbing) => 5,
+        Some(Cursor::Crosshair) => 6,
+        Some(Cursor::ColResize) => 7,
+        Some(Cursor::RowResize) => 8,
+    }
+}
+
+/// Show a [`cursor_code`]'s system cursor. Windows has no grab hands: both grab cursors take
+/// the move arrows, never the link hand.
+pub(crate) fn show_cursor(code: u8) {
+    let id = match code {
+        2 => IDC_HAND,
+        3 => IDC_IBEAM,
+        4 | 5 => IDC_SIZEALL,
+        6 => IDC_CROSS,
+        7 => IDC_SIZEWE,
+        8 => IDC_SIZENS,
+        _ => IDC_ARROW,
+    };
+    // SAFETY: a shared system cursor, set on the UI thread.
+    unsafe {
+        SetCursor(LoadCursorW(None, id).ok());
+    }
+}
 /// A character travels to the core's key path as this plus its code point.
 const CHAR_BASE: i64 = 0x1_0000;
 
@@ -448,6 +484,19 @@ fn handle(
             page.window_destroyed();
             None
         }
+        // Over this window itself (not an embedded web view's), the page's cursor holds.
+        WM_SETCURSOR
+            if wparam.0 == hwnd.0 as usize && (lparam.0 & 0xffff) as u32 == HTCLIENT as u32 =>
+        {
+            let code = host
+                .adapter()
+                .cursor
+                .load(std::sync::atomic::Ordering::Relaxed);
+            (code != 0).then(|| {
+                show_cursor(code);
+                LRESULT(1)
+            })
+        }
         WM_ERASEBKGND => Some(LRESULT(1)),
         WM_PAINT => {
             paint(page, hwnd);
@@ -594,6 +643,16 @@ fn handle(
         }
         WM_KEYDOWN => {
             page.input.borrow_mut().swallow_char = false;
+            // An editor's `keys`, then the page's key commands, before the editor edits.
+            if host.adapter().ime.connected()
+                && !page.host().input_blocked()
+                && let Some(key) = editor_code(wparam.0 as u16).and_then(Key::from_code)
+                // Bit 30: the key was already down, an auto-repeat.
+                && host.editor_key_repeating(key, Some(lparam.0 & (1 << 30) != 0))
+            {
+                page.input.borrow_mut().swallow_char = true;
+                return Some(LRESULT(0));
+            }
             match crate::ime::key(host, wparam.0 as u16, held(VK_SHIFT), held(VK_CONTROL)) {
                 crate::ime::KeyUse::Taken => {
                     page.input.borrow_mut().swallow_char = true;
@@ -615,7 +674,11 @@ fn handle(
                 VK_PRIOR => 9,
                 VK_NEXT => 10,
                 VK_SPACE => 11,
-                _ => return None,
+                VK_BACK => 12,
+                vk => match chord_code(vk.0) {
+                    Some(code) => code,
+                    None => return None,
+                },
             };
             let handled = key(page, code, lparam);
             page.input.borrow_mut().swallow_char = handled;
@@ -853,15 +916,61 @@ fn key(page: &Page, code: i64, lparam: LPARAM) -> bool {
     if held(VK_MENU) || page.host().input_blocked() {
         return false;
     }
-    // Ctrl+Home and Ctrl+End reach a grid's ends; other Ctrl chords stay the platform's.
+    // Ctrl+Home and Ctrl+End reach a grid's ends, a chord a page key command binds reaches it;
+    // other Ctrl chords stay the platform's.
     let key = match (key, held(VK_CONTROL)) {
         (Key::Home, true) => Key::ModHome,
         (Key::End, true) => Key::ModEnd,
+        (key @ (Key::Mod(_) | Key::ModShift(_)), true) => key,
         (_, true) => return false,
         (key, false) => key,
     };
     let repeating = lparam.0 & (1 << 30) != 0;
     page.host().key(key, held(VK_SHIFT), repeating)
+}
+
+/// Ctrl or Ctrl+Shift with a printable key, as the core numbers chords: the key's unshifted
+/// character in this layout plus `MOD_BASE`, or `MOD_SHIFT_BASE` with Shift. Not with Alt, so
+/// AltGr characters stay text.
+fn chord_code(vk: u16) -> Option<i64> {
+    if !held(VK_CONTROL) || held(VK_MENU) {
+        return None;
+    }
+    // SAFETY: a pure keyboard-layout lookup.
+    let mapped = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) };
+    // The high bit marks a dead key.
+    let character = char::from_u32(mapped & 0x7FFF_FFFF)
+        .filter(|c| mapped & 0x8000_0000 == 0 && c.is_ascii_graphic())?;
+    let base = if held(VK_SHIFT) {
+        MOD_SHIFT_BASE
+    } else {
+        MOD_BASE
+    };
+    Some(base + i64::from(u32::from(character.to_ascii_uppercase())))
+}
+
+/// A key an editor's `keys` map may list, or a chord the page binds, as the core numbers it.
+fn editor_code(vk: u16) -> Option<i64> {
+    if held(VK_MENU) {
+        return None;
+    }
+    let shift = held(VK_SHIFT);
+    let ctrl = held(VK_CONTROL);
+    match VIRTUAL_KEY(vk) {
+        VK_TAB if !ctrl => Some(if shift { 13 } else { 0 }),
+        _ if ctrl => chord_code(vk),
+        _ if shift => None,
+        VK_UP => Some(1),
+        VK_DOWN => Some(2),
+        VK_HOME => Some(5),
+        VK_END => Some(6),
+        VK_RETURN => Some(7),
+        VK_ESCAPE => Some(8),
+        VK_PRIOR => Some(9),
+        VK_NEXT => Some(10),
+        VK_BACK => Some(12),
+        _ => None,
+    }
 }
 
 fn paint(page: &Page, hwnd: HWND) {

@@ -1,8 +1,7 @@
 // The window feedback layer: `lx.ui.toast` and its dialogs, drawn over every LingXia surface in a
 // window. Rust owns the queue and the words; this page draws its `data` and answers with `answer`.
 import { ActionSheet } from '@liulidesign/core/ActionSheet';
-import { Button } from '@liulidesign/core/Button';
-import { Dialog } from '@liulidesign/core/Dialog';
+import { AlertDialog } from '@liulidesign/core/Dialog';
 
 type ToastData = { key: number; title: string; tone: 'neutral' | 'success' | 'danger'; loading: boolean; position: 'top' | 'center' | 'bottom' };
 type DialogData =
@@ -40,7 +39,6 @@ function toastLayer(toast: ToastData) {
 }
 
 function dialogLayer(dialog: DialogData, answer: (choice: Choice) => void) {
-  const variant = dialog.destructive ? 'destructive' : 'primary';
   if (dialog.kind === 'sheet') {
     // The sheet closes before an item's onClick runs: the cancel waits a turn so a choice wins.
     let chosen = false;
@@ -55,17 +53,14 @@ function dialogLayer(dialog: DialogData, answer: (choice: Choice) => void) {
         }))} />
     );
   }
-  // Escape and back cancel; an alert's only answer is its button.
-  const cancel = () => answer(dialog.kind === 'alert' ? 'confirm' : 'cancel');
+  // The dialog reports a close after its action too; only Escape and back answer from here, an alert's as its button.
+  let confirmed = false;
+  const cancel = () => { if (!confirmed) answer(dialog.kind === 'alert' ? 'confirm' : 'cancel'); };
   return (
-    <Dialog key={`modal-${dialog.key}`} isOpen onOpenChange={cancel} label={dialog.title || dialog.message} isLabelHidden={!dialog.title}
-      description={dialog.title && dialog.message ? dialog.message : undefined} isAlert size="sm" data-testid="lx-modal"
-      actions={
-        <>
-          {dialog.kind === 'confirm' && <Button label={dialog.cancel} onClick={() => answer('cancel')} data-testid="lx-modal-cancel" />}
-          <Button label={dialog.confirm} variant={variant} onClick={() => answer('confirm')} data-testid="lx-modal-confirm" />
-        </>
-      } />
+    <AlertDialog key={`modal-${dialog.key}`} isOpen onOpenChange={cancel} label={dialog.title || dialog.message}
+      description={dialog.title && dialog.message ? dialog.message : undefined} data-testid="lx-modal"
+      confirmLabel={dialog.confirm} confirmAction={async () => { confirmed = true; answer('confirm'); }} isDestructive={dialog.destructive}
+      hasCancel={dialog.kind === 'confirm'} cancelLabel={dialog.cancel} />
   );
 }
 

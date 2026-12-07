@@ -100,9 +100,10 @@ export struct NavigationBar {
   @Prop translateX: number = 0;
   @Prop statusBarHeight: number = 44; // Add status bar height prop
   @Prop @Watch('chromeChanged') forceShowButtons: boolean = false; // Force show buttons even when navbar is hidden
-  /** A GPU page's palette bar and content colours (ARGB) over the page config's; 0 keeps the config. */
+  /** A GPU page's palette bar, content and line colours (ARGB) over the page config's; 0 keeps the config. */
   @Prop themeBar: number = 0;
   @Prop themeContent: number = 0;
+  @Prop themeLine: number = 0;
 
   onNavigationClick?: (appId: string, isHomeButton: boolean) => boolean;
   /** The bar's buttons as automation reads them: `navigationBar` chrome a window tap presses. */
@@ -206,7 +207,7 @@ export struct NavigationBar {
         Column()
           .width('100%')
           .height(1)
-          .backgroundColor(toResourceColor(this.config.navigationBarDividerColor))
+          .backgroundColor(toResourceColor(this.themeLine || this.config.navigationBarDividerColor))
           .position({ x: 0, y: this.getTotalHeight() - 1 })
       }
     }

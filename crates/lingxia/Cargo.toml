@@ -21,6 +21,10 @@ automation-runtime = ["automation", "lingxia-automation/runtime"]
 # On Apple, dev builds also report unhandled promise rejections through JavaScriptCore's private
 # SPI, so App.onError and tests hear them; release builds never link it.
 devtool = ["lxapp/automation", "lxapp/dev-bundles", "lingxia-view-android/hot-swap", "lingxia-view-apple/hot-swap", "lingxia-view-harmony/hot-swap", "lingxia-view-windows/hot-swap", "dep:rong_jscore"]
+# Chinese and Japanese word breaks for `Intl.Segmenter` in Logic and View on QuickJS and JSVM
+# (Android, HarmonyOS, Windows): embeds ICU4X's 2 MB dictionary. Without it, Han and kana split
+# one character a word. Apple's JavaScriptCore has its own.
+intl-cjdict = ["lxapp/intl-cjdict"]
 # Low-level managed browser tabs. Advanced hosts may provide their own native
 # browser UI/chrome on top of this.
 # macOS only: a runaway View script is terminated in place through JavaScriptCore's private SPI

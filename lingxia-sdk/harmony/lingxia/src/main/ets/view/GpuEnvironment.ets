@@ -22,6 +22,7 @@ export class GpuFacts {
   fine_pointer: boolean = false;
   animation_scale: number = 1;
   reduce_motion: boolean = false;
+  /** Always false: HarmonyOS gives apps no getter for the system high-contrast setting, only text that follows it. */
   high_contrast: boolean = false;
   text_scale: number[][] | null = null;
   hour_cycle: string = 'h23';

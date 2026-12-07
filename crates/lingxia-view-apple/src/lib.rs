@@ -116,6 +116,10 @@ pub trait Shell: Send + Sync + 'static {
     fn copy_text(&self, text: &str);
     /// Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
     fn text_menu(&self, token: i64, menu: &str);
+    /// The mouse or pen cursor over the page (a `cursor` wire name), or empty to leave it.
+    fn cursor(&self, token: i64, cursor: &str) {
+        let _ = (token, cursor);
+    }
     /// The colours the host paints around this page while it is shown.
     fn host_chrome(&self, token: i64, chrome: &lingxia_view::platform::HostChrome);
     /// A frame presented; `node` is the focused editor's frame node JSON, or empty.
@@ -207,6 +211,10 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
     }
 }
+
+/// How long a main-thread [`Page::readback`] waits for the render thread.
+#[cfg(feature = "gpu")]
+const READBACK_WAIT: std::time::Duration = std::time::Duration::from_millis(32);
 
 pub struct Page {
     host: ViewHost<AppleAdapter>,
@@ -363,26 +371,37 @@ impl Page {
         });
     }
 
-    /// The newest GPU frame: width, height and straight-alpha RGBA rows.
+    /// The newest GPU frame: width, height and straight-alpha RGBA rows. The main thread's
+    /// snapshot for a cover or a scheme fade: none when the render thread is busy past
+    /// [`READBACK_WAIT`], so the host goes without rather than stalling its frames.
     #[cfg(feature = "gpu")]
     pub fn readback(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
         let id = self.gpu();
         if id == 0 {
             return Ok(None);
         }
-        render::run_now(move || lingxia_view::renderer::surfaces::readback(id))
-            .ok_or("VIEW_SURFACE: render thread gone")?
+        match render::run_now_within(Some(READBACK_WAIT), move || {
+            lingxia_view::renderer::surfaces::readback(id)
+        }) {
+            Some(frame) => frame,
+            None => {
+                log::debug!(target: "lingxia_view", "readback skipped: the render thread is busy");
+                Ok(None)
+            }
+        }
     }
 
-    /// The newest GPU frame as a PNG.
+    /// The newest GPU frame as a PNG, handed to `reply` on the render thread.
     #[cfg(feature = "gpu")]
-    pub fn screenshot_png(&self) -> Result<Option<Vec<u8>>, String> {
+    pub fn screenshot_png(
+        &self,
+        reply: impl FnOnce(Result<Option<Vec<u8>>, String>) + Send + 'static,
+    ) {
         let id = self.gpu();
         if id == 0 {
-            return Ok(None);
+            return reply(Ok(None));
         }
-        render::run_now(move || lingxia_view::renderer::surfaces::screenshot_png(id))
-            .ok_or("VIEW_SURFACE: render thread gone")?
+        render::run_ahead(move || reply(lingxia_view::renderer::surfaces::screenshot_png(id)));
     }
 
     /// The view left the window or the app went to the background: nothing presents.

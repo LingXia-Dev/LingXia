@@ -800,7 +800,15 @@ final class LxAppViewController: UIViewController, ObservableObject {
         } else {
             currentTabBar?.refreshLayout()
         }
+        applyBarChrome()
         updateWebViewBottomInset(for: appId)
+    }
+
+    /// The bars take the GPU page's palette while it is on screen, and their own colours otherwise.
+    private func applyBarChrome() {
+        let chrome = (activeGpuView as? GpuPageView)?.hostChrome
+        globalNavigationBar?.chrome = chrome
+        currentTabBar?.chrome = chrome
     }
 
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -1113,6 +1121,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let state = NavigationBarStateManager.shared.currentState
 
         navigationBar.updateWithState(state)
+        applyBarChrome()
 
         // Update WebView constraints to match NavigationBar state without animation
         UIView.performWithoutAnimation {
@@ -1327,6 +1336,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, page != nil, page === self.activeGpuView else { return }
                 self.setOpaqueBackgrounds()
+                self.applyBarChrome()
                 self.setNeedsStatusBarAppearanceUpdate()
             }
         }

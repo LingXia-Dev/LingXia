@@ -208,7 +208,7 @@ pub(crate) fn teardown_runner_display_language_session() {
     lxapp::clear_active_display_language_session_override();
 }
 
-fn seed_display_language(app_data_dir: &std::path::Path, system: &str, languages: &[String]) {
+fn seed_display_language(app_data_dir: &std::path::Path, system: &[String], languages: &[String]) {
     let saved = match lingxia_service::settings::display_language(app_data_dir) {
         Ok(saved) => saved,
         Err(error) => {
@@ -353,7 +353,7 @@ pub(crate) fn init_with_platform(
     }
     seed_display_language(
         &runtime.app_data_dir(),
-        runtime.get_system_locale(),
+        &runtime.preferred_languages(),
         &app_config.product_languages(),
     );
     // Before any lxapp exists: the home app resolves `auto` once while loading
@@ -503,7 +503,7 @@ mod tests {
         lingxia_service::settings::set_display_language(dir.path(), Some("zh-CN"))
             .expect("save display language");
 
-        seed_display_language(dir.path(), "en-US", &[]);
+        seed_display_language(dir.path(), &["en-US".to_string()], &[]);
 
         assert_eq!(crate::app::display_language().as_str(), "zh-CN");
         assert_eq!(
@@ -516,7 +516,7 @@ mod tests {
     fn runner_display_language_override_is_session_scoped() {
         let owner = lxapp::initialize_display_language(
             Some("zh-CN".to_string()),
-            "en-US",
+            &["en-US"],
             &[],
             Some("ja-jp".parse().unwrap()),
         )

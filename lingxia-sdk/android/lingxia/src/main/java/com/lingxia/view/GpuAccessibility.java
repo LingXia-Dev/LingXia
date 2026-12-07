@@ -12,19 +12,20 @@ import org.json.JSONObject;
 
 /** Maps the shared semantic projection onto AccessibilityNodeInfo; no role or state inference here. */
 final class GpuAccessibility {
-    static final int SELECT_ITEM = 0x02010000;
     /** A swipe row's `aria-actions` entries, by position. */
     static final int CUSTOM_ACTION = 0x02020000;
     static final int SET_PROGRESS = 16908349;
     /** An `onPinch` element's "Zoom in" and "Zoom out", past the `aria-actions` range. */
     static final int ZOOM_IN_ACTION = CUSTOM_ACTION + 8, ZOOM_OUT_ACTION = CUSTOM_ACTION + 9;
+    /** A reorder handle's "Move earlier" and "Move later". */
+    static final int MOVE_BACKWARD_ACTION = CUSTOM_ACTION + 10, MOVE_FORWARD_ACTION = CUSTOM_ACTION + 11;
     /** AndroidX `AccessibilityNodeInfoCompat.setRoleDescription` key, read by TalkBack. */
     static final String ROLE_DESCRIPTION = "AccessibilityNodeInfo.roleDescription";
 
     // Rust action opcodes; see the JNI accessibility codec.
     static final int FOCUS = 0, CLEAR_FOCUS = 1, CLICK = 2, SHOW_ON_SCREEN = 3, SCROLL_FORWARD = 4, SCROLL_BACKWARD = 5,
-        PROGRESS = 6, SET_TEXT = 7, SET_SELECTION = 8, CLEAR_SELECTION = 9, SELECT = 10, COPY = 11, CUT = 12, PASTE = 13,
-        CUSTOM = 14, DISMISS = 15, ZOOM_IN = 16, ZOOM_OUT = 17;
+        PROGRESS = 6, SET_TEXT = 7, SET_SELECTION = 8, COPY = 11, CUT = 12, PASTE = 13,
+        CUSTOM = 14, DISMISS = 15, ZOOM_IN = 16, ZOOM_OUT = 17, MOVE_BACKWARD = 18, MOVE_FORWARD = 19;
 
     /** Roles already reported as unmapped, so each is logged once. */
     private static final java.util.Set<String> UNMAPPED_ROLES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -64,6 +65,7 @@ final class GpuAccessibility {
             case GpuSemantics.ROLE_TEXT: case GpuSemantics.ROLE_LINK: case GpuSemantics.ROLE_HEADING:
             case GpuSemantics.ROLE_LIST_ITEM: case GpuSemantics.ROLE_DIALOG: case GpuSemantics.ROLE_ALERT_DIALOG:
             case GpuSemantics.ROLE_ALERT: case GpuSemantics.ROLE_STATUS: case GpuSemantics.ROLE_TOOLTIP:
+            case GpuSemantics.ROLE_COLUMN_HEADER: case GpuSemantics.ROLE_ROW_HEADER:
                 return "android.widget.TextView";
             // A role without a case here is a bug the schema check catches; a shipping host reads it as a group.
             default:
@@ -87,6 +89,46 @@ final class GpuAccessibility {
 
     private static String text(String value) { return value == null ? "" : value; }
 
+    private static String string(View host, int id) { return host.getContext().getString(id); }
+
+    /**
+     * The phrases Android has no state for, in order: value, level, sort, current, read-only.
+     * Expansion is left to TalkBack, which speaks it from the expand and collapse actions.
+     */
+    static String phrases(View host, GpuFrame.SemanticNode node) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        String value = text(node.value());
+        if (!value.isEmpty()) parts.add(value);
+        Long level = node.level();
+        if (level != null)
+            parts.add(host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_level, String.valueOf(level)));
+        String sort = text(node.sort());
+        if ("ascending".equals(sort)) parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_sorted_ascending));
+        else if ("descending".equals(sort)) parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_sorted_descending));
+        String current = node.current();
+        if (current != null) {
+            switch (current) {
+                case "page": parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_current_page)); break;
+                case "step": parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_current_step)); break;
+                case "location": parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_current_location)); break;
+                case "date": parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_current_date)); break;
+                default: parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_current)); break;
+            }
+        }
+        if (Boolean.TRUE.equals(node.readOnly())) parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_read_only));
+        return android.text.TextUtils.join(", ", parts);
+    }
+
+    /** The checked or on wording TalkBack would say, which a state description replaces; empty when not checkable. */
+    static String checkedState(View host, GpuFrame.SemanticNode node, String role) {
+        if (Boolean.TRUE.equals(node.mixed())) return string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_mixed);
+        Boolean checked = node.checked() != null ? node.checked() : node.pressed();
+        if (checked == null) return "";
+        if (GpuSemantics.ROLE_SWITCH.equals(role))
+            return string(host, checked ? com.lingxia.lxapp.R.string.lx_gpu_a11y_on : com.lingxia.lxapp.R.string.lx_gpu_a11y_off);
+        return string(host, checked ? com.lingxia.lxapp.R.string.lx_gpu_a11y_checked : com.lingxia.lxapp.R.string.lx_gpu_a11y_not_checked);
+    }
+
     /** Populate `info` for `node`; `parent` is the containing group's projection, if any. */
     static void populate(AccessibilityNodeInfo info, View host, JSONObject json, JSONObject parentJson, float scale,
             boolean accessibilityFocused, String packageName) {
@@ -108,23 +150,20 @@ final class GpuAccessibility {
             name = spoken.isEmpty() ? busy : spoken + ", " + busy;
         }
         if (!name.isEmpty() && !name.equals(text(node.text()))) info.setContentDescription(name);
-        // A select's chosen label (or placeholder) is its state, spoken after the name.
-        String value = text(node.value());
+        // A select's chosen label, a level, sort, current item and read-only are spoken as state.
         // Android has no partly checked state before API 36: its state description says it.
         boolean mixed = Boolean.TRUE.equals(node.mixed());
-        if (mixed) {
-            String spoken = host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_mixed);
-            value = value.isEmpty() ? spoken : value + ", " + spoken;
-        }
-        // Android has no item depth: a tree item speaks its level with its state.
-        Long level = node.level();
-        if (level != null) {
-            String spoken = host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_level, String.valueOf(level));
-            value = value.isEmpty() ? spoken : value + ", " + spoken;
-        }
-        if (!value.isEmpty()) {
-            if (Build.VERSION.SDK_INT >= 30) info.setStateDescription(value);
-            else if (!name.isEmpty()) info.setContentDescription(name + ", " + value);
+        String phrases = phrases(host, node);
+        if (!phrases.isEmpty() || mixed) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                // The description replaces TalkBack's own checked wording, so it leads.
+                String own = checkedState(host, node, role);
+                info.setStateDescription(own.isEmpty() ? phrases : phrases.isEmpty() ? own : own + ", " + phrases);
+            } else if (!name.isEmpty()) {
+                String spoken = mixed ? checkedState(host, node, role) : "";
+                if (!phrases.isEmpty()) spoken = spoken.isEmpty() ? phrases : spoken + ", " + phrases;
+                info.setContentDescription(name + ", " + spoken);
+            }
         }
         info.setVisibleToUser(node.visible());
         if (Build.VERSION.SDK_INT >= 24) info.setImportantForAccessibility(true);
@@ -150,7 +189,7 @@ final class GpuAccessibility {
         GpuFrame.TextField field = node.textField();
         if (field != null) {
             info.setText(text(field.text()));
-            info.setEditable(true);
+            info.setEditable(!Boolean.TRUE.equals(node.readOnly()));
             info.setPassword(field.secure());
             info.setMultiLine(field.multiline());
             long[] selection = field.selection();
@@ -186,6 +225,14 @@ final class GpuAccessibility {
                 || GpuSemantics.ROLE_TREE_ITEM.equals(role))) {
             info.setCollectionItemInfo(AccessibilityNodeInfo.CollectionItemInfo.obtain((int)position[0], 1, 0, 1, false,
                 Boolean.TRUE.equals(selectedState)));
+        }
+        // A table header is a heading TalkBack can jump to, and a heading cell of its grid.
+        if (GpuSemantics.ROLE_COLUMN_HEADER.equals(role) || GpuSemantics.ROLE_ROW_HEADER.equals(role)) {
+            int index = position == null ? 0 : (int) position[0];
+            boolean column = GpuSemantics.ROLE_COLUMN_HEADER.equals(role);
+            info.setCollectionItemInfo(AccessibilityNodeInfo.CollectionItemInfo.obtain(column ? 0 : index, 1,
+                column ? index : 0, 1, true));
+            if (Build.VERSION.SDK_INT >= 28) info.setHeading(true);
         }
         if (GpuSemantics.ROLE_HEADING.equals(role)) {
             if (Build.VERSION.SDK_INT >= 28) info.setHeading(true);
@@ -228,12 +275,6 @@ final class GpuAccessibility {
                 case GpuFrame.SEMANTIC_ACTION_SET_PROGRESS:
                     if (Build.VERSION.SDK_INT >= 24) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
                     break;
-                case GpuFrame.SEMANTIC_ACTION_CLEAR_SELECTION: info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_SELECTION); break;
-                case GpuFrame.SEMANTIC_ACTION_SELECT_ITEM: {
-                    Long index = action.index();
-                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(SELECT_ITEM + (index == null ? 0 : index.intValue()), action.label()));
-                    break;
-                }
                 case GpuFrame.SEMANTIC_ACTION_CUSTOM: {
                     Long index = action.index();
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(CUSTOM_ACTION + (index == null ? 0 : index.intValue()), action.label()));
@@ -251,6 +292,14 @@ final class GpuAccessibility {
                 case "zoom-out":
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ZOOM_OUT_ACTION,
                         host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_out)));
+                    break;
+                case GpuFrame.SEMANTIC_ACTION_MOVE_BACKWARD:
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_BACKWARD_ACTION,
+                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_move_backward)));
+                    break;
+                case GpuFrame.SEMANTIC_ACTION_MOVE_FORWARD:
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_FORWARD_ACTION,
+                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_move_forward)));
                     break;
                 default: break;
             }
@@ -285,15 +334,15 @@ final class GpuAccessibility {
         if (action == SET_PROGRESS) return PROGRESS;
         if (action == AccessibilityNodeInfo.ACTION_SET_TEXT) return SET_TEXT;
         if (action == AccessibilityNodeInfo.ACTION_SET_SELECTION) return SET_SELECTION;
-        if (action == AccessibilityNodeInfo.ACTION_CLEAR_SELECTION) return CLEAR_SELECTION;
         if (action == AccessibilityNodeInfo.ACTION_COPY) return COPY;
         if (action == AccessibilityNodeInfo.ACTION_CUT) return CUT;
         if (action == AccessibilityNodeInfo.ACTION_PASTE) return PASTE;
-        if (action >= SELECT_ITEM && action < SELECT_ITEM + 128) return SELECT;
         if (action >= CUSTOM_ACTION && action < CUSTOM_ACTION + 8) return CUSTOM;
         if (action == AccessibilityNodeInfo.ACTION_DISMISS) return DISMISS;
         if (action == ZOOM_IN_ACTION) return ZOOM_IN;
         if (action == ZOOM_OUT_ACTION) return ZOOM_OUT;
+        if (action == MOVE_BACKWARD_ACTION) return MOVE_BACKWARD;
+        if (action == MOVE_FORWARD_ACTION) return MOVE_FORWARD;
         return -1;
     }
 }

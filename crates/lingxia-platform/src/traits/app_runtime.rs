@@ -44,6 +44,24 @@ pub fn unwrap_activation(payload: &str) -> Option<&str> {
         .filter(|token| !token.is_empty())
 }
 
+/// The user's preferred languages as an SDK hands them over: BCP-47 tags joined by `,`, most
+/// preferred first (the form of Android's `LocaleList.toLanguageTags()`).
+pub fn split_languages(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The most preferred tag of a [`split_languages`] list.
+pub fn first_language(list: &str) -> &str {
+    list.split(',')
+        .map(str::trim)
+        .find(|tag| !tag.is_empty())
+        .unwrap_or("en-US")
+}
+
 /// How a host moves a live lxapp between main and the side panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LxAppRegionMoves {
@@ -408,8 +426,11 @@ pub trait AppRuntime:
         MediaRuntime::copy_album_media_to_file(self, uri, dest_path, kind)
     }
 
-    /// Returns the current system locale.
+    /// Returns the user's most preferred language.
     fn get_system_locale(&self) -> &str;
+
+    /// The user's preferred languages, most preferred first.
+    fn preferred_languages(&self) -> Vec<String>;
 
     /// Show the UI container for an lxapp, presenting the page `request` names.
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error>;

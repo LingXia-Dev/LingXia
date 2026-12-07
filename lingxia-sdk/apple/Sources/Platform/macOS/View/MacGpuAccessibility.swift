@@ -80,6 +80,8 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
     private weak var page: GpuPageView?
     private var dismissable = false
     private var adjustable = (forward: false, backward: false)
+    /// A read-only check: it shows its state, and pressing it changes nothing.
+    private var inert = false
 
     @MainActor init(page: GpuPageView, id: UInt32) {
         self.id = id
@@ -92,9 +94,19 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
     @MainActor func apply(_ node: GpuFrameSemanticNode) {
         setAccessibilityIdentifier(node.testId.isEmpty ? nil : node.testId)
         setAccessibilityLabel(node.name.isEmpty ? (node.textField?.hint ?? node.text) : node.name)
-        setAccessibilityValue(Self.value(node))
+        // AppKit has no current or read-only state. A number or a field's text stays the value
+        // VoiceOver reads natively, so the phrases go to the help after it.
+        let value = Self.value(node), phrases = Self.phrases(node)
+        if !phrases.isEmpty, node.textField == nil, value == nil || value is String {
+            setAccessibilityValue(([value as? String].compactMap { $0 } + phrases).joined(separator: ", "))
+            setAccessibilityHelp(node.description)
+        } else {
+            setAccessibilityValue(value)
+            let help = phrases + [node.description].compactMap { $0 }
+            setAccessibilityHelp(help.isEmpty ? nil : help.joined(separator: ", "))
+        }
         setAccessibilityRole(Self.role(node))
-        setAccessibilityHelp(node.description)
+        inert = node.readOnly == true && node.textField == nil
         setAccessibilityRequired(node.required == true)
         setAccessibilityEnabled(node.enabled)
         setAccessibilitySelected(node.selected == true || (node.checked == true && node.mixed != true))
@@ -102,6 +114,15 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         // An outline row's depth counts from 0.
         if let level = node.level {
             setAccessibilityDisclosureLevel(max(Int(level) - 1, 0))
+        }
+        if node.expanded != nil || isAccessibilityExpanded() {
+            setAccessibilityExpanded(node.expanded == true)
+            setAccessibilityDisclosed(node.expanded == true)
+        }
+        switch node.sort {
+        case "ascending"?: setAccessibilitySortDirection(.ascending)
+        case "descending"?: setAccessibilitySortDirection(.descending)
+        default: setAccessibilitySortDirection(.unknown)
         }
         // A swipe row's `aria-actions`: the same actions VoiceOver's rotor and automation perform.
         let token = self.token, id = self.id
@@ -114,6 +135,14 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
             case "zoom-out":
                 return NSAccessibilityCustomAction(name: L10n.string("lx_gpu_a11y_zoom_out")) {
                     gpuPageAccessibility(token, id, 17, 0, "")
+                }
+            case "move-backward":
+                return NSAccessibilityCustomAction(name: L10n.string("lx_gpu_a11y_move_backward")) {
+                    gpuPageAccessibility(token, id, 18, 0, "")
+                }
+            case "move-forward":
+                return NSAccessibilityCustomAction(name: L10n.string("lx_gpu_a11y_move_forward")) {
+                    gpuPageAccessibility(token, id, 19, 0, "")
                 }
             case "custom":
                 guard let label = action.label else { return nil }
@@ -145,6 +174,21 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         return nil
     }
 
+    /// The states AppKit has no attribute for, in order: current, read-only.
+    private static func phrases(_ node: GpuFrameSemanticNode) -> [String] {
+        var phrases: [String] = []
+        switch node.current {
+        case nil: break
+        case "page"?: phrases.append(L10n.string("lx_gpu_a11y_current_page"))
+        case "step"?: phrases.append(L10n.string("lx_gpu_a11y_current_step"))
+        case "location"?: phrases.append(L10n.string("lx_gpu_a11y_current_location"))
+        case "date"?: phrases.append(L10n.string("lx_gpu_a11y_current_date"))
+        default: phrases.append(L10n.string("lx_gpu_a11y_current"))
+        }
+        if node.readOnly == true { phrases.append(L10n.string("lx_gpu_a11y_read_only")) }
+        return phrases
+    }
+
     /// Roles already reported as unmapped, so each is logged once.
     @MainActor private static var unmappedRoles = Set<String>()
 
@@ -166,6 +210,8 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         case .list, .listBox: return .list
         case .grid: return .grid
         case .gridCell, .option: return .cell
+        // A sortable header presses like a table's header button; AppKit has no header role.
+        case .columnHeader, .rowHeader: return node.clickable ? .button : .cell
         case .menu: return .menu
         case .menuItem, .menuItemCheckBox, .menuItemRadio: return .menuItem
         case .tabList: return .tabGroup
@@ -188,7 +234,7 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         gpuPageAccessibility(token, id, code, 0, "")
     }
 
-    override func accessibilityPerformPress() -> Bool { send(2) }
+    override func accessibilityPerformPress() -> Bool { !inert && send(2) }
 
     override func accessibilityPerformIncrement() -> Bool { send(4) }
 
@@ -200,6 +246,7 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
     /// Only the actions the node has: AppKit would otherwise list every overridden one.
     override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         switch selector {
+        case #selector(accessibilityPerformPress): return !inert && super.isAccessibilitySelectorAllowed(selector)
         case #selector(accessibilityPerformCancel): return dismissable
         case #selector(accessibilityPerformIncrement): return adjustable.forward
         case #selector(accessibilityPerformDecrement): return adjustable.backward

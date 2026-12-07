@@ -10,6 +10,7 @@ import android.util.Log;
 import android.view.Choreographer;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -89,11 +90,21 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native boolean nativeMagnify(long host, float x, float y, float scale, int phase);
     static native void nativeLongPress(long host);
     static native boolean nativeKey(long host, int key, boolean shift, boolean repeat);
+    static native boolean nativeEditorKey(long host, int key, boolean repeat);
     static native void nativeCancel(long host);
     static native void nativeFocusEntered(long host, boolean backward);
     static native void nativeFocusLeft(long host);
     static native boolean nativeExplore(long host, boolean active, float x, float y);
     static native void nativeHover(long host, boolean inside, float x, float y);
+    /** A file drag at a surface-pixel point, or gone: true when an `onDrop` element there takes a drop. */
+    static native boolean nativeFileDrag(long host, boolean inside, float x, float y);
+    /** Files dropped at a surface-pixel point; {@code drop} is a `FileDrop` of {@link #nativeImportFile} copies. */
+    static native boolean nativeFileDrop(long host, float x, float y, String drop);
+    /**
+     * Any thread: copies the file open as {@code fd}, which the call takes and closes, into the
+     * temp storage of the page {@code owner} names; a `HostFile`'s JSON, empty when it could not.
+     */
+    static native String nativeImportFile(long owner, int fd, String name, String mime);
     static native boolean nativeAccessibility(long host, int id, int action, double number, String argument);
     static native boolean nativeScrollBy(long host, String region, float delta);
     static native boolean nativeCanScrollVertically(long host, int direction);
@@ -241,6 +252,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     // The size of the surface the host last took; -1 once it is lost.
     private int surfaceWidth = -1, surfaceHeight = -1;
     private final String worker;
+    private final long imageOwner;
     private long refusedInputLoggedAt = -1000;
     // The presented frame: its generation each frame; its JSON pulled from the core and
     // decoded only when something reads it, at most once per frame.
@@ -326,6 +338,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public GpuView(Context context, String source, String worker, long imageOwner, Listener listener, boolean logic) {
         super(context);
         this.worker = worker;
+        this.imageOwner = imageOwner;
         nativeGpuSentinel(context.getNoBackupFilesDir().getAbsolutePath());
         hostConfiguration = new android.content.res.Configuration(context.getResources().getConfiguration());
         this.listener = listener;
@@ -369,6 +382,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 autofill.notifyViewEntered(surface, autofilled, bounds);
             }
             @Override public JSONObject frame() { return snapshot(); }
+            @Override public void importFiles(android.net.Uri[] uris, java.util.function.BiConsumer<JSONObject[], Boolean> done) {
+                GpuView.this.importFiles(uris, null, done);
+            }
             @Override public void caret(boolean eligible, String text, int anchor, int focus, int start, int end) {
                 if (!destroyed) nativeCaret(host, eligible, text != null, text == null ? "" : text, anchor, focus, start, end);
             }
@@ -834,6 +850,101 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         foldTracker = null;
     }
 
+    /** The activity this page shows in: pages are created on the application context. */
+    private android.app.Activity windowActivity() {
+        android.app.Activity activity = activityOf(getContext());
+        View content = activity != null ? null : getRootView().findViewById(android.R.id.content);
+        if (content != null) activity = activityOf(content.getContext());
+        return activity != null ? activity : activityOf(getRootView().getContext());
+    }
+
+    /** Copies of pasted and dropped files, one at a time, off the UI thread. */
+    private static final java.util.concurrent.Executor TRANSFERS = java.util.concurrent.Executors.newSingleThreadExecutor(work -> {
+        Thread thread = new Thread(work, "LingXia.FileTransfer");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /**
+     * Copies {@code uris} into this page's app temp storage off the UI thread, at most
+     * {@code LIMIT_TRANSFER_FILES}; {@code done} runs on the UI thread with the frame contract's
+     * {@code HostFile}s and whether any were left out. {@code release} runs first, once they are read.
+     */
+    private void importFiles(android.net.Uri[] uris, Runnable release, java.util.function.BiConsumer<JSONObject[], Boolean> done) {
+        final long owner = imageOwner;
+        final android.content.ContentResolver resolver = getContext().getContentResolver();
+        TRANSFERS.execute(() -> {
+            java.util.ArrayList<JSONObject> files = new java.util.ArrayList<>();
+            try {
+                for (int i = 0; i < Math.min(uris.length, GpuInput.LIMIT_TRANSFER_FILES); i++) {
+                    JSONObject file = importFile(resolver, owner, uris[i]);
+                    if (file != null) files.add(file);
+                }
+            } finally {
+                JSONObject[] copies = files.toArray(new JSONObject[0]);
+                boolean omitted = copies.length < uris.length;
+                postAsync(() -> {
+                    if (release != null) release.run();
+                    if (!destroyed) done.accept(copies, omitted);
+                }, 0);
+            }
+        });
+    }
+
+    /** One content URI copied into {@code owner}'s app temp storage: its `HostFile`, or null. */
+    private static JSONObject importFile(android.content.ContentResolver resolver, long owner, android.net.Uri uri) {
+        if (owner == 0 || !android.content.ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return null;
+        String name = null, mime = null;
+        try (android.database.Cursor cursor = resolver.query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0);
+        } catch (RuntimeException unnamed) { /* the copy is named "file" */ }
+        try { mime = resolver.getType(uri); } catch (RuntimeException untyped) { /* octet-stream */ }
+        if (name == null || name.trim().isEmpty()) name = "file";
+        // The copy's extension comes from its name.
+        String extension = mime == null ? null : android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+        if (extension != null && name.lastIndexOf('.') <= 0) name = name + "." + extension;
+        android.os.ParcelFileDescriptor descriptor;
+        try { descriptor = resolver.openFileDescriptor(uri, "r"); }
+        catch (java.io.IOException | RuntimeException unreadable) {
+            Log.w("LingXia.UI", "VIEW_INPUT: pasted or dropped file unreadable", unreadable);
+            return null;
+        }
+        if (descriptor == null) return null;
+        String json = nativeImportFile(owner, descriptor.detachFd(), name, mime == null ? "" : mime);
+        try { return json == null || json.isEmpty() ? null : new JSONObject(json); }
+        catch (org.json.JSONException invalid) { return null; }
+    }
+
+    /** The frame contract's `FileDrop`. */
+    private static String dropJson(JSONObject[] files, boolean omitted) {
+        try {
+            JSONObject drop = new JSONObject().put("files", new JSONArray(java.util.Arrays.asList(files)));
+            if (omitted) drop.put("omitted", new JSONArray().put("files"));
+            return drop.toString();
+        } catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    /** A drag's content URIs, or null. Only content URIs are read: a file URI could name this app's own files. */
+    static android.net.Uri[] droppedFiles(android.content.ClipData clip) {
+        if (clip == null || clip.getItemCount() == 0) return null;
+        java.util.ArrayList<android.net.Uri> files = new java.util.ArrayList<>();
+        for (int i = 0; i < clip.getItemCount(); i++) {
+            android.net.Uri uri = clip.getItemAt(i).getUri();
+            if (uri != null && android.content.ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) files.add(uri);
+        }
+        return files.isEmpty() ? null : files.toArray(new android.net.Uri[0]);
+    }
+
+    /** Whether a drag may carry files: anything but text alone. */
+    static boolean carriesFiles(android.content.ClipDescription description) {
+        if (description == null) return false;
+        for (int i = 0; i < description.getMimeTypeCount(); i++) {
+            String type = description.getMimeType(i);
+            if (!type.startsWith("text/") && !android.content.ClipDescription.MIMETYPE_TEXT_INTENT.equals(type)) return true;
+        }
+        return false;
+    }
+
     private static android.app.Activity activityOf(Context context) {
         while (context instanceof android.content.ContextWrapper) {
             if (context instanceof android.app.Activity) return (android.app.Activity) context;
@@ -1179,6 +1290,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             showFailure(message, action, retained, error, detail);
         }); }
         @Override public void copyText(String text) { onMain(() -> { if (!destroyed) writeClipboard(text); }); }
+        @Override public void cursor(String name) { onMain(() -> {
+            if (destroyed || android.os.Build.VERSION.SDK_INT < 24) return;
+            surface.setPointerIcon(name == null ? null : PointerIcon.getSystemIcon(getContext(), pointerIconType(name)));
+        }); }
         @Override public void textMenu(String menu) { onMain(() -> {
             if (destroyed) return;
             try { textMenu.show(menu == null ? null : new JSONObject(menu), frameScale); }
@@ -1216,6 +1331,58 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         return unicode > 0 && !Character.isISOControl(unicode) ? CHAR_BASE + unicode : -1;
     }
 
+    static final int MOD_BASE = 0x200000, MOD_SHIFT_BASE = 0x400000;
+    /**
+     * Ctrl or Ctrl+Shift with a printable ASCII key, as the core numbers chords: the key's unshifted
+     * character ({@code getUnicodeChar(0)}) plus MOD_BASE, or MOD_SHIFT_BASE with Shift; -1 otherwise.
+     */
+    static int chord(int meta, int unicode) {
+        if ((meta & KeyEvent.META_CTRL_ON) == 0 || (meta & (KeyEvent.META_ALT_ON | KeyEvent.META_META_ON)) != 0
+            || unicode <= 0x20 || unicode >= 0x7F) return -1;
+        return ((meta & KeyEvent.META_SHIFT_ON) != 0 ? MOD_SHIFT_BASE : MOD_BASE) + Character.toUpperCase(unicode);
+    }
+    /** Ctrl+Shift with Up or Down 17/18, Alt alone 19/20, as Apple's ⇧⌘ and ⌥; -1 otherwise. */
+    static int arrowChord(int code, int meta) {
+        boolean up = code == KeyEvent.KEYCODE_DPAD_UP, down = code == KeyEvent.KEYCODE_DPAD_DOWN;
+        if (!up && !down || (meta & KeyEvent.META_META_ON) != 0) return -1;
+        boolean ctrl = (meta & KeyEvent.META_CTRL_ON) != 0, shift = (meta & KeyEvent.META_SHIFT_ON) != 0, alt = (meta & KeyEvent.META_ALT_ON) != 0;
+        if (ctrl && shift && !alt) return up ? 17 : 18;
+        if (alt && !ctrl && !shift) return up ? 19 : 20;
+        return -1;
+    }
+    /** Ctrl+Enter 22 and Ctrl+Shift+Enter 23, as Apple's ⌘↩ and ⇧⌘↩; in an editor Shift+Enter too, 21; -1 otherwise. */
+    static int enterChord(int code, int meta, boolean editing) {
+        if (code != KeyEvent.KEYCODE_ENTER && code != KeyEvent.KEYCODE_NUMPAD_ENTER
+            || (meta & (KeyEvent.META_ALT_ON | KeyEvent.META_META_ON)) != 0) return -1;
+        boolean shift = (meta & KeyEvent.META_SHIFT_ON) != 0;
+        if ((meta & KeyEvent.META_CTRL_ON) != 0) return shift ? 23 : 22;
+        return shift && editing ? 21 : -1;
+    }
+    /** A key an editor's `keys` map may list, or a chord the page binds, as the core numbers it; -1 otherwise. */
+    static int editorKey(int code, int meta, int unicode) {
+        boolean shift = (meta & KeyEvent.META_SHIFT_ON) != 0, ctrl = (meta & KeyEvent.META_CTRL_ON) != 0;
+        boolean other = (meta & (KeyEvent.META_ALT_ON | KeyEvent.META_META_ON)) != 0;
+        if (code == KeyEvent.KEYCODE_TAB) return ctrl || other ? -1 : shift ? 13 : 0;
+        int arrow = arrowChord(code, meta);
+        if (arrow >= 0) return arrow;
+        int enter = enterChord(code, meta, true);
+        if (enter >= 0) return enter;
+        if (ctrl) return chord(meta, unicode);
+        if (shift || other) return -1;
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: return 1;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 2;
+            case KeyEvent.KEYCODE_MOVE_HOME: return 5;
+            case KeyEvent.KEYCODE_MOVE_END: return 6;
+            case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: return 7;
+            case KeyEvent.KEYCODE_ESCAPE: return 8;
+            case KeyEvent.KEYCODE_PAGE_UP: return 9;
+            case KeyEvent.KEYCODE_PAGE_DOWN: return 10;
+            case KeyEvent.KEYCODE_DEL: return 12;
+            default: return -1;
+        }
+    }
+
     /** Microseconds since a monotonic-clock time in nanoseconds; MotionEvent times share it. */
     private static long ageUs(long nanos) { return Math.max(0, (System.nanoTime() - nanos) / 1000); }
 
@@ -1234,6 +1401,20 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private static JSONObject json(String encoded) {
         try { return "null".equals(encoded) ? null : new JSONObject(encoded); }
         catch (org.json.JSONException error) { throw new IllegalStateException("Invalid native reply", error); }
+    }
+
+    /** A {@code cursor} wire name as a system pointer icon (API 24+). */
+    static int pointerIconType(String name) {
+        switch (name) {
+            case "pointer": return PointerIcon.TYPE_HAND;
+            case "text": return PointerIcon.TYPE_TEXT;
+            case "grab": return PointerIcon.TYPE_GRAB;
+            case "grabbing": return PointerIcon.TYPE_GRABBING;
+            case "crosshair": return PointerIcon.TYPE_CROSSHAIR;
+            case "col-resize": return PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW;
+            case "row-resize": return PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW;
+            default: return PointerIcon.TYPE_ARROW;
+        }
     }
 
     private final class UiSurface extends SurfaceView {
@@ -1566,14 +1747,72 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 + " at " + Math.round(event.getX()) + "," + Math.round(event.getY()));
         }
         @Override public boolean performClick() { super.performClick(); return true; }
+        /** A drop whose copies are still being made: its target keeps the drag-over look meanwhile. */
+        private boolean fileDropPending;
+        // Files dragged from another app: the `onDrop` element under the drag takes them as copies.
+        @Override public boolean onDragEvent(android.view.DragEvent event) {
+            switch (event.getAction()) {
+                case android.view.DragEvent.ACTION_DRAG_STARTED:
+                    return !destroyed && carriesFiles(event.getClipDescription());
+                case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                case android.view.DragEvent.ACTION_DRAG_LOCATION:
+                    return fileDrag(event.getX(), event.getY());
+                case android.view.DragEvent.ACTION_DRAG_EXITED:
+                    if (!destroyed) nativeFileDrag(host, false, 0, 0);
+                    return true;
+                case android.view.DragEvent.ACTION_DROP:
+                    return fileDrop(event);
+                case android.view.DragEvent.ACTION_DRAG_ENDED:
+                    if (!destroyed && !fileDropPending) nativeFileDrag(host, false, 0, 0);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        private boolean fileDrag(float x, float y) {
+            if (destroyed) return false;
+            // Blocked mid-drag: the target it lit stops looking like one.
+            return nativeFileDrag(host, active && !nativeInputBlocked(host), x, y);
+        }
+        private boolean fileDrop(android.view.DragEvent event) {
+            final float x = event.getX(), y = event.getY();
+            android.net.Uri[] uris = droppedFiles(event.getClipData());
+            if (uris == null || !fileDrag(x, y)) {
+                if (!destroyed) nativeFileDrag(host, false, 0, 0);
+                return false;
+            }
+            // Another app's content URIs are readable only while its permissions are held.
+            Runnable release = null;
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                android.app.Activity activity = windowActivity();
+                android.view.DragAndDropPermissions held = activity == null ? null : activity.requestDragAndDropPermissions(event);
+                if (held != null) release = held::release;
+            }
+            fileDropPending = true;
+            importFiles(uris, release, (files, omitted) -> {
+                fileDropPending = false;
+                nativeFileDrop(host, x, y, dropJson(files, omitted));
+            });
+            return true;
+        }
         @Override public boolean onCheckIsTextEditor() { return ime != null && ime.hasFocus(); }
         @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo info) {
             return ime == null ? null : ime.create(info);
         }
         @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
             if (destroyed || nativeInputBlocked(host)) return super.onKeyDown(keyCode, event);
-            if (ime.hasFocus() && keyCode != KeyEvent.KEYCODE_TAB) return ime.key(event) || super.onKeyDown(keyCode, event);
-            if (ime.hasFocus()) ime.clear(true);
+            int meta = event.getMetaState(), unshifted = event.getUnicodeChar(0);
+            if (ime.hasFocus()) {
+                // The editor's `keys` and the page's key commands come before the input method.
+                int offered = editorKey(keyCode, meta, unshifted);
+                if (offered >= 0 && nativeEditorKey(host, offered, event.getRepeatCount() > 0)) return true;
+                if (keyCode != KeyEvent.KEYCODE_TAB) return ime.key(event) || super.onKeyDown(keyCode, event);
+                ime.clear(true);
+            }
+            int chord = chord(meta, unshifted);
+            if (chord < 0) chord = enterChord(keyCode, meta, false);
+            if (chord < 0) chord = arrowChord(keyCode, meta);
+            if (chord >= 0) return nativeKey(host, chord, false, event.getRepeatCount() > 0) || super.onKeyDown(keyCode, event);
             int key = key(keyCode, event.getUnicodeChar(0));
             // Ctrl+Home and Ctrl+End reach a grid's ends.
             if (event.isCtrlPressed() && (key == 5 || key == 6)) key += 10;
@@ -1684,8 +1923,6 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                     } else if (shared == GpuAccessibility.SET_SELECTION) {
                         number = args == null ? -1 : args.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, -1);
                         argument = String.valueOf(args == null ? -1 : args.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, -1));
-                    } else if (shared == GpuAccessibility.SELECT) {
-                        number = action - GpuAccessibility.SELECT_ITEM;
                     } else if (shared == GpuAccessibility.CUSTOM) {
                         number = action - GpuAccessibility.CUSTOM_ACTION;
                     } else if (shared == GpuAccessibility.PASTE) {

@@ -43,6 +43,8 @@ public enum GpuSemantics {
         case menuItemCheckBox = "menu-item-check-box"
         case menuItemRadio = "menu-item-radio"
         case webView = "web-view"
+        case columnHeader = "column-header"
+        case rowHeader = "row-header"
     }
 
     /// How a live region announces a change.
@@ -83,5 +85,7 @@ public enum GpuSemantics {
         case required
         case controls
         case autocomplete
+        case sort
+        case readOnly
     }
 }

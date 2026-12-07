@@ -66,8 +66,6 @@ export class GpuFrameSemanticActionKinds {
   static readonly SET_TEXT: string = "set-text";
   static readonly SET_SELECTION: string = "set-selection";
   static readonly SET_PROGRESS: string = "set-progress";
-  static readonly CLEAR_SELECTION: string = "clear-selection";
-  static readonly SELECT_ITEM: string = "select-item";
   static readonly SHOW_ON_SCREEN: string = "show-on-screen";
   static readonly COPY: string = "copy";
   static readonly CUT: string = "cut";
@@ -76,6 +74,8 @@ export class GpuFrameSemanticActionKinds {
   static readonly DISMISS: string = "dismiss";
   static readonly ZOOM_IN: string = "zoom-in";
   static readonly ZOOM_OUT: string = "zoom-out";
+  static readonly MOVE_BACKWARD: string = "move-backward";
+  static readonly MOVE_FORWARD: string = "move-forward";
 }
 
 /** `AutomationRequest` variants, by its `op` key. */
@@ -237,7 +237,6 @@ export interface GpuFrameNode {
   checked?: boolean | null;
   mixed?: boolean | null;
   range?: GpuFrameSlider | null;
-  plot?: GpuFramePlot | null;
   scrollParent?: string | null;
   accessibilityLabel?: string | null;
   accessibilityHidden?: boolean | null;
@@ -300,24 +299,6 @@ export interface GpuFrameSlider {
   text?: string | null;
 }
 
-/** `Plot` in the frame contract. */
-export interface GpuFramePlot {
-  kind: string;
-  values: number[];
-  domain: number[];
-  pieLayout: GpuFramePieLayout;
-  selectedIndex: number;
-  onSelect?: number | null;
-}
-
-/** `PieLayout` in the frame contract. */
-export interface GpuFramePieLayout {
-  center: number[];
-  innerRadius: number;
-  outerRadius: number;
-  emphasisScale: number;
-}
-
 /** `Select` in the frame contract. */
 export interface GpuFrameSelect {
   options: GpuFrameSelectOption[];
@@ -330,6 +311,7 @@ export interface GpuFrameSelectOption {
   value: string;
   label: string;
   enabled: boolean;
+  group?: string | null;
 }
 
 /** `Input` in the frame contract. */
@@ -426,6 +408,8 @@ export interface GpuFrameSemanticNode {
   required?: boolean | null;
   controls?: number[] | null;
   autocomplete?: string | null;
+  sort?: string | null;
+  readOnly?: boolean | null;
 }
 
 /** `SemanticRange` in the frame contract. */
@@ -487,6 +471,21 @@ export interface GpuFrameInputRequest {
   text?: string | null;
   html?: string | null;
   plain?: boolean | null;
+  files?: GpuFrameHostFile[] | null;
+  omitted?: string[] | null;
+}
+
+/** `HostFile` in the frame contract. */
+export interface GpuFrameHostFile {
+  path: string;
+  type: string;
+  name?: string | null;
+  size: number;
+}
+
+/** `FileDrop` in the frame contract. */
+export interface GpuFrameFileDrop {
+  files: GpuFrameHostFile[];
   omitted?: string[] | null;
 }
 
@@ -560,6 +559,13 @@ export interface GpuFrameAutomationElement {
   attributes?: Object | null;
   resolvedStyle?: GpuFrameAutomationResolvedStyle | null;
   opacity?: number | null;
+  sticky?: GpuFrameAutomationSticky | null;
+}
+
+/** `AutomationSticky` in the frame contract. */
+export interface GpuFrameAutomationSticky {
+  x?: string | null;
+  y?: string | null;
 }
 
 /** `AutomationQueryAll` in the frame contract. */

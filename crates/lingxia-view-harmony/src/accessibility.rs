@@ -13,23 +13,93 @@ const VIRTUAL_ROOT: i32 = 0;
 /// ArkUI's parent id for a provider root: it hangs under the XComponent itself.
 const HOST_PARENT: i32 = -2_100_000;
 
-/// Spoken phrases in the current language, which ArkTS sets from its resources: the hint of a
-/// field driving a suggestion list, the level template and the partly checked state.
-#[derive(Clone)]
+/// Spoken phrases in the current language, which ArkTS sets from its resources, for the states
+/// ArkUI has no field for. An empty phrase is left unsaid.
+#[derive(Clone, Default)]
 pub(crate) struct Phrases {
+    /// The hint of a field driving a suggestion list.
     pub suggestions: String,
+    /// The level template, `%1$s` the depth.
     pub level: String,
     pub mixed: String,
+    pub expanded: String,
+    pub collapsed: String,
+    pub sorted_ascending: String,
+    pub sorted_descending: String,
+    pub current_page: String,
+    pub current_step: String,
+    pub current_location: String,
+    pub current_date: String,
+    pub current: String,
+    pub read_only: String,
 }
 
-static STRINGS: std::sync::Mutex<Phrases> = std::sync::Mutex::new(Phrases {
-    suggestions: String::new(),
-    level: String::new(),
-    mixed: String::new(),
-});
+impl Phrases {
+    /// From ArkTS's JSON object of phrases by name; a name it lacks stays empty.
+    pub(crate) fn from_json(json: &str) -> Self {
+        let value: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+        let get = |name: &str| value[name].as_str().unwrap_or_default().to_owned();
+        Self {
+            suggestions: get("suggestions"),
+            level: get("level"),
+            mixed: get("mixed"),
+            expanded: get("expanded"),
+            collapsed: get("collapsed"),
+            sorted_ascending: get("sortedAscending"),
+            sorted_descending: get("sortedDescending"),
+            current_page: get("currentPage"),
+            current_step: get("currentStep"),
+            current_location: get("currentLocation"),
+            current_date: get("currentDate"),
+            current: get("current"),
+            read_only: get("readOnly"),
+        }
+    }
+
+    /// The states spoken before the description, in order: partly checked, value (a select's
+    /// chosen label), expanded, level, sort, current, read-only.
+    fn states(&self, node: &SemanticNode) -> Vec<String> {
+        let current = node.current.as_deref().map(|current| match current {
+            "page" => &self.current_page,
+            "step" => &self.current_step,
+            "location" => &self.current_location,
+            "date" => &self.current_date,
+            _ => &self.current,
+        });
+        let sort = match node.sort.as_deref() {
+            Some("ascending") => Some(&self.sorted_ascending),
+            Some("descending") => Some(&self.sorted_descending),
+            _ => None,
+        };
+        let level = node
+            .level
+            .map(|depth| self.level.replace("%1$s", &depth.to_string()));
+        [
+            node.mixed.then(|| self.mixed.clone()),
+            node.value.clone(),
+            node.expanded.map(|open| {
+                if open {
+                    self.expanded.clone()
+                } else {
+                    self.collapsed.clone()
+                }
+            }),
+            level,
+            sort.cloned(),
+            current.cloned(),
+            (node.read_only == Some(true)).then(|| self.read_only.clone()),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|phrase| !phrase.is_empty())
+        .collect()
+    }
+}
+
+static STRINGS: std::sync::Mutex<Option<Phrases>> = std::sync::Mutex::new(None);
 
 pub(crate) fn set_strings(phrases: Phrases) {
-    *STRINGS.lock().unwrap_or_else(|p| p.into_inner()) = phrases;
+    *STRINGS.lock().unwrap_or_else(|p| p.into_inner()) = Some(phrases);
 }
 
 /// ArkUI component types; the screen reader speaks the role from these.
@@ -89,14 +159,13 @@ fn actions(node: &SemanticNode, focused: bool) -> Vec<u32> {
             // ArkUI has no progress or item actions: a slider steps by scroll actions and a
             // list box's items are elements of their own.
             Action::SetProgress if node.role == Role::Slider => sys::ACTION_SCROLL_FORWARD,
-            Action::SetProgress
-            | Action::SelectItem { .. }
-            | Action::ShowOnScreen
-            | Action::ClearSelection => continue,
+            Action::SetProgress | Action::ShowOnScreen => continue,
             // ArkUI action types are a closed set with no custom or dismiss action.
             Action::Custom { .. } | Action::Dismiss => continue,
             // Nor zoom: an `onPinch` element offers its reader only its `+`/`-` keys.
             Action::ZoomIn | Action::ZoomOut => continue,
+            // Nor a move: a reorder handle moves its item by its arrow keys.
+            Action::MoveBackward | Action::MoveForward => continue,
         });
     }
     if node.role == Role::Slider && out.contains(&sys::ACTION_SCROLL_FORWARD) {
@@ -169,25 +238,17 @@ unsafe fn populate(
         // relation: a field driving a suggestion list says so there too.
         let suggests = matches!(node.autocomplete.as_deref(), Some("list" | "both"))
             && !node.controls.is_empty();
-        let Phrases {
-            suggestions,
-            level,
-            mixed,
-        } = STRINGS.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        // Nor has it a mixed state: a partly checked control says so first.
-        let mixed = (node.mixed && !mixed.is_empty()).then_some(mixed);
-        // Nor has it an item depth: a tree item speaks its level first.
-        let level = node
-            .level
-            .filter(|_| !level.is_empty())
-            .map(|depth| level.replace("%1$s", &depth.to_string()));
-        let hint = suggests
-            .then_some(suggestions)
-            .filter(|hint| !hint.is_empty());
-        let parts: Vec<String> = [mixed, level, node.description.clone(), hint]
-            .into_iter()
-            .flatten()
-            .collect();
+        let phrases = STRINGS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+            .unwrap_or_default();
+        // Nor has it a mixed, expanded, level, sort, current or read-only state: those lead.
+        let mut parts = phrases.states(node);
+        parts.extend(node.description.clone());
+        if suggests && !phrases.suggestions.is_empty() {
+            parts.push(phrases.suggestions);
+        }
         let description = (!parts.is_empty()).then(|| parts.join(", "));
         if let Some(description) = &description {
             let description = c(description);
@@ -199,7 +260,7 @@ unsafe fn populate(
         if let Some(field) = &node.text_field {
             let hint = c(&field.hint);
             sys::OH_ArkUI_AccessibilityElementInfoSetHintText(info, hint.as_ptr());
-            sys::OH_ArkUI_AccessibilityElementInfoSetEditable(info, true);
+            sys::OH_ArkUI_AccessibilityElementInfoSetEditable(info, node.read_only != Some(true));
             sys::OH_ArkUI_AccessibilityElementInfoSetIsPassword(info, field.secure);
             if let Some([start, end]) = field.selection {
                 sys::OH_ArkUI_AccessibilityElementInfoSetSelectedTextStart(info, start as i32);

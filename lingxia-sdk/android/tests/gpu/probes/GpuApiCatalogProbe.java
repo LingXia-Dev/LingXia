@@ -2,13 +2,21 @@ import android.app.UiAutomation;
 import android.os.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 public class GpuApiCatalogProbe {
+ static void tap(float x,float y)throws Exception{
+  long time=android.os.SystemClock.uptimeMillis();
+  for(int action:new int[]{android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP}){
+   android.view.MotionEvent event=android.view.MotionEvent.obtain(time,time+(action==1?60:0),action,x,y,0);
+   event.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);GpuApiProbe.a.injectInputEvent(event,true);event.recycle();
+  }
+  Thread.sleep(500);
+ }
  static void check(boolean value,String message){GpuApiProbe.check(value,message);}
  static void click(String id)throws Exception{GpuApiProbe.click(id);}
  static void tapDescription(String id)throws Exception{
   AccessibilityNodeInfo n=GpuApiProbe.node(id);n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId());n.recycle();Thread.sleep(300);
   n=GpuApiProbe.node(id);check(n.isClickable(),"composed row is clickable");check(n.getChildCount()==0,"composed row exposes one accessible control");
   android.graphics.Rect bounds=new android.graphics.Rect();n.getBoundsInScreen(bounds);n.recycle();
-  GpuChartProbe.tap(bounds.left+bounds.width()*0.3f,bounds.top+bounds.height()*0.72f);
+  tap(bounds.left+bounds.width()*0.3f,bounds.top+bounds.height()*0.72f);
  }
  static boolean present(String id){AccessibilityNodeInfo n=GpuRadioProbe.find(GpuApiProbe.a.getRootInActiveWindow(),id);if(n==null)return false;n.recycle();return true;}
  public static void main(String[] args)throws Exception{

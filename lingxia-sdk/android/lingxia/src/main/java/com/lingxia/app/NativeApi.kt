@@ -76,7 +76,7 @@ internal object NativeApi {
      * @param applicationContext The host application's Context, registered
      *   once with the platform crate so device/display APIs do not depend on
      *   any Activity lifecycle.
-     * @param locale System locale (e.g., "en-US", "zh-CN")
+     * @param languages The user's preferred languages, `,`-joined, most preferred first
      * @return Home app ID if successful, null otherwise
      */
     /**
@@ -89,7 +89,7 @@ internal object NativeApi {
         cacheDir: String,
         assetManager: AssetManager,
         applicationContext: android.content.Context,
-        locale: String
+        languages: String
     )
 
     @JvmStatic
@@ -98,7 +98,7 @@ internal object NativeApi {
         cacheDir: String,
         assetManager: AssetManager,
         applicationContext: android.content.Context,
-        locale: String
+        languages: String
     ): String?
 
     /**
@@ -221,7 +221,7 @@ internal object NativeApi {
     external fun onHostForegroundChanged(foreground: Boolean)
 
     @JvmStatic
-    external fun onHostLocaleChanged(locale: String)
+    external fun onHostLocaleChanged(languages: String)
 
     @JvmStatic
     external fun onHostRegionChanged(timeZone: String, hourCycle: String, firstWeekday: Int)

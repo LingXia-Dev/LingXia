@@ -44,6 +44,8 @@ final class GpuPageView: NSView {
     var keepsPresenterHidden = false
     /// The text menu on screen, closed when the core takes it away.
     var textMenu: NSMenu?
+    /// The cursor the page asks for; `nil` leaves it to AppKit and embedded web views.
+    var pointerCursor: NSCursor?
     /// Recovery chrome after a failure, and whether it hides the page entirely.
     var recoveryPanel: NSView?
     var recoveryCovers = false
@@ -153,6 +155,7 @@ final class GpuPageView: NSView {
         layer?.isOpaque = true
         addSubview(webContainer)
         addSubview(metalView)
+        registerFileDrops()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(accessibilityChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
@@ -560,8 +563,35 @@ final class GpuPageView: NSView {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(
             rect: .zero,
-            options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
             owner: self))
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if let pointerCursor { pointerCursor.set() } else { super.cursorUpdate(with: event) }
+    }
+
+    func showCursor(_ name: String) {
+        pointerCursor = Self.cursor(named: name)
+        pointerCursor?.set()
+    }
+
+    private static func cursor(named name: String) -> NSCursor? {
+        switch name {
+        case "default": return .arrow
+        case "pointer": return .pointingHand
+        case "text": return .iBeam
+        case "grab": return .openHand
+        case "grabbing": return .closedHand
+        case "crosshair": return .crosshair
+        case "col-resize":
+            if #available(macOS 15.0, *) { return .columnResize }
+            return .resizeLeftRight
+        case "row-resize":
+            if #available(macOS 15.0, *) { return .rowResize }
+            return .resizeUpDown
+        default: return nil
+        }
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -661,6 +691,11 @@ final class GpuPageView: NSView {
     override func keyDown(with event: NSEvent) {
         if gpuPageInputBlocked(token) { return super.keyDown(with: event) }
         if editorKeyDown(event) { return }
+        // A chord the page's `useKeyCommand` binds; menu key equivalents came first.
+        if let chord = Self.chordCode(event) ?? Self.arrowChordCode(event) ?? Self.returnChordCode(event, editing: false) {
+            if !gpuPageKey(token, chord, false, event.isARepeat) { super.keyDown(with: event) }
+            return
+        }
         let key: Int64? = switch event.keyCode {
         case 48: 0
         case 126: 1
@@ -988,6 +1023,11 @@ public enum GpuPages {
     static func textMenu(token: Int64, menu: RustStr) {
         let menu = menu.toString()
         MainActor.assumeIsolated { views[token]?.showTextMenu(menu) }
+    }
+
+    static func cursor(token: Int64, cursor: RustStr) {
+        let name = cursor.toString()
+        MainActor.assumeIsolated { views[token]?.showCursor(name) }
     }
 
     static func imeActivation(token: Int64) {

@@ -602,6 +602,10 @@ impl HostEvents for AppleAdapter {
     fn host_chrome(&self, chrome: &lingxia_view::platform::HostChrome) {
         self.shell.host_chrome(self.token, chrome);
     }
+    fn cursor(&self, cursor: Option<lingxia_view::interaction::cursor::Cursor>) {
+        self.shell
+            .cursor(self.token, cursor.map_or("", |cursor| cursor.name()));
+    }
     fn warn(&self, message: &str) {
         log::warn!(target: "lingxia_view", "{message}");
     }

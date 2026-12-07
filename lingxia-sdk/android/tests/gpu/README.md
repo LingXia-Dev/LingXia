@@ -90,12 +90,6 @@ This preserves that page instead of relaunching Home. The image workload checks
 visible pixels, shared-source uploads, eviction/reload, surface resume and idle;
 its log assertions exclude images loaded before the workload starts.
 
-`GpuChartProbe` selects each deterministic Stream sample (bar, line and pie),
-checks colored pixels and accessible summaries, and toggles the TS legend.
-It saves `gpu-independent-chart-{bar,line,pie}.png` under `/data/local/tmp/`.
-Pull and inspect those screenshots as well: colored-pixel counts alone cannot
-detect rendering seams or label collisions.
-
 For `GpuMediaImageProbe`, first push `examples/lingxia-showcase/lxapp/public/mark.png` to
 `/sdcard/Download/lingxia-gpu-media-fixture.png` and broadcast
 `android.intent.action.MEDIA_SCANNER_SCAN_FILE` for its `file://` URI.

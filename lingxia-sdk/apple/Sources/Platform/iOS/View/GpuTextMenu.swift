@@ -75,6 +75,22 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
         if !menuChosen { gpuPageTextMenuDismissed(token) }
     }
 
+    /// A copied picture: what a paste hands the page as `files`.
+    private static func pastedFiles(_ board: UIPasteboard) -> [GpuFileSource] {
+        // Text that comes with a picture of itself (cells, a chart) is pasted as text.
+        if board.hasStrings { return [] }
+        if let png = board.data(forPasteboardType: "public.png") {
+            return [.data(png, name: "image.png", mime: "image/png")]
+        }
+        if let jpeg = board.data(forPasteboardType: "public.jpeg") {
+            return [.data(jpeg, name: "image.jpg", mime: "image/jpeg")]
+        }
+        if board.hasImages, let png = board.image?.pngData() {
+            return [.data(png, name: "image.png", mime: "image/png")]
+        }
+        return []
+    }
+
     private func runEditorAction(_ action: GpuFrameMenuAction) {
         guard let editor = ime.editor else { return }
         switch action {
@@ -91,11 +107,24 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
             }
         case .paste:
             let board = UIPasteboard.general
-            guard let value = board.string, GpuEditorMirror.valid(value) else { return }
+            let value = board.string.flatMap { GpuEditorMirror.valid($0) ? $0 : nil }
             let html = ime.hearsPaste
                 ? board.data(forPasteboardType: "public.html").flatMap { String(data: $0, encoding: .utf8) } : nil
-            if !ime.paste(value, html: html, plain: false) {
-                editor.replace(value, composing: false, key: true)
+            let sources = ime.hearsPaste && !editor.secure ? Self.pastedFiles(board) : []
+            guard !sources.isEmpty else {
+                guard let value else { return }
+                if !ime.paste(value, html: html, plain: false) {
+                    editor.replace(value, composing: false, key: true)
+                }
+                return
+            }
+            // The copies are made off the main thread; the page hears the paste once they exist.
+            GpuFileTransfer.copy(token, sources) { [weak self] files, omitted in
+                guard let self, self.ime.editor === editor else { return }
+                if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted),
+                   let value {
+                    editor.replace(value, composing: false, key: true)
+                }
             }
         case .selectAll: _ = editor.selectAll()
         case .undo: editor.history(undo: true)

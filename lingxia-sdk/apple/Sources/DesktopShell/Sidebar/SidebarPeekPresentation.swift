@@ -80,7 +80,7 @@ final class SidebarPeekPresentation {
         sidebar?.setPeeking(false)
     }
 
-    func dismiss(to collapsedWidth: CGFloat, animated: Bool, completion: @escaping () -> Void) {
+    func dismiss(to collapsedWidth: CGFloat, animated: Bool, completion: @escaping @MainActor () -> Void) {
         isDismissing = true
         removeDismissTriggers()
         let animate = animated && !isPinned
