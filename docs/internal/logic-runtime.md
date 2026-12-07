@@ -37,7 +37,8 @@ footprint stay predictable:
   state plumbing for `logic: false` pages; only Logic-enabled operations fail as unsupported.
 - **Built-in Rong modules**: every requested built-in module must match a compiled Cargo feature
   (fail-fast at startup). Shell/command execution is never compiled or exposed, and
-  `globalThis.Rong` is sealed and frozen **before** any extensions or app code run.
+  `globalThis.Rong` is sealed and frozen **before** any extensions or app code run. `Rong` stays
+  for host extensions; apps use `lx.network.sse`, which builds on `Rong.SSE`.
 
 ---
 

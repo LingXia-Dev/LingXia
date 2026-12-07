@@ -30,7 +30,8 @@ fn namespace(ctx: &JSContext) -> JSResult<JSObject> {
 }
 
 /// Replace the clipboard with Unicode text; `''` is text, not `clear()`. No
-/// toast is shown.
+/// toast is shown. A GPU View page copies from a handler with `copy(text)`, which
+/// runs this in its Logic; call it here for writes Logic starts itself.
 ///
 /// @throws {E_INVALID_ARG} Text above 1 MiB.
 async fn write_text(ctx: JSContext, text: String) -> JSResult<()> {

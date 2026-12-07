@@ -1001,7 +1001,7 @@ export interface NetworkCall {
   seq: number;
   /** Epoch milliseconds. */
   time: number;
-  /** `http`: Logic `fetch` or `Rong.SSE`; `native`: a native route call; `function`: a Worker Function call. */
+  /** `http`: Logic `fetch`; `sse`: `lx.network.sse`; `native`: a native route call; `function`: a Worker Function call. */
   kind: "http" | "sse" | "native" | "function";
   /** `http`: upper-case method and URL. */
   method?: string;
@@ -1062,7 +1062,7 @@ export interface TestRoute {
 }
 
 /**
- * `t.app.network`: test routing of the app's Logic `fetch` and `Rong.SSE`,
+ * `t.app.network`: test routing of the app's Logic `fetch` and `lx.network.sse`,
  * test-scoped: routes are removed when the test ends.
  */
 export interface TestNetwork {

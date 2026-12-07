@@ -3,6 +3,7 @@
   "aliases": {
     "App": ["defineApp"],
     "Page": ["definePage"],
+    "SSE": ["lx.network.sse"],
     "chooseFile": ["lx.pick.file", "lx.pick.files"],
     "chooseImage": ["lx.pick.media"],
     "chooseMedia": ["lx.pick.media"],

@@ -87,7 +87,7 @@ export interface PageVisibility {
 }
 
 /**
- * One Logic `fetch` (or `Rong.SSE` connection) the app made, as a failed
+ * One Logic `fetch` (or `lx.network.sse` connection) the app made, as a failed
  * spec's report lists it: no bodies, no headers, credentials and
  * `--secret-arg` values masked in the URL.
  */

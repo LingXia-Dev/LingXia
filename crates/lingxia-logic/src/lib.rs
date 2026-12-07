@@ -26,6 +26,7 @@ mod pick;
 mod plugin;
 mod public_types;
 mod share;
+mod sse;
 mod storage;
 mod surface;
 mod system;
@@ -82,6 +83,7 @@ impl LxLogicExtension for LxLogicRuntime {
         share::init(ctx)?;
         media::init(ctx)?;
         fs::init(ctx)?;
+        sse::init(ctx)?;
         storage::init(ctx)?;
         #[cfg(feature = "terminal")]
         terminal::init(ctx)?;

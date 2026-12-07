@@ -164,7 +164,7 @@ const DEVICE_API = [
   'timeZone',
 ] as const;
 const ORIENTATION_API = LIVE_API;
-const NETWORK_API = ['download', 'status', 'upload', 'wifi'] as const;
+const NETWORK_API = ['download', 'sse', 'status', 'upload', 'wifi'] as const;
 const WIFI_API = ['connect', 'current', 'list', 'onConnected'] as const;
 const MEDIA_API = ['compressImage', 'compressVideo', 'imageInfo', 'preview', 'saveToLibrary', 'videoInfo', 'videoThumbnail'] as const;
 const NAV_API = ['back', 'current', 'go', 'leaveApp', 'open', 'reset', 'surface'] as const;

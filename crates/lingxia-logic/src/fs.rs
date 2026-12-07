@@ -25,6 +25,8 @@ mod network_security;
 mod storage;
 mod upload;
 
+pub(crate) use download::read_url_argument;
+
 const READ_FILE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Who shows the file: the host's in-app viewer, the OS's default app for it, or the

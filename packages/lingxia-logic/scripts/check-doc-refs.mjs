@@ -1,5 +1,6 @@
 // Every Logic API path the docs name must exist in `api.json`: `lx.*` in prose and JS/TS code,
 // `page.*` in inline code of the skill's authoring docs, and names imported from `@lingxia/logic`.
+// View names likewise against `@lingxia/view`'s `api.json`: imports and `VIEW_*` codes.
 // A miss names the nearest members. A doc that names more than
 // MAX_PATHS distinct members is a second API reference in the making, so it fails too.
 // Reads only the checked-in catalogue, so it runs without an install.
@@ -13,14 +14,20 @@ const DOC_ROOTS = ["docs/skill", "docs/view"];
 const MAX_PATHS = 25;
 // `page` means the Logic page only in the skill's authoring docs; tests and View docs use the name for other objects.
 const PAGE_DOCS = /^docs\/skill\/(?!.*testing\.md$)/;
+const SKILL_DOCS = /^docs\/skill\//;
 // Members the app fills in (its generated native client): any path below them is the app's own.
 const APP_DEFINED = ["page.native"];
 // Stand-ins a doc writes for "some member": `lx.X(...)`, `lx.foo()`.
 const PLACEHOLDERS = new Set(["X", "foo", "bar", "baz"]);
 const CODE_LANGUAGES = new Set(["", "ts", "tsx", "js", "jsx", "mjs", "javascript", "typescript"]);
-const IMPORT = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]@lingxia\/types(?:\/(?:page|error))?['"]/g;
+const IMPORT = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]@lingxia\/logic(?:\/(?:page|error))?['"]/g;
 
 const catalogue = JSON.parse(readFileSync(resolve(packageDir, "api.json"), "utf8"));
+const view = JSON.parse(readFileSync(resolve(repoDir, "packages/lingxia-view/api.json"), "utf8"));
+const VIEW_EXPORTS = new Set(view.exports);
+const VIEW_ERRORS = new Set(view.errors.map(error => error.name));
+const VIEW_MEMBERS = new Set(view.members.map(member => member.path));
+const VIEW_IMPORT = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]@lingxia\/view['"]/g;
 const members = new Map(catalogue.members.map(member => [member.path, member]));
 const types = new Map(catalogue.types.map(type => [type.name, type]));
 const EXPORTS = new Set(Object.values(catalogue.exports).flat());
@@ -130,6 +137,21 @@ export function referencesIn(text, { pages = true } = {}) {
   return found;
 }
 
+const importedNames = list => list.split(",").map(part => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]).filter(Boolean);
+
+/** View names a doc uses: imports, `VIEW_*` codes, and hooks it calls. */
+export function viewReferencesIn(text) {
+  const found = [];
+  const lineOf = index => text.slice(0, index).split("\n").length;
+  for (const match of text.matchAll(VIEW_IMPORT))
+    for (const name of importedNames(match[1])) found.push({ name, line: lineOf(match.index), imported: true });
+  for (const match of text.matchAll(/\bVIEW_[A-Z0-9_]*[A-Z0-9]\b/g)) found.push({ name: match[0], line: lineOf(match.index), code: true });
+  // Counted toward the cap only; elements are the language itself, so they do not count.
+  for (const match of text.matchAll(/\b(use[A-Z]\w*)\b/g))
+    if (VIEW_MEMBERS.has(match[1])) found.push({ name: match[1], line: lineOf(match.index) });
+  return found;
+}
+
 function main() {
   const problems = [];
   let checked = 0;
@@ -146,17 +168,28 @@ function main() {
           problems.push(`${name}:${line}: no member \`${path}\`. Nearest: ${nearest(path).join(", ")}`);
         }
       }
-      const distinct = new Set(references.map(r => r.path).filter(path => members.has(path)));
+      const distinct = new Set(references.filter(r => !r.imported).map(r => r.path).filter(path => members.has(path)));
       if (distinct.size > MAX_PATHS) {
         problems.push(`${name}: names ${distinct.size} API members (at most ${MAX_PATHS}); point at \`lingxia api\` instead of listing them`);
+      }
+      const viewReferences = viewReferencesIn(readFileSync(file, "utf8"));
+      checked += viewReferences.length;
+      for (const { name: viewName, line, imported, code } of viewReferences) {
+        if (imported && !VIEW_EXPORTS.has(viewName)) problems.push(`${name}:${line}: \`@lingxia/view\` exports no \`${viewName}\``);
+        if (code && !VIEW_ERRORS.has(viewName)) problems.push(`${name}:${line}: no View error code \`${viewName}\``);
+      }
+      const viewDistinct = new Set(viewReferences.filter(r => !r.imported).map(r => r.name).filter(n => VIEW_ERRORS.has(n) || VIEW_MEMBERS.has(n)));
+      // The skill points at `lingxia api`; the human guide and the generated reference may list.
+      if (SKILL_DOCS.test(name) && viewDistinct.size > MAX_PATHS) {
+        problems.push(`${name}: names ${viewDistinct.size} View API names (at most ${MAX_PATHS}); point at \`lingxia api\` instead of listing them`);
       }
     }
   }
   if (problems.length) {
-    console.error(`Docs name Logic API members that do not exist (catalogue @lingxia/logic ${catalogue.version}):\n  ${problems.join("\n  ")}`);
+    console.error(`Docs name Logic or View API names that do not exist (catalogues ${catalogue.version}, @lingxia/view ${view.version}):\n  ${problems.join("\n  ")}`);
     process.exit(1);
   }
-  console.log(`Docs: ${checked} Logic API references resolve.`);
+  console.log(`Docs: ${checked} Logic and View API references resolve.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

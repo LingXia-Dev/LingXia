@@ -101,11 +101,24 @@ registerCatalogues({
     'zh-CN': { greet: (a, f) => `你好 ${a.name} (${f.tag})` },
   },
 });
-window.__lingxiaApplyDisplayLanguage('zh-TW', 10, 'zh-TW');
-assert.equal(t('greet', { name: 'A' }), '你好 A (zh-CN)', 'same language when the tag is not shipped');
+window.__lingxiaApplyDisplayLanguage('zh-SG', 10, 'zh-SG');
+assert.equal(t('greet', { name: 'A' }), '你好 A (zh-CN)', 'same language and script when the tag is not shipped');
+// Traditional Chinese never reads Simplified: another script falls to the source.
+window.__lingxiaApplyDisplayLanguage('zh-TW', 11, 'zh-TW');
+assert.equal(t('greet', { name: 'A' }), 'Hello A (en-US)');
 assert.equal(t('only'), 'source only');
-window.__lingxiaApplyDisplayLanguage('fr-FR', 11, 'fr-FR');
+window.__lingxiaApplyDisplayLanguage('fr-FR', 12, 'fr-FR');
 assert.equal(t('greet', { name: 'A' }), 'Hello A (en-US)');
 assert.throws(() => t('missing'), /no message 'missing'/);
+// A message with tags, as the build compiles it, keeps the tags' text and drops their markup.
+registerCatalogues({
+  source: 'en-US',
+  formatter: () => ({
+    j: (parts) => (parts.every((part) => typeof part === 'string') ? parts.join('') : parts),
+    tag: (fn, contents) => (typeof fn === 'function' ? fn(contents) : contents),
+  }),
+  languages: { 'en-US': { terms: (a, f) => f.j(['Read the ', f.tag(a['link'], f.j(['terms']), 'link'), '.']) } },
+});
+assert.equal(t('terms'), 'Read the terms.');
 
 console.log('host store: ok');

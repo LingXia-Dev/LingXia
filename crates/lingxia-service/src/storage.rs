@@ -324,12 +324,119 @@ pub fn ensure_app_storage_quota_preserving_many(
     }
 }
 
+/// What [`copy_into_temp`] copies: bytes, a file on disk, or an open descriptor, which may be a
+/// pipe whose length is known only once it is read.
+#[derive(Clone, Copy, Debug)]
+pub enum TempFileSource<'a> {
+    Bytes(&'a [u8]),
+    Path(&'a Path),
+    Open(&'a fs::File),
+}
+
+#[derive(Debug)]
+pub enum TempCopyError {
+    Quota(StorageQuotaError),
+    NotAFile,
+    Io(std::io::Error),
+}
+
+/// Copies `source` to `dest` under `temp_root`'s temp quota; answers the bytes copied. The copy
+/// is staged beside `dest` and renamed into place: a partial copy is never left behind.
+pub fn copy_into_temp(
+    temp_root: &Path,
+    dest: &Path,
+    source: TempFileSource<'_>,
+) -> Result<u64, TempCopyError> {
+    use std::io::Read;
+    // `None`: a stream.
+    let size = match source {
+        TempFileSource::Bytes(bytes) => Some(bytes.len() as u64),
+        TempFileSource::Path(path) => {
+            let metadata = fs::metadata(path).map_err(TempCopyError::Io)?;
+            if !metadata.is_file() {
+                return Err(TempCopyError::NotAFile);
+            }
+            Some(metadata.len())
+        }
+        TempFileSource::Open(file) => {
+            let metadata = file.metadata().map_err(TempCopyError::Io)?;
+            if metadata.is_dir() {
+                return Err(TempCopyError::NotAFile);
+            }
+            metadata.is_file().then_some(metadata.len())
+        }
+    };
+    if let Some(size) = size {
+        ensure_temp_quota(temp_root, dest, size).map_err(TempCopyError::Quota)?;
+    }
+    let mut staging = std::ffi::OsString::from(".");
+    staging.push(dest.file_name().ok_or(TempCopyError::NotAFile)?);
+    staging.push(".part");
+    let staging = dest.with_file_name(staging);
+    let fail = |error: TempCopyError| {
+        let _ = fs::remove_file(&staging);
+        error
+    };
+    // A stream is read at most one byte past the quota: an endless one cannot fill the disk.
+    let limit = match lingxia_host_config::temp_max_size_bytes() {
+        0 => u64::MAX,
+        max => max.saturating_add(1),
+    };
+    let copied = match source {
+        TempFileSource::Bytes(bytes) => fs::write(&staging, bytes).map(|()| bytes.len() as u64),
+        // Bytes, not `fs::copy`: a copy keeps a read-only source's mode, and the reopen below fails.
+        TempFileSource::Path(source) => fs::File::open(source)
+            .and_then(|mut source| std::io::copy(&mut source, &mut fs::File::create(&staging)?)),
+        TempFileSource::Open(mut source) => fs::File::create(&staging)
+            .and_then(|mut out| std::io::copy(&mut (&mut source).take(limit), &mut out)),
+    }
+    // A copy keeps its source's time; a fresh one must not look oldest to the temp quota, or
+    // the next file of the same paste evicts it.
+    .and_then(|copied| {
+        fs::File::options()
+            .write(true)
+            .open(&staging)?
+            .set_modified(SystemTime::now())?;
+        Ok(copied)
+    })
+    .map_err(|error| fail(TempCopyError::Io(error)))?;
+    let size = match size {
+        Some(size) => size,
+        // The staged copy counts as already there, and is the one file the quota keeps.
+        None => {
+            // Files of the same paste or drop arrive one by one: the quota does not evict the
+            // ones just copied, so the page never holds a grant to a file already gone.
+            let sparing = SystemTime::now().checked_sub(TRANSFER_SPARED);
+            let max_bytes = lingxia_host_config::temp_max_size_bytes();
+            temp_quota(temp_root, &staging, copied, sparing, max_bytes)
+                .map_err(|error| fail(TempCopyError::Quota(error)))?;
+            copied
+        }
+    };
+    fs::rename(&staging, dest).map_err(|error| fail(TempCopyError::Io(error)))?;
+    Ok(size)
+}
+
+/// How long a pasted or dropped file stays out of the temp quota's eviction.
+const TRANSFER_SPARED: std::time::Duration = std::time::Duration::from_secs(60);
+
 pub fn ensure_temp_quota(
     temp_root: &Path,
     keep: &Path,
     incoming_bytes: u64,
 ) -> Result<(), StorageQuotaError> {
     let max_bytes = lingxia_host_config::temp_max_size_bytes();
+    temp_quota(temp_root, keep, incoming_bytes, None, max_bytes)
+}
+
+/// [`ensure_temp_quota`], evicting no file modified after `sparing`.
+fn temp_quota(
+    temp_root: &Path,
+    keep: &Path,
+    incoming_bytes: u64,
+    sparing: Option<SystemTime>,
+    max_bytes: u64,
+) -> Result<(), StorageQuotaError> {
     if max_bytes == 0 {
         return Ok(());
     }
@@ -340,6 +447,11 @@ pub fn ensure_temp_quota(
     let mut projected = projected_size(total, incoming_bytes, replaced);
     if projected <= max_bytes {
         return Ok(());
+    }
+    // What can never fit evicts nothing.
+    if incoming_bytes > max_bytes {
+        let _ = fs::remove_file(keep);
+        return Err(StorageQuotaError::Temp);
     }
 
     files.sort_by_key(|entry| entry.modified);
@@ -354,7 +466,7 @@ pub fn ensure_temp_quota(
         if projected <= desired_projected {
             break;
         }
-        if entry.path == keep {
+        if entry.path == keep || sparing.is_some_and(|since| entry.modified > since) {
             continue;
         }
         if fs::remove_file(&entry.path).is_ok() {
@@ -890,5 +1002,98 @@ mod tests {
 
         assert_eq!(cleanup_cache_to_free_bytes(&cache_a, u64::MAX, &[]), 32);
         assert!(user_data.join("keep.bin").exists());
+    }
+
+    fn temp_files(root: &Path) -> Vec<PathBuf> {
+        let mut files = Vec::new();
+        collect_temp_files(root, &mut files);
+        files.into_iter().map(|entry| entry.path).collect()
+    }
+
+    #[test]
+    fn an_open_regular_file_is_copied_into_temp() {
+        let root = tempfile::tempdir().unwrap();
+        let source = tempfile::NamedTempFile::new().unwrap();
+        fs::write(source.path(), b"picture bytes").unwrap();
+        let open = fs::File::open(source.path()).unwrap();
+        let dest = root.path().join("transfer.jpeg");
+        assert_eq!(
+            copy_into_temp(root.path(), &dest, TempFileSource::Open(&open)).unwrap(),
+            13
+        );
+        assert_eq!(fs::read(&dest).unwrap(), b"picture bytes");
+        assert_eq!(temp_files(root.path()), vec![dest]);
+    }
+
+    #[test]
+    fn the_quota_spares_files_of_the_same_paste_and_refuses_the_one_that_does_not_fit() {
+        let root = tempfile::tempdir().unwrap();
+        let old = root.path().join("old.bin");
+        let first = root.path().join("first.bin");
+        let second = root.path().join("second.bin");
+        fs::write(&old, [0u8; 40]).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
+        fs::write(&first, [0u8; 40]).unwrap();
+        let sparing = SystemTime::now().checked_sub(TRANSFER_SPARED);
+        // The second file of the paste fits once the old file goes, and only it.
+        fs::write(&second, [0u8; 40]).unwrap();
+        temp_quota(root.path(), &second, 40, sparing, 100).unwrap();
+        assert!(!old.exists() && first.exists() && second.exists());
+        // A third does not fit without the first two: it is refused, they stay.
+        let third = root.path().join("third.bin");
+        fs::write(&third, [0u8; 40]).unwrap();
+        assert!(temp_quota(root.path(), &third, 40, sparing, 100).is_err());
+        assert!(first.exists() && second.exists() && !third.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_file_is_copied_into_temp_and_stays_removable() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let source = tempfile::NamedTempFile::new().unwrap();
+        fs::write(source.path(), b"locked").unwrap();
+        fs::set_permissions(source.path(), fs::Permissions::from_mode(0o444)).unwrap();
+        let dest = root.path().join("locked.txt");
+        assert_eq!(
+            copy_into_temp(root.path(), &dest, TempFileSource::Path(source.path())).unwrap(),
+            6
+        );
+        assert_eq!(fs::read(&dest).unwrap(), b"locked");
+        assert_ne!(fs::metadata(&dest).unwrap().permissions().mode() & 0o200, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_open_pipe_is_read_to_its_end_and_leaves_no_staging_file() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let writing = std::thread::spawn(move || writer.write_all(&[7u8; 300_000]).unwrap());
+        let open = fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let dest = root.path().join("clip.png");
+        assert_eq!(
+            copy_into_temp(root.path(), &dest, TempFileSource::Open(&open)).unwrap(),
+            300_000
+        );
+        writing.join().unwrap();
+        assert_eq!(fs::read(&dest).unwrap().len(), 300_000);
+        assert_eq!(temp_files(root.path()), vec![dest]);
+    }
+
+    #[test]
+    fn an_open_folder_is_not_a_file() {
+        let root = tempfile::tempdir().unwrap();
+        let open = fs::File::open(root.path()).unwrap();
+        let dest = root.path().join("x");
+        assert!(matches!(
+            copy_into_temp(root.path(), &dest, TempFileSource::Open(&open)),
+            Err(TempCopyError::NotAFile)
+        ));
     }
 }

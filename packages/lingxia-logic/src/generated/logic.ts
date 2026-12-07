@@ -245,9 +245,6 @@ export type SurfaceFound<Q> = (Q extends { declared: string } ? DeclaredSurface 
     : Q extends { app: string } ? AppSurface
     : PageSurface | TabSurface) | undefined;
 
-/** Arguments `lx.app.t` takes for a message: its tags keep their text, so they take nothing. */
-type LogicMessageArgs<A> = { [P in keyof A as A[P] extends (...args: any) => any ? never : P]: A[P] };
-
 /** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;
 /** Alias for {@link MessageKey}. */
@@ -257,7 +254,7 @@ export type LxAppMessageKey = MessageKey;
 export type PlainMessageKey = keyof LxAppMessages extends never
   ? string
   : {
-      [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]> ? K : never;
+      [K in keyof LxAppMessages & string]: {} extends LxAppMessages[K] ? K : never;
     }[keyof LxAppMessages & string];
 
 /** `lx.app.t`'s key and arguments, checked against `LxAppMessages` once the build generates it. */
@@ -265,9 +262,9 @@ export type LxAppMessageCall = keyof LxAppMessages extends never
   ? readonly [key: string, args?: Readonly<Record<string, unknown>>]
   :
       | {
-          [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]>
-            ? readonly [key: K, args?: LogicMessageArgs<LxAppMessages[K]>]
-            : readonly [key: K, args: LogicMessageArgs<LxAppMessages[K]>];
+          [K in keyof LxAppMessages & string]: {} extends LxAppMessages[K]
+            ? readonly [key: K, args?: LxAppMessages[K]]
+            : readonly [key: K, args: LxAppMessages[K]];
         }[keyof LxAppMessages & string]
       | readonly [key: PlainMessageKey];
 
@@ -3298,6 +3295,63 @@ export type SoundVoice = {
     readonly ended: Promise<void>;
 };
 
+/** One event of an `lx.network.sse` stream. */
+export type SseMessage = {
+    /** The `event:` field. @default 'message' */
+    event: string;
+    /** The `data:` lines, joined with `\n`. */
+    data: string;
+    /** The last `id:` the server sent; absent before the first. */
+    id?: string;
+};
+
+/** Options for `lx.network.sse`. */
+export type SseOptions = {
+    /** HTTP method. @default 'GET' */
+    method?: string;
+    /** Request headers. */
+    headers?: Record<string, string>;
+    /**
+     * Request body, sent again on every reconnect. A string goes as is; any
+     * other JSON value goes as JSON, with `Content-Type: application/json`
+     * unless `headers` sets one.
+     */
+    body?: string | JsonValue;
+    /** Aborting it closes the stream and fails a pending read. */
+    signal?: AbortSignal;
+    /** Milliseconds to wait for the response to start. @default 60000 */
+    timeout?: number;
+    /**
+     * Milliseconds an open stream may send no bytes (heartbeats count) before
+     * it counts as dropped. Unset: no limit.
+     */
+    idleTimeout?: number;
+    /** Sent as `Last-Event-ID` on the first connection, to resume a stream. */
+    lastEventId?: string;
+    /**
+     * Retry a failed connection or a dropped stream; `true` works with any
+     * method, and an object turns it on with its own delays. While on, a clean
+     * close by the server reconnects too; a `204` ends iteration.
+     * @default true for GET, false otherwise
+     */
+    reconnect?: boolean | {
+        /** Milliseconds before the first retry, doubling after each. @default 1000 */
+        baseDelay?: number;
+        /** The longest delay, in milliseconds. @default 30000 */
+        maxDelay?: number;
+        /** Failed attempts in a row before the error is thrown. @default unlimited */
+        maxRetries?: number;
+    };
+};
+
+/** What `lx.network.sse` returns: iterate it with `for await`. */
+export type SseStream = AsyncIterable<SseMessage> & {
+    /** End iteration quietly and close the connection. */
+    close(): void;
+    /** The URL the stream connects to. */
+    readonly url: string;
+};
+
 /** Current persistent-storage usage and configured limits. */
 export type StorageInfo = {
     /** Stored data, in bytes. */
@@ -4387,7 +4441,8 @@ declare global {
   interface ClipboardApi {
     /**
      * Replace the clipboard with Unicode text; `''` is text, not `clear()`. No
-     * toast is shown.
+     * toast is shown. A GPU View page copies from a handler with `copy(text)`, which
+     * runs this in its Logic; call it here for writes Logic starts itself.
      * @throws {E_INVALID_ARG} Text above 1 MiB.
      */
     writeText(text: string): Promise<void>;
@@ -4839,6 +4894,31 @@ declare global {
      * @throws {E_TIMEOUT} The server stopped answering (on `result`).
      */
     upload(url: string | URL, options: UploadOptions): UploadTask;
+    /**
+     * Open a server-sent event stream; it connects on the first read. Leaving a
+     * `for await` early closes it, and `close()` ends iteration quietly. `Accept:
+     * text/event-stream` goes unless `headers` sets `Accept`; reconnects send `Last-Event-ID`.
+     * An error status or a response that is not an event stream fails at once.
+     * Only a failed connection or a dropped stream retries: the count restarts once
+     * a stream opens, and a server `retry:` sets the next delay within `maxDelay`.
+     * @example
+     * ```ts
+     * const stream = lx.network.sse('https://api.example.com/chat', {
+     * method: 'POST',
+     * body: { prompt: 'Hello' },
+     * });
+     * for await (const { event, data } of stream) {
+     * if (event === 'done') break;
+     * console.log(data);
+     * }
+     * ```
+     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), or bad options (at the call).
+     * @throws {E_PERMISSION_DENIED} The host does not let the lxapp reach the URL (on read).
+     * @throws {E_NETWORK} An error status or a response that is not an event stream (`reason` `'serverErrorStatus'`, `data: { status, headers, body }` with at most 64 KiB of body), or a failed connection or dropped stream once retries are off or spent (`'connectionFailed'`), on read.
+     * @throws {E_TIMEOUT} No response within `timeout`, or no bytes within `idleTimeout`, once retries are off or spent (on read).
+     * @throws {E_ABORT} `signal` was aborted (on read).
+     */
+    sse(url: string | URL, options?: SseOptions): SseStream;
   }
 }
 

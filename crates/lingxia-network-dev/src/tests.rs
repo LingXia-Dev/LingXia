@@ -1030,6 +1030,73 @@ ${{error && error.stack}}` }});
     }
 
     #[test]
+    fn a_routed_sse_sees_method_and_body_and_fails_as_the_native_client() {
+        const APP: &str = "network-interceptor-sse-post";
+        const OWNER: &str = "network-interceptor-sse-post-run";
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => { try {
+              const out = {};
+              __route('https://api.test/chat', { sse: [{ data: 'hi' }, { drop: true }] });
+              __route('https://api.test/refused', { status: 401, json: { error: 'expired' }, headers: { 'x-a': 'b' } });
+              __route('https://api.test/page', { status: 200, body: '<p>' , headers: { 'content-type': 'text/html' } });
+              __route('https://api.test/gone', { status: 204 });
+              const chat = new Rong.SSE('https://api.test/chat', {
+                method: 'post', body: '{"q":1}', headers: { Accept: 'application/x-ndjson, text/event-stream' },
+                reconnect: { enabled: false },
+              });
+              out.chat = [];
+              for await (const event of chat) out.chat.push(event.data);
+              const failure = async (url) => {
+                try { await new Rong.SSE(url, { reconnect: { enabled: false } }).next(); return 'resolved'; }
+                catch (error) { return { code: error.code, reason: error.reason, data: error.data }; }
+              };
+              out.refused = await failure('https://api.test/refused');
+              out.page = await failure('https://api.test/page');
+              out.gone = (await new Rong.SSE('https://api.test/gone').next()).done;
+              return JSON.stringify(out);
+            } catch (error) {
+              return JSON.stringify({ fatal: `${error}\n${error && error.stack}` });
+            } })()"#,
+        );
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert!(out.get("fatal").is_none(), "{out}");
+        assert_eq!(out["chat"], serde_json::json!(["hi"]));
+        assert_eq!(
+            out["refused"],
+            serde_json::json!({
+                "code": "E_NETWORK", "reason": "http_status",
+                "data": {
+                    "status": 401, "statusText": "", "bodyTruncated": false,
+                    "headers": { "content-type": "application/json", "x-a": "b" },
+                    "body": "{\"error\":\"expired\"}",
+                },
+            })
+        );
+        assert_eq!(out["page"]["reason"], "content_type");
+        assert_eq!(out["page"]["data"]["body"], "<p>");
+        assert_eq!(out["gone"], true);
+
+        let log = registry::with_registry(|routes| routes.requests(OWNER, APP));
+        let chat = log
+            .iter()
+            .find(|entry| entry.url == "https://api.test/chat")
+            .unwrap();
+        assert_eq!(chat.method, "POST");
+        assert_eq!(chat.request.body.as_deref(), Some(r#"{"q":1}"#));
+        let accepts: Vec<_> = chat
+            .request
+            .headers
+            .iter()
+            .filter(|(name, _)| name == "accept")
+            .map(|(_, value)| value.as_str())
+            .collect();
+        assert_eq!(accepts, ["application/x-ndjson, text/event-stream"]);
+        clear_run(OWNER);
+    }
+
+    #[test]
     fn records_real_traffic_and_logs_every_call_of_a_run() {
         let _serial = serial();
         const APP: &str = "network-interceptor-capture";

@@ -2,7 +2,9 @@
   "no-get-read": [],
   "subscription-shape": [],
   "field-name": [
-    "OpenFileOptions.mimeType"
+    "OpenFileOptions.mimeType",
+    "SseOptions.body",
+    "SseOptions.timeout"
   ],
   "status-values": [],
   "readonly-array-param": [],
@@ -26,10 +28,15 @@
   ],
   "literal-case": [
     "logic.ts:'../error.js'",
+    "logic.ts:'appHidden'",
+    "logic.ts:'focusTaken'",
+    "logic.ts:'otherApp'",
     "logic.ts:'tapOutside'"
   ],
   "readonly-array-field": [],
-  "url-type": [],
+  "url-type": [
+    "lx.network.sse().url"
+  ],
   "supports-key": [],
   "throws": [],
   "type-summary": [],
