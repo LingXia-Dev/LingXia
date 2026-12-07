@@ -1760,7 +1760,8 @@ jobs:
     if: ${{ needs.changes.outputs.npm == 'true' }}
     name: Liuli
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A CLI fingerprint missing from the cache means a cargo build of lingxia-cli.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
 
@@ -1785,6 +1786,18 @@ jobs:
       - name: Check recipes and generated files
         working-directory: packages
         run: npm run check --workspace @liulidesign/core
+
+      # The gallery's typecheck is `lingxia check`, which needs the CLI on PATH.
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+
+      - name: Put lingxia on PATH
+        run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - name: Typecheck core and gallery
         working-directory: packages
