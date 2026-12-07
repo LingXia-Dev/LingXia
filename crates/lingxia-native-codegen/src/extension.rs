@@ -98,6 +98,132 @@ pub(crate) fn metadata_lines(manifest: &ExtensionManifest, version: &str) -> Vec
     .collect()
 }
 
+/// An extension the host crate links, from its build-script metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LinkedExtension {
+    pub(crate) id: String,
+    pub(crate) version: String,
+    /// The name the host crate reaches it by: its lib name, or the host's rename.
+    pub(crate) krate: String,
+}
+
+/// The extensions among a crate's direct dependencies, by id: Cargo passes an extension's
+/// metadata to its direct dependents' build scripts only. `cargo_toml` is the dependent's,
+/// for its renames.
+pub(crate) fn linked_extensions(
+    vars: impl IntoIterator<Item = (String, String)>,
+    cargo_toml: &str,
+    workspace_toml: Option<&str>,
+) -> Result<Vec<LinkedExtension>> {
+    let vars: std::collections::HashMap<String, String> = vars.into_iter().collect();
+    let renames = dependency_renames(cargo_toml, workspace_toml)?;
+    let mut linked = Vec::new();
+    for (key, id) in &vars {
+        let Some(prefix) = key
+            .strip_prefix("DEP_")
+            .and_then(|key| key.strip_suffix(&format!("_{ID_KEY}")))
+        else {
+            continue;
+        };
+        let field = |name: &str| {
+            vars.get(&format!("DEP_{prefix}_{name}"))
+                .cloned()
+                .with_context(|| format!("extension `{id}` published no {name}"))
+        };
+        let package = field(PACKAGE_KEY)?;
+        let krate = match renames.iter().find(|(_, renamed)| *renamed == package) {
+            Some((key, _)) => key.replace('-', "_"),
+            None => field(LIB_KEY)?,
+        };
+        linked.push(LinkedExtension {
+            id: id.clone(),
+            version: field(VERSION_KEY)?,
+            krate,
+        });
+    }
+    linked.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(linked)
+}
+
+/// `(key, package)` for every dependency the manifest renames with `package = "…"`, directly or
+/// through `workspace = true` and the workspace's `[workspace.dependencies]`.
+fn dependency_renames(
+    cargo_toml: &str,
+    workspace_toml: Option<&str>,
+) -> Result<Vec<(String, String)>> {
+    let table: toml::Table = toml::from_str(cargo_toml).context("parse Cargo.toml")?;
+    let workspace: Option<toml::Table> = workspace_toml
+        .map(toml::from_str)
+        .transpose()
+        .context("parse the workspace Cargo.toml")?;
+    let inherited = workspace
+        .as_ref()
+        .and_then(|root| root.get("workspace")?.get("dependencies")?.as_table());
+    let targets = table
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(|targets| targets.values());
+    let tables = table
+        .get("dependencies")
+        .into_iter()
+        .chain(targets.filter_map(|target| target.get("dependencies")))
+        .filter_map(toml::Value::as_table);
+    Ok(tables
+        .flatten()
+        .filter_map(|(key, dep)| {
+            let package = match dep.get("package") {
+                Some(package) => package,
+                None if dep.get("workspace")?.as_bool()? => inherited?.get(key)?.get("package")?,
+                None => return None,
+            };
+            Some((key.clone(), package.as_str()?.to_string()))
+        })
+        .collect())
+}
+
+/// `mod __lingxia_extensions`: `install()` installs every linked extension's routes and
+/// `LINKED` is their `(id, version)` table, plus the crate's own if it is extension `own`.
+/// The install chain a crate's registry ends with: a host crate (`links`) installs the
+/// extensions among its direct dependencies; a `routes!()` crate links none, so an extension
+/// reached through another is never linked.
+pub(crate) fn install_chain(
+    links: bool,
+    vars: impl IntoIterator<Item = (String, String)>,
+    cargo_toml: &str,
+    workspace_toml: Option<&str>,
+    own: Option<(&str, &str)>,
+) -> Result<String> {
+    let linked = if links {
+        linked_extensions(vars, cargo_toml, workspace_toml)?
+    } else {
+        Vec::new()
+    };
+    Ok(render_chain(&linked, own))
+}
+
+pub(crate) fn render_chain(linked: &[LinkedExtension], own: Option<(&str, &str)>) -> String {
+    let mut out = String::from(
+        "#[doc(hidden)]\n#[allow(dead_code)]\nmod __lingxia_extensions {\n    pub fn install() {\n",
+    );
+    for ext in linked {
+        out.push_str(&format!(
+            "        ::{}::__lingxia_install_routes();\n",
+            ext.krate
+        ));
+    }
+    out.push_str("    }\n    pub const LINKED: &[(&str, &str)] = &[\n");
+    let entries = linked
+        .iter()
+        .map(|ext| (ext.id.as_str(), ext.version.as_str()))
+        .chain(own);
+    for (id, version) in entries {
+        out.push_str(&format!("        ({id:?}, {version:?}),\n"));
+    }
+    out.push_str("    ];\n}\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,21 +304,89 @@ mod tests {
         assert!(missing.to_string().contains("needs `id`"));
     }
 
+    /// What one extension's build script prints, as its dependent's build script sees it.
+    fn published(manifest: &ExtensionManifest, version: &str) -> Vec<(String, String)> {
+        let links = manifest.id.to_ascii_uppercase().replace('-', "_");
+        metadata_lines(manifest, version)
+            .into_iter()
+            .map(|line| {
+                let (key, value) = line
+                    .strip_prefix("cargo::metadata=")
+                    .and_then(|kv| kv.split_once('='))
+                    .unwrap();
+                (
+                    format!("DEP_{links}_{}", key.to_ascii_uppercase()),
+                    value.into(),
+                )
+            })
+            .collect()
+    }
+
+    fn extension(id: &str, package: &str) -> ExtensionManifest {
+        ExtensionManifest {
+            id: id.into(),
+            lib: package.replace('-', "_"),
+            package: package.into(),
+        }
+    }
+
     #[test]
-    fn metadata_carries_id_version_and_names() {
-        let ext = ExtensionManifest {
-            id: "com.foo.scanner".into(),
-            lib: "foo_scanner".into(),
-            package: "foo-scanner".into(),
-        };
+    fn a_host_finds_its_extensions_by_id_through_renames() {
+        let mut vars = published(&extension("com.foo.scanner", "foo-scanner"), "1.2.0");
+        vars.extend(published(&extension("com.bar.pay", "bar-pay"), "0.4.1"));
+        vars.push(("DEP_Z_ROOT".into(), "/z".into()));
+        vars.push(("CARGO_PKG_NAME".into(), "host".into()));
+        let host = "[package]\nname = \"host\"\n\
+                    [target.'cfg(unix)'.dependencies]\n\
+                    scan = { package = \"foo-scanner\", path = \"../s\" }\n";
+        let linked = linked_extensions(vars, host, None).unwrap();
         assert_eq!(
-            metadata_lines(&ext, "1.2.0"),
+            linked,
             [
-                "cargo::metadata=lingxia_extension_id=com.foo.scanner",
-                "cargo::metadata=lingxia_extension_version=1.2.0",
-                "cargo::metadata=lingxia_extension_lib=foo_scanner",
-                "cargo::metadata=lingxia_extension_package=foo-scanner",
+                LinkedExtension {
+                    id: "com.bar.pay".into(),
+                    version: "0.4.1".into(),
+                    krate: "bar_pay".into(),
+                },
+                LinkedExtension {
+                    id: "com.foo.scanner".into(),
+                    version: "1.2.0".into(),
+                    krate: "scan".into(),
+                },
             ]
         );
+    }
+
+    #[test]
+    fn only_a_host_crate_links_the_extensions_it_depends_on() {
+        let vars = published(&extension("com.bar.pay", "bar-pay"), "0.4.1");
+        let depends = "[package]\nname = \"a\"\n[dependencies]\nbar-pay = \"0.4\"\n";
+        let own = Some(("com.foo.a", "1.0.0"));
+        let routes_crate = install_chain(false, vars.clone(), depends, None, own).unwrap();
+        assert_eq!(routes_crate, render_chain(&[], own));
+        let host = install_chain(true, vars, depends, None, None).unwrap();
+        assert!(
+            host.contains("::bar_pay::__lingxia_install_routes();"),
+            "{host}"
+        );
+    }
+
+    #[test]
+    fn a_rename_inherited_from_the_workspace_is_followed() {
+        let vars = published(&extension("com.foo.scanner", "foo-scanner"), "1.2.0");
+        let host = "[package]\nname = \"host\"\n[dependencies]\nscan = { workspace = true }\n";
+        let root = "[workspace]\nmembers = [\"host\"]\n\
+                    [workspace.dependencies]\n\
+                    scan = { package = \"foo-scanner\", path = \"s\" }\n";
+        let linked = linked_extensions(vars, host, Some(root)).unwrap();
+        assert_eq!(linked[0].krate, "scan");
+    }
+
+    #[test]
+    fn a_partial_publication_names_the_extension() {
+        let mut vars = published(&extension("com.foo.scanner", "foo-scanner"), "1.2.0");
+        vars.retain(|(key, _)| !key.ends_with("_VERSION"));
+        let err = linked_extensions(vars, "[package]\nname = \"h\"\n", None).unwrap_err();
+        assert!(err.to_string().contains("com.foo.scanner"), "{err}");
     }
 }

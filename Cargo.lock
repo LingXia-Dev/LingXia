@@ -4507,6 +4507,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "lingxia-example-echo"
+version = "1.3.0"
+dependencies = [
+ "lingxia",
+ "lingxia-native-codegen",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "lingxia-example-extension-host"
+version = "0.0.0"
+dependencies = [
+ "lingxia",
+ "lingxia-example-echo",
+ "lingxia-native-codegen",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "lingxia-host-config"
 version = "0.32.0"
 dependencies = [

@@ -61,7 +61,11 @@ pub fn routes(input: TokenStream) -> TokenStream {
         #[doc(hidden)]
         pub fn __lingxia_install_routes() {
             static INSTALLED: ::std::sync::Once = ::std::sync::Once::new();
-            INSTALLED.call_once(__lingxia_native::install);
+            INSTALLED.call_once(|| {
+                __lingxia_native::install();
+                __lingxia_extensions::install();
+                ::lingxia::host::register_linked_extensions(__lingxia_extensions::LINKED);
+            });
         }
     }
     .into()

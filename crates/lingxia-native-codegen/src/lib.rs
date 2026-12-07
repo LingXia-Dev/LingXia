@@ -243,50 +243,99 @@ fn macro_named(path: &syn::Path, name: &str, prefixes: &[&str]) -> bool {
 }
 
 /// A route crate's whole build script: writes the registry its crate root `include!`s
-/// (`lingxia::host!` does that for a host crate).
+/// (`lingxia::host!` does that for a host crate). A native extension also publishes itself to
+/// its dependents; the registry of a crate that depends on extensions carries their install chain.
 pub fn build() {
     println!("cargo:rerun-if-changed=src");
+    println!("cargo:rerun-if-changed=Cargo.toml");
     let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").expect("run from a build script");
     let out_dir = std::env::var_os("OUT_DIR").expect("run from a build script");
-    let src = Path::new(&manifest_dir).join("src");
-    let out = Path::new(&out_dir).join("lingxia_native_handlers.rs");
-    if let Err(err) = generate_rust_registry(&src, &out) {
-        panic!("LingXia native routes: {err:#}");
-    }
-    println!("cargo:rerun-if-changed=Cargo.toml");
-    let cargo_toml = Path::new(&manifest_dir).join("Cargo.toml");
-    let extension = fs::read_to_string(&cargo_toml)
-        .map_err(anyhow::Error::from)
-        .and_then(|text| extension::read_manifest(&text));
-    match extension {
-        Ok(Some(manifest)) => {
-            if !declares_routes(&src.join("lib.rs")).unwrap_or(false) {
-                panic!(
-                    "LingXia native extension `{}`: add `lingxia::routes!();` to src/lib.rs",
-                    manifest.id
-                );
-            }
-            let version = std::env::var("CARGO_PKG_VERSION").expect("run from a build script");
-            for line in extension::metadata_lines(&manifest, &version) {
-                println!("{line}");
-            }
+    let crate_dir = Path::new(&manifest_dir);
+    let src = crate_dir.join("src");
+    let cargo_toml = fs::read_to_string(crate_dir.join("Cargo.toml"))
+        .unwrap_or_else(|err| panic!("LingXia native routes: read Cargo.toml: {err}"));
+    let extension = extension::read_manifest(&cargo_toml)
+        .unwrap_or_else(|err| panic!("LingXia native extension: {err:#}"));
+    if let Some(manifest) = &extension {
+        if !declares_routes(&src.join("lib.rs")).unwrap_or(false) {
+            panic!(
+                "LingXia native extension `{}`: add `lingxia::routes!();` to src/lib.rs",
+                manifest.id
+            );
         }
-        Ok(None) => {}
-        Err(err) => panic!("LingXia native extension: {err:#}"),
+        let version = std::env::var("CARGO_PKG_VERSION").expect("run from a build script");
+        for line in extension::metadata_lines(manifest, &version) {
+            println!("{line}");
+        }
+    }
+    let out = Path::new(&out_dir).join("lingxia_native_handlers.rs");
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    let own = extension
+        .as_ref()
+        .map(|manifest| (manifest.id.as_str(), version.as_str()));
+    let workspace = workspace_manifest(crate_dir);
+    if let Some((path, _)) = &workspace {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    // Only `DEP_*` values are read; a non-Unicode variable elsewhere must not panic the build.
+    let vars = std::env::vars_os()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)));
+    let workspace_toml = workspace.as_ref().map(|(_, toml)| toml.as_str());
+    if let Err(err) = rust_registry(&src, &cargo_toml, workspace_toml, own, vars)
+        .and_then(|registry| write_if_changed(&out, &registry))
+    {
+        panic!("LingXia native routes: {err:#}");
     }
     // Apple apps link the staticlib with the Swift host; the macOS cdylib `cargo test` also
     // builds is never loaded, so only it may leave the host's symbols unresolved.
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") && builds_cdylib(&cargo_toml)
+    {
         println!("cargo:rustc-link-arg-cdylib=-Wl,-undefined,dynamic_lookup");
     }
 }
 
-/// Emit the Rust auto-register module that wraps every discovered handler's
-/// `register_host_entry(...)` call inside `mod __lingxia_native { pub fn install() }`.
-/// `out` must end in `.rs`.
-pub fn generate_rust_registry(rust_dir: &Path, out: &Path) -> Result<()> {
-    let manifest = scan_dir(rust_dir)?;
-    write_if_changed(out, &render(&manifest, OutputKind::RustModule)?)
+/// Cargo warns about a cdylib link argument from a crate that builds none, as a library route
+/// crate or an extension does.
+fn builds_cdylib(cargo_toml: &str) -> bool {
+    toml::from_str::<toml::Table>(cargo_toml).is_ok_and(|table| {
+        table
+            .get("lib")
+            .and_then(|lib| lib.get("crate-type"))
+            .and_then(toml::Value::as_array)
+            .is_some_and(|types| types.iter().any(|ty| ty.as_str() == Some("cdylib")))
+    })
+}
+
+/// `mod __lingxia_native { pub fn install() }` registering every route under `src`, then, for a
+/// host crate, the install chain of the extensions among its direct dependencies, read from the
+/// build script's environment `vars` and the crate's `Cargo.toml`. A `routes!()` crate links none.
+fn rust_registry(
+    src: &Path,
+    cargo_toml: &str,
+    workspace_toml: Option<&str>,
+    extension: Option<(&str, &str)>,
+    vars: impl IntoIterator<Item = (String, String)>,
+) -> Result<String> {
+    let mut registry = render(&scan_dir(src)?, OutputKind::RustModule)?;
+    let links = !declares_routes(&src.join("lib.rs")).unwrap_or(false);
+    registry.push_str(&extension::install_chain(
+        links,
+        vars,
+        cargo_toml,
+        workspace_toml,
+        extension,
+    )?);
+    Ok(registry)
+}
+
+/// The nearest enclosing `Cargo.toml` with a `[workspace]` table, for inherited dependencies.
+fn workspace_manifest(crate_dir: &Path) -> Option<(PathBuf, String)> {
+    crate_dir.ancestors().find_map(|dir| {
+        let path = dir.join("Cargo.toml");
+        let text = fs::read_to_string(&path).ok()?;
+        let table: toml::Table = toml::from_str(&text).ok()?;
+        table.contains_key("workspace").then_some((path, text))
+    })
 }
 
 fn remove_if_present(path: &Path) -> Result<()> {
