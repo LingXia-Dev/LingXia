@@ -1093,6 +1093,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         finishSurfaceRedraws();
         ime.setCaretActive(false);
         gpuAttached = false;
+        surfacesLost++;
         surfaceWidth = surfaceHeight = -1;
         if (!destroyed) nativeSurfaceLost(host);
     }
@@ -1129,6 +1130,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private static final int SURFACE_RETRIES = 20;
     private static final long SURFACE_RETRY_MS = 50;
     private int surfaceRefusals;
+    /** Counts destroyed surfaces, so a bind that finishes after its surface went away is known stale. */
+    private int surfacesLost, attachingFor;
 
     private void attachGpu() {
         // A retained hidden page attaches too, so its catch-up frame is ready when it returns.
@@ -1138,6 +1141,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         int width = surface.getWidth(), height = surface.getHeight();
         if (width <= 0 || height <= 0) return;
         attaching = true;
+        attachingFor = surfacesLost;
         try { nativeAttach(host, surface.getHolder().getSurface(), width, height); }
         catch (UnsatisfiedLinkError cpuOnly) { attaching = false; }
     }
@@ -1201,8 +1205,16 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             attaching = false;
             surfaceRefusals = 0;
             if (destroyed) return;
+            if (attached && attachingFor != surfacesLost) {
+                // Its surface was destroyed while the bind ran: the presenter now holds a dead
+                // window, so release it as a lost surface and bind the current one.
+                gpuAttached = false;
+                nativeSurfaceLost(host);
+                attachGpu();
+                return;
+            }
             gpuAttached = attached;
-            if (!destroyed) nativeRedraw(host);
+            nativeRedraw(host);
         }); }
         @Override public void announce(int event, int id) { onMain(() -> { surface.announce(event, id); }); }
         @Override public void announceText(int id, boolean secure, String before, String after) { onMain(() -> {
