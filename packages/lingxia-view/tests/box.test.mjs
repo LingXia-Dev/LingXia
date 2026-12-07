@@ -31,6 +31,22 @@ test('useBox is null until the element is laid out, then holds its size and re-r
   assert.equal(byId(render(view), 'out').text, '200x180.125');
 });
 
+test('a box says whether its text is cut: false when the report leaves it out, and a flip alone re-renders', () => {
+  reset();
+  const view = () => {
+    const box = useBox();
+    return h('page', {}, h('text', { box, 'data-testid': 'label' }, 'A label'),
+      h('text', { 'data-testid': 'out' }, box.value ? String(box.value.truncated) : 'none'));
+  };
+  let nodes = render(view);
+  dispatch(byId(nodes, 'label').props.onLayout, size(80, 20));
+  nodes = render(view);
+  assert.equal(byId(nodes, 'out').text, 'false');
+  dispatch(byId(nodes, 'label').props.onLayout, JSON.stringify({ width: 80, height: 20, truncated: true }));
+  assert.equal(hasLocalUpdates(), true, 'the same size, now cut');
+  assert.equal(byId(render(view), 'out').text, 'true');
+});
+
 test('a box also holds its content\'s min- and max-content widths, and a change in them alone re-renders', () => {
   reset();
   const view = () => {
@@ -62,12 +78,11 @@ test('onLayout is the primitive: each of its elements takes it, with or without 
       h('text', { onLayout: on('text'), 'data-testid': 'text' }, 'T'),
       h('scroll', { onLayout: on('scroll'), 'data-testid': 'scroll' }),
       h('vector', { onLayout: on('vector'), 'data-testid': 'vector', paths: [{ d: 'M0 0L1 1' }] }),
-      h('plot', { onLayout: on('plot'), 'data-testid': 'plot', kind: 'bar', values: [1, 2], 'aria-label': 'P' }),
       h('text', { 'data-testid': 'out' }, String(box.value?.width)));
   };
   let nodes = render(view);
-  for (const tag of ['view', 'text', 'scroll', 'vector', 'plot']) dispatch(byId(nodes, tag).props.onLayout, size(10, 20));
-  assert.deepEqual(seen, ['view', 'text', 'scroll', 'vector', 'plot'].map(tag => [tag, 10, 20]));
+  for (const tag of ['view', 'text', 'scroll', 'vector']) dispatch(byId(nodes, tag).props.onLayout, size(10, 20));
+  assert.deepEqual(seen, ['view', 'text', 'scroll', 'vector'].map(tag => [tag, 10, 20]));
   assert.equal(byId(render(view), 'out').text, '10');
   assert.equal(byId(nodes, 'out').props.onLayout, undefined, 'an element without the prop sends nothing');
 });
@@ -115,4 +130,18 @@ test('screen.layout passes the content widths it is given', async () => {
     screen.layout(screen.getByTestId('row'), { width: 200, height: 40, minContentWidth: 64, maxContentWidth: 300 });
     assert.equal(textOf(screen.getByTestId('out')), '64-300');
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('a press hears the text with an id it landed on, and only a well-formed one', () => {
+  reset();
+  const heard = [];
+  const view = () => h('page', {}, h('button', { 'data-testid': 'b', onClick: event => heard.push(event.text) }, h('text', { id: 'body' }, 'abc')));
+  const nodes = render(view);
+  const handle = byId(nodes, 'b').props.onClick;
+  dispatch(handle, undefined, 1, { id: 'body', offset: 2 });
+  dispatch(handle, undefined, 2);
+  dispatch(handle, undefined, 3, { id: 'body', offset: 1.5 });
+  assert.deepEqual({ ...heard[0] }, { id: 'body', offset: 2 });
+  assert.deepEqual(heard.slice(1), [undefined, undefined]);
+  assert.ok(Object.isFrozen(heard[0]));
 });

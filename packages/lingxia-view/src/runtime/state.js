@@ -6,7 +6,9 @@ export const render = { active: false, candidate: null, scope: null, view: null,
   recall: null, frames: [], lists: 0, cellReads: 0, contextReads: 0,
   // The providers visible to the component or row factory now running.
   contexts: undefined };
-export const page = { committed: null, locals: new Map(), callbacks: new Map(), updates: new Map(), resources: new Map() };
+// `pending`: the cells of a frame rendered but not committed, so one that renders again before any commit keeps
+// the updates a handler made to them.
+export const page = { committed: null, locals: new Map(), pending: new Map(), callbacks: new Map(), updates: new Map(), resources: new Map() };
 
 export function outsideRender(what) {
   if (render.active) throw Error(`VIEW_RENDER: ${what} during render`);

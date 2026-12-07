@@ -106,47 +106,6 @@ export function vector(props, fit) {
   return source;
 }
 
-export function plot(props) {
-  if (['smooth', 'area'].some(name => props[name] !== undefined && typeof props[name] !== 'boolean') ||
-      (props.kind !== 'line' && (props.smooth || props.area)))
-    throw Error('VIEW_PLOT: smooth and area must be booleans on line plots');
-  label(props.ariaLabel, 'VIEW_PLOT', true);
-  if (!['bar', 'line', 'pie'].includes(props.kind) || !Array.isArray(props.values) ||
-      props.values.length < 1 || props.values.length > 128 ||
-      props.values.some(v => typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 1e9 || (props.kind === 'pie' && v < 0)))
-    throw Error('VIEW_PLOT: invalid kind or values');
-  if (props.markerEmphasisScale !== undefined && (props.kind !== 'line' || typeof props.markerEmphasisScale !== 'number' ||
-      !Number.isFinite(props.markerEmphasisScale) || props.markerEmphasisScale < 1 || props.markerEmphasisScale > 4))
-    throw Error('VIEW_PLOT: invalid marker emphasis scale');
-  if (props.pieLayout !== undefined) {
-    const layout = props.pieLayout;
-    if (props.kind !== 'pie' || !layout || typeof layout !== 'object' || Array.isArray(layout) ||
-        Object.keys(layout).some(key => !['center', 'innerRadius', 'outerRadius', 'emphasisScale'].includes(key)) ||
-        !Array.isArray(layout.center) || layout.center.length !== 2 ||
-        [...layout.center, layout.innerRadius, layout.outerRadius].some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) ||
-        layout.innerRadius >= layout.outerRadius ||
-        (layout.emphasisScale !== undefined && (typeof layout.emphasisScale !== 'number' || !Number.isFinite(layout.emphasisScale) || layout.emphasisScale < 0 || layout.emphasisScale > 64)))
-      throw Error('VIEW_PLOT: invalid pie layout');
-  }
-  if (props.domainMin !== undefined || props.domainMax !== undefined) {
-    const lo = props.domainMin, hi = props.domainMax;
-    if (props.kind === 'pie' || !Number.isFinite(lo) || !Number.isFinite(hi) || lo < -1e9 || hi > 1e9 || lo >= hi || lo > 0 || hi < 0 ||
-        props.values.some(value => value < lo || value > hi))
-      throw Error('VIEW_PLOT: domain must contain zero and all values');
-  }
-  if (props.onSelect !== undefined && typeof props.onSelect !== 'function') throw Error('VIEW_PLOT: onSelect must be a function');
-  if (props.selectedIndex !== undefined && (!Number.isInteger(props.selectedIndex) || props.selectedIndex < -1 || props.selectedIndex >= props.values.length))
-    throw Error('VIEW_PLOT: invalid selected index');
-  if (props.colors !== undefined && (!Array.isArray(props.colors) || !props.colors.length || props.colors.length > 16)) throw Error('VIEW_PLOT: expected 1..16 colors');
-}
-
-/** A plot's series colours on the wire; a refused one is dropped, and none left is the default series. */
-export function plotColors(colors, fallback) {
-  if (colors === undefined) return fallback;
-  const lowered = colors.map(color => paint(color, 'a plot colour', { current: false })).filter(color => color !== undefined);
-  return lowered.length ? lowered : fallback;
-}
-
 export function sliderValue({ min, max, step }, value) {
   value = Math.max(min, Math.min(max, value));
   const snapped = Math.max(min, Math.min(max, min + Math.floor((value - min) / step + 0.5) * step));
@@ -172,8 +131,8 @@ export function sliderDefault(props) {
 }
 
 /** A second value drawn behind the range, such as buffered media: clamped, never snapped. */
-export function sliderSecondary({ min, max, secondaryValue: value }) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('VIEW_SLIDER: secondaryValue must be a finite number');
+export function sliderSecondary({ min, max, bufferedValue: value }) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('VIEW_SLIDER: bufferedValue must be a finite number');
   return Math.max(min, Math.min(max, value));
 }
 
@@ -310,6 +269,14 @@ export function editor(tag, props, keyboard) {
       || (kind === 'time' && (!Number.isInteger(props.step) || props.step > 86400))))
       throw Error('VIEW_INPUT: step is a positive number on type="number", or whole seconds up to a day on type="time"');
     for (const [name, key] of [['min', 'inputMin'], ['max', 'inputMax'], ['step', 'inputStep']]) if (props[name] !== undefined) out.push([key, props[name]]);
+  }
+  if (props.disabledDays !== undefined) {
+    const days = props.disabledDays, { weekdays = [], dates = [] } = days ?? {};
+    if (tag !== 'input' || props.type !== 'date' || !days || typeof days !== 'object' || Array.isArray(days) || Object.keys(days).some(key => key !== 'weekdays' && key !== 'dates')
+      || !Array.isArray(weekdays) || weekdays.some(day => !Number.isInteger(day) || day < 1 || day > 7)
+      || !Array.isArray(dates) || new Set(dates).size > 366 || dates.some(date => typeof date !== 'string' || !iso.date.test(date)))
+      throw Error('VIEW_INPUT: disabledDays takes { weekdays: 1 (Monday)..7 (Sunday), dates: YYYY-MM-DD (up to 366) } on type="date"');
+    out.push(['disabledDays', { weekdays: [...new Set(weekdays)].sort((a, b) => a - b), dates: [...new Set(dates)].sort() }]);
   }
   return out;
 }

@@ -71,3 +71,15 @@ test('defaultValue and defaultValue start an unbound control once and are refuse
   for (const props of [{ defaultValue: 'q' }, { defaultValue: 'y', value: 'm', onChange() {} }])
     assert.throws(() => describe(() => h('select', { options, 'aria-label': 'Plan', ...props }), {}), /VIEW_SELECT: defaultValue names an option of a select without value or bind/);
 });
+
+test('trackPlacement="start" puts trackStart on a switch; a checkbox and other words are refused', () => {
+  reset();
+  const sw = trackPlacement => () => h('page', {}, h('switch', { 'data-testid': 's', 'aria-label': 'Wifi', trackPlacement }, 'Wifi'));
+  assert.equal(byTestId(rendered(sw('start')), 's').props.trackStart, 1);
+  reset();
+  assert.equal(byTestId(rendered(sw('end')), 's').props.trackStart, undefined);
+  reset();
+  assert.throws(() => rendered(sw('left')), /trackPlacement is "start" or "end" on a <switch>/);
+  reset();
+  assert.throws(() => rendered(() => h('page', {}, h('checkbox', { 'aria-label': 'Agree', trackPlacement: 'start' }))), /trackPlacement/);
+});

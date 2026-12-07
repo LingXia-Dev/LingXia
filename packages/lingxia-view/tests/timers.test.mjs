@@ -245,3 +245,43 @@ export function render() {
   screen.press(screen.getByTestId('go'));
   assert.throws(() => screen.advance(600_000), /VIEW_TIMER: more than 1000 timer runs in one advance/);
 }));
+
+test('a held repeat button presses its latest onClick every 100 ms until it is let go or disabled', async () => {
+  const { repeatPress, endRepeat } = await import('../src/runtime/press.js');
+  const log = [];
+  let n;
+  const view = () => {
+    n = useLocal(0);
+    const at = n.value;
+    return h('page', {}, h('button', { 'data-testid': 'plus', repeat: true, disabled: at >= 3, onClick: () => { log.push(at); n.set(at + 1); } }, '+'));
+  };
+  let nodes = render(view);
+  const handle = byId(nodes, 'plus').props.onClick;
+  assert.equal(byId(nodes, 'plus').props.repeat, 1);
+  dispatch(handle);
+  nodes = render(view);
+  assert.equal(repeatPress(byId(nodes, 'plus').props.onClick), true);
+  assert.equal(timerDue(), 100);
+  runTimers(100);
+  nodes = render(view);
+  assert.deepEqual(log, [0, 1], 'the latest render\'s onClick runs');
+  runTimers(200);
+  nodes = render(view);
+  assert.deepEqual(log, [0, 1, 2]);
+  assert.equal(timerDue(), -1, 'disabled, it has no onClick and the repetition ends');
+  endRepeat();
+  assert.equal(repeatPress(12345), false, 'a handle that is no repeat button starts nothing');
+  // Run late, as frames do, it keeps its 100 ms beat; run very late, it resumes from then.
+  reset();
+  const times = [];
+  const beat = () => h('page', {}, h('button', { 'data-testid': 'b', repeat: true, onClick: () => times.push(1) }, '+'));
+  repeatPress(byId(render(beat), 'b').props.onClick);
+  runTimers(117);
+  assert.equal(timerDue(), 200);
+  runTimers(1000);
+  assert.equal(timerDue(), 1100);
+  endRepeat();
+  assert.throws(() => prepare(() => h('page', {}, h('button', { repeat: true, onClick() {}, drag: 'x' }, '+')), { env: {} }), /repeats the press or drags/);
+  assert.throws(() => prepare(() => h('page', {}, h('button', { repeat: true }, '+')), { env: {} }), /repeat presses onClick again while held/);
+  assert.throws(() => prepare(() => h('page', {}, h('button', { repeat: true, onClick() {}, popoverTarget: 'p' }, '+')), { env: {} }), /a held popoverTarget/);
+});

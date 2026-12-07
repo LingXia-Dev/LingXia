@@ -95,8 +95,8 @@ test('error code reference is generated from schema.errors, ignores prose mentio
     const note = "drops the frame (VIEW_TIMEOUT after several) or see VIEW_BUDGET: info";
     const err = Error('VIEW_PROP: bad');
     const tpl = \`\${loc}: VIEW_CLASS: dynamic\`;
-    const arg = label(v, 'VIEW_PLOT', true);
-  `)].sort(), ['VIEW_CLASS', 'VIEW_PLOT', 'VIEW_PROP']);
+    const arg = label(v, 'VIEW_SLIDER', true);
+  `)].sort(), ['VIEW_CLASS', 'VIEW_PROP', 'VIEW_SLIDER']);
 
   const schema = await readSchema();
   const errorsPage = await errors(schema);

@@ -97,7 +97,7 @@ const position = (file, node) => {
 
 /** Every authoring problem in one module, as `file:line:col: CODE: message`. */
 // Controls a screen reader announces need a name; the fix is named in the message.
-const labelled = new Set(['input', 'textarea', 'slider', 'plot', 'select', 'dialog', 'webview', 'canvas']);
+const labelled = new Set(['input', 'textarea', 'slider', 'select', 'dialog', 'webview', 'canvas']);
 const contentNamed = new Set(['button', 'link', 'checkbox', 'switch']);
 function unnamed(tag, node, file) {
   const attributes = node.attributes.properties;
@@ -253,11 +253,6 @@ export function audit(source, filename, { appColors } = {}) {
         if (key === 'translate' && !(prop.initializer && ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'no'))
           report(prop, 'VIEW_PROP: translate is written translate="no"; the build reads it and the page never receives it');
         const expression = prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
-        if (tag === 'plot' && key === 'colors' && expression && ts.isArrayLiteralExpression(expression)) for (const item of expression.elements)
-          for (const literal of stringLiterals(checker, item)) {
-            const problem = colorProblem(literal.text, 'a plot colour', appColors, { current: false });
-            if (problem) report(literal, problem);
-          }
         if (tag === 'vector' && (key === 'paths' || key === 'gradients') && expression) vectorColors(expression);
         const style = key === 'style' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
         if (style && ts.isObjectLiteralExpression(style)) for (const entry of style.properties) {
@@ -509,10 +504,15 @@ function classProblems(rule, name, tag, suggestions, grid, focusable = false) {
   if (flexOnly) problems.push(gridProblem(name, flexOnly));
   if (state === 'focus' && !editors.has(tag) && tag !== 'select') problems.push(`VIEW_CLASS_ELEMENT: ${name} needs an editor or <select>; <${tag}> never takes focus`);
   if (state === 'focusVisible' && !focusables.has(tag) && !focusable) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs an element that takes focus; <${tag}> never does`);
-  if (state === 'active' && !controls.has(tag)) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs a control; <${tag}> is never pressed`);
-  const layout = state && state !== 'disabled' ? props.filter(prop => !styleTable[prop]?.paint) : [];
+  // `active:cursor-*` shows while any element holds a press or drag; the cursor follows a hovering pointer already.
+  const cursorOnly = props.length > 0 && props.every(prop => prop === 'cursor');
+  if (state === 'active' && !controls.has(tag) && !cursorOnly) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs a control; <${tag}> is never pressed`);
+  if (state && state !== 'active' && state !== 'disabled' && state !== 'readOnly' && props.includes('cursor'))
+    problems.push(`VIEW_CLASS_ELEMENT: ${name}: the cursor follows the pointer already; put cursor-* on the element, or active:cursor-* for a press or drag`);
+  const layout = state && state !== 'disabled' && state !== 'readOnly' ? props.filter(prop => !styleTable[prop]?.paint && !(prop === 'cursor')) : [];
   if (layout.length) problems.push(`VIEW_CLASS_ELEMENT: ${name}: ${state} styles change paint only, not ${layout.join(', ')}`);
   if (state === 'disabled' && !has(kindOf(tag).props, 'disabled')) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs a disableable element, not <${tag}>`);
+  if (state === 'readOnly' && !has(kindOf(tag).props, 'readOnly')) problems.push(`VIEW_CLASS_ELEMENT: ${name} needs an editor, <checkbox> or <switch>, which take readOnly; <${tag}> is never read-only`);
   return problems;
 }
 

@@ -51,7 +51,7 @@ test('beside bind, onInput hears each change after the cell took it, and may rew
 
 test('input callbacks survive discarded candidates and disabled inputs register none', () => {
   reset(); let received = '';
-  const render = () => h('textarea', { value: 'a', onSubmit: value => received = value });
+  const render = () => h('textarea', { value: 'a', onSubmit: ({ value }) => received = value });
   const old = rendered(render).props.onSubmit;
   const pending = decode(prepare(render, {}))[0].props.onSubmit; discard();
   assert.equal(dispatch(pending, 'bad'), false); assert.equal(dispatch(old, 'ok'), true); assert.equal(received, 'ok');
@@ -64,7 +64,7 @@ test('input descriptions validate text, bindings, children and props', () => {
   for (const props of [{ value: null }, { value: 1 }, { value: '中'.repeat(22000) }, { value: '\uD800' }, { placeholder: false }, { type: 'url' },
     { autoFocus: 1 }, { inputMode: 'url' }, { inputMode: 'search' }, { type: 'number', inputMode: 'tel' }, { onInput: 1 }, { bind: { value: 'x', set() {} } }])
     assert.throws(() => describe(() => h('input', props), {}), /VIEW_INPUT/);
-  assert.throws(() => describe(() => h('textarea', {}, 'child'), {}), /VIEW_CHILD/);
+  assert.throws(() => describe(() => h('textarea', {}, 'child'), {}), /VIEW_PROP: runs on <textarea> describe its value/);
   assert.throws(() => describe(() => h('input', { onClick() {} }), {}), /VIEW_PROP/);
   assert.throws(() => describe(() => h('input', { bind: useLocal(42) }), {}), /VIEW_INPUT/);
   assert.throws(() => describe(() => h('input', { bind: useLocal(''), value: 'x' }), {}), /VIEW_INPUT/);
@@ -95,7 +95,7 @@ test('ASCII fast validation preserves the exact UTF-8 byte limit', () => {
 
 test('search binds committed text and submits through a search keyboard', () => {
   reset(); let submitted = '';
-  const render = () => h('input', { type: 'search', bind: useLocal(''), onSubmit: value => submitted = value });
+  const render = () => h('input', { type: 'search', bind: useLocal(''), onSubmit: ({ value }) => submitted = value });
   const first = rendered(render);
   assert.equal(first.tag, 'input'); assert.equal(first.props.keyboard, 'search');
   assert.equal(dispatch(first.props.onInput, 'coffee'), true);
@@ -103,7 +103,7 @@ test('search binds committed text and submits through a search keyboard', () => 
   assert.equal(dispatch(next.props.onSubmit, 'coffee'), true); assert.equal(submitted, 'coffee');
   assert.throws(() => describe(() => h('search', {}), {}), /VIEW_TAG/);
   assert.throws(() => describe(() => h('input', { type: 'search', inputMode: 'text' }), {}), /picks its own keyboard/);
-  assert.throws(() => describe(() => h('input', { type: 'search' }, 'child'), {}), /VIEW_CHILD/);
+  assert.throws(() => describe(() => h('input', { type: 'search' }, 'child'), {}), /VIEW_PROP: runs on <input> describe its value/);
   const disabled = rendered(() => h('input', { type: 'search', disabled: true, onInput() {}, onSubmit() {} }));
   assert.equal(disabled.props.onInput, undefined); assert.equal(disabled.props.onSubmit, undefined);
 });
@@ -134,7 +134,7 @@ test('type and inputMode pick the keyboard; password is secure', () => {
 
 test('a textarea whose Return key names an action submits on Return', () => {
   reset(); let sent;
-  const textarea = rendered(() => h('textarea', { enterKeyHint: 'send', onSubmit: v => sent = v }));
+  const textarea = rendered(() => h('textarea', { enterKeyHint: 'send', onSubmit: ({ value }) => sent = value }));
   assert.equal(textarea.props.submitOnEnter, 1);
   assert.equal(dispatch(textarea.props.onSubmit, 'message'), true);
   assert.equal(sent, 'message');

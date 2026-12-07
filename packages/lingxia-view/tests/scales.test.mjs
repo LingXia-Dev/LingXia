@@ -95,7 +95,7 @@ test('@lingxia/view/testing points() resolves steps under the built-in pack, at 
   assert.deepEqual(points({ paddingTop: step('space', 4), gap: [step('space', 2), 2], fontSize: step('text.sm'), easing: step('ease.exit'), width: step('em') }),
     { paddingTop: 16, gap: [8, 2], fontSize: 13, easing: [0.4, 0, 1, 1], width: step('em') });
   // Three numbers on a field that takes no step are its own values, not a step.
-  assert.deepEqual(points({ plotValues: [1, 2, 3], pressedStyle: { paddingTop: step('space', 2) } }), { plotValues: [1, 2, 3], pressedStyle: { paddingTop: 8 } });
+  assert.deepEqual(points({ listItemKeys: [1, 2, 3], pressedStyle: { paddingTop: step('space', 2) } }), { listItemKeys: [1, 2, 3], pressedStyle: { paddingTop: 8 } });
 });
 
 test('@lingxia/view/testing render(..., { points: true }) reads every node in points, after a press too', async () => {

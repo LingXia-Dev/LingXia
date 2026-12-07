@@ -86,3 +86,15 @@ test('a keyed component that another component returns starts fresh state when i
   n = 20000; render(() => h('page', {}, h(Scene, { count: n })));
   assert.equal(shown.value, 2000);
 });
+
+test('a value set between two prepares, before any commit, reaches the second render through its cell', () => {
+  let seen, cell;
+  const view = () => { cell = useLocal(1); seen = cell.value; return h('page', {}); };
+  prepare(view, { env: {} });
+  cell.set(2);
+  prepare(view, { env: {} });
+  assert.equal(seen, 2);
+  commit();
+  prepare(view, { env: {} });
+  assert.equal(seen, 2);
+});

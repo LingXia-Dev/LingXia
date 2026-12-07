@@ -13,7 +13,7 @@ import { maxField, field } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 const clean = source => assert.deepEqual(audit(source, 'page.tsx'), []);
 const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('\n'), pattern);
 
@@ -35,8 +35,10 @@ test('compiled entry refuses old native and missing capabilities before author c
   const source = viewScript('0.25.1', { minField: 200 }, 'globalThis.didRender = true;');
   const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
   const features = ['candidate-transactions', 'bounded-jobs', 'script-modules'];
-  for (const host of [undefined, { viewAbi: 3, maxField, features: [] }, { viewAbi: 3, features }, { viewAbi: 3, maxField: 199, features },
-    { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs'] }]) {
+  for (const host of [undefined, { viewAbi: 4, maxField, features: [] }, { viewAbi: 4, features }, { viewAbi: 4, maxField: 199, features },
+    { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
+    // A host of the previous ABI refuses these bundles: the wire ids moved.
+    { viewAbi: 3, maxField, features }]) {
     const context = { __lingxiaViewHost: host };
     assert.throws(() => run(context), /VIEW_COMPAT/);
     assert.equal(context.didRender, undefined);
@@ -58,8 +60,9 @@ export function render() { const note = 'aria-controls hover:bg-accent pickerReq
     'combobox.tsx': 'export function render() { return <input aria-label="City" role="combobox" aria-controls="cities"/>; }',
     'hover.tsx': 'export function render() { return <button onClick={() => {}} className="hover:bg-accent">Go</button>; }',
     'titled.tsx': 'export function render() { return <page title="Map"><view bleed /></page>; }',
+    'marked.tsx': 'export function render() { return <textarea aria-label="B" value="**"><span shorthand>**</span></textarea>; }',
   }, async (root, build) => {
-    for (const page of ['plain.tsx', 'mentions.tsx', 'combobox.tsx', 'hover.tsx', 'titled.tsx']) await build(page);
+    for (const page of ['plain.tsx', 'mentions.tsx', 'combobox.tsx', 'hover.tsx', 'titled.tsx', 'marked.tsx']) await build(page);
     const floor = async name => floorOf(await readFile(join(root, `dist/${name}.js`), 'utf8'));
     // A plain page runs on any host of this ABI.
     assert.equal(await floor('plain'), 0);
@@ -68,6 +71,7 @@ export function render() { const note = 'aria-controls hover:bg-accent pickerReq
     assert.equal(await floor('hover'), field.stateStyles);
     // `<page title>` writes `pageTitle`, so an older host refuses the page at load.
     assert.equal(await floor('titled'), field.pageTitle);
+    assert.equal(await floor('marked'), field.shorthand);
   });
 });
 
@@ -176,9 +180,9 @@ test('a literal role on the wrong element fails the build with where it goes', (
 });
 
 test('a prop its role or element cannot carry fails the build with what it needs', () => {
-  clean('const a = <text role="heading" headingLevel={2}>Title</text>;');
-  clean('const a = <text role={level ? "heading" : undefined} headingLevel={level}>Title</text>;');
-  clean('const a = <view role={role} headingLevel={2}/>;');
+  clean('const a = <text role="heading" aria-level={2}>Title</text>;');
+  clean('const a = <text role={level ? "heading" : undefined} aria-level={level}>Title</text>;');
+  clean('const a = <view role={role} aria-level={2}/>;');
   clean('const a = <button role="menuitemcheckbox" aria-checked="mixed" keepOpen onClick={f}>All</button>;');
   clean('const a = <popover id="p" mode="auto" open onToggle={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
   clean('const a = <dialog aria-label="Done" aria-modal open/>;');
@@ -186,14 +190,18 @@ test('a prop its role or element cannot carry fails the build with what it needs
   clean('const a = <popover id="p" mode={kind} onCloseRequest={g}/>;');
   clean('const a = <popover {...rest} open/>;');
   clean('const a = <view role="progressbar" aria-valuenow={40} aria-valuetext="40%"/>;');
-  clean('const a = <view onPointer={f} aria-valuenow={4} aria-valuemin={0} aria-valuemax={9}/>;');
+  clean('const a = <view onAdjust={f} aria-valuenow={4} aria-valuemin={0} aria-valuemax={9}/>;');
   clean('const a = <slider aria-label="Volume" value={v} onChange={f} aria-valuetext="loud"/>;');
   clean('const a = <input aria-label="City" role="combobox" aria-valuetext="Paris" aria-activedescendant="o1"/>;');
   // A textarea whose keys move through a list points at it as an input does.
   clean('const a = <textarea aria-label="Note" aria-controls="list" aria-activedescendant="o1"/>;');
+  clean('const a = <view role="row" aria-level={2}/>;');
+  clean('const a = <text role="columnheader" aria-sort="descending">Name</text>;');
+  clean('const a = <button disabled={false} aria-disabled onClick={f}>x</button>;');
+  clean('const a = <text interestFor="full" aria-label="5 December 2026">2h ago</text>;');
   for (const [source, prop, message] of [
-    ['<text headingLevel={2}>x</text>', 'headingLevel', 'headingLevel belongs on role="heading"'],
-    ['<button role="tab" aria-level={2} onClick={f}>x</button>', 'aria-level', 'aria-level belongs on role="treeitem"'],
+    ['<text aria-level={2}>x</text>', 'aria-level', 'aria-level belongs on role="heading", "treeitem", or a "row" inside role="grid"'],
+    ['<button role="tab" aria-level={2} onClick={f}>x</button>', 'aria-level', 'aria-level belongs on role="heading", "treeitem", or a "row" inside role="grid"'],
     ['<input aria-label="A" aria-controls="list"/>', 'aria-controls', 'aria-controls belongs on role="combobox" or a <textarea> whose keys move through a list'],
     ['<button role="radio" aria-checked="mixed" onClick={f}>x</button>', 'aria-checked', 'aria-checked="mixed" goes on role="menuitemcheckbox"'],
     ['<button role="tab" aria-checked={false} onClick={f}>x</button>', 'aria-checked', 'aria-checked goes on role="radio"'],
@@ -209,6 +217,10 @@ test('a prop its role or element cannot carry fails the build with what it needs
     ['<view aria-checked/>', 'aria-checked', 'aria-checked is not a property of <view>'],
     ['<input aria-label="City" role="combobox" aria-valuenow={3}/>', 'aria-valuenow', 'role="combobox" takes aria-valuetext only'],
     ['<scroll onSnapChange={g}/>', 'onSnapChange', 'onSnapChange reports the snap index you pass in snapIndex'],
+    ['<text aria-sort="ascending">x</text>', 'aria-sort', 'aria-sort belongs on role="columnheader" or "rowheader"'],
+    ['<button disabled aria-disabled>x</button>', 'aria-disabled', 'disabled and aria-disabled both disable it'],
+    ['<text interestFor="full">x</text>', 'interestFor', 'interestFor on a <text> or <view> needs aria-label'],
+    ['<view interestFor="full"/>', 'interestFor', 'interestFor on a <text> or <view> needs aria-label'],
   ]) {
     const problems = audit(`const a = ${source};`, 'page.tsx');
     assert.equal(problems.length, 1, `${source}: ${problems.join('; ')}`);
@@ -230,9 +242,9 @@ test('snapBind and snapIndex on one element fail the build; either alone passes'
 
 test('a <video> names one source, or a player that has one', () => {
   clean('const a = <video src="a.mp4"/>;');
-  clean('const a = <video player={hero}/>;');
+  clean('const a = <video ref={hero}/>;');
   clean('const a = <video {...rest}/>;');
-  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: VIEW_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo()} to show a player another <video> gives a source']);
+  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: VIEW_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or ref={useVideo()} to show a player another <video> gives a source']);
   assert.deepEqual(audit('const a = <video src="a.mp4" sources={list}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
     'VIEW_PROP: src and sources both name the video; give src for one file, or sources for a choice of quality',
     'VIEW_PROP: sources and src both name the video; give src for one file, or sources for a choice of quality',
@@ -304,12 +316,14 @@ test('class diagnostics separate unknown, unsupported and wrong-element utilitie
   await project({ 'page.tsx': `export function render(view) {
   return <view className="grid-cols-2 not-a-utility transition-[padding]">
     <text className={view.data.on ? "grid-cols-2" : "items-center"}>A</text>
-    <view className="active:bg-danger hover:p-4 focus-visible:bg-danger"/>
+    <view className="active:bg-danger hover:p-4 focus-visible:bg-danger read-only:opacity-70"/>
+    <view className="cursor-grab active:cursor-grabbing hover:cursor-pointer" onPointer={() => {}}/>
   </view>;
 }` }, async (root, build) => {
     const error = await build().catch(error => error);
     const lines = error.message.split('\n');
-    assert.match(lines[0], /page.tsx: 7 authoring problems/);
+    assert.match(lines[0], /page.tsx: 9 authoring problems/);
+    assert.ok(!lines.some(line => /active:cursor-grabbing/.test(line)), error.message);
     for (const pattern of [
       /^page.tsx:3:\d+: VIEW_CLASS_ELEMENT: grid-cols-2 does not apply to <text>; layout classes go on the element that holds it$/,
       /^page.tsx:2:\d+: VIEW_CLASS_UNKNOWN: not-a-utility is not a Tailwind utility$/,
@@ -318,6 +332,8 @@ test('class diagnostics separate unknown, unsupported and wrong-element utilitie
       /^page.tsx:4:\d+: VIEW_CLASS_ELEMENT: active:bg-danger needs a control; <view> is never pressed$/,
       /^page.tsx:4:\d+: VIEW_CLASS_ELEMENT: hover:p-4: hover styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft$/,
       /^page.tsx:4:\d+: VIEW_CLASS_ELEMENT: focus-visible:bg-danger needs an element that takes focus; <view> never does$/,
+      /^page.tsx:5:\d+: VIEW_CLASS_ELEMENT: hover:cursor-pointer: the cursor follows the pointer already; put cursor-\* on the element, or active:cursor-\* for a press or drag$/,
+      /^page.tsx:4:\d+: VIEW_CLASS_ELEMENT: read-only:opacity-70 needs an editor, <checkbox> or <switch>, which take readOnly; <view> is never read-only$/,
     ]) assert.ok(lines.some(line => pattern.test(line)), `${pattern} in\n${error.message}`);
     await assert.rejects(readFile(join(root, 'dist/page.js')), { code: 'ENOENT' });
   });
@@ -684,7 +700,7 @@ test('a palette class and a hex style are colours; dark: on a role and a malform
   });
 });
 
-test("an app's own colours from theme.json are classes, style values and plot series; other names fail listing them", async () => {
+test("an app's own colours from theme.json are classes and style values; other names fail listing them", async () => {
   const theme = JSON.stringify({ name: 'h', version: 1, colors: {
     'trend-up': { light: '#0f7b3f', dark: '#5bd28a', use: 'text' },
     'brand-band': { light: '#1d4ed8', dark: '#1e40af', use: 'fill' },
@@ -703,10 +719,6 @@ test("an app's own colours from theme.json are classes, style values and plot se
     };
     await fails(`export function render() { return <text style={{ color: 'app.trend-down' }}>Hi</text>; }`,
       `VIEW_COLOR: color: app.trend-down is not in this app's theme; this app's colours: app.trend-up, app.brand-band, app.on-brand-band`);
-    await fails(`export function render() { return <plot kind="line" aria-label="Trend" values={[1, 2]} colors={['app.trend-down']} />; }`,
-      'app.trend-down is not in this app\'s theme');
-    await writeFile(join(root, 'page.tsx'), `export function render() { return <plot kind="line" aria-label="Trend" values={[1, 2]} colors={['app.trend-up', 'chart-2']} />; }`);
-    await build();
     await writeFile(join(root, 'theme.json'), JSON.stringify({ name: 'h', version: 1, colors: { center: { light: '#0f7b3f', dark: '#5bd28a', use: 'graphic' } } }));
     await fails(page, 'theme.json: VIEW_COLOR: colour center would make bg-center, which Tailwind already defines; rename it');
   });
@@ -749,7 +761,6 @@ test('a colour or font literal the build sees fails at the literal, naming the f
     [`<view style={{ color: 'reed' }}/>`, /VIEW_COLOR: color: 'reed' is not a colour; did you mean 'red'\?/],
     [`<view style={{ backgroundColor: on ? 'surface' : '#ggg' }}/>`, /VIEW_COLOR: backgroundColor: #ggg is not a hex colour/],
     [`<view style={{ color: 'rgb(from red r g b)' }}/>`, /VIEW_COLOR: color: relative colour syntax .* is valid CSS but not supported/],
-    [`<plot kind="bar" values={[1]} colors={['chart-1', 'bleu']} aria-label="x"/>`, /VIEW_COLOR: a plot colour: 'bleu' is not a colour/],
     [`<vector paths={[{ d: 'M0 0', fill: '#12' }]}/>`, /VIEW_COLOR: a vector fill: #12 is not a hex colour/],
     [`<text style={{ font: 'bold serif' }}>x</text>`, /VIEW_FONT: font: /],
     [`<text style={{ fontWeight: 'heavy' }}>x</text>`, /VIEW_FONT: fontWeight: /],
@@ -786,9 +797,9 @@ test('build problems read top-down: the page first in line order, imports after,
     'page.tsx': `import { Card } from './card';
 export function render() {
   return <view className="itmes-center">
-    <text className="cursor-pointer">A</text>
+    <text className="cursor-wait">A</text>
     <Card/>
-    <text className="cursor-pointer">B</text>
+    <text className="cursor-wait">B</text>
     <button bogus={1}>Go</button>
   </view>;
 }`,
@@ -1086,7 +1097,7 @@ test('an element its props make a keyboard stop takes focus-visible:', async () 
 export function render() {
   const at = useLocal(2);
   return <view>
-    <view onPointer={() => {}} aria-label="Month" aria-valuenow={at.value} aria-valuemax={11} className="h-10 focus-visible:bg-danger" />
+    <view onAdjust={() => {}} aria-label="Month" aria-valuenow={at.value} aria-valuemax={11} className="h-10 focus-visible:bg-danger" />
     <view drag="x" dragSnapPoints={[0, 40]} aria-label="Card" className="w-10 h-10 focus-visible:bg-danger" />
   </view>;
 }`,
@@ -1097,7 +1108,7 @@ export function render() {
   });
 });
 
-test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, menu items and spreads stay quiet', async () => {
+test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, menu items, spreads, aria-disabled and readOnly stay quiet', async () => {
   await project({
     'page.tsx': `import { useLocal } from '@lingxia/view';
 export function render() {
@@ -1110,6 +1121,10 @@ export function render() {
     <button disabled>Off</button>
     <button popoverTarget="tip">Open</button>
     <button {...more}>Spread</button>
+    <button aria-disabled>Explained</button>
+    <checkbox aria-label="Synced" value={true} readOnly />
+    <switch aria-label="Locked" value={false} readOnly />
+    <checkbox aria-label="Loose" value={true} />
     <popover id="tip"><text>tip</text></popover>
   </view>;
 }`,
@@ -1117,9 +1132,10 @@ export function render() {
     const { warnings } = await build();
     await load(root);
     const inert = warnings.filter(line => line.includes('VIEW_INERT'));
-    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5']);
-    assert.match(inert[0], /this <select> does nothing: add onChange or bind, or mark it disabled/);
-    assert.match(inert[1], /this <button> does nothing: add onClick, or mark it disabled/);
+    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5', 'page.tsx:15:5']);
+    assert.match(inert[0], /this <select> does nothing: add onChange or bind, or mark it disabled$/);
+    assert.match(inert[1], /this <button> does nothing: add onClick, or mark it disabled or aria-disabled/);
+    assert.match(inert[2], /this <checkbox> does nothing: add onChange or bind, or mark it disabled or readOnly/);
   });
 });
 

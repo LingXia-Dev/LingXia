@@ -127,8 +127,8 @@ test('empty invoked components retain own state and dispose descendants only aft
   visible = false; prepare(render, {}); discard(); visible = true;
   assert.ok(describe(render, {}).includes('changed'));
   visible = false; describe(render, {}); assert.equal(owner.value, 'kept');
-  assert.throws(() => child.set('stale'), /VIEW_LOCAL: "~0" in .* is no longer mounted/); visible = true;
-  assert.ok(describe(render, {}).includes('child')); assert.equal(owner.value, 'kept');
+  child.set('stale'); visible = true;
+  assert.ok(describe(render, {}).includes('child'), 'a set after unmount lands nowhere: the remount starts fresh'); assert.equal(owner.value, 'kept');
   for (const value of [null, undefined, false, true]) {
     assert.doesNotThrow(() => describe(() => h('view', {}, h(() => value)), {}));
     assert.throws(() => describe(() => h(() => value), {}), /VIEW_ROOT/);

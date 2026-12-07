@@ -700,7 +700,7 @@ function fileIndex(file) {
 // reports a value. A spread may carry either.
 function takesFocus(attributes, file) {
   const names = new Set(attributes.properties.filter(ts.isJsxAttribute).map(prop => prop.name.getText(file)));
-  return names.has('drag') || names.has('tabIndex') || (names.has('onPointer') && names.has('aria-valuenow')) || attributes.properties.some(ts.isJsxSpreadAttribute);
+  return names.has('drag') || names.has('tabIndex') || (names.has('onAdjust') && names.has('aria-valuenow')) || attributes.properties.some(ts.isJsxSpreadAttribute);
 }
 
 function classifyUse(reference, checker) {

@@ -1,5 +1,5 @@
-import { releasePress } from './runtime/press.js';
-import { render as rendering, page } from './runtime/state.js';
+import { releasePress, repeatPress, endRepeat } from './runtime/press.js';
+import { render as rendering, page, page as state } from './runtime/state.js';
 import { describe, prepare, prepareWindows, takeMovedAnchors, takeThrown, commit, discard, reset, dispatch, probeListRow } from './runtime/tree.js';
 import { createView, syncData, hasLocalUpdates, readsHostContext, envReads, envOf } from './runtime/hooks.js';
 import { configureActions, setActionPage, takeViewEvents, receiveActionResponse, takeActionErrors, takeHandlerFailure, setLoudFailures, requestLeave, automationAction, takeAutomationResults } from './runtime/actions.js';
@@ -7,6 +7,7 @@ import { overlayTimer, takeOverlayTimers, escapeOverlay } from './runtime/overla
 import { openPicker, pickerKey, closePicker, takePickerResults, pickerIdentity, hasPicker } from './runtime/picker.js';
 import { takeFonts } from './runtime/fonts.js';
 import { takeReveals } from './runtime/reveal.js';
+import { takeHaptic } from './runtime/haptic.js';
 import { takeFrameMeasures, frameMeasured } from './runtime/frames.js';
 import { wireAck } from './runtime/encode.js';
 import { takeLowered, seedLowered } from './runtime/elements.js';
@@ -17,6 +18,7 @@ import { fieldText } from './runtime/calendar.js';
 import { registerLanguageCatalogue } from './runtime/i18n.js';
 import { setNow } from './runtime/clock.js';
 import { runTimers, timerDue, timersChanged } from './runtime/timers.js';
+import { takeKeyCommands, keyCommand } from './runtime/key-commands.js';
 
 globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
 
@@ -51,8 +53,9 @@ export function publishHost(render, catalog, page) {
     __lingxiaReset: reset, __lingxiaDispatch: dispatch, __lingxiaCreateView: createView, __lingxiaSyncData: syncData,
     __lingxiaConfigureActions: configureActions, __lingxiaTakeViewEvents: takeViewEvents,
     __lingxiaReceiveActionResponse: receiveActionResponse, __lingxiaTakeActionErrors: takeActionErrors, __lingxiaTakeHandlerFailure: takeHandlerFailure, __lingxiaSetLoudFailures: setLoudFailures,
-    __lingxiaHasLocalUpdates: hasLocalUpdates, __lingxiaReleasePress: releasePress, __lingxiaRequestLeave: requestLeave,
+    __lingxiaHasLocalUpdates: hasLocalUpdates, __lingxiaReleasePress: releasePress, __lingxiaRepeatPress: repeatPress, __lingxiaEndRepeat: endRepeat, __lingxiaRequestLeave: requestLeave,
     __lingxiaReadsHostContext: readsHostContext, __lingxiaEnvReads: envReads, __lingxiaSetNow: setNow,
+    __lingxiaTakeKeyCommands: takeKeyCommands, __lingxiaKeyCommand: keyCommand,
     __lingxiaRunTimers: runTimers, __lingxiaTimerDue: timerDue, __lingxiaTimersChanged: timersChanged,
     __lingxiaAutomationAction: automationAction, __lingxiaTakeAutomationResults: takeAutomationResults,
     __lingxiaOverlayTimer: overlayTimer, __lingxiaTakeOverlayTimers: takeOverlayTimers,
@@ -61,12 +64,14 @@ export function publishHost(render, catalog, page) {
     __lingxiaTakePickerResults: takePickerResults, __lingxiaPickerIdentity: pickerIdentity,
     __lingxiaOwnedOverlays: () => JSON.stringify({ picker: pickerIdentity(), popovers: ownedPopovers() }),
     __lingxiaCloseOrphans: (picker, ids) => { if (picker) closePicker(); closeOrphans(ids); },
-    __lingxiaTakeFrameMeasures: takeFrameMeasures, __lingxiaFrameMeasured: frameMeasured, __lingxiaWireAck: wireAck, __lingxiaTakeReveals: takeReveals, __lingxiaEvalSpans: takeSpans,
+    __lingxiaTakeFrameMeasures: takeFrameMeasures, __lingxiaFrameMeasured: frameMeasured, __lingxiaWireAck: wireAck, __lingxiaTakeReveals: takeReveals, __lingxiaTakeHaptic: takeHaptic, __lingxiaEvalSpans: takeSpans,
     __lingxiaTakeCanvas: takeCanvas, __lingxiaCanvasFrame: canvasFrame, __lingxiaCanvasRepaint: canvasRepaint, __lingxiaCanvasPicture: canvasPicture, __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
     // Read as `__lingxiaRendering.site`, a property: after an abort every guest function throws at
     // its checkpoint. Cleared when a render completes, so it names only a render that never returned.
     __lingxiaRendering: rendering,
     __lingxiaThrown: takeThrown,
+    // Testing only: the component functions the committed render called.
+    __lingxiaLastRenderComponents: () => state.committed?.components ?? 0,
   });
   // Web code builds paths with the global `Path2D`.
   globalThis.Path2D ??= Path2D;

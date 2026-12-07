@@ -49,6 +49,20 @@ test('a <dialog> is modal; a popover with role="dialog" is not unless aria-modal
   assert.equal(byId(nodes, 'p').props.modal, 1, 'aria-modal makes it modal');
 });
 
+test('autoFocus={false} on a popover tells the core to leave focus where it is; a modal one must take it', () => {
+  reset();
+  const view = autoFocus => () => h('page', {},
+    h('popover', { id: 'p', open: true, role: 'dialog', 'aria-label': 'Suggestions', autoFocus, 'data-testid': 'p' }, h('button', {}, 'Use')));
+  assert.equal(byId(render(view(false)), 'p').props.noAutoFocus, 1);
+  reset();
+  assert.equal(byId(render(view(undefined)), 'p').props.noAutoFocus, undefined, 'unset, a dialog popover takes focus as before');
+  const refused = (attrs, pattern) => { reset(); assert.throws(() => prepare(() => h('page', {}, h('popover', { id: 'q', open: true, ...attrs }))), pattern); };
+  refused({ autoFocus: 'no' }, /autoFocus is a boolean/);
+  refused({ role: 'dialog', 'aria-label': 'Rename', 'aria-modal': true, autoFocus: false }, /a modal popover keeps focus inside it/);
+  refused({ role: 'menu', 'aria-label': 'Actions', autoFocus: false }, /a menu takes focus on opening/);
+  refused({ mode: 'hint', autoFocus: false }, /a hint never takes focus/);
+});
+
 test('role="dialog" needs a popover view, aria-modal a dialog, and a <dialog> stays modal', () => {
   const refused = (props, pattern) => { reset(); assert.throws(() => prepare(() => h('page', {}, h(props.tag, props.attrs))), pattern); };
   refused({ tag: 'view', attrs: { role: 'dialog', 'aria-label': 'Panel' } }, /role="dialog" goes on a <popover>/);
@@ -462,6 +476,42 @@ test('interestFor shows a hint on the core\'s word; a hint closes other hints, a
   assert.throws(() => render(() => h('page', {}, h('button', { interestFor: 'nope' }, 'X'))), /VIEW_ID: interestFor "nope"/);
 });
 
+test('a text or view trigger opens its hint by interest alone: no description, and the hint stays out of accessibility', () => {
+  reset();
+  const view = () => h('page', {},
+    h('text', { interestFor: 'full', 'aria-label': '5 December 2026, 09:30', 'data-testid': 'when' }, '2h ago'),
+    h('button', { interestFor: 'full', 'aria-label': 'Details', 'data-testid': 'details' }),
+    h('popover', { id: 'full', mode: 'hint', 'data-testid': 'full' }, h('text', {}, '5 December 2026, 09:30')));
+  render(view);
+  assert.equal(interest('full', 0, true), true);
+  let nodes = render(view);
+  assert.equal(byId(nodes, 'when').props.anchorName, '--lx-popover-full', 'it still anchors the hint');
+  assert.equal(byId(nodes, 'when').props.ariaDescribedBy, undefined);
+  assert.equal(byId(nodes, 'full').props.ariaHidden, 1);
+  // The same hint opened by a control describes it and is read.
+  assert.equal(interest('full', 0, false), true);
+  render(view);
+  assert.equal(interest('full', 1, true), true);
+  nodes = render(view);
+  assert.equal(byId(nodes, 'details').props.ariaDescribedBy, 'full');
+  assert.equal(byId(nodes, 'full').props.ariaHidden, undefined);
+});
+
+test('openDelay and closeDelay time a hint, and only a hint; its triggers carry them while it is closed', () => {
+  reset();
+  const layerOf = props => {
+    const nodes = render(() => h('page', {}, h('button', { interestFor: 'tip', 'aria-label': 'Info', 'data-testid': 'info' }),
+      h('popover', { id: 'tip', 'data-testid': 'tip', ...props }, h('text', {}, 'tip'))));
+    return byId(nodes, 'info').props;
+  };
+  assert.deepEqual(layerOf({ mode: 'hint', openDelay: 0, closeDelay: 10000 }).interestDelay, { open: 0, close: 10000 });
+  assert.deepEqual(layerOf({ mode: 'hint', closeDelay: 600 }).interestDelay, { close: 600 });
+  assert.equal(layerOf({ mode: 'hint' }).interestDelay, undefined, 'the core keeps its defaults');
+  for (const props of [{ mode: 'auto', openDelay: 100 }, { mode: 'manual', closeDelay: 100 }, { openDelay: 100 },
+    { mode: 'hint', openDelay: -1 }, { mode: 'hint', closeDelay: 10001 }, { mode: 'hint', openDelay: 1.5 }])
+    assert.throws(() => layerOf(props), /VIEW_PROP: (openDelay|closeDelay) takes 0..10000 ms on a <popover mode="hint">/);
+});
+
 test('closeAfter rides a manual popover\'s layer and its expiry closes it as a light dismiss does', async () => {
   reset();
   const { closeAfterExpired } = await import('../src/runtime/toplayer.js');
@@ -619,4 +669,79 @@ test('on a dual-screen device a dialog keeps to one screen: the start one across
 
   ({ layer } = open(duo, undefined, 'popover'));
   assert.equal(layer.props.paddingRight ?? 0, 0, 'a popover stays where its classes put it');
+});
+
+test('a popover opened on the first frame at an anchor not on the page closes, and the page hears it before any commit', () => {
+  reset();
+  let shown;
+  const view = () => {
+    const open = useLocal(true);
+    shown = open.value;
+    return h('page', {}, h('popover', { id: 'tip', mode: 'manual', anchor: 'nowhere', open: open.value, onToggle: next => open.set(next) }, h('text', {}, 'Tip')));
+  };
+  prepare(view, { env: {} });
+  assert.deepEqual(ownedPopovers(), ['tip']);
+  closeOrphans(['tip']);
+  prepare(view, { env: {} });
+  assert.equal(shown, false, 'the render after the close sees the state its handler set');
+  assert.deepEqual(ownedPopovers(), []);
+  commit();
+  prepare(view, { env: {} });
+  assert.equal(shown, false);
+});
+
+test('a trigger reused from the last render keeps its hint: interestFor counts toward the top layer', () => {
+  reset();
+  let bump = null;
+  const Trigger = ({ hint }) => h('button', { interestFor: hint, 'aria-label': hint });
+  const Hint = ({ n }) => h(Fragment, {}, h(Trigger, { hint: `h${n}` }), h('popover', { id: `h${n}`, mode: 'hint' }, h('text', {}, `tip ${n}`)));
+  const view = () => {
+    const count = useLocal(0);
+    bump = () => count.set(count.value + 1);
+    return h('page', {}, h(Hint, { n: 1 }), h(Hint, { n: 2 }), h('text', {}, String(count.value)));
+  };
+  render(view);
+  bump();
+  render(view);
+  assert.equal(interest('h2', 0, true), true);
+});
+
+test('spotlight dims the page from a backdrop with a hole around the popover\'s anchor; presses on the rest do nothing', async () => {
+  reset();
+  configureClasses(await compileUtilities(new Set(['backdrop:bg-text/40'])));
+  const tour = (props = {}) => () => h('page', {}, h('button', { id: 'new', 'data-testid': 'new' }, 'New'),
+    h('popover', { id: 'tip', mode: 'manual', anchor: 'new', open: true, spotlight: 8, 'data-testid': 'tip', ...props }, h('text', {}, 'Make a note')));
+  const nodes = render(tour());
+  const backdrop = byId(nodes, 'tip-backdrop');
+  assert.equal(backdrop.props.spotlight, 8);
+  assert.equal(backdrop.props.background, 'scrim', 'dimmed by default');
+  assert.equal(byId(nodes, 'tip').props.anchorTo, '--lx-popover-tip');
+  assert.equal(dispatch(backdrop.props.onClick), true);
+  assert.ok(byId(render(tour()), 'tip'), 'a press on the dimmed page leaves a manual popover open');
+  assert.notEqual(byId(render(tour({ className: 'backdrop:bg-text/40' })), 'tip-backdrop').props.background, 'scrim', 'backdrop: styles it');
+  assert.equal(byId(render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', open: true, 'data-testid': 'p' }))), 'p-backdrop'), undefined,
+    'a manual popover without spotlight has no backdrop');
+  assert.throws(() => render(tour({ spotlight: 65 })), /VIEW_PROP: spotlight/);
+  assert.throws(() => render(tour({ mode: 'hint' })), /VIEW_PROP: a hint never dims/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', open: true, spotlight: 4 }))), /give it anchor/);
+  configureClasses([]);
+});
+
+test('a popover drags between its snap points; settled off screen, an auto one asks to close and a manual one stays', () => {
+  reset();
+  const seen = [];
+  const sheet = mode => () => h('page', {}, h('popover', { id: 's', mode, open: true, onToggle: open => seen.push(open), drag: 'y', dragSnapPoints: [0, '50%', '100%'],
+    onSnapChange: index => seen.push(index), snapIndex: 0, 'aria-label': 'Places', 'data-testid': 's' }));
+  const hidden = JSON.stringify({ phase: 'settle', index: 2, velocity: 0, hidden: true });
+  const manual = render(sheet('manual'));
+  assert.deepEqual(byId(manual, 's').props.drag, { axis: 'y', points: [0, '50%', '100%'], index: 0 });
+  assert.equal(byId(manual, 's-backdrop'), undefined, 'no scrim and nothing over the page');
+  dispatch(byId(manual, 's').props.onDragEvent, hidden);
+  assert.deepEqual(seen, [2], 'a manual one only hears where it settled');
+  seen.length = 0;
+  const auto = render(sheet('auto'));
+  assert.equal(byId(auto, 's-backdrop').props.dragScrim, 1, 'its backdrop fades with it');
+  dispatch(byId(auto, 's').props.onDragEvent, hidden);
+  assert.deepEqual(seen, [2, false]);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'h', mode: 'hint', drag: 'y', 'aria-label': 'H' }))), /drag belongs on a popover/);
 });

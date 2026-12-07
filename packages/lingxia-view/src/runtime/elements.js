@@ -1,23 +1,23 @@
 import { pressChange, changeEnd, pressEnd } from './press.js';
-import { elements, kindOf, admission, limits, commonProps, authoringRules } from '../generated/contract.js';
+import { elements, kindOf, admission, limits, commonProps, authoringRules, contentsStyle } from '../generated/contract.js';
 import { foldInsets, clearOfFold } from './fold.js';
 import { resolveClasses, classGeneration, classesUseSizeClass, classEnvFields, classNodeReads, usesViewportUnits, VIEWPORT_FIELDS } from '../style/classes.js';
 import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style/hints.js';
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
-import { cellOf, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
+import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
 import { attachRef } from './element.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
-import { has, validInputText, isFrozen } from './data.js';
+import { has, validInputText, isFrozen, utf8Bytes, hostFiles } from './data.js';
 import { fieldOptions, field as fieldIds, ignorableFields } from '../generated/wire.js';
 import * as check from './validate.js';
-import { defaultSeries } from '../style/color.js';
 import { dropValue, isolatesRefusals, resetDropped } from './dropped.js';
 import { keyPositions } from './keys.js';
-import { expand, invokerHandler, interestTrigger, popoverScope, dragClose, scrimMark, presenceStyle, backdropOwner, panelMark } from './toplayer.js';
+import { isCommandChord } from './key-commands.js';
+import { expand, invokerHandler, interestTrigger, popoverScope, dragClose, scrimMark, spotlightMark, presenceStyle, backdropOwner, panelMark } from './toplayer.js';
 import { rangeSlider, thumbMark } from './range.js';
 import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
@@ -28,6 +28,7 @@ import { shownInDialog } from './fullscreen.js';
 import { fieldText } from './calendar.js';
 import { resolveWebView } from './webview.js';
 import { controlledSnap, snapSettled } from './snap.js';
+import { scrollEdgeCallback } from './scroll-edge.js';
 
 const videoFlags = [['videoMuted', 'muted'], ['videoLoop', 'loop']];
 const videoEvents = [['loadedmetadata', 'onLoadedMetadata'], ['play', 'onPlay'], ['playing', 'onPlaying'], ['pause', 'onPause'],
@@ -83,12 +84,13 @@ export const handlesIssued = () => nextHandle;
 /** Marks callbacks as issued without issuing one: a recalled subtree carries its own. */
 export const skipHandle = () => { nextHandle++; };
 const pointerCrossing = ['onPointerEnter', 'onPointerLeave'];
-const boxTags = new Set(['view', 'popover', 'text', 'button', 'vector', 'plot', 'scroll', 'canvas']);
-const editorKeys = new Set([
-  'ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
+const boxTags = new Set(['view', 'popover', 'text', 'button', 'vector', 'scroll', 'canvas']);
+// An editor's `keys` take these, `Mod+Shift+<A-Z>` and every `useKeyCommand` chord.
+const editingKeys = new Set([
+  'ArrowUp', 'ArrowDown', 'Enter', 'Shift+Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
   'Backspace', 'Tab', 'Shift+Tab',
-  'Mod+B', 'Mod+I', 'Mod+K', 'Mod+1', 'Mod+2', 'Mod+3', 'Mod+4', 'Mod+0', 'Mod+/',
 ]);
+const shiftLetterKey = /^Mod\+Shift\+[A-Z]$/;
 const pointerTags = new Set(['view', 'popover', 'button', 'vector', 'canvas']), pointerAxes = new Set(['x', 'y', 'both', 'none']);
 const callbackOf = (callback, kind = 'void', isolated = false, press = undefined, site = undefined) => ({ callback, kind, isolated, press, site });
 
@@ -132,7 +134,7 @@ function admit(tag, element, props) {
     if (element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || key === element.binding.event || key === element.binding.end)) continue;
     throw Error(`VIEW_PROP: ${key} is not a property of <${tag}>${key === 'onPinch' || key === 'onWheel' ? '; wrap it in a <view>' : ''}`);
   }
-  if (props.key !== undefined && typeof props.key !== 'string') throw Error('VIEW_PROP: key must be a string');
+  if (props.key !== undefined && typeof props.key !== 'string') throw Error('VIEW_PROP: a key is a string or a number');
   if (props['data-testid'] !== undefined && typeof props['data-testid'] !== 'string') throw Error('VIEW_PROP: data-testid must be a string');
   if (props.disabled !== undefined && typeof props.disabled !== 'boolean') throw Error('VIEW_PROP: disabled');
   if (props.style !== undefined && (!props.style || typeof props.style !== 'object' || Array.isArray(props.style))) throw Error('VIEW_PROP: style');
@@ -151,14 +153,14 @@ function bind(tag, element, props, identity) {
     // The cell takes each change first; a handler beside it hears the change after and may rewrite the cell.
     const binding = props.bind, heard = props[event];
     props.value = binding.value;
-    props[event] = heard ? value => { binding.set(value); heard(value); } : value => binding.set(value);
+    props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
   } else if (props.defaultValue !== undefined && !nativeDefaultTags.has(tag)) {
     if (typeof props.defaultValue !== type) throw Error(`${code}: defaultValue must be ${type}`);
     if (props.value !== undefined) throw Error(`${code}: defaultValue starts a control without value or bind`);
     const binding = local(identity, props.defaultValue, 'default');
     const heard = props[event];
     props.value = binding.value;
-    props[event] = heard ? value => { binding.set(value); heard(value); } : value => binding.set(value);
+    props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
   }
   if (props[event] !== undefined && typeof props[event] !== 'function') throw Error(`${code}: ${event}`);
 }
@@ -273,7 +275,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
   // An inherited line height may be a multiplier object; it keys by value, not as "[object Object]".
   // Sibling structure and data-* attributes key it only where its classes read them.
   const reads = classNodeReads(props.className);
-  const key = `${tag}\u0000${props.className}\u0000${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${props.disabled === true}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${modal ? 1 : 0}`;
+  const key = `${tag}\u0000${props.className}\u0000${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${stateOf(props)}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${modal ? 1 : 0}`;
   let style = lowered.get(key);
   if (!style) {
     style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity, modal);
@@ -296,7 +298,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
 function authoredClass(className, key, env) {
   for (const token of className.split(/\s+/).filter(Boolean)) {
     const one = resolveClasses(token, env);
-    if (one?.base && key in one.base || one?.disabled && key in one.disabled) return token;
+    if (one?.base && key in one.base || one?.disabled && key in one.disabled || one?.readOnly && key in one.readOnly) return token;
   }
   return className;
 }
@@ -306,6 +308,10 @@ const runTags = new Set(['span', 'link']);
 const disabledField = { color: 'text-muted', backgroundColor: 'surface-sunken', borderColor: 'line' };
 // A player's box is black before its first frame and behind letterboxing, as native players are.
 const videoBacking = { backgroundColor: '#000000' };
+
+// `disabled:` also matches `aria-disabled`; `read-only:` a read-only editor, checkbox or switch.
+const disabledStyle = props => props.disabled === true || props.ariaDisabled === true;
+const stateOf = props => disabledStyle(props) ? 'disabled' : props.readOnly === true ? 'readOnly' : '';
 
 // `indeterminate:` follows a checkbox's own mixed state.
 const mixedCheckbox = (tag, props) => tag === 'checkbox' && props.indeterminate === true;
@@ -327,15 +333,16 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   const classes = resolveClasses(props.className, env);
   // A run takes the size of `text-sm` but not the line height paired with it.
   if (classes?.pairedLeading && runTags.has(tag)) delete classes.base.lineHeight;
-  const disabled = props.disabled === true;
+  const disabled = disabledStyle(props), readOnly = !disabled && props.readOnly === true;
   // A disabled editor without `disabled:` classes still reads as disabled: muted roles over its classes.
   const muted = disabled && !classes?.disabled && fieldTags.has(tag) ? disabledField : undefined;
-  const base = disabled && classes?.disabled ? classes.disabled : classes?.base;
+  const base = disabled && classes?.disabled ? classes.disabled : readOnly && classes?.readOnly ? classes.readOnly : classes?.base;
   const stray = base && Object.keys(base).find(key => !kindOf(tag).style.includes(key) && !(props.style && key in props.style));
   if (stray) throw Error(classElementProblem(authoredClass(props.className, stray, env), stray, tag));
   const author = mergeStyle(direction, tag === 'video' ? videoBacking : undefined, extra, base, every, muted, props.style);
   const flexOnly = author?.display === 'grid' && base && gridRefuses(Object.keys(base).filter(key => !(props.style && key in props.style)));
   if (flexOnly) throw Error(gridProblem(authoredClass(props.className, flexOnly, env), flexOnly));
+  if (author?.display === 'contents') contentsRefusal(tag, props, author, extra, classes);
   // A box is a flex column; `flex` alone asks for a row, as `display: flex` does in CSS.
   if ((tag === 'view' || tag === 'page') && (author?.display === 'flex' || author?.display === 'inline-flex') && author.flexDirection === undefined)
     author.flexDirection = 'row';
@@ -361,12 +368,19 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     ['button', 'checkbox', 'switch', 'slider', 'link', 'select', 'input', 'textarea', 'link-box'].includes(tag) ||
     props.tabIndex === -1 ||
     props.drag !== undefined ||
-    (props.onPointer !== undefined && props['aria-valuenow'] !== undefined) ||
+    (props.onAdjust !== undefined && props.ariaValueNow !== undefined) ||
     props.onPinch !== undefined;
   state('focus', 'focus', acceptsState('focus', tag), 'an editor or <select>');
   state('focusVisible', 'focusVisible', acceptsState('focusVisible', tag) && takesFocus, 'an element that takes focus');
+  // `active:cursor-*` is its own field: any element holding a press or drag shows it, control or not.
+  const activeCursor = classes?.active?.cursor;
+  if (activeCursor !== undefined) {
+    const { cursor, ...paint } = classes.active;
+    classes.active = paint;
+    if (!disabled && !readOnly) fields.cursorActive = lowerStyle(tag, { cursor }, env, undefined, undefined, refuse).fields.cursor;
+  }
   if (!disabled) {
-    state('active', 'pressed', acceptsState('pressed', tag), 'a control');
+    if (!readOnly) state('active', 'pressed', acceptsState('pressed', tag), 'a control');
     state('hover', 'hover', true);
   }
   // Presence: the paint an element enters from and leaves toward, with its own transition.
@@ -390,7 +404,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   }
   // The core paints `checked:` while the control reads checked, bound or not, and `has-checked:`
   // while a descendant does; each lays over the base before any interaction state.
-  const checked = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
+  const checked = classes?.checked && (disabled ? classes.checked.disabled : readOnly ? classes.checked.readOnly : classes.checked.base);
   if (checked && Object.keys(checked).length) {
     if (!acceptsState('checked', tag)) throw Error(`VIEW_STYLE: checked: requires a <checkbox> or <switch>, not <${tag}>`);
     paintOnly('checked', tag, checked);
@@ -400,7 +414,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     paintOnly('has-checked', tag, classes.hasChecked);
     states.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
-  if (classes?.backdrop && !props[backdropOwner]) throw Error(`VIEW_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
+  if (classes?.backdrop && !props[backdropOwner]) throw Error(`VIEW_STYLE: backdrop: styles the backdrop of a <dialog>, a light-dismiss popover or a spotlight, not <${tag}>`);
   // `has-disabled:` depends on descendants, known once the children resolve.
   const hasDisabled = classes?.hasDisabled && Object.keys(classes.hasDisabled).length ? classes.hasDisabled : undefined;
   if (hasDisabled) paintOnly('has-disabled', tag, hasDisabled);
@@ -408,16 +422,106 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   return { fields, states, typography, author, children: classes?.children, every: classes?.every, descendants, release: classes?.release, ...(clampWarnings.length ? { clampWarnings } : {}) };
 }
 
+const spacedContents = 'VIEW_STYLE: space-*/divide-* with a display: contents child: use gap; a contents child takes no margin or divider';
+const contentsInput = ['onPointer', 'onPointerEnter', 'onPointerLeave', 'onDrop', 'onDropOver', 'onContextMenu', 'onWheel', 'onPinch', 'onAdjust', 'drag', 'onReorder', 'reorderHandle', 'reorderFixed',
+  'onFocus', 'onBlur', 'onKeyDown', 'tabIndex', 'onLayout', 'box', 'anchorName', 'interestFor'];
+const contentsStates = ['hover', 'active', 'focus', 'focusVisible', 'focusWithin', 'groupActive', 'starting', 'exit', 'hasChecked', 'hasDisabled'];
+const stateClass = { focusVisible: 'focus-visible', focusWithin: 'focus-within', groupActive: 'group-active', hasChecked: 'has-checked', hasDisabled: 'has-disabled' };
+
+/** A `display: contents` view draws no box: it takes text styles for its children and nothing to press. */
+function contentsRefusal(tag, props, author, extra, classes) {
+  if (tag !== 'view') throw Error(`VIEW_STYLE: display: contents applies only to <view>, not <${tag}>`);
+  if (extra && Object.keys(extra).some(key => !contentsStyle.includes(key))) throw Error(spacedContents);
+  const boxed = Object.keys(author).find(key => !contentsStyle.includes(key));
+  if (boxed) throw Error(`VIEW_STYLE: display: contents draws no box and takes only text styles; ${boxed} goes on its children, or on the parent that lays them out`);
+  const input = contentsInput.find(name => props[name] !== undefined)
+    ?? contentsStates.filter(name => classes?.[name] && Object.keys(classes[name]).length).map(name => `${stateClass[name] ?? name}:`)[0];
+  if (input) throw Error(`VIEW_STYLE: display: contents draws no box to press, focus, hover, measure or anchor; put ${input} on its children`);
+}
+
 /** The tag `List` renders; page code reaches the list element only through it. */
 export const listTag = Object.freeze({});
 
-export function resolveNode(node, identity, depth = 0, parent = {}) {
+const inline = child => typeof child === 'string' || typeof child === 'number';
+
+/** An editor's runs only style its value: they spell it exactly, and none is a link. */
+function editorRuns(tag, value, runs) {
+  if (runs.some(run => run.element === 'link')) throw Error('VIEW_PROP: a <link> cannot sit in an editor; style the run and offer the link from the caret');
+  const spelled = runs.map(run => run.text).join('');
+  if (spelled === value) {
+    let edge = 0;
+    for (const run of runs) {
+      edge += run.text.length;
+      if (edge < value.length && /[\uD800-\uDBFF]/.test(value[edge - 1]) && /[\uDC00-\uDFFF]/.test(value[edge]))
+        throw Error(`VIEW_PROP: a run of <${tag}> ends inside a character at offset ${edge}; cut runs between characters`);
+    }
+    return;
+  }
+  let at = 0;
+  while (at < spelled.length && spelled[at] === value[at]) at++;
+  const near = text => JSON.stringify(text.slice(at, at + 16));
+  throw Error(`VIEW_PROP: the runs of <${tag}> spell ${near(spelled)} where its value has ${near(value)} at offset ${at}; build them from the same render's value`);
+}
+
+/**
+ * Gives each shorthand run this holder holds directly its group: the holder's text, as the run's
+ * start within it and its length. At the editor, groups become `[start, end]` in the value.
+ */
+function shorthandGroups(runs, editor) {
+  const total = runs.reduce((sum, run) => sum + run.text.length, 0);
+  let at = 0;
+  return runs.map(run => {
+    const own = run.group === undefined && (run.shorthand || run.props?.shorthand === true);
+    const group = own ? (editor ? [0, run.text.length] : [-at, total]) : run.group;
+    const placed = own ? { ...run, shorthand: true, group } : run;
+    if (editor && placed.shorthand) {
+      const start = at + group[0];
+      placed.wire = [...placed.wire, ['shorthand', [start, start + group[1]]]];
+    }
+    at += run.text.length;
+    return placed;
+  });
+}
+
+/** Where a fragment entry sits among its parent's children: its slot, or its composed key. */
+function entrySite(site, inner) {
+  return site.key === undefined
+    ? { slot: inner.slot === undefined ? undefined : `${site.slot}.${inner.slot}`, key: inner.key }
+    : { slot: undefined, key: JSON.stringify([site.key, inner.key ?? `#${inner.slot}`]) };
+}
+
+/** The identity part a child is named by: a run prefers its slot, a placed child its key. */
+const sitePart = (run, slot, key) => (run ? slot === undefined : key !== undefined) ? `key:${JSON.stringify(key)}` : `position:${slot}`;
+
+// A component's fragment resolves where the component sits, as its parent would place each child, so
+// the component is remembered with it and a Provider around it scopes every child. Its children sit at
+// the parent's depth; nested fragments count against their own limit.
+function openFragment(fragment, site, parent) {
+  if (site.nesting > 128) throw Error('VIEW_LIMIT: children too deep');
+  const out = [];
+  for (const inner of fragment) {
+    const at = entrySite(site, inner);
+    const child = site.run && inline(inner.child) ? h('span', {}, inner.child) : inner.child;
+    const node = resolveNode(child, `${site.base}${sitePart(site.run, at.slot, at.key)}`, site.depth, parent, { ...site, ...at, nesting: site.nesting + 1 });
+    // A keyed component that opens into a fragment still holds its key among the parent's children.
+    if (node?.fragment) out.push({ node: null, key: at.key, claimOnly: true }, ...node.fragment);
+    else out.push({ node, ...at });
+  }
+  return { fragment: out };
+}
+
+/**
+ * `site` is where a parent places this child (`base` its identity prefix, `slot` or `key`, `run`
+ * inside a paragraph, the `depth` it places at, fragment `nesting`); without one a component's fragment comes back unresolved, for the caller to refuse.
+ */
+export function resolveNode(node, identity, depth = 0, parent = {}, site = undefined) {
   if (depth > limits.depth) throw Error('VIEW_LIMIT: children too deep');
   if (node == null || typeof node === 'boolean' || node === '') return null;
   if (typeof node === 'string' || typeof node === 'number') node = h('text', {}, node);
-  // A component's fragment (or array): its parent lays the children out in its place.
-  if (Array.isArray(node)) return { fragment: entries(node) };
-  if (isFragment(node)) return { fragment: entries([node]).map(entry => entry.slot ? { ...entry, slot: entry.slot.slice(2) } : entry) };
+  if (Array.isArray(node) || isFragment(node)) {
+    const fragment = Array.isArray(node) ? entries(node) : entries([node]).map(entry => entry.slot ? { ...entry, slot: entry.slot.slice(2) } : entry);
+    return site ? openFragment(fragment, site, parent) : { fragment, unresolved: true };
+  }
   if (!isNode(node)) throw Error('VIEW_ROOT: expected one node');
   const record = readNode(node);
   const authored = record[0], original = record[1], children = record[2], location = record[3];
@@ -434,10 +538,15 @@ export function resolveNode(node, identity, depth = 0, parent = {}) {
     render.scope = scope; render.hookPath = [];
     const supplied = children.length === 0 ? undefined : children.length === 1 ? children[0] : children;
     try {
-      if (isProvider(tag)) return provide(tag, original, children, parent.contexts,
-        (child, contexts) => resolveNode(child, scope, depth + 1, { ...parent, contexts }));
+      // Each one called and not recalled is what a test reads as `lastRender().components`.
+      if (isProvider(tag)) {
+        if (render.candidate) render.candidate.components++;
+        return provide(tag, original, children, parent.contexts,
+          (child, contexts) => resolveNode(child, scope, depth + 1, { ...parent, contexts }, site));
+      }
       const recalled = recall(scope, tag, original, children, parent);
       if (recalled !== undefined) return recalled;
+      if (render.candidate) render.candidate.components++;
       const frame = enter(scope, parent.contexts);
       const outerContexts = render.contexts;
       let result;
@@ -445,7 +554,7 @@ export function resolveNode(node, identity, depth = 0, parent = {}) {
         render.contexts = parent.contexts;
         const output = tag({ ...original, children: supplied });
         render.contexts = outerContexts;
-        result = resolveNode(output, scope, depth + 1, parent);
+        result = resolveNode(output, scope, depth + 1, parent, site);
       }
       finally { render.contexts = outerContexts; leave(frame); }
       remember(frame, tag, original, children, parent, result);
@@ -493,7 +602,7 @@ function strongDirection(children, depth = 0) {
 // DOM-named accessibility props as the runtime carries them.
 const ariaNames = [['aria-label', 'ariaLabel'], ['aria-hidden', 'ariaHidden'], ['aria-live', 'ariaLive'],
   ['aria-valuenow', 'ariaValueNow'], ['aria-valuemin', 'ariaValueMin'], ['aria-valuemax', 'ariaValueMax'], ['aria-valuetext', 'ariaValueText'],
-  ['aria-level', 'ariaLevel'], ['aria-modal', 'ariaModal']];
+  ['aria-level', 'ariaLevel'], ['aria-modal', 'ariaModal'], ['aria-disabled', 'ariaDisabled']];
 const ariaStates = [['aria-pressed', 'pressed'], ['aria-selected', 'selected'], ['aria-expanded', 'expanded'], ['aria-busy', 'busy'],
   ['aria-invalid', 'invalid'], ['aria-required', 'required'], ['aria-checked', 'checked']];
 function ariaProps(props) {
@@ -548,17 +657,23 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // A memoized component re-renders when a scope its classes' `regular:`/`compact:` read changes.
   const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
   const style = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity, parent.inDialog || tag === 'dialog');
-  const inline = child => typeof child === 'string' || typeof child === 'number';
-  if (admission.tags[element.wire].parent === 'text' && !parent.inText) throw Error(`VIEW_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
+  if (admission.tags[element.wire].parent !== undefined && !parent.inText) throw Error(`VIEW_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
   if (tag === 'link' && parent.inLink) throw Error('VIEW_TEXT: links do not nest');
+  if (props.shorthand !== undefined) {
+    if (typeof props.shorthand !== 'boolean') throw Error('VIEW_PROP: shorthand is a boolean');
+    if (props.shorthand && !parent.inEditor) throw Error("VIEW_PROP: shorthand goes on a <span> inside an editor's runs");
+    if (props.shorthand && parent.inShorthand) throw Error('VIEW_PROP: a shorthand <span> cannot sit inside another; the outer one already hides its text');
+  }
   const composed = element.children === 'content' && flat.some(child => !inline(child));
-  const runs = element.children === 'runs' && flat.some(child => !inline(child));
+  // An editor's children are runs over its value, plain strings included.
+  const runs = element.children === 'runs' && (editor ? flat.length > 0 : flat.some(child => !inline(child)));
   const leaf = element.children === 'text' || (element.children === 'content' && !composed) || (element.children === 'runs' && !runs);
   if (leaf && flat.some(child => typeof child !== 'string' && typeof child !== 'number')) throw Error(`VIEW_CHILD: <${tag}> accepts only text`);
   if (element.children === 'none' && flat.length) throw Error(`VIEW_CHILD: <${tag}> takes no children`);
   const disabled = props.disabled === true;
   const result = { tag: element.wire, element: tag, props, fields: style.fields, states: style.states, typography: style.typography,
     identity, text: leaf ? flat.join('') : '', wire: [], handlers: [], children: [] };
+  if (leaf && overText(result.text)) throw textTooLong(tag);
   const wire = (key, value) => { if (!dropped(key)) result.wire.push([key, value]); };
   const on = (key, callback, kind, isolated) => result.handlers.push([key, handle(), callbackOf(callback, kind, isolated, undefined, [key, tag, props.testId])]);
   if (disabled) wire('enabled', 0);
@@ -582,8 +697,14 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // Authored data-* props reach automation (getAttribute, [data-x] selectors), never semantics.
   if (data) wire('dataAttributes', data);
   if (props.dir !== undefined) wire('direction', props.dir);
-  semantics(tag, props, wire);
-  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire);
+  semantics(tag, props, wire, parent);
+  // Text and views take interest by hover alone (and a long press); the hint stays out of their accessible description.
+  if ((tag === 'text' || tag === 'view') && props.interestFor !== undefined) {
+    interestTrigger(props, identity, parent.popovers ?? [], true);
+    wire('interestFor', props.interestFor);
+  }
+  // A <video> or <webview> takes its own handle in `ref`, resolved with the element.
+  const refCell = props.ref === undefined || tag === 'video' || tag === 'webview' ? undefined : attachRef(tag, props, wire);
   if (refCell) {
     const total = (refCell.focusCount ?? 0) + (props.bind !== undefined ? (cellOf(props.bind)?.cell.focus ?? 0) : 0);
     if (total > 0) wire('focusRequest', total);
@@ -614,6 +735,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     }, 'text');
   }
   if (props[scrimMark]) wire('dragScrim', 1);
+  if (props[spotlightMark] !== undefined) wire('spotlight', props[spotlightMark]);
   // A fine pointer crossing the box; a finger never hovers, so touch fires neither.
   for (const key of pointerCrossing) {
     if (props[key] === undefined) continue;
@@ -622,15 +744,21 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     on(key, props[key]);
   }
   // Where a pointer is over the element; it observes, so a button inside still gets its click.
-  // Which props need which is schema.json's rules, checked in authoredRules.
-  if (props.onPointer !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined || props.pointerHold !== undefined) {
-    if (!pointerTags.has(tag)) throw Error('VIEW_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>');
-    const { onPointer, pointerAxis = 'both', multiPointer, pointerHold } = props;
+  // Which props need which is schema.json's rules, checked in authoredRules. An element with `onAdjust` and
+  // `aria-valuenow` is a keyboard stop: its steps share the pointer's wire handler.
+  if (props.onPointer !== undefined || props.onAdjust !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined || props.pointerHold !== undefined) {
+    if (!pointerTags.has(tag)) throw Error('VIEW_PROP: onPointer and onAdjust belong to a <view>, <popover>, <button>, <vector> or <canvas>');
+    const { onPointer, onAdjust, pointerAxis = 'both', multiPointer, pointerHold } = props;
     if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('VIEW_PROP: onPointer takes a function');
+    if (onAdjust !== undefined && typeof onAdjust !== 'function') throw Error('VIEW_PROP: onAdjust takes a function');
     if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('VIEW_PROP: multiPointer is a boolean');
     if (pointerHold !== undefined && typeof pointerHold !== 'boolean') throw Error('VIEW_PROP: pointerHold is a boolean');
     if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
-    if (onPointer !== undefined) on('onPointer', payload => onPointer(Object.freeze(JSON.parse(payload))), 'text');
+    if (onPointer !== undefined || onAdjust !== undefined) on('onPointer', (payload, timeStamp) => {
+      const { phase, ...event } = JSON.parse(payload);
+      if (phase === 'increment' || phase === 'decrement') return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
+      return onPointer?.(Object.freeze({ timeStamp, phase, ...event }));
+    }, 'text');
     if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
     if (multiPointer) wire('multiPointer', 1);
     if (pointerHold) wire('pointerHold', 1);
@@ -647,32 +775,62 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   if (props.onPage !== undefined) {
     const { onPage } = props;
     if (typeof onPage !== 'function') throw Error('VIEW_PROP: onPage takes a function');
-    on('onPage', direction => onPage(direction), 'text');
+    on('onPage', (direction, timeStamp) => onPage(Object.freeze({ direction, timeStamp })), 'text');
   }
   // A request for the element's own menu: a long press, a secondary click, the Menu key.
   if (props.onContextMenu !== undefined) {
     if (!['view', 'button', 'link', 'text'].includes(tag)) throw Error('VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>');
     const { onContextMenu } = props;
     if (typeof onContextMenu !== 'function') throw Error('VIEW_PROP: onContextMenu takes a function');
-    on('onContextMenu', payload => onContextMenu(Object.freeze(JSON.parse(payload))), 'text');
+    if (!props.ariaDisabled) on('onContextMenu', (payload, timeStamp) => onContextMenu(Object.freeze({ ...JSON.parse(payload), timeStamp })), 'text');
+  }
+  // Children the user drags or moves by keys into another place: the engine moves them on screen
+  // and reports the drop; the page reorders its data.
+  if (props.onReorder !== undefined) {
+    const { onReorder } = props;
+    if (typeof onReorder !== 'function') throw Error('VIEW_PROP: onReorder takes a function');
+    on('onReorder', (payload, timeStamp) => {
+      const { from, to } = JSON.parse(payload);
+      onReorder(Object.freeze({ from, to, timeStamp }));
+    }, 'text');
+  }
+  // Files dragged in from the desktop; the platform copies them into the app's temp storage first.
+  if (props.onDrop !== undefined || props.onDropOver !== undefined) {
+    if (tag !== 'view') throw Error('VIEW_PROP: onDrop and onDropOver belong to a <view>');
+    const { onDrop, onDropOver } = props;
+    if (typeof onDrop !== 'function') throw Error('VIEW_PROP: onDrop takes a function');
+    if (onDropOver !== undefined && typeof onDropOver !== 'function') throw Error('VIEW_PROP: onDropOver takes a function');
+    on('onDrop', (payload, timeStamp) => {
+      const { files, omitted = [] } = JSON.parse(payload);
+      onDrop(Object.freeze({ files: hostFiles(files), omitted: Object.freeze([...omitted]), timeStamp }));
+    }, 'text');
+    if (onDropOver) on('onDropOver', (payload, timeStamp) => onDropOver(Object.freeze({ over: JSON.parse(payload).over === true, timeStamp })), 'text');
+  }
+  if (props.reorderHandle !== undefined) {
+    if (typeof props.reorderHandle !== 'boolean') throw Error('VIEW_PROP: reorderHandle is a boolean');
+    if (props.reorderHandle) wire('reorderHandle', 1);
+  }
+  if (props.reorderFixed !== undefined) {
+    if (typeof props.reorderFixed !== 'boolean') throw Error('VIEW_PROP: reorderFixed is a boolean');
+    if (props.reorderFixed) wire('reorderFixed', 1);
   }
   // The element's content box once laid out, and after each change.
   // A canvas always hears its layout: `paint` and `onFrame` get the size from it.
   // A handle's `box` reads the same report, on the elements that lay out a box.
   if (props.onLayout !== undefined || props.box !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
-    if (!boxTags.has(tag)) throw Error('VIEW_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>');
+    if (!boxTags.has(tag)) throw Error('VIEW_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <scroll> or <canvas>');
     const { onLayout } = props;
     if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('VIEW_PROP: onLayout takes a function');
     const binding = props.box === undefined ? undefined : boxBinding(props.box);
     if (props.box !== undefined && !binding) throw Error('VIEW_PROP: box takes the handle useBox() returns');
     const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
-    on('onLayout', payload => {
-      const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload);
-      const size = { width, height, minContentWidth, maxContentWidth }, held = binding?.value;
+    on('onLayout', (payload, timeStamp) => {
+      const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload);
+      const size = { width, height, minContentWidth, maxContentWidth, truncated }, held = binding?.value;
       if (sized) canvasLayout(sized, width, height);
       if (refCell) refCell.box = Object.freeze(size);
       if (binding && !(held && Object.keys(size).every(key => held[key] === size[key]))) binding.set(size);
-      onLayout?.(size);
+      onLayout?.(Object.freeze({ ...size, timeStamp }));
     }, 'text');
   }
   if (props.inert !== undefined) {
@@ -720,7 +878,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       const click = invokerHandler(to ? { ...props, onClick: () => requestNavigation(to) } : props, identity, parent.popovers ?? []);
       interestTrigger(props, identity, parent.popovers ?? []);
       if (props.interestFor !== undefined) wire('interestFor', props.interestFor);
-      if (click && !disabled) on('onClick', click, 'press');
+      if (click && !disabled && !props.ariaDisabled) on('onClick', click, 'press');
       focusEvents();
       break;
     }
@@ -731,9 +889,19 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       const click = invokerHandler(props, identity, parent.popovers ?? []);
       interestTrigger(props, identity, parent.popovers ?? []);
       if (props.interestFor !== undefined) wire('interestFor', props.interestFor);
-      if (props.keepsFocus !== undefined && typeof props.keepsFocus !== 'boolean') throw Error('VIEW_PROP: keepsFocus is a boolean');
-      if (props.keepsFocus) wire('keepsFocus', 1);
-      if (click && !disabled) on('onClick', click, 'press');
+      if (props.keepFocus !== undefined && typeof props.keepFocus !== 'boolean') throw Error('VIEW_PROP: keepFocus is a boolean');
+      if (props.keepFocus) wire('keepFocus', 1);
+      if (props.repeat !== undefined && typeof props.repeat !== 'boolean') throw Error('VIEW_PROP: repeat is a boolean');
+      if (props.repeat) wire('repeat', 1);
+      if (props.readOnly !== undefined) {
+        if (typeof props.readOnly !== 'boolean' || props.role !== 'radio') throw Error('VIEW_PROP: readOnly is a boolean on a <button role="radio">');
+        if (props.readOnly) wire('readOnly', 1);
+      }
+      if (click && !disabled && !props.ariaDisabled) {
+        // A held repeat button presses its current onClick, whatever render last gave it.
+        if (props.repeat) result.handlers.push(['onClick', handle(), callbackOf(click, 'press', false, { identity, callback: click }, ['onClick', tag, props.testId])]);
+        else on('onClick', click, 'press');
+      }
       focusEvents();
       break;
     }
@@ -753,16 +921,25 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (tag !== 'checkbox' || typeof props.indeterminate !== 'boolean') throw Error('VIEW_CHECK: indeterminate is a boolean on a <checkbox>');
         if (props.indeterminate) wire('mixed', 1);
       }
+      if (props.readOnly !== undefined && typeof props.readOnly !== 'boolean') throw Error('VIEW_CHECK: readOnly is a boolean');
+      if (props.readOnly) wire('readOnly', 1);
+      if (props.trackPlacement !== undefined) {
+        if (tag !== 'switch' || (props.trackPlacement !== 'start' && props.trackPlacement !== 'end')) throw Error('VIEW_CHECK: trackPlacement is "start" or "end" on a <switch>');
+        if (props.trackPlacement === 'start') wire('trackStart', 1);
+      }
       // The core sends an unbound control's new value; a controlled press sends none, and on a
       // mixed checkbox it checks, as in the DOM (the page clears `indeterminate`). An unbound
       // control needs the handler even without onChange, or it draws disabled.
-      if (!disabled && (props.onChange || props.value === undefined)) {
+      if (!disabled && !props.readOnly && (props.onChange || props.value === undefined)) {
         const { onChange, value, indeterminate } = props;
         on('onCheckedChange', next => onChange?.(next ?? (indeterminate === true || !value)), 'check');
       }
       break;
     case 'slider': {
       check.slider(props);
+      if (props.orientation !== undefined && props.orientation !== 'horizontal' && props.orientation !== 'vertical')
+        throw Error('VIEW_SLIDER: orientation is "horizontal" or "vertical"');
+      if (props.orientation === 'vertical') wire('vertical', 1);
       // One thumb of two stops at the other.
       const thumb = props[thumbMark];
       const within = value => !thumb ? value : thumb.upper ? Math.max(value, thumb.other) : Math.min(value, thumb.other);
@@ -776,7 +953,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       for (const [key, name] of [['sliderMin', 'min'], ['sliderMax', 'max'], ['sliderStep', 'step'], ['ariaLabel', 'ariaLabel']])
         wire(key, props[name]);
       if (thumb) { wire('sliderOther', thumb.other); wire('sliderThumb', thumb.upper ? 'upper' : 'lower'); }
-      if (props.secondaryValue !== undefined) wire('sliderSecondary', check.sliderSecondary(props));
+      if (props.bufferedValue !== undefined) wire('sliderSecondary', check.sliderSecondary(props));
       const { onChange, onChangeEnd, onPressChange } = props;
       if (onChangeEnd !== undefined && typeof onChangeEnd !== 'function') throw Error('VIEW_SLIDER: onChangeEnd takes a function');
       // An unbound slider needs the handler even without a callback, or it draws disabled; the core
@@ -791,7 +968,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (onPressChange !== undefined && typeof onPressChange !== 'function') throw Error('VIEW_SLIDER: onPressChange takes a function');
         const report = pressed => {
           if (onChangeEnd) pressEnd(identity, pressed, onChangeEnd);
-          return onPressChange?.(pressed);
+          return onPressChange?.(Object.freeze({ pressed, timeStamp: Date.now() }));
         };
         // Kept while disabled: a press that a disable ends still reaches its current callback.
         result.handlers.push(['onSliderPress', handle(),
@@ -825,6 +1002,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (props.value !== undefined) wire('displayValue', shown.displayValue);
         wire('sizeText', shown.sizeText);
       }
+      if (flat.length) {
+        if (props.value === undefined) throw Error(`VIEW_PROP: runs on <${tag}> describe its value; give it value or bind`);
+        if (['password', 'number', 'date', 'time'].includes(props.type))
+          throw Error(`VIEW_PROP: <input type="${props.type}"> shows ${props.type === 'password' ? 'a mask' : 'its own form of the value'}; it takes no runs`);
+      }
       if (secure) wire('secure', 1);
       if (props.autoFocus !== undefined) wire('autoFocus', +props.autoFocus);
       // A textarea whose Return key names an action submits instead of breaking the line.
@@ -845,12 +1027,13 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (rows !== undefined) wire('rows', rows);
         if (maxRows !== undefined) wire('maxRows', maxRows);
       }
-      if (!disabled) for (const name of ['onInput', 'onSubmit']) if (props[name]) on(name, props[name], 'text');
+      if (!disabled && props.onInput) on('onInput', props.onInput, 'text');
+      if (!disabled && props.onSubmit) { const { onSubmit } = props; on('onSubmit', (value, timeStamp) => onSubmit(Object.freeze({ value, timeStamp })), 'text'); }
       // Keys the page takes from the editor: the map's keys are the capture set.
-      if (props.onKeyDown !== undefined) {
-        const map = props.onKeyDown, keys = map && typeof map === 'object' ? Object.keys(map) : null;
-        if (!keys || !keys.length || keys.some(key => !editorKeys.has(key) || typeof map[key] !== 'function'))
-          throw Error(`VIEW_INPUT: onKeyDown maps ${[...editorKeys].join(', ')} to functions`);
+      if (props.keys !== undefined) {
+        const map = props.keys, keys = map && typeof map === 'object' ? Object.keys(map) : null;
+        if (!keys || !keys.length || keys.some(key => !(editingKeys.has(key) || shiftLetterKey.test(key) || isCommandChord(key)) || typeof map[key] !== 'function'))
+          throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(', ')}, Mod+Shift+<A-Z> or a useKeyCommand chord to functions`);
         if (!disabled) {
           wire('keyMap', keys.join(' '));
           on('onKeyDown', key => (Object.hasOwn(map, key) ? map[key]() !== false : false), 'key');
@@ -859,9 +1042,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.onSelectionChange !== undefined) {
         if (typeof props.onSelectionChange !== 'function') throw Error('VIEW_INPUT: onSelectionChange takes a function');
         const { onSelectionChange } = props;
-        if (!disabled) on('onSelectionChange', payload => {
-          const { start, end, caret, rects } = JSON.parse(payload);
-          onSelectionChange({ start, end, caret, rects });
+        if (!disabled) on('onSelectionChange', (payload, timeStamp) => {
+          const { start, end, caret, rects, line, lineCount } = JSON.parse(payload);
+          onSelectionChange(Object.freeze({ start, end, caret, rects, ...(line === undefined ? {} : { line, lineCount }), timeStamp }));
         }, 'text');
       }
       if (props.onPaste !== undefined) {
@@ -902,6 +1085,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         const { onChange } = props;
         on('onSelect', value => { if (unbound || value !== props.value) onChange?.(value); }, 'text');
       }
+      focusEvents();
       break;
     }
     case 'image':
@@ -913,16 +1097,16 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.onLoad) on('onImageLoad', props.onLoad, 'void', true);
       if (props.onError) {
         const { onError } = props;
-        on('onImageError', payload => {
+        on('onImageError', (payload, timeStamp) => {
           const { code, message } = JSON.parse(payload);
-          onError(Object.freeze({ code, message }));
+          onError(Object.freeze({ code, message, timeStamp }));
         }, 'text', true);
       }
       break;
     case 'video': {
       check.video(props);
-      const name = props.player === undefined ? undefined : playerName(props.player);
-      if (props.player !== undefined && name === undefined) throw Error('VIEW_VIDEO: player takes the handle useVideo() returns');
+      const name = props.ref === undefined ? undefined : playerName(props.ref);
+      if (props.ref !== undefined && name === undefined) throw Error('VIEW_VIDEO: ref on <video> takes the handle useVideo() returns');
       const source = props.src ?? props.sources;
       if (source === undefined && name === undefined) throw Error(`VIEW_PROP: ${authoringRules.exclusive.videoSource.missing}`);
       if (props.src !== undefined) wire('videoSrc', props.src);
@@ -968,30 +1152,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       wire('vectorSource', check.vector(props, fit));
       break;
     }
-    case 'plot': {
-      check.plot(props);
-      wire('plotValues', props.values); wire('plotKind', props.kind);
-      wire('plotColors', check.plotColors(props.colors, defaultSeries)); wire('ariaLabel', props.ariaLabel);
-      for (const name of ['smooth', 'area']) if (props[name] !== undefined) wire(`plot${name[0].toUpperCase()}${name.slice(1)}`, +props[name]);
-      for (const [key, name] of [['plotDomainMin', 'domainMin'], ['plotDomainMax', 'domainMax'], ['plotMarkerEmphasisScale', 'markerEmphasisScale'], ['plotSelectedIndex', 'selectedIndex']])
-        if (props[name] !== undefined) wire(key, props[name]);
-      if (props.pieLayout !== undefined) wire('plotPieLayout', props.pieLayout);
-      if (props.onSelect) { const { onSelect, values } = props; on('onPlotSelect', index => {
-        if (Number.isInteger(index) && index >= -1 && index < values.length) onSelect(index);
-      }, 'number'); }
-      const count = props.values.length, points = (count - 1) * (props.smooth ? 8 : 1) + 1;
-      result.plotWork = props.kind === 'pie' ? 256 + count : props.kind === 'line'
-        ? points * (props.area ? 2 : 1) + 2 * count + (props.area ? 2 : 0) : 8 * count;
-      break;
-    }
   }
   if ((tag === 'scroll' || tag === 'list') && props.onScrollEdge !== undefined) {
     const { onScrollEdge } = props;
     if (typeof onScrollEdge !== 'function') throw Error('VIEW_PROP: onScrollEdge takes a function');
-    on('onScrollEdge', payload => {
-      const { edge, at } = JSON.parse(payload);
-      if ((edge === 'start' || edge === 'end') && typeof at === 'boolean') onScrollEdge(Object.freeze({ edge, at }));
-    }, 'text');
+    on('onScrollEdge', scrollEdgeCallback(identity, onScrollEdge, ['onScrollEdge', tag, props.testId]), 'text');
   }
   if ((tag === 'scroll' || tag === 'list') && props.onVisibleChange !== undefined) {
     const { onVisibleChange, itemKeys } = props;
@@ -1001,6 +1166,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   if (tag === 'list') {
     check.listKeys(props);
     result.list = listState(props, identity, direction, parent.contexts);
+    result.list.inGrid = parent.inGrid || props.role === 'grid';
     render.lists++;
   } else if (runs) {
     // Nested spans flatten into one run list; inner runs layer over the outer span's style.
@@ -1008,24 +1174,30 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     // A popover or dialog a run's component returns beside it takes no inline space: it is lifted
     // out and placed after the paragraph, where the top layer draws it anyway.
     const lifted = [];
-    const runOf = (child, slot, key, inFragment, nesting) => {
-      if (nesting > 128) throw Error('VIEW_LIMIT: children too deep');
-      const part = slot === undefined ? `key:${JSON.stringify(key)}` : `position:${slot}`;
-      const run = resolveNode(inline(child) ? h('span', {}, child) : child, `${identity}/${tag}/${part}`, depth + 1, {
-        tag, typography: style.typography, direction, extra, inText: true, inControl: parent.inControl, inLink: parent.inLink || tag === 'link',
-        inDialog: parent.inDialog, popovers: parent.popovers, contexts: parent.contexts,
-      });
+    const runParent = {
+      tag, typography: style.typography, direction, extra, inText: true, inControl: parent.inControl, inLink: parent.inLink || tag === 'link',
+      inDialog: parent.inDialog, popovers: parent.popovers, contexts: parent.contexts,
+      inEditor: parent.inEditor || editor, inShorthand: parent.inShorthand || props.shorthand === true,
+    };
+    const runOf = (child, slot, key) => {
+      const run = resolveNode(inline(child) ? h('span', {}, child) : child, `${identity}/${tag}/${sitePart(true, slot, key)}`, depth + 1, runParent,
+        { base: `${identity}/${tag}/`, slot, key, run: true, depth: depth + 1, nesting: 0 });
+      return run?.fragment ? run.fragment.flatMap(entry => entry.claimOnly ? [] : takeRun(entry.node, true)) : takeRun(run, false);
+    };
+    const takeRun = (run, inFragment) => {
       if (run === null) return [];
-      if (run.fragment) return run.fragment.flatMap(inner => key === undefined
-        ? runOf(inner.child, inner.slot === undefined ? undefined : `${slot}.${inner.slot}`, inner.key, true, nesting + 1)
-        : runOf(inner.child, undefined, JSON.stringify([key, inner.key ?? `#${inner.slot}`]), true, nesting + 1));
       if (run.lifted) lifted.push(...run.lifted);
       if (run.wire.some(([name]) => name === 'topLayer')) { lifted.push(run); return []; }
       if (inFragment && run.element !== 'span' && run.element !== 'link')
         throw Error(`VIEW_TEXT: a component inside <${tag}> returns a <${run.element}> beside its text; with text it may return <span>, <link>, a popover or a <dialog>`);
       return (run.element === 'span' || run.element === 'link') && run.children.length ? run.children : [run];
     };
-    result.children = flat.flatMap((child, position) => runOf(child, authored[position].slot, authored[position].key, false, 0));
+    result.children = flat.flatMap((child, position) => runOf(child, authored[position].slot, authored[position].key));
+    if (props.shorthand === true) result.children = result.children.map(run => ({ ...run, shorthand: true }));
+    else if (tag === 'span' || editor) result.children = shorthandGroups(result.children, editor);
+    if (editor) editorRuns(tag, props.value, result.children);
+    // The host counts every run of one <text> together.
+    if (!parent.inText && overText(result.children.map(run => run.text).join(''))) throw textTooLong(tag);
     if (lifted.length) result.lifted = lifted;
     // A styled link becomes consecutive link pieces sharing one handle, label and pressed style.
     if (tag === 'link') result.children = result.children.map((piece, i) => ({
@@ -1037,27 +1209,27 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   } else if (!leaf) {
     // Placed children and, for unkeyed ones, the slot they were authored at.
     const keys = new Set(), last = flat.length - 1, placed = [], slots = [];
-    const place = ({ child, slot: at, key }, position, nesting) => {
-      if (nesting > 128) throw Error('VIEW_LIMIT: children too deep');
+    const claim = key => {
       if (key !== undefined && typeof key !== 'string') throw Error('VIEW_KEY: expected string');
       if (key !== undefined && keys.has(key)) throw Error(`VIEW_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
       if (key !== undefined) keys.add(key);
-      const part = key === undefined ? `position:${at}` : `key:${JSON.stringify(key)}`;
-      const node = resolveNode(child, `${identity}/${tag}/${part}`, depth + 1, {
+    };
+    const place = ({ child, slot: at, key }, position) => {
+      claim(key);
+      const node = resolveNode(child, `${identity}/${tag}/${sitePart(false, at, key)}`, depth + 1, {
         tag, typography: style.typography, direction, extra: position < last ? style.children : undefined, every: style.every,
         sibling: { index: position, count: flat.length },
         inControl: parent.inControl || admission.tags[element.wire].children === 'content',
         inBlockLink: parent.inBlockLink || block,
         inDialog: parent.inDialog || tag === 'dialog',
+        inGrid: parent.inGrid || props.role === 'grid',
         popovers: props[popoverScope] ?? parent.popovers, contexts: parent.contexts,
-      });
-      // A component's fragment opens in its place, named under the component's slot or key.
-      if (node?.fragment) {
-        for (const inner of node.fragment) place(key === undefined
-          ? { ...inner, slot: inner.slot === undefined ? undefined : `${at}.${inner.slot}`, key: inner.key }
-          : { child: inner.child, key: JSON.stringify([key, inner.key ?? `#${inner.slot}`]) }, position, nesting + 1);
-        return;
-      }
+      }, { base: `${identity}/${tag}/`, slot: at, key, run: false, depth: depth + 1, nesting: 0 });
+      // A component's fragment opens in its place, each child named under the component's slot or key.
+      if (node?.fragment) for (const entry of node.fragment) { claim(entry.key); if (!entry.claimOnly) take(entry.node, entry.slot, entry.key); }
+      else take(node, at, key);
+    };
+    const take = (node, at, key) => {
       if (node === null) return;
       if (key === undefined) { placed.push(node); slots.push(at); }
       else {
@@ -1067,8 +1239,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       }
       for (const layer of liftedFrom(node, key === undefined ? `position:${at}` : `key:${key}`)) { placed.push(layer); slots.push(undefined); }
     };
-    for (let position = 0; position < authored.length; position++) place(authored[position], position, 0);
+    for (let position = 0; position < authored.length; position++) place(authored[position], position);
     result.children = placed;
+    if (style.children && placed.some(child => child.fields?.display === 'contents'))
+      throw Error(spacedContents);
     // A pressable control around nothing but another control adds a second target for one action.
     if ((tag === 'button' || tag === 'checkbox') && result.children.length === 1 && interactiveTags.has(result.children[0].tag))
       throw Error(`VIEW_BUTTON: <${tag}> holds only a <${result.children[0].tag}>; put the action on that control`);
@@ -1088,7 +1262,7 @@ export function liftedFrom(node, part) {
 }
 
 // Whether a resolved node or one below it is disabled.
-const holdsDisabled = node => node.props?.disabled === true || (node.children ?? []).some(holdsDisabled);
+const holdsDisabled = node => (node.props !== undefined && disabledStyle(node.props)) || (node.children ?? []).some(holdsDisabled);
 
 // The structural pseudo-classes a node matches: position among its siblings, or no content.
 function structure(sibling, flat) {
@@ -1161,8 +1335,12 @@ function authoredRules(tag, props, parent) {
   }
 }
 
-function semantics(tag, props, wire) {
-  const { role, headingLevel, ariaLevel, ariaHidden, ariaLive } = props;
+// A UTF-16 unit is at most 3 UTF-8 bytes, so only a long string is measured.
+const overText = text => text.length * 3 > limits.textBytes && utf8Bytes(text, Infinity) > limits.textBytes;
+const textTooLong = tag => Error(`UI_TEXT: <${tag}> holds more than ${limits.textBytes / 1024} KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows`);
+
+function semantics(tag, props, wire, parent) {
+  const { role, ariaLevel, ariaHidden, ariaLive } = props;
   if (role !== undefined) {
     if (!fieldOptions.role.includes(role)) throw Error(`VIEW_PROP: role must be one of ${fieldOptions.role.join(', ')}`);
     // A <dialog> wires its own role.
@@ -1194,15 +1372,25 @@ function semantics(tag, props, wire) {
   }
   const current = props['aria-current'];
   if (current !== undefined && current !== false) {
-    if (current !== true && current !== 'page' && current !== 'step') throw Error('VIEW_PROP: aria-current is "page", "step" or a boolean');
+    if (current !== true && (current === 'true' || !fieldOptions.ariaCurrent.includes(current))) throw Error('VIEW_PROP: aria-current is "page", "step", "location", "date" or a boolean');
     wire('ariaCurrent', String(current));
   }
-  if (headingLevel !== undefined) {
-    if (!Number.isInteger(headingLevel) || headingLevel < 1 || headingLevel > 6) throw Error('VIEW_PROP: headingLevel is an integer 1..6');
-    wire('headingLevel', headingLevel);
+  const sort = props['aria-sort'];
+  if (sort !== undefined) {
+    if (!fieldOptions.ariaSort.includes(sort)) throw Error('VIEW_PROP: aria-sort is "ascending" or "descending"; leave it out while unsorted');
+    wire('ariaSort', sort);
   }
-  if (ariaLevel !== undefined) {
-    if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 32) throw Error('VIEW_PROP: aria-level is an integer 1..32');
+  if (props.ariaDisabled !== undefined) {
+    if (typeof props.ariaDisabled !== 'boolean') throw Error('VIEW_PROP: aria-disabled is a boolean');
+    if (props.ariaDisabled) wire('ariaDisabled', 1);
+  }
+  // One authored name; a heading's level and a tree item's or row's depth stay two fields on the wire.
+  if (ariaLevel !== undefined && role === 'heading') {
+    if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 6) throw Error('VIEW_PROP: a heading\'s aria-level is an integer 1..6');
+    wire('headingLevel', ariaLevel);
+  } else if (ariaLevel !== undefined) {
+    if ((role !== 'treeitem' && role !== 'row') || (role === 'row' && !parent.inGrid)) throw Error(`VIEW_PROP: ${authoringRules.prop['aria-level'][0].error}`);
+    if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 32) throw Error('VIEW_PROP: a tree item\'s or row\'s aria-level is an integer 1..32');
     wire('ariaLevel', ariaLevel);
   }
   if (props.tabIndex !== undefined) {
@@ -1264,10 +1452,10 @@ function dragElement(tag, props, wire, on, release, key) {
   const sent = cell === undefined && snapIndex !== undefined ? controlledSnap(key, index) : index;
   wire('drag', { axis, points, index: sent, ...(release ? { release } : {}) });
   const close = props[dragClose];
-  on('onDragEvent', payload => {
+  on('onDragEvent', (payload, timeStamp) => {
     const event = JSON.parse(payload);
-    if (event.phase === 'start') onDragStart?.();
-    else if (event.phase === 'end') onDragEnd?.({ index: event.index, velocity: event.velocity });
+    if (event.phase === 'start') onDragStart?.(Object.freeze({ timeStamp }));
+    else if (event.phase === 'end') onDragEnd?.(Object.freeze({ index: event.index, velocity: event.velocity, timeStamp }));
     else if (event.phase === 'settle' && Number.isInteger(event.index) && event.index >= 0 && event.index < points.length) {
       if (cell !== undefined && cell.value !== event.index) cell.set(event.index);
       else if (snapIndex !== undefined) {
@@ -1282,14 +1470,25 @@ function dragElement(tag, props, wire, on, release, key) {
 // A select's options, validated and sent whole.
 function selectOptions(props) {
   if (!Array.isArray(props.options) || !props.options.length || props.options.length > limits.selectOptions) throw Error(`VIEW_SELECT: expected 1..${limits.selectOptions} options`);
-  const values = new Set();
+  const values = new Set(), ended = new Set();
+  let current;
   return props.options.map(option => {
-    if (!option || typeof option !== 'object' || Object.keys(option).some(k => !['value', 'label', 'disabled', 'data-testid'].includes(k)) ||
+    if (!option || typeof option !== 'object' || Object.keys(option).some(k => !['value', 'label', 'disabled', 'data-testid', 'group'].includes(k)) ||
         typeof option.value !== 'string' || !option.value.length || option.value.length > 256 || values.has(option.value) ||
-        typeof option.label !== 'string' || !validInputText(option.label) || (option.disabled !== undefined && typeof option.disabled !== 'boolean'))
+        typeof option.label !== 'string' || !validInputText(option.label) || (option.disabled !== undefined && typeof option.disabled !== 'boolean') ||
+        // The picker names the group by it, as an `aria-label`.
+        (option.group !== undefined && (typeof option.group !== 'string' || !option.group.trim() || utf8Bytes(option.group, 1025) > 1024 || option.group.includes('\0'))))
       throw Error('VIEW_SELECT: invalid or duplicate option');
+    if (option.group !== current) {
+      if (current !== undefined) ended.add(current);
+      if (ended.has(option.group)) throw Error(`VIEW_SELECT: the options of group "${option.group}" sit next to each other`);
+      current = option.group;
+    }
     values.add(option.value);
-    return option.disabled ? { value: option.value, label: option.label, disabled: true } : { value: option.value, label: option.label };
+    const out = { value: option.value, label: option.label };
+    if (option.disabled) out.disabled = true;
+    if (option.group !== undefined) out.group = option.group;
+    return out;
   });
 }
 

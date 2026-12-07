@@ -7,7 +7,7 @@ const dateFormatCache = new Map();
 const periodCache = new Map();
 const dateSizeCache = new Map();
 
-function normalizeLocale(language) {
+export function normalizeLocale(language) {
   const tag = String(language ?? '').trim().replace(/_/g, '-');
   if (!tag) return 'en-US';
   try {

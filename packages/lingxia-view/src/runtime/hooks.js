@@ -65,7 +65,7 @@ export function local(key, initial, kind = '') {
     throw Error('VIEW_SCOPE: invalid local state');
   const { candidate, scope } = render;
   const id = JSON.stringify(kind ? [scope, kind, key] : [scope, key]);
-  const cell = candidate.locals.get(id) ?? render.lookupLocals?.get(id) ?? page.locals.get(id) ?? { value: immutable(initial, 0, true) };
+  const cell = candidate.locals.get(id) ?? render.lookupLocals?.get(id) ?? page.locals.get(id) ?? page.pending.get(id) ?? { value: immutable(initial, 0, true) };
   candidate.locals.set(id, cell);
   for (const collector of render.collectors) collector.set(id, cell);
   // One binding per cell, so a closure that captured it stays equal across renders.
@@ -78,11 +78,14 @@ export function local(key, initial, kind = '') {
     },
     set(value) {
       outsideRender('state mutation');
-      // A cell of the prepared candidate takes the value when that candidate commits.
-      if (page.locals.get(id) !== cell && render.candidate?.locals.get(id) !== cell)
-        throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
+      // A cell of the prepared candidate takes the value when that candidate commits; an unmounted
+      // cell has no reader, so a late result lands nowhere.
+      if (page.locals.get(id) !== cell && render.candidate?.locals.get(id) !== cell) return;
       if (typeof value === 'function') value = value(page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       page.updates.set(cell, immutable(value, 0, true));
+      cell.echo = undefined;
+      // A value from elsewhere: the editor starts a new history, not an undo step.
+      if (cell.selection?.length === 4) cell.selection = cell.selection.slice(0, 3);
     },
     focus() {
       outsideRender('focus');
@@ -101,7 +104,9 @@ export function local(key, initial, kind = '') {
       outsideRender('setSelection');
       const value = editorValue(id, cell, where, 'setSelection');
       selectionRange(value, start, end, 'setSelection');
-      cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end];
+      // After a replaceRange in the same handler, still part of its undo step.
+      const pageEdit = cell.selection?.length === 4 && page.updates.has(cell);
+      cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end, ...(pageEdit ? [1] : [])];
       page.updates.set(cell, value);
     },
     replaceRange(start, end, text) {
@@ -110,12 +115,22 @@ export function local(key, initial, kind = '') {
       selectionRange(value, start, end, 'replaceRange');
       if (typeof text !== 'string') throw Error('VIEW_LOCAL: replaceRange takes (start, end, text) with text a string');
       const at = start + text.length;
-      cell.selection = [(cell.selection?.[0] ?? 0) + 1, at, at];
+      // One undo step on the focused editor, unless a set() in this handler already changed the value.
+      const pending = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
+      const pageEdit = pending === cell.value || pending === cell.echo || cell.selection?.length === 4;
+      cell.selection = [(cell.selection?.[0] ?? 0) + 1, at, at, ...(pageEdit ? [1] : [])];
       page.updates.set(cell, immutable(value.slice(0, start) + text + value.slice(end), 0, true));
     },
   });
   bindings.set(binding, { key: id, cell });
   return binding;
+}
+
+/** A bound editor's change: the editor already shows it, so a replaceRange after it stays a page edit. */
+export function editorEcho(binding, value) {
+  binding.set(value);
+  const entry = bindings.get(binding);
+  if (entry && typeof value === 'string') entry.cell.echo = value;
 }
 
 // A text cell's latest value, for the selection calls on the editor bound to it.
@@ -322,16 +337,16 @@ export function useRequest(action, settings) {
     { reload: guard('request reload', resource.reload) });
 }
 
-/** One action run from handlers; a stream adds `cancel` and `onData`. */
+/** One action run from handlers, with `cancel`; a stream adds `onData`. */
 export function useAction(action, settings) {
   const key = hookKey('useAction');
   if (arguments.length > 2) throw Error('VIEW_ACTION: useAction takes (action, { onData })');
   const target = pageAction(action, 'VIEW_ACTION', ['call', 'stream']);
   const { onData } = options(settings, target?.stream === false ? [] : ['onData'], 'VIEW_ACTION', target?.stream === false ? 'no options for a unary action' : '{ onData? }');
   const resource = own(key, { status: 'idle', value: null, result: null, error: null }, 'action', state => actionResource(state, report), { action: target?.action, stream: target?.stream, onData });
-  const run = guard('action run', resource.run);
-  if (!target?.stream) return view(resource, ['status', 'value', 'error'], { run });
-  return view(resource, onData ? ['status', 'result', 'error'] : ['status', 'value', 'result', 'error'], { run, cancel: guard('action cancel', resource.cancel) });
+  const run = guard('action run', resource.run), cancel = guard('action cancel', resource.cancel);
+  if (!target?.stream) return view(resource, ['status', 'value', 'error'], { run, cancel });
+  return view(resource, onData ? ['status', 'result', 'error'] : ['status', 'value', 'result', 'error'], { run, cancel });
 }
 
 /** A two-way channel to a Logic action, open while mounted; reopens when `params` change. */

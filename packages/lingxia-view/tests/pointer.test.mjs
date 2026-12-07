@@ -10,7 +10,7 @@ import { decode } from './support/wire.mjs';
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
 const byId = (nodes, id) => nodes.find(node => node.testId === id);
 
-test('onPointer hears each event as a frozen object; pointerAxis travels only when it is not both', () => {
+test('onPointer hears each event as a frozen object with its timeStamp; pointerAxis travels only when it is not both', () => {
   reset();
   const seen = [];
   const view = () => h('page', {},
@@ -28,8 +28,8 @@ test('onPointer hears each event as a frozen object; pointerAxis travels only wh
   assert.equal(byId(nodes, 'both').props.pointerHold, undefined);
   assert.equal(byId(nodes, 'plain').props.onPointer, undefined, 'an element without the prop sends nothing');
   const event = { phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointer: 'touch' };
-  assert.equal(dispatch(byId(nodes, 'both').props.onPointer, JSON.stringify(event)), true);
-  assert.deepEqual(seen, [event]);
+  assert.equal(dispatch(byId(nodes, 'both').props.onPointer, JSON.stringify(event), 1234), true);
+  assert.deepEqual(seen, [{ ...event, timeStamp: 1234 }]);
   assert.ok(Object.isFrozen(seen[0]));
 });
 
@@ -42,15 +42,15 @@ test('onPointer and pointerAxis refuse other elements and values', () => {
   assert.throws(page(() => h('view', { onPointer() {}, pointerAxis: 'z' })), /VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"/);
 });
 
-test('an onPointer element may report the value its handler steps; other elements still may not', () => {
+test('an onAdjust element reports the value its steps change; other elements may not', () => {
   reset();
-  const node = byId(render(() => h('page', {}, h('view', { onPointer() {}, 'aria-label': 'Sales', 'aria-valuenow': 2, 'aria-valuemin': 0,
+  const node = byId(render(() => h('page', {}, h('view', { onAdjust() {}, 'aria-label': 'Sales', 'aria-valuenow': 2, 'aria-valuemin': 0,
     'aria-valuemax': 11, 'aria-valuetext': 'March: 42', 'data-testid': 'plot' }))), 'plot');
   assert.equal(node.props.ariaValueNow, 2);
   assert.equal(node.props.ariaValueMax, 11);
   assert.equal(node.props.ariaValueText, 'March: 42');
   assert.throws(() => prepare(() => h('page', {}, h('view', { 'aria-valuenow': 2 })), { env: {} }),
-    /VIEW_PROP: aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element/);
+    /VIEW_PROP: aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onAdjust element/);
 });
 
 const page = `import { useLocal } from '@lingxia/view';

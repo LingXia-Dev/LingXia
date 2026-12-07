@@ -15,7 +15,7 @@ import { loadScripts } from './support/script.mjs';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const docs = join(packageRoot, '../../docs/view');
-globalThis.__lingxiaViewHost = { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 const env = {
   appearance: 'light', viewport: { width: 390, height: 844 }, insets: { top: 47, right: 0, bottom: 34, left: 0 },
@@ -72,14 +72,21 @@ async function project(block, run) {
     await writePage(root, block);
     if (block.theme) await writeFile(join(root, 'theme.css'), block.theme);
     if (block.messages) {
-      // The build compiles ICU; these examples use plain text and `{name}` only.
-      const said = Object.entries(block.messages).map(([key, { defaultMessage }]) =>
-        `${JSON.stringify(key)}: (a, f) => f.j(${JSON.stringify(defaultMessage.split(/(\{\w+\})/))}.map(part => /^\{\w+\}$/.test(part) ? String(a[part.slice(1, -1)]) : part))`);
+      // The build compiles ICU; these examples use plain text, `{name}` and unnested tags only.
+      const sources = Object.fromEntries(Object.entries(block.messages).map(([key, { defaultMessage }]) => [key, defaultMessage]));
       await mkdir(join(root, '.lingxia', 'i18n'), { recursive: true });
       await writeFile(join(root, '.lingxia', 'i18n', 'index.js'),
-        `export const source = 'en-US';
-export const languages = { 'en-US': { ${said.join(', ')} } };
-export const formatter = () => ({ j: parts => parts.join('') });
+        `const say = (text, a, f) => f.j(text.split(/(<\\w+>.*?<\\/\\w+>|\\{\\w+\\})/).filter(Boolean).map(part => {
+  const tag = part.match(/^<(\\w+)>(.*)<\\/\\1>$/);
+  return tag ? f.tag(a[tag[1]], tag[2], tag[1]) : /^\\{\\w+\\}$/.test(part) ? String(a[part.slice(1, -1)]) : part;
+}));
+export const source = 'en-US';
+export const languages = { 'en-US': Object.fromEntries(Object.entries(${JSON.stringify(sources)}).map(([key, text]) => [key, (a, f) => say(text, a, f)])) };
+export const formatter = () => ({
+  j: parts => (parts.every(part => typeof part === 'string') ? parts.join('') : parts),
+  i: value => [String(value)],
+  tag: (fn, contents) => (typeof fn === 'function' ? fn(contents) : contents),
+});
 `);
     }
     return await run(root);

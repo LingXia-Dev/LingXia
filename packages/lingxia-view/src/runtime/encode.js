@@ -58,6 +58,8 @@ const initialWindow = count => ({ start: 0, end: Math.min(1, count), leading: 0,
 const slices = new WeakMap();
 /** Nodes worth keeping an encoding for: what a later render is likely to reuse whole. */
 export const sliceable = new WeakSet();
+/** `node`'s encoding no longer stands: a node inside it changed after it was resolved. */
+export function dropSlice(node) { slices.delete(node); }
 
 // Buffers are numbered (a trailing header); the host decodes each and acknowledges the last one it
 // holds. A reused subtree written in that buffer goes as a reference to its nodes there.
@@ -94,12 +96,11 @@ export function encodeTree(tree, windows) {
   const older = host && Number.isInteger(host.maxField) && host.maxField < maxField ? key => unknownToHost(key, host) : () => false;
   const put = (key, value) => { if (!older(key)) output.push(field[key], value); };
   const serial = ++wireSerial;
-  const output = []; let count = 0, plotWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
+  const output = []; let count = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
   // Header offsets, registered callbacks, lists written and the deepest level, for cutting slices.
   const heads = [], handled = []; let lists = 0, deepest = 0;
   const paste = (slice, parent, depth) => {
     if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error('VIEW_LIMIT: candidate too large');
-    if ((plotWork += slice.plotWork) > 16384) throw Error('VIEW_LIMIT: plot geometry budget exceeded');
     if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error('VIEW_ANIMATION: page payload budget exceeded');
     if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error('VIEW_PROP: data-* page budget exceeded');
     for (let i = 0; i < slice.handlers.length; i++) { const entry = slice.handlers[i]; candidate.callbacks.set(entry[0], entry[1]); handled.push(entry); }
@@ -125,7 +126,7 @@ export function encodeTree(tree, windows) {
     const slice = slices.get(node);
     if (slice) return paste(slice, parent, depth);
     if (!sliceable.has(node)) return writeNode(node, parent, depth);
-    const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, plotWork, animationBytes, dataBytes };
+    const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, animationBytes, dataBytes };
     deepest = depth;
     writeNode(node, parent, depth);
     const heads2 = heads.slice(mark.heads);
@@ -133,7 +134,7 @@ export function encodeTree(tree, windows) {
       const values = output.slice(index), at = heads2.map(head => head - index);
       for (let i = 1; i < at.length; i++) values[at[i] + 1] -= index;
       slices.set(node, { values, heads: at, handlers: handled.slice(mark.handled), depth: deepest - depth, nodes: count - mark.count,
-        plotWork: plotWork - mark.plotWork, animationBytes: animationBytes - mark.animationBytes, dataBytes: dataBytes - mark.dataBytes,
+        animationBytes: animationBytes - mark.animationBytes, dataBytes: dataBytes - mark.dataBytes,
         serial, offset: index });
     }
     deepest = Math.max(deepest, mark.deepest);
@@ -176,10 +177,6 @@ export function encodeTree(tree, windows) {
       if (older(handler[0])) continue;
       candidate.callbacks.set(handler[1], handler[2]); handled.push([handler[1], handler[2]]); output.push(field[handler[0]], handler[1]);
     }
-    if (node.plotWork) {
-      plotWork += node.plotWork;
-      if (plotWork > 16384) throw Error('VIEW_LIMIT: plot geometry budget exceeded');
-    }
     if (node.rowIndex !== undefined) put('listRowIndex', node.rowIndex);
     if (node.slot !== undefined) put('childSlot', node.slot);
     let window, seededAnchor = false;
@@ -188,9 +185,11 @@ export function encodeTree(tree, windows) {
       window = windows[identity] ?? node.list.window ?? initialWindow(props.count);
       if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 ||
           window.end < window.start || window.end > Math.max(props.count, node.list.previousCount) ||
-          ![window.leading, window.trailing].every(v => Number.isFinite(v) && v >= 0 && v <= 1638400000)) throw Error('VIEW_LIST: invalid window');
+          ![window.leading, window.trailing].every(v => Number.isFinite(v) && v >= 0 && v <= 1638400000) ||
+          (window.pinned !== undefined && (!Number.isSafeInteger(window.pinned) || window.pinned < 0 || (window.pinned >= window.start && window.pinned < window.end) ||
+            !(Number.isFinite(window.pinnedSpacer) && window.pinnedSpacer >= 0 && window.pinnedSpacer <= 1638400000)))) throw Error('VIEW_LIST: invalid window');
       // A full render may shrink the list before native can reconcile its old window.
-      if (window.end > props.count) window = initialWindow(props.count);
+      if (window.end > props.count || window.pinned >= props.count) window = initialWindow(props.count);
       const typography = node.list.rowSource ? JSON.stringify(node.typography ?? null) : undefined;
       if (node.list.reusable && node.list.reusable.typography === typography) {
         node.list.cache = new Map(node.list.reusable.rows);
@@ -212,6 +211,7 @@ export function encodeTree(tree, windows) {
       node.list.previousCount = props.count;
       node.list.window = { ...window };
       put('listId', identity); put('listCount', props.count); put('listLeading', window.leading); put('listTrailing', window.trailing);
+      if (window.pinned !== undefined) put('listPinnedSpacer', window.pinnedSpacer);
       if (props.itemKeys !== undefined) {
         const { bytes } = keyPayload(props.itemKeys);
         itemKeyBytes += bytes;
@@ -234,8 +234,13 @@ export function encodeTree(tree, windows) {
 
 function writeRows(node, window, index, depth, write) {
   const visibleKeys = new Set();
-  for (const i of node.list.cache.keys()) if (i < window.start || i >= window.end) { node.list.cache.delete(i); node.list.pure.delete(i); }
-  for (let i = window.start; i < window.end; i++) {
+  // A row the engine pins (lifted, or moved by a key) stays built apart from the window, in its place in the row order.
+  const { pinned } = window;
+  const built = i => (i >= window.start && i < window.end) || i === pinned;
+  for (const i of node.list.cache.keys()) if (!built(i)) { node.list.cache.delete(i); node.list.pure.delete(i); }
+  const rows = Array.from({ length: window.end - window.start }, (_, at) => window.start + at);
+  if (pinned !== undefined) pinned < window.start ? rows.unshift(pinned) : rows.push(pinned);
+  for (const i of rows) {
     const cells = new Map(); render.collectors.push(cells);
     try {
       let row = node.list.cache.get(i), key = node.list.states.get(i)?.key;
@@ -261,7 +266,7 @@ function writeRows(node, window, index, depth, write) {
   // Rows outside the window keep an entry only for state to come back to.
   for (const [i, state] of node.list.states) {
     if (state.locals.size) retainCells(state.locals);
-    else if (i < window.start || i >= window.end) node.list.states.delete(i);
+    else if (!built(i)) node.list.states.delete(i);
   }
 }
 
@@ -295,7 +300,7 @@ function renderRowTimed(node, i, cells, depth) {
     }
     // Rows are siblings in the list, so structural variants see their row index.
     const content = resolveNode(value, render.scope, depth + 2, { typography: node.typography, sibling: { index: i, count: props.count },
-      direction: node.list.direction, contexts: node.list.contexts });
+      direction: node.list.direction, contexts: node.list.contexts, inGrid: node.list.inGrid });
     if (content?.fragment) throw Error('VIEW_LIST: a row returns one node; wrap its fragment in <view>');
     const row = { tag: 'view', element: 'view', props: { key }, fields, states: {}, wire: [], handlers: [], identity: render.scope,
       rowIndex: i, text: '', children: content === null ? [] : [content, ...liftedFrom(content, 'row')] };

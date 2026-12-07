@@ -25,7 +25,7 @@ test('useElement focuses and reveals the element ref attaches it to, and reads i
   assert.equal(byId(nodes, 'card').props.elementId, 'card', 'the author\'s id stays');
   assert.equal(card.box, null);
   dispatch(byId(nodes, 'card').props.onLayout, JSON.stringify({ width: 120, height: 40, minContentWidth: 10, maxContentWidth: 90 }));
-  assert.deepEqual(card.box, { width: 120, height: 40, minContentWidth: 10, maxContentWidth: 90 });
+  assert.deepEqual(card.box, { width: 120, height: 40, minContentWidth: 10, maxContentWidth: 90, truncated: false });
   field.focus();
   nodes = render(view);
   assert.equal(byId(nodes, 'name').props.focusRequest, 1);
@@ -43,7 +43,8 @@ test('a handle whose element left does nothing and says so once in dev', () => {
     const view = () => { handle = useElement(); return h('page', {}, shown ? h('view', { ref: handle }) : null); };
     render(view);
     shown = false; render(view);
-    handle.focus(); handle.reveal();
+    // A focus waits for the render it causes, in case that brings the element back; then it lapses.
+    handle.focus(); render(view); handle.reveal();
     assert.equal(takeReveals(), '[]');
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], /VIEW_REF: focus\(\) on the useElement handle .* did nothing: its element is not on the page/);
@@ -64,4 +65,19 @@ test('a canvas handle reaches its element too', () => {
   assert.equal(pad.box.width, 50);
   pad.reveal();
   assert.equal(takeReveals(), JSON.stringify([byId(nodes, 'pad').props.elementId]));
+});
+
+test('focus() from the handler that brings its element on focuses it as it arrives; one that never comes lapses', () => {
+  let handle, open;
+  const view = () => {
+    handle = useElement(); open = useLocal(false);
+    return h('page', {}, open.value ? h('button', { ref: handle, 'data-testid': 'first', onClick() {} }, 'First') : null);
+  };
+  render(view);
+  open.set(true); handle.focus();
+  assert.equal(byId(render(view), 'first').props.focusRequest, 1);
+  open.set(false); render(view);
+  handle.focus(); render(view);
+  open.set(true);
+  assert.equal(byId(render(view), 'first').props.focusRequest, 1, 'the lapsed request is not carried to a later mount');
 });

@@ -50,11 +50,11 @@ function setFullscreen(name) {
     if (page.locals.get(key) === cell) reader.binding.set({ ...reader.binding.value, fullscreen: fullscreenName === each });
   }
   for (const each of touched) for (const handler of page.committed?.fullscreenHandlers?.get(each) ?? []) {
-    try { handler(Object.freeze({ fullscreen: fullscreenName === each })); } catch (error) { report(error); }
+    try { handler(Object.freeze({ fullscreen: fullscreenName === each, timeStamp: Date.now() })); } catch (error) { report(error); }
   }
 }
 
-/** The player name a `player` prop carries, or undefined when it is not a `useVideo` handle. */
+/** The player name a `ref` on a `<video>` carries, or undefined when it is not a `useVideo` handle. */
 export const playerName = handle => players.get(handle);
 
 export function useVideo() {

@@ -1,4 +1,6 @@
-import { resourceError } from './errors.js';
+import { bridgeError, resourceError } from './errors.js';
+import { callArguments } from './actions.js';
+import { abortReason } from './abort.js';
 
 const aborted = error => error?.code === 'E_ABORT';
 const settle = value => value ?? null;
@@ -6,9 +8,13 @@ const settle = value => value ?? null;
 // Only committed definitions start work; tickets invalidate late results. A reload keeps the
 // previous value visible and marks it stale until the new one lands.
 export function requestResource(state, report) {
-  let definition, mounted = false, ticket = 0, stream, snapshot = state.value;
+  let definition, mounted = false, ticket = 0, stream, call, snapshot = state.value;
   const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
-  const stop = () => { const old = stream; stream = undefined; old?.cancel(); };
+  // A load superseded or unmounted is canceled, so Logic stops working on it.
+  const stop = () => {
+    const old = stream; stream = undefined; old?.cancel();
+    const calling = call; call = undefined; calling?.abort(abortReason('The request was superseded'));
+  };
   const failed = (current, error) => {
     if (mounted && current === ticket) update({ status: 'failed', stale: snapshot.value !== null, error: resourceError(error, report) });
   };
@@ -19,10 +25,15 @@ export function requestResource(state, report) {
     update({ status: 'pending', stale: snapshot.value !== null, error: null, result: null });
     const params = definition.params === undefined ? [] : [definition.params];
     if (!definition.stream) {
+      const controller = call = new AbortController();
       try {
-        const value = await definition.action(...params);
+        const value = await definition.action(definition.params, { signal: controller.signal });
+        if (call === controller) call = undefined;
         if (mounted && current === ticket) update({ status: 'done', stale: false, value: settle(value), error: null });
-      } catch (error) { failed(current, error); }
+      } catch (error) {
+        if (call === controller) call = undefined;
+        failed(current, error);
+      }
       return;
     }
     try {
@@ -60,18 +71,26 @@ const unmounted = report => Object.freeze({ ok: false, error: resourceError(Erro
 // One action run from handlers: the latest run owns the state, and `run` never rejects. A stream's
 // run settles with its return value; `onData` takes its items instead of `value`.
 export function actionResource(state, report) {
-  let definition, mounted = false, ticket = 0, stream, snapshot = state.value;
+  let definition, mounted = false, ticket = 0, stream, call, snapshot = state.value;
   const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
+  // Cancels what is in flight; false when nothing was.
   const stop = () => {
-    const old = stream; stream = undefined;
-    if (!old) return false;
-    old.cancel();
-    return true;
+    const old = stream, calling = call; stream = call = undefined;
+    old?.cancel();
+    calling?.abort(abortReason('The call was canceled'));
+    return old !== undefined || calling !== undefined;
   };
-  const runStream = async (current, params) => {
+  // A cancel by the caller's signal, or by `cancel()`, is `E_ABORT`; a signal that timed out
+  // (`AbortSignal.timeout`) is a failure, `E_TIMEOUT`, so the page can say so.
+  const failureOf = (error, signal) => {
+    if (!signal?.aborted) return resourceError(error, report);
+    if (signal.reason?.name === 'TimeoutError') return resourceError(bridgeError('E_TIMEOUT', 'The call timed out'), report);
+    return resourceError(aborted(error) ? error : abortReason('The call was canceled'), report);
+  };
+  const runStream = async (current, params, signal) => {
     update({ status: 'pending', value: null, result: null, error: null });
     try {
-      const opened = stream = definition.action(...params);
+      const opened = stream = definition.action(params, { signal });
       opened.on('data', value => {
         if (!mounted || current !== ticket) return;
         if (definition.onData) {
@@ -84,31 +103,44 @@ export function actionResource(state, report) {
       if (mounted && current === ticket) { stream = undefined; update({ status: 'done', result }); }
       return Object.freeze({ ok: true, value: result });
     } catch (error) {
-      const failure = resourceError(error, report);
+      const failure = failureOf(error, signal);
       if (mounted && current === ticket) {
         stream = undefined;
-        update(aborted(error) ? { status: 'canceled' } : { status: 'failed', error: failure });
+        update(aborted(failure) ? { status: 'canceled' } : { status: 'failed', error: failure });
       }
       return Object.freeze({ ok: false, error: failure });
     }
   };
   return {
     get state() { return snapshot; },
-    async run(...params) {
-      if (params.length > 1) throw Error('VIEW_ACTION: expected at most one JSON payload');
+    async run(...args) {
+      const { params, signal: given } = callArguments(args);
       if (!mounted || !definition.action) return unmounted(report);
       stop();
       const current = ++ticket;
-      if (definition.stream) return runStream(current, params);
-      update({ status: 'pending', value: null, error: null });
+      const controller = new AbortController();
+      const signal = controller.signal;
+      // Forwarded for this run only: a signal that outlives many runs (a component's) keeps nothing.
+      const forward = () => controller.abort(given.reason);
+      if (given?.aborted) forward();
+      else given?.addEventListener('abort', forward, { once: true });
       try {
-        const value = settle(await definition.action(...params));
-        if (mounted && current === ticket) update({ status: 'done', value });
-        return Object.freeze({ ok: true, value });
-      } catch (error) {
-        const failure = resourceError(error, report);
-        if (mounted && current === ticket) update({ status: 'failed', error: failure });
-        return Object.freeze({ ok: false, error: failure });
+        if (definition.stream) return await runStream(current, params, signal);
+        call = controller;
+        update({ status: 'pending', value: null, error: null });
+        try {
+          const value = settle(await definition.action(params, { signal }));
+          if (call === controller) call = undefined;
+          if (mounted && current === ticket) update({ status: 'done', value });
+          return Object.freeze({ ok: true, value });
+        } catch (error) {
+          if (call === controller) call = undefined;
+          const failure = failureOf(error, signal);
+          if (mounted && current === ticket) update(aborted(failure) ? { status: 'canceled' } : { status: 'failed', error: failure });
+          return Object.freeze({ ok: false, error: failure });
+        }
+      } finally {
+        given?.removeEventListener('abort', forward);
       }
     },
     cancel() {

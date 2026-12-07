@@ -38,7 +38,8 @@ test('catalog and render validation reject invalid modes, payloads and side effe
   assert.throws(()=>configureActions({__names:['watch'],__modes:{watch:'channel'}}),/catalog/);
   assert.throws(()=>actions.increment(()=>{}),/JSON/);
   assert.throws(()=>actions.increment({n:NaN}),/JSON/);
-  assert.throws(()=>actions.increment(1,2),/at most one/);
+  assert.throws(()=>actions.increment(1,2),/VIEW_ACTION: call options are/);
+  assert.throws(()=>actions.increment(1,{},3),/VIEW_ACTION: expected \(payload\?, \{ signal\? \}\)/);
   assert.throws(()=>actions.increment('x'.repeat(70000)),/payload too large/);
   assert.throws(()=>describe(()=>{actions.increment();return h('text',{},'bad');},{}),/during render/);
   assert.deepEqual(takeActionRequests(),[]);reset();

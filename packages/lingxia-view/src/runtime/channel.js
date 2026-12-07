@@ -35,7 +35,7 @@ export function createChannel(id, send, close, report, error) {
           for (const item of buffered) { if (closed) break; invoke(fn, item.value); }
         }
       }
-      return handle;
+      return () => { listeners[kind].delete(fn); };
     },
     [Symbol.asyncIterator]() {
       if (iterator) throw Error('VIEW_CHANNEL: only one iterator is allowed');

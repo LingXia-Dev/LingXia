@@ -3,17 +3,18 @@
 import { render, page } from './state.js';
 import { envOf } from './hooks.js';
 import { noteEnv } from './memo.js';
+import { h, Fragment, elementType } from './nodes.js';
 
 let catalogues = null;
 const resolvedCatalogues = new Map();
 let strictMissing = true;
 const warnedMissing = new Set();
 
-/** Dev builds throw on a missing key; release builds log once and return the key. */
+/** Dev builds throw on a missing key or tag function; release builds log once and fall back to text. */
 export function configureI18n(strict) { strictMissing = strict !== false; }
 
 /** `{ source, languages: { [tag]: { [key]: (args, f) => text } }, formatter(tag, timeZone) }`, from the page compiler. */
-export function registerCatalogues(compiled) { catalogues = compiled; formatters.clear(); resolvedCatalogues.clear(); warnedMissing.clear(); }
+export function registerCatalogues(compiled) { catalogues = compiled; formatters.clear(); resolvedCatalogues.clear(); warnedMissing.clear(); warnedTagged.clear(); }
 
 /** Registers one per-language catalogue module (`lx:view/<id>/<tag>`), evaluated by the host
  *  before a frame needs it; `declared` is every tag the lxapp has, loaded or not. */
@@ -69,12 +70,14 @@ const PSEUDO_MAP = {
   N: 'Ñ', O: 'Ó', P: 'Þ', Q: 'Ǫ', R: 'Ŕ', S: 'Š', T: 'Ţ', U: 'Ú', V: 'Ṽ', W: 'Ŵ', X: 'Ẋ', Y: 'Ý', Z: 'Ž',
 };
 
-/** Pseudo-localise English text under `en-XA` so package words (@view.*, @liuli.*) match app strings. */
+/** Pseudo-localise English text under `en-XA` as the CLI does an lxapp's catalogue, so package words
+ *  (@view.*, @liuli.*) are as long as app strings: accented, two in five longer, bracketed. */
 export function pseudoText(text) {
   const s = String(text);
   let out = '';
   for (let i = 0; i < s.length; i++) out += PSEUDO_MAP[s[i]] ?? s[i];
-  return `[${out}]`;
+  const length = [...s].length;
+  return `[${out}${'~'.repeat(Math.ceil(length / 5) * 2)}]`;
 }
 
 export function isPseudoEnXA(language) {
@@ -93,25 +96,81 @@ function catalogueFor(language) {
   return found;
 }
 
-export function t(key, args) {
-  if (!catalogues) throw Error(`VIEW_I18N: t('${key}') but the lxapp has no i18n/ catalogues`);
+/** The message and its formatter in the language shown; `null` (after a release warning) when no catalogue has it. */
+function lookup(call, key) {
+  if (!catalogues) throw Error(`VIEW_I18N: ${call}('${key}') but the lxapp has no i18n/ catalogues`);
   // Elsewhere (a handler) it is a plain read in the shown page's language.
   const view = render.active ? render.view : page.committed?.view;
-  if (!view) throw Error(`VIEW_SCOPE: t('${key}') before the page's first frame; call it in render or an event handler`);
+  if (!view) throw Error(`VIEW_SCOPE: ${call}('${key}') before the page's first frame; call it in render or an event handler`);
   if (render.active) { noteEnv('language'); noteEnv('timeZone'); }
   const env = envOf(view);
   const { tag, messages } = catalogueFor(env?.language);
   const message = messages?.[key] ?? catalogues.languages[catalogues.source]?.[key];
-  if (!message) {
-    if (strictMissing) throw Error(`VIEW_I18N: no message '${key}'`);
-    if (!warnedMissing.has(key)) {
-      warnedMissing.add(key);
-      console.warn(`VIEW_I18N: missing message '${key}'`);
-    }
-    return String(key);
+  if (message) return { message, f: formatter(tag, env?.timeZone) };
+  if (strictMissing) throw Error(`VIEW_I18N: no message '${key}'`);
+  if (!warnedMissing.has(key)) {
+    warnedMissing.add(key);
+    console.warn(`VIEW_I18N: missing message '${key}'`);
   }
-  return message(args ?? {}, formatter(tag, env?.timeZone));
+  return null;
 }
+
+const warnedTagged = new Set();
+
+export function t(key, args) {
+  const found = lookup('t', key);
+  if (!found) return `[${key}]`;
+  const { message, f } = found;
+  return join(message(args ?? {}, {
+    ...f,
+    tag: (fn, contents) => {
+      if (strictMissing) throw Error(`VIEW_I18N: t('${key}') has tags; use t.rich or t.plain`);
+      if (!warnedTagged.has(key)) {
+        warnedTagged.add(key);
+        console.warn(`VIEW_I18N: t('${key}') has tags; use t.rich or t.plain`);
+      }
+      return contents;
+    },
+  }));
+}
+
+/** The message with its tags dropped and their contents kept: text for a prop. */
+t.plain = function plain(key, args) {
+  const found = lookup('t.plain', key);
+  if (!found) return `[${key}]`;
+  const { message, f } = found;
+  return join(message(args ?? {}, { ...f, tag: (fn, contents) => contents }));
+};
+
+/** The message as runs, each tag's contents handed to the caller's function for its `<span>` or `<link>`. */
+t.rich = function rich(key, args) {
+  const found = lookup('t.rich', key);
+  if (!found) return `[${key}]`;
+  const { message, f } = found;
+  const seen = Object.create(null);
+  return message(args ?? {}, {
+    ...f,
+    tag: (fn, contents, name) => {
+      if (typeof fn !== 'function') {
+        if (strictMissing) throw Error(`VIEW_I18N: t.rich('${key}') needs a function for <${name}>`);
+        return contents;
+      }
+      const node = fn(contents);
+      const type = elementType(node);
+      if (strictMissing && type !== 'span' && type !== 'link')
+        throw Error(`VIEW_I18N: t.rich('${key}') <${name}> returns ${type === undefined ? 'no element' : `<${typeof type === 'string' ? type : type.name || 'component'}>`}; return a <span> or <link>`);
+      // Keyed by tag and occurrence, so a run keeps its identity when a translation or a plural
+      // case moves it; isolated as an argument is, so its direction cannot reorder the sentence.
+      seen[name] = (seen[name] ?? 0) + 1;
+      const text = textOf(contents);
+      const isolated = f.i(text)[0] !== text;
+      return h(Fragment, { key: `${name}#${seen[name]}` }, ...(isolated ? ['\u2068', node, '\u2069'] : [node]));
+    },
+  });
+};
+
+const textOf = contents => typeof contents === 'string' ? contents
+  : Array.isArray(contents) ? contents.map(part => typeof part === 'string' || typeof part === 'number' ? part : '').join('') : '';
 
 export function packageText(words, key, args) {
   if (!render.active) throw Error('VIEW_SCOPE: packageText outside render');

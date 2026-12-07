@@ -186,4 +186,8 @@ export function validInputText(value) {
   return typeof value === 'string' && utf8Bytes(value, 65536) <= 65536;
 }
 
+// Pasted or dropped files as the page reads them: frozen, `name` only when the platform knew it.
+export const hostFiles = files => Object.freeze(files.map(({ path, type, name, size }) =>
+  Object.freeze({ path, type, ...(typeof name === 'string' ? { name } : {}), size })));
+
 export const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
