@@ -1,8 +1,5 @@
 #![cfg_attr(not(feature = "js-appservice"), allow(dead_code, unused_imports))]
 
-#[cfg(all(test, target_vendor = "apple"))]
-use lingxia_platform::apple_host_stubs;
-
 mod appservice;
 mod archive;
 /// Shared automation lower half for devtool handlers and `lx.automation()`.
@@ -40,6 +37,29 @@ pub mod startup;
 pub mod terminal_automation;
 #[cfg(feature = "test-utils")]
 mod test_authority_harness;
+
+/// A headless host for a lifecycle test: navigation, bar updates and close succeed, and page
+/// WebViews stay requested, with no native UI on this thread until the guard drops.
+#[cfg(test)]
+pub(crate) fn headless_lifecycle() -> impl Sized {
+    let platform = lingxia_platform::headless_lifecycle();
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_env = "ohos"
+    )))]
+    return (platform, lingxia_webview::headless_creation());
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_env = "ohos"
+    ))]
+    platform
+}
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;
 mod update;

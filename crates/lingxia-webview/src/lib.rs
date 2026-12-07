@@ -155,6 +155,17 @@ pub use traits::{
     WebViewCookie, WebViewCookieSameSite, WebViewCookieSetRequest, WebViewDelegate,
     WebViewInputController,
 };
+#[cfg(all(
+    feature = "test-support",
+    not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        all(target_os = "linux", target_env = "ohos")
+    ))
+))]
+pub use webview::headless_creation;
 pub use webview::{
     AppPageWebViewBuilder, BrowserTabWebViewBuilder, EmbeddedWebViewBuilder, ProxyActivation,
     ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebTag, WebView, WebViewBuilder,

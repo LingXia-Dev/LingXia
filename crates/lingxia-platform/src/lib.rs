@@ -10,6 +10,46 @@ use std::io::Read;
 #[path = "../tests/support/apple_host_stubs.rs"]
 pub mod apple_host_stubs;
 
+/// For a Rust test: lifecycle calls (navigate, bar updates, close) succeed with no native UI on
+/// this thread until the guard drops.
+#[cfg(all(feature = "testing", target_vendor = "apple"))]
+#[doc(hidden)]
+pub fn headless_lifecycle() -> impl Drop {
+    apple_host_stubs::headless_lifecycle()
+}
+
+/// For a Rust test: lifecycle calls (navigate, bar updates, close) succeed with no native UI on
+/// this thread until the guard drops.
+#[cfg(all(
+    feature = "testing",
+    not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_env = "ohos"
+    ))
+))]
+#[doc(hidden)]
+pub fn headless_lifecycle() -> impl Drop {
+    unsupported::headless_lifecycle()
+}
+
+/// A no-op here: these hosts' tests drive their own platform.
+#[cfg(all(
+    feature = "testing",
+    not(target_vendor = "apple"),
+    any(target_os = "android", target_os = "windows", target_env = "ohos")
+))]
+#[doc(hidden)]
+pub fn headless_lifecycle() -> impl Drop {
+    struct Noop;
+    impl Drop for Noop {
+        fn drop(&mut self) {}
+    }
+    Noop
+}
+
 /// Asset file entry with reader for streaming content
 pub struct AssetFileEntry<'a> {
     pub path: String,

@@ -77,6 +77,32 @@ fn not_supported<T>(name: &str) -> Result<T, Error> {
     )))
 }
 
+#[cfg(feature = "testing")]
+thread_local! { static HEADLESS_LIFECYCLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+/// The Apple test stubs' headless lifecycle on this platform: navigation, bar updates and close
+/// succeed on this thread with no UI until the guard drops.
+#[cfg(feature = "testing")]
+pub(crate) fn headless_lifecycle() -> impl Drop {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            HEADLESS_LIFECYCLE.set(false);
+        }
+    }
+    HEADLESS_LIFECYCLE.set(true);
+    Reset
+}
+
+/// A lifecycle call: done when a test holds the headless lifecycle, refused otherwise.
+fn lifecycle(name: &str) -> Result<(), Error> {
+    #[cfg(feature = "testing")]
+    if HEADLESS_LIFECYCLE.get() {
+        return Ok(());
+    }
+    not_supported(name)
+}
+
 impl Device for Platform {
     fn device_info(&self) -> DeviceInfo {
         DeviceInfo {
@@ -108,7 +134,15 @@ impl Device for Platform {
 impl DeviceHardware for Platform {}
 impl SecureStore for Platform {}
 impl Network for Platform {}
-impl SurfacePresenter for Platform {}
+impl SurfacePresenter for Platform {
+    fn present_layout(
+        &self,
+        _window_id: &str,
+        _plan: &lingxia_surface::LayoutPresentationPlan,
+    ) -> Result<(), Error> {
+        lifecycle("present_layout")
+    }
+}
 impl UpdateService for Platform {}
 impl Wifi for Platform {}
 impl crate::traits::audio::AudioBackend for Platform {}
@@ -282,11 +316,11 @@ impl LaunchFace for Platform {}
 
 impl UIUpdate for Platform {
     fn update_navbar_ui(&self, _appid: String) -> Result<(), Error> {
-        not_supported("update_navbar_ui")
+        lifecycle("update_navbar_ui")
     }
 
     fn update_tabbar_ui(&self, _appid: String) -> Result<(), Error> {
-        not_supported("update_tabbar_ui")
+        lifecycle("update_tabbar_ui")
     }
 }
 
@@ -352,7 +386,7 @@ impl AppRuntime for Platform {
     }
 
     fn hide_lxapp(&self, _appid: String, _session_id: u64) -> Result<(), Error> {
-        not_supported("hide_lxapp")
+        lifecycle("hide_lxapp")
     }
 
     fn exit(&self) -> Result<(), Error> {
@@ -365,7 +399,7 @@ impl AppRuntime for Platform {
         _webtag: String,
         _animation_type: AnimationType,
     ) -> Result<(), Error> {
-        not_supported("navigate")
+        lifecycle("navigate")
     }
 
     fn open_url(&self, _req: OpenUrlRequest) -> Result<OpenUrlResult, Error> {

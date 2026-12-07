@@ -56,6 +56,7 @@ extern "C" fn apply_appearance(_appid: RustStr, _dark: bool) -> bool {
 host_stub!(host_appearance_dark() -> bool);
 host_stub!(set_host_color_mode(mode: i32));
 host_stub!(get_capsule_rect(appid: RustStr, callback_id: u64));
+host_stub!(get_immersive_tabbar_inset(appid: RustStr, callback_id: u64));
 lifecycle_stub!(update_navbar_ui(appid: RustStr));
 host_stub!(update_tabbar_ui_async(appid: RustStr, callback_id: u64));
 host_stub!(clipboard_write(kind: RustStr, payload: RustStr) -> *mut RustString);
