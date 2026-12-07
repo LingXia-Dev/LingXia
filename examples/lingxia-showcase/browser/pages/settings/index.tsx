@@ -324,6 +324,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
               {shownRules.map((rule, index) => (
                 <view key={`rule-${index}`} className="flex-row items-center gap-2" data-testid={`settings-proxy-rule-${index}`}>
                   <TextInput
+                    translate="no"
                     label={t('settings.proxy.rules.pattern')}
                     isLabelHidden
                     placeholder="example.com"

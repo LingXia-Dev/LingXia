@@ -10483,7 +10483,7 @@ fn navigate_with_snapshot_slide(
         }
         let result = present();
         swap_presented();
-        return result;
+        result
     }
     #[cfg(not(feature = "components"))]
     {
