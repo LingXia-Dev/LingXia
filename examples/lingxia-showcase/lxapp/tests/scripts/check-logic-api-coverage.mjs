@@ -212,7 +212,7 @@ function declaredSurfaces() {
   if (types) return types;
   types = new Map();
   for (const file of programs.flatMap((candidate) => candidate.getSourceFiles())) {
-    if (!/lingxia-logic\/(?:src\/generated\/logic\.ts|dist\/generated\/logic\.d\.ts)$/.test(file.fileName.replaceAll('\\', '/'))) continue;
+    if (!/(?:lingxia-logic|@lingxia\/logic)\/(?:src\/generated\/logic\.ts|dist\/generated\/logic\.d\.ts)$/.test(file.fileName.replaceAll('\\', '/'))) continue;
     const module = checker.getSymbolAtLocation(file);
     for (const symbol of module ? checker.getExportsOfModule(module) : []) {
       if (objectSurfaces.some(({ name }) => name === symbol.getName())) types.set(symbol.getName(), checker.getDeclaredTypeOfSymbol(symbol));

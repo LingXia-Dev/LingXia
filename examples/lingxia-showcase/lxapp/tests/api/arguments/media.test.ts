@@ -1,4 +1,4 @@
-import { argumentContracts, type Row } from './contract.js';
+import { ABORTED, argumentContracts, type Row } from './contract.js';
 
 const dir = 'lx://userdata/{ns}';
 const png = `${dir}/a.png`;
@@ -80,5 +80,30 @@ argumentContracts({
       ['empty sources', [{ sources: [] }], 'E_INVALID_ARG'],
       ['number source path', [{ sources: [{ path: 1 }] }], 'E_INVALID_ARG'],
     ],
+  },
+  // A host without audio answers before it reads an argument; a valid player or sound would play.
+  'audio.createPlayer': {
+    feature: 'audio',
+    gatedFirst: true,
+    refuseOnly: true,
+    rows: [
+      ['volume above 1', [{ volume: 2 }], 'E_INVALID_ARG'],
+      ['negative time update interval', [{ timeUpdateIntervalMs: -1 }], 'E_INVALID_ARG'],
+      ['signal not a signal', [{ signal: 1 }], 'E_INVALID_ARG'],
+    ],
+  },
+  'audio.loadSound': {
+    feature: 'audio',
+    gatedFirst: true,
+    refuseOnly: true,
+    rows: [
+      ['exclusive focus', [`${dir}/a.wav`, { focus: 'exclusive' }], 'E_INVALID_ARG'],
+      ['obeySilentSwitch not boolean', [`${dir}/a.wav`, { obeySilentSwitch: 1 }], 'E_INVALID_ARG'],
+      ['aborted signal', [`${dir}/a.wav`, { signal: ABORTED }], 'E_ABORT'],
+    ],
+  },
+  'audio.route.watch': {
+    feature: 'audio',
+    rows: [['no callback', [], 'E_INVALID_ARG'], ['number callback', [1], 'E_INVALID_ARG']],
   },
 });

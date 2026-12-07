@@ -2,7 +2,7 @@ import { expect, test, type Fixture } from '@lingxia/test';
 import type { LxAppRuntimeInfo } from '@lingxia/logic/automation';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { eventually } from '@lingxia/test/showcase/helpers/poll.js';
-import type { appState } from '../../shared/lib/app.js';
+import type { appState } from '../../logic/app.js';
 
 // `lx.nav.go({ app }, { placement: 'sheet' })`: another lxapp rises as a bottom sheet over this
 // one. Hosts with `nav.appSheet` run the sheet contract; hosts without it (desktop) open the app
