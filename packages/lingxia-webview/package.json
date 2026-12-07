@@ -41,7 +41,7 @@
     "build": "npm run clean && tsc -p tsconfig.json && npm run build:bridge-runtime && node ./scripts/build-global.mjs",
     "build:bridge-runtime": "node ./scripts/build-bridge-runtime.mjs",
     "clean": "rm -rf dist",
-    "test": "npm run build && rolldown src/runtime/shared/runtime.ts --file dist/test/runtime.mjs --format esm && node tests/page-runtime.mjs && node tests/page-chrome-revision.mjs && node --test tests/*.test.ts && tsc -p tests/react/tsconfig.json && tsc -p tests/react/tsconfig.template.json && tsc -p tests/tsconfig.json && rolldown tests/bridge/host-entry.ts --file dist/test/host.mjs --format esm && node tests/bridge/test-channel-errors.mjs && node tests/bridge/test-surface-context.mjs && node tests/bridge/test-host.mjs",
+    "test": "npm run build --prefix ../lingxia-logic && npm run build && rolldown src/runtime/shared/runtime.ts --file dist/test/runtime.mjs --format esm && node tests/page-runtime.mjs && node tests/page-chrome-revision.mjs && node --test tests/*.test.ts && tsc -p tests/react/tsconfig.json && tsc -p tests/react/tsconfig.template.json && tsc -p tests/tsconfig.json && rolldown tests/bridge/host-entry.ts --file dist/test/host.mjs --format esm && node tests/bridge/test-channel-errors.mjs && node tests/bridge/test-surface-context.mjs && node tests/bridge/test-host.mjs",
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {

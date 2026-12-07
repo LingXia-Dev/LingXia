@@ -885,7 +885,7 @@ jobs:
 
       - name: Test View plugin builds and release compatibility
         if: matrix.platform == 'linux-x64'
-        run: node tools/lingxia-cli/tests/view_legacy_build.mjs ./target/${{ matrix.target }}/release/lingxia
+        run: node tools/lingxia-cli/tests/view_build.mjs ./target/${{ matrix.target }}/release/lingxia
 
       - name: Upload CLI binary
         uses: actions/upload-artifact@v6
@@ -1283,7 +1283,7 @@ jobs:
         working-directory: examples/lingxia-showcase
         shell: bash
         run: |
-          ../../target/debug/lxdev${{ matrix.exe }} session --json || true
+          ../../target/debug/lxdev${{ matrix.exe }} sessions --json || true
           ../../target/debug/lxdev${{ matrix.exe }} logs --limit 1000 || true
 
       - name: Stop showcase session
@@ -1765,9 +1765,12 @@ jobs:
           cache: npm
           cache-dependency-path: packages/package-lock.json
 
+      # View's runtime, which renders every example, imports @lingxia/logic's built subpaths.
       - name: Install workspace
         working-directory: packages
-        run: npm ci
+        run: |
+          npm ci
+          npm run build --workspace @lingxia/logic
 
       - name: Test components
         working-directory: packages

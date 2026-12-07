@@ -209,7 +209,7 @@ for entry in "${runs[@]}"; do
   : >"$result/anr.jsonl"
   # A first launch syncs the dev bundle; restart once so the suite starts warm.
   if [[ "$platform" == android ]]; then
-    (cd "$project" && "$lxdev" --session "$session" lxapp restart) >>"$result/dev.log" 2>&1 || true
+    (cd "$project" && "$lxdev" --session "$session" app restart) >>"$result/dev.log" 2>&1 || true
     sleep 5
   fi
   set +e
