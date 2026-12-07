@@ -812,9 +812,16 @@ impl ShareService for Platform {
     // platform layer deliberately has no access to shell window handles.
     fn share(
         &self,
-        _request: ShareRequest,
+        request: ShareRequest,
     ) -> impl Future<Output = Result<ShareResult, Error>> + Send {
-        async { not_supported("share") }
+        #[cfg(feature = "dev")]
+        let answered = crate::system_answer::try_share(&request);
+        #[cfg(not(feature = "dev"))]
+        let answered = {
+            let _ = request;
+            None
+        };
+        async move { answered.unwrap_or_else(|| not_supported("share")) }
     }
 }
 

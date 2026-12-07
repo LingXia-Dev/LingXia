@@ -120,7 +120,8 @@ pub(crate) fn reduce_motion() -> bool {
     ok.is_ok() && !animate.as_bool()
 }
 
-/// "Show notifications for" (Accessibility > Visual effects), in seconds.
+/// "Show notifications for" (Accessibility > Visual effects), in seconds; Windows' own 5 s is no
+/// choice, so only a longer time holds a toast.
 pub(crate) fn message_duration() -> Option<std::time::Duration> {
     let mut seconds = 0u32;
     // SAFETY: SPI_GETMESSAGEDURATION writes one ULONG.
@@ -132,7 +133,7 @@ pub(crate) fn message_duration() -> Option<std::time::Duration> {
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         )
     };
-    (ok.is_ok() && seconds > 0).then(|| std::time::Duration::from_secs(seconds.into()))
+    (ok.is_ok() && seconds > 5).then(|| std::time::Duration::from_secs(seconds.into()))
 }
 
 pub(crate) fn high_contrast() -> bool {

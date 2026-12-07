@@ -34,6 +34,10 @@ impl MediaInteraction for Platform {
         request: PickMediaRequest,
     ) -> impl Future<Output = Result<String, Error>> + Send {
         async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_pick_media(&request) {
+                return result;
+            }
             // No camera capture pipeline on Windows.
             if matches!(request.source_types.as_slice(), [MediaSource::Camera]) {
                 return not_supported("pick_media camera capture");
@@ -46,7 +50,13 @@ impl MediaInteraction for Platform {
         &self,
         request: ScanCodeRequest,
     ) -> impl Future<Output = Result<String, Error>> + Send {
-        crate::desktop::scan::scan_code_desktop(request)
+        async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_scan_code(&request) {
+                return result;
+            }
+            crate::desktop::scan::scan_code_desktop(request).await
+        }
     }
 
     fn save_image_to_photos_album(

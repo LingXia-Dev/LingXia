@@ -464,7 +464,7 @@ mod tests {
             .to_string();
         let generation = page.generation();
         let token = page.focus_input(generation, &doc).unwrap().unwrap().token;
-        let mut paste = |page: &mut ViewSession, files: Value, plain: bool, omitted: Value| {
+        let paste = |page: &mut ViewSession, files: Value, plain: bool, omitted: Value| {
             page.input_request(
                 &json!({"op":"paste","identity":doc,"token":token,"text":"","plain":plain,"files":files,"omitted":omitted})
                     .to_string(),

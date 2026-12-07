@@ -485,9 +485,7 @@ fn handle(
             None
         }
         // Over this window itself (not an embedded web view's), the page's cursor holds.
-        WM_SETCURSOR
-            if wparam.0 == hwnd.0 as usize && (lparam.0 & 0xffff) as u32 == HTCLIENT as u32 =>
-        {
+        WM_SETCURSOR if wparam.0 == hwnd.0 as usize && (lparam.0 & 0xffff) as u32 == HTCLIENT => {
             let code = host
                 .adapter()
                 .cursor
@@ -599,13 +597,15 @@ fn handle(
             }
             // A precision touchpad's pinch arrives as Ctrl + wheel; the core makes it a zoom.
             let keys = wparam.0 & 0xffff;
+            // Automation marks a Ctrl it holds above the message's 32 bits (bit 40, as for its scroll).
+            let held_ctrl = held(VK_CONTROL) || (wparam.0 as u64 >> 40) & 0x08 != 0;
             let modifiers = Modifiers {
                 shift: keys & MK_SHIFT != 0 || held(VK_SHIFT),
-                ctrl: keys & MK_CONTROL != 0 || held(VK_CONTROL),
+                ctrl: keys & MK_CONTROL != 0 || held_ctrl,
                 ..held_modifiers()
             };
             // The flag without the key held: the system made it from a touchpad pinch.
-            let touchpad_pinch = keys & MK_CONTROL != 0 && !held(VK_CONTROL);
+            let touchpad_pinch = keys & MK_CONTROL != 0 && !held_ctrl;
             let notches = f32::from(((wparam.0 >> 16) & 0xffff) as u16 as i16) / 120.0;
             let (x, y) = point(lparam);
             let mut at = POINT {
@@ -675,10 +675,7 @@ fn handle(
                 VK_NEXT => 10,
                 VK_SPACE => 11,
                 VK_BACK => 12,
-                vk => match chord_code(vk.0) {
-                    Some(code) => code,
-                    None => return None,
-                },
+                vk => chord_code(vk.0)?,
             };
             let handled = key(page, code, lparam);
             page.input.borrow_mut().swallow_char = handled;

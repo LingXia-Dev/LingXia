@@ -199,7 +199,7 @@ fn the_picker_reads_each_group_by_name_around_its_options() {
             .unwrap()
     );
     let display = page.layout(400, 600, 1.0).unwrap();
-    let mut interaction = present(&display);
+    let interaction = present(&display);
     let semantics = interaction.semantics().unwrap();
     let read: Vec<_> = (0..display.nodes.len())
         .filter_map(|index| semantics.node(semantics.ids.id(index)?))
