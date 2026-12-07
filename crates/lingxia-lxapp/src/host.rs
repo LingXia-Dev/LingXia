@@ -27,7 +27,10 @@ pub(crate) use lxapp_state::LxAppStates;
 #[cfg(feature = "testing")]
 #[doc(hidden)]
 pub mod testing;
-pub use extension::{linked_extension_version, register_linked_extensions};
+pub(crate) use extension::release_extension_states;
+pub use extension::{
+    Ext, Extension, ExtensionContext, linked_extension_version, register_linked_extensions,
+};
 pub use lxapp_state::{FromLxApp, LxAppState};
 pub mod page_state;
 pub use page_state::{PageCallGuard, PageState, clear_page_state, track_page_call};
@@ -724,6 +727,8 @@ pub struct HostInvocationContext {
     /// The page whose View issued the call; `None` for Logic-originated
     /// calls. An id, so a stored context does not keep the page alive.
     page: Option<crate::page::PageInstanceId>,
+    /// The native extension whose route is called, from the route's registration.
+    extension: Option<&'static str>,
 }
 
 impl HostInvocationContext {
@@ -758,6 +763,7 @@ impl HostInvocationContext {
             caller: AuthenticatedCaller::for_lxapp(&lxapp),
             lxapp,
             page,
+            extension: None,
         })
     }
 
@@ -775,6 +781,7 @@ impl HostInvocationContext {
             caller: caller.clone(),
             lxapp,
             page: page.map(|page| page.instance_id()),
+            extension: None,
         })
     }
 
@@ -793,6 +800,11 @@ impl HostInvocationContext {
     /// The page whose View or `page.native` made this call, while it is still alive.
     pub(crate) fn page(&self) -> Option<crate::page::PageInstance> {
         self.lxapp.get_page_by_instance_id(self.page.as_ref()?)
+    }
+
+    /// The native extension whose route this call reached, if any.
+    pub fn extension(&self) -> Option<&'static str> {
+        self.extension
     }
 
     /// The page instance id attached to this call, if any (`None` for module-level `native`).
@@ -1016,6 +1028,60 @@ enum RouteHandler {
     Channel(Arc<dyn ChannelHandler>),
 }
 
+/// An extension route's handler: its invocations name the extension, for `Ext<T>`.
+struct InExtension<H: ?Sized> {
+    id: &'static str,
+    inner: Arc<H>,
+}
+
+impl HostHandler for InExtension<dyn HostHandler> {
+    fn call<'a>(
+        &'a self,
+        mut invocation: HostInvocationContext,
+        input: Option<String>,
+        cancel: HostCancel,
+    ) -> HostFuture<'a> {
+        invocation.extension = Some(self.id);
+        self.inner.call(invocation, input, cancel)
+    }
+}
+
+impl SyncHostHandler for InExtension<dyn SyncHostHandler> {
+    fn call_sync(
+        &self,
+        mut invocation: HostInvocationContext,
+        input: Option<String>,
+    ) -> lingxia_error::Result<HostOutput> {
+        invocation.extension = Some(self.id);
+        self.inner.call_sync(invocation, input)
+    }
+}
+
+impl ChannelHandler for InExtension<dyn ChannelHandler> {
+    fn on_open(
+        &self,
+        mut invocation: HostInvocationContext,
+        ctx: ChannelContext,
+        params: Option<String>,
+    ) {
+        invocation.extension = Some(self.id);
+        self.inner.on_open(invocation, ctx, params)
+    }
+}
+
+impl RouteHandler {
+    fn for_policy(self, policy: EffectiveRoutePolicy) -> Self {
+        let Some(id) = policy.extension() else {
+            return self;
+        };
+        match self {
+            Self::Host(inner) => Self::Host(Arc::new(InExtension { id, inner })),
+            Self::SyncHost(inner) => Self::SyncHost(Arc::new(InExtension { id, inner })),
+            Self::Channel(inner) => Self::Channel(Arc::new(InExtension { id, inner })),
+        }
+    }
+}
+
 /// One fully resolved production route. There is no constructor for a handler
 /// without its immutable effective metadata.
 struct EffectiveRouteRecord {
@@ -1122,7 +1188,8 @@ fn validate_host_namespace(namespace: &str) {
     );
 }
 
-fn register_effective_route(key: String, route: EffectiveRouteRecord) {
+fn register_effective_route(key: String, mut route: EffectiveRouteRecord) {
+    route.handler = route.handler.for_policy(route.metadata.policy);
     let inserted = {
         let mut registry = get_route_registry().lock().unwrap();
         registry.try_register(key.clone(), route)

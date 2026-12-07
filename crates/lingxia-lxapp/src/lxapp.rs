@@ -2512,6 +2512,7 @@ impl LxApp {
         // Terminate AppService (receiver handles its own state)
         let termination = self.executor.terminate_app_svc(self.clone_arc());
         self.lxapp_states.clear();
+        crate::host::release_extension_states(&self.appid, self.session_id());
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
         self.open_shown.store(false, Ordering::SeqCst);
         self.launch_settled.send_replace(false);

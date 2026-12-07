@@ -66,6 +66,7 @@ impl TestSession {
 impl Drop for TestSession {
     fn drop(&mut self) {
         self.lxapp.lxapp_states.clear();
+        crate::host::release_extension_states(&self.lxapp.appid, self.lxapp.session_id());
         let _ = std::fs::remove_dir_all(&self.root);
     }
 }

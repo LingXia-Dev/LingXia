@@ -30,3 +30,7 @@ lingxia-native-codegen = { workspace = true }
 [[test]]
 name = "privilege"
 required-features = ["testing"]
+
+[[test]]
+name = "state"
+required-features = ["testing"]

@@ -441,7 +441,7 @@ impl Plan {
                     });
                     call_args.push(quote! { __lingxia_payload });
                 }
-                Param::LxAppState(state_ty) => {
+                Param::LxAppState(state_ty) | Param::Ext(state_ty) => {
                     let ident = format_ident!("__lingxia_lxapp_state_{index}");
                     let open = quote_spanned! {state_ty.span()=>
                         <#state_ty>::__acquire(&__lingxia_invocation).await

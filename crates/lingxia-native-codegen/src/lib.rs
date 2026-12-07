@@ -24,7 +24,7 @@ use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Expr, Fields, ItemEnum, ItemFn, ItemStruct, Lit, ReturnType, Token};
 use syntax::{
-    RouteAttr, RouteAudience, RouteDefaults, Shape, classify, parse_route_attr,
+    Param, RouteAttr, RouteAudience, RouteDefaults, Shape, classify, parse_route_attr,
     parse_route_defaults, resolve_route_name, watch_event,
 };
 
@@ -424,6 +424,8 @@ struct NativeRoute {
     module: Vec<String>,
     cfgs: Vec<String>,
     loc: SourceLoc,
+    /// Takes an `Ext<T>`, which only a native extension's routes can.
+    uses_ext: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1063,6 +1065,7 @@ fn extract_route_info(
         channel_in,
         channel_out,
         fn_ident: item_fn.sig.ident.to_string(),
+        uses_ext: params.0.iter().any(|param| matches!(param, Param::Ext(_))),
         module: Vec::new(),
         cfgs: cfgs(&item_fn.attrs),
         loc,
@@ -1764,6 +1767,13 @@ fn render_rust_module(manifest: &NativeManifest, extension: Option<&str>) -> Res
     out.push_str("mod __lingxia_native {\n");
     out.push_str("    pub fn install() {\n");
     for r in &manifest.routes {
+        if r.uses_ext && extension.is_none() {
+            bail!(
+                "{}: route `{}` takes `Ext<T>` but this crate declares no `[package.metadata.lingxia.extension]`",
+                r.loc.display(),
+                r.route
+            );
+        }
         for cfg in registry_cfgs(manifest, r)? {
             out.push_str(&format!("        {cfg}\n"));
         }
@@ -3633,6 +3643,23 @@ mod tests {
         assert!(generated.contains(
             "::lingxia::host::register_host_entry(crate::__lingxia_route_close_device(\"device\", \"close\", ::lingxia::host::RouteAudience::AppSessionOnly))"
         ));
+    }
+
+    #[test]
+    fn ext_is_refused_outside_a_native_extension() {
+        let manifest = scan_source(
+            r#"
+            #[lingxia::native("scan.start")]
+            pub async fn start(scanner: lingxia::Ext<Scanner>) -> lingxia::Result<()> { todo!() }
+        "#,
+        );
+        let err = render_rust_module(&manifest, None).unwrap_err().to_string();
+        assert!(
+            err.contains("route `scan.start` takes `Ext<T>`")
+                && err.contains("[package.metadata.lingxia.extension]"),
+            "{err}"
+        );
+        assert!(render_rust_module(&manifest, Some("com.foo.scanner")).is_ok());
     }
 
     fn scan_error(source: &str) -> String {
