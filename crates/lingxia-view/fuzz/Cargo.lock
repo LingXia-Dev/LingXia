@@ -1601,6 +1601,7 @@ dependencies = [
 name = "lingxia-view"
 version = "0.32.0"
 dependencies = [
+ "fontique",
  "image",
  "libc",
  "lingxia-i18n",
