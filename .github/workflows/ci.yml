@@ -1465,6 +1465,9 @@ jobs:
       - name: Test all workspace crates
         run: cargo test --workspace
 
+      - name: Test the native extension examples
+        run: cargo test -p lingxia-example-echo -p lingxia-example-extension-host --features lingxia-example-echo/testing,lingxia-example-extension-host/testing
+
   # SDK packaging and compatibility contracts are required, independently scoped gates.
   sdk-android:
     needs: changes
