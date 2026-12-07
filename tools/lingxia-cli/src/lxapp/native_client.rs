@@ -359,6 +359,8 @@ fn library_route_crates(
         if !features.is_empty() {
             command.arg("--features").arg(features.join(","));
         }
+        // A project built against a local LingXia source resolves through its patches.
+        crate::pin::overrides::apply(&mut command, crate_dir)?;
         command.output().context("run cargo metadata")
     };
     let mut output = metadata(true)?;
