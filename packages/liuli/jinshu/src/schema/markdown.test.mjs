@@ -239,9 +239,36 @@ describe('Markdown marks, both directions', () => {
 
   it('keeps Chinese text with marks, quotes beside a mark included', () => {
     assert.equal(roundTrip(createDocument({ blocks: [paragraph([run('加粗', { bold: true }), run('文字')], 'p')] })), md(['**加粗**文字']));
-    const text = roundTrip(createDocument({ blocks: [paragraph([run('“加粗”', { bold: true }), run('文字')], 'p')] }));
-    assert.match(text, /^\*\*“加粗”\*\*&#25991;字\n$/, 'an entity keeps the closing ** a closer');
     assert.deepEqual(read('**加粗**文字\n').doc.blocks[0].runs, [{ text: '加粗', bold: true }, { text: '文字' }]);
+  });
+
+  // The text is written as it is; only a mark that could not close beside Latin text takes one entity.
+  const plainly = (runs, want) => assert.equal(roundTrip(createDocument({ blocks: [paragraph(runs, 'p')] })), md([want]));
+  it('writes CJK text beside a mark that starts or ends with punctuation plainly', () => {
+    plainly([run('这是'), run('“引号”', { bold: true }), run('测试')], '这是**“引号”**测试');
+    plainly([run('“加粗”', { bold: true }), run('文字')], '**“加粗”**文字');
+    plainly([run('他说'), run('「好」', { italic: true }), run('。')], '他说*「好」*。');
+    plainly([run('看'), run('(注)', { bold: true }), run('吧')], '看**(注)**吧');
+    plainly([run('こんにちは'), run('“世界”', { strike: true }), run('です')], 'こんにちは~~“世界”~~です');
+    plainly([run('한국어'), run('"따옴표"', { bold: true }), run('입니다')], '한국어**"따옴표"**입니다');
+  });
+
+  it('reads emphasis between CJK text and punctuation as the CJK-friendly amendment does', () => {
+    assert.deepEqual(read('这是**“引号”**测试\n').doc.blocks[0].runs, [{ text: '这是' }, { text: '“引号”', bold: true }, { text: '测试' }]);
+    assert.deepEqual(read('这是*“引号”*测试\n').doc.blocks[0].runs, [{ text: '这是' }, { text: '“引号”', italic: true }, { text: '测试' }]);
+    // Underscores inside a word stay text, CJK or not.
+    assert.deepEqual(read('这是__“引号”__测试\n').doc.blocks[0].runs, [{ text: '这是__“引号”__测试' }]);
+    // Latin letters keep CommonMark's rule: the run cannot open here.
+    assert.deepEqual(read('a**"q"**b\n').doc.blocks[0].runs, [{ text: 'a**"q"**b' }]);
+  });
+
+  it('keeps an entity only where Latin text leaves a mark nothing readable', () => {
+    plainly([run('word'), run('"q"', { bold: true }), run('word')], 'wor&#100;**"q"**&#119;ord');
+    // Mixed: the CJK side is plain, the Latin side takes the one entity.
+    plainly([run('这是'), run('“quote”', { bold: true }), run('word')], '这是**“quote”**&#119;ord');
+    plainly([run('word'), run('“引号”', { bold: true }), run('测试')], 'wor&#100;**“引号”**测试');
+    // Asterisks that are text stay text beside CJK punctuation.
+    plainly([run('这是**“引号”**测试')], '这是\\*\\*“引号”\\*\\*测试');
   });
 });
 

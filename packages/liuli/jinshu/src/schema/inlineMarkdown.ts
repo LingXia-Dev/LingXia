@@ -87,11 +87,18 @@ interface Flank {
   readonly right: boolean;
 }
 
+// Wide (East Asian) text and Hangul, as the CJK-friendly amendment to CommonMark counts it.
+const WIDE_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
+const isWide = (c: string | undefined) => c !== undefined && WIDE_RE.test(c);
+
 function flanking(prev: string | undefined, next: string | undefined, strict: boolean, punct: PunctFn): Flank {
   if (!strict) return { left: !isWs(next), right: !isWs(prev) };
+  // CJK text sets no space around emphasis, so a wide character beside the run is a boundary and wide
+  // punctuation is not punctuation here (markdown-it and remark ship this as cjk-friendly).
+  const narrowPunct = (c: string | undefined) => punct(c) && !isWide(c);
   return {
-    left: !isWs(next) && (!punct(next) || isWs(prev) || punct(prev)),
-    right: !isWs(prev) && (!punct(prev) || isWs(next) || punct(next)),
+    left: !isWs(next) && (!narrowPunct(next) || isWs(prev) || narrowPunct(prev) || isWide(prev)),
+    right: !isWs(prev) && (!narrowPunct(prev) || isWs(next) || narrowPunct(next) || isWide(next)),
   };
 }
 
