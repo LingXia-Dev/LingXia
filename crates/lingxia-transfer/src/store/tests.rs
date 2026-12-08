@@ -516,6 +516,63 @@ async fn a_failed_resumable_download_keeps_its_partial_body() {
     assert_eq!(partial_len(&path), 10);
 }
 
+/// An origin that declares 100 bytes, sends 10 and then stalls until the client leaves.
+async fn stalling_origin() -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/p", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 1024];
+        while !buffer.windows(4).any(|w| w == b"\r\n\r\n") {
+            match socket.read(&mut chunk).await {
+                Ok(0) | Err(_) => return,
+                Ok(n) => buffer.extend_from_slice(&chunk[..n]),
+            }
+        }
+        let mut out = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n".to_vec();
+        out.extend_from_slice(&[7; 10]);
+        let _ = socket.write_all(&out).await;
+        let _ = socket.read(&mut chunk).await;
+    });
+    (url, task)
+}
+
+#[tokio::test]
+async fn a_timed_out_resumable_download_keeps_its_partial_body() {
+    let (url, origin) = stalling_origin().await;
+    let mut request = FetchRequest::new(url, "app");
+    request.allow_http = true;
+    request.timeout = Duration::from_millis(500);
+    let dir = tempfile_dir::Dir::new();
+    let path = dir.path().join("package.zip");
+    let error = download_to_path(&request, &path, true, None)
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, FetchErrorKind::Timeout);
+    assert!(!path.exists());
+    assert_eq!(partial_len(&path), 10);
+    origin.abort();
+}
+
+#[tokio::test]
+async fn a_canceled_resumable_download_keeps_its_partial_body() {
+    let (url, origin) = stalling_origin().await;
+    let mut request = FetchRequest::new(url, "app");
+    request.allow_http = true;
+    request.timeout = Duration::from_secs(5);
+    let dir = tempfile_dir::Dir::new();
+    let path = dir.path().join("package.zip");
+    let received = tokio::sync::Notify::new();
+    let progress = |_: u64, _: Option<u64>| received.notify_one();
+    tokio::select! {
+        _ = download_to_path(&request, &path, true, Some(&progress)) => panic!("the origin never finishes"),
+        _ = received.notified() => {}
+    }
+    assert_eq!(partial_len(&path), 10);
+    origin.abort();
+}
+
 #[tokio::test]
 async fn a_plain_thread_can_fetch_and_wait() {
     let origin = Origin::start(|_, _| {
