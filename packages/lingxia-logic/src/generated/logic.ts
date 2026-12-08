@@ -705,9 +705,9 @@ declare global {
      * This lxapp's persistent key-value store. Values are JSON; declare each
      * key's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.
      * Use `lx.fs` for path-based data.
-     * A plain file in the app's data, not encrypted by LingXia: only the OS protects it (iOS data
-     * protection, Android 10+ file-based encryption, the HarmonyOS el2 area); on macOS and Windows
-     * any process of the same user can read it. Keep tokens and passwords out of it.
+     * An unencrypted plain file in the app's data.
+     * Credentials and sign-in belong to the host app, which handles them natively
+     * (Keychain, Keystore and the like).
      * @example
      * ```ts
      * declare global { interface LxStorageSchema { lastTab: string } }

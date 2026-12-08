@@ -150,7 +150,7 @@ instance of the page; `setup`'s closure belongs to one instance:
 | One entry (form input, timers, request handles) | `data`, or a `let` in `setup` | The page instance |
 | Every instance of the page (constants, caches) | Module scope | Until the lxapp restarts |
 | What several pages show (session, cart) | `defineStore`, read with `follow` | Until the lxapp restarts, or persisted |
-| Must survive restarts | `lx.storage` (JSON values; key types in `LxStorageSchema`; a plain file, readable by any same-user process on macOS and Windows, so no tokens) | Persistent |
+| Must survive restarts | `lx.storage` (JSON values; key types in `LxStorageSchema`; an unencrypted plain file; credentials and sign-in belong to the host app, on the native side) | Persistent |
 
 Never keep per-entry state in module scope.
 

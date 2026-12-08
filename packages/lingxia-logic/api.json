@@ -7354,7 +7354,7 @@
       "kind": "namespace",
       "entry": "global",
       "summary": "This lxapp's persistent key-value store.",
-      "description": "This lxapp's persistent key-value store. Values are JSON; declare each\nkey's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.\nUse `lx.fs` for path-based data.\nA plain file in the app's data, not encrypted by LingXia: only the OS protects it (iOS data\nprotection, Android 10+ file-based encryption, the HarmonyOS el2 area); on macOS and Windows\nany process of the same user can read it. Keep tokens and passwords out of it.",
+      "description": "This lxapp's persistent key-value store. Values are JSON; declare each\nkey's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.\nUse `lx.fs` for path-based data.\nAn unencrypted plain file in the app's data.\nCredentials and sign-in belong to the host app, which handles them natively\n(Keychain, Keystore and the like).",
       "signatures": [],
       "types": [],
       "tags": {},
@@ -16728,7 +16728,7 @@
           "type": "Storage<Record<string, JsonValue>>",
           "required": true,
           "summary": "This lxapp's persistent key-value store.",
-          "description": "This lxapp's persistent key-value store. Values are JSON; declare each\nkey's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.\nUse `lx.fs` for path-based data.\nA plain file in the app's data, not encrypted by LingXia: only the OS protects it (iOS data\nprotection, Android 10+ file-based encryption, the HarmonyOS el2 area); on macOS and Windows\nany process of the same user can read it. Keep tokens and passwords out of it."
+          "description": "This lxapp's persistent key-value store. Values are JSON; declare each\nkey's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.\nUse `lx.fs` for path-based data.\nAn unencrypted plain file in the app's data.\nCredentials and sign-in belong to the host app, which handles them natively\n(Keychain, Keystore and the like)."
         },
         {
           "name": "supports",
