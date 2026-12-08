@@ -78,18 +78,18 @@ fn clear_wifi_connected_callback(ctx: &JSContext) {
 /// A Wi-Fi network: one a scan found, or the one the device is joined to.
 #[derive(Debug, Clone, IntoJSObject)]
 pub struct WifiInfo {
-    /// Service Set Identifier (network name)
+    /// The network's name.
     #[js_name = "ssid"]
     ssid: String,
-    /// Basic Service Set Identifier (MAC address)
+    /// The access point's hardware address, when the platform gives it.
     #[js_name = "bssid"]
     bssid: Option<String>,
-    /// Whether the network is secure (requires password)
+    /// The network needs a password.
     secure: bool,
-    /// Signal strength (0-100, higher is better)
+    /// Signal strength, 0 to 100; higher is stronger.
     #[js_name = "signalStrength"]
     signal_strength: u8,
-    /// Center frequency in MHz (if available)
+    /// The channel's center frequency in MHz, when the platform gives it.
     #[js_name = "frequency"]
     frequency: Option<u32>,
 }

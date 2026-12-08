@@ -6,7 +6,7 @@ use lingxia_platform::traits::location::Location;
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSContext, JSResult};
 
-/// System setting status
+/// Which system switches are on.
 #[derive(Debug, Clone, IntoJSObject)]
 pub struct SystemSettingInfo {
     /// Location services are on for the device.

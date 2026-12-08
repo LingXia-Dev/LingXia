@@ -467,26 +467,11 @@ rong::js_api! {
     dismiss(id: string): Promise<void>;
 }"###;
 
-        /// Launch-at-startup control for the host app.
-        ///
-        /// Wherever the host cannot register a startup item every call fails
-        /// `E_NOT_SUPPORTED`; ask first:
-        ///
-        /// ```ts
-        /// if (lx.supports('control.autostart')) {
-        ///   // render the "Launch at startup" toggle
-        /// }
-        /// ```
-        ///
-        /// Requires `capabilities.autostart: true` in `lingxia.yaml`; without it
-        /// `lx.supports` says no on all platforms. Declaring the capability never enables
-        /// autostart by itself — the SDK registers the app only when `enable()`
-        /// is called, so the decision stays with the user (typically a settings-page
-        /// toggle, default off).
-        ///
-        /// Host-app-level capability: like `update.check` and `screenshot`, the methods
-        /// are available only to the native-assigned Control app; other lxapps receive
-        /// a permission error.
+        /// Whether the host app launches when the user signs in. Only the Control app may call
+        /// it. It needs `capabilities.autostart: true` in `lingxia.yaml`, and
+        /// `lx.supports('control.autostart')` says whether this host can do it. Declaring the
+        /// capability registers nothing: only `enable()` does, so offer it as a toggle that is
+        /// off by default.
         type AutostartApi = r###"{
     /**
      * Whether the app is registered to launch at startup, read from the OS
@@ -1202,19 +1187,9 @@ rong::js_api! {
     signal?: AbortSignal;
 }"###;
 
-        /// Build-time deployment environment of the host app (`dev` | `prod`).
-        ///
-        /// Surfaced as {@link HostInfo.buildEnv}. Taken from the `env` field in
-        /// the generated `app.json`. Missing `env` is treated as `'prod'`.
-        ///
-        /// This is the immutable host build axis: package-id suffix, publish
-        /// token, signed App Link entitlements, and self-update channel.
-        /// In-app App Link hosts follow `lx.control.serviceEnv` on the next
-        /// launch; `lx.control.serviceEnv.set` changes it. It is **not** the
-        /// lxapp publish channel (`LxAppReleaseType`:
-        /// `'release' | 'draft'`). Default channel is `release` and can be
-        /// overridden when opening an lxapp.
-        ///
+        /// Which build of the host app is running, as `lx.host.info.buildEnv` reports it: a
+        /// `dev` build or the `prod` one. Fixed for the build; the services it talks to are
+        /// `lx.control.serviceEnv`, and an lxapp's own channel is `LxAppReleaseType`.
         type HostEnv = r###"'dev' | 'prod'"###;
 
         /// A step of applying a host app update: downloading or installing.
