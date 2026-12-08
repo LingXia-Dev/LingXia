@@ -16406,7 +16406,7 @@
           "name": "hasSteppers",
           "type": "boolean",
           "required": false,
-          "description": "Leaves the steppers out, for a number people type and never nudge.",
+          "description": "The minus and plus steppers beside the field; `false` leaves them out, for a number people type and never nudge.",
           "default": "true"
         },
         {

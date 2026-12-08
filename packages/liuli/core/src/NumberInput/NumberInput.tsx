@@ -38,7 +38,7 @@ export type NumberInputProps = FieldOwnProps & NumberInputBinding & {
   decrementLabel?: string;
   /** The plus stepper's accessible name: "More guests". Defaults to "Increase" in the page's language. */
   incrementLabel?: string;
-  /** Leaves the steppers out, for a number people type and never nudge. @default true */
+  /** The minus and plus steppers beside the field; `false` leaves them out, for a number people type and never nudge. @default true */
   hasSteppers?: boolean;
   /** Fixed text before the number: a currency sign. Read with the description. */
   prefix?: string;
