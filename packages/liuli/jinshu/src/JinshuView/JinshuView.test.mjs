@@ -55,6 +55,23 @@ export function render() {
   assert.equal(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-o-a')).length, 0);
 });
 
+test('onLinkClick: a pressed link gives its address, and its block in details', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(
+    linked => `import { useLocal } from '@lingxia/view';
+import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { createDocument, paragraph, run } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ title: 'T', blocks: [paragraph([run('Read '), run('the guide', { link: 'https://guide.example/a' })], 'a')] });
+export function render() {
+  const heard = useLocal('');
+  return <page><JinshuView doc={doc} onLinkClick={(href, { blockId }) => heard.set(href + ' ' + blockId)} /><text data-testid="heard">{heard.value}</text></page>;
+}
+`,
+  );
+  screen.press(screen.queryAll(n => n.tag === 'link')[0]);
+  assert.equal(textOf(screen.getByTestId('heard')), 'https://guide.example/a a');
+});
+
 test('One document twice on a page: each instance scopes its element ids', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const screen = await renderPage(

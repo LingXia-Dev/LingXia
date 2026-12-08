@@ -9,7 +9,7 @@ export type InlineAtomRenderer = (props: { readonly atom: InlineAtom }) => RunCh
 
 export interface InlineRunsOptions {
   readonly blockId: string;
-  readonly onLinkClick?: (href: string, blockId: string) => void;
+  readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   readonly onInPageLink?: (targetBlockId: string) => void;
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
 }
@@ -198,7 +198,7 @@ export function renderInlineRuns(inlines: readonly Inline[], opts: InlineRunsOpt
           if (href.startsWith('#')) {
             opts.onInPageLink?.(href.slice(1));
           } else {
-            opts.onLinkClick?.(href, opts.blockId);
+            opts.onLinkClick?.(href, { blockId: opts.blockId });
           }
         };
         out.push(

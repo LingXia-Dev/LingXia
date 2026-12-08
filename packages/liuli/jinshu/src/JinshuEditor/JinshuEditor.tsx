@@ -165,7 +165,7 @@ export interface JinshuEditorProps {
   /** Renderers for the app's own inline atoms, keyed by `x-scope-name`. */
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
   /** As on JinshuView. */
-  readonly onLinkClick?: (href: string, blockId: string) => void;
+  readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   /** As on JinshuView. */
   readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
   readonly className?: string;

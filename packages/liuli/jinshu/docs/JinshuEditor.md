@@ -120,7 +120,7 @@ export function ReadOnly() {
 | `resolveSrc` | `((src: string) => string)` |  | As on JinshuView. |
 | `customBlocks` | `Readonly<Record<string, CustomBlockRenderer>>` |  | Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attrs. |
 | `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
-| `onLinkClick` | `((href: string, blockId: string) => void)` |  | As on JinshuView. |
+| `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | As on JinshuView. |
 | `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "open" \| "download"; }) => void)` |  | As on JinshuView. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |

@@ -80,14 +80,14 @@ export interface JinshuViewProps {
   readonly hasUpdateHighlights?: boolean;
   /** On a live `channel`, shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks. @default true */
   readonly hasAgentFeedback?: boolean;
-  /** Runs with a pressed link's address and its block; the app opens it. In-page links scroll on their own. */
-  readonly onLinkClick?: (href: string, blockId: string) => void;
+  /** Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own. */
+  readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   /** A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. */
   readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
   /** A Copy button on each code block that puts its code on the clipboard. @default true */
   readonly isCodeCopyable?: boolean;
-  /** A code block's code was copied: for counting, not for copying. */
-  readonly onCopyCode?: (code: string, blockId: string) => void;
+  /** A code block's code was copied, with its block's id in `details`: for counting, not for copying. */
+  readonly onCopyCode?: (code: string, details: { readonly blockId: string }) => void;
   /** `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. @default 'text' */
   readonly userSelect?: JinshuViewUserSelect;
   /** Shows the document's title above its blocks. @default true */

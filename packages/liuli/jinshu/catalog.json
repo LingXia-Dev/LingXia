@@ -424,7 +424,7 @@
         },
         {
           "name": "onLinkClick",
-          "type": "((href: string, blockId: string) => void)",
+          "type": "((href: string, details: { readonly blockId: string; }) => void)",
           "required": false,
           "description": "As on JinshuView."
         },
@@ -857,9 +857,9 @@
         },
         {
           "name": "onLinkClick",
-          "type": "((href: string, blockId: string) => void)",
+          "type": "((href: string, details: { readonly blockId: string; }) => void)",
           "required": false,
-          "description": "Runs with a pressed link's address and its block; the app opens it. In-page links scroll on their own."
+          "description": "Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own."
         },
         {
           "name": "onFileAction",
@@ -876,9 +876,9 @@
         },
         {
           "name": "onCopyCode",
-          "type": "((code: string, blockId: string) => void)",
+          "type": "((code: string, details: { readonly blockId: string; }) => void)",
           "required": false,
-          "description": "A code block's code was copied: for counting, not for copying."
+          "description": "A code block's code was copied, with its block's id in `details`: for counting, not for copying."
         },
         {
           "name": "userSelect",

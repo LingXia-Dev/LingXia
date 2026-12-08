@@ -70,13 +70,13 @@ export interface BlockRenderContext {
   readonly resumeMedia?: Readonly<Record<string, ResumeMedia>>;
   /** Filled with each media block's player, so the reader can pause what scrolls away. */
   readonly players?: Map<string, Video>;
-  readonly onLinkClick?: (href: string, blockId: string) => void;
+  readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   readonly onInPageLink?: (targetBlockId: string) => void;
   readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
   readonly onOpenImage?: (blockId: string) => void;
   /** The reader's code blocks carry Copy; the editor's and a diff's do not. */
   readonly isCodeCopyable?: boolean;
-  readonly onCopyCode?: (code: string, blockId: string) => void;
+  readonly onCopyCode?: (code: string, details: { readonly blockId: string }) => void;
   readonly onEmitBlockEvent?: (blockId: string, type: string, data: unknown) => void;
   readonly onPlayedSegment?: (blockId: string, src: string, range: [number, number], durationMs: number, rate: number, ended?: true, at?: number) => void;
   readonly onToggleTask?: (blockId: string, itemId: string, checked: boolean) => void;
@@ -260,7 +260,7 @@ function JinshuCodeBlockView({ block, ctx }: { block: CodeBlock; ctx: BlockRende
             text={block.code}
             label={jinshuText('@jinshu.view.code.copy')}
             variant="ghost"
-            onCopy={code => ctx.onCopyCode?.(code, block.id)}
+            onCopy={code => ctx.onCopyCode?.(code, { blockId: block.id })}
             data-testid={testId && `${testId}-copy`}
           />
         )
