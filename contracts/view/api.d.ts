@@ -373,7 +373,7 @@ export type ActionResource<P extends unknown[], R, E = LxError> = (
    * `{ ok: true, value }`, or `{ ok: false, error }`: the action's error, which `error` also shows; or
    * `E_ABORT` when canceled, while `status` is `canceled` and `error` stays null; or `E_TIMEOUT`, a
    * failure, when the signal was an `AbortSignal.timeout`.
-   * A press handler by itself. Unmounting cancels the call in flight.
+   * A press handler by itself. Unmounting cancels the call in flight; a call after it resolves `E_ABORT`.
    */
   run: Callable<P, Promise<ActionOutcome<R, E>>>;
   /** Cancels the call in flight: Logic is told, and `status` is `canceled`. */

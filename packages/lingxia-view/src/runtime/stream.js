@@ -65,7 +65,7 @@ export function createStream(id, cancel, report, error) {
       else if (iterator) {
         const size = JSON.stringify(value).length * 2;
         if (queue.length >= 256 || bytes + size > 1048576) {
-          cancel(error('VIEW_LIMIT', 'Stream consumer queue exceeded'));
+          cancel(error('E_QUOTA', 'The page read the stream too slowly: 256 items or 1 MiB were waiting', undefined, 'messageBacklogFull'));
           return;
         }
         queue.push({ value, bytes: size }); bytes += size;

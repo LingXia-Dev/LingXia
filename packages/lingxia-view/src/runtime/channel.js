@@ -64,7 +64,7 @@ export function createChannel(id, send, close, report, error) {
       else if (iterator || !listeners.data.size) {
         const size = JSON.stringify(value).length * 2;
         if (queue.length >= 256 || bytes + size > 1048576) {
-          const limit = error('VIEW_LIMIT', 'Channel consumer queue exceeded');
+          const limit = error('E_QUOTA', 'The page read the channel too slowly: 256 messages or 1 MiB were waiting', undefined, 'messageBacklogFull');
           close(limit, limit);
           return;
         }

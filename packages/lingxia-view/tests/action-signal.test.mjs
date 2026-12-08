@@ -119,6 +119,10 @@ test('unmounting cancels the calls its hooks have in flight, and a new request c
   const cancels = frames().filter(frame => frame.kind === 'cancel').map(frame => frame.id);
   assert.ok(cancels.includes(call.id), 'the run in flight is canceled');
   assert.equal(cancels.length, 2, 'and the request in flight');
+  const late = await save.run({ n: 2 });
+  assert.equal(late.ok, false);
+  assert.equal(late.error.code, 'E_ABORT', 'a run after unmount is a cancel, not a failure');
+  assert.deepEqual(frames(), [], 'and sends nothing');
 });
 
 test('a stream takes a signal: aborting it cancels the stream', async () => {

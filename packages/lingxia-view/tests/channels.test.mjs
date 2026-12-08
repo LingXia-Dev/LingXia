@@ -69,9 +69,9 @@ test('initial-message and iterator backlogs are bounded and close the producer',
     const reader=iterate?channel[Symbol.asyncIterator]():null;let cause;
     channel.on('error',e=>cause=e);
     for(let i=0;i<257;i++)frame('ch.data',{seq:i,payload:i});
-    assert.equal(cause.code,'VIEW_LIMIT');
+    assert.equal(cause.code,'E_QUOTA');assert.equal(cause.reason,'messageBacklogFull');
     assert.equal(takeActionRequests().map(JSON.parse)[0].kind,'ch.close');
-    if(reader)await assert.rejects(reader.next(),{code:'VIEW_LIMIT'});
+    if(reader)await assert.rejects(reader.next(),{code:'E_QUOTA'});
   }
 });
 test('a failed send does not consume sequence and iterator return closes once',async()=>{
@@ -117,6 +117,6 @@ test('byte limits close a slow consumer and listener failures do not stop delive
   ({promise,frame}=start());frame('ch.ack',{ok:true});channel=await promise;
   const reader=channel[Symbol.asyncIterator]();
   for(let i=0;i<9;i++)frame('ch.data',{seq:i,payload:'x'.repeat(65530)});
-  await assert.rejects(reader.next(),{code:'VIEW_LIMIT'});
+  await assert.rejects(reader.next(),{code:'E_QUOTA'});
   assert.equal(JSON.parse(takeActionRequests()[0]).kind,'ch.close');
 });

@@ -57,7 +57,7 @@ test('malformed ordering cannot consume the expected event; reset rejects pendin
 test('slow consumers are bounded while event-only listeners do not accumulate a queue', async () => {
   let {stream,event}=start();stream[Symbol.asyncIterator]();
   for(let n=0;n<=256;n++)event(n,n);
-  await assert.rejects(stream.result,{code:'VIEW_LIMIT'});
+  await assert.rejects(stream.result,{code:'E_QUOTA',reason:'messageBacklogFull'});
   assert.equal(takeActionRequests().length,1);
   ({stream,event}=start());let count=0;stream.on('data',()=>count++);
   for(let n=0;n<1000;n++)event(n,n);
@@ -92,5 +92,5 @@ test('cancellation still has capacity when all request slots are occupied', asyn
 test('iterator payload bytes are bounded independently of the item count', async () => {
   const {stream,event}=start();stream[Symbol.asyncIterator]();
   for(let i=0;i<18;i++)event(i,'x'.repeat(32768));
-  await assert.rejects(stream.result,{code:'VIEW_LIMIT'});
+  await assert.rejects(stream.result,{code:'E_QUOTA',reason:'messageBacklogFull'});
 });

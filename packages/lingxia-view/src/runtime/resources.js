@@ -66,7 +66,8 @@ export function requestResource(state, report) {
   };
 }
 
-const unmounted = report => Object.freeze({ ok: false, error: resourceError(Error('VIEW_ACTION: the component is no longer mounted'), report) });
+// Unmounting is a cancel, so a late `run` is too.
+const unmounted = report => Object.freeze({ ok: false, error: resourceError(bridgeError('E_ABORT', 'The component is no longer mounted'), report) });
 
 // One action run from handlers: the latest run owns the state, and `run` never rejects. A stream's
 // run settles with its return value; `onData` takes its items instead of `value`.
