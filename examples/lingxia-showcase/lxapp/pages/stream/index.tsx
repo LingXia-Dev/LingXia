@@ -1,4 +1,4 @@
-import { cx, t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
+import { cx, t, List, useLocal, useRead, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import { Chart } from '../../components/chart';
 import type { ChartData } from '../../shared/stream-types';
 import { Banner } from '@liulidesign/core/Banner';
@@ -54,7 +54,7 @@ export function render({ data, actions }: View) {
       tailRevision.set(tailRevision.value + 1);
     },
   });
-  const conversation = useRequest(actions.onConversation);
+  const conversation = useRead(actions.onConversation);
   const pending = stream.pending;
   const busy = pending || !!data.isStreaming;
   const send = () => {

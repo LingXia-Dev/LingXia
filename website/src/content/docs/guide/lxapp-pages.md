@@ -83,7 +83,7 @@ export function render({ data, actions }: View) {
 
 - `./$types` is generated from the page's Logic, so `data` and `actions` are typed and calling an action that does not exist fails the build.
 - `useLocal` holds state only this piece of UI shows (a draft, an open menu). It survives hot reload. State Logic reads or keeps goes in `data`.
-- `useAction(actions.x)` adds `pending` / `error` to an action call; `run` never throws. `useRequest(actions.x, { params })` loads data when the component appears and again when `params` change. An `async *` action streams its results.
+- `useAction(actions.x)` adds `pending` / `error` to an action call; `run` never throws. `useRead(actions.x, { params })` loads data when the component appears and again when `params` change. An `async *` action streams its results.
 - Style with Tailwind classes and theme roles (`bg-surface`, `text-muted`, `border-line`), so pages follow light, dark and high contrast. The build checks every class and reports the ones the renderer cannot draw.
 - There are no effects and no DOM: handlers act, Logic answers through `data`.
 
@@ -127,7 +127,7 @@ export default function Home() {
 }
 ```
 
-`@lingxia/webview/react` mirrors the GPU View's hooks (`useEnv`, `useAction`, `useRequest`, `useChannel`); HTML pages use `getView`, `subscribeView` and `pageReady` from `@lingxia/webview`. Size spacing and columns with CSS and container queries.
+`@lingxia/webview/react` mirrors the GPU View's hooks (`useEnv`, `useAction`, `useRead`, `useChannel`); HTML pages use `getView`, `subscribeView` and `pageReady` from `@lingxia/webview`. Size spacing and columns with CSS and container queries.
 
 The three kinds of View reach page data and text differently:
 

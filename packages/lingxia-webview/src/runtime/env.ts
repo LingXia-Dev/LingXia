@@ -2,6 +2,8 @@ import { getHost, subscribeHost } from "../bridge/index.js";
 import type { PageChromeLayoutSnapshot } from "./page-chrome.js";
 
 export type SizeClass = "compact" | "regular";
+/** A day of the week, 1 = Monday … 7 = Sunday, as Temporal and ISO 8601. */
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 /** Logical edge insets. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
 export interface Edges {
@@ -50,9 +52,13 @@ export interface Env {
   readonly hourCycle: "h12" | "h23";
   /** IANA time zone, such as `Europe/Berlin`. */
   readonly timeZone: string;
+  /** The week's first day for `language`'s region. */
+  readonly firstWeekday: Weekday;
   readonly direction: "ltr" | "rtl";
   /** Whether the window can dock a `placement: 'aside'` beside the main. */
   readonly canDock: boolean;
+  /** The person's text size over the default, from the document's root font size. */
+  readonly textScale: number;
   /** WebView only: the page runs in the LingXia Runner. */
   readonly runner: boolean;
 }
@@ -67,6 +73,25 @@ function hourCycle(language: string): "h12" | "h23" {
   } catch {
     return "h23";
   }
+}
+
+function firstWeekday(language: string): Weekday {
+  try {
+    const locale = new Intl.Locale(language) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    const day = (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay;
+    return day && day >= 1 && day <= 7 ? (day as Weekday) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function textScale(root: HTMLElement | null): number {
+  if (!root || typeof getComputedStyle !== "function") return 1;
+  const size = parseFloat(getComputedStyle(root).fontSize);
+  return Number.isFinite(size) && size > 0 ? size / 16 : 1;
 }
 
 function timeZone(): string {
@@ -129,8 +154,10 @@ function read(): Env {
     animatorDurationScale: reducedMotion ? 0 : 1,
     hourCycle: hourCycle(host.language || "en"),
     timeZone: timeZone(),
+    firstWeekday: firstWeekday(host.language || "en"),
     direction,
     canDock: host.canDock,
+    textScale: textScale(root),
     runner: host.runner,
   } satisfies Env);
 }

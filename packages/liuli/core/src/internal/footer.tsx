@@ -1,4 +1,4 @@
-import { createContext, useLocal, useRef, useView, type Child, type ScrollEdgeEvent } from '@lingxia/view';
+import { createContext, useEnv, useLocal, useRef, type Child, type ScrollEdgeEvent } from '@lingxia/view';
 import { LayerContext } from './layer';
 
 /** True in a modal footer at compact width: its Buttons share the row equally, the main one last. */
@@ -6,7 +6,7 @@ export const SharedRowContext = createContext(false);
 
 /** A Dialog's footer. On a phone its actions span the width; wider, they keep theirs at the end. */
 export function Footer({ className, children }: { className: string; children: Child }) {
-  const shares = useView().env.sizeClass === 'compact';
+  const shares = useEnv().sizeClass === 'compact';
   return (
     <LayerContext.Provider value="overlay">
       <SharedRowContext.Provider value={shares}>

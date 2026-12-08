@@ -229,7 +229,9 @@ impl ViewInteraction {
         effects.extend([
             Effect::StopFling,
             Effect::Claim { exclusive: true },
-            Effect::Haptic,
+            Effect::Haptic {
+                pulse: crate::interaction::view::HapticKind::Selection,
+            },
             Effect::Redraw,
         ]);
         effects

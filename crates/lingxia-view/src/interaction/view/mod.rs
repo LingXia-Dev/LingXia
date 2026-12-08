@@ -35,7 +35,8 @@ pub use wheel::{Magnify, NOTCH, WHEEL_IDLE, Wheel, WheelPhase};
 pub use accessibility::AccessibilityAction;
 use effects::press;
 pub use effects::{
-    AccessibilityEffect, Dispatch, Effect, PinchReport, PointerReport, Sample, WheelReport,
+    AccessibilityEffect, Dispatch, Effect, HapticKind, PinchReport, PointerReport, Sample,
+    WheelReport,
 };
 pub use keyboard::{CHAR_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
 pub use pointer::{Modifiers, Pointer, PointerKind, PointerPhase};

@@ -12,12 +12,12 @@ To focus a Liuli control from code, pass it `ref={useElement()}` and call `focus
 A whole page of a common shape starts from `lingxia ui scaffold <pattern> <page>` (`lingxia ui patterns` lists them); edit what it writes rather than rebuilding it by hand.
 
 ```tsx
-import { useLocal, useRequest } from '@lingxia/view';
+import { useLocal, useRead } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
   const draft = useLocal('');
-  const item = useRequest(actions.load, { params: { id: data.id } });
+  const item = useRead(actions.load, { params: { id: data.id } });
   return <page className="p-4 gap-3">
     <text className="text-lg font-semibold truncate">{item.value?.title ?? 'Loading…'}</text>
     <input bind={draft} aria-label="Note" className="px-3 py-2 rounded-lg border" />
@@ -62,18 +62,19 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - A last-child `<scroll>`/`<List>` runs on under the tab bar, its end padded clear; `fixed` insets and `vh`/`dvh` measure the page's safe box. Never add `env.insets` yourself: docked dialogs and the page already pad for them.
 - Every length (style, props, event fields, `env`) is in `px`, the same size at any screen density.
 - Row items shrink to min-content as in CSS: `min-w-0` to truncate, `shrink-0` to pin. `<button>` is unstyled as after Tailwind's preflight: give it fill, padding and radius.
-- Lay out from the View's `env` (`viewport`, `sizeClass`, `insets`, `textScale`); `page.env.watch` is for Logic acting on a change itself, never to forward it with `page.update`. `env` has no `os`: lay out from `pointer` and `sizeClass`, and show a shortcut with `keyCaps(chord)`.
+- Lay out from `useEnv()` (`viewport`, `sizeClass`, `insets`, `textScale`); `page.env.watch` is for Logic acting on a change itself, never to forward it with `page.update`. `env` has no `os`: lay out from `pointer` and `sizeClass`, and show a shortcut with `keyCaps(chord)`.
 - Text follows the system font size (up to 2× by default; lxapp.json `maxTextScale`): prefer `min-h-*` over fixed heights. Whitespace collapses as in CSS; `whitespace-pre-line` keeps authored newlines.
 - A `<List>` needs a bounded height (fills `<page>`, `flex-1` in a bounded column, `h-*`/`max-h-*`); grown to its rows it never scrolls (`VIEW_LIST_UNBOUNDED`). Use `<List items getKey renderItem>` past 50 rows.
 
 ## State and handlers
 
 - Hooks take no names: the build keys each call by its call site. A hook under a condition is fine (its state drops while skipped); one in a loop or `.map` callback, or a hook-holding helper called twice in a render, fails (`VIEW_HOOK`): make each item a keyed component.
-- A component re-runs only when its props, the `useLocal` cells it reads or the env fields it reads change, so render reads nothing else; one reading `Date`, `Math.random` or a module `let` re-runs every render. Read the clock with `useNow`, never `Date.now()`. Reading `useView().data` re-runs every component around it; prefer `useEnv()`.
+- A component re-runs only when its props, the `useLocal` cells it reads or the env fields it reads change, so render reads nothing else; one reading `Date`, `Math.random` or a module `let` re-runs every render. Read the clock with `useNow`, never `Date.now()`. Reading `useView().data` re-runs every component around it; a component library reads `useEnv()`, never `useView()`.
+- A hook's object is the same on every render of its call site, its fields live: capture it in closures and pass it as a prop freely. After the component unmounts its methods do nothing (a dev build warns once) and a Promise they return settles `E_ABORT`; they never throw.
 - There are no effects. A handler acts, also after an `await`: `if (!(await signIn.run(form)).ok) passwordField.focus()`, a `useElement()` handle given as `ref`. Its closure keeps the old render's `data`, so let the action's result answer.
 - View timers (`useTimer`, `useEvery`, `AbortSignal.timeout`) count shown time only; polling belongs in Logic.
-- Call Logic through `useAction(actions.x).run`, which never rejects and resolves `{ ok, value | error }`; a bare `await actions.x()` rejects and a handler that throws or rejects fails the page under `lingxia dev` and tests (a shipped app logs `VIEW_HANDLER`). A sync throw discards that turn's writes. `useRequest` loads after commit and again when `params` change. Resources are unions on `status`: narrow on `'done'`/`'failed'` before reading `value`/`error`.
-- Element handles (`useElement`, `useCanvas`, `useWebView`, `LocalText`) and `haptic()`, `reveal(id)`, `copy(text)` act from handlers, never in render (`VIEW_RENDER`). `haptic()` after an `await` plays nothing; a haptic for a result comes from Logic's `lx.device.haptics()`.
+- Call Logic through `useAction(actions.x).run`, which never rejects and resolves `{ ok, value | error }`; a bare `await actions.x()` rejects and a handler that throws or rejects fails the page under `lingxia dev` and tests (a shipped app logs `VIEW_HANDLER`). A sync throw discards that turn's writes. `useRead` loads after commit and again when `params` change. Resources are unions on `status`: narrow on `'done'`/`'failed'` before reading `value`/`error`.
+- Element handles (`useElement`, `useCanvas`, `useWebView`, `LocalText`) and `haptics()`, `reveal(id)`, `copy(text)` act from handlers, never in render (`VIEW_RENDER`). `haptics(kind = 'selection')` after an `await` plays nothing; a haptic for a result comes from Logic's `lx.device.haptics()`.
 - Every `on*` handler gets one event object with `timeStamp` (stamp observations with it, not `Date.now()`). A callback takes the bare value if and only if the element has a prop it writes back (`value`, `open`, `snapIndex`): `onChange`, `onOpenChange`, `onSnapChange`.
 - A control takes `bind={cell}` or `value` + `onChange(value)`, never both. Unbound, it keeps its own state and still calls `onChange`. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
 - A format command edits through `replaceRange` on the `LocalText` (one undo step); `set()` while focused starts a new undo history.

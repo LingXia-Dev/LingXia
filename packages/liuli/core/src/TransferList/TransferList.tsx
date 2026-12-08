@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type Local, type LocalText } from '@lingxia/view';
+import { cx, useEnv, useLocal, type Local, type LocalText } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { CheckboxList } from '../CheckboxList/CheckboxList';
 import { IconButton } from '../IconButton/IconButton';
@@ -116,7 +116,7 @@ function Pane({ side, title, items, ticks, query, hasSearch, disabled, isWide, t
  */
 export function TransferList(props: TransferListProps) {
   const { label, items, sourceLabel, targetLabel, hasSearch = false, disabled = false, className, 'data-testid': testId } = props;
-  const isWide = useView().env.sizeClass === 'regular';
+  const isWide = useEnv().sizeClass === 'regular';
   const chosen = props.bind ? props.bind.value : props.value;
   const sourceChecked = useLocal<readonly string[]>([]);
   const targetChecked = useLocal<readonly string[]>([]);

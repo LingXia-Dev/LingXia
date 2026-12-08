@@ -1,4 +1,4 @@
-import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
+import { cx, errorText, t, useAction, useEnv, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
@@ -8,7 +8,8 @@ import type { PageConfig } from '@lingxia/logic';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 
-export function render({ data, actions, env }: View) {
+export function render({ data, actions }: View) {
+  const env = useEnv();
   const name = useLocal('');
   const send = useAction(actions.greet);
   const setAppearance = useAction(actions.setAppearance);

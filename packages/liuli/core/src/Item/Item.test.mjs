@@ -357,7 +357,7 @@ test('At large text a trailing detail goes under the name; a control stays at th
 test('Swipe: the row ticks as it comes to rest open or shut', async () => {
   const screen = await renderExample('Item/Item', 'Swipe');
   screen.drag(screen.getByTestId('mail-m2-swipe'), { phase: 'settle', index: 1 });
-  assert.equal(screen.haptic(), true);
+  assert.equal(screen.haptics(), 'selection');
   assert.equal(JSON.parse(JSON.stringify(screen.getByTestId('mail-m2-swipe').props.drag)).index, 1);
 });
 

@@ -1,4 +1,4 @@
-import { childrenToArray, createContext, cx, elementKey, useContext, useEnv, useId, useLocal, useView, type Child } from '@lingxia/view';
+import { childrenToArray, createContext, cx, elementKey, useContext, useEnv, useId, useLocal, type Child } from '@lingxia/view';
 import type { Hue } from '../hue';
 import { avatarRecipe as r } from './Avatar.recipe';
 import { dataOf } from '../internal/data';
@@ -51,7 +51,7 @@ const maxGrowth = 1.3;
  * square, photo or not; the initials stay the same share of it, so one or two always fit.
  */
 function useScaled(size: AvatarSize) {
-  const scale = Math.max(1, useView().env.textScale ?? 1);
+  const scale = Math.max(1, useEnv().textScale ?? 1);
   if (scale === 1) return { box: undefined, letters: undefined };
   const growth = Math.min(scale, maxGrowth);
   const side = Math.round(sides[size] * growth);

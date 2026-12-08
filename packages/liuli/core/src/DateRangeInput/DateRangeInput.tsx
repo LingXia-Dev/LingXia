@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useEnv, useId, useLocal, useRef, type DisabledDays, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Calendar, type CalendarDate, type CalendarRange, type CalendarWeekday } from '../Calendar/Calendar';
 import { shiftMonth, toDate } from '../Calendar/dates';
@@ -83,7 +83,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
   const range = props.bind ? props.bind.value : props.value;
   const onRangeChange = (next: CalendarRange) => props.bind ? props.bind.set(next) : props.onChange(next);
   const size = useControlSize(ownSize);
-  const { env } = useView();
+  const env = useEnv();
   const today = givenToday ?? useToday().date;
   const format = givenFormat ?? ((date: CalendarDate) => shortDay(date, today, env.language));
   // A finger gets a sheet; a mouse gets the calendar in a panel under the field.

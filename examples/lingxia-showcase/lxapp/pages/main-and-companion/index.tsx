@@ -1,11 +1,11 @@
-import { t, useLocal, useView } from '@lingxia/view';
+import { t, useEnv, useLocal } from '@lingxia/view';
 import { Split } from '@liulidesign/core/Split';
 import { Button } from '@liulidesign/core/Button';
 import { AdaptiveStatus } from '../../components/adaptive-status';
 
 /** Split alone: the companion beside the main content on a wide screen, below it at a tabletop fold, in a sheet on a phone. */
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const notesOpen = useLocal(false);
 
   return (

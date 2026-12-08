@@ -115,7 +115,7 @@ export declare function isLxError<E = unknown, C extends LxErrorCodeOf<E> = LxEr
 /** A transport failure, one member per `BRIDGE_*` code, which any action can reject with. */
 type TransportError = { [C in BridgeErrorCode]: LxError<C> }[BridgeErrorCode];
 declare const actionErrors: unique symbol;
-/** Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`. */
+/** Type-only: what a page action fails with, which `useAction`, `useRead` and `useChannel` give as `error`. */
 export interface ActionFailure<E> { readonly [actionErrors]?: E }
 
 /** What a subscription takes: `signal` aborting removes the handler. */
@@ -183,9 +183,9 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   : A[K] extends (...args: infer P) => unknown
     ? (P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] };
-/** What `useView()` gives a page: its Logic `data`, its `actions`, and `env`. */
+/** What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
-  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels; readonly env: Env;
+  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels;
 }
 /**
  * The View of a page. A page takes it typed from its Logic, `import type { View } from './$types'`;
@@ -194,7 +194,7 @@ export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Pro
 export type View<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>> =
   A extends { readonly __lxPage: infer L; readonly data: infer PD; readonly actions: infer PA }
     ? PageView<PA, PD, L extends { readonly errors: infer PE } ? (unknown extends PE ? LxError : PE | TransportError) : LxError> : PageView<A, D>;
-/** The page's environment alone: a component that reads only this re-runs when a field it read changes, not when `view.data` does. */
+/** The page's environment, the one way to read it: a component re-runs when a field it read changes. */
 export declare function useEnv(): Env;
 /** The View of the page being rendered; components needing typed data take it as props. */
 export declare function useView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>>(): View<A, D>;
@@ -377,8 +377,8 @@ type Unpending<S> = S & { readonly pending: false };
 /** Drops `value` from every member of a resource union: what a resource with `onData` gives. */
 export type WithoutValue<T> = T extends unknown ? Omit<T, "value"> : never;
 
-/** `useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight. */
-export type RequestResource<T, E = LxError> = (
+/** `useRead` on a unary action; narrow on `status`. `pending`: a load is in flight. */
+export type ReadResource<T, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
@@ -387,19 +387,19 @@ export type RequestResource<T, E = LxError> = (
   /** Load again with the same params; resolves when it settles. */
   reload(): Promise<void>;
 };
-/** `useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
-export type StreamRequestResource<T, R, E = LxError> = (
+/** `useRead` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
+export type StreamReadResource<T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly stale: boolean; readonly error: null }>
   | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }>
 ) & { reload(): Promise<void> };
-/** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
-export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] });
-/** Loads a Logic action after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`. */
-export declare function useRequest<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): StreamRequestResource<T, R, E>;
-export declare function useRequest<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): RequestResource<R, E>;
+/** Options of `useRead`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
+export type ReadOptions<P extends unknown[]> = { enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] });
+/** Reads a Logic action: calls it after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`. */
+export declare function useRead<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): StreamReadResource<T, R, E>;
+export declare function useRead<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): ReadResource<R, E>;
 
 /** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
 export type ActionOutcome<R, E = LxError> = { readonly ok: true; readonly value: Settled<R> } | { readonly ok: false; readonly error: E };
@@ -872,14 +872,16 @@ declare global {
  * the list's `anchor`.
  */
 export declare function reveal(id: string, options?: { block?: 'nearest' | 'start' }): void;
+/** A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations. */
+export type HapticKind = 'selection' | 'short' | 'long';
 /**
- * In a handler: the host's haptic tap (the same the engine plays for a long press) for a value
- * that snapped: a segment chosen, a detent, a swipe that came to rest. It plays with the frame the
- * handler's `useLocal` change causes, or right after a handler that changed nothing. A call after
- * an `await` or from a timer plays nothing (a dev build warns). A vibration pulse after a result
- * is Logic's `lx.device.haptics()`, reached through an action. A device or host without haptics ignores it.
+ * In a handler: a haptic pulse, by default the selection tick for a value that snapped (a segment
+ * chosen, a detent, a swipe that came to rest). It plays with the frame the handler's `useLocal`
+ * change causes, or right after a handler that changed nothing. A call after an `await` or from a
+ * timer plays nothing (a dev build warns); a pulse after a result is Logic's `lx.device.haptics()`,
+ * reached through an action. A device or host without haptics ignores it.
  */
-export declare function haptic(): void;
+export declare function haptics(kind?: HapticKind): void;
 /**
  * From a handler: the page's Logic puts `text` on the system clipboard, as `lx.clipboard.writeText`
  * does, so it pastes in other apps. Settles once it is there; rejects as an action does when the
@@ -942,10 +944,10 @@ export interface KeyCaps { readonly keys: readonly string[]; readonly label: str
  * come first, and nothing runs while an input method composes or the View's own picker or a
  * fullscreen player covers the page; a page's own modal dialog does not stop it, so pass `enabled`.
  * The host's menu and system shortcuts (⌘Q, ⌘H, ⌘M on macOS) keep their chords. Without a hardware
- * keyboard it never runs. Answers the chord's key caps on this platform.
+ * keyboard it never runs. Its key caps, to show the chord, are `keyCaps(chord)`'s.
  */
-export declare function useKeyCommand(chord: KeyCommandName, run: () => void, options?: { enabled?: boolean }): KeyCaps;
-/** In render: `chord`'s caps on this platform, for a chord shown where its `useKeyCommand` is not. */
+export declare function useKeyCommand(chord: KeyCommandName, run: () => void, options?: { enabled?: boolean }): void;
+/** In render: `chord`'s caps on this platform, for a `<Kbd>` that shows it. */
 export declare function keyCaps(chord: KeyCommandName): KeyCaps;
 
 /** Nearest-rank percentiles, in ms. */

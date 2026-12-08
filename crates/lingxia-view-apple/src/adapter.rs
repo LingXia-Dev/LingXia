@@ -493,7 +493,7 @@ impl Feedback for AppleAdapter {
                     self.highlight(1, Some(*node), self.snapshot().as_deref())
                 }
                 Effect::ClearFocusRing => self.highlight(1, None, None),
-                Effect::Haptic => self.shell.haptic(self.token),
+                Effect::Haptic { pulse } => self.shell.haptic(self.token, *pulse),
                 Effect::ArmLongPress => self.shell.arm_long_press(self.token),
                 Effect::CancelLongPress => self.shell.cancel_long_press(self.token),
                 Effect::Fling {

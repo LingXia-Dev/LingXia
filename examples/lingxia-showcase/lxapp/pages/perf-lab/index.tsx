@@ -1,4 +1,4 @@
-import { t, List, measureFrames, useLocal, useView, type FrameStats, type MessageKey } from '@lingxia/view';
+import { t, List, measureFrames, useEnv, useLocal, type FrameStats, type MessageKey } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../components/perf-judge';
@@ -64,7 +64,7 @@ function judge(spec: SceneSpec, stats: FrameStats): Verdict {
 }
 
 export function render({ data, actions }: View) {
-  const { env } = useView();
+  const env = useEnv();
   const scene = useLocal<PerfScene>('list');
   const counts = useLocal<Record<string, number>>({});
   const result = useLocal('');

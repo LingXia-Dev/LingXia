@@ -77,7 +77,8 @@ pub trait Shell: Send + Sync + 'static {
     ///
     /// [`chrome::feedback_shape`]: lingxia_view::interaction::chrome::feedback_shape
     fn feedback(&self, token: i64, ring: bool, shape: &[f32], color: u32, width: f32);
-    fn haptic(&self, token: i64);
+    /// A haptic pulse: the selection tick, or a short or long vibration.
+    fn haptic(&self, token: i64, pulse: lingxia_view::interaction::view::HapticKind);
     /// A top-layer dialog opened or closed: while one is open the view covers the host's bars,
     /// which take no input.
     fn top_layer(&self, token: i64, modal: bool);

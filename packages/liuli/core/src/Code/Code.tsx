@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type Child } from '@lingxia/view';
+import { cx, useEnv, useLocal, type Child } from '@lingxia/view';
 import { CopyButton } from '../CopyButton/CopyButton';
 import { Glyph } from '../internal/Glyph';
 import { liuliText } from '../i18n/text';
@@ -170,7 +170,7 @@ export function CodeBlock(props: CodeBlockProps) {
     'data-testid': testId, ...rest
   } = props;
   const { hasLineNumbers = false, startLineNumber = 1, highlightLines, diff = false, contextLines = 3, diffLayout = 'unified', wrapped = false, ...attributes } = rest;
-  const isWide = useView().env.sizeClass === 'regular';
+  const isWide = useEnv().sizeClass === 'regular';
   const isSplit = diff && diffLayout === 'split' && isWide;
   const all = code.split('\n');
   const opened = useLocal<readonly number[]>([]);

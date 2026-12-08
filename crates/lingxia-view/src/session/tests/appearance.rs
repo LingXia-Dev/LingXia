@@ -5,7 +5,7 @@ use super::*;
 /// A page whose `runs` text counts its renders, over a box in the `surface` role.
 fn page_source(body: &str, classes: &str) -> String {
     source(&format!(
-        "globalThis.runs=0;function render({{env}}){{globalThis.runs++;{body}}}"
+        "globalThis.runs=0;function render(){{const env=useEnv();globalThis.runs++;{body}}}"
     ))
     .replace(
         "__lingxiaPublish(render);",

@@ -2,16 +2,23 @@ import { type ActionFailure, type BridgeErrorCode, type LxError, type StateInfo,
 
 export type ActionMap = Record<string, (...args: never[]) => unknown>;
 /**
- * The View's side of a page action: at most one JSON payload; unary actions
+ * What a call takes after its payload, as `fetch` does. `signal` aborting cancels the call: Logic is
+ * told, and the call rejects with `E_ABORT`, or `E_TIMEOUT` for an `AbortSignal.timeout`.
+ */
+export interface CallOptions { readonly signal?: AbortSignal }
+/** A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh({ signal })` without a payload. */
+type Callable<P extends unknown[], T> = ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
+/**
+ * The View's side of a page action: at most one JSON payload, then `{ signal }`; unary actions
  * acknowledge completion, generators arrive as a stream handle. Each carries
  * `E`, what it fails with, for the resource hooks.
  */
 export type PageActions<A extends ActionMap, E = LxError> = {
   readonly [K in keyof A]: A[K] extends (...args: infer P) => infer R
     ? number extends P["length"]
-      ? ((payload?: unknown) => ViewActionResult<R>) & ActionFailure<E>
+      ? Callable<[payload?: unknown], ViewActionResult<R>> & ActionFailure<E>
       : P extends [] | [unknown] | [unknown?]
-        ? ((...args: P) => ViewActionResult<R>) & ActionFailure<E>
+        ? Callable<P, ViewActionResult<R>> & ActionFailure<E>
         : P extends [unknown, PageChannelLike]
           ? ((...args: P) => Promise<void>) & ActionFailure<E>
           : (error: "a page action takes at most one JSON payload") => never
@@ -279,13 +286,13 @@ function definePageBridgeAction(
   mode: BridgeMode,
 ): (...args: unknown[]) => unknown {
   function action(...args: unknown[]): unknown {
-    const payload = filterPayload(name, args);
+    const { payload, signal } = callArguments(name, args);
     const bridge = window.LingXiaBridge;
     if (!bridge) {
       throw new Error(`LingXiaBridge is not ready for page action '${name}'`);
     }
     if (mode === "stream") {
-      const handle = bridge.raw.stream(name, payload);
+      const handle = bridge.raw.stream(name, payload, { signal });
       if (handle && handle.result && typeof handle.result.catch === "function") {
         handle.result.catch((err: unknown) => {
           console.warn(`[PageFunc] ${name} failed:`, err instanceof Error ? err.message : err);
@@ -294,7 +301,7 @@ function definePageBridgeAction(
       return handle;
     }
     if (mode === "call") {
-      const promise = callUnaryPageAction(bridge, name, payload);
+      const promise = callUnaryPageAction(bridge, name, payload, true, signal);
       if (promise && typeof promise.catch === "function") {
         promise.catch((err: unknown) => {
           console.warn(`[PageFunc] ${name} failed:`, err instanceof Error ? err.message : err);
@@ -323,12 +330,13 @@ async function callUnaryPageAction(
   name: string,
   payload: unknown,
   dropWhenGone = true,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   // Native components fire events before the page's first state arrives,
   // and the host refuses calls until then: hold the call instead.
   if (!isPageReady()) await whenPageReady({ timeoutMs: null });
   try {
-    return await bridge.raw.call(name, payload, { timeoutMs: 0 });
+    return await bridge.raw.call(name, payload, { timeoutMs: 0, signal });
   } catch (error) {
     // Once the page has had its state, a not-ready answer means the host
     // ended this document's session: the page has left, and a native
@@ -400,6 +408,28 @@ if (typeof window !== "undefined") {
     value: invokePageActionForAutomation,
     configurable: true,
   });
+}
+
+const isSignal = (value: unknown): value is AbortSignal =>
+  typeof AbortSignal !== "undefined" && value instanceof AbortSignal;
+const isPlain = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+
+/**
+ * A call's payload and signal. A second argument is `{ signal? }`; a lone one is that only when it is
+ * `{ signal }` and nothing else, so a payload with a `signal` field of its own stays a payload.
+ */
+function callArguments(name: string, args: unknown[]): { payload: unknown; signal?: AbortSignal } {
+  let options: unknown;
+  const last = args[args.length - 1];
+  if ((args.length === 2 && !isEventLike(last)) || (args.length === 1 && isPlain(last) && Object.keys(last).length === 1 && isSignal(last.signal))) {
+    options = last;
+    args = args.slice(0, -1);
+  }
+  if (options !== undefined && !(isPlain(options) && Object.keys(options).every((key) => key === "signal") && (options.signal === undefined || isSignal(options.signal)))) {
+    throw new Error(`Page action '${name}' takes (payload?, { signal? })`);
+  }
+  return { payload: filterPayload(name, args), signal: (options as { signal?: AbortSignal } | undefined)?.signal };
 }
 
 function filterPayload(name: string, args: unknown[]): unknown {

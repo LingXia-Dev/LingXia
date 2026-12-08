@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { render as renderPage, textOf } from '@lingxia/view/testing';
 
-const page = `import { dateParts, useView } from '@lingxia/view';
+const page = `import { dateParts, useEnv } from '@lingxia/view';
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const at = dateParts(Date.UTC(2026, 10, 23, 12), { timeZone: env.timeZone });
   return <view><text data-testid="zone">{env.timeZone}</text><text data-testid="wall">{at.hour + ':' + at.dayOfWeek}</text></view>;
 }

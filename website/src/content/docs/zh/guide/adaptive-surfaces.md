@@ -72,10 +72,11 @@ surfaces:
 
 在 600 附近有 24 像素的滞后（`compact` 保持到 624，`regular` 保持到低于 576），临界处调整窗口不会来回跳。它取自 lxapp 的内容区域，而不是窗口或设备：宽桌面窗口里的一个 aside 仍可能是 `compact`。`regular` 表示空间够大，不代表桌面——展开的折叠屏、平板和桌面工作区都是 `regular`。不要根据设备决定布局。
 
-在 GPU View 中，从 `env` 读取它并调整布局；页面原地重新渲染，`data` 和本地状态都保留：
+在 GPU View 中，从 `useEnv()` 读取它并调整布局；页面原地重新渲染，`data` 和本地状态都保留：
 
 ```tsx
-export function render({ data, env }: View) {
+export function render({ data }: View) {
+  const env = useEnv();
   const regular = env.sizeClass === 'regular';
   return (
     <page className="p-4">

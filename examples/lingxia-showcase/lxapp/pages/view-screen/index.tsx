@@ -1,15 +1,16 @@
+import { useEnv } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { useSay } from '../../components/view-lab/demo';
 import { ScreenFacts } from '../../components/view-lab/screen';
 import { labels } from '../../components/view-lab/text';
-import type { View } from './$types';
 import type { PageConfig } from '@lingxia/logic';
 
 export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 // A page without a navigation bar: the host's capsule floats over it. An outline marks where
 // `env.capsule` says it is, and the header pads its top to keep clear of it.
-export function render({ env }: View) {
+export function render() {
+  const env = useEnv();
   const t = useSay();
   const capsule = env.capsule;
   // `<page>` already pads by the insets; the header adds what the capsule needs beyond them.

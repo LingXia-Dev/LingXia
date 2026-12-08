@@ -3,7 +3,7 @@ use serde_json::json;
 #[test]
 fn scaling_reflows_text_and_input_once_and_invalidates_retained_geometry() {
     let module = crate::session::tests::source(
-        "function render({env}){if(typeof env.textScale!=='number')throw Error('the page reads one factor');return h('view',{style:{fontSize:16,lineHeight:'24px'}},h('input',{value:'Scaling',style:{minHeight:44,padding:8}}),h('view',{},h('input',{value:'Scaling',style:{minHeight:44,padding:8}})),h('text',{},'Wrapping text for larger fonts in a narrow viewport'))}",
+        "function render(){const env=useEnv();if(typeof env.textScale!=='number')throw Error('the page reads one factor');return h('view',{style:{fontSize:16,lineHeight:'24px'}},h('input',{value:'Scaling',style:{minHeight:44,padding:8}}),h('view',{},h('input',{value:'Scaling',style:{minHeight:44,padding:8}})),h('text',{},'Wrapping text for larger fonts in a narrow viewport'))}",
     );
     let mut page = crate::ViewSession::new(&module).unwrap();
     let baseline = page.layout(220, 600, 1.0).unwrap();
@@ -46,7 +46,7 @@ fn scaling_reflows_text_and_input_once_and_invalidates_retained_geometry() {
 #[test]
 fn a_page_reads_the_applied_text_scale_and_rerenders_when_it_changes() {
     let module = crate::session::tests::source(
-        "function render({env}){return h('view',{},h('text',{'data-testid':'scale'},String(env.textScale)))}",
+        "function render(){const env=useEnv();return h('view',{},h('text',{'data-testid':'scale'},String(env.textScale)))}",
     );
     let mut page = crate::ViewSession::new(&module).unwrap();
     let read = |page: &mut crate::ViewSession| {

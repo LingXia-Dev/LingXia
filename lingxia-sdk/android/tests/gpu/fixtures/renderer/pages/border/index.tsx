@@ -1,7 +1,7 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const value = useLocal('MMMM');
   const range = useLocal(0);
   const clicks = useLocal(0);

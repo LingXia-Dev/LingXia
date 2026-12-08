@@ -318,7 +318,12 @@ impl ViewInteraction {
         effects.extend(self.sync_slider_press());
         let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
         if self.pointer_report(&identity, "hold", point, detail) {
-            effects.extend([Effect::Haptic, Effect::Dispatch]);
+            effects.extend([
+                Effect::Haptic {
+                    pulse: crate::interaction::view::HapticKind::Selection,
+                },
+                Effect::Dispatch,
+            ]);
         }
         effects.push(Effect::Claim { exclusive: true });
         Some(effects)

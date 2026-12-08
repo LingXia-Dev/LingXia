@@ -1,4 +1,4 @@
-import { cx, useView } from '@lingxia/view';
+import { cx, useEnv } from '@lingxia/view';
 import { iconGrid, iconPaths, useIconRef, type IconRef } from '../Icon/Icon';
 import { iconRecipe } from '../Icon/Icon.recipe';
 
@@ -24,7 +24,7 @@ export function Glyph({ name, weight, className, side, cap = glyphGrowth }: {
 
 /** A box of `side` points grown with the text size up to `cap` times, or nothing at the default size. */
 export function useTextGrowth(side: number | undefined, cap: number): { width: number; height: number } | undefined {
-  const scale = useView().env.textScale ?? 1;
+  const scale = useEnv().textScale ?? 1;
   if (side === undefined || scale <= 1) return undefined;
   const grown = Math.round(side * Math.min(scale, cap));
   return { width: grown, height: grown };

@@ -1,8 +1,8 @@
-import { List, useLocal, useView } from '@lingxia/view';
+import { List, useEnv, useLocal } from '@lingxia/view';
 
 // The interactive renderer lab: tabs, editors, controls, a keyed grid and a virtual list.
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const count = useLocal(0);
   const greet = (step: number) => count.set(count.value + step);
   const dark = useLocal(env.appearance === 'dark');

@@ -100,7 +100,9 @@ function player(key, name) {
     readers.get(name).add(reader);
   }
   reader.read.clear();
-  const handle = {};
+  // One handle per call site, so a closure or memo prop that holds it stays equal across renders.
+  if (cell.videoHandle && players.get(cell.videoHandle) === name) return cell.videoHandle;
+  const handle = cell.videoHandle = {};
   for (const field of fields) Object.defineProperty(handle, field, { enumerable: true, get() {
     if (render.active) reader.read.add(field);
     return field === 'fullscreen' ? fullscreenName === name : binding.value[field];

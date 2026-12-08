@@ -72,7 +72,6 @@ function holder() {
 
 /**
  * Runs `run` when `chord` is pressed on a hardware keyboard, while mounted and `enabled`.
- * Answers its key caps for the platform.
  */
 export function useKeyCommand(chord, run, settings) {
   const key = hookKey('useKeyCommand');
@@ -85,7 +84,6 @@ export function useKeyCommand(chord, run, settings) {
   const { cell } = cellOf(local(key, null, 'keyCommand'));
   cell.keyCommand ??= holder();
   render.candidate.resources.set(cell, { resource: cell.keyCommand, definition: { keys: chord, run, enabled } });
-  return capsOn(chord, useEnv()?.os);
 }
 
 /** Native: the bound chords as JSON when they changed since the last call, else `null`. */

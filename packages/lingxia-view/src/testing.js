@@ -285,7 +285,7 @@ function screen(host, view, resolved) {
     queryAll: test => nodes.filter(test),
     fire,
     press: (node, at) => fire(node, 'onClick', undefined, at?.text),
-    haptic: () => host.__lingxiaTakeHaptic(),
+    haptics: () => host.__lingxiaTakeHaptic() || null,
     /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
     hold(node, ms) {
       if (node.props.repeat !== 1) throw Error(`${label(node)} has no repeat: a held plain button presses once, so press it`);
@@ -429,7 +429,7 @@ const wireError = error => ({ code: typeof error?.code === 'string' ? error.code
   ...(error?.data !== undefined ? { data: JSON.parse(JSON.stringify(error.data)) } : {}), ...(typeof error?.reason === 'string' ? { reason: error.reason } : {}) });
 
 // Plays Logic's side of the page bridge, as on a device: each action and channel is in the page's
-// action catalog, so `useRequest`, `useAction` and `useChannel` take them. A unary action is called
+// action catalog, so `useRead`, `useAction` and `useChannel` take them. A unary action is called
 // as its request is taken (a plain return value answers at once); an `async function*` streams its
 // yields and answers with its return value. Copies land on the clipboard; the rest wait for `takeRequests`.
 function serveBridge(host, actions = {}, channels = {}, clipboard) {

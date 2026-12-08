@@ -9,7 +9,7 @@ import {
   useKeyCommand,
   useLocal,
   useRef,
-  useView,
+  useEnv,
   type Child,
   type PasteEvent,
   type PastedFile,
@@ -813,7 +813,7 @@ export function JinshuEditor(props: JinshuEditorProps) {
 }
 
 function DocumentEditor(props: JinshuEditorProps) {
-  const { env } = useView();
+  const env = useEnv();
   const ownScope = useId();
   // Driven by a nav, the editor takes its scope so the nav's `scrollTo` finds the blocks.
   const scope = props.nav ? props.nav.scope : ownScope;

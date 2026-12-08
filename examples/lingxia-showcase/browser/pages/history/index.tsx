@@ -1,4 +1,4 @@
-import { List, t, useAction, useLocal, useView } from '@lingxia/view';
+import { List, t, useAction, useEnv, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { IconButton } from '@liulidesign/core/IconButton';
@@ -110,7 +110,7 @@ function History({ data, actions }: View) {
   const clearBrowsingData = useAction(actions.clearBrowsingData);
   const loadMore = useAction(actions.loadMore);
   const toast = useToast();
-  const isTwelveHour = useView().env.hourCycle === 'h12';
+  const isTwelveHour = useEnv().hourCycle === 'h12';
 
   // Rows call the actions themselves: a closure over them keeps its identity, so rows stay unrendered.
   const open = (url: string) => { void actions.openUrl({ url }); };

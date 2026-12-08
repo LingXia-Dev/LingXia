@@ -496,8 +496,8 @@ struct Main<F> {
     frame_measures: Vec<(u64, u64)>,
     /// Element ids the View asked to reveal, each with the frame that must show first.
     reveals: Vec<(u64, String, bool)>,
-    /// A handler's `haptic()` that the frame it caused carries.
-    haptic_due: bool,
+    /// A handler's `haptics()` pulse that the frame it caused carries.
+    haptic_due: Option<crate::interaction::view::HapticKind>,
     /// The frame just prepared changed a box some `onLayout` reads.
     boxes_due: bool,
     /// The frame just prepared moved an `onVisibleChange` child short of a report.
@@ -784,7 +784,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     chrome_generation: 0,
                     frame_measures: Vec::new(),
                     reveals: Vec::new(),
-                    haptic_due: false,
+                    haptic_due: None,
                     boxes_due: false,
                     visible_unsettled: false,
                     pointer_busy: false,

@@ -1402,8 +1402,22 @@ mod live {
         fn cursor(&self, token: i64, cursor: &str) {
             super::bridge::gpu_pages_cursor(token, cursor);
         }
-        fn haptic(&self, token: i64) {
-            super::bridge::gpu_pages_haptic(token);
+        fn haptic(
+            &self,
+            token: i64,
+            pulse: lingxia_view_apple::lingxia_view::interaction::view::HapticKind,
+        ) {
+            use lingxia_view_apple::lingxia_view::interaction::view::HapticKind;
+            match pulse {
+                // The tick plays from the view, honouring the person's touch-feedback setting.
+                HapticKind::Selection => super::bridge::gpu_pages_haptic(token),
+                HapticKind::Short => {
+                    let _ = crate::device::haptics(crate::device::HapticKind::Short);
+                }
+                HapticKind::Long => {
+                    let _ = crate::device::haptics(crate::device::HapticKind::Long);
+                }
+            }
         }
         fn top_layer(&self, token: i64, modal: bool) {
             super::bridge::gpu_pages_top_layer(token, modal);

@@ -1,4 +1,4 @@
-import { SizeClassScope, createContext, cx, useBackHandler, useElement, useContext, useLocal, useView, type Child, type Local } from '@lingxia/view';
+import { SizeClassScope, createContext, cx, useBackHandler, useElement, useContext, useEnv, useLocal, type Child, type Local } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { usePaneResize } from '../internal/paneResize';
 import { IconButton } from '../IconButton/IconButton';
@@ -198,7 +198,7 @@ export function ListDetail(props: ListDetailProps) {
     listLabel, paneWidth = 360, contentWidth = 'wide', collapsible = false, resizable = false, minPaneWidth = 240, maxPaneWidth = 480, onPaneWidthChange,
     children, className, 'data-testid': testId, ...rest
   } = props;
-  const { env } = useView();
+  const env = useEnv();
   const isControlled = typeof props.onChange === 'function';
   const raw = props.bind ? props.bind.value : props.value;
   const selected = raw === undefined || raw === '' ? null : raw;

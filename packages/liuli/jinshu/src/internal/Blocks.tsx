@@ -1,4 +1,4 @@
-import { cx, useElement, useLocal, useVideo, useView, type Child, type TimeStamped, type Video } from '@lingxia/view';
+import { cx, useElement, useEnv, useLocal, useVideo, type Child, type TimeStamped, type Video } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { CopyButton } from '@liulidesign/core/CopyButton';
@@ -657,7 +657,7 @@ function JinshuFileBlockView({ block, ctx }: { block: FileBlock; ctx: BlockRende
 }
 
 function JinshuColumnsBlockView({ block, ctx }: { block: ColumnsBlock; ctx: BlockRenderContext }) {
-  const { env } = useView();
+  const env = useEnv();
   // Stack columns vertically on compact screens or enlarged system text scale
   const shouldStack = env.sizeClass === 'compact' || env.textScale >= 1.35;
   return (

@@ -103,16 +103,16 @@ export function render() {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('actions are served through the page bridge: useRequest loads, useAction runs, a stream yields', async () => {
+test('actions are served through the page bridge: useRead loads, useAction runs, a stream yields', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-actions-'));
   try {
     await writeFile(join(root, 'lxapp.json'), '{}');
-    await writeFile(join(root, 'page.tsx'), `import { useAction, useRequest, useView } from '@lingxia/view';
+    await writeFile(join(root, 'page.tsx'), `import { useAction, useRead, useView } from '@lingxia/view';
 export function render() {
   const { actions } = useView();
-  const load = useRequest(actions.load, { params: { id: 7 } });
+  const load = useRead(actions.load, { params: { id: 7 } });
   const save = useAction(actions.save);
-  const ticks = useRequest(actions.ticks);
+  const ticks = useRead(actions.ticks);
   return <view>
     <text data-testid="load">{load.status === 'done' ? String(load.value.name) : load.status}</text>
     <text data-testid="save">{save.status === 'failed' ? save.error.code : save.status}</text>

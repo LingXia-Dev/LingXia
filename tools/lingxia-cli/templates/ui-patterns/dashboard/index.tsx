@@ -1,4 +1,4 @@
-import { format, t, useLocal, useRequest, useView } from '@lingxia/view';
+import { format, t, useEnv, useLocal, useRead } from '@lingxia/view';
 import { LineChart } from '@liulidesign/charts/LineChart';
 import { Stat } from '@liulidesign/charts/Stat';
 import { Badge } from '@liulidesign/core/Badge';
@@ -19,9 +19,9 @@ function change(now: number, was: number) {
 }
 
 export function render({ actions }: View) {
-  const { env } = useView();
+  const env = useEnv();
   const period = useLocal<Period>('week');
-  const report = useRequest(actions.load, { params: { period: period.value } });
+  const report = useRead(actions.load, { params: { period: period.value } });
   const isWide = env.sizeClass === 'regular';
   const money = (amount: number) => t('__KEY__.money', { amount: format.number(amount, { maximumFractionDigits: 0 }) });
   const stockBadge = (row: TableRow) => row.stock === 'in'

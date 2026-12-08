@@ -51,7 +51,7 @@ internal object LxAppDevice {
         activity.runOnUiThread {
             try {
                 if (kind == "selection") {
-                    // The constant a View's haptic() plays; a view-borne pulse also honours the
+                    // The constant a View's haptics() selection tick plays; a view-borne pulse also honours the
                     // person's touch-feedback setting, which a raw vibration ignores.
                     activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 } else {

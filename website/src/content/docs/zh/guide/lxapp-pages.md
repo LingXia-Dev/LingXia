@@ -83,7 +83,7 @@ export function render({ data, actions }: View) {
 
 - `./$types` 由页面的逻辑生成，所以 `data` 和 `actions` 都有类型，调用不存在的 action 会让构建失败。
 - `useLocal` 保存只有这一块界面用到的状态（草稿、打开的菜单），热重载后仍然保留。逻辑需要读取或保存的状态放进 `data`。
-- `useAction(actions.x)` 为一次 action 调用加上 `pending` / `error`，`run` 永不抛错。`useRequest(actions.x, { params })` 在组件出现时加载数据，`params` 变化时重新加载。`async *` action 会流式返回结果。
+- `useAction(actions.x)` 为一次 action 调用加上 `pending` / `error`，`run` 永不抛错。`useRead(actions.x, { params })` 在组件出现时加载数据，`params` 变化时重新加载。`async *` action 会流式返回结果。
 - 用 Tailwind 类名和主题角色（`bg-surface`、`text-muted`、`border-line`）设置样式，页面就会跟随浅色、深色和高对比度。构建会检查每个类名，并报出渲染器画不出来的那些。
 - 没有 effect，也没有 DOM：事件处理函数负责行动，逻辑通过 `data` 给出回应。
 
@@ -127,7 +127,7 @@ export default function Home() {
 }
 ```
 
-`@lingxia/webview/react` 提供与 GPU View 同名同形的 hooks（`useEnv`、`useAction`、`useRequest`、`useChannel`）；HTML 页面使用 `@lingxia/webview` 的 `getView`、`subscribeView` 和 `pageReady`。间距和分栏用 CSS 与容器查询控制。
+`@lingxia/webview/react` 提供与 GPU View 同名同形的 hooks（`useEnv`、`useAction`、`useRead`、`useChannel`）；HTML 页面使用 `@lingxia/webview` 的 `getView`、`subscribeView` 和 `pageReady`。间距和分栏用 CSS 与容器查询控制。
 
 三种视图取页面数据和文案的方式不同：
 

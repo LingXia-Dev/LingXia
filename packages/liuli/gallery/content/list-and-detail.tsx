@@ -1,4 +1,4 @@
-import { t, useLocal, useView, type MessageKey } from '@lingxia/view';
+import { t, useEnv, useLocal, type MessageKey } from '@lingxia/view';
 import { Avatar } from '@liulidesign/core/Avatar';
 import { hueFor } from '@liulidesign/core/hue';
 import { Badge } from '@liulidesign/core/Badge';
@@ -123,7 +123,7 @@ function Detail({ request }: { request: Request }) {
 }
 
 export function Content() {
-  const { env } = useView();
+  const env = useEnv();
   const query = useLocal('');
   const open = useLocal<string | null>(null);
   const decided = useLocal<Record<string, Request['status']>>({});

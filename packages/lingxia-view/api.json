@@ -91,7 +91,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:888"
+      "source": "src/generated/authoring.d.ts:890"
     },
     {
       "path": "createContext",
@@ -145,7 +145,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:975"
+      "source": "src/generated/authoring.d.ts:977"
     },
     {
       "path": "elementKey",
@@ -274,23 +274,31 @@
       "source": "src/generated/authoring.d.ts:22"
     },
     {
-      "path": "haptic",
+      "path": "haptics",
       "kind": "function",
       "entry": "@lingxia/view",
-      "summary": "In a handler: the host's haptic tap (the same the engine plays for a long press) for a value that snapped: a segment chosen, a detent, a swipe that came to rest.",
-      "description": "In a handler: the host's haptic tap (the same the engine plays for a long press) for a value\nthat snapped: a segment chosen, a detent, a swipe that came to rest. It plays with the frame the\nhandler's `useLocal` change causes, or right after a handler that changed nothing. A call after\nan `await` or from a timer plays nothing (a dev build warns). A vibration pulse after a result\nis Logic's `lx.device.haptics()`, reached through an action. A device or host without haptics ignores it.",
+      "summary": "In a handler: a haptic pulse, by default the selection tick for a value that snapped (a segment chosen, a detent, a swipe that came to rest).",
+      "description": "In a handler: a haptic pulse, by default the selection tick for a value that snapped (a segment\nchosen, a detent, a swipe that came to rest). It plays with the frame the handler's `useLocal`\nchange causes, or right after a handler that changed nothing. A call after an `await` or from a\ntimer plays nothing (a dev build warns); a pulse after a result is Logic's `lx.device.haptics()`,\nreached through an action. A device or host without haptics ignores it.",
       "signatures": [
         {
-          "text": "haptic(): void",
-          "parameters": [],
+          "text": "haptics(kind?: HapticKind): void",
+          "parameters": [
+            {
+              "name": "kind",
+              "type": "HapticKind",
+              "required": false
+            }
+          ],
           "returns": "void"
         }
       ],
       "type": null,
-      "types": [],
+      "types": [
+        "HapticKind"
+      ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:882"
+      "source": "src/generated/authoring.d.ts:884"
     },
     {
       "path": "isLxError",
@@ -328,8 +336,8 @@
       "path": "keyCaps",
       "kind": "function",
       "entry": "@lingxia/view",
-      "summary": "In render: `chord`'s caps on this platform, for a chord shown where its `useKeyCommand` is not.",
-      "description": "In render: `chord`'s caps on this platform, for a chord shown where its `useKeyCommand` is not.",
+      "summary": "In render: `chord`'s caps on this platform, for a `<Kbd>` that shows it.",
+      "description": "In render: `chord`'s caps on this platform, for a `<Kbd>` that shows it.",
       "signatures": [
         {
           "text": "keyCaps(chord: KeyCommandName): KeyCaps",
@@ -352,7 +360,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:949"
+      "source": "src/generated/authoring.d.ts:951"
     },
     {
       "path": "List",
@@ -377,7 +385,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:978"
+      "source": "src/generated/authoring.d.ts:980"
     },
     {
       "path": "measureFrames",
@@ -405,7 +413,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:971"
+      "source": "src/generated/authoring.d.ts:973"
     },
     {
       "path": "packageText",
@@ -497,7 +505,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:923"
+      "source": "src/generated/authoring.d.ts:925"
     },
     {
       "path": "t",
@@ -717,7 +725,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:926"
+      "source": "src/generated/authoring.d.ts:928"
     },
     {
       "path": "useCanvas",
@@ -742,7 +750,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1242"
+      "source": "src/generated/authoring.d.ts:1244"
     },
     {
       "path": "useChannel",
@@ -826,7 +834,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:901"
+      "source": "src/generated/authoring.d.ts:903"
     },
     {
       "path": "useContext",
@@ -881,8 +889,8 @@
       "path": "useEnv",
       "kind": "hook",
       "entry": "@lingxia/view",
-      "summary": "The page's environment alone: a component that reads only this re-runs when a field it read changes, not when `view.data` does.",
-      "description": "The page's environment alone: a component that reads only this re-runs when a field it read changes, not when `view.data` does.",
+      "summary": "The page's environment, the one way to read it: a component re-runs when a field it read changes.",
+      "description": "The page's environment, the one way to read it: a component re-runs when a field it read changes.",
       "signatures": [
         {
           "text": "useEnv(): Env",
@@ -961,10 +969,10 @@
       "kind": "hook",
       "entry": "@lingxia/view",
       "summary": "While mounted and `enabled` (by default), a hardware keyboard's `chord` calls `run` once, held or not; the latest mounted binding of a chord wins.",
-      "description": "While mounted and `enabled` (by default), a hardware keyboard's `chord` calls `run` once, held\nor not; the latest mounted binding of a chord wins. A focused editor's `keys` that list the chord\ncome first, and nothing runs while an input method composes or the View's own picker or a\nfullscreen player covers the page; a page's own modal dialog does not stop it, so pass `enabled`.\nThe host's menu and system shortcuts (⌘Q, ⌘H, ⌘M on macOS) keep their chords. Without a hardware\nkeyboard it never runs. Answers the chord's key caps on this platform.",
+      "description": "While mounted and `enabled` (by default), a hardware keyboard's `chord` calls `run` once, held\nor not; the latest mounted binding of a chord wins. A focused editor's `keys` that list the chord\ncome first, and nothing runs while an input method composes or the View's own picker or a\nfullscreen player covers the page; a page's own modal dialog does not stop it, so pass `enabled`.\nThe host's menu and system shortcuts (⌘Q, ⌘H, ⌘M on macOS) keep their chords. Without a hardware\nkeyboard it never runs. Its key caps, to show the chord, are `keyCaps(chord)`'s.",
       "signatures": [
         {
-          "text": "useKeyCommand(chord: KeyCommandName, run: () => void, options?: { enabled?: boolean }): KeyCaps",
+          "text": "useKeyCommand(chord: KeyCommandName, run: () => void, options?: { enabled?: boolean }): void",
           "parameters": [
             {
               "name": "chord",
@@ -982,19 +990,18 @@
               "required": false
             }
           ],
-          "returns": "KeyCaps"
+          "returns": "void"
         }
       ],
       "type": null,
       "types": [
         "ArrowChord",
-        "KeyCaps",
         "KeyCommandKey",
         "KeyCommandName"
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:947"
+      "source": "src/generated/authoring.d.ts:949"
     },
     {
       "path": "useLocal",
@@ -1057,6 +1064,61 @@
       "source": "src/generated/authoring.d.ts:799"
     },
     {
+      "path": "useRead",
+      "kind": "hook",
+      "entry": "@lingxia/view",
+      "summary": "Reads a Logic action: calls it after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`.",
+      "description": "Reads a Logic action: calls it after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`.",
+      "signatures": [
+        {
+          "text": "useRead<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): StreamReadResource<T, R, E>",
+          "parameters": [
+            {
+              "name": "action",
+              "type": "((...params: P) => Stream<T, R>) & ActionFailure<E>",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "[] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]",
+              "required": true
+            }
+          ],
+          "returns": "StreamReadResource<T, R, E>"
+        },
+        {
+          "text": "useRead<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>, ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]): ReadResource<R, E>",
+          "parameters": [
+            {
+              "name": "action",
+              "type": "((...params: P) => Promise<R>) & ActionFailure<E>",
+              "required": true
+            },
+            {
+              "name": "options",
+              "type": "[] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]",
+              "required": true
+            }
+          ],
+          "returns": "ReadResource<R, E>"
+        }
+      ],
+      "type": null,
+      "types": [
+        "ActionFailure",
+        "LxError",
+        "ReadOptions",
+        "ReadResource",
+        "ReadonlyData",
+        "Settled",
+        "Stream",
+        "StreamReadResource"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/authoring.d.ts:401"
+    },
+    {
       "path": "useRef",
       "kind": "hook",
       "entry": "@lingxia/view",
@@ -1079,62 +1141,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1244"
-    },
-    {
-      "path": "useRequest",
-      "kind": "hook",
-      "entry": "@lingxia/view",
-      "summary": "Loads a Logic action after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`.",
-      "description": "Loads a Logic action after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`.",
-      "signatures": [
-        {
-          "text": "useRequest<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): StreamRequestResource<T, R, E>",
-          "parameters": [
-            {
-              "name": "action",
-              "type": "((...params: P) => Stream<T, R>) & ActionFailure<E>",
-              "required": true
-            },
-            {
-              "name": "options",
-              "type": "[] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]",
-              "required": true
-            }
-          ],
-          "returns": "StreamRequestResource<T, R, E>"
-        },
-        {
-          "text": "useRequest<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): RequestResource<R, E>",
-          "parameters": [
-            {
-              "name": "action",
-              "type": "((...params: P) => Promise<R>) & ActionFailure<E>",
-              "required": true
-            },
-            {
-              "name": "options",
-              "type": "[] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]",
-              "required": true
-            }
-          ],
-          "returns": "RequestResource<R, E>"
-        }
-      ],
-      "type": null,
-      "types": [
-        "ActionFailure",
-        "LxError",
-        "ReadonlyData",
-        "RequestOptions",
-        "RequestResource",
-        "Settled",
-        "Stream",
-        "StreamRequestResource"
-      ],
-      "tags": {},
-      "examples": [],
-      "source": "src/generated/authoring.d.ts:401"
+      "source": "src/generated/authoring.d.ts:1246"
     },
     {
       "path": "useTimer",
@@ -1228,8 +1235,8 @@
   "types": [
     {
       "name": "ActionFailure",
-      "summary": "Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`.",
-      "description": "Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`.",
+      "summary": "Type-only: what a page action fails with, which `useAction`, `useRead` and `useChannel` give as `error`.",
+      "description": "Type-only: what a page action fails with, which `useAction`, `useRead` and `useChannel` give as `error`.",
       "source": "src/generated/authoring.d.ts:119",
       "kind": "interface",
       "fields": []
@@ -1280,7 +1287,7 @@
       "summary": "A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1309",
+      "source": "src/generated/authoring.d.ts:1311",
       "kind": "type",
       "fields": []
     },
@@ -1298,7 +1305,7 @@
       "summary": "HTML autocomplete tokens; Android maps them to autofill hints.",
       "description": "HTML autocomplete tokens; Android maps them to autofill hints.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1257",
+      "source": "src/generated/authoring.d.ts:1259",
       "kind": "type",
       "fields": []
     },
@@ -1307,7 +1314,7 @@
       "summary": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "description": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "text": "| { kind?: \"linear\"; direction?: \"top\" | \"right\" | \"bottom\" | \"left\" | \"top-right\" | \"bottom-right\" | \"bottom-left\" | \"top-left\"; angle?: number; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"radial\"; shape?: \"circle\" | \"ellipse\"; size?: \"closest-side\" | \"closest-corner\" | \"farthest-side\" | \"farthest-corner\"; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"conic\"; from?: number; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> }",
-      "source": "src/generated/authoring.d.ts:989",
+      "source": "src/generated/authoring.d.ts:991",
       "kind": "type",
       "fields": []
     },
@@ -1325,7 +1332,7 @@
       "summary": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "description": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "text": "boolean | \"top\" | \"bottom\" | \"horizontal\"",
-      "source": "src/generated/authoring.d.ts:920",
+      "source": "src/generated/authoring.d.ts:922",
       "kind": "type",
       "fields": []
     },
@@ -1333,7 +1340,7 @@
       "name": "BoxShadow",
       "summary": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
       "description": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
-      "source": "src/generated/authoring.d.ts:980",
+      "source": "src/generated/authoring.d.ts:982",
       "kind": "interface",
       "fields": [
         {
@@ -1422,7 +1429,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1260",
+      "source": "src/generated/authoring.d.ts:1262",
       "kind": "type",
       "fields": []
     },
@@ -1476,7 +1483,7 @@
       "name": "Canvas",
       "summary": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
       "description": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
-      "source": "src/generated/authoring.d.ts:1218",
+      "source": "src/generated/authoring.d.ts:1220",
       "kind": "interface",
       "fields": [
         {
@@ -1528,7 +1535,7 @@
       "summary": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "description": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "text": "\"source-over\" | \"source-in\" | \"source-out\" | \"source-atop\" | \"destination-over\" | \"destination-in\" | \"destination-out\" | \"destination-atop\" | \"lighter\" | \"copy\" | \"xor\" | \"multiply\" | \"screen\" | \"overlay\" | \"darken\" | \"lighten\" | \"color-dodge\" | \"color-burn\" | \"hard-light\" | \"soft-light\" | \"difference\" | \"exclusion\" | \"hue\" | \"saturation\" | \"color\" | \"luminosity\" | \"plus-lighter\"",
-      "source": "src/generated/authoring.d.ts:1088",
+      "source": "src/generated/authoring.d.ts:1090",
       "kind": "type",
       "fields": []
     },
@@ -1536,7 +1543,7 @@
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
       "description": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behaviour; a missing member does not exist here. The extensions: theme\nroles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
-      "source": "src/generated/authoring.d.ts:1103",
+      "source": "src/generated/authoring.d.ts:1105",
       "kind": "interface",
       "fields": [
         {
@@ -2098,7 +2105,7 @@
       "name": "CanvasFrame",
       "summary": "One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame, advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
       "description": "One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,\nadvancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
-      "source": "src/generated/authoring.d.ts:1216",
+      "source": "src/generated/authoring.d.ts:1218",
       "kind": "interface",
       "fields": [
         {
@@ -2135,7 +2142,7 @@
       "name": "CanvasGradient",
       "summary": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it.",
       "description": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops.",
-      "source": "src/generated/authoring.d.ts:1022",
+      "source": "src/generated/authoring.d.ts:1024",
       "kind": "interface",
       "fields": [
         {
@@ -2151,7 +2158,7 @@
       "name": "CanvasImageOptions",
       "summary": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
       "description": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
-      "source": "src/generated/authoring.d.ts:1042",
+      "source": "src/generated/authoring.d.ts:1044",
       "kind": "interface",
       "fields": [
         {
@@ -2181,7 +2188,7 @@
       "name": "CanvasMatrix",
       "summary": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
       "description": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
-      "source": "src/generated/authoring.d.ts:1016",
+      "source": "src/generated/authoring.d.ts:1018",
       "kind": "interface",
       "fields": [
         {
@@ -2288,7 +2295,7 @@
       "name": "CanvasPathMethods",
       "summary": "The path-building calls a context and a `Path2D` share.",
       "description": "The path-building calls a context and a `Path2D` share.",
-      "source": "src/generated/authoring.d.ts:1044",
+      "source": "src/generated/authoring.d.ts:1046",
       "kind": "interface",
       "fields": [
         {
@@ -2367,7 +2374,7 @@
       "name": "CanvasPattern",
       "summary": "`createPattern`'s image, tiled from its top-left in the user space of the fill.",
       "description": "`createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws\nuntil the source has loaded; then the canvas repaints.",
-      "source": "src/generated/authoring.d.ts:1029",
+      "source": "src/generated/authoring.d.ts:1031",
       "kind": "interface",
       "fields": [
         {
@@ -2383,7 +2390,7 @@
       "name": "CanvasSize",
       "summary": "A canvas's content box in px.",
       "description": "A canvas's content box in px.",
-      "source": "src/generated/authoring.d.ts:1211",
+      "source": "src/generated/authoring.d.ts:1213",
       "kind": "interface",
       "fields": [
         {
@@ -2484,7 +2491,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1248",
+      "source": "src/generated/authoring.d.ts:1250",
       "kind": "interface",
       "fields": [
         {
@@ -2529,7 +2536,7 @@
       "summary": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "description": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "text": "string | number | false | null | undefined | readonly ClassValue[] | { readonly [className: string]: unknown }",
-      "source": "src/generated/authoring.d.ts:973",
+      "source": "src/generated/authoring.d.ts:975",
       "kind": "type",
       "fields": []
     },
@@ -2575,7 +2582,7 @@
       "summary": "Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`, `currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app colour.",
       "description": "Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`,\n`currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app colour. A role, an app colour or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed colour paints as written in every look.\nWide gamut maps to sRGB. Relative colour syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1321",
+      "source": "src/generated/authoring.d.ts:1323",
       "kind": "type",
       "fields": []
     },
@@ -2679,7 +2686,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1246",
+      "source": "src/generated/authoring.d.ts:1248",
       "kind": "interface",
       "fields": [
         {
@@ -2785,7 +2792,7 @@
       "name": "Edges",
       "summary": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
       "description": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
-      "source": "src/generated/authoring.d.ts:904",
+      "source": "src/generated/authoring.d.ts:906",
       "kind": "interface",
       "fields": [
         {
@@ -2974,7 +2981,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1263",
+      "source": "src/generated/authoring.d.ts:1265",
       "kind": "interface",
       "fields": [
         {
@@ -3154,7 +3161,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1328",
+      "source": "src/generated/authoring.d.ts:1330",
       "kind": "type",
       "fields": []
     },
@@ -3163,7 +3170,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1326",
+      "source": "src/generated/authoring.d.ts:1328",
       "kind": "type",
       "fields": []
     },
@@ -3171,7 +3178,7 @@
       "name": "FrameStats",
       "summary": "Frames this page showed in a window.",
       "description": "Frames this page showed in a window. A frame time is the gap between two frames shown back to\nback; a frame after idle has none. `dropped` counts skipped display refreshes, `jank` frame\ntimes over twice the refresh interval. `null` where the window holds no sample.",
-      "source": "src/generated/authoring.d.ts:958",
+      "source": "src/generated/authoring.d.ts:960",
       "kind": "interface",
       "fields": [
         {
@@ -3307,7 +3314,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1324",
+      "source": "src/generated/authoring.d.ts:1326",
       "kind": "type",
       "fields": []
     },
@@ -3315,7 +3322,7 @@
       "name": "GradientStop",
       "summary": "A stop colour: any colour but `currentColor`.",
       "description": "A stop colour: any colour but `currentColor`.",
-      "source": "src/generated/authoring.d.ts:987",
+      "source": "src/generated/authoring.d.ts:989",
       "kind": "interface",
       "fields": [
         {
@@ -3335,10 +3342,19 @@
       ]
     },
     {
+      "name": "HapticKind",
+      "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
+      "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
+      "text": "'selection' | 'short' | 'long'",
+      "source": "src/generated/authoring.d.ts:876",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "HingeRect",
       "summary": "Physical display hinge/crease intersecting the page, in page px.",
       "description": "Physical display hinge/crease intersecting the page, in page px.",
-      "source": "src/generated/authoring.d.ts:914",
+      "source": "src/generated/authoring.d.ts:916",
       "kind": "interface",
       "fields": [
         {
@@ -3389,7 +3405,7 @@
       "name": "ImageData",
       "summary": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB.",
       "description": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB. Past `canvasPixelBytes` it throws a RangeError, as an allocation past memory does.",
-      "source": "src/generated/authoring.d.ts:1034",
+      "source": "src/generated/authoring.d.ts:1036",
       "kind": "class",
       "fields": [
         {
@@ -3458,7 +3474,7 @@
       "name": "KeyCaps",
       "summary": "A chord as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\".",
       "description": "A chord as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\".",
-      "source": "src/generated/authoring.d.ts:938",
+      "source": "src/generated/authoring.d.ts:940",
       "kind": "interface",
       "fields": [
         {
@@ -3482,7 +3498,7 @@
       "summary": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "description": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "text": "| \"Enter\" | \"B\" | \"D\" | \"E\" | \"F\" | \"G\" | \"H\" | \"I\" | \"J\" | \"K\" | \"L\" | \"M\" | \"N\" | \"O\" | \"P\" | \"Q\" | \"R\" | \"S\" | \"T\" | \"U\" | \"W\" | \"0\" | \"1\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\" | \"/\" | \",\" | \".\"",
-      "source": "src/generated/authoring.d.ts:929",
+      "source": "src/generated/authoring.d.ts:931",
       "kind": "type",
       "fields": []
     },
@@ -3491,7 +3507,7 @@
       "summary": "A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple.",
       "description": "A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple. With Shift, C and V\nbind too: plain ⌘C and ⌘V stay with editing.",
       "text": "`Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | \"C\" | \"V\"}` | ArrowChord",
-      "source": "src/generated/authoring.d.ts:936",
+      "source": "src/generated/authoring.d.ts:938",
       "kind": "type",
       "fields": []
     },
@@ -3517,7 +3533,7 @@
       "name": "LeaveGuard",
       "summary": "A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it.",
       "description": "A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it.",
-      "source": "src/generated/authoring.d.ts:893",
+      "source": "src/generated/authoring.d.ts:895",
       "kind": "interface",
       "fields": [
         {
@@ -3562,7 +3578,7 @@
       "summary": "What the person did to leave: Back, or Home.",
       "description": "What the person did to leave: Back, or Home.",
       "text": "\"back\" | \"home\"",
-      "source": "src/generated/authoring.d.ts:891",
+      "source": "src/generated/authoring.d.ts:893",
       "kind": "type",
       "fields": []
     },
@@ -3828,7 +3844,7 @@
       "summary": "A CSS named colour; any case is taken.",
       "description": "A CSS named colour; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1311",
+      "source": "src/generated/authoring.d.ts:1313",
       "kind": "type",
       "fields": []
     },
@@ -3933,8 +3949,8 @@
     },
     {
       "name": "PageView",
-      "summary": "What `useView()` gives a page: its Logic `data`, its `actions`, and `env`.",
-      "description": "What `useView()` gives a page: its Logic `data`, its `actions`, and `env`.",
+      "summary": "What a page's `render` and `useView()` get: its Logic `data` and `actions`.",
+      "description": "What a page's `render` and `useView()` get: its Logic `data` and `actions`. The environment is `useEnv()`'s.",
       "source": "src/generated/authoring.d.ts:187",
       "kind": "interface",
       "fields": [
@@ -3955,13 +3971,6 @@
         {
           "name": "channels",
           "type": "Channels",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "env",
-          "type": "Env",
           "required": true,
           "summary": "",
           "description": ""
@@ -4081,7 +4090,7 @@
       "name": "Path2D",
       "summary": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to its first error).",
       "description": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to\nits first error). A drawing sends a path once and names it at each use.",
-      "source": "src/generated/authoring.d.ts:1059",
+      "source": "src/generated/authoring.d.ts:1061",
       "kind": "class",
       "fields": [
         {
@@ -4167,7 +4176,7 @@
       "name": "Percentiles",
       "summary": "Nearest-rank percentiles, in ms.",
       "description": "Nearest-rank percentiles, in ms.",
-      "source": "src/generated/authoring.d.ts:952",
+      "source": "src/generated/authoring.d.ts:954",
       "kind": "interface",
       "fields": [
         {
@@ -4700,6 +4709,24 @@
       "fields": []
     },
     {
+      "name": "ReadOptions",
+      "summary": "Options of `useRead`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading.",
+      "description": "Options of `useRead`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading.",
+      "text": "{ enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] })",
+      "source": "src/generated/authoring.d.ts:399",
+      "kind": "type",
+      "fields": []
+    },
+    {
+      "name": "ReadResource",
+      "summary": "`useRead` on a unary action; narrow on `status`. `pending`: a load is in flight.",
+      "description": "`useRead` on a unary action; narrow on `status`. `pending`: a load is in flight.",
+      "text": "( | Unpending<{ readonly status: \"idle\"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }> | { readonly status: \"pending\"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null } | Unpending<{ readonly status: \"done\"; readonly value: Settled<T>; readonly stale: false; readonly error: null }> | Unpending<{ readonly status: \"failed\"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: E }> ) & { /** Load again with the same params; resolves when it settles. */ reload(): Promise<void>; }",
+      "source": "src/generated/authoring.d.ts:381",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "Rect",
       "summary": "A box in px: a caret, a selection line, the host's capsule.",
       "description": "A box in px: a caret, a selection line, the host's capsule.",
@@ -4767,24 +4794,6 @@
       ]
     },
     {
-      "name": "RequestOptions",
-      "summary": "Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading.",
-      "description": "Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading.",
-      "text": "{ enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] })",
-      "source": "src/generated/authoring.d.ts:399",
-      "kind": "type",
-      "fields": []
-    },
-    {
-      "name": "RequestResource",
-      "summary": "`useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight.",
-      "description": "`useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight.",
-      "text": "( | Unpending<{ readonly status: \"idle\"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }> | { readonly status: \"pending\"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null } | Unpending<{ readonly status: \"done\"; readonly value: Settled<T>; readonly stale: false; readonly error: null }> | Unpending<{ readonly status: \"failed\"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: E }> ) & { /** Load again with the same params; resolves when it settles. */ reload(): Promise<void>; }",
-      "source": "src/generated/authoring.d.ts:381",
-      "kind": "type",
-      "fields": []
-    },
-    {
       "name": "RichMessageKey",
       "summary": "A key of a message with tags, as `t.rich` takes.",
       "description": "A key of a message with tags, as `t.rich` takes.",
@@ -4797,7 +4806,7 @@
       "name": "Ring",
       "summary": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
       "description": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
-      "source": "src/generated/authoring.d.ts:982",
+      "source": "src/generated/authoring.d.ts:984",
       "kind": "interface",
       "fields": [
         {
@@ -4927,9 +4936,9 @@
       "fields": []
     },
     {
-      "name": "StreamRequestResource",
-      "summary": "`useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`.",
-      "description": "`useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`.",
+      "name": "StreamReadResource",
+      "summary": "`useRead` on a streaming action: `value` is the latest item, `result` the stream's return once `done`.",
+      "description": "`useRead` on a streaming action: `value` is the latest item, `result` the stream's return once `done`.",
       "text": "( | Unpending<{ readonly status: \"idle\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: false; readonly error: null }> | { readonly status: \"pending\"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null } | { readonly status: \"streaming\"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null } | Unpending<{ readonly status: \"done\"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly stale: boolean; readonly error: null }> | Unpending<{ readonly status: \"failed\"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }> ) & { reload(): Promise<void> }",
       "source": "src/generated/authoring.d.ts:391",
       "kind": "type",
@@ -4940,7 +4949,7 @@
       "summary": "A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1313",
+      "source": "src/generated/authoring.d.ts:1315",
       "kind": "type",
       "fields": []
     },
@@ -4966,7 +4975,7 @@
       "name": "TextMetrics",
       "summary": "What `measureText` reads, as the standard defines each field, from the shaped line in the current font, alignment and baseline.",
       "description": "What `measureText` reads, as the standard defines each field, from the shaped line in the\ncurrent font, alignment and baseline. The em box splits the font size in the font's own\nascent-to-descent ratio; the hanging baseline is four fifths of the ascent and the ideographic\none the descent, as text draws.",
-      "source": "src/generated/authoring.d.ts:1079",
+      "source": "src/generated/authoring.d.ts:1081",
       "kind": "interface",
       "fields": [
         {
@@ -5128,7 +5137,7 @@
       "name": "VectorGradient",
       "summary": "SVG gradient; coordinates default to `objectBoundingBox` units.",
       "description": "SVG gradient; coordinates default to `objectBoundingBox` units.",
-      "source": "src/generated/authoring.d.ts:1007",
+      "source": "src/generated/authoring.d.ts:1009",
       "kind": "interface",
       "fields": [
         {
@@ -5243,7 +5252,7 @@
       "summary": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "description": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "text": "Color | \"none\" | `url(#${string})`",
-      "source": "src/generated/authoring.d.ts:994",
+      "source": "src/generated/authoring.d.ts:996",
       "kind": "type",
       "fields": []
     },
@@ -5251,7 +5260,7 @@
       "name": "VectorPath",
       "summary": "One path of a `<vector>`, as an SVG `<path>` takes it.",
       "description": "One path of a `<vector>`, as an SVG `<path>` takes it.",
-      "source": "src/generated/authoring.d.ts:996",
+      "source": "src/generated/authoring.d.ts:998",
       "kind": "interface",
       "fields": [
         {
@@ -11206,7 +11215,7 @@
       ],
       "severity": "error",
       "when": "A DOM global (window, document, localStorage, HTMLElement) is referenced in View code.",
-      "fix": "Remove DOM access; use view.env in the View or move platform/storage calls to Logic."
+      "fix": "Remove DOM access; use useEnv() in the View or move platform/storage calls to Logic."
     },
     {
       "name": "VIEW_ENVIRONMENT",
@@ -11350,8 +11359,8 @@
         "runtime"
       ],
       "severity": "warning",
-      "when": "haptic() ran outside a handler's own turn (after an await or from a timer), so it played nothing; a dev build warns once.",
-      "fix": "Call haptic() in the handler before any await; for a vibration pulse after a result, call Logic's lx.device.haptics() through an action."
+      "when": "haptics() ran outside a handler's own turn (after an await or from a timer), so it played nothing; a dev build warns once.",
+      "fix": "Call haptics() in the handler before any await; for a pulse after a result, call Logic's lx.device.haptics() through an action."
     },
     {
       "name": "VIEW_HOOK",
@@ -11457,7 +11466,7 @@
         "native"
       ],
       "severity": "error",
-      "when": "A useConfirmLeave option or answer is invalid, or a stale guard asked.",
+      "when": "A useConfirmLeave option or answer is invalid; a dev build also warns once when an unmounted guard's request() does nothing.",
       "fix": "Pass { enabled } with a boolean and answer with a boolean."
     },
     {
@@ -11618,6 +11627,16 @@
       "fix": "No authoring change fixes it: it is a renderer fault; report it with the page that drew it."
     },
     {
+      "name": "VIEW_READ",
+      "kind": "error",
+      "stages": [
+        "runtime"
+      ],
+      "severity": "error",
+      "when": "A useRead call received an action not from view.actions or options other than { params, enabled }.",
+      "fix": "Call useRead(action, { params, enabled }) with an action from view.actions and JSON params."
+    },
+    {
       "name": "VIEW_REF",
       "kind": "error",
       "stages": [
@@ -11637,16 +11656,6 @@
       "severity": "error",
       "when": "State was mutated or an action/handler API was called during render, or render recursed.",
       "fix": "Call .set(), .focus() and actions only inside event handlers, never during render."
-    },
-    {
-      "name": "VIEW_REQUEST",
-      "kind": "error",
-      "stages": [
-        "runtime"
-      ],
-      "severity": "error",
-      "when": "A useRequest call received an action not from view.actions or options other than { params, enabled }.",
-      "fix": "Call useRequest(action, { params, enabled }) with an action from view.actions and JSON params."
     },
     {
       "name": "VIEW_RESERVED",
@@ -20005,6 +20014,7 @@
     "FrameStats",
     "GenericFamily",
     "GradientStop",
+    "HapticKind",
     "HingeRect",
     "ImageData",
     "ImageError",
@@ -20067,13 +20077,13 @@
     "PressEvent",
     "Props",
     "RangeBindingProps",
+    "ReadOptions",
+    "ReadResource",
     "ReadonlyData",
     "Rect",
     "RelativeTimeOptions",
     "RelativeTimeUnit",
     "ReorderEvent",
-    "RequestOptions",
-    "RequestResource",
     "RichMessageKey",
     "Ring",
     "RunChild",
@@ -20094,7 +20104,7 @@
     "SpanStyle",
     "Stream",
     "StreamActionResource",
-    "StreamRequestResource",
+    "StreamReadResource",
     "Style",
     "StyleGroup",
     "SwitchProps",
@@ -20165,7 +20175,7 @@
     "errorText",
     "format",
     "fromDateParts",
-    "haptic",
+    "haptics",
     "isLxError",
     "isTimeZone",
     "keyCaps",
@@ -20187,8 +20197,8 @@
     "useKeyCommand",
     "useLocal",
     "useNow",
+    "useRead",
     "useRef",
-    "useRequest",
     "useTimer",
     "useVideo",
     "useView",

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, reset, createView, useView, SizeClassScope, useBackHandler } from '../src/internal.js';
+import { h, prepare, commit, reset, createView, useEnv, SizeClassScope, useBackHandler } from '../src/internal.js';
 import { compileUtilities } from '../compiler/tailwind.mjs';
 import { configureClasses } from '../src/style/classes.js';
 import { decode } from './support/wire.mjs';
@@ -18,7 +18,7 @@ test('regular: variant follows env.sizeClass and nearest SizeClassScope', async 
   configureClasses(await compileUtilities(['grid', 'grid-cols-1', 'regular:grid-cols-2']));
 
   function Probe({ testId }) {
-    const { env } = useView();
+    const env = useEnv();
     return h('view', { 'data-testid': testId, className: 'grid grid-cols-1 regular:grid-cols-2' },
       h('text', { 'data-testid': `${testId}-sc` }, env.sizeClass));
   }
@@ -70,7 +70,7 @@ test('bleed is allowed on direct <page> children and rejected on nested nodes', 
 test('env.insets exposes logical inlineStart and inlineEnd for LTR and RTL', () => {
   reset();
   const view = () => {
-    const { env } = useView();
+    const env = useEnv();
     return h('page', {}, h('text', { 'data-testid': 'edges' },
       `${env.insets.inlineStart},${env.insets.inlineEnd}`));
   };

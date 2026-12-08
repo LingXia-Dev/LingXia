@@ -1,4 +1,4 @@
-import { t, useAction } from '@lingxia/view';
+import { t, useAction, useEnv } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
@@ -29,7 +29,8 @@ function Demo({ id, title, line, button, onClick, said }: {
   );
 }
 
-export function render({ data, actions, env }: View) {
+export function render({ data, actions }: View) {
+  const env = useEnv();
   return (
     <page title={t('title.desktop')} data-testid="desktop-page" className="bg-canvas text-text">
       <scroll data-testid="desktop-scroll" className="grow basis-0">

@@ -1,4 +1,4 @@
-import { useLocal, useView, useWebView, type WebViewBlockedEvent, type WebViewError, type WebViewLoadEvent, type WebViewMessageEvent } from '@lingxia/view';
+import { useEnv, useLocal, useWebView, type WebViewBlockedEvent, type WebViewError, type WebViewLoadEvent, type WebViewMessageEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import type { PageConfig } from '@lingxia/logic';
 
@@ -16,7 +16,7 @@ type BootMsg = {
 
 export function render() {
   const web = useWebView();
-  const { env } = useView();
+  const env = useEnv();
   const src = useLocal('public/embed/demo.html');
   const sheetOpen = useLocal(false);
   const dialogOpen = useLocal(false);

@@ -68,7 +68,7 @@ export interface LxError<C extends string = string, D = unknown> extends LxFailu
 }
 
 declare const actionErrors: unique symbol;
-/** Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`. */
+/** Type-only: what a page action fails with, which `useAction`, `useRead` and `useChannel` give as `error`. */
 export interface ActionFailure<E> {
   readonly [actionErrors]?: E;
 }

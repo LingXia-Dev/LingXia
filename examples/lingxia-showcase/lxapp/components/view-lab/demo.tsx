@@ -1,5 +1,5 @@
 // The View catalogue's one demo shape, the group page built from it and the index of groups.
-import { t, useView, type Child, type Component, type PageView } from '@lingxia/view';
+import { t, useEnv, type Child, type Component, type PageView } from '@lingxia/view';
 import { chrome, count, demos, groups, missing, type GroupId, type Words } from './text';
 
 const anyKey = t as (key: string, args?: Readonly<Record<string, unknown>>) => string;
@@ -12,7 +12,7 @@ export function useSay() {
 
 /** What the page is given for bars and keyboard, as attributes specs measure against. */
 function useInsets() {
-  const { insets, safeArea, keyboard } = useView().env;
+  const { insets, safeArea, keyboard } = useEnv();
   return {
     'data-inset-top': String(insets.top), 'data-inset-right': String(insets.right),
     'data-inset-bottom': String(insets.bottom), 'data-inset-left': String(insets.left),
@@ -63,7 +63,7 @@ export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id,
   id: G; view: V; bodies: Record<keyof (typeof demos)[G], Component<{ view: V }>>; endRoom?: number; only?: string;
 }) {
   const t = useSay();
-  const { safeArea } = useView().env;
+  const { safeArea } = useEnv();
   const words = demos[id] as Record<string, { testId: string; title: Words; try: Words }>;
   const drawn = bodies as Record<string, Component<{ view: V }>>;
   const keys = only && only in words ? [only] : Object.keys(words);

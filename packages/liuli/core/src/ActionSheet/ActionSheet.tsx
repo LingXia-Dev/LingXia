@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, useView } from '@lingxia/view';
+import { cx, useEnv, useId, useLocal } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import type { MenuItemData, MenuItemVariant } from '../Menu/Menu';
 import { FirstLine } from '../internal/firstLine';
@@ -45,7 +45,7 @@ export function ActionSheet({
   cancelLabel = liuliText('@liuli.cancel'),
   'data-testid': testId, ...attributes
 }: ActionSheetProps) {
-  const form = useView().env.sizeClass === 'compact' ? 'sheet' : 'floating';
+  const form = useEnv().sizeClass === 'compact' ? 'sheet' : 'floating';
   const hasIcons = items.some(item => item.icon !== undefined);
   const blankIcon = useTextGrowth(hasIcons ? 20 : undefined, 1.5);
   const descriptionId = `${useId()}-description`;

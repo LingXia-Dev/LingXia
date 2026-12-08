@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, reset, createView, configureClasses } from '../src/internal.js';
+import { h, prepare, commit, reset, createView, configureClasses, useEnv } from '../src/internal.js';
 import { envReads } from '../src/runtime/hooks.js';
 
 const env = { appearance: 'light', highContrast: false, sizeClass: 'compact', viewport: { width: 300, height: 500 } };
@@ -13,20 +13,20 @@ test('a page of role colours reads neither the appearance nor the host context',
 
 test('reading env.appearance or env.highContrast marks the appearance, and stays marked while the page lives', () => {
   reset(); configureClasses([]);
-  assert.equal(run(({ env }) => h('page', {}, h('text', {}, env.appearance))), 2);
+  assert.equal(run(() => h('page', {}, h('text', {}, useEnv().appearance))), 2);
   // A later render that does not reach the read (a recalled component would not) keeps the mark.
   assert.equal(run(() => h('page', {}, h('text', {}, 'x'))), 2);
   reset();
-  assert.equal(run(({ env }) => h('page', {}, h('text', {}, String(env.highContrast)))), 2);
+  assert.equal(run(() => h('page', {}, h('text', {}, String(useEnv().highContrast)))), 2);
   reset();
-  assert.equal(run(({ env }) => h('page', {}, h('text', {}, env.sizeClass))), 1, 'host context is its own bit');
+  assert.equal(run(() => h('page', {}, h('text', {}, useEnv().sizeClass))), 1, 'host context is its own bit');
   reset();
   assert.equal(run(() => h('page', {}, h('text', {}, 'x'))), 0, 'a reset page starts unmarked');
 });
 
 test('env.capsule is null when the host does not send it, and the host\'s box when it does', () => {
   reset(); configureClasses([]);
-  const shown = view => { let seen; prepare(({ env }) => { seen = env.capsule; return h('page', {}); }, view); commit(); return seen; };
+  const shown = view => { let seen; prepare(() => { seen = useEnv().capsule; return h('page', {}); }, view); commit(); return seen; };
   assert.equal(shown(createView({}, env, 0)), null);
   const capsule = { x: 280, y: 6, width: 87, height: 32 };
   assert.deepEqual({ ...shown(createView({}, { ...env, capsule }, 0)) }, capsule);
@@ -42,9 +42,9 @@ test('a class with an appearance condition marks the appearance whether or not i
 test('reading env.viewport or a viewport class marks the viewport; env.capsule is its own bit', () => {
   reset(); configureClasses([]);
   assert.equal(envReads(), 0);
-  assert.equal(run(({ env }) => h('page', {}, h('text', {}, String(env.viewport.width)))), 16);
+  assert.equal(run(() => h('page', {}, h('text', {}, String(useEnv().viewport.width)))), 16);
   reset();
-  assert.equal(run(({ env }) => h('page', {}, h('text', {}, String(env.capsule)))), 64);
+  assert.equal(run(() => h('page', {}, h('text', {}, String(useEnv().capsule)))), 64);
   reset(); configureClasses([{ name: 'md:wide', when: { minWidth: 600 }, style: { width: 200 } }]);
   assert.equal(run(() => h('page', {}, h('view', { className: 'md:wide' }))), 16);
 });

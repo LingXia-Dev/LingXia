@@ -191,11 +191,11 @@ test('a vertical range takes disabled to both thumbs and still refuses marks', a
 test('Marks: the thumb ticks as it reaches or passes a mark, not between them', async () => {
   const screen = await renderExample('Slider/Slider', 'Marks');
   const slider = screen.getByTestId('marked');
-  screen.haptic();
+  screen.haptics();
   screen.slide(slider, 3);
-  assert.equal(screen.haptic(), true, 'onto a mark');
+  assert.equal(screen.haptics(), 'selection', 'onto a mark');
   screen.slide(screen.getByTestId('marked'), 3);
-  assert.equal(screen.haptic(), false, 'no move');
+  assert.equal(screen.haptics(), null, 'no move');
   screen.slide(screen.getByTestId('marked'), 1);
-  assert.equal(screen.haptic(), true, 'past one');
+  assert.equal(screen.haptics(), 'selection', 'past one');
 });

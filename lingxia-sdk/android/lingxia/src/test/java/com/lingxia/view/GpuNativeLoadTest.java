@@ -62,7 +62,7 @@ public class GpuNativeLoadTest {
         public void fling(String region, boolean horizontal, float velocity) { }
         public void stopFling() { }
         public void clicked() { events.add("clicked"); }
-        public void haptic() { }
+        public void haptic(String pulse) { }
         public void topLayer(boolean modal) { }
         public void videoFullscreen(boolean on) { }
         public void chromeSnapshot(long generation) { }
@@ -126,7 +126,7 @@ public class GpuNativeLoadTest {
         long host = GpuView.nativeHostCreate(fake, "test:jvm", false, 0);
         try {
             GpuView.nativeLoad(host, GpuNative.module(
-                "function render(){const e=useView().env;return h('text',{'data-testid':'env'},e.canDock+' '+e.sizeClass+' '+e.language)}"));
+                "function render(){const e=useEnv();return h('text',{'data-testid':'env'},e.canDock+' '+e.sizeClass+' '+e.language)}"));
             GpuView.nativeSetVisible(host, true);
             fake.pump(host, () -> fake.presented >= 1);
             assertEquals("false compact en", text(last(fake), "env"));
@@ -143,7 +143,7 @@ public class GpuNativeLoadTest {
         long host = GpuView.nativeHostCreate(fake, "test:jvm-cover", false, 0);
         try {
             GpuView.nativeLoad(host, GpuNative.module(
-                "function render(){return h('text',{'data-testid':'scheme'},useView().env.appearance)}"));
+                "function render(){return h('text',{'data-testid':'scheme'},useEnv().appearance)}"));
             GpuView.nativeSetVisible(host, true);
             fake.pump(host, () -> fake.presented >= 1);
             int before = fake.presented;

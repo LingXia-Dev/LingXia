@@ -1,4 +1,4 @@
-import { t, useLocal, useView, type Child, type MessageKey, type VectorPath } from '@lingxia/view';
+import { t, useEnv, useLocal, type Child, type MessageKey, type VectorPath } from '@lingxia/view';
 import { Avatar } from '@liulidesign/core/Avatar';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
@@ -75,7 +75,7 @@ export function Content() {
   const devices = useLocal(initialDevices.map(device => device.id));
   const confirming = useLocal(false);
   const scheduled = useLocal(false);
-  const isWide = useView().env.sizeClass === 'regular';
+  const isWide = useEnv().sizeClass === 'regular';
 
   return (
     <>

@@ -20,13 +20,15 @@ a panel naming itself.
 |---|---|---|
 | `useView<typeof page>()` | `{ data, actions }` — this page's Logic state and actions | on every update |
 | `useEnv()` | the [environment](#environment) | when a field it read changes |
-| `useAction(actions.x)` | `{ status, pending, value, error, run }`; `run` never rejects: `{ ok, value }` or `{ ok: false, error }` | per call |
-| `useRequest(actions.x, { params?, enabled? })` | `{ status, pending, stale, value, error, reload }`; loads on mount and when `params` change; `enabled: false` holds it off | per load |
+| `useAction(actions.x)` | `{ status, pending, value, error, run, cancel }`; `run(payload?, { signal? })` never rejects: `{ ok, value }` or `{ ok: false, error }`, `E_ABORT` when canceled, superseded or unmounted | per call |
+| `useRead(actions.x, { params?, enabled? })` | `{ status, pending, stale, value, error, reload }`; loads on mount and when `params` change; `enabled: false` holds it off | per load |
 | `useChannel(actions.x, { params?, onData? })` | a [channel](../bridge.md) | per message without `onData` |
 | `useConfirmLeave({ enabled? })` | a [leave guard](#leaving-a-page-with-unsaved-changes) | per request |
 
 Names and shapes are the GPU View's ([GPU authoring](../gpu/authoring.md)): narrow on `status`;
-on an `async *` action `useAction`/`useRequest` stream ([Bridge](../bridge.md)).
+on an `async *` action `useAction`/`useRead` stream ([Bridge](../bridge.md)). A page action takes
+`{ signal }` after its payload. Two differences: a resource here is this render's snapshot (in a handler
+use `run()`'s outcome, not `save.status`), and the resource hooks also take a native route.
 Catalogue text: `useText` ([i18n](../i18n.md)).
 Errors are `{ code, message }`.
 

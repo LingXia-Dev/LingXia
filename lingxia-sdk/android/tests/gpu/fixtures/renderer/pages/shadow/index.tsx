@@ -1,7 +1,7 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const value = useLocal('MMMM');
   const cleared = useLocal(false);
   return <view className="bg-white p-4 gap-3" style={{paddingTop:env.insets.top+16}}>

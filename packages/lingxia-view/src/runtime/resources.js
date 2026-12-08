@@ -8,13 +8,13 @@ const settle = value => value ?? null;
 
 // Only committed definitions start work; tickets invalidate late results. A reload keeps the
 // previous value visible and marks it stale until the new one lands.
-export function requestResource(state, report) {
+export function readResource(state, report) {
   let definition, mounted = false, ticket = 0, stream, call, snapshot = state.value;
   const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
   // A load superseded or unmounted is canceled, so Logic stops working on it.
   const stop = () => {
     const old = stream; stream = undefined; old?.cancel();
-    const calling = call; call = undefined; calling?.abort(abortReason('The request was superseded'));
+    const calling = call; call = undefined; calling?.abort(abortReason('The read was superseded'));
   };
   const failed = (current, error) => {
     if (mounted && current === ticket) update({ status: 'failed', stale: snapshot.value !== null, error: resourceError(error, report) });

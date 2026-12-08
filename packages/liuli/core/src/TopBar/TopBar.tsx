@@ -1,4 +1,4 @@
-import { cx, useView, type Child } from '@lingxia/view';
+import { cx, useEnv, type Child } from '@lingxia/view';
 import { dataOf } from '../internal/data';
 import { useLargeText } from '../internal/largeText';
 import { topBarRecipe as r } from './TopBar.recipe';
@@ -44,7 +44,7 @@ export function TopBar({ heading, startContent, centerContent, endContent, class
  * Padding, not a spacer, so a wrap can never leave the actions under it.
  */
 function useCapsuleClearance(): { paddingLeft: number } | { paddingRight: number } | undefined {
-  const { env } = useView();
+  const env = useEnv();
   const capsule = env.capsule;
   if (!capsule) return undefined;
   const width = env.viewport.width;

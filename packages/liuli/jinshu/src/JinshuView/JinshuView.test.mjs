@@ -5,6 +5,12 @@ import { renderExample, zh } from '../testing/harness.mjs';
 
 const labelOf = node => node.props.ariaLabel;
 
+// A block's element id: the nav's scope is the page's own `useId()`.
+const block = (screen, id) => {
+  const [node] = screen.queryAll(n => new RegExp(`^jinshu-.+-b-${id}$`).test(String(n.props.elementId ?? n.props.id ?? '')));
+  return node.props.elementId ?? node.props.id;
+};
+
 test('Lesson: the title is a level-one heading and each block keeps its id', async () => {
   const screen = await renderExample('JinshuView/JinshuView', 'Lesson');
   assert.equal(textOf(screen.getByText('Limits')), 'Limits');
@@ -84,8 +90,9 @@ import { createDocument, heading, paragraph, table } from ${JSON.stringify(`${li
 const a = createDocument({ title: 'T', blocks: [heading(2, 'H', 'h'), paragraph('One.', 'p'), table(['A'], [['1']], { id: 't' })] });
 const b = createDocument({ title: 'T', blocks: [heading(2, 'H', 'h'), paragraph('Two.', 'p')] });
 export function render() {
-  const nav = useJinshuNav('lesson-nav');
+  const nav = useJinshuNav();
   return <page>
+    <text data-testid="scope">{nav.scope}</text>
     <JinshuView doc={a} nav={nav} />
     <JinshuView doc={a} />
     <JinshuEditor doc={a} onOps={() => {}} confirmLeave={false} />
@@ -99,7 +106,8 @@ export function render() {
   const ids = screen.queryAll(n => typeof (n.props.elementId ?? n.props.id) === 'string').map(n => n.props.elementId ?? n.props.id);
   assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
   // The nav's scope names the blocks it scrolls to.
-  assert.equal(ids.filter(id => id === 'jinshu-lesson-nav-b-p').length, 1);
+  const scope = textOf(screen.getByTestId('scope'));
+  assert.equal(ids.filter(id => id === `jinshu-${scope}-b-p`).length, 1);
 });
 
 test('Course: with played-only, a chapter unlocks when the video plays up to it, not when it jumps there', async () => {
@@ -129,7 +137,7 @@ test('Reading: the scroll reports through the nav; dwell, position and the outli
     linked => `${pageImports(linked)}
 const doc = createDocument({ blocks: [heading(2, 'First', 'h1'), paragraph('One.', 'p1'), heading(2, 'Second', 'h2'), paragraph('Two.', 'p2')] });
 export function render() {
-  const nav = useJinshuNav('r');
+  const nav = useJinshuNav();
   const log = useLocal('');
   return <page>
     <Outline items={extractOutline(doc)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} />
@@ -143,9 +151,9 @@ export function render() {
   );
   const scroll = () => screen.getByTestId('scroll');
   const facts = () => textOf(screen.getByTestId('log')).split('\n').filter(Boolean).map(line => JSON.parse(line));
-  screen.visible(scroll(), [{ id: 'jinshu-r-b-h1', ratio: 1, top: 0 }, { id: 'jinshu-r-b-p1', ratio: 1, top: 40 }]);
+  screen.visible(scroll(), [{ id: block(screen, 'h1'), ratio: 1, top: 0 }, { id: block(screen, 'p1'), ratio: 1, top: 40 }]);
   screen.advance(4000);
-  screen.visible(scroll(), [{ id: 'jinshu-r-b-h2', ratio: 1, top: -40 }, { id: 'jinshu-r-b-p2', ratio: 1, top: -5 }]);
+  screen.visible(scroll(), [{ id: block(screen, 'h2'), ratio: 1, top: -40 }, { id: block(screen, 'p2'), ratio: 1, top: -5 }]);
   const got = facts();
   const dwell = got.filter(f => f.kind === 'dwell');
   assert.deepEqual(dwell.map(f => [f.blockId, f.dwellMs]), [['h1', 4000], ['p1', 4000]]);
@@ -163,7 +171,7 @@ test('Reading: dwell counts a block from when half of it shows, and not the time
     linked => `${pageImports(linked)}
 const doc = createDocument({ blocks: [heading(2, 'First', 'h1'), paragraph('One.', 'p1'), heading(2, 'Second', 'h2')] });
 export function render() {
-  const nav = useJinshuNav('r');
+  const nav = useJinshuNav();
   const log = useLocal('');
   return <page>
     <scroll data-testid="scroll" onVisibleChange={nav.onVisibleChange}>
@@ -177,13 +185,13 @@ export function render() {
   const scroll = () => screen.getByTestId('scroll');
   const dwell = () => textOf(screen.getByTestId('log')).split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(f => f.kind === 'dwell').map(f => [f.blockId, f.dwellMs]);
   // p1 peeks in at a fifth for three seconds: skimmed, not read.
-  screen.visible(scroll(), [{ id: 'jinshu-r-b-h1', ratio: 1, top: 0 }, { id: 'jinshu-r-b-p1', ratio: 0.2, top: 820 }]);
+  screen.visible(scroll(), [{ id: block(screen, 'h1'), ratio: 1, top: 0 }, { id: block(screen, 'p1'), ratio: 0.2, top: 820 }]);
   screen.advance(3000);
-  screen.visible(scroll(), [{ id: 'jinshu-r-b-h2', ratio: 1, top: 0 }]);
+  screen.visible(scroll(), [{ id: block(screen, 'h2'), ratio: 1, top: 0 }]);
   assert.deepEqual(dwell(), [['h1', 3000]]);
   // h2 read for two seconds, then the page hides for a minute; the next report comes on return.
   screen.advance(2000);
-  screen.fire(scroll(), 'onVisibleChange', JSON.stringify({ items: [{ id: 'jinshu-r-b-p1', ratio: 1, top: 0 }], timeStamp: screen.now + 60_000 }));
+  screen.fire(scroll(), 'onVisibleChange', JSON.stringify({ items: [{ id: block(screen, 'p1'), ratio: 1, top: 0 }], timeStamp: screen.now + 60_000 }));
   const [, last] = dwell().at(-1);
   assert.equal(dwell().at(-1)[0], 'h2');
   assert.ok(last <= 3000, `the hidden minute is not dwell (got ${last} ms)`);
@@ -368,7 +376,7 @@ for (let i = 0; i < 800; i++) blocks.push(i % 10 === 0 ? heading(2, 'Section ' +
 blocks[701] = video('https://example.com/v.mp4', { durationMs: 10_000, id: 'b701' });
 const doc = createDocument({ title: 'Long', blocks });
 export function render() {
-  const nav = useJinshuNav('long');
+  const nav = useJinshuNav();
   const log = useLocal('');
   return <page>
     <button data-testid="jump" onClick={() => nav.scrollTo('b700')}><text>Jump</text></button>

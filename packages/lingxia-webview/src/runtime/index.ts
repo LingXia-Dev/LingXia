@@ -6,6 +6,7 @@ export {
   subscribePageSnapshot,
   whenPageReady,
   type ActionMap,
+  type CallOptions,
   type PageActions,
   type View,
   type DeepReadonly,
@@ -20,6 +21,7 @@ export {
   type Env,
   type HingeRect,
   type SizeClass,
+  type Weekday,
 } from "./env.js";
 export {
   installPageChromeRuntime,

@@ -1,7 +1,7 @@
 # Diagnostics
 
 ```tsx
-import { errorText, useRequest, type LxError } from '@lingxia/view';
+import { errorText, useRead, type LxError } from '@lingxia/view';
 import type { View } from './$types';
 
 function ErrorBanner({ error, onRetry }: { error: LxError | null; onRetry: () => void }) {
@@ -15,7 +15,7 @@ function ErrorBanner({ error, onRetry }: { error: LxError | null; onRetry: () =>
 }
 
 export function render({ actions }: View) {
-  const orders = useRequest(actions.orders);
+  const orders = useRead(actions.orders);
   return (
     <page className="p-4 gap-3">
       <ErrorBanner error={orders.error} onRetry={() => orders.reload()} />

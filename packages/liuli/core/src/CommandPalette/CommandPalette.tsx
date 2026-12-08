@@ -1,4 +1,4 @@
-import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useRef, useView, type Child, type KeyCommandName, type JSX } from '@lingxia/view';
+import { cx, keyCaps, reveal, useEnv, useId, useKeyCommand, useLocal, useRef, type Child, type KeyCommandName, type JSX } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import type { IconDefinition, IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
@@ -117,7 +117,7 @@ export function CommandPalette({
   // outside opens again empty, at the first row.
   const query = open ? useLocal('') : useLocal('');
   const active = open ? useLocal(-1) : useLocal(-1);
-  const { env } = useView();
+  const env = useEnv();
   const isCompact = env.sizeClass === 'compact';
   const shown = onQueryChange ? groups : filtered(groups, query.value.trim().toLowerCase());
   const flat = shown.flatMap(group => group.items);

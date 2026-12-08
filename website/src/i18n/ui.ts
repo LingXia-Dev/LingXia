@@ -369,7 +369,7 @@ export const ui = {
       title: 'Packages and generated imports for every layer.',
       subtitle: 'The View, its components, Logic, tests and host routes each have a typed home.',
       items: [
-        { name: '@lingxia/view', desc: 'GPU View hooks and helpers: useLocal, useRequest, List, t' },
+        { name: '@lingxia/view', desc: 'GPU View hooks and helpers: useLocal, useRead, List, t' },
         { name: '@liulidesign/core', desc: 'Liuli components; charts in @liulidesign/charts' },
         { name: '@lingxia/logic', desc: 'What Logic imports: lx, definePage, defineApp and every API type' },
         { name: '@lingxia/test', desc: 'Authoring SDK for cases lxdev test runs against a live app' },
@@ -768,7 +768,7 @@ export const ui = {
       title: '每一层都有对应的包或生成入口。',
       subtitle: 'View、组件、Logic、测试和宿主路由，各有类型化的归属。',
       items: [
-        { name: '@lingxia/view', desc: 'GPU View 的 Hooks 与工具：useLocal、useRequest、List、t' },
+        { name: '@lingxia/view', desc: 'GPU View 的 Hooks 与工具：useLocal、useRead、List、t' },
         { name: '@liulidesign/core', desc: '琉璃组件；图表在 @liulidesign/charts' },
         { name: '@lingxia/logic', desc: 'Logic 引入的一切：lx、definePage、defineApp 与全部 API 类型' },
         { name: '@lingxia/test', desc: '编写用例的 SDK，由 lxdev test 对真实应用执行' },

@@ -53,7 +53,8 @@ interface GpuPlatform {
     void fling(String region, boolean horizontal, float velocity);
     void stopFling();
     void clicked();
-    void haptic();
+    /** A haptic pulse: "selection", "short" or "long". */
+    void haptic(String pulse);
     /** A top-layer dialog opened or closed: while one is open the page covers the host's bars. */
     void topLayer(boolean modal);
     /** A player is shown full screen, or no longer is: the page takes the whole window meanwhile. */

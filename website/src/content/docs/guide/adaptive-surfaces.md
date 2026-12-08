@@ -72,10 +72,11 @@ Each page reads its lxapp's size class:
 
 Near 600 it switches with 24 pixels of hysteresis (compact holds until 624, regular until below 576), so a resize at the edge does not flicker. It comes from the lxapp's content area, not the window or the device: an aside in a wide desktop window may still be `compact`. `regular` means room, not desktop — an unfolded foldable, a tablet and a desktop workspace are all `regular`. Do not branch on the device for layout.
 
-In a GPU View, read it from `env` and change the layout; the page re-renders in place, keeping `data` and local state:
+In a GPU View, read it from `useEnv()` and change the layout; the page re-renders in place, keeping `data` and local state:
 
 ```tsx
-export function render({ data, env }: View) {
+export function render({ data }: View) {
+  const env = useEnv();
   const regular = env.sizeClass === 'regular';
   return (
     <page className="p-4">

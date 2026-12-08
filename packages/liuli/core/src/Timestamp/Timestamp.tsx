@@ -1,4 +1,4 @@
-import { cx, dateParts, useId, useNow, useView } from '@lingxia/view';
+import { cx, dateParts, useEnv, useId, useNow } from '@lingxia/view';
 import { liuliText, monthName } from '../i18n/text';
 import { timestampRecipe as r } from './Timestamp.recipe';
 import { dataOf } from '../internal/data';
@@ -49,7 +49,7 @@ const maxSaid = 512;
 export function formatTimestamp(value: LocalDateTime, now: LocalDateTime, format: TimestampFormat, isTwelveHour: boolean): string {
   // Other forms read only the present's year, so they outlast a minute tick.
   const at = format === 'relative' ? now : now.slice(0, 4);
-  const key = `${useView().env.language}\u0000${isTwelveHour ? 12 : 24}\u0000${format}\u0000${at}\u0000${value}`;
+  const key = `${useEnv().language}\u0000${isTwelveHour ? 12 : 24}\u0000${format}\u0000${at}\u0000${value}`;
   let words = said.get(key);
   if (words === undefined) {
     words = wordsFor(value, now, format, isTwelveHour);
@@ -92,7 +92,7 @@ function presentIn(at: number, timeZone: string): LocalDateTime {
 
 /** When something happened, in the words people use for it. Read in full: the date and the time. */
 export function Timestamp({ value, now, format = 'relative', className, 'data-testid': testId, ...attributes }: TimestampProps) {
-  const { env } = useView();
+  const env = useEnv();
   const hint = `${useId()}-full`;
   const isTwelveHour = env.hourCycle === 'h12';
   const effectiveNow = now ?? presentIn(useNow('minute'), env.timeZone || 'UTC');

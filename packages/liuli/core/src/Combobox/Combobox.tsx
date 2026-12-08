@@ -1,4 +1,4 @@
-import { cx, reveal, useElement, useId, useLocal, useRef, useView, type Child, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, reveal, useElement, useEnv, useId, useLocal, useRef, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
@@ -329,7 +329,7 @@ export function Combobox(props: ComboboxProps) {
     className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
-  const { env } = useView();
+  const env = useEnv();
   // A finger gets a sheet with room for the keyboard; a mouse and keyboard type in the field itself.
   const isSheet = env.pointer === 'coarse';
   const open = useLocal(false);

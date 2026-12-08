@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useTimer, useView, type Local, type LocalText, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useEnv, useId, useLocal, useTimer, type Local, type LocalText, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import type { FieldInfo, FieldSize } from '../Field/Field';
@@ -218,7 +218,7 @@ type FilteredProps = SearchFieldProps & {
 function Filtered(props: FilteredProps) {
   const { label, placeholder, description, info, clearLabel, filters: own, loading = false, onSubmit, autoFocus = false, size, spinner, disabled = false, labelHidden = false, 'data-testid': testId } = props;
   const { fields } = own;
-  const { language } = useView().env;
+  const { language } = useEnv();
   const baseId = useId();
   const boxId = `${baseId}-box`;
   const editing = useLocal<Editing | null>(null);

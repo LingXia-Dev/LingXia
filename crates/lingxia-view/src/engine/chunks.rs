@@ -362,7 +362,7 @@ mod tests {
         let page = script_module(
             "const { runtimeReady } = require('lx:view/i18ntest');
 if (!runtimeReady) throw Error('missing');
-globalThis.__lingxiaRender = ({ env }) => h('text', {}, (globalThis.__cat[env.language]?.greet) || 'missing');",
+globalThis.__lingxiaRender = () => h('text', {}, (globalThis.__cat[useEnv().language]?.greet) || 'missing');",
             manifest,
         );
 

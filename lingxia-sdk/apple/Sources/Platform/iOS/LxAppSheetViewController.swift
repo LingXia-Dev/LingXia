@@ -186,7 +186,7 @@ internal final class LxAppSheetViewController: UIViewController,
     func sheetPresentationControllerDidChangeSelectedDetentIdentifier(
         _ sheetPresentationController: UISheetPresentationController
     ) {
-        // Trigger layout so both GPU View (`view.env`) and WebView (`window.lxPageChrome`)
+        // Trigger layout so both GPU View (`useEnv()`) and WebView (`window.lxPageChrome`)
         // re-measure viewport, insets, and capsule geometry after expanding to full screen.
         view.setNeedsLayout()
         contentController.view.setNeedsLayout()

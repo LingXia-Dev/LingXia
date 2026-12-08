@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { cx, useEnv, useLocal, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartColor, type ChartLegendPlacement, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
@@ -103,7 +103,7 @@ export function Heatmap<Row extends ChartRecord<Row>>(props: HeatmapProps<Row>) 
   const isOwn = value === undefined && defaultValue !== undefined;
   const selectedKey = bind ? bind.value : isOwn ? own.value : value;
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
-  const { env } = useView();
+  const env = useEnv();
   const formatValue = format ?? numberIn(env.language);
   const data = rows as readonly ChartRow[];
   const steps = Math.max(2, Math.min(9, Math.floor(stepCount)));

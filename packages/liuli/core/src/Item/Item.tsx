@@ -1,4 +1,4 @@
-import { childrenToArray, createContext, cx, haptic, useElement, useContext, useId, useLocal, type Child, type ReorderEvent } from '@lingxia/view';
+import { childrenToArray, createContext, cx, haptics, useElement, useContext, useId, useLocal, type Child, type ReorderEvent } from '@lingxia/view';
 import { useDensity, type Density } from '../density';
 import type { IconRef } from '../Icon/Icon';
 import { describedBy } from '../internal/describedBy';
@@ -253,7 +253,7 @@ export function Item(props: ItemProps) {
         dragSnapPoints={[0, -swipeActionWidth * actions.length]}
         snapIndex={open.value}
         onSnapChange={index => {
-          haptic();
+          haptics();
           open.set(index);
         }}
         aria-label={label}

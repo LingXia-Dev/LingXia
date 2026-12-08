@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, envReads, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
+import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useEnv, useView, createView, envReads, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
 import { decode, rendered, byTestId } from './support/wire.mjs';
 
 // Uncompiled locals are keyed by call order, so each probe starts from an empty page.
@@ -713,7 +713,7 @@ test('a View reading env.sizeClass or env.canDock is marked as reading the host 
   prepare(quiet, createView({}, env));
   assert.equal(envReads() & 1, 0);
   discard();
-  prepare(view => h('text', {}, view.env.sizeClass), createView({}, env));
+  prepare(() => h('text', {}, useEnv().sizeClass), createView({}, env));
   assert.equal(envReads() & 1, 1);
   discard();
   prepare(quiet, createView({}, env));

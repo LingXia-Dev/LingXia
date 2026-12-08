@@ -1,4 +1,4 @@
-import { useLocal, useView, type Color, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { useEnv, useLocal, type Color, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from '../internal/Cartesian';
@@ -91,7 +91,7 @@ export function BoxplotChart<Row extends ChartRecord<Row>>({
   const isOwn = value === undefined && defaultValue !== undefined;
   const selected = bind ? bind.value : isOwn ? own.value : value;
   const onSelect = bind ? (name: string | null) => { bind.set(name); onChange?.(name); } : isOwn ? (name: string | null) => { own.set(name); onChange?.(name); } : onChange;
-  const { language } = useView().env;
+  const { language } = useEnv();
   const formatValue = givenFormat ?? numberIn(language);
   const boxes = boxesOf(rows as readonly ChartRow[], x, y);
   const count = boxes.length;

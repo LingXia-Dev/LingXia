@@ -1,5 +1,5 @@
 // Text & input demos of the View catalogue: each is the body of one demo.
-import { Fragment, t as message, useId, useLocal, useView } from '@lingxia/view';
+import { Fragment, t as message, useEnv, useId, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -36,7 +36,7 @@ export function RichTextDemo() {
   const t = useSay();
   return (
     <>
-      {useView().env.language.startsWith('zh') ? (
+      {useEnv().language.startsWith('zh') ? (
         <text translate="no" data-testid="lab-rich-paragraph" className="text-sm leading-relaxed">
           套餐<span className="font-semibold text-text">按月</span>续订，除非你先<span className="bg-surface-sunken font-mono">取消</span>。请在
           <span className="italic line-through text-muted">签署</span>同意之前阅读

@@ -14,12 +14,12 @@ screen-reader steps. Spread `g.props` (`onPointer`, `pointerAxis`, `pointerHold`
 `button`, `vector` or `canvas`; add `onPinch`, `onWheel` or `onContextMenu` yourself if needed.
 
 ```tsx
-import { useView } from '@lingxia/view';
+import { useEnv } from '@lingxia/view';
 import { useGesture, zone } from '@liulidesign/core/gestures';
 
 // A page of a vertical feed: the snapping scroll around it pages; this hears taps and holds.
 export function FeedPage({ onToggle, onSeek, onFast }: { onToggle: () => void; onSeek: (by: number) => void; onFast: (on: boolean) => void }) {
-  const { env } = useView();
+  const env = useEnv();
   const g = useGesture({
     axis: 'none',
     onTap: onToggle,

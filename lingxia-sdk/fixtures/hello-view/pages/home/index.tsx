@@ -1,11 +1,11 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 
 export const config = { title: 'Hello View' };
 
 // The smallest GPU View: Tailwind classes, inline style for the values the viewport computes,
 // one local and one handler.
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const greetings = useLocal(0);
   const compact = env.viewport.height < 480;
   const count = greetings.value;

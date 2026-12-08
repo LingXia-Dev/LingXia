@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type AdjustEvent, type Child, type PointerInputEvent } from '@lingxia/view';
+import { cx, useEnv, useLocal, type AdjustEvent, type Child, type PointerInputEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 
 // The other pane's least width beside a dragged one, and an arrow key's step, in points.
@@ -30,7 +30,7 @@ export function usePaneResize(options: {
   testId?: string;
 }): PaneResize {
   const { isEnabled, width, min, max, total, side, label, classes, onWidthChange, testId } = options;
-  const { env } = useView();
+  const env = useEnv();
   const dragged = useLocal<number | null>(null);
   const grab = useLocal<{ x: number; width: number } | null>(null);
   const isOver = useLocal(false);

@@ -5,11 +5,11 @@ JSX over a fixed set of elements, styled with Tailwind utilities, compiled at bu
 shaped and painted by the host. This guide is the complete reference for that dialect.
 
 ```tsx data={"id":"n1"}
-import { useLocal, useRequest } from '@lingxia/view';
+import { useLocal, useRead } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const note = useRequest(actions.load, { params: { id: data.id } });
+  const note = useRead(actions.load, { params: { id: data.id } });
   const draft = useLocal('');
   return (
     <page className="bg-canvas">
@@ -63,7 +63,7 @@ on a fresh checkout); the lxapp's `tsconfig.json` lists `.lingxia/types` in `roo
   selector engine, no event bubbling. A tag you do not find in [elements](reference/elements.md) does not exist.
 - **Candidate, then commit.** Every render produces a candidate frame. The host lays it out and, if
   anything fails, keeps the last good frame and discards the candidate with its state changes. Resources
-  (`useRequest`, `useChannel`, `useConfirmLeave`) start only once a frame commits.
+  (`useRead`, `useChannel`, `useConfirmLeave`) start only once a frame commits.
 - **Tailwind at build time.** The official Tailwind compiler runs when you build. Each utility is lowered
   to native style or refused with a diagnostic; nothing CSS-shaped runs on the device.
 - **The host owns chrome.** Navigation bar, tab bar, status bar, safe areas, keyboard, pull-to-refresh,
@@ -91,7 +91,7 @@ rendered by the test suite. Blocks marked `tsx error VIEW_…` show code that is
 | [Video and web content](guide/video-and-web.md) | `<video>` and its player, full screen, `<webview>` and a shared live document |
 | [Inputs and forms](guide/inputs-and-forms.md) | editors, styled text, paste, toggles, radios, sliders, keyboards, pickers |
 | [Lists and scrolling](guide/lists-and-scrolling.md) | `<List>`, `<scroll>`, anchors, reach events, overscroll |
-| [State and data](guide/state-and-data.md) | hook keys, `useLocal`, `useElement`, `useAction`, `useRequest`, `useChannel`, `useConfirmLeave`, `useBackHandler` |
+| [State and data](guide/state-and-data.md) | hook keys, `useLocal`, `useElement`, `useAction`, `useRead`, `useChannel`, `useConfirmLeave`, `useBackHandler` |
 | [Interaction](guide/interaction.md) | buttons, press states, pointers, gestures, hover, file drops, haptics, hit testing |
 | [Overlays](guide/overlays.md) | dialogs, popovers, menus, sheets, the host bars |
 | [Accessibility](guide/accessibility.md) | labels, roles, headings, live regions, hidden content |

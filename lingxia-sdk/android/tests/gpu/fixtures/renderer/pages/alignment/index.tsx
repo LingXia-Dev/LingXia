@@ -1,9 +1,9 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 
 const alignments = ['right', 'left', 'center', 'start', 'end', 'justify'] as const;
 const classes = { right: 'text-right', left: 'text-left', center: 'text-center', start: 'text-start', end: 'text-end', justify: 'text-justify' };
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const mode = useLocal(0);
   const value = useLocal('MMMM');
   const alignment = alignments[mode.value];

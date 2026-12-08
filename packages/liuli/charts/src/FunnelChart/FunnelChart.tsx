@@ -1,4 +1,4 @@
-import { cx, useElement, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useElement, useEnv, useLocal, type Local } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { keysOf, numberFormat, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../data';
@@ -54,7 +54,7 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
   const isOwn = value === undefined && defaultValue !== undefined;
   const selected = bind ? bind.value : isOwn ? own.value : value;
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
-  const { language } = useView().env;
+  const { language } = useEnv();
   const formatValue = givenFormat ?? numberIn(language);
   const percent = { format: numberFormat(language, { percent: true, maximumFractionDigits: 0 }) };
   // A missing count (NaN) keeps its place as a gap; a negative one is left out.

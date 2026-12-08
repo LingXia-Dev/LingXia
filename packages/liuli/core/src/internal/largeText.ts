@@ -1,4 +1,4 @@
-import { useElement, useView, type ElementHandle } from '@lingxia/view';
+import { useElement, useEnv, type ElementHandle } from '@lingxia/view';
 
 /** From this text scale a row that would squeeze its text stacks it instead, as iOS's accessibility sizes do. */
 const stackScale = 1.5;
@@ -7,7 +7,7 @@ const stackScale = 1.5;
 const actionShare = 0.4;
 
 export function useLargeText(): boolean {
-  return (useView().env.textScale ?? 1) >= stackScale;
+  return (useEnv().textScale ?? 1) >= stackScale;
 }
 
 /**

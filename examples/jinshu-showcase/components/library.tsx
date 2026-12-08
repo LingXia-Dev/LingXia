@@ -1,4 +1,4 @@
-import { cx, useLocal, useView } from '@lingxia/view';
+import { cx, useEnv, useLocal } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -152,7 +152,7 @@ export function Library({
   readonly onOpen: (doc: string, mode?: 'read' | 'edit') => void;
   readonly onImport: () => void;
 }) {
-  const { env } = useView();
+  const env = useEnv();
   const chosen = useLocal<string | null>(null);
 
   if (env.sizeClass !== 'regular') {

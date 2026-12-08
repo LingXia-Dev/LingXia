@@ -1,4 +1,4 @@
-import { t, useLocal, useView, type Child, type VectorPath } from '@lingxia/view';
+import { t, useEnv, useLocal, type Child, type VectorPath } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
@@ -37,7 +37,7 @@ export function Content() {
   const paused = useLocal(false);
   const retried = useLocal(false);
 
-  const isWide = useView().env.sizeClass === 'regular';
+  const isWide = useEnv().sizeClass === 'regular';
   const photosDone = sent.value >= 182;
   const active = (photosDone || paused.value ? 0 : 1) + (retried.value ? 1 : 0);
 

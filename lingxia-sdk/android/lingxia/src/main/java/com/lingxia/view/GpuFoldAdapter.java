@@ -43,7 +43,7 @@ public final class GpuFoldAdapter {
 
     /**
      * Project a physical folding-feature bounds rect (in window px) into
-     * view-local logical dp coordinates as the `view.env.hinge` JSON payload.
+     * view-local logical dp coordinates as the `useEnv().hinge` JSON payload.
      * Returns `null` when the crease does not cross the view. A seamless fold
      * reports zero thickness, so this cannot use {@link Rect#isEmpty()} or
      * {@link Rect#setIntersect}, which reject zero-width rects.

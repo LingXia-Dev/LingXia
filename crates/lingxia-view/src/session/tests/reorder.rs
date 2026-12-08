@@ -191,7 +191,11 @@ fn a_long_press_lifts_a_row_the_others_make_room_and_the_drop_lands_before_the_p
         "a touch on a row arms the lift"
     );
     let lifted = rig.interaction.long_press();
-    assert!(lifted.contains(&Effect::Haptic) && lifted.contains(&Effect::Redraw));
+    assert!(
+        lifted.contains(&Effect::Haptic {
+            pulse: crate::interaction::view::HapticKind::Selection
+        }) && lifted.contains(&Effect::Redraw)
+    );
     rig.pointer(PointerPhase::Move, PointerKind::Touch, 110.0);
     assert_eq!(
         rig.offset("row-a"),
@@ -293,7 +297,12 @@ fn a_new_layout_during_the_hold_still_lifts_the_row() {
         "the lift's timer keeps running: {effects:?}"
     );
     let lifted = rig.interaction.long_press();
-    assert!(lifted.contains(&Effect::Haptic), "{lifted:?}");
+    assert!(
+        lifted.contains(&Effect::Haptic {
+            pulse: crate::interaction::view::HapticKind::Selection
+        }),
+        "{lifted:?}"
+    );
     rig.pointer(PointerPhase::Move, PointerKind::Touch, 140.0);
     rig.pointer(PointerPhase::Up, PointerKind::Touch, 140.0);
     let dispatches = rig.step(Duration::from_secs(2), Duration::from_millis(16), 60);
@@ -472,7 +481,9 @@ fn a_list_row_dragged_past_the_rows_built_scrolls_the_list_and_drops_by_item_ind
     assert!(list.items.len() < 40, "only rows near the screen are built");
     let region = rig.node("list").scroll.as_ref().unwrap().id.clone();
     rig.pointer(PointerPhase::Down, PointerKind::Touch, 20.0);
-    assert!(rig.interaction.long_press().contains(&Effect::Haptic));
+    assert!(rig.interaction.long_press().contains(&Effect::Haptic {
+        pulse: crate::interaction::view::HapticKind::Selection
+    }));
     // Held in the list's bottom edge band: it scrolls on while the finger stays.
     rig.pointer(PointerPhase::Move, PointerKind::Touch, 195.0);
     let start = Duration::from_secs(1);
@@ -728,7 +739,9 @@ fn a_fixed_row_never_lifts_and_no_row_crosses_it() {
     let mut rig = Rig::with(ViewSession::new(&module).unwrap());
     rig.pointer(PointerPhase::Down, PointerKind::Touch, 100.0);
     assert!(
-        !rig.interaction.long_press().contains(&Effect::Haptic),
+        !rig.interaction.long_press().contains(&Effect::Haptic {
+            pulse: crate::interaction::view::HapticKind::Selection
+        }),
         "the fixed row does not lift"
     );
     rig.pointer(PointerPhase::Up, PointerKind::Touch, 100.0);

@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, useView, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, useEnv, useId, useLocal, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -81,7 +81,7 @@ export function NumberInput(props: NumberInputProps) {
     label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
     min, max, step = 1, decimals, decrementLabel = liuliText('@liuli.decrease'), incrementLabel = liuliText('@liuli.increase'), hasSteppers = true, prefix, suffix, placeholder, format, onFocus, onBlur, className, 'data-testid': testId,
   } = props;
-  const { env } = useView();
+  const env = useEnv();
   const isEditing = useLocal(false);
   const hasLeft = useLocal(false);
   const size = useControlSize(ownSize);

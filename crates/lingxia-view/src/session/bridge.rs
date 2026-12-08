@@ -69,13 +69,16 @@ impl ViewSession {
         serde_json::from_str(&json).map_err(|e| e.to_string())
     }
 
-    /// Whether a handler asked for `haptic()` since the last call.
-    pub(crate) fn take_haptic(&self) -> Result<bool, String> {
-        self.execute(|| {
+    /// The pulse a handler asked for with `haptics()` since the last call.
+    pub(crate) fn take_haptic(
+        &self,
+    ) -> Result<Option<crate::interaction::view::HapticKind>, String> {
+        let word: String = self.execute(|| {
             self.context
                 .eval(Source::from_bytes("__lingxiaTakeHaptic()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
-        })
+        })?;
+        Ok(crate::interaction::view::HapticKind::parse(&word))
     }
 
     /// The keys the page's `useKeyCommand`s bind, when they changed since the last call.

@@ -1,4 +1,4 @@
-import { useElement, useView, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { useElement, useEnv, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartLegendPlacement, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from './Cartesian';
 import { colorOf, keysOf, numberIn, numberOf, referenceEnds, referenceTop, roleOf, scaleFormat, seriesFacts, seriesOf, textOf } from '../data';
@@ -57,7 +57,7 @@ export function BarsAndLines({
   size, loading, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarsAndLinesProps) {
   const r = barChartRecipe.withLines;
-  const { language } = useView().env;
+  const { language } = useEnv();
   const plot = useElement();
   const keys = keysOf(data, keyField ?? x);
   const barSeries = seriesOf(y).slice(0, maxBars).map((series, index) => ({ ...series, color: colorOf(index, series.color) }));

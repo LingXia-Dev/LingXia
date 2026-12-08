@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useView, type Child, type VectorPath } from '@lingxia/view';
+import { cx, useElement, useEnv, useId, type Child, type VectorPath } from '@lingxia/view';
 import { amount } from '../internal/amount';
 import { SpinnerMark } from '../internal/spinner';
 import { progressRecipe as r } from './Progress.recipe';
@@ -114,7 +114,7 @@ function Bar({
   const marksId = useId();
   const { now, max } = amount(value, ownMax, progress);
   const track = useElement();
-  const direction = useView().env.direction === 'rtl' ? 'rtl' : 'ltr';
+  const direction = useEnv().direction === 'rtl' ? 'rtl' : 'ltr';
   // Nothing until the track is measured, so no other pattern shows first.
   const width = now === undefined ? track.box?.width ?? 0 : 0;
   const { count, dash } = dashesFor(width, size as ProgressBarSize);

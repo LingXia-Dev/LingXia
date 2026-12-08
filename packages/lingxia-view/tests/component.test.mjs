@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Fragment } from '../src/runtime/nodes.js';
 import { rendered } from './support/wire.mjs';
 import { audit } from '../compiler/index.mjs';
-import { h, List, childrenToArray, elementType, elementKey, cloneElement, describe, prepare, discard, reset, dispatch, useLocal, useRequest, configureActions, createView, takeActionRequests } from '../src/internal.js';
+import { h, List, childrenToArray, elementType, elementKey, cloneElement, describe, prepare, discard, reset, dispatch, useLocal, useRead, configureActions, createView, takeActionRequests } from '../src/internal.js';
 
 beforeEach(() => reset());
 
@@ -147,8 +147,8 @@ test('empty invoked components retain own state and dispose descendants only aft
 test('an empty component keeps its request while removing its descendant request', () => {
   configureActions({__names:['load'], __modes:{load:'call'}});
   const view = createView({}, {}); let visible = true;
-  function Child() { useRequest(view.actions.load, { params: {owner:'child'} }); return h('text'); }
-  function Optional({ visible }) { useRequest(view.actions.load, { params: {owner:'parent'} }); return visible ? h(Child) : null; }
+  function Child() { useRead(view.actions.load, { params: {owner:'child'} }); return h('text'); }
+  function Optional({ visible }) { useRead(view.actions.load, { params: {owner:'parent'} }); return visible ? h(Child) : null; }
   const render = () => h('view', {}, h(Optional, { visible }));
   describe(render, view); const started = takeActionRequests().map(JSON.parse);
   assert.equal(started.length, 2);

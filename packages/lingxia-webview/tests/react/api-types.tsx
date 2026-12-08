@@ -6,7 +6,7 @@ import {
   useBackHandler,
   useChannel,
   useConfirmLeave,
-  useRequest,
+  useRead,
   isLxError,
   useView,
   type ActionOutcome,
@@ -28,7 +28,7 @@ declare const roomAction: (params: { room: string }, ch: LogicEnd<{ text: string
 
 export function Requests() {
   // A request loads after commit and when `params` change; `enabled: false` holds it off.
-  const item = useRequest(load, { params: { id: "1" } });
+  const item = useRead(load, { params: { id: "1" } });
   const loading: boolean = item.pending;
   if (item.status === "done") {
     const title: string = item.value.title;
@@ -42,19 +42,19 @@ export function Requests() {
   // @ts-expect-error `value` may be null until a load is done
   void item.value.title;
   void item.reload();
-  useRequest(load, { params: { id: "1" }, enabled: false });
-  const all = useRequest(list);
+  useRead(load, { params: { id: "1" }, enabled: false });
+  const all = useRead(list);
   if (all.status === "done") void all.value.length;
-  useRequest(list, { enabled: false });
+  useRead(list, { enabled: false });
   // @ts-expect-error the payload has its action's type
-  useRequest(load, { params: { id: 1 } });
+  useRead(load, { params: { id: 1 } });
   // @ts-expect-error a required payload must be passed
-  useRequest(load);
+  useRead(load);
   // @ts-expect-error an action without a payload takes none
-  useRequest(list, { params: 1 });
+  useRead(list, { params: 1 });
 
   // A streaming request: `value` is the latest item, `result` the return once done.
-  const feed = useRequest(required, { params: { query: "x" } });
+  const feed = useRead(required, { params: { query: "x" } });
   if (feed.status === "streaming") void (feed.value.n satisfies number);
   if (feed.status === "done") void (feed.result satisfies "done");
   const statuses: "idle" | "pending" | "streaming" | "done" | "failed" = feed.status;
@@ -72,8 +72,13 @@ export function Actions() {
   const loading = useAction(load);
   if (loading.status === "done") void (loading.value.title satisfies string);
   if (loading.status === "failed") void (loading.error satisfies LxError);
-  // @ts-expect-error a unary action has no `cancel`
+  // A unary action cancels as a stream does, and `run` takes a signal after the payload.
   loading.cancel();
+  if (loading.status === "canceled") void (loading.error satisfies null);
+  void loading.run({ id: "1" }, { signal: AbortSignal.timeout(1000) });
+  void useAction(list).run({ signal: new AbortController().signal });
+  // @ts-expect-error call options take only `signal`
+  void loading.run({ id: "1" }, { timeout: 1 });
 
   // A streaming action starts on `run`, with its payload there.
   const a = useAction(none);

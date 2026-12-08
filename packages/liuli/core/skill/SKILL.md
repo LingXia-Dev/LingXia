@@ -34,7 +34,7 @@ Liuli parts are TSX source compiled with your GPU pages: import each from its ow
 - A list and the chosen row's detail is `ListDetail`; main content with a companion beside it is
   `Split`. Both go side by side when wide and stack on a phone, folds included; do not branch the page.
 - A page's own header row is `TopBar`. Change layout with `regular:` classes, or
-  `useView().env.sizeClass` when the tree itself differs.
+  `useEnv().sizeClass` when the tree itself differs.
 
 ## 2. Roles and steps, never raw colours or sizes
 

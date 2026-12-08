@@ -1,6 +1,6 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const bordered = useLocal(false);
   const width = useLocal(240);
   const text = 'A standalone window with no sidebar or shell. Desktop only.';

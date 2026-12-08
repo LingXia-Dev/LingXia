@@ -1,4 +1,4 @@
-import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { useEnv, useLocal, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, numericLabels, timeTickFormat, timeValueFormat } from '../internal/Cartesian';
 import type { ChartScale } from '../data';
@@ -99,7 +99,7 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
   const isOwnHidden = givenHidden === undefined && defaultHiddenSeries !== undefined;
   const hiddenSeries = isOwnHidden ? ownHidden.value : givenHidden ?? [];
   const onHiddenSeriesChange = isOwnHidden ? (groups: readonly string[]) => { ownHidden.set(groups); onHiddenChange?.(groups); } : onHiddenChange;
-  const { language, timeZone: zone } = useView().env;
+  const { language, timeZone: zone } = useEnv();
   const timeZone = zone || 'UTC';
   const data = rows as readonly ChartRow[];
   const keys = keyField ? keysOf(data, keyField) : data.map((_, index) => String(index));

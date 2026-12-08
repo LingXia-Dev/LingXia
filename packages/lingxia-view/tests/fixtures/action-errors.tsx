@@ -1,7 +1,7 @@
 // A page's declared error codes reach its View typed, through `View<typeof page>` and the hooks.
 import { definePage, LxError, type } from '@lingxia/logic';
 import type { PageChannel } from '@lingxia/logic/page';
-import { isLxError, useAction, useChannel, useRequest, type View } from '../../src/index.js';
+import { isLxError, useAction, useChannel, useRead, type View } from '../../src/index.js';
 
 const page = definePage({
   errors: type<{ OUT_OF_STOCK: { sku: string } }>(),
@@ -43,7 +43,7 @@ export function Shop({ actions }: View<typeof page>) {
     const outcome = await buy.run({ sku: 'tea' });
     if (!outcome.ok && isLxError(outcome.error, 'OUT_OF_STOCK')) void (outcome.error.data.sku satisfies string);
   };
-  const restock = useRequest(actions.restock);
+  const restock = useRead(actions.restock);
   if (restock.status === 'failed' && isLxError(restock.error, 'OUT_OF_STOCK')) void (restock.error.data.sku satisfies string);
   const room = useChannel(actions.room, { params: { room: 'a' } });
   if (room.status === 'failed' && isLxError(room.error, 'OUT_OF_STOCK')) void (room.error.data.sku satisfies string);

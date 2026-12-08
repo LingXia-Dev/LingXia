@@ -1,4 +1,4 @@
-import { cx, List, useLocal, useView } from '@lingxia/view';
+import { cx, List, useEnv, useLocal } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { JumpToLatest, useFollowLatest } from '../JumpToLatest/JumpToLatest';
 import { SearchField } from '../SearchField/SearchField';
@@ -85,7 +85,7 @@ function marked(runs: readonly AnsiRun[], query: string): (AnsiRun & { isMatch?:
  * from showing until it is released.
  */
 export function LogStream({ items, label, hasTimestamps = true, hasToolbar = true, className, 'data-testid': testId, ...attributes }: LogStreamProps) {
-  const { env } = useView();
+  const env = useEnv();
   const levels = useLocal<readonly string[]>(allLevels);
   const query = useLocal('');
   // Paused, the log holds through the last line shown, by id, so lines dropped from the start do not shift it;

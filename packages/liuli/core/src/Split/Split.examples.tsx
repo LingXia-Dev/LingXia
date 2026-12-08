@@ -1,4 +1,4 @@
-import { cx, useLocal, useView } from '@lingxia/view';
+import { cx, useEnv, useLocal } from '@lingxia/view';
 import { Avatar } from '../Avatar/Avatar';
 import { Badge } from '../Badge/Badge';
 import { Button } from '../Button/Button';
@@ -18,7 +18,7 @@ const chat = [
 
 /** A live stream and its chat: side by side on a wide screen, the chat under the stream on a phone. */
 export function LiveStreamSplit() {
-  const { env } = useView();
+  const env = useEnv();
   const draft = useLocal('');
   const playing = useLocal(true);
   const muted = useLocal(false);
@@ -78,7 +78,7 @@ const comments = [
 
 /** A document and its comments: beside it on a wide screen, in a sheet the reader opens on a phone. */
 export function DocumentSheetSplit() {
-  const { env } = useView();
+  const env = useEnv();
   const commentsOpen = useLocal(false);
   const reply = useLocal('');
   const isCompact = env.sizeClass !== 'regular';

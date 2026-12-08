@@ -1,4 +1,4 @@
-import { cx, errorText, useLocal, useRef, useTimer, useView, type PointerInputEvent, type PressEvent, type Video, type VectorPath } from '@lingxia/view';
+import { cx, errorText, useEnv, useLocal, useRef, useTimer, type PointerInputEvent, type PressEvent, type Video, type VectorPath } from '@lingxia/view';
 import { useGesture } from '../gestures/useGesture';
 import { zone } from '../gestures/zone';
 import { liuliText } from '../i18n/text';
@@ -101,7 +101,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   // Runs while a touch keeps the overlay up.
   const awake = useTimer();
   const menu = useLocal(false);
-  const env = useView().env;
+  const env = useEnv();
   // Each icon grows with the text, as an icon button's does; under the picture its target grows by as much,
   // over it the 44 pt target already holds the grown glyph and the row must stay inside the picture.
   const glyph = useTextGrowth(glyphSides[isFull ? 'full' : 'inline'], glyphGrowth);

@@ -973,9 +973,9 @@ test('VIEW_PERF ignores transparent and state-variant row opacity and warns on p
 
 test('VIEW_STYLE_STATIC warns on a style object of fixed values only; computed and style-only values stay quiet', async () => {
   await project({
-    'page.tsx': `import { useView } from '@lingxia/view';
+    'page.tsx': `import { useEnv } from '@lingxia/view';
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const wide = env.viewport.width > 600;
   return <view>
     <text style={{ fontSize: 18, color: 'text-muted' }}>fixed</text>

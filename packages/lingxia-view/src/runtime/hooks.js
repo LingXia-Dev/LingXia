@@ -1,7 +1,7 @@
 import { applyPatch, immutable, shared } from './data.js';
 import { render, page, outsideRender } from './state.js';
 import { actionInfo, currentActions, leaveGuards, report } from './actions.js';
-import { actionResource, requestResource } from './resources.js';
+import { actionResource, readResource } from './resources.js';
 import { channelResource } from './channel-resource.js';
 import { noteRead, noteView, noteContext, noteEnv } from './memo.js';
 import { classesReadTheme, classesReadSizeClass, classesReadViewport } from '../style/classes.js';
@@ -192,42 +192,35 @@ export function hasLocalUpdates() { return page.updates.size > 0 || page.invalid
 
 export function useView() {
   if (!render.active) throw Error('VIEW_SCOPE: useView outside render');
-  const scoped = scopedEnv();
-  let view = render.view;
-  if (scoped) {
-    view = Object.freeze({ ...render.view, env: scoped.env });
-    rawEnvs.set(view, scoped.base);
-  }
-  return viewTracked(view);
+  return viewTracked(authorView(render.view));
 }
 
-// `env` reads as useEnv() does, field by field; anything else (`data`, `actions`, the keys) is a
-// read of the whole View, and its subtree re-runs on every render. Most readers take only `env`.
+// What a page and `useView()` see: Logic's `data` and `actions`. The environment is `useEnv()`'s.
+const authorViews = new WeakMap();
+export function authorView(view) {
+  if (!view || typeof view !== 'object') return view;
+  let author = authorViews.get(view);
+  if (!author) authorViews.set(view, author = Object.freeze({ data: view.data, actions: view.actions, channels: view.channels }));
+  return author;
+}
+
+// Any read of the View (`data`, `actions`, its keys) is a read of the whole View: its subtree
+// re-runs on every render.
 const trackedViews = new WeakMap();
 function viewTracked(view) {
   let proxy = trackedViews.get(view);
   if (proxy) return proxy;
   const whole = () => { render.readsView = true; noteView(); };
-  // A plain target: the view is frozen, and a proxy of it could not hand out a tracked `env`.
-  proxy = new Proxy(Object.create(null), {
-    get(_, key) {
-      if (key === 'env') return fieldTracked(view.env);
-      whole();
-      return view[key];
-    },
-    has(_, key) { if (key !== 'env') whole(); return key in view; },
-    ownKeys() { whole(); return Reflect.ownKeys(view); },
-    getOwnPropertyDescriptor(_, key) {
-      if (!Object.hasOwn(view, key)) return undefined;
-      return { value: key === 'env' ? fieldTracked(view.env) : (whole(), view[key]), writable: false, enumerable: true, configurable: true };
-    },
+  proxy = new Proxy(view, {
+    get(target, key, receiver) { whole(); return Reflect.get(target, key, receiver); },
+    has(target, key) { whole(); return Reflect.has(target, key); },
+    ownKeys(target) { whole(); return Reflect.ownKeys(target); },
+    getOwnPropertyDescriptor(target, key) { whole(); return Reflect.getOwnPropertyDescriptor(target, key); },
     set() { throw TypeError('VIEW_SCOPE: the View is read-only'); },
     defineProperty() { throw TypeError('VIEW_SCOPE: the View is read-only'); },
     deleteProperty() { throw TypeError('VIEW_SCOPE: the View is read-only'); },
   });
   trackedViews.set(view, proxy);
-  const raw = rawEnvs.get(view);
-  if (raw) rawEnvs.set(proxy, raw);
   return proxy;
 }
 
@@ -317,7 +310,16 @@ const guard = (what, fn) => (...args) => { outsideRender(what); return fn(...arg
 const inFlight = status => status === 'pending' || status === 'streaming' || status === 'connecting';
 
 // A resource's fields read live from its state; `value` is left out while `onData` takes the items.
+// One object per resource and shape, so a closure or memo prop that holds it stays equal across renders.
+const views = new WeakMap();
 function view(resource, fields, methods) {
+  let shapes = views.get(resource);
+  if (!shapes) views.set(resource, shapes = new Map());
+  const shape = fields.join();
+  if (!shapes.has(shape)) shapes.set(shape, build(resource, fields, methods()));
+  return shapes.get(shape);
+}
+function build(resource, fields, methods) {
   const out = {};
   for (const field of fields) Object.defineProperty(out, field, { enumerable: true, get: () => resource.state[field] });
   Object.defineProperty(out, 'pending', { enumerable: true, get: () => inFlight(resource.state.status) });
@@ -325,16 +327,16 @@ function view(resource, fields, methods) {
 }
 
 /** Loads a Logic action after commit, and again when `params` (as JSON) change; a stream's `value` is its latest item. */
-export function useRequest(action, settings) {
-  const key = hookKey('useRequest');
-  if (arguments.length > 2) throw Error('VIEW_REQUEST: useRequest takes (action, { params, enabled })');
-  const { params, enabled = true } = options(settings, ['params', 'enabled'], 'VIEW_REQUEST', '{ params?, enabled? }');
-  const target = pageAction(action, 'VIEW_REQUEST', ['call', 'stream']);
+export function useRead(action, settings) {
+  const key = hookKey('useRead');
+  if (arguments.length > 2) throw Error('VIEW_READ: useRead takes (action, { params, enabled })');
+  const { params, enabled = true } = options(settings, ['params', 'enabled'], 'VIEW_READ', '{ params?, enabled? }');
+  const target = pageAction(action, 'VIEW_READ', ['call', 'stream']);
   const payload = params === undefined ? undefined : immutable(params);
-  const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'request', state => requestResource(state, report),
+  const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'read', state => readResource(state, report),
     { action: target?.action, stream: target?.stream, paused: !enabled, params: payload, key: JSON.stringify(payload) });
   return view(resource, target?.stream ? ['status', 'stale', 'value', 'result', 'error'] : ['status', 'stale', 'value', 'error'],
-    { reload: guard('request reload', resource.reload) });
+    () => ({ reload: guard('read reload', resource.reload) }));
 }
 
 /** One action run from handlers, with `cancel`; a stream adds `onData`. */
@@ -344,9 +346,9 @@ export function useAction(action, settings) {
   const target = pageAction(action, 'VIEW_ACTION', ['call', 'stream']);
   const { onData } = options(settings, target?.stream === false ? [] : ['onData'], 'VIEW_ACTION', target?.stream === false ? 'no options for a unary action' : '{ onData? }');
   const resource = own(key, { status: 'idle', value: null, result: null, error: null }, 'action', state => actionResource(state, report), { action: target?.action, stream: target?.stream, onData });
-  const run = guard('action run', resource.run), cancel = guard('action cancel', resource.cancel);
-  if (!target?.stream) return view(resource, ['status', 'value', 'error'], { run, cancel });
-  return view(resource, onData ? ['status', 'result', 'error'] : ['status', 'value', 'result', 'error'], { run, cancel });
+  const methods = () => ({ run: guard('action run', resource.run), cancel: guard('action cancel', resource.cancel) });
+  if (!target?.stream) return view(resource, ['status', 'value', 'error'], methods);
+  return view(resource, onData ? ['status', 'result', 'error'] : ['status', 'value', 'result', 'error'], methods);
 }
 
 /** A two-way channel to a Logic action, open while mounted; reopens when `params` change. */
@@ -359,11 +361,11 @@ export function useChannel(action, settings) {
   const resource = own(key, { status: 'closed', value: null, error: null }, 'channel',
     state => channelResource(state, report),
     { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels });
-  return view(resource, onData ? ['status', 'error'] : ['status', 'value', 'error'], {
+  return view(resource, onData ? ['status', 'error'] : ['status', 'value', 'error'], () => ({
     connect: guard('channel resource mutation', resource.connect),
     close: guard('channel resource mutation', resource.close),
     send: guard('channel resource mutation', resource.send),
-  });
+  }));
 }
 
 /** While `enabled`, Back and Home ask the page before it leaves. */
@@ -371,12 +373,15 @@ export function useConfirmLeave(settings) {
   const key = hookKey('useConfirmLeave');
   const { enabled = true } = options(settings, ['enabled'], 'VIEW_LEAVE', '{ enabled? }');
   const resource = own(key, { leaving: null, requests: 0, error: null }, 'leave', leaveGuards.resource, { enabled });
-  return Object.freeze({
+  if (views.has(resource)) return views.get(resource);
+  const out = Object.freeze({
     get leaving() { return resource.state.leaving; },
     get requests() { return resource.state.requests; },
     get error() { return resource.state.error; },
     answer: guard('leave mutation', resource.answer), request: guard('leave mutation', resource.request),
   });
+  views.set(resource, out);
+  return out;
 }
 
 /** LIFO back-navigation handler (intercepts Back only, never Home). */
