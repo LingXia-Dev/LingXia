@@ -19,6 +19,7 @@ pub(crate) fn set_session_language(preference: lxapp::DisplayLanguagePreference)
 }
 
 /// Drop this dev session's display-language override, if any.
+#[cfg(feature = "dev-bridge")]
 pub(crate) fn clear_session_language() {
     let owner = SESSION_LANGUAGE
         .lock()

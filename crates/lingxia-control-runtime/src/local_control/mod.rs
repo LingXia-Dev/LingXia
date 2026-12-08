@@ -707,20 +707,27 @@ mod tests {
 
         // The shared dispatcher is also the dev websocket's entry point. It
         // remains unfiltered; only the shipped-product transport applies the
-        // allowlist above.
+        // allowlist above. A build without the devtool commands has no lxapp methods.
         let dev_response = crate::dispatch(ControlRequest {
             id: "dev".to_string(),
             method: methods::lxapp::DOCTOR.to_string(),
             params: None,
         });
-        assert!(dev_response.error.is_none());
-        assert_eq!(
-            dev_response
-                .result
-                .as_ref()
-                .and_then(|value| value["target"].as_str()),
-            Some("lxapp")
-        );
+        if cfg!(feature = "devtool") {
+            assert!(dev_response.error.is_none());
+            assert_eq!(
+                dev_response
+                    .result
+                    .as_ref()
+                    .and_then(|value| value["target"].as_str()),
+                Some("lxapp")
+            );
+        } else {
+            assert_eq!(
+                dev_response.error.map(|error| error.code),
+                Some("unknown_method".to_string())
+            );
+        }
     }
 
     #[test]

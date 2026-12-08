@@ -37,7 +37,7 @@ Build tooling sits outside the layers and may be used from anywhere:
    commands live in `control-runtime`.
 3. **A shipped product does not carry dev code.** Development-only code sits
    behind a feature a product build leaves off (`lingxia`'s `devtool` and
-   `automation`, `control-runtime`'s `dev-bridge` and `test-runtime`), or in a
+   `automation`, `control-runtime`'s `dev-bridge`, `devtool` and `test-runtime`), or in a
    crate only those features pull in (`automation`, `network-dev`). A lower
    crate may expose a hook for it behind such a feature (`lxapp`'s
    `automation` and `dev-bundles` features), not the feature itself.

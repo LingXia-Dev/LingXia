@@ -7,10 +7,13 @@ license = "MIT"
 repository.workspace = true
 
 [features]
-default = ["dev-bridge"]
+default = []
 # The `lingxia dev` websocket. Development hosts only — it is what drags in
 # tungstenite and rustls, which a shipped product has no reason to carry.
-dev-bridge = ["dep:tungstenite", "dep:rustls"]
+dev-bridge = ["devtool", "dep:tungstenite", "dep:rustls"]
+# The lxapp, page, navigation and simulated-device methods and their runtime hooks.
+# Development hosts only: `dev-bridge` and `test-runtime` turn it on.
+devtool = ["lingxia/devtool", "lxapp/automation"]
 # The product's local control endpoint (UDS / named pipe). Opt-in per host,
 # derived from appUse/computerUse/browserUse in lingxia.yaml.
 local-control = []
@@ -26,19 +29,18 @@ computer-use = ["dep:lingxia-device-io", "lingxia-device-io/full"]
 # permission-gated. Desktop I/O is deliberately not implied; a host that
 # declares computerUse enables `lingxia/desktop-automation` separately.
 # `lingxia/automation` installs the runtime tests and mocks drive in every dev build.
-test-runtime = ["dep:lingxia-automation", "dep:lingxia-network-dev", "lingxia/automation", "lingxia-automation/system-answer", "lingxia-platform/dev"]
+test-runtime = ["devtool", "dep:lingxia-automation", "dep:lingxia-network-dev", "lingxia/automation", "lingxia-automation/system-answer", "lingxia-platform/dev"]
 
 [dependencies]
 lingxia-control-protocol = { workspace = true }
-lingxia = { workspace = true, default-features = false, features = ["devtool"] }
+lingxia = { workspace = true, default-features = false }
 lingxia-host-config = { workspace = true }
 lingxia-browser = { workspace = true, optional = true }
 lingxia-device-io = { workspace = true, optional = true }
 lingxia-log = { workspace = true }
 lingxia-network-dev = { workspace = true, optional = true }
 lingxia-platform = { workspace = true }
-# `automation`: the lower half the devtool commands share with lx.automation.
-lxapp = { workspace = true, default-features = false, features = ["automation"] }
+lxapp = { workspace = true, default-features = false }
 log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

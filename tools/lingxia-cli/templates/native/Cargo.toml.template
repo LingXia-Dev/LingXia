@@ -25,7 +25,7 @@ terminal-runtime = ["lingxia/terminal-runtime"]
 # The local control endpoint, derived from appUse/computerUse/browserUse. Separate
 # from devtools so a shipped product gets the handlers without the dev websocket
 # and its TLS stack.
-control = ["dep:lingxia-control-runtime", "dep:log", "lingxia/devtool", "lingxia-control-runtime/local-control", "lingxia/product-cli"]
+control = ["dep:lingxia-control-runtime", "dep:log", "lingxia-control-runtime/local-control", "lingxia/product-cli"]
 # `lingxia/computer-use` carries both halves of the SDK side (the `computer`
 # subcommand and the in-process automation driver); the runtime provider is the
 # host end that answers them.

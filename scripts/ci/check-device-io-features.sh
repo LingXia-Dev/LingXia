@@ -204,3 +204,24 @@ cargo tree -e features -p lingxia-platform --features capture-contract \
   > "$scratch/contract-only"
 assert_lacks "$scratch/contract-only" "android-capture-provider" \
   "enabling the capture contract must not enable a concrete native provider"
+
+# A product's local control socket links no development code: the devtool
+# commands and their runtime hooks come only with `dev-bridge` or `test-runtime`.
+for pkg in lingxia lingxia-lxapp; do
+  cargo tree -e features -p lingxia-control-runtime --no-default-features \
+    --features local-control,browser,computer-use -i "$pkg"
+done > "$scratch/local-control-features"
+cargo tree -p lingxia-control-runtime --no-default-features \
+  --features local-control,browser,computer-use > "$scratch/local-control"
+assert_lacks "$scratch/local-control-features" 'lingxia feature "devtool"' \
+  "control-runtime/local-control must not enable lingxia/devtool"
+assert_lacks "$scratch/local-control-features" 'lingxia-lxapp feature "automation"' \
+  "control-runtime/local-control must not enable lxapp/automation"
+assert_lacks "$scratch/local-control" 'tungstenite' \
+  "control-runtime/local-control must not link the dev websocket"
+for pkg in lingxia lingxia-lxapp; do
+  cargo tree -e features -p lingxia-control-runtime --no-default-features \
+    --features dev-bridge -i "$pkg"
+done > "$scratch/dev-bridge-features"
+assert_has "$scratch/dev-bridge-features" 'lingxia feature "devtool"' \
+  "control-runtime/dev-bridge must enable lingxia/devtool"

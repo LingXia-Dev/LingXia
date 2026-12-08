@@ -32,7 +32,7 @@ features = ["dev"]
 # through the App Store, so it interrupts runaway View script through JavaScriptCore's SPI.
 [dependencies]
 lingxia = { workspace = true, features = ["standard", "devtool", "browser-runtime", "webview-input", "desktop-automation", "jscore-interrupt"] }
-lingxia-control-runtime = { workspace = true, features = ["browser", "test-runtime"] }
+lingxia-control-runtime = { workspace = true, features = ["browser", "dev-bridge", "test-runtime"] }
 libc = "0.2"
 serde = { workspace = true }
 serde_json = { workspace = true }

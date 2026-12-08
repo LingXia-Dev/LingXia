@@ -30,7 +30,7 @@ webview = ["lingxia/webview"]
 browser-shell = ["lingxia/browser-shell", "webview-input", "standard"]
 proxy = ["lingxia/proxy", "browser-shell"]
 terminal-runtime = ["lingxia/terminal-runtime"]
-control = ["dep:lingxia-control-runtime", "lingxia/devtool", "lingxia-control-runtime/local-control", "lingxia/product-cli"]
+control = ["dep:lingxia-control-runtime", "lingxia-control-runtime/local-control", "lingxia/product-cli"]
 # `lingxia/computer-use` carries both halves of the SDK side (the `computer`
 # subcommand and the in-process automation driver); the runtime provider is the
 # host end that answers them.
