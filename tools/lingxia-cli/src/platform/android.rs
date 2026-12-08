@@ -678,6 +678,7 @@ impl Platform for AndroidPlatform {
             )?)
         };
 
+        drop_case_stale_asset_intermediates(&android_root)?;
         // Build Gradle project
         let gradle_artifact = self.build_gradle(
             &android_root,
@@ -904,6 +905,116 @@ fn verify_packaged_assets(assets_dir: &Path, artifact: &Path) -> Result<()> {
         artifact.display(),
         shown.join(", ")
     ))
+}
+
+/// AGP's incremental asset outputs keep a directory under the casing it was first written with.
+/// On a case-insensitive file system, a staged path renamed only by case leaves the old casing
+/// there, and the incremental package adds the renamed entry twice ("already contains entry").
+/// Such outputs, and the incremental state built on them, are dropped so the next build merges
+/// and packages the assets whole.
+fn drop_case_stale_asset_intermediates(android_root: &Path) -> Result<bool> {
+    let assets = android_root.join(super::detector::ANDROID_ASSETS_REL_PATH);
+    let intermediates = android_root.join("app/build/intermediates");
+    if !assets.is_dir() || !intermediates.is_dir() {
+        return Ok(false);
+    }
+    // Layout: <kind>/<variant>/<task>/[out/assets]; compressed files carry a `.jar` suffix.
+    let outputs = [
+        ("assets", "", ""),
+        ("compressed_assets", "out/assets", ".jar"),
+    ];
+    let mut stale = false;
+    for (kind, inner, suffix) in outputs {
+        for variant in subdirs(&intermediates.join(kind))? {
+            for task in subdirs(&variant)? {
+                let built = if inner.is_empty() {
+                    task
+                } else {
+                    task.join(inner)
+                };
+                if built.is_dir() && differs_in_case(&assets, &built, suffix)? {
+                    stale = true;
+                }
+            }
+        }
+    }
+    if !stale {
+        return Ok(false);
+    }
+    let mut dropped = vec![
+        intermediates.join("assets"),
+        intermediates.join("compressed_assets"),
+    ];
+    for state in subdirs(&intermediates.join("incremental"))? {
+        let name = state
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if name.starts_with("package") || (name.starts_with("merge") && name.ends_with("Assets")) {
+            dropped.push(state);
+        }
+    }
+    for dir in dropped {
+        if dir.exists() {
+            fs::remove_dir_all(&dir)
+                .with_context(|| format!("Failed to remove {}", dir.display()))?;
+        }
+    }
+    println!(
+        "  {} assets renamed by case: rebuilding Gradle's asset outputs",
+        "✓".green()
+    );
+    Ok(true)
+}
+
+fn subdirs(dir: &Path) -> Result<Vec<PathBuf>> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("Failed to read {}", dir.display()))? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            out.push(entry.path());
+        }
+    }
+    Ok(out)
+}
+
+/// Whether an entry under `built` names a `staged` entry with other casing; built files may
+/// carry `suffix`.
+fn differs_in_case(staged: &Path, built: &Path, suffix: &str) -> Result<bool> {
+    let mut names = std::collections::HashMap::new();
+    for entry in
+        fs::read_dir(staged).with_context(|| format!("Failed to read {}", staged.display()))?
+    {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        names.insert(name.to_lowercase(), name);
+    }
+    for entry in
+        fs::read_dir(built).with_context(|| format!("Failed to read {}", built.display()))?
+    {
+        let entry = entry?;
+        let is_dir = entry.file_type()?.is_dir();
+        let raw = entry.file_name().to_string_lossy().into_owned();
+        let name = if is_dir {
+            raw.as_str()
+        } else {
+            raw.strip_suffix(suffix).unwrap_or(&raw)
+        };
+        let Some(exact) = names.get(&name.to_lowercase()) else {
+            continue;
+        };
+        if exact != name {
+            return Ok(true);
+        }
+        let staged_entry = staged.join(exact);
+        if is_dir && staged_entry.is_dir() && differs_in_case(&staged_entry, &entry.path(), suffix)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn collect_asset_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()> {
@@ -1758,6 +1869,57 @@ fn resolve_android_assets_dir(project_root: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    fn file(path: std::path::PathBuf) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"x").unwrap();
+    }
+
+    /// An android project whose staged page dir is `staged`, built earlier as `built`.
+    fn built_project(staged: &str, built: &str) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let android = root.path();
+        file(android.join(format!("app/src/main/assets/app/pages/{staged}/index.js")));
+        let im = android.join("app/build/intermediates");
+        file(im.join(format!(
+            "assets/debug/mergeDebugAssets/app/pages/{staged}/index.js"
+        )));
+        file(im.join(format!(
+            "compressed_assets/debug/compressDebugAssets/out/assets/app/pages/{built}/index.js.jar"
+        )));
+        file(im.join("incremental/packageDebug/tmp/state"));
+        file(im.join("incremental/mergeDebugAssets/merger.xml"));
+        file(im.join("incremental/mergeDebugJniLibFolders/merger.xml"));
+        root
+    }
+
+    #[test]
+    fn a_page_renamed_by_case_drops_the_asset_outputs_built_under_the_old_casing() {
+        let project = built_project("leaveGuard", "leaveguard");
+        let im = project.path().join("app/build/intermediates");
+        assert!(super::drop_case_stale_asset_intermediates(project.path()).unwrap());
+        assert!(!im.join("compressed_assets").exists());
+        assert!(!im.join("assets").exists());
+        assert!(!im.join("incremental/packageDebug").exists());
+        assert!(!im.join("incremental/mergeDebugAssets").exists());
+        // Outputs that hold no asset paths stay incremental.
+        assert!(im.join("incremental/mergeDebugJniLibFolders").exists());
+        assert!(
+            project
+                .path()
+                .join("app/src/main/assets/app/pages/leaveGuard/index.js")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn asset_outputs_in_the_staged_casing_stay() {
+        let project = built_project("leaveGuard", "leaveGuard");
+        let im = project.path().join("app/build/intermediates");
+        assert!(!super::drop_case_stale_asset_intermediates(project.path()).unwrap());
+        assert!(im.join("compressed_assets").exists());
+        assert!(im.join("incremental/packageDebug").exists());
+    }
+
     fn package(path: &std::path::Path, entries: &[&str]) {
         let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
         for entry in entries {
