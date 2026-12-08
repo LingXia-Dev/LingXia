@@ -425,9 +425,16 @@ internal object LxAppGesture {
             1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0))
     }
 
+    /** Under [stream]. */
     private fun send(event: MotionEvent) {
         try {
             onMain { dispatch(event) }
+        } catch (error: Throwable) {
+            // The window did not take the stream whole, so it is over: a pointer left behind
+            // would turn every later down into a second finger of a stream with no window.
+            active.clear()
+            fingers.clear()
+            throw error
         } finally {
             event.recycle()
         }
