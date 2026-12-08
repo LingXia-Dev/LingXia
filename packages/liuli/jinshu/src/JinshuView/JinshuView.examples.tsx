@@ -77,7 +77,7 @@ export function Attachments() {
         <JinshuView
           doc={handbook}
           filePolicy={{ default: 'attachment', inline: 'allow' }}
-          onFileAction={({ src, action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
+          onFileClick={(src, { action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
           data-testid="attachments"
         />
       )}
@@ -128,7 +128,7 @@ export function Specimen() {
   return (
     <JinshuView
       doc={createDocument({ title: 'Limits', blocks: [paragraph('Where a function heads.', 'sp'), callout('tip', [paragraph('Sketch it first.', 'sc')], { id: 'sk' })] })}
-      isSelectable={false}
+      userSelect="none"
       className="w-40"
     />
   );

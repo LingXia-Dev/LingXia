@@ -38,7 +38,7 @@ export type OutlineProps = OutlineCurrent & {
   /** The outline's heading and accessible name. Defaults to "Contents" in the page's language. */
   title?: string;
   /** Hides the drawn title, for a sheet or popover that already shows one; it stays the accessible name. @default false */
-  isTitleHidden?: boolean;
+  titleHidden?: boolean;
   className?: string;
   /** On the root; each heading gets `<testid>-<id>`. */
   'data-testid'?: string;
@@ -47,14 +47,14 @@ export type OutlineProps = OutlineCurrent & {
 const marks: Record<OutlineSectionStatus, string> = { done: '✓', current: '●', locked: '○' };
 
 /** A page's headings as a contents list: pressing one scrolls to it, and the one being read is tinted. */
-export function Outline({ items, bind, value: own = null, onChange: ownChange, status, title: ownTitle, isTitleHidden = false, className, 'data-testid': testId, ...attributes }: OutlineProps) {
+export function Outline({ items, bind, value: own = null, onChange: ownChange, status, title: ownTitle, titleHidden = false, className, 'data-testid': testId, ...attributes }: OutlineProps) {
   const title = ownTitle ?? liuliText('@liuli.outline.title');
   const value = bind ? bind.value : own;
   const onChange = bind ? (id: string) => bind.set(id) : ownChange;
   if (items.length === 0) return null;
   return (
     <view role="group" aria-label={title} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
-      {!isTitleHidden && <text className={r.title.base}>{title}</text>}
+      {!titleHidden && <text className={r.title.base}>{title}</text>}
       {items.map(item => {
         const isActive = value === item.id;
         const state = status?.[item.id];

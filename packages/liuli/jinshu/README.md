@@ -100,8 +100,9 @@ list of flat runs whose marks are keys (`{ text, bold: true, link }`), never a n
   a reading position points at content that moves without breaking.
 - Agents see the document as Jinshu Markup, an XML subset that reads like the document itself, ids
   included, and converts to and from the JSON without loss.
-- Unknown keys are kept, and a document from a newer format version opens read-only instead of being
-  rewritten. There is no migration step.
+- A key the format does not list is an error, and so is a document from a newer format version.
+- `loadDocument` reads a stored document: it normalizes it and gives a bad or repeated id a new one, the
+  same on every load. There is no migration step: custom blocks and atoms carry no upgrade hook.
 
 `docs/format.md` lists every field, its type, default and allowed values.
 
@@ -114,7 +115,7 @@ list of flat runs whose marks are keys (`{ text, bold: true, link }`), never a n
 createJinshuSource({
   key: 'notes',
   format: 'markdown',
-  initialText: '# Notes\n\nFirst line.\n',
+  defaultText: '# Notes\n\nFirst line.\n',
   load: () => api.load('notes'),                              // { text, version } or { doc, version }
   save: (doc, baseVersion, file) => api.save('notes', file.text, baseVersion),
 });
@@ -217,10 +218,10 @@ import { createRegistry, defineBlock } from '@liulidesign/jinshu/schema';
 const quiz = defineBlock<{ question: string; options: string[]; answerIndex: number }>({
   type: 'x-school-quiz',
   version: 1,
-  attrsSchema: { type: 'object', required: ['question', 'options', 'answerIndex'], properties: { /* … */ } },
+  attributesSchema: { type: 'object', required: ['question', 'options', 'answerIndex'], properties: { /* … */ } },
   content: 'none',
   aiDescription: 'A single-choice question with one correct answer.',
-  fallbackText: attrs => attrs.question,
+  fallbackText: attributes => attributes.question,
 });
 
 createJinshuSource({ key, registry: createRegistry({ blocks: [quiz] }) });

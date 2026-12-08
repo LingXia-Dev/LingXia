@@ -29,7 +29,7 @@ export function Orders() {
                 key={order.id}
                 label={order.title}
                 description={order.summary}
-                isSelected={selected.value === order.id}
+                selected={selected.value === order.id}
                 onClick={() => selected.set(order.id)}
                 data-testid={`order-${order.id}`}
               />
@@ -39,7 +39,7 @@ export function Orders() {
         <ListDetail.Detail
           title={current?.title}
           placeholder={<EmptyState title="Choose an order" description="Its delivery and payment show here." />}
-          actions={<Button label={isShipped ? 'Shipped' : 'Mark as shipped'} variant="primary" isDisabled={isShipped} onClick={() => current && shipped.set([...shipped.value, current.id])} data-testid="ship" />}
+          actions={<Button label={isShipped ? 'Shipped' : 'Mark as shipped'} variant="primary" disabled={isShipped} onClick={() => current && shipped.set([...shipped.value, current.id])} data-testid="ship" />}
         >
           {current && (
             <view className="gap-2" data-testid="order-detail">
@@ -76,11 +76,11 @@ export function Workspace() {
   return (
     // A window's worth of page: in an app it fills the page itself.
     <view className="h-90 overflow-hidden rounded-container border border-line">
-      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={200} isResizable minPaneWidth={160} maxPaneWidth={320} contentWidth="prose" isListCollapsible data-testid="workspace">
+      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={200} resizable minPaneWidth={160} maxPaneWidth={320} contentWidth="prose" collapsible data-testid="workspace">
         <ListDetail.List>
           <NavList label="Mailboxes" sections={sections} value={current.value ?? ''} onChange={next => current.set(next)} data-testid="workspace-nav" />
         </ListDetail.List>
-        <ListDetail.Detail title={title} actions={<Button label={isArchived ? 'Archived' : 'Archive all'} isDisabled={isArchived} onClick={() => current.value !== null && archived.set([...archived.value, current.value])} data-testid="archive" />}>
+        <ListDetail.Detail title={title} actions={<Button label={isArchived ? 'Archived' : 'Archive all'} disabled={isArchived} onClick={() => current.value !== null && archived.set([...archived.value, current.value])} data-testid="archive" />}>
           <text role="heading" aria-level={1} className="text-title font-semibold text-text" data-testid="workspace-title">{title}</text>
           <text className="text-body text-muted">Each pane scrolls on its own. Beside the list the detail keeps a gutter from it; on a phone it takes the screen.</text>
         </ListDetail.Detail>
@@ -95,8 +95,8 @@ export function Specimen() {
     <view className="w-full flex-row overflow-hidden rounded-control border border-line bg-canvas">
       <view className="w-24 p-1 border-e border-line">
         <ItemList>
-          <Item label="#101" density="compact" isSelected onClick={unused} />
-          <Item label="#102" density="compact" isSelected={false} onClick={unused} />
+          <Item label="#101" density="compact" selected onClick={unused} />
+          <Item label="#102" density="compact" selected={false} onClick={unused} />
         </ItemList>
       </view>
       <view className="grow shrink basis-0 p-2.5 gap-1">

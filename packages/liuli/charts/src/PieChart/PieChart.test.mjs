@@ -7,7 +7,7 @@ const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.string
 
 const ring = screen => screen.queryAll(node => node.tag === 'vector' && node.props.gridColumn === '1')[0];
 const slices = screen => wire(ring(screen).props.vectorSource).paths;
-const centre = screen => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
+const center = screen => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
 /** The radius of a path's first arc. */
 const rim = path => Number(/A([\d.]+) /.exec(path.d)[1]);
 
@@ -21,7 +21,7 @@ test('Spending: a ring of gapped slices in series colours, the total in the hole
   assert.deepEqual(start(paths[0].d), [50.8, 4.01], 'the first slice starts at the top, moved in by half the gap');
   assert.match(paths[4].d, /A46 46 0 0 1 49\.2 4\.01/, 'and the last ends half a gap short of it');
   assert.deepEqual([ring(screen).props.width, ring(screen).props.height], [176, 176], 'the ring is as tall as the medium plot');
-  assert.equal(centre(screen), 'Total$2,860');
+  assert.equal(center(screen), 'Total$2,860');
   screen.getByText('5 parts, $2,860 in all. Largest: Rent, $1,450, 51%. Smallest: Leisure, $180, 6%.');
   const legend = screen.getByTestId('spending-legend');
   assert.equal(legend.props.role, 'list');
@@ -41,14 +41,14 @@ test('Spending: a legend row chooses its part: the slice grows, the others step 
   const paths = slices(screen);
   assert.deepEqual(paths.map(path => path.fill), ['chart-1/35', 'chart-2', 'chart-3/35', 'chart-4/35', 'chart-5/35']);
   assert.deepEqual(paths.map(rim), [46, 50, 46, 46, 46]);
-  assert.equal(centre(screen), 'Food$620');
+  assert.equal(center(screen), 'Food$620');
   screen.press(row('Food'));
   assert.equal(row('Food').props.ariaPressed, 0);
-  assert.equal(centre(screen), 'Total$2,860');
+  assert.equal(center(screen), 'Total$2,860');
   // The smallest slice, 6% of the ring, is chosen through a row as tall and wide as any other.
   assert.deepEqual([row('Leisure').props.minHeight, row('Leisure').parent.parent.props.alignSelf], [36, 'stretch']);
   screen.press(row('Leisure'));
-  assert.equal(centre(screen), 'Leisure$180');
+  assert.equal(center(screen), 'Leisure$180');
   assert.deepEqual(slices(screen).map(rim), [46, 46, 46, 50, 46]);
 });
 
@@ -82,7 +82,7 @@ test('Merged: the four largest keep a slice and the rest share one neutral slice
   const rows = screen.getByTestId('languages-legend').children.map(textOf);
   assert.equal(rows.length, 5);
   assert.equal(rows[4], 'Other1,63016%');
-  assert.equal(centre(screen), 'Readers10,210');
+  assert.equal(center(screen), 'Readers10,210');
 });
 
 test('parts without a positive amount are left out; without otherLabel every part is drawn', async () => {
@@ -98,7 +98,7 @@ test('parts without a positive amount are left out; without otherLabel every par
 
 test('states: a part chosen from outside; one part is a whole ring; loading, empty and error replace the plot', async () => {
   const selected = await renderExample('PieChart/PieChart', 'StateSelected');
-  assert.equal(centre(selected), 'Apps21 GB');
+  assert.equal(center(selected), 'Apps21 GB');
   assert.deepEqual(slices(selected).map(rim), [46, 50, 46, 46]);
   const whole = slices(await renderExample('PieChart/PieChart', 'StateWhole'));
   assert.deepEqual([whole.length, whole[0].fill, whole[0].stroke, whole[0].strokeWidth], [1, 'none', 'chart-1', 17]);
@@ -123,7 +123,7 @@ test('At large text: words that would cross the ring go under it, and the plot g
   assert.equal(status().parent, ring(screen).parent.parent, 'under the ring, out of its cell');
   assert.equal(status().props.paddingTop, 8);
   assert.equal(status().parent.props.height, undefined, 'the plot takes the height of the ring and the words');
-  assert.equal(centre(screen), 'Total$2,860');
+  assert.equal(center(screen), 'Total$2,860');
 });
 
 test('past 24 parts without otherLabel the rest are one part named Other; a maxParts that is not a number keeps five', async () => {
@@ -146,7 +146,7 @@ test('without a legend each part is still read with its amount and share', async
   const screen = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
-    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPosition="none" formatShare={share => Math.round(share * 100) + '%'} /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPlacement="none" formatShare={share => Math.round(share * 100) + '%'} /></page>; }
   `);
   const list = screen.queryAll(node => node.props.role === 'list' && node.props.ariaLabel === 'Spending')[0];
   assert.deepEqual(list.children.map(textOf), ['Rent: 3, 75%', 'Food: 1, 25%']);
@@ -159,7 +159,7 @@ test('without a legend a chart that can choose a part offers each part to choose
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
     export function render() {
       const chosen = useLocal<string | null>(null);
-      return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPosition="none" bind={chosen} data-testid="pie" /><text data-testid="chosen">{chosen.value ?? 'none'}</text></page>;
+      return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPlacement="none" bind={chosen} data-testid="pie" /><text data-testid="chosen">{chosen.value ?? 'none'}</text></page>;
     }
   `);
   const part = key => screen.getByTestId(`pie-part-${key}`);
@@ -199,8 +199,8 @@ test('totalLabel: a donut names its total "Total" by default; null leaves the ho
     const rows = [{ kind: 'Apps', gb: 21 }, { kind: 'Photos', gb: 9 }];
     export function render() {
       return <page>
-        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPosition="none" data-testid="plain" />
-        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPosition="none" totalLabel={null} data-testid="bare" />
+        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPlacement="none" data-testid="plain" />
+        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPlacement="none" totalLabel={null} data-testid="bare" />
       </page>;
     }
   `);
@@ -215,16 +215,16 @@ test('a tap on a slice chooses it and a second tap clears it; a tap in the hole 
   // The ring is 176 pt square: the first slice, Rent at 51%, runs clockwise from the top.
   const tap = (x, y) => screen.pointer(plate(), { phase: 'up', x, y, width: 176, height: 176 });
   tap(118, 40);
-  assert.equal(centre(screen), 'Rent$1,450');
+  assert.equal(center(screen), 'Rent$1,450');
   tap(118, 40);
-  assert.equal(centre(screen), 'Total$2,860', 'the chosen slice tapped again clears the choice');
+  assert.equal(center(screen), 'Total$2,860', 'the chosen slice tapped again clears the choice');
   tap(60, 40);
-  assert.notEqual(centre(screen), 'Total$2,860', 'a slice left of the top is a later part');
-  const later = centre(screen);
+  assert.notEqual(center(screen), 'Total$2,860', 'a slice left of the top is a later part');
+  const later = center(screen);
   tap(88, 88);
-  assert.equal(centre(screen), later, 'the hole chooses nothing');
+  assert.equal(center(screen), later, 'the hole chooses nothing');
   tap(2, 2);
-  assert.equal(centre(screen), later, 'nor does the corner past the rim');
+  assert.equal(center(screen), later, 'nor does the corner past the rim');
 });
 
 test('Months: each slice is keyed by its part and drawn in half-turn arcs, so new data moves the same outlines', async () => {

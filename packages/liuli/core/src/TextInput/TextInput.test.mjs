@@ -70,7 +70,7 @@ test('hasRequiredMark={false}: no asterisk is drawn, the editor is still require
   const screen = await renderPage(`
     import { TextInput } from '@liulidesign/core/TextInput';
     export function render() {
-      return <page><TextInput value="" onChange={() => {}} label="Email" isRequired hasRequiredMark={false} data-testid="email" /></page>;
+      return <page><TextInput value="" onChange={() => {}} label="Email" required hasRequiredMark={false} data-testid="email" /></page>;
     }
   `);
   assert.equal(screen.queryAll(node => node.text?.includes('*')).length, 0);

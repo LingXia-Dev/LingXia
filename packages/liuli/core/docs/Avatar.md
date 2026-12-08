@@ -84,7 +84,7 @@ import { Avatar } from '@liulidesign/core/Avatar';
 export function WithName() {
   return (
     <view className="flex-row items-center gap-3">
-      <Avatar name="Kai Chen" isDecorative />
+      <Avatar name="Kai Chen" decorative />
       <view className="gap-0.5">
         <text className="text-body font-medium text-text">Kai Chen</text>
         <text className="text-footnote text-muted">Edited 2 minutes ago</text>
@@ -136,14 +136,14 @@ export function Teams() {
   return (
     <view className="gap-3">
       <view className="flex-row items-center gap-3">
-        <Avatar name="Design Systems" shape="rounded" isDecorative data-testid="team" />
+        <Avatar name="Design Systems" shape="rounded" decorative data-testid="team" />
         <view className="gap-0.5">
           <text className="text-body font-medium text-text">Design Systems</text>
           <text className="text-footnote text-muted">Team · 12 members</text>
         </view>
       </view>
       <view className="flex-row items-center gap-3">
-        <Avatar name="Ana Lima" isDecorative />
+        <Avatar name="Ana Lima" decorative />
         <view className="gap-0.5">
           <text className="text-body font-medium text-text">Ana Lima</text>
           <text className="text-footnote text-muted">Owner</text>
@@ -186,7 +186,7 @@ export function Hues() {
 | `statusLabel` | `string` |  | The status in words, read after the name: "Online", "In a meeting". |
 | `badge` | `Child` |  | Drawn on the top end edge: a Badge with a count. It is read by its own label. |
 | `surface` | `AvatarGroupSurface` | `'surface', or the group's` | The surface the avatar sits on; the status dot's edge takes its colour. |
-| `isDecorative` | `boolean` | `false` | Hides it from assistive tech when the name is already beside it. |
+| `decorative` | `boolean` | `false` | Hides it from assistive tech when the name is already beside it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -212,7 +212,7 @@ export function Hues() {
 - Pattern: none.
 - Name: name.
 - Description: none.
-- Read as a picture of the person, by name, whether it shows the photo or the initials. Set `isDecorative` when the name is already written beside it.
+- Read as a picture of the person, by name, whether it shows the photo or the initials. Set `decorative` when the name is already written beside it.
 - The group is read by its label, then each name; the count by the app's own words.
 - A status dot is drawn only: `statusLabel` is read after the name, "Ana Lima, Online". The four statuses differ by colour, and offline also by being hollow, so always pass the label.
 - A `badge` is read by its own label; say what the number counts in a label beside the avatar or in the row it sits in.

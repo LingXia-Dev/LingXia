@@ -14,7 +14,7 @@ export const doc: ComponentDoc = {
   recipe: { map: 'textInputRecipe', parts: 'textInputParts' },
   anatomy: [
     { part: 'box', required: true, description: 'The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise.' },
-    { part: 'icon', required: false, description: '`startIcon` by name, or the spinner in its place while `isLoading`; 16 px, muted, hidden from assistive tech.' },
+    { part: 'icon', required: false, description: '`startIcon` by name, or the spinner in its place while `loading`; 16 px, muted, hidden from assistive tech.' },
     { part: 'input', required: true, description: 'The editor; it fills the box height so taps above and below the text land in it.' },
     { part: 'clear', required: false, description: 'Empties the text; shown while there is text and `hasClear` is on.' },
   ],
@@ -23,9 +23,9 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: ['description, or disabledMessage while disabled', 'the status message'],
     states: [
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'disabled', from: 'disabled' },
       { state: 'invalid', from: "status.type === 'error'" },
-      { state: 'required', from: 'isRequired' },
+      { state: 'required', from: 'required' },
     ],
     keyboard: [{ keys: 'the keyboard action key, Enter', effect: 'runs onSubmit' }],
     target: { sm: 32, md: 40, lg: 48 },
@@ -50,7 +50,7 @@ export const doc: ComponentDoc = {
       'To change what is typed as it is typed, such as upper-casing a code, control the field: `value={code.value} onChange={next => code.set(next.toUpperCase())}`.',
     ],
     dont: [
-      'Leave out label because a placeholder is shown; use isLabelHidden when the label must not be drawn.',
+      'Leave out label because a placeholder is shown; use labelHidden when the label must not be drawn.',
       'Use type="number" for codes, phone numbers or card numbers; use inputMode="numeric".',
     ],
   },

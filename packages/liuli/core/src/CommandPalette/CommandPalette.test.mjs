@@ -76,11 +76,11 @@ test('a disabled row\'s shortcut runs nothing', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { CommandPalette } from '@liulidesign/core/CommandPalette';
-    const groups = [{ label: 'Go', items: [{ id: 'locked', label: 'Locked', isDisabled: true, shortcut: 'Mod+L' }, { id: 'inbox', label: 'Inbox', shortcut: 'Mod+I' }] }];
+    const groups = [{ label: 'Go', items: [{ id: 'locked', label: 'Locked', disabled: true, shortcut: 'Mod+L' }, { id: 'inbox', label: 'Inbox', shortcut: 'Mod+I' }] }];
     export function render() {
       const ran = useLocal('-');
       return <page>
-        <CommandPalette isOpen={false} onOpenChange={() => {}} label="Go to" groups={groups} onSelect={id => ran.set(id)} />
+        <CommandPalette open={false} onOpenChange={() => {}} label="Go to" groups={groups} onSelect={id => ran.set(id)} />
         <text data-testid="ran">{ran.value}</text>
       </page>;
     }
@@ -114,12 +114,12 @@ test('a disabled first row is not highlighted; with no row that can be chosen no
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { CommandPalette } from '@liulidesign/core/CommandPalette';
-    const groups = [{ label: 'Go', items: [{ id: 'locked', label: 'Locked', isDisabled: true }, { id: 'inbox', label: 'Inbox' }, { id: 'trash', label: 'Trash', isDisabled: true }] }];
+    const groups = [{ label: 'Go', items: [{ id: 'locked', label: 'Locked', disabled: true }, { id: 'inbox', label: 'Inbox' }, { id: 'trash', label: 'Trash', disabled: true }] }];
     export function render() {
       const open = useLocal(true);
       return <page>
         <button data-testid="toggle" onClick={() => open.set(!open.value)}><text>Toggle</text></button>
-        <CommandPalette isOpen={open.value} onOpenChange={next => open.set(next)} label="Go to" groups={groups} onSelect={() => {}} data-testid="p" />
+        <CommandPalette open={open.value} onOpenChange={next => open.set(next)} label="Go to" groups={groups} onSelect={() => {}} data-testid="p" />
       </page>;
     }
   `);
@@ -176,7 +176,7 @@ test('an app matching on its own hears the query emptied when the palette closes
       return <page>
         <button data-testid="toggle" onClick={() => open.set(!open.value)}><text>Toggle</text></button>
         <text data-testid="typed">{'[' + typed.value + ']'}</text>
-        <CommandPalette isOpen={open.value} onOpenChange={next => open.set(next)} label="Go to" groups={groups} onSelect={() => {}} onQueryChange={typed.set} data-testid="p" />
+        <CommandPalette open={open.value} onOpenChange={next => open.set(next)} label="Go to" groups={groups} onSelect={() => {}} onQueryChange={typed.set} data-testid="p" />
       </page>;
     }
   `);

@@ -21,9 +21,9 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: ['description, or disabledMessage while disabled', 'the status message'],
     states: [
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'disabled', from: 'disabled' },
       { state: 'invalid', from: "status.type === 'error'" },
-      { state: 'required', from: 'isRequired' },
+      { state: 'required', from: 'required' },
     ],
     keyboard: [
       { keys: 'Return', effect: 'a new line; with enterKeyHint send, go, done or search it runs onSubmit' },

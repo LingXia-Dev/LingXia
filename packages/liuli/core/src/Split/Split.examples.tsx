@@ -37,7 +37,7 @@ export function LiveStreamSplit() {
             <scroll className="grow min-h-0">
               <view className="px-4 pb-2 gap-2">
                 {chat.map(line => (
-                  <MessageBubble key={line.name} author={line.name} avatar={<Avatar name={line.name} size="sm" isDecorative />} text={line.text} />
+                  <MessageBubble key={line.name} author={line.name} avatar={<Avatar name={line.name} size="sm" decorative />} text={line.text} />
                 ))}
               </view>
             </scroll>
@@ -96,7 +96,7 @@ export function DocumentSheetSplit() {
               <view className="px-4 pb-3 gap-4">
                 {comments.map(comment => (
                   <view key={comment.name} className="flex-row gap-3">
-                    <Avatar name={comment.name} size="sm" isDecorative />
+                    <Avatar name={comment.name} size="sm" decorative />
                     <view className="grow shrink min-w-0 gap-0.5">
                       <view className="flex-row items-baseline justify-between gap-2">
                         <text className="text-footnote font-semibold text-text">{comment.name}</text>
@@ -171,7 +171,7 @@ export function Resizable() {
       {say => (
         <view className="h-100 overflow-hidden rounded-container border border-line">
           <Split
-            isResizable
+            resizable
             paneWidth={300}
             asideLabel="Comments"
             onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}
@@ -182,7 +182,7 @@ export function Resizable() {
                   <view className="px-4 pb-3 gap-3">
                     {notes.map(each => (
                       <view key={each.name} className="flex-row gap-2">
-                        <Avatar name={each.name} size="sm" isDecorative />
+                        <Avatar name={each.name} size="sm" decorative />
                         <view className="grow basis-0 min-w-0 gap-0.5">
                           <text className="text-footnote font-medium text-text">{each.name}</text>
                           <text className="text-footnote text-muted">{each.text}</text>

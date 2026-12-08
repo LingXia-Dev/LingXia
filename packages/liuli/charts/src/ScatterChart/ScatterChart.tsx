@@ -1,11 +1,15 @@
 import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { CartesianPlot, CartesianXAxis, cartesianAxis, numericLabels, timeTickFormat, timeValueFormat, type CartesianKind } from '../internal/Cartesian';
-import { colorOf, keysOf, numberIn, numberOf, roleOf, scaleFormat, textOf, type ChartNaming } from '../internal/data';
+import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { CartesianPlot, CartesianXAxis, cartesianAxis, numericLabels, timeTickFormat, timeValueFormat } from '../internal/Cartesian';
+import type { ChartScale } from '../data';
+import { colorOf, keysOf, numberIn, numberOf, roleOf, scaleFormat, textOf, type ChartNaming } from '../data';
 import { box } from '../internal/geometry';
 import { remember } from '../internal/memo';
 import { summarize as summarizeFacts } from '../summary';
 import { scatterChartRecipe as r } from './ScatterChart.recipe';
+
+export type ScatterChartXScale = ChartScale;
+export type ScatterChartYScale = 'linear' | 'log';
 
 /** `Row` is the app's own record type, so the fields named are its own and a typo fails to compile. */
 export type ScatterChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming & {
@@ -39,11 +43,11 @@ export type ScatterChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** The y range drawn. By default round numbers around the data. */
   yDomain?: readonly [number, number];
   /** `log` places x by powers of ten, for values that span them; `time` reads x as instants (milliseconds since 1970) and marks round days, months or hours in the page's time zone. @default 'linear' */
-  xScale?: CartesianKind;
+  xScale?: ScatterChartXScale;
   /** `log` places y by powers of ten. @default 'linear' */
-  yScale?: 'linear' | 'log';
+  yScale?: ScatterChartYScale;
   /** @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   legendLabel?: string;
   /** The chosen point's key: it is ringed and read out. */
   value?: string | null;
@@ -58,7 +62,7 @@ export type ScatterChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -83,8 +87,8 @@ const round = (value: number) => Math.round(value * 100) / 100;
 /** Points placed by two numbers, to show how one goes with the other; in groups by colour, or as bubbles sized by a third. */
 export function ScatterChart<Row extends ChartRecord<Row>>({
   rows, x, y, xLabel, yLabel, groupField, sizeField, keyField, label: ownLabel, title, description, formatX: givenX, formatY: givenY, formatSize: givenSize, summarize,
-  xDomain, yDomain, xScale = 'linear', yScale = 'linear', legendPosition = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange,
-  defaultHiddenSeries, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  xDomain, yDomain, xScale = 'linear', yScale = 'linear', legendPlacement = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange,
+  defaultHiddenSeries, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: ScatterChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -184,13 +188,13 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={summary}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="block"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={all.length === 0}
+      empty={all.length === 0}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
@@ -203,11 +207,11 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
           ] : []}
         />
       )}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={groups.length > 1 && (
         <ChartLegend
           label={legendLabel ?? label}
-          items={groups.map(group => ({ key: group, label: group, color: colours.get(group) as ChartColor, isOff: hiddenSeries.includes(group) }))}
+          items={groups.map(group => ({ key: group, label: group, color: colours.get(group) as ChartColor, hidden: hiddenSeries.includes(group) }))}
           pressedState="shown"
           onItemClick={onHiddenSeriesChange && (group => onHiddenSeriesChange(hiddenSeries.includes(group) ? hiddenSeries.filter(each => each !== group) : [...hiddenSeries, group]))}
           data-testid={testId === undefined ? undefined : `${testId}-legend`}

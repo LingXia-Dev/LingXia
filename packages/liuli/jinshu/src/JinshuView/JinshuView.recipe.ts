@@ -29,10 +29,10 @@ export const jinshuViewRecipe = {
   root: {
     base: 'w-full max-w-[65ch] gap-0',
     wide: 'w-full gap-0',
-    /** `isScrollable`: the app bounds it; the measure moves to each row, so the scroll spans the width. */
+    /** `scrollable`: the app bounds it; the measure moves to each row, so the scroll spans the width. */
     scrollable: 'w-full min-h-0 gap-0',
   },
-  /** `isScrollable`: the list of blocks and the rows it builds near the screen. */
+  /** `scrollable`: the list of blocks and the rows it builds near the screen. */
   rows: {
     list: 'grow basis-0 min-h-0',
     row: 'w-full items-center',
@@ -162,7 +162,7 @@ export const jinshuViewRecipe = {
       comment: 'text-faint italic',
       number: 'text-warning',
       type: 'text-info',
-      attr: 'text-muted',
+      attribute: 'text-muted',
     } satisfies Record<CodeTokenKind, string>,
   },
   math: {
@@ -201,7 +201,7 @@ export const jinshuViewRecipe = {
   },
   image: {
     figure: 'gap-2',
-    size: { small: 'w-1/2 self-center', medium: 'w-3/4 self-center', full: 'w-full' } satisfies Record<ImageSize, string>,
+    size: { sm: 'w-1/2 self-center', md: 'w-3/4 self-center', full: 'w-full' } satisfies Record<ImageSize, string>,
     frame: 'rounded-container overflow-hidden border border-line bg-surface-sunken w-full',
     picture: 'size-full',
   },

@@ -32,3 +32,21 @@ test('Zoom: a drag across the chart zooms into the days brushed; a tap leaves th
   screen.pointer(screen.getByTestId('visits-plot'), { phase: 'up', x: 100, y: 80, ...box });
   assert.equal(rowsShown(screen), 31);
 });
+
+test('Zoom: a drag along the strip pans the window, keeping its span, and stops at the ends', async () => {
+  const screen = await renderExample('ChartOverview/ChartOverview', 'Zoom');
+  const strip = () => screen.getByTestId('overview-strip');
+  const box = { y: 20, width: 238, height: 40, pointer: 'mouse' };
+  // 120 rows over 238 points: two points a row. Back 40 rows from Mar 2.
+  screen.pointer(strip(), { phase: 'down', x: 200, ...box });
+  screen.pointer(strip(), { phase: 'move', x: 120, ...box });
+  assert.equal(rowsShown(screen), 60);
+  const shown = textOf(screen.getByTestId('overview').parent.parent);
+  assert.ok(!shown.includes('Mar 2 – Apr 30'), shown);
+  // Past the start it rests there, still 60 rows.
+  screen.pointer(strip(), { phase: 'move', x: -400, ...box });
+  screen.pointer(strip(), { phase: 'up', x: -400, ...box });
+  assert.equal(rowsShown(screen), 60);
+  const [before] = strip().children.slice(1);
+  assert.equal(before.props.widthPercent ?? 0, 0);
+});

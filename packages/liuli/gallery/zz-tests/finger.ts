@@ -26,3 +26,16 @@ export async function touchMinimum(t: { app: TestApp; skip(reason: string): neve
   if (os === 'ios' || os === 'harmony' || os === 'harmonyos' || os === 'ohos') return 44;
   return t.skip(`no touch target on ${os}`);
 }
+
+/** A pressed drag: a finger on a phone, the mouse on a desktop (a desktop swipe is a trackpad scroll, which no `drag` takes). */
+export async function drag(view: TestView, from: [number, number], to: [number, number], durationMs = 200): Promise<void> {
+  const finger = await view.touch(from, { press: true });
+  await finger.moveTo(to, { durationMs });
+  await finger.up();
+}
+
+/** Whether the app runs on a desktop. */
+export async function isDesktop(t: { app: TestApp }): Promise<boolean> {
+  const os: string = await t.app.logic.eval(({ lx }) => String(lx.host.info.os || '').toLowerCase());
+  return os === 'macos' || os === 'windows' || os === 'linux';
+}

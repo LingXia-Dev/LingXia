@@ -1,3 +1,4 @@
+import type { ChartCurve } from '../data';
 // Chart geometry in a 100 × 100 box that the vector stretches to its own size.
 
 export const box = 100;
@@ -94,8 +95,6 @@ export function stepped(points: readonly Point[]): string {
   return `M${at(points[0])}${points.slice(1).map((point, index) => `H${middles[index]}V${round(point[1])}`).join('')}H${round(points[points.length - 1][0])}`;
 }
 
-/** How a line goes from one point to the next. */
-export type ChartCurve = 'straight' | 'smooth' | 'step';
 /** The path through the points along `curve`. */
 export function traced(points: readonly Point[], curve: ChartCurve): string {
   return curve === 'smooth' ? monotone(points) : curve === 'step' ? stepped(points) : polyline(points);
@@ -159,13 +158,13 @@ export function bars(values: readonly number[], range: readonly [number, number]
   }).join('');
 }
 
-const centre = box / 2;
-const polar = (radius: number, angle: number): Point => [centre + radius * Math.cos(angle), centre + radius * Math.sin(angle)];
+const center = box / 2;
+const polar = (radius: number, angle: number): Point => [center + radius * Math.cos(angle), center + radius * Math.sin(angle)];
 
 /** A full ring or disc: two half arcs, since one arc cannot close on itself. */
 export function circle(radius: number): string {
   const r = round(radius);
-  return `M${round(centre - radius)} ${centre}a${r} ${r} 0 1 0 ${round(2 * radius)} 0a${r} ${r} 0 1 0 ${round(-2 * radius)} 0Z`;
+  return `M${round(center - radius)} ${center}a${r} ${r} 0 1 0 ${round(2 * radius)} 0a${r} ${r} 0 1 0 ${round(-2 * radius)} 0Z`;
 }
 
 /**

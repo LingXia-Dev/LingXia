@@ -27,7 +27,7 @@ export const dateRangeInputRecipe = {
   },
   preset: {
     base: 'min-h-8 px-3 items-center justify-center rounded-full border border-line-strong bg-transparent hover:bg-text/5 active:bg-text/8 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 transition duration-fast ease-standard',
-    chosen: 'border-accent bg-accent-soft hover:bg-accent-soft',
+    selected: 'border-accent bg-accent-soft hover:bg-accent-soft',
     label: 'text-footnote font-medium text-text',
   },
   popover: {

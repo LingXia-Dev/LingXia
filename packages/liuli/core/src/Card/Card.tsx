@@ -29,7 +29,7 @@ export function Card({ children, variant = 'outlined', padding = 'md', className
 interface GroupState {
   isMultiple: boolean;
   isOn: (value: string) => boolean;
-  isDisabled: boolean;
+  disabled: boolean;
   choose: (value: string) => void;
 }
 
@@ -41,19 +41,19 @@ export type ClickableCardProps = CardProps & {
   /** Read after the name, not drawn: the detail the card shows that the name leaves out, such as a price or a count. */
   description?: string;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 } & (
     | (Press<{
         onClick: () => void;
         /** Marks the card as chosen; reported as pressed, so a press turns it on and off. @default false */
-        isSelected?: boolean;
+        selected?: boolean;
       }> & { value?: never })
     | {
         /** Inside a `ClickableCardGroup`: what the group's value carries when this card is chosen. */
         value: string;
         /** Runs after the group's choice. */
         onClick?: () => void;
-        isSelected?: never;
+        selected?: never;
         to?: never;
       }
   );
@@ -65,8 +65,8 @@ export function ClickableCard({
   description,
   onClick,
   to,
-  isSelected = false,
-  isDisabled = false,
+  selected = false,
+  disabled = false,
   value,
   variant = 'outlined',
   padding = 'md',
@@ -76,20 +76,20 @@ export function ClickableCard({
   const group = useContext(Group);
   const inGroup = group !== null && value !== undefined;
   const asRadio = inGroup && !group.isMultiple;
-  const isChosen = inGroup ? group.isOn(value) : isSelected;
+  const on = inGroup ? group.isOn(value) : selected;
   const descriptionId = `${useId()}-description`;
-  const classes = cx(r.root.base, r.root.variant[variant], r.root.padding[padding], r.root.pressable, isChosen && r.root.selected, inGroup && group.isMultiple && r.root.checkRoom, className);
+  const classes = cx(r.root.base, r.root.variant[variant], r.root.padding[padding], r.root.pressable, on && r.root.selected, inGroup && group.isMultiple && r.root.checkRoom, className);
   if (to !== undefined) {
-    return <button to={to} aria-label={label} aria-describedby={description !== undefined ? descriptionId : undefined} disabled={isDisabled} data-testid={testId} {...dataOf(attributes)} className={classes}>{children}{description !== undefined && <text id={descriptionId} aria-hidden className={r.description.base}>{description}</text>}</button>;
+    return <button to={to} aria-label={label} aria-describedby={description !== undefined ? descriptionId : undefined} disabled={disabled} data-testid={testId} {...dataOf(attributes)} className={classes}>{children}{description !== undefined && <text id={descriptionId} aria-hidden className={r.description.base}>{description}</text>}</button>;
   }
   return (
     <button
       role={asRadio ? 'radio' : undefined}
-      aria-checked={asRadio ? isChosen : undefined}
-      aria-pressed={asRadio ? undefined : isChosen}
+      aria-checked={asRadio ? on : undefined}
+      aria-pressed={asRadio ? undefined : on}
       aria-label={label}
       aria-describedby={description !== undefined ? descriptionId : undefined}
-      disabled={isDisabled || (inGroup && group.isDisabled)}
+      disabled={disabled || (inGroup && group.disabled)}
       onClick={() => {
         if (inGroup) group.choose(value);
         onClick?.();
@@ -101,8 +101,8 @@ export function ClickableCard({
       {description !== undefined && <text id={descriptionId} aria-hidden className={r.description.base}>{description}</text>}
       {/* Several may be chosen: a check in the corner says so, and shows each one's state beside the border. */}
       {inGroup && group.isMultiple && (
-        <view aria-hidden className={cx(r.check.base, isChosen ? r.check.on : r.check.off)}>
-          {isChosen && <Glyph name="check" side={14} className={r.checkGlyph.base} />}
+        <view aria-hidden className={cx(r.check.base, on ? r.check.on : r.check.off)}>
+          {on && <Glyph name="check" side={14} className={r.checkGlyph.base} />}
         </view>
       )}
     </button>
@@ -112,14 +112,14 @@ export function ClickableCard({
 export type ClickableCardGroupBinding =
   | {
       /** One card at a time, read as a radio group. @default 'single' */
-      selectionMode?: 'single';
+      selection?: 'single';
       /** A View-local cell the group reads and writes; use it or `value` with `onChange`. */
       bind: Local<string | null>;
       value?: never;
       onChange?: never;
     }
   | {
-      selectionMode?: 'single';
+      selection?: 'single';
       bind?: never;
       /** The chosen card's value; `null` while none is chosen. */
       value: string | null;
@@ -128,13 +128,13 @@ export type ClickableCardGroupBinding =
     }
   | {
       /** Any number of cards, each read as pressed and marked with a check. */
-      selectionMode: 'multiple';
+      selection: 'multiple';
       bind: Local<readonly string[]>;
       value?: never;
       onChange?: never;
     }
   | {
-      selectionMode: 'multiple';
+      selection: 'multiple';
       bind?: never;
       /** The chosen cards' values. */
       value: readonly string[];
@@ -148,7 +148,7 @@ export type ClickableCardGroupProps = ClickableCardGroupBinding & {
   /** ClickableCards, each with a `value`. */
   children: Child;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** Lays the cards out: a row or a column, and the gap. */
   className?: string;
   'data-testid'?: string;
@@ -156,21 +156,21 @@ export type ClickableCardGroupProps = ClickableCardGroupBinding & {
 
 /**
  * ClickableCards that choose a value. One at a time is a radio group: one Tab stop, and the arrows
- * move between cards and choose on arrival. With `selectionMode="multiple"` each card turns on and
+ * move between cards and choose on arrival. With `selection="multiple"` each card turns on and
  * off on its own, read as pressed, with a check in its corner.
  */
 export function ClickableCardGroup(props: ClickableCardGroupProps) {
-  const { label, children, isDisabled = false, className, 'data-testid': testId } = props;
-  const state: GroupState = props.selectionMode === 'multiple'
+  const { label, children, disabled = false, className, 'data-testid': testId } = props;
+  const state: GroupState = props.selection === 'multiple'
     ? (() => {
         const on = props.bind ? props.bind.value : props.value;
         const set = (next: readonly string[]) => (props.bind ? props.bind.set(next) : props.onChange(next));
-        return { isMultiple: true, isDisabled, isOn: value => on.includes(value), choose: value => set(on.includes(value) ? on.filter(each => each !== value) : [...on, value]) };
+        return { isMultiple: true, disabled, isOn: value => on.includes(value), choose: value => set(on.includes(value) ? on.filter(each => each !== value) : [...on, value]) };
       })()
     : (() => {
         const chosen = props.bind ? props.bind.value : props.value;
         const set = (next: string) => (props.bind ? props.bind.set(next) : props.onChange(next));
-        return { isMultiple: false, isDisabled, isOn: value => chosen === value, choose: value => { if (value !== chosen) set(value); } };
+        return { isMultiple: false, disabled, isOn: value => chosen === value, choose: value => { if (value !== chosen) set(value); } };
       })();
   return (
     <Group.Provider value={state}>

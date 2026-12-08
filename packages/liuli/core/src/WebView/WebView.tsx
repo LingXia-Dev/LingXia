@@ -15,27 +15,29 @@ import { Glyph } from '../internal/Glyph';
 import { webViewRecipe as r } from './WebView.recipe';
 import { dataOf } from '../internal/data';
 
+export type WebViewExpand = 'sheet' | 'full';
+
 export type WebViewExpansion =
   | {
       /** Stays inline. @default 'none' */
       expand?: 'none';
       expandLabel?: never;
       closeLabel?: never;
-      isOpen?: never;
+      open?: never;
       onOpenChange?: never;
       dismissOn?: never;
       actions?: never;
     }
   | {
       /** Adds an expand button over the frame that opens the same live document in a 70% `'sheet'` or a `'full'` dialog without reloading. */
-      expand: 'sheet' | 'full';
+      expand: WebViewExpand;
       /** The expand button's name: "Expand map". */
       expandLabel: string;
       /** The close button's name in the expanded header: "Close map". */
       closeLabel: string;
-      /** Whether the expanded sheet or dialog is open; leave it out to let the expand and close buttons own it. */
-      isOpen?: boolean;
-      onOpenChange?: (isOpen: boolean) => void;
+      /** Whether the expanded sheet or dialog is open; unset, the expand and close buttons own it. */
+      open?: boolean;
+      onOpenChange?: (open: boolean) => void;
       /** Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap). @default 'any' */
       dismissOn?: DialogDismissOn;
       /** Footer inside the expanded sheet or dialog, such as a confirmation bar under a map. */
@@ -63,7 +65,7 @@ export type WebViewProps = WebViewExpansion & {
   'data-testid'?: string;
 };
 
-const closedBy = { any: 'any', closeRequest: 'closerequest', none: 'none' } as const satisfies Record<DialogDismissOn, string>;
+const closedBy = { any: 'any', 'close-request': 'closerequest', none: 'none' } as const satisfies Record<DialogDismissOn, string>;
 
 /**
  * An embedded web document inside a framed container, with optional expansion into a 70% bottom
@@ -76,7 +78,7 @@ export function WebView({
   expand = 'none',
   expandLabel,
   closeLabel,
-  isOpen,
+  open,
   onOpenChange,
   dismissOn = 'any',
   actions,
@@ -90,8 +92,8 @@ export function WebView({
   const fallback = useWebView();
   const session = web ?? fallback;
   const localOpen = useLocal(false);
-  const controlled = isOpen !== undefined;
-  const shown = expand !== 'none' && (controlled ? isOpen : localOpen.value);
+  const controlled = open !== undefined;
+  const shown = expand !== 'none' && (controlled ? open : localOpen.value);
   const setOpen = (next: boolean) => {
     if (!controlled) localOpen.set(next);
     onOpenChange?.(next);

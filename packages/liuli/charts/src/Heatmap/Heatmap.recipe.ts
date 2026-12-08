@@ -41,7 +41,7 @@ export const heatmapRecipe = {
   columnName: {
     // A calendar's month starts over its week; a matrix's name sits over its column.
     base: 'grow basis-0 min-w-0 text-caption text-muted leading-none overflow-visible whitespace-nowrap',
-    centred: 'text-center',
+    centered: 'text-center',
   },
   cells: {
     base: 'relative w-full',

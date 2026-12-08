@@ -15,7 +15,7 @@ const groups: CommandGroup[] = [
   { label: 'Actions', items: [
     { id: 'new', label: 'New note', icon: 'add', shortcut: 'Mod+Shift+N' },
     { id: 'share', label: 'Share this note', icon: 'share', keywords: ['send', 'invite'] },
-    { id: 'export', label: 'Export as PDF', icon: 'upload', isDisabled: true },
+    { id: 'export', label: 'Export as PDF', icon: 'upload', disabled: true },
   ] },
 ];
 
@@ -29,7 +29,7 @@ export function Commands() {
       <Button label="Search commands" startIcon="search" onClick={() => open.set(true)} data-testid="palette-open" />
       {ran.value !== '' && <text role="status" className="text-footnote text-muted">{`Last run: ${ran.value}`}</text>}
       <CommandPalette
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Search commands"
         placeholder="Type a command or a place"
@@ -57,14 +57,14 @@ export function Inline() {
   return (
     <view className="gap-2">
       <CommandPalette
-        isInline
+        inline
         label="Find a person"
         placeholder="Name"
         groups={found.length === 0 ? [] : [{ label: 'People', items: found.map(person => ({
           id: person.id,
           label: person.name,
           description: person.role,
-          icon: <Avatar name={person.name} size="sm" isDecorative />,
+          icon: <Avatar name={person.name} size="sm" decorative />,
           endContent: person.isAway ? { content: <Badge label="Away" tone="warning" />, label: 'Away' } : undefined,
         })) }]}
         onQueryChange={text => query.set(text)}

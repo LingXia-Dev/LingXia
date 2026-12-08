@@ -54,3 +54,22 @@ test('a group too small to draw its tiles keeps every tile in the list, read wit
   assert.deepEqual(shown.map(nameOf), ['Big: 100,000, 100%', 'Tiny one: 1, 0%', 'Tiny two: 1, 0%']);
   assert.ok(shown.every(node => node.props.insetLeft >= 0 && node.props.insetLeft <= 300 && node.props.insetTop >= 0 && node.props.insetTop <= 200), 'each inside the plot');
 });
+
+test('a caption shows only while it is drawn whole: cut, or taller than its tile at a larger text size, it is hidden', async () => {
+  const screen = await laidOut('Sales');
+  const caption = text => screen.queryAll(node => node.tag === 'text' && textOf(node) === text)[0];
+  const shown = () => screen.queryAll(node => node.tag === 'text' && /^(Laptops|Phones|Tablets|Monitors|Headphones|Cables)$/.test(textOf(node)) && node.props.opacity !== 0).map(textOf).sort();
+  // Before the captions are laid out, an estimate from their length.
+  assert.deepEqual(shown(), ['Cables', 'Laptops', 'Phones', 'Tablets']);
+  const tall = node => node.props.height;
+  screen.layout(caption('Laptops'), { width: 60, height: 16, truncated: true });
+  assert.deepEqual(shown(), ['Cables', 'Phones', 'Tablets']);
+  screen.layout(caption('Laptops'), { width: 60, height: 16, truncated: false });
+  assert.ok(shown().includes('Laptops'));
+  // A line taller than what the tile has under its padding.
+  const cables = screen.queryAll(node => node.props['aria-label']?.startsWith('Cables') || node.props.ariaLabel?.startsWith('Cables'))[0];
+  screen.layout(caption('Cables'), { width: 30, height: tall(cables), truncated: false });
+  assert.ok(!shown().includes('Cables'));
+  // Its amount goes with it.
+  assert.equal(caption('40').props.opacity, 0);
+});

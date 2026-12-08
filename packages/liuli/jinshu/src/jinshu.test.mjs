@@ -29,7 +29,6 @@ import {
   listFiles,
   listItem,
   mathBlock,
-  migrateDocument,
   normalizeDocument,
   paragraph,
   parseAgentMarkup,
@@ -50,7 +49,7 @@ import { inlinesToShorthand, shorthandToInlines, toggleMarkAt } from './JinshuEd
 const quizBlock = defineBlock({
   type: 'x-demo-quiz',
   version: 2,
-  attrsSchema: {
+  attributesSchema: {
     type: 'object',
     required: ['question', 'options', 'answerIndex'],
     properties: {
@@ -59,26 +58,15 @@ const quizBlock = defineBlock({
       answerIndex: { type: 'integer', minimum: 0 },
     },
   },
-  migrate(attrs, from) {
-    const raw = attrs;
-    if (from === 1) {
-      return {
-        question: String(raw.q ?? ''),
-        options: Array.isArray(raw.opts) ? raw.opts : [],
-        answerIndex: Number(raw.ans ?? 0),
-      };
-    }
-    return raw;
-  },
   content: 'none',
   aiDescription: 'Single-choice comprehension quiz block.',
-  fallbackText: attrs => `[Quiz] ${attrs.question}`,
+  fallbackText: attributes => `[Quiz] ${attributes.question}`,
 });
 
 const registry = createRegistry({ blocks: [quizBlock] });
 
 describe('Jinshu Schema & Validation', () => {
-  it('normalizes inline runs, heading marks, CRLF, and preserves unknown v1 fields', () => {
+  it('normalizes inline runs, heading marks and CRLF, and reports an unknown field', () => {
     const rawDoc = {
       version: 1,
       title: 'Norm Test',
@@ -113,15 +101,13 @@ describe('Jinshu Schema & Validation', () => {
 
     const norm = normalizeDocument(rawDoc, registry);
     assert.deepEqual(norm.blocks[0].runs, [{ text: 'Hello World' }]);
-    assert.equal((norm.blocks[0]).futureCrop.x, 10);
     assert.deepEqual(norm.blocks[1].runs, [{ text: 'foobar', code: true }]);
     assert.equal(norm.blocks[2].code, 'const a = 1;\nconst b = 2;\n');
 
     const problems = checkDocument(norm, registry);
     const errors = problems.filter(p => p.severity === 'error');
-    const warnings = problems.filter(p => p.severity === 'warning');
-    assert.equal(errors.length, 0);
-    assert.ok(warnings.some(w => w.message.includes('futureCrop')));
+    assert.deepEqual(errors.map(p => [p.code, p.id]), [['UNKNOWN_FIELD', 'b_h1']]);
+    assert.match(errors[0].message, /"futureCrop"/);
   });
 
   it('rejects duplicate ids, forbidden schemes, and path traversal', () => {
@@ -136,21 +122,6 @@ describe('Jinshu Schema & Validation', () => {
     assert.ok(errors.some(e => e.message.includes('Duplicate id')));
     assert.ok(errors.some(e => e.message.includes('javascript:')));
     assert.ok(errors.some(e => e.message.includes('escapes root')));
-  });
-
-  it('migrates extension block v1 -> v2 and recomputes fallback', () => {
-    const v1Doc = createDocument({
-      blocks: [
-        customBlock('x-demo-quiz', { q: '2+2?', opts: ['3', '4'], ans: 1 }, 'old', { version: 1, id: 'b_q1' }),
-      ],
-    });
-    const migrated = migrateDocument(v1Doc, registry);
-    const blk = migrated.blocks[0];
-    assert.equal(blk.version, 2);
-    assert.equal('v' in blk, false);
-    assert.equal(blk.attrs.question, '2+2?');
-    assert.equal(blk.fallback, '[Quiz] 2+2?');
-    assert.equal(checkDocument(migrated, registry).filter(p => p.severity === 'error').length, 0);
   });
 });
 
@@ -218,7 +189,7 @@ describe('Jinshu Markup Round-Trip', () => {
 });
 
 describe('applyOps & Diff & Observations', () => {
-  it('applies atomic ops, edit with single-match & lineRange, tableRow/Col, and rolls back on failure', () => {
+  it('applies atomic ops, edit with single-match & lineRange, table-row/table-column, and rolls back on failure', () => {
     const doc = createDocument({
       blocks: [
         heading(1, 'Intro', 'b_h1'),
@@ -236,12 +207,12 @@ describe('applyOps & Diff & Observations', () => {
     assert.equal(failRes.problems[0].code, 'AMBIGUOUS_MATCH');
     assert.ok(failRes.problems[0].current?.includes('L1:'));
 
-    // With lineRange + inline edit + tableRow + tableCol
+    // With lineRange + inline edit + table-row + table-column
     const okRes = applyOps(doc, [
       { op: 'edit', id: 'b_p1', find: 'streaming', replace: '<b>streaming</b>' },
       { op: 'edit', id: 'b_c1', field: 'code', lineRange: [2, 2], find: '= 1', replace: '= 42' },
-      { op: 'tableRow', id: 'b_t1', action: 'insert', rowId: 'b_r3', cells: [[{ text: '3' }], [{ text: '4' }]] },
-      { op: 'tableCol', id: 'b_t1', action: 'insert', index: 2, header: [{ text: 'Col C' }] },
+      { op: 'table-row', id: 'b_t1', action: 'insert', rowId: 'b_r3', cells: [[{ text: '3' }], [{ text: '4' }]] },
+      { op: 'table-column', id: 'b_t1', action: 'insert', index: 2, header: [{ text: 'Col C' }] },
     ]);
     assert.equal(okRes.problems.filter(p => p.severity === 'error').length, 0);
     assert.equal(okRes.doc.blocks[1].runs[1].bold, true);
@@ -282,7 +253,7 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
         paragraph('Second paragraph.', 'b_p2'),
       ],
     });
-    const source = createJinshuSource({ key: 'lesson-1', initialDoc: initial, registry, agentSave: 'confirm' });
+    const source = createJinshuSource({ key: 'lesson-1', defaultDoc: initial, registry, agentSave: 'confirm' });
     const tools = toolsOver({ 'lesson-1': source });
     const agent = { kind: 'agent', id: 'assistant', label: 'Codex' };
 

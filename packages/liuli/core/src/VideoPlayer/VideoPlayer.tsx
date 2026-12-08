@@ -62,11 +62,11 @@ interface VideoPlayerOwnProps {
   /** `overlay` lays the controls over the picture; `bar` puts them in a row under it. @default 'overlay' */
   variant?: VideoPlayerVariant;
   /** Starts playing once it can, muted where the platform requires it. @default false */
-  isAutoPlay?: boolean;
+  autoPlay?: boolean;
   /** Starts again at the end. @default false */
-  isLooping?: boolean;
+  loop?: boolean;
   /** Starts without sound; the mute button turns it on. @default false */
-  isMuted?: boolean;
+  muted?: boolean;
   /** Scrubbing: anywhere, only back to where it has played, not at all, or up to a second, `{ upTo: 30 }`. @default 'any' */
   seekMode?: VideoSeekMode;
   /** The fastest speed the settings offer, such as `1.5`. */
@@ -89,7 +89,7 @@ interface VideoPlayerOwnProps {
  * player, so Logic can drive it too.
  */
 export function VideoPlayer({
-  player, label, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, isMuted = false, seekMode = 'any', maxRate,
+  player, label, poster, variant = 'overlay', autoPlay = false, loop = false, muted = false, seekMode = 'any', maxRate,
   subtitles, activeSubtitleId, id, className, 'data-testid': testId, ...rest
 }: VideoPlayerProps) {
   const [labels, attributes] = videoLabels(rest);
@@ -113,9 +113,9 @@ export function VideoPlayer({
       {...attributes}
       id={id}
       poster={poster}
-      autoPlay={isAutoPlay}
-      loop={isLooping}
-      muted={isMuted}
+      autoPlay={autoPlay}
+      loop={loop}
+      muted={muted}
       aria-label={label}
       data-testid={testId}
       className={cx(r.video.base, variant === 'bar' && r.video.bar)}

@@ -15,7 +15,7 @@ export function Controlled() {
       value={accepted.value}
       onChange={next => accepted.set(next)}
       label="I accept the terms of service"
-      isRequired
+      required
       status={accepted.value ? undefined : { type: 'error', message: 'Accept the terms to create the account.' }}
       data-testid="terms"
     />
@@ -53,11 +53,11 @@ export function StateInvalid() {
 }
 
 export function StateReadOnly() {
-  return <Checkbox value onChange={unused} label="Two-step sign-in" description="Set by your organisation" isReadOnly data-testid="read-only-checked" />;
+  return <Checkbox value onChange={unused} label="Two-step sign-in" description="Set by your organisation" readOnly data-testid="read-only-checked" />;
 }
 
 export function StateDisabled() {
-  return <Checkbox value onChange={unused} label="Backups" isDisabled />;
+  return <Checkbox value onChange={unused} label="Backups" disabled />;
 }
 
 /** Partly chosen: one box that stands for a set of which some are on. */
@@ -69,7 +69,7 @@ export function StateMixed() {
         <Checkbox
           value={state === 'on'}
           onChange={next => set(next ? 'on' : 'off')}
-          isIndeterminate={state === 'mixed'}
+          indeterminate={state === 'mixed'}
           label="All folders"
           description={state === 'mixed' ? '3 of 8 chosen' : state === 'on' ? '8 of 8 chosen' : '0 of 8 chosen'}
           data-testid="mixed"

@@ -21,7 +21,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: ['description', 'status'],
-    states: [{ state: 'disabled', from: 'isDisabled' }],
+    states: [{ state: 'disabled', from: 'disabled' }],
     keyboard: [
       { keys: 'Tab', effect: 'To the button, then to each file\'s remove button' },
       { keys: 'Enter or Space', effect: 'Opens the picker, or removes the file' },

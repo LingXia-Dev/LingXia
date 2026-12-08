@@ -54,7 +54,7 @@ export const tabsRecipe = {
   tab: {
     base: 'flex-row items-center-safe justify-center transition-colors duration-fast ease-standard disabled:opacity-40',
     /** An equal share, but never narrower than its label. */
-    equal: 'grow basis-0',
+    fill: 'grow basis-0',
     content: 'shrink-0',
     underline: 'h-control-md rounded-control hover:bg-text/4 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
   },
@@ -62,7 +62,7 @@ export const tabsRecipe = {
   content: {
     base: 'flex-row items-center gap-1.5 shrink-0',
     /** On the content, not the tab, so the tab's measured box is all of it. */
-    pad: { equal: 'px-2', content: 'px-3' },
+    pad: { fill: 'px-2', content: 'px-3' },
   },
   /** Leading, 20 pt; the indicator, not the colour, shows the chosen tab. */
   icon: {

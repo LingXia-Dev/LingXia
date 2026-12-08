@@ -7,7 +7,7 @@ export const doc: ComponentDoc = {
   since: '2026-12-03',
   summary: 'Two lists, available and chosen, with checked items moved between them',
   description:
-    'TransferList sets the items not chosen beside the chosen ones, each pane with its count, its own search and a box that checks every item shown. ' +
+    'TransferList sets the items not chosen beside the chosen ones, each pane with its count, a search with `hasSearch`, and a box that checks every item shown. ' +
     'Check items in either pane and the arrow between moves them across; both panes keep the items\' order. Side by side on a wide screen, stacked on a phone. ' +
     'Checks on items a search hides are kept and move too. A disabled item stays on its side.',
   keywords: ['transfer list', 'dual list', 'shuttle', 'picklist', 'move items', 'assign', 'members', 'columns'],

@@ -75,8 +75,8 @@ export function Icons() {
   return (
     <view className="flex-row flex-wrap items-center gap-2">
       <ToggleButton label="Starred" icon="star" bind={starred} data-testid="icons-starred" />
-      <ToggleButton label="Mute" icon="volume" pressedIcon="mute" isLabelHidden bind={muted} data-testid="icons-mute" />
-      <ToggleButton label="Show hidden files" icon="visible" pressedIcon="hidden" isLabelHidden bind={hidden} data-testid="icons-hidden" />
+      <ToggleButton label="Mute" icon="volume" pressedIcon="mute" labelHidden bind={muted} data-testid="icons-mute" />
+      <ToggleButton label="Show hidden files" icon="visible" pressedIcon="hidden" labelHidden bind={hidden} data-testid="icons-hidden" />
     </view>
   );
 }
@@ -96,10 +96,10 @@ export function Group() {
   const italic = useLocal(false);
   const underline = useLocal(false);
   return (
-    <ButtonGroup label="Text style" isAttached size="sm" data-testid="style">
-      <ToggleButton label="Bold" icon="bold" isLabelHidden bind={bold} data-testid="style-bold" />
-      <ToggleButton label="Italic" icon="italic" isLabelHidden bind={italic} data-testid="style-italic" />
-      <ToggleButton label="Underline" icon="underline" isLabelHidden bind={underline} data-testid="style-underline" />
+    <ButtonGroup label="Text style" attached size="sm" data-testid="style">
+      <ToggleButton label="Bold" icon="bold" labelHidden bind={bold} data-testid="style-bold" />
+      <ToggleButton label="Italic" icon="italic" labelHidden bind={italic} data-testid="style-italic" />
+      <ToggleButton label="Underline" icon="underline" labelHidden bind={underline} data-testid="style-underline" />
     </ButtonGroup>
   );
 }
@@ -128,16 +128,16 @@ export function Sizes() {
 | --- | --- | --- | --- |
 | `bind` | `Local<boolean>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `boolean` |  | Whether it is on. |
-| `onChange` | `((isPressed: boolean) => void)` |  | Runs with the new state on a press. |
+| `onChange` | `((value: boolean) => void)` |  | Runs with the new state on a press. |
 | `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label. |
 | `pressedIcon` | `IconRef` |  | The icon while on, where the icon itself shows the state: `volume` and `mute`. The fill and edge still show it too. |
-| `isLabelHidden` | `boolean` | `false` | Shows the icon alone, in a square, for a toolbar; the label still names it. |
+| `labelHidden` | `boolean` | `false` | Shows the icon alone, in a square, for a toolbar; the label still names it. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | The text and the accessible name; it stays the same on and off ("Unread", not "Show unread"/"Hide unread"). |
 | `size` | `ToggleButtonSize` | `'md'` | In a ButtonGroup the group's size, unless set here. |
-| `variant` | `"ghost" \| "secondary"` | `'secondary'` | `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. |
-| `isFocusKept` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
-| `isDisabled` | `boolean` | `false` |  |
+| `variant` | `ToggleButtonVariant` | `'secondary'` | `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. |
+| `keepFocus` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
+| `disabled` | `boolean` | `false` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -149,7 +149,7 @@ export function Sizes() {
 | --- | --- | --- | --- |
 | root | `<button>` | yes | The pressable box: a secondary button while off, the soft accent fill and an accent hairline while on. |
 | glyph | `<vector>` | no | The icon before the label, or alone in a square; `pressedIcon` while on. |
-| label | `<text>` | no | The text and the name; the same on and off. Not drawn with `isLabelHidden`, but still the name. |
+| label | `<text>` | no | The text and the name; the same on and off. Not drawn with `labelHidden`, but still the name. |
 
 ## What an app may override
 
@@ -163,7 +163,7 @@ export function Sizes() {
 - Pattern: toggleButton.
 - Name: label.
 - Description: none.
-- States: pressed (from value or bind); disabled (from isDisabled).
+- States: pressed (from value or bind); disabled (from disabled).
 - Enter, Space: Turns it on or off..
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - The state is read as pressed and drawn as the fill and the edge, never as the label's colour alone.

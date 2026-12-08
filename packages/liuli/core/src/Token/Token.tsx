@@ -28,11 +28,11 @@ export type TokenProps = TokenRemove & {
   /** Makes the label a button: opens the thing, or toggles a filter. */
   onClick?: () => void;
   /** Marks a pressable token as on, for a filter that is applied. @default false */
-  isSelected?: boolean;
+  selected?: boolean;
   /** @default 'md' */
   size?: TokenSize;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   className?: string;
   /** On the token; the remove button gets `<testid>-remove`. */
   'data-testid'?: string;
@@ -44,28 +44,28 @@ const removeSides = { sm: 12, md: 14 } satisfies Record<TokenSize, number>;
 const removeTargets = { sm: 24, md: 32 } satisfies Record<TokenSize, number>;
 
 /** One chosen thing as a pill: a recipient, a tag, a filter that can be taken away. */
-export function Token({ label, startIcon, hue, onClick, isSelected = false, size = 'md', isDisabled = false, onRemove, removeLabel, className, 'data-testid': testId, ...attributes }: TokenProps) {
+export function Token({ label, startIcon, hue, onClick, selected = false, size = 'md', disabled = false, onRemove, removeLabel, className, 'data-testid': testId, ...attributes }: TokenProps) {
   // The remove target grows by what its glyph grows, as an icon-only button does.
   const cross = useTextGrowth(removeSides[size], glyphGrowth);
   const removeSide = cross && removeTargets[size] + cross.width - removeSides[size];
   const content = (
     <>
-      {startIcon !== undefined && <Glyph name={startIcon} side={iconSides[size]} className={cx(r.icon.size[size], hue !== undefined && !isDisabled && r.icon.hue[hue])} />}
-      {startIcon === undefined && hue !== undefined && <view aria-hidden className={cx(r.dot.base, isDisabled ? r.dot.disabled : r.dot.hue[hue])} />}
+      {startIcon !== undefined && <Glyph name={startIcon} side={iconSides[size]} className={cx(r.icon.size[size], hue !== undefined && !disabled && r.icon.hue[hue])} />}
+      {startIcon === undefined && hue !== undefined && <view aria-hidden className={cx(r.dot.base, disabled ? r.dot.disabled : r.dot.hue[hue])} />}
       <text dir={dataDirection(label)} className={cx(r.label.base, r.label.size[size])}>{label}</text>
     </>
   );
   const remove = onRemove !== undefined && (
-    <button aria-label={removeLabel ?? liuliText('@liuli.removeNamed', { name: label })} disabled={isDisabled} onClick={onRemove} data-testid={testId && `${testId}-remove`} style={removeSide ? { width: removeSide, height: removeSide } : undefined} className={cx(r.remove.base, r.remove.size[size])}>
+    <button aria-label={removeLabel ?? liuliText('@liuli.removeNamed', { name: label })} disabled={disabled} onClick={onRemove} data-testid={testId && `${testId}-remove`} style={removeSide ? { width: removeSide, height: removeSide } : undefined} className={cx(r.remove.base, r.remove.size[size])}>
       <Glyph name="close" weight={2.5} side={removeSides[size]} className={r.removeIcon.size[size]} />
     </button>
   );
   const { highContrast } = useEnv();
-  const classes = cx(r.root.base, r.root.size[size], highContrast && r.root.highContrast, onRemove === undefined && r.root.plain[size], !isDisabled && hue !== undefined && r.root.hue[hue], !isDisabled && isSelected && r.root.selected, isDisabled && r.root.disabled, className);
+  const classes = cx(r.root.base, r.root.size[size], highContrast && r.root.highContrast, onRemove === undefined && r.root.plain[size], !disabled && hue !== undefined && r.root.hue[hue], !disabled && selected && r.root.selected, disabled && r.root.disabled, className);
   // A token that both opens and can be removed is two buttons side by side, never one inside the other.
   if (onClick !== undefined && onRemove === undefined) {
     return (
-      <button aria-label={label} aria-pressed={isSelected} disabled={isDisabled} onClick={onClick} data-testid={testId} {...dataOf(attributes)} className={cx(classes, r.root.pressable)}>
+      <button aria-label={label} aria-pressed={selected} disabled={disabled} onClick={onClick} data-testid={testId} {...dataOf(attributes)} className={cx(classes, r.root.pressable)}>
         {content}
       </button>
     );
@@ -73,7 +73,7 @@ export function Token({ label, startIcon, hue, onClick, isSelected = false, size
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={classes}>
       {onClick !== undefined
-        ? <button aria-label={label} disabled={isDisabled} onClick={onClick} className={cx(r.open.base, r.open.size[size])}>{content}</button>
+        ? <button aria-label={label} disabled={disabled} onClick={onClick} className={cx(r.open.base, r.open.size[size])}>{content}</button>
         : content}
       {remove}
     </view>

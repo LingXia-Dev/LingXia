@@ -82,7 +82,7 @@ export function Workspace(props: WorkspaceProps) {
           items={[
             { value: 'read', label: '阅读' },
             { value: 'edit', label: '编辑' },
-            { value: 'changes', label: '改动', isDisabled: !props.dirty && props.mode !== 'changes' },
+            { value: 'changes', label: '改动', disabled: !props.dirty && props.mode !== 'changes' },
           ]}
           data-testid="doc-mode"
         />
@@ -106,7 +106,7 @@ export function Workspace(props: WorkspaceProps) {
         ) : (
         <view className="flex-row items-center gap-1">
           {props.mode === 'read' && props.outline.length > 0 && (
-            <Popover title="目录" alignment="end" content={<Outline items={props.outline} value={nav.state.activeHeadingId} onChange={nav.scrollTo} isTitleHidden className="w-64" />}>
+            <Popover title="目录" alignment="end" content={<Outline items={props.outline} value={nav.state.activeHeadingId} onChange={nav.scrollTo} titleHidden className="w-64" />}>
               <IconButton label="目录" icon="list" data-testid="doc-outline" />
             </Popover>
           )}
@@ -141,10 +141,9 @@ export function Workspace(props: WorkspaceProps) {
             channel={props.syncDoc}
             docKey={props.docKey}
             saveStatus={props.saveStatus}
-            isToolbarSticky
             customBlocks={CUSTOM_BLOCKS}
             openAt={props.openAt}
-            hasConfirmLeave
+            confirmLeave
           />
         </view>
       </scroll>
@@ -251,11 +250,11 @@ export function Workspace(props: WorkspaceProps) {
               onDismiss={() => dismissed.set(latest.id)}
             />
           )}
-          <Dialog placement="bottom" isOpen={assistantOpen.value} onOpenChange={open => assistantOpen.set(open)} label="模拟 Agent" isLabelHidden className="px-0 pb-2 gap-0">
+          <Dialog placement="bottom" open={assistantOpen.value} onOpenChange={open => assistantOpen.set(open)} label="模拟 Agent" labelHidden className="px-0 pb-2 gap-0">
             <view style={{ height: Math.round(env.viewport.height * 0.7) }}>{panel}</view>
           </Dialog>
-          <Dialog placement="bottom" isOpen={outlineOpen.value} onOpenChange={open => outlineOpen.set(open)} label="目录">
-            <Outline items={props.outline} value={nav.state.activeHeadingId} onChange={id => { nav.scrollTo(id); outlineOpen.set(false); }} isTitleHidden />
+          <Dialog placement="bottom" open={outlineOpen.value} onOpenChange={open => outlineOpen.set(open)} label="目录">
+            <Outline items={props.outline} value={nav.state.activeHeadingId} onChange={id => { nav.scrollTo(id); outlineOpen.set(false); }} titleHidden />
           </Dialog>
         </>
       )}
@@ -282,7 +281,7 @@ function FileDialog({
   const name = file?.format === 'markdown' || asMarkdown ? 'document.md' : 'document.json';
   return (
     <Dialog
-      isOpen={file !== null}
+      open={file !== null}
       onOpenChange={open => {
         if (!open) {
           shown.set('file');

@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Tab', effect: 'Moves through the groups in the reading list' },
       { keys: 'Enter or Space', effect: 'Chooses the group, or lets it go' },

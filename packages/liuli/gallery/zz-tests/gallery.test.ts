@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import { reveal, tap, touchMinimum, type Box } from './finger.js';
+import { drag, isDesktop, reveal, tap, touchMinimum, type Box } from './finger.js';
 
 // Liuli's gallery on a device: every page opens, and each control answers taps and keys as its
 // accessibility pattern says. States are asserted as a screen reader hears them: checked, selected, expanded.
@@ -404,7 +404,7 @@ test('toast: Undo restores the note; tones queue and close by themselves; one wi
   await pause(6_000);
   await expect(toast).toBeVisible();
   const box = await toast.boundingBox();
-  await view.swipe({ from: [box.x + box.width / 2, box.y + box.height / 2], to: [box.x + box.width + 120, box.y + box.height / 2], durationMs: 120 });
+  await drag(view, [box.x + box.width / 2, box.y + box.height / 2], [box.x + box.width + 120, box.y + box.height / 2], 120);
   await expect(toast).toHaveCount(0);
 });
 
@@ -420,7 +420,7 @@ test('dialog at the bottom: opens as a named dialog; a row closes it; a drag dow
   await view.testId('move-open').click();
   await expect(sheet).toBeVisible();
   const box = await sheet.boundingBox();
-  await view.swipe({ from: [box.x + box.width / 2, box.y + 12], to: [box.x + box.width / 2, box.y + box.height + 200], durationMs: 200 });
+  await drag(view, [box.x + box.width / 2, box.y + 12], [box.x + box.width / 2, box.y + box.height + 200]);
   await expect(sheet).toHaveCount(0);
   await view.testId('comments-open').click();
   const comments = view.getByRole('dialog', { name: 'Comments' });
@@ -457,10 +457,13 @@ test('date input: a tap opens the picker; a filled day reaches the page; a retur
   const view = t.app.view;
   const due = view.testId('due');
   await due.click();
-  await expect(view.testId('lx-picker-cancel')).toBeVisible();
+  const picker = view.testId('lx-picker');
+  await expect(picker).toBeVisible();
   await t.attach('date-picker.png', await view.screenshot());
-  await view.testId('lx-picker-cancel').click();
-  await expect(view.testId('lx-picker-cancel')).toHaveCount(0);
+  // A phone's picker is a sheet with Cancel; a desktop's is a popover that Escape closes.
+  if (await isDesktop(t)) await picker.press('Escape');
+  else await view.testId('lx-picker-cancel').click();
+  await expect(picker).toHaveCount(0);
   await due.fill('2026-12-01');
   await expect(view.testId('due-value')).toHaveText('Due 2026-12-01');
   // A committed date clamps to min, so reach the error as a person does: a valid return, then a later leave.
@@ -491,8 +494,8 @@ test('playground: a changed prop redraws the component and rewrites the code', {
   await view.getByRole('textbox', { name: 'label' }).fill('Send');
   await expect(stage.getByRole('button', { name: 'Send' })).toBeAttached();
   await expect(code).toContainText('label="Send"');
-  await view.getByRole('switch', { name: 'isDisabled' }).click();
-  await expect(code).toContainText('isDisabled');
+  await view.getByRole('switch', { name: 'disabled' }).click();
+  await expect(code).toContainText('disabled');
   await t.attach('playground-button.png', await view.screenshot());
   await view.testId('playground-reset').click();
   await expect(stage.getByRole('button', { name: 'Save changes' })).toBeEnabled();
@@ -547,13 +550,13 @@ test('menu on a thing (touch): a long press docks the menu level between the edg
   // A desktop asks with a secondary click, which no spec can send; there a held touch is a press.
   await touchMinimum(t);
   const view = t.app.view;
-  const centre = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
+  const center = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
   const status = view.testId('context-last');
   // A plain tap opens the note, never the menu. The rows sit low on the page: bring them on screen for a real finger.
-  await tap(view, centre(await reveal(view, view.testId('note-coast'))));
+  await tap(view, center(await reveal(view, view.testId('note-coast'))));
   await expect(status).toHaveText('Opened Trip to the coast');
   await expect(view.testId('note-coast-panel')).toHaveCount(0);
-  const finger = await view.touch(centre(await view.testId('note-reading').boundingBox()));
+  const finger = await view.touch(center(await view.testId('note-reading').boundingBox()));
   await pause(900);
   await finger.up();
   await pause(600);
@@ -563,7 +566,7 @@ test('menu on a thing (touch): a long press docks the menu level between the edg
   if (Math.abs(before - after) > 1) throw Error(`the docked menu is ${before} from one edge and ${after} from the other`);
   await t.attach('context-menu-docked.png', await view.screenshot());
   // A real tap on an item: it must reach the item, not the layer under the menu.
-  await tap(view, centre(await view.testId('pin-reading').boundingBox()));
+  await tap(view, center(await view.testId('pin-reading').boundingBox()));
   await expect(status).toHaveText('Pinned Reading list');
   await expect(view.testId('note-reading-panel')).toHaveCount(0);
 });

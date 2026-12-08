@@ -575,6 +575,9 @@
   "@liuli.chart.summary.flows": {
     "defaultMessage": "{stages} 个环节，{links} 条流向，共 {total}。最大的一条 {value}，从 {from} 到 {to}。"
   },
+  "@liuli.chart.summary.flowsLoop": {
+    "defaultMessage": "{stages} 个环节，{links} 条流向，部分流向成环且无源头流入，无法合计。最大的一条 {value}，从 {from} 到 {to}。"
+  },
   "@liuli.chart.ofPrevious": {
     "defaultMessage": "上一环节的 {share}"
   },

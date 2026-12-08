@@ -28,7 +28,7 @@ export interface CommandItem {
    */
   endContent?: string | { content: Child; label: string };
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 // A name or a definition draws the icon; anything else is a node in its place.
@@ -43,16 +43,16 @@ export interface CommandGroup {
 export type CommandPalettePresentation =
   | {
       /** Whether it is shown. A closed palette renders nothing, so it opens empty each time. @default false */
-      isOpen: boolean;
+      open: boolean;
       /** Called with `false` on a close request and after a choice. */
-      onOpenChange: (isOpen: boolean) => void;
+      onOpenChange: (open: boolean) => void;
       /** @default false */
-      isInline?: false;
+      inline?: false;
     }
   | {
       /** In the page instead of a dialog: a launcher or a search page. A choice runs and the palette stays. */
-      isInline: true;
-      isOpen?: never;
+      inline: true;
+      open?: never;
       onOpenChange?: never;
     };
 
@@ -67,7 +67,7 @@ export type CommandPaletteProps = CommandPalettePresentation & {
   /** Hands filtering to the app: called with the text as it is typed, and `groups` is shown as given. For results fetched from Logic. */
   onQueryChange?: (query: string) => void;
   /** Shows a spinner in the search line while the app fetches. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /** Shown when what is typed matches nothing: "No commands match". Defaults to "No matches" in the page's language. */
   noMatchesLabel?: string;
   /** Shown when nothing is typed and there is nothing to list yet: "Search people by name". Without it the space stays empty. */
@@ -109,14 +109,14 @@ function filtered(groups: readonly CommandGroup[], typed: string): readonly Comm
 
 /** Type to find a command or a place, and run it from the keyboard. */
 export function CommandPalette({
-  isOpen = false, onOpenChange, isInline = false, label, placeholder, groups, onSelect, onQueryChange, isLoading = false,
+  open = false, onOpenChange, inline = false, label, placeholder, groups, onSelect, onQueryChange, loading = false,
   noMatchesLabel = liuliText('@liuli.noMatches'), promptLabel, footer, 'data-testid': testId, ...attributes
 }: CommandPaletteProps) {
   const listId = useId();
   // Open and closed are two sites, and a skipped site drops its state: a palette closed from
   // outside opens again empty, at the first row.
-  const query = isOpen ? useLocal('') : useLocal('');
-  const active = isOpen ? useLocal(-1) : useLocal(-1);
+  const query = open ? useLocal('') : useLocal('');
+  const active = open ? useLocal(-1) : useLocal(-1);
   const { env } = useView();
   const isCompact = env.sizeClass === 'compact';
   const shown = onQueryChange ? groups : filtered(groups, query.value.trim().toLowerCase());
@@ -127,16 +127,16 @@ export function CommandPalette({
   const sent = useRef('');
   const report = (text: string) => { if (onQueryChange && sent.current !== text) { sent.current = text; onQueryChange(text); } };
   const close = () => { onOpenChange?.(false); query.set(''); active.set(-1); report(''); };
-  const choose = (item: CommandItem | undefined) => { if (item && !item.isDisabled) { onSelect(item.id); if (!isInline) close(); } };
+  const choose = (item: CommandItem | undefined) => { if (item && !item.disabled) { onSelect(item.id); if (!inline) close(); } };
   // The next row that can be chosen, from `from` in `direction`, stopping at the ends; -1 when none is.
   const step = (from: number, direction: 1 | -1) => {
-    for (let index = from + direction; index >= 0 && index < flat.length; index += direction) if (!flat[index].isDisabled) return index;
+    for (let index = from + direction; index >= 0 && index < flat.length; index += direction) if (!flat[index].disabled) return index;
     return from >= 0 && from < flat.length ? from : -1;
   };
   // The highlighted row is brought into view as it moves.
   const move = (index: number) => { if (index < 0) return; active.set(index); reveal(rowId(index)); };
   // The row moved to, while it can still be chosen; else the first that can be.
-  const at = active.value >= 0 && active.value < flat.length && !flat[active.value].isDisabled ? active.value : step(-1, 1);
+  const at = active.value >= 0 && active.value < flat.length && !flat[active.value].disabled ? active.value : step(-1, 1);
   const keys = {
     ArrowDown: () => move(step(at, 1)),
     ArrowUp: () => move(step(at, -1)),
@@ -150,8 +150,8 @@ export function CommandPalette({
   const hints = footer === undefined ? (isCompact ? null : <KeyHints />) : footer;
   // Bound while closed too: that is what a shortcut is for.
   const shortcuts = groups.flatMap(group => group.items).filter(item => item.shortcut !== undefined).map(item => (
-    <ItemShortcut key={item.id} keys={item.shortcut!} isEnabled={!item.isDisabled}
-      run={() => { onSelect(item.id); if (isOpen && !isInline) close(); }} />
+    <ItemShortcut key={item.id} keys={item.shortcut!} isEnabled={!item.disabled}
+      run={() => { onSelect(item.id); if (open && !inline) close(); }} />
   ));
   const content = (
     <>
@@ -165,7 +165,7 @@ export function CommandPalette({
           aria-activedescendant={at >= 0 ? rowId(at) : undefined}
           value={query.value}
           placeholder={placeholder}
-          autoFocus={!isInline}
+          autoFocus={!inline}
           enterKeyHint="go"
           onChange={text => { query.set(text); active.set(-1); report(text); }}
           // Closed from outside, the query went with the closed site, unheard: focus on the next opening says so.
@@ -175,7 +175,7 @@ export function CommandPalette({
           data-testid={testId && `${testId}-search`}
           className={r.input.base}
         />
-        {isLoading && <SpinnerMark className={r.spinner.base} />}
+        {loading && <SpinnerMark className={r.spinner.base} />}
       </view>
       {flat.length === 0 ? (
         note !== undefined && <text role="status" className={r.note.base}>{note}</text>
@@ -197,7 +197,7 @@ export function CommandPalette({
                       role="option"
                       aria-selected={mine === at}
                       aria-label={spoken.length === 0 ? undefined : [item.label, ...spoken].join(', ')}
-                      disabled={item.isDisabled}
+                      disabled={item.disabled}
                       onClick={() => choose(item)}
                       data-testid={testId && `${testId}-${item.id}`}
                       className={cx(r.option.base, mine === at && r.option.active)}
@@ -223,14 +223,14 @@ export function CommandPalette({
       {hints !== null && <view className={r.footer.base}>{hints}</view>}
     </>
   );
-  if (isInline) {
+  if (inline) {
     return <>{shortcuts}<view role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.panel.base, r.panel.inline)}>{content}</view></>;
   }
   return (
     <>
     {shortcuts}
     <dialog
-      open={isOpen}
+      open={open}
       onOpenChange={close}
       closedBy="any"
       aria-label={label}

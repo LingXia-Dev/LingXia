@@ -31,7 +31,7 @@ export const sankeyChartRecipe = {
   },
   nameText: {
     base: 'shrink text-caption text-text truncate',
-    chosen: 'font-semibold',
+    selected: 'font-semibold',
   },
   nameValue: {
     base: 'text-caption text-muted tabular-nums',

@@ -1,17 +1,17 @@
 import { defineBlock } from '@liulidesign/jinshu/schema';
 
 /** The demo's custom block: Logic registers it, the View renders it. */
-export interface QuizAttrs extends Record<string, unknown> {
+export interface QuizAttributes extends Record<string, unknown> {
   readonly question: string;
   readonly options: readonly string[];
   readonly answerIndex: number;
   readonly explanation: string;
 }
 
-export const quizBlock = defineBlock<QuizAttrs>({
+export const quizBlock = defineBlock<QuizAttributes>({
   type: 'x-demo-quiz',
   version: 1,
-  attrsSchema: {
+  attributesSchema: {
     type: 'object',
     required: ['question', 'options', 'answerIndex', 'explanation'],
     properties: {
@@ -25,12 +25,12 @@ export const quizBlock = defineBlock<QuizAttrs>({
   aiDescription: 'Single-choice comprehension quiz card with instant feedback.',
   aiExample: {
     type: 'x-demo-quiz',
-    attrs: {
+    attributes: {
       question: 'Why does every Jinshu block carry a stable id?',
       options: ['For CSS selectors', 'For lossless live reconcile & surgical AI patches'],
       answerIndex: 1,
       explanation: 'Stable IDs anchor AI edits, external links, observations, and live reconciliation.',
     },
   },
-  fallbackText: attrs => `[测验] ${attrs.question}`,
+  fallbackText: attributes => `[测验] ${attributes.question}`,
 });

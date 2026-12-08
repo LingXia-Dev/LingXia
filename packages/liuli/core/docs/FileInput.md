@@ -21,7 +21,7 @@ import { FileInput, type FileInputFile } from '@liulidesign/core/FileInput';
 const first: FileInputFile[] = [
   { id: 'lease', name: 'Lease agreement.pdf', detail: '1.8 MB' },
   { id: 'meter', name: 'Meter reading, November.jpg', detail: 'Uploading, 64%', progress: 64 },
-  { id: 'scan', name: 'Passport scan.tiff', detail: 'Too large: 25 MB at most', isFailed: true },
+  { id: 'scan', name: 'Passport scan.tiff', detail: 'Too large: 25 MB at most', failed: true },
 ];
 const more: FileInputFile = { id: 'bill', name: 'Electricity bill.pdf', detail: 'Waiting to upload', progress: true };
 
@@ -56,7 +56,7 @@ export function Empty() {
   return (
     <FileInput
       label="Proof of address"
-      isRequired
+      required
       status={files.value.length === 0 ? { type: 'error', message: 'Add one document.' } : undefined}
       files={files.value}
       onPick={() => files.set([more])}
@@ -73,14 +73,14 @@ export function Empty() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the button that picks a file: to focus it from code, as a Popover's `initialFocus`. |
@@ -114,7 +114,7 @@ export function Empty() {
 - Pattern: none.
 - Name: label.
 - Description: description, then status.
-- States: disabled (from isDisabled).
+- States: disabled (from disabled).
 - Tab: To the button, then to each file's remove button.
 - Enter or Space: Opens the picker, or removes the file.
 - Press target: md 32 px.

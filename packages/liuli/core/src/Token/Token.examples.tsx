@@ -24,7 +24,7 @@ export function Filters() {
   return (
     <TokenList label="Filters">
       {['Unread', 'Shared', 'With photos', 'Archived'].map(name => (
-        <Token key={name} label={name} isSelected={on.value.includes(name)} onClick={() => toggle(name)} data-testid={`filter-${name.toLowerCase().replace(' ', '-')}`} />
+        <Token key={name} label={name} selected={on.value.includes(name)} onClick={() => toggle(name)} data-testid={`filter-${name.toLowerCase().replace(' ', '-')}`} />
       ))}
     </TokenList>
   );
@@ -70,7 +70,7 @@ export function Sizes() {
 }
 
 export function StateDisabled() {
-  return <Token label="Locked" removeLabel="Remove Locked" onRemove={unused} isDisabled data-testid="locked" />;
+  return <Token label="Locked" removeLabel="Remove Locked" onRemove={unused} disabled data-testid="locked" />;
 }
 
 /** The home tile. */

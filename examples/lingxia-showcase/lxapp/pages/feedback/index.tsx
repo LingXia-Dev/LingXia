@@ -11,7 +11,7 @@ export function render({ actions }: View) {
   const message = useLocal('');
   const email = useLocal('');
   const send = useAction(actions.submitFeedback);
-  const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`), isDisabled: send.pending }));
+  const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`), disabled: send.pending }));
   const canSubmit = Boolean(message.value.trim()) && !send.pending;
   const submit = () => {
     if (!canSubmit) return;
@@ -34,7 +34,7 @@ export function render({ actions }: View) {
             data-testid="feedback-message"
             label={t('feedback.message')}
             bind={message}
-            isDisabled={send.pending}
+            disabled={send.pending}
             placeholder={t('feedback.messagePlaceholder')}
             rows={6}
           />
@@ -43,11 +43,11 @@ export function render({ actions }: View) {
             data-testid="feedback-email"
             label={t('feedback.email')}
             bind={email}
-            isDisabled={send.pending}
+            disabled={send.pending}
             type="email"
             placeholder="you@example.com"
           />
-          <Button variant="primary" data-testid="feedback-submit" label={send.pending ? t('feedback.sending') : t('feedback.send')} isDisabled={!canSubmit} onClick={submit} />
+          <Button variant="primary" data-testid="feedback-submit" label={send.pending ? t('feedback.sending') : t('feedback.send')} disabled={!canSubmit} onClick={submit} />
           <Banner error={send.error} data-testid="feedback-error" />
           <text className="text-center text-xs text-muted">{t('feedback.demoOnly')}</text>
         </view>

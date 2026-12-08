@@ -28,7 +28,7 @@ export function AtLeastOne() {
     <CheckboxList
       label="Office days"
       description="We book a desk for each day you choose."
-      isRequired
+      required
       bind={chosen}
       items={days}
       status={chosen.value.length === 0 ? { type: 'error', message: 'Choose at least one day.' } : undefined}
@@ -40,7 +40,7 @@ export function AtLeastOne() {
 const toppings = [
   { value: 'olives', label: 'Olives' },
   { value: 'mushrooms', label: 'Mushrooms' },
-  { value: 'anchovies', label: 'Anchovies', description: 'Sold out today.', isDisabled: true },
+  { value: 'anchovies', label: 'Anchovies', description: 'Sold out today.', disabled: true },
 ];
 
 export function WithUnavailable() {
@@ -60,12 +60,12 @@ export function Sizes() {
 }
 
 export function StateDisabled() {
-  return <CheckboxList label="Notify me about" value={['mentions']} onChange={unused} items={topics.slice(0, 2)} isDisabled data-testid="disabled" />;
+  return <CheckboxList label="Notify me about" value={['mentions']} onChange={unused} items={topics.slice(0, 2)} disabled data-testid="disabled" />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <CheckboxList label="Days" isLabelHidden value={['a']} onChange={unused} items={[{ value: 'a', label: 'Mentions' }, { value: 'b', label: 'Comments' }]} size="sm" />;
+  return <CheckboxList label="Days" labelHidden value={['a']} onChange={unused} items={[{ value: 'a', label: 'Mentions' }, { value: 'b', label: 'Comments' }]} size="sm" />;
 }
 
 /** A box for all of them: checked when all are, a dash when some are. */

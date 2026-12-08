@@ -19,7 +19,7 @@ export function Budget() {
       title="Budget"
       description="Third quarter, $10,000"
       summary="62% spent, 23% committed, 15% left."
-      size="fit"
+      size="content"
       legend={<ChartLegend label="Parts" variant="list" items={budget.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} />}
       data-testid="budget"
     >
@@ -52,7 +52,7 @@ export function Spending() {
       title="Spending"
       description="May, $3,100"
       summary="Rent is 45% of spending; food 20%; the other six kinds share the rest."
-      size="fit"
+      size="content"
       legend={<ChartLegend label="Kinds" variant="list" items={spending.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} data-testid="spending-legend" />}
       data-testid="spending"
     >
@@ -76,7 +76,7 @@ export function Legends() {
   return (
     <view className="gap-5">
       <ChartLegend label="Plans" items={plans} data-testid="squares" />
-      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState="shown" onItemClick={toggle} data-testid="lines" />
+      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, hidden: hidden.value.includes(plan.key) }))} pressedState="shown" onItemClick={toggle} data-testid="lines" />
     </view>
   );
 }
@@ -91,11 +91,11 @@ export function Readout() {
 }
 
 export function StateLoading() {
-  return <Chart label="Budget for the quarter" title="Budget" size="sm" isLoading plotShape="bars" data-testid="loading" />;
+  return <Chart label="Budget for the quarter" title="Budget" size="sm" loading plotShape="bars" data-testid="loading" />;
 }
 
 export function StateEmpty() {
-  return <Chart label="Budget for the quarter" title="Budget" size="sm" isEmpty plotShape="bars" emptyLabel="No budget set yet" emptyHint="Set one in Settings to track spending here." data-testid="empty" />;
+  return <Chart label="Budget for the quarter" title="Budget" size="sm" empty plotShape="bars" emptyLabel="No budget set yet" emptyHint="Set one in Settings to track spending here." data-testid="empty" />;
 }
 
 export function StateError() {
@@ -109,7 +109,7 @@ export function Specimen() {
     <Chart
       label="Budget"
       title="Budget"
-      size="fit"
+      size="content"
       legend={<ChartLegend label="Parts" items={[budget[0], budget[2]].map(part => ({ key: part.key, label: part.label, color: part.color }))} />}
       className="w-32 self-center"
     >

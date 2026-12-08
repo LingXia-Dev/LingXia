@@ -21,7 +21,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: ['description', 'status'],
-    states: [{ state: 'disabled', from: 'isDisabled' }],
+    states: [{ state: 'disabled', from: 'disabled' }],
     keyboard: [{ keys: 'Tab', effect: 'Moves through the controls in the group in reading order' }],
     contrast: [
       { what: 'the fixed text', pair: ['text-muted', 'surface-sunken'], minimum: '4.5:1' },

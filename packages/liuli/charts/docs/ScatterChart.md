@@ -146,9 +146,9 @@ export function TimeScale() {
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
 | `xDomain` | `readonly [number, number]` |  | The x range drawn, so charts that are compared share it. By default round numbers around the data. |
 | `yDomain` | `readonly [number, number]` |  | The y range drawn. By default round numbers around the data. |
-| `xScale` | `CartesianKind` | `'linear'` | `log` places x by powers of ten, for values that span them; `time` reads x as instants (milliseconds since 1970) and marks round days, months or hours in the page's time zone. |
-| `yScale` | `"linear" \| "log"` | `'linear'` | `log` places y by powers of ten. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` |  |
+| `xScale` | `ChartScale` | `'linear'` | `log` places x by powers of ten, for values that span them; `time` reads x as instants (milliseconds since 1970) and marks round days, months or hours in the page's time zone. |
+| `yScale` | `ScatterChartYScale` | `'linear'` | `log` places y by powers of ten. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` |  |
 | `legendLabel` | `string` |  |  |
 | `value` | `string \| null` |  | The chosen point's key: it is ringed and read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap choose the nearest point; runs with its key, or `null` when the chosen one, or nothing near, is tapped. |
@@ -158,7 +158,7 @@ export function TimeScale() {
 | `onHiddenSeriesChange` | `((groups: readonly string[]) => void)` |  |  |
 | `defaultHiddenSeries` | `readonly string[]` |  |  |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  |  |
 | `emptyHint` | `string` |  |  |
@@ -187,7 +187,7 @@ export function TimeScale() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the points in the reading list, and the legend entries when they can be pressed.
 - Enter or Space: Chooses the point, or lets it go; shows or hides a group.
 - The summary gives the number of points, each axis's range and whether y tends to rise or fall with x.

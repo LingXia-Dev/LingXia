@@ -16,19 +16,19 @@ export type PopoverAnchoring =
       /** The trigger: a Button, an IconButton or any element, which is then wrapped in a plain button. With `openOn="interest"`, often words: the name of what the panel previews. */
       children: Child;
       anchor?: never;
-      /** Controls whether it is open; leave it out to let the trigger own it. */
-      isOpen?: boolean;
+      /** Controls whether it is open; unset, the trigger owns it. */
+      open?: boolean;
       /** Runs when the panel opens or closes: a press, a tap outside, Escape, or interest coming and going. */
-      onOpenChange?: (isOpen: boolean) => void;
+      onOpenChange?: (open: boolean) => void;
     }
   | {
       children?: never;
       /** The id of an element elsewhere on the page to open against, in place of a trigger: a chart mark, a row's badge. */
       anchor: string;
       /** Whether it is open: with `anchor` there is no trigger, so the caller opens it. */
-      isOpen: boolean;
-      /** Runs when a tap outside, Escape or back closes it; set `isOpen` from it, or the panel cannot be closed. */
-      onOpenChange: (isOpen: boolean) => void;
+      open: boolean;
+      /** Runs when a tap outside, Escape or back closes it; set `open` from it, or the panel cannot be closed. */
+      onOpenChange: (open: boolean) => void;
     };
 
 /** Opened by a press: a panel people work in. */
@@ -39,18 +39,14 @@ export type PopoverOnPress = PopoverAnchoring & {
   hasCloseButton?: boolean;
   /**
    * Where focus lands on opening, when the control the panel is for is not its first: a `useElement()`
-   * handle on a slider under a heading's button. Without it the first control takes focus.
+   * handle on a slider under a heading's button. Without it the first control takes focus. `false` leaves focus
+   * where it was, for a panel that follows typing or a pointer elsewhere, such as suggestions under a field;
+   * Tab then reaches the panel after the page's own controls. A modal panel always takes focus.
    */
-  initialFocus?: ElementHandle;
-  /**
-   * Moves focus into the panel as it opens. Turn it off for a panel that follows typing or a pointer
-   * elsewhere, such as suggestions under a field. Off, Tab reaches the panel after the page's own controls,
-   * and `initialFocus` goes unused. A modal panel always takes focus. @default true
-   */
-  hasAutoFocus?: boolean;
+  initialFocus?: ElementHandle | false;
   /** Keeps focus and assistive tech inside the panel until it closes, for a short task that must be finished or left: a form to fill in. A tap outside still closes it. @default false */
-  isModal?: boolean;
-  isDisabled?: never;
+  modal?: boolean;
+  disabled?: never;
   openDelay?: never;
   closeDelay?: never;
 };
@@ -60,15 +56,15 @@ export type PopoverOnInterest = {
   openOn: 'interest';
   children: Child;
   anchor?: never;
-  isOpen?: boolean;
+  /** Controls whether it is open; unset, interest opens and closes it. */
+  open?: boolean;
   /** Runs when the panel opens or closes: a press, a tap outside, Escape, or interest coming and going. */
-  onOpenChange?: (isOpen: boolean) => void;
+  onOpenChange?: (open: boolean) => void;
   hasCloseButton?: never;
-  hasAutoFocus?: never;
   initialFocus?: never;
-  isModal?: never;
+  modal?: never;
   /** With `openOn="interest"`, leaves the trigger as it is, with no panel. @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** Milliseconds interest must rest before the hint opens; 500 unless set. */
   openDelay?: number;
   /** Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */
@@ -122,13 +118,12 @@ export function Popover({
   alignment = 'start',
   openOn = 'press',
   anchor,
-  isOpen,
+  open,
   onOpenChange,
   hasCloseButton = false,
-  isModal = false,
-  hasAutoFocus = true,
+  modal = false,
   initialFocus,
-  isDisabled = false,
+  disabled = false,
   openDelay,
   closeDelay,
   panelClassName,
@@ -136,7 +131,7 @@ export function Popover({
 }: PopoverProps) {
   const id = useId();
   const onInterest = openOn === 'interest';
-  if (isDisabled) return <>{children}</>;
+  if (disabled) return <>{children}</>;
   return (
     <>
       {anchor === undefined
@@ -149,10 +144,10 @@ export function Popover({
           closeDelay={closeDelay}
           role="dialog"
           aria-label={label ?? title}
-          aria-modal={isModal || undefined}
-          autoFocus={hasAutoFocus || isModal ? undefined : false}
-          open={isOpen}
-          onOpenChange={next => { if (next && (hasAutoFocus || isModal)) initialFocus?.focus(); onOpenChange?.(next); }}
+          aria-modal={modal || undefined}
+          autoFocus={initialFocus !== false || modal ? undefined : false}
+          open={open}
+          onOpenChange={next => { if (next && initialFocus) initialFocus.focus(); onOpenChange?.(next); }}
           anchor={anchor}
           data-testid={testId && `${testId}-panel`}
           // With no trigger the panel is all there is to mark.

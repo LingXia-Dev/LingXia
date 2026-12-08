@@ -66,7 +66,7 @@ export function Hiring() {
 | `defaultValue` | `string \| null` |  |  |
 | `bind` | `Local<string \| null>` |  |  |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  |  |
 | `emptyHint` | `string` |  |  |
@@ -97,7 +97,7 @@ export function Hiring() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the stages when they are buttons.
 - Enter or Space: Chooses the stage, or lets it go.
 - Each stage is read with its count, its share of the stage before, and its share of the first.

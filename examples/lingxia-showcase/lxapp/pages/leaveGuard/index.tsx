@@ -15,14 +15,14 @@ export function render() {
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <text className="text-sm text-muted text-center line-clamp-3">{t('leave.intro')}</text>
           <Section title={t('leave.draft')}>
-            <TextInput data-testid="leave-draft" label={t('leave.draft')} isLabelHidden bind={draft} placeholder={t('leave.placeholder')} />
+            <TextInput data-testid="leave-draft" label={t('leave.draft')} labelHidden bind={draft} placeholder={t('leave.placeholder')} />
             <view className="flex-row items-center justify-between gap-2">
               <text data-testid="leave-status" className="text-xs text-muted">
                 {dirty ? t('leave.unsaved') : t('leave.saved')}
               </text>
               <text data-testid="leave-requests" className="text-xs text-muted">{t('leave.requests', { count: guard.requests })}</text>
             </view>
-            <Button variant="primary" data-testid="leave-save" label={t('leave.save')} isDisabled={!dirty} onClick={() => saved.set(draft.value)} />
+            <Button variant="primary" data-testid="leave-save" label={t('leave.save')} disabled={!dirty} onClick={() => saved.set(draft.value)} />
           </Section>
           {guard.leaving && (
             <Section data-testid="leave-confirm" title={t('leave.confirmTitle')}>

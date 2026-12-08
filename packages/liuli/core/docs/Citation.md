@@ -31,7 +31,7 @@ export function Answer() {
   const opened = useLocal('');
   return (
     <view className="gap-2">
-      <MessageBubble avatar={<Avatar name="Assistant" initials="A" size="sm" isDecorative />} author="Assistant">
+      <MessageBubble avatar={<Avatar name="Assistant" initials="A" size="sm" decorative />} author="Assistant">
         <CitationGroup sources={sources} onOpen={source => opened.set(source.title)} data-testid="answer">
           <text className="text-body">
             Take the 14:10 ferry: it crosses in about 40 minutes<Citation source="ferry" /> and lands before the rain starts around four<Citation source="forecast" />. Leave the tent in the car<Citation source="notes" />.

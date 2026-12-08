@@ -52,7 +52,7 @@ export function Reply() {
         value={draft.value}
         onChange={next => draft.set(next)}
         label="Reply"
-        isLabelHidden
+        labelHidden
         placeholder="Write a reply"
         rows={1}
         maxRows={5}
@@ -80,7 +80,7 @@ export function Invalid() {
     <TextArea
       bind={reason}
       label="Why are you leaving?"
-      isRequired
+      required
       status={short ? { type: 'error', message: 'Write at least 10 characters.' } : undefined}
       data-testid="reason"
     />
@@ -109,7 +109,7 @@ import { TextArea } from '@liulidesign/core/TextArea';
 
 /** Terms the reader can select and copy but not change. */
 export function ReadOnly() {
-  return <TextArea value={'Returns are free within 30 days.\nItems must be unused.'} onChange={unused} label="Return policy" rows={2} isReadOnly data-testid="policy" />;
+  return <TextArea value={'Returns are free within 30 days.\nItems must be unused.'} onChange={unused} label="Return policy" rows={2} readOnly data-testid="policy" />;
 }
 ```
 
@@ -142,14 +142,14 @@ export function CheckedOnLeave() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
@@ -159,15 +159,15 @@ export function CheckedOnLeave() {
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
 | `rows` | `number` | `3` | Lines shown while empty or short. |
 | `maxRows` | `number` | `8` | Lines it grows to as the text gets longer; then it scrolls. Never below `rows`. |
-| `inputMode` | `"decimal" \| "email" \| "numeric" \| "tel" \| "text"` |  |  |
+| `inputMode` | `TextAreaInputMode` |  |  |
 | `autoComplete` | `AutoComplete` |  |  |
-| `enterKeyHint` | `"done" \| "enter" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The keyboard's action key. `send`, `go`, `done` and `search` make Return submit and Shift+Return add a line. |
-| `autoCapitalize` | `"characters" \| "none" \| "sentences" \| "words"` |  |  |
-| `hasSpellCheck` | `boolean` |  | Unset follows the platform. |
-| `hasAutoFocus` | `boolean` | `false` | Focus it when it first appears. |
+| `enterKeyHint` | `TextAreaEnterKeyHint` |  | The keyboard's action key. `send`, `go`, `done` and `search` make Return submit and Shift+Return add a line. |
+| `autoCapitalize` | `TextAreaAutoCapitalize` |  |  |
+| `spellCheck` | `boolean` |  | Unset follows the platform. |
+| `autoFocus` | `boolean` | `false` | Focus it when it first appears. |
 | `maxLength` | `number` |  |  |
 | `hasCount` | `boolean` | `false` | Shows how much of `maxLength` is used, at the bottom end of the box: "118 / 280". Needs `maxLength`. |
-| `isReadOnly` | `boolean` | `false` | Shows the text without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `isDisabled`. |
+| `readOnly` | `boolean` | `false` | Shows the text without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `disabled`. |
 | `onSubmit` | `((value: string) => void)` |  | The keyboard's action key, or Return when `enterKeyHint` makes it submit. |
 | `onFocus` | `(() => void)` |  | Runs when the editor takes focus. |
 | `onBlur` | `(() => void)` |  | Runs when the editor loses focus: the moment to check text the person has finished writing. |
@@ -197,7 +197,7 @@ export function CheckedOnLeave() {
 - Pattern: textbox.
 - Name: label.
 - Description: description, or disabledMessage while disabled, then the status message.
-- States: disabled (from isDisabled); invalid (from status.type === 'error'); required (from isRequired).
+- States: disabled (from disabled); invalid (from status.type === 'error'); required (from required).
 - Return: a new line; with enterKeyHint send, go, done or search it runs onSubmit.
 - Shift+Return: a new line when Return submits.
 - The editor is named by the label even when the label is hidden; the placeholder is not its name.

@@ -8,7 +8,7 @@ const labels = [
   { value: 'recipes', label: 'Recipes' },
   { value: 'garden', label: 'Garden' },
   { value: 'money', label: 'Money' },
-  { value: 'archive', label: 'Archive', isDisabled: true },
+  { value: 'archive', label: 'Archive', disabled: true },
 ];
 
 /** Labels for a note: the chosen ones are tokens in the field, the list opens from its end. */
@@ -36,7 +36,7 @@ export function Empty() {
       items={[{ value: 'design', label: 'Design' }, { value: 'eng', label: 'Engineering' }, { value: 'support', label: 'Support' }]}
       placeholder="No teams yet"
       addLabel="Add a team"
-      isRequired
+      required
       status={chosen.value.length === 0 ? { type: 'error', message: 'Choose at least one team.' } : undefined}
       data-testid="teams"
     />
@@ -44,12 +44,12 @@ export function Empty() {
 }
 
 export function StateDisabled() {
-  return <MultiSelect value={['travel']} onChange={unused} label="Labels" items={labels} addLabel="Add a label" isDisabled disabledMessage="Labels are set by the owner." />;
+  return <MultiSelect value={['travel']} onChange={unused} label="Labels" items={labels} addLabel="Add a label" disabled disabledMessage="Labels are set by the owner." />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <MultiSelect value={['travel']} onChange={unused} label="Labels" isLabelHidden items={labels} addLabel="Add a label" className="w-36" />;
+  return <MultiSelect value={['travel']} onChange={unused} label="Labels" labelHidden items={labels} addLabel="Add a label" className="w-36" />;
 }
 
 /** The playground's props that are not plain values. */

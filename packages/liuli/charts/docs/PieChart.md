@@ -144,14 +144,14 @@ export function Months() {
 | `totalLabel` | `string \| null` |  | Names the total shown in a donut's hole. `null` leaves the hole empty until a part is chosen. A donut's defaults to "Total" in the page's language; a solid pie shows no total without one. |
 | `otherLabel` | `string` |  | Names one part that gathers every part after the first `maxParts`: "Other". Without it every part is drawn up to 24, and any past those are one part named "Other" in the page's language. |
 | `maxParts` | `number` | `5` | How many parts keep their own slice when `otherLabel` is set. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | The legend lists each part with its amount and share. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | The legend lists each part with its amount and share. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The chosen part's key; its slice grows a little and keeps its colour, the rest step back. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes each legend row a button; runs with its part's key, or `null` when the chosen one is pressed again. |
 | `defaultValue` | `string \| null` |  | Where the choice starts when the chart keeps it itself: give this instead of `value`; `onChange` still hears each choice. |
 | `bind` | `Local<string \| null>` |  | A View-local cell holding the chosen key, read and written instead of `value` with `onChange`; `onChange` still hears each choice. |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  | What to say when no part has an amount. Defaults to "No data" in the page's language. |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
@@ -166,7 +166,7 @@ export function Months() {
 | --- | --- | --- | --- |
 | plot | `<view>` | yes | The box that centres the ring. |
 | drawing | `<vector>` | no | The slices, clockwise from the top with a constant gap between them; with `onChange` a tap chooses a slice. Hidden from assistive tech, which chooses in the legend. |
-| centre | `<view>` | no | A donut's hole: the total under `totalLabel`, or the chosen part; announced when it changes. |
+| center | `<view>` | no | A donut's hole: the total under `totalLabel`, or the chosen part; announced when it changes. |
 
 ## What an app may override
 
@@ -180,7 +180,7 @@ export function Months() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the legend rows when they can be pressed.
 - Enter or Space: Chooses the part, or lets it go.
 - Press target: md 36 px.

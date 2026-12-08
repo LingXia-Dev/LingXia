@@ -64,7 +64,7 @@ export function Follow() {
 | --- | --- | --- | --- |
 | `anchor` (required) | `{ index: number; align: "end"; seq: number; }` |  | None while the List is empty. |
 | `onScrollEdge` (required) | `(event: ScrollEdgeEvent) => void` |  |  |
-| `isAtEnd` (required) | `boolean` |  | The newest message is in view. |
+| `atEnd` (required) | `boolean` |  | The newest message is in view. |
 | `unseen` (required) | `number` |  | Messages that arrived while the reader was further up. |
 | `jumpToLatest` (required) | `() => void` |  | Scrolls to the newest message. |
 

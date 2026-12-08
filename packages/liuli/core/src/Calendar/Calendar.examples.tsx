@@ -15,7 +15,7 @@ export function Stay() {
   const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
   return (
     <view className="gap-2">
-      <Calendar label="Stay" isRange bind={stay} min={today} today={today} data-testid="stay" />
+      <Calendar label="Stay" selection="range" bind={stay} min={today} today={today} data-testid="stay" />
       <text role="status" className="px-2 text-footnote text-muted tabular-nums">{`${stay.value.start ?? ''} – ${stay.value.end ?? ''}`}</text>
     </view>
   );
@@ -26,7 +26,7 @@ export function Booking() {
   const booking = useLocal<CalendarRange>({ start: null, end: null });
   return (
     <view className="gap-2">
-      <Calendar label="Booking" isRange bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid="booking" />
+      <Calendar label="Booking" selection="range" bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid="booking" />
       <text role="status" className="px-2 text-footnote text-muted">Two to seven days.</text>
     </view>
   );

@@ -37,5 +37,5 @@ export function Single() {
 }
 
 export function Specimen() {
-  return <RadarChart rows={skills} x="skill" y={players} label="Scores by skill" domainMax={10} legendPosition="none" size="sm" />;
+  return <RadarChart rows={skills} x="skill" y={players} label="Scores by skill" domainMax={10} legendPlacement="none" size="sm" />;
 }

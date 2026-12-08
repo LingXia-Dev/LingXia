@@ -72,7 +72,7 @@ export function Required() {
     <RadioGroup
       bind={reason}
       label="Why are you leaving?"
-      isRequired
+      required
       status={reason.value === null ? { type: 'error', message: 'Choose a reason.' } : undefined}
       items={[{ value: 'price', label: 'It costs too much' }, { value: 'features', label: 'It is missing something I need' }, { value: 'other', label: 'Something else' }]}
       data-testid="reason"
@@ -91,16 +91,16 @@ export function StateInvalid() {
 }
 
 export function StateDisabledOption() {
-  return <Held value={'monthly' as string | null}>{(billing, set) => <RadioGroup value={billing} onChange={set} label="Billing" items={[pair[0], { ...pair[1], isDisabled: true }]} />}</Held>;
+  return <Held value={'monthly' as string | null}>{(billing, set) => <RadioGroup value={billing} onChange={set} label="Billing" items={[pair[0], { ...pair[1], disabled: true }]} />}</Held>;
 }
 
 export function StateDisabled() {
-  return <RadioGroup value="monthly" onChange={unused} label="Billing" items={pair} isDisabled disabledMessage="Set by your team." />;
+  return <RadioGroup value="monthly" onChange={unused} label="Billing" items={pair} disabled disabledMessage="Set by your team." />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <RadioGroup value="a" onChange={unused} label="Plan" isLabelHidden size="sm" items={[{ value: 'a', label: 'Monthly' }, { value: 'b', label: 'Yearly' }]} />;
+  return <RadioGroup value="a" onChange={unused} label="Plan" labelHidden size="sm" items={[{ value: 'a', label: 'Monthly' }, { value: 'b', label: 'Yearly' }]} />;
 }
 
 /** Two short options side by side. */

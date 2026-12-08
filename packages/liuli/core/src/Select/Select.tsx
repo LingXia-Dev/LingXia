@@ -17,7 +17,7 @@ export interface SelectOption<V extends string = string> {
   /** The text in the box and in the list. */
   label: string;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** The heading the list shows it under; give the options of one group one after another. */
   group?: string;
 }
@@ -60,19 +60,19 @@ export type SelectProps<V extends string = string> = FieldOwnProps & SelectBindi
 /** One choice from a list that opens on demand, with Field's label, help text and status. */
 export function Select<V extends string = string>(props: SelectProps<V>) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled: ownDisabled = false, disabledMessage, size: ownSize,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled: ownDisabled = false, disabledMessage, size: ownSize,
     items, placeholder, hasClear = false, clearLabel, onFocus, onBlur, className, 'data-testid': testId,
   } = props;
   const group = useJoined();
-  const isDisabled = ownDisabled || group?.isDisabled === true;
+  const disabled = ownDisabled || group?.disabled === true;
   const joined = group?.edge ?? null;
   const edgeStatus = status?.type ?? group?.status;
   const size = useControlSize(ownSize ?? group?.size);
-  const choices = items.map(option => ({ value: option.value, label: option.label, disabled: option.isDisabled, group: option.group }));
+  const choices = items.map(option => ({ value: option.value, label: option.label, disabled: option.disabled, group: option.group }));
   const current = props.bind ? props.bind.value : props.value;
   // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
   const set = (next: V | null) => (props.bind ? (props.bind as Local<string | null>).set(next) : props.onChange(next));
-  const showClear = hasClear && current !== null && !isDisabled;
+  const showClear = hasClear && current !== null && !disabled;
   const dock = useClearDock(chevronLane);
   // The chevron's lane and the gap before the label grow with the text, as the chevron does.
   const room = dock && { paddingInlineEnd: dock.insetInlineEnd + (showClear ? clearRoom : 0) };
@@ -82,7 +82,7 @@ export function Select<V extends string = string>(props: SelectProps<V>) {
     <view className={r.clear.wrap}>
       {selectEl}
       <view aria-hidden className={r.chevron.lane}>
-        <Glyph name="chevron-down" side={chevronLane} className={cx(r.chevron.base, isDisabled && r.chevron.disabled)} />
+        <Glyph name="chevron-down" side={chevronLane} className={cx(r.chevron.base, disabled && r.chevron.disabled)} />
       </view>
       {showClear && (
         <view className={cx(r.clear.dock, !dock && r.clear.dockEnd.chevron)} style={dock}>
@@ -95,14 +95,14 @@ export function Select<V extends string = string>(props: SelectProps<V>) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden || (joined !== null && joined !== 'only')}
+      labelHidden={labelHidden || (joined !== null && joined !== 'only')}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={cx(joined && joinedPlace[joined], className)}

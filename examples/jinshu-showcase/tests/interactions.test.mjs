@@ -120,7 +120,7 @@ test('paragraph: the editor grows with its lines and Bold at a caret wraps only 
 });
 
 test('paragraph: opening and leaving an unchanged paragraph emits no ops; edits keep atoms and tones', async () => {
-  const atom = { id: 'at_1', inline: 'x-demo-term', version: 1, attrs: { key: 'GPU' }, fallback: 'GPU' };
+  const atom = { id: 'at_1', inline: 'x-demo-term', version: 1, attributes: { key: 'GPU' }, fallback: 'GPU' };
   const runs = [{ text: '2*3*4 ' }, atom, { text: ' warm', highlight: 'warning' }];
   const doc = createDocument({ blocks: [paragraph(runs, 'p1'), paragraph('next', 'p2')] });
   const { screen, state } = await mountEditor(doc);
@@ -186,7 +186,7 @@ async function mountReader(data) {
   return { screen };
 }
 
-test('reader: a code block copies its code by default; isCodeCopyable={false} takes the button away', async () => {
+test('reader: a code block copies its code by default; hasCodeCopyButton={false} takes the button away', async () => {
   const doc = createDocument({ blocks: [codeBlock('ts', 'const x = 1;\nconsole.log(x);', { id: 'code' })] });
   const { screen } = await mountReader({ doc });
   pressText(screen, '复制');

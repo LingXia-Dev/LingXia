@@ -1,5 +1,5 @@
 import { liuliText } from '@liulidesign/core/internal/text';
-import type { ChartFacts, ChartSeriesFacts } from '../internal/data';
+import type { ChartFacts, ChartSeriesFacts } from '../data';
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 const then = (before: string, after: string) => liuliText('@liuli.chart.summary.then', { before, after });
@@ -43,7 +43,8 @@ export function summarize(facts: ChartFacts): string {
   if (facts.kind === 'flow') {
     if (!facts.flows) return liuliText('@liuli.chart.summary.none');
     const { links, total, largest } = facts.flows;
-    return liuliText('@liuli.chart.summary.flows', { stages: String(facts.count), links: String(links), total, value: largest.text, from: largest.from, to: largest.to });
+    const words = { stages: String(facts.count), links: String(links), value: largest.text, from: largest.from, to: largest.to };
+    return total === undefined ? liuliText('@liuli.chart.summary.flowsLoop', words) : liuliText('@liuli.chart.summary.flows', { ...words, total });
   }
   if (facts.axes) {
     if (!facts.count) return liuliText('@liuli.chart.summary.none');

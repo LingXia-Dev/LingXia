@@ -23,7 +23,7 @@ const folders: TreeNode[] = [
   { id: 'shared', label: 'Shared with me', icon: 'users', endText: '6', children: [
     { id: 'plan', label: 'Q3 plan', icon: 'file' },
   ] },
-  { id: 'archive', label: 'Archive', icon: 'folder', isDisabled: true },
+  { id: 'archive', label: 'Archive', icon: 'folder', disabled: true },
 ];
 
 /** Folders with their notes: a branch opens in place, and the row that was pressed is the current one. */

@@ -103,7 +103,7 @@ export function Required() {
     <RadioGroup
       bind={reason}
       label="Why are you leaving?"
-      isRequired
+      required
       status={reason.value === null ? { type: 'error', message: 'Choose a reason.' } : undefined}
       items={[{ value: 'price', label: 'It costs too much' }, { value: 'features', label: 'It is missing something I need' }, { value: 'other', label: 'Something else' }]}
       data-testid="reason"
@@ -158,14 +158,14 @@ export function Inline() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `Local<V \| null>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
@@ -175,7 +175,7 @@ export function Inline() {
 | `items` (required) | `readonly RadioOption<V>[]` |  | The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
 | `variant` | `RadioGroupVariant` | `'list'` | `list` stacks plain rows; `divided` rules a hairline between rows, for longer lists such as settings; `card` makes each option a bordered card, for choices with a second line or trailing content. |
 | `orientation` | `RadioGroupOrientation` | `'vertical'` | `horizontal` sets two or three short options side by side; they wrap when the line is full. Not with `variant="divided"`. |
-| `isReadOnly` | `boolean` | `false` | Shows the choice and takes focus, but neither a press nor an arrow changes it. |
+| `readOnly` | `boolean` | `false` | Shows the choice and takes focus, but neither a press nor an arrow changes it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; each option gets `<testid>-<value>`. |
 
@@ -204,7 +204,7 @@ export function Inline() {
 - Pattern: radioGroup.
 - Name: label.
 - Description: description, or disabledMessage while disabled, then the status message.
-- States: checked (from value or bind, on the chosen option); disabled (from isDisabled, or the option's isDisabled); invalid (from status.type === 'error'); required (from isRequired).
+- States: checked (from value or bind, on the chosen option); disabled (from disabled, or the option's disabled); invalid (from status.type === 'error'); required (from required).
 - Tab: Into the group, on the chosen option or else the first..
 - Up / Left, Down / Right: The previous or next option, chosen on arrival; wraps at the ends..
 - Press target: sm 32 px, md 40 px, lg 48 px.

@@ -65,8 +65,8 @@ export function render({ data, actions }: View) {
             description={t('wifi.listenToWifiConnection')}
             action={
               <view className="flex-row gap-2">
-                <Button variant="primary" size="sm" data-testid="wifi-listener-on" isDisabled={listening} clickAction={actions.onWifiConnected} label={t('wifi.on')} />
-                <Button size="sm" data-testid="wifi-listener-off" isDisabled={!listening} clickAction={actions.offWifiConnected} label={t('wifi.off')} />
+                <Button variant="primary" size="sm" data-testid="wifi-listener-on" disabled={listening} clickAction={actions.onWifiConnected} label={t('wifi.on')} />
+                <Button size="sm" data-testid="wifi-listener-off" disabled={!listening} clickAction={actions.offWifiConnected} label={t('wifi.off')} />
               </view>
             }
           >
@@ -102,7 +102,7 @@ export function render({ data, actions }: View) {
             title={t('wifi.scanWifiNetworks')}
             description={t('wifi.getListOfAvailable')}
             action={
-              <Button variant="primary" size="sm" data-testid="wifi-scan" isDisabled={scan.pending} onClick={() => { last.set('scan'); scan.run(); }} label={scan.pending ? t('wifi.scanning') : t('wifi.scan')} />
+              <Button variant="primary" size="sm" data-testid="wifi-scan" disabled={scan.pending} onClick={() => { last.set('scan'); scan.run(); }} label={scan.pending ? t('wifi.scanning') : t('wifi.scan')} />
             }
           >
             {data.wifiList !== null && (
@@ -137,7 +137,7 @@ export function render({ data, actions }: View) {
             <TextInput data-testid="wifi-password" label={t('wifi.password')} bind={password} type="password" placeholder={t('wifi.passwordOptional')} />
             <Button variant="primary"
               data-testid="wifi-connect"
-              isDisabled={!ssid.value.trim() || connect.pending}
+              disabled={!ssid.value.trim() || connect.pending}
               onClick={() => {
                 last.set('connect');
                 connect.run({ ssid: ssid.value.trim(), password: password.value || undefined });

@@ -31,7 +31,7 @@ const people = [
   { value: 'ana', label: 'Ana Lee', description: 'Design' },
   { value: 'ben', label: 'Ben Okafor', description: 'Engineering' },
   { value: 'chloe', label: 'Chloé Martin', description: 'Engineering' },
-  { value: 'dev', label: 'Dev Patel', description: 'On leave until June', isDisabled: true },
+  { value: 'dev', label: 'Dev Patel', description: 'On leave until June', disabled: true },
   { value: 'emi', label: 'Emi Sato', description: 'Research' },
 ];
 
@@ -108,7 +108,7 @@ export function StateInvalid() {
           items={countries}
           placeholder="Choose a country"
           status={country === null ? { type: 'error', message: 'Choose where to ship to.' } : undefined}
-          isRequired
+          required
           searchLabel="Search countries"
           noMatchesLabel="No country matches"
           data-testid="invalid"
@@ -119,7 +119,7 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <Combobox label="Country" value="kenya" onChange={unused} items={countries} isDisabled searchLabel="Search countries" noMatchesLabel="No country matches" data-testid="disabled" />;
+  return <Combobox label="Country" value="kenya" onChange={unused} items={countries} disabled searchLabel="Search countries" noMatchesLabel="No country matches" data-testid="disabled" />;
 }
 
 /** In a form, beside the fields it belongs with. */
@@ -128,7 +128,7 @@ export function Shipping() {
   const saved = useLocal('');
   return (
     <view className="gap-4">
-      <Combobox label="Ship to" bind={country} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" isRequired data-testid="ship-to" />
+      <Combobox label="Ship to" bind={country} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" required data-testid="ship-to" />
       <Button label="Save address" variant="primary" width="content" onClick={() => saved.set(country.value ?? '')} data-testid="save-address" />
       {saved.value !== '' && <text role="status" data-testid="saved" className="text-footnote text-muted">{`Saved: ${saved.value}`}</text>}
     </view>
@@ -143,7 +143,7 @@ export function Clearable() {
 
 /** The home tile. */
 export function Specimen() {
-  return <Combobox label="Country" isLabelHidden value="kenya" onChange={unused} items={countries} size="sm" searchLabel="Search countries" noMatchesLabel="No country matches" className="w-32" />;
+  return <Combobox label="Country" labelHidden value="kenya" onChange={unused} items={countries} size="sm" searchLabel="Search countries" noMatchesLabel="No country matches" className="w-32" />;
 }
 
 /** The playground's props that are not plain values. */

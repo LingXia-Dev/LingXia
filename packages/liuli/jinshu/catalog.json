@@ -88,8 +88,8 @@
         "sides": "view",
         "side": "view",
         "sideLabel": "text",
-        "attrs": "view",
-        "attr": "text",
+        "attributes": "view",
+        "attribute": "text",
         "empty": "text"
       },
       "accessibility": {
@@ -305,29 +305,36 @@
           "description": "The ops of each edit to `doc`, for the page to apply with `applyOps`."
         },
         {
-          "name": "isReadOnly",
+          "name": "readOnly",
           "type": "boolean",
           "required": false,
-          "description": "Read-only: hides editing chrome, keeps selection and copy."
+          "description": "Read-only: hides editing chrome, keeps selection and copy.",
+          "default": "false"
         },
         {
-          "name": "isToolbarSticky",
-          "type": "boolean",
+          "name": "toolbar",
+          "type": "JinshuEditorToolbar",
           "required": false,
-          "description": "Pins the bottom formatting bar and any open top search or review bar while scrolling.",
-          "default": "true"
+          "description": "`sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `static` lets them scroll with the document.",
+          "values": [
+            "sticky",
+            "static"
+          ],
+          "default": "'sticky'"
         },
         {
-          "name": "isTypewriter",
+          "name": "typewriterMode",
           "type": "boolean",
           "required": false,
-          "description": "Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll."
+          "description": "Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll.",
+          "default": "false"
         },
         {
-          "name": "isFocusMode",
+          "name": "focusMode",
           "type": "boolean",
           "required": false,
-          "description": "Focus mode: while a block is edited, every other block is dimmed."
+          "description": "Focus mode: while a block is edited, every other block is dimmed.",
+          "default": "false"
         },
         {
           "name": "toolbarActions",
@@ -342,7 +349,7 @@
           "description": "Hands blocks to the app's agent as context; offered in each block's menu when set."
         },
         {
-          "name": "hasConfirmLeave",
+          "name": "confirmLeave",
           "type": "boolean",
           "required": false,
           "description": "Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes.",
@@ -350,7 +357,7 @@
         },
         {
           "name": "saveStatus",
-          "type": "\"dirty\" | \"failed\" | \"saved\" | \"saving\"",
+          "type": "JinshuEditorSaveStatus",
           "required": false,
           "description": "Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up.",
           "values": [
@@ -361,7 +368,7 @@
           ]
         },
         {
-          "name": "onSave",
+          "name": "saveAction",
           "type": "(() => void | Promise<unknown>)",
           "required": false,
           "description": "Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered."
@@ -410,7 +417,7 @@
           "name": "customBlocks",
           "type": "Readonly<Record<string, CustomBlockRenderer>>",
           "required": false,
-          "description": "Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attrs."
+          "description": "Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attributes."
         },
         {
           "name": "customInlines",
@@ -420,13 +427,13 @@
         },
         {
           "name": "onLinkClick",
-          "type": "((href: string, blockId: string) => void)",
+          "type": "((href: string, details: { readonly blockId: string; }) => void)",
           "required": false,
           "description": "As on JinshuView."
         },
         {
-          "name": "onFileAction",
-          "type": "((info: { readonly blockId: string; readonly src: string; readonly action: \"open\" | \"download\"; }) => void)",
+          "name": "onFileClick",
+          "type": "((src: string, details: { readonly blockId: string; readonly action: JinshuEditorFileAction; }) => void)",
           "required": false,
           "description": "As on JinshuView."
         },
@@ -647,17 +654,17 @@
         {
           "name": "Draft",
           "title": "A draft the page holds",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { callout, codeBlock, createDocument, heading, list, listItem, paragraph, table } from '@liulidesign/jinshu/schema';\nimport { applyOps } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst draft = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', 'h1'),\n    paragraph('A limit describes where a function heads.', 'p1'),\n    list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph before you compute.', 'c1p')], { title: 'Tip', id: 'c1' }),\n    table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),\n    codeBlock('ts', 'const f = (x: number) => x * x;\\nf(2);', { id: 'k1', filename: 'square.ts' }),\n  ],\n});\n\n/** The editor on a document the page holds: each edit comes back as ops the page applies. */\nexport function Draft() {\n  const doc = useLocal(draft);\n  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} hasConfirmLeave={false} data-testid=\"draft\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { callout, codeBlock, createDocument, heading, list, listItem, paragraph, table } from '@liulidesign/jinshu/schema';\nimport { applyOps } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst draft = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', 'h1'),\n    paragraph('A limit describes where a function heads.', 'p1'),\n    list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph before you compute.', 'c1p')], { title: 'Tip', id: 'c1' }),\n    table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),\n    codeBlock('ts', 'const f = (x: number) => x * x;\\nf(2);', { id: 'k1', filename: 'square.ts' }),\n  ],\n});\n\n/** The editor on a document the page holds: each edit comes back as ops the page applies. */\nexport function Draft() {\n  const doc = useLocal(draft);\n  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} confirmLeave={false} data-testid=\"draft\" />;\n}"
         },
         {
           "name": "AskAgent",
           "title": "Handing blocks to the app's agent",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { applyOps } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst notes = createDocument({\n  title: 'Meeting notes',\n  blocks: [heading(2, 'Decisions', 'n1'), paragraph('Ship the reader first; the editor follows in May.', 'n2'), paragraph('Open: who owns the migration?', 'n3')],\n});\n\n/** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */\nexport function AskAgent() {\n  const doc = useLocal(notes);\n  const asked = useLocal<string>('');\n  return (\n    <view className=\"gap-3\">\n      <JinshuEditor\n        doc={doc.value}\n        onOps={ops => doc.set(applyOps(doc.value, ops).doc)}\n        onAskAgent={ids => asked.set(ids.join(', '))}\n        hasConfirmLeave={false}\n        data-testid=\"ask-agent\"\n      />\n      {asked.value !== '' && <text className=\"text-footnote text-muted\">{`Handed to the assistant: ${asked.value}`}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { applyOps } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst notes = createDocument({\n  title: 'Meeting notes',\n  blocks: [heading(2, 'Decisions', 'n1'), paragraph('Ship the reader first; the editor follows in May.', 'n2'), paragraph('Open: who owns the migration?', 'n3')],\n});\n\n/** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */\nexport function AskAgent() {\n  const doc = useLocal(notes);\n  const asked = useLocal<string>('');\n  return (\n    <view className=\"gap-3\">\n      <JinshuEditor\n        doc={doc.value}\n        onOps={ops => doc.set(applyOps(doc.value, ops).doc)}\n        onAskAgent={ids => asked.set(ids.join(', '))}\n        confirmLeave={false}\n        data-testid=\"ask-agent\"\n      />\n      {asked.value !== '' && <text className=\"text-footnote text-muted\">{`Handed to the assistant: ${asked.value}`}</text>}\n    </view>\n  );\n}"
         },
         {
           "name": "ReadOnly",
           "title": "Read-only",
-          "source": "import { callout, codeBlock, createDocument, heading, list, listItem, paragraph, table } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst draft = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', 'h1'),\n    paragraph('A limit describes where a function heads.', 'p1'),\n    list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph before you compute.', 'c1p')], { title: 'Tip', id: 'c1' }),\n    table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),\n    codeBlock('ts', 'const f = (x: number) => x * x;\\nf(2);', { id: 'k1', filename: 'square.ts' }),\n  ],\n});\n\n/** Read-only: the document with no editing chrome. */\nexport function ReadOnly() {\n  return <JinshuEditor doc={draft} isReadOnly data-testid=\"read-only\" />;\n}"
+          "source": "import { callout, codeBlock, createDocument, heading, list, listItem, paragraph, table } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst draft = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', 'h1'),\n    paragraph('A limit describes where a function heads.', 'p1'),\n    list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph before you compute.', 'c1p')], { title: 'Tip', id: 'c1' }),\n    table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),\n    codeBlock('ts', 'const f = (x: number) => x * x;\\nf(2);', { id: 'k1', filename: 'square.ts' }),\n  ],\n});\n\n/** Read-only: the document with no editing chrome. */\nexport function ReadOnly() {\n  return <JinshuEditor doc={draft} readOnly data-testid=\"read-only\" />;\n}"
         }
       ],
       "gaps": [
@@ -671,7 +678,7 @@
         "History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
         "A table's header row scrolls with the page; it does not stay pinned.",
-        "`isTypewriter` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.",
+        "`typewriterMode` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.",
         "Find counts and steps through at most 999 matches; Replace all replaces every one."
       ],
       "theming": {
@@ -842,7 +849,8 @@
           "name": "hasUpdateHighlights",
           "type": "boolean",
           "required": false,
-          "description": "Tints the blocks a live update changed, briefly."
+          "description": "Tints the blocks a live update changed, briefly.",
+          "default": "false"
         },
         {
           "name": "hasAgentFeedback",
@@ -853,18 +861,18 @@
         },
         {
           "name": "onLinkClick",
-          "type": "((href: string, blockId: string) => void)",
+          "type": "((href: string, details: { readonly blockId: string; }) => void)",
           "required": false,
-          "description": "Runs with a pressed link's address and its block; the app opens it. In-page links scroll on their own."
+          "description": "Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own."
         },
         {
-          "name": "onFileAction",
-          "type": "((info: { readonly blockId: string; readonly src: string; readonly action: \"open\" | \"download\"; }) => void)",
+          "name": "onFileClick",
+          "type": "((src: string, details: { readonly blockId: string; readonly action: JinshuViewFileAction; }) => void)",
           "required": false,
-          "description": "A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing."
+          "description": "Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing."
         },
         {
-          "name": "isCodeCopyable",
+          "name": "hasCodeCopyButton",
           "type": "boolean",
           "required": false,
           "description": "A Copy button on each code block that puts its code on the clipboard.",
@@ -872,16 +880,20 @@
         },
         {
           "name": "onCopyCode",
-          "type": "((code: string, blockId: string) => void)",
+          "type": "((code: string, details: { readonly blockId: string; }) => void)",
           "required": false,
-          "description": "A code block's code was copied: for counting, not for copying."
+          "description": "A code block's code was copied, with its block's id in `details`: for counting, not for copying."
         },
         {
-          "name": "isSelectable",
-          "type": "boolean",
+          "name": "userSelect",
+          "type": "JinshuViewUserSelect",
           "required": false,
-          "description": "Text can be selected and copied, up to the page's budget of selectable nodes.",
-          "default": "true"
+          "description": "`text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off.",
+          "values": [
+            "text",
+            "none"
+          ],
+          "default": "'text'"
         },
         {
           "name": "hasTitle",
@@ -891,14 +903,18 @@
           "default": "true"
         },
         {
-          "name": "isFullWidth",
-          "type": "boolean",
+          "name": "contentWidth",
+          "type": "JinshuViewContentWidth",
           "required": false,
-          "description": "Fills its container instead of a 65-character reading measure.",
-          "default": "false"
+          "description": "`prose` keeps the blocks to a 65-character reading measure; `full` fills the container.",
+          "values": [
+            "prose",
+            "full"
+          ],
+          "default": "'prose'"
         },
         {
-          "name": "isScrollable",
+          "name": "scrollable",
           "type": "boolean",
           "required": false,
           "description": "Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built.",
@@ -1090,7 +1106,7 @@
         {
           "name": "Attachments",
           "title": "Files, inline or attached",
-          "source": "import { Said } from '@liulidesign/core/internal/example';\nimport { createDocument, fileBlock, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst handbook = createDocument({\n  title: 'Course handbook',\n  blocks: [\n    paragraph('Everything you need for the term, in two files.', 'hp'),\n    fileBlock('https://example.com/handbook.pdf', 'handbook.pdf', { pageCount: 36, sizeBytes: 2_400_000, display: 'inline', id: 'hf1' }),\n    fileBlock('https://example.com/timetable.xlsx', 'timetable.xlsx', { sizeBytes: 64_000, description: 'Spring term', id: 'hf2' }),\n  ],\n});\n\n/** Attachments: the app decides which files may show inline and handles the download. */\nexport function Attachments() {\n  return (\n    <Said>\n      {say => (\n        <JinshuView\n          doc={handbook}\n          filePolicy={{ default: 'attachment', inline: 'allow' }}\n          onFileAction={({ src, action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}\n          data-testid=\"attachments\"\n        />\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '@liulidesign/core/internal/example';\nimport { createDocument, fileBlock, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst handbook = createDocument({\n  title: 'Course handbook',\n  blocks: [\n    paragraph('Everything you need for the term, in two files.', 'hp'),\n    fileBlock('https://example.com/handbook.pdf', 'handbook.pdf', { pageCount: 36, sizeBytes: 2_400_000, display: 'inline', id: 'hf1' }),\n    fileBlock('https://example.com/timetable.xlsx', 'timetable.xlsx', { sizeBytes: 64_000, description: 'Spring term', id: 'hf2' }),\n  ],\n});\n\n/** Attachments: the app decides which files may show inline and handles the download. */\nexport function Attachments() {\n  return (\n    <Said>\n      {say => (\n        <JinshuView\n          doc={handbook}\n          filePolicy={{ default: 'attachment', inline: 'allow' }}\n          onFileClick={(src, { action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}\n          data-testid=\"attachments\"\n        />\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "Unavailable",

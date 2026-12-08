@@ -39,7 +39,7 @@ test('off: the page\'s surface on a page, the overlay\'s in a sheet\'s footer; o
     import { Dialog } from '@liulidesign/core/Dialog';
     export function render() { return <page>
       <ToggleButton label="Bold" value={false} onChange={() => {}} data-testid="page" />
-      <Dialog placement="bottom" isOpen onOpenChange={() => {}} label="Format" actions={<><ToggleButton label="Italic" value={false} onChange={() => {}} data-testid="off" /><ToggleButton label="Mono" value onChange={() => {}} data-testid="on" /></>} />
+      <Dialog placement="bottom" open onOpenChange={() => {}} label="Format" actions={<><ToggleButton label="Italic" value={false} onChange={() => {}} data-testid="off" /><ToggleButton label="Mono" value onChange={() => {}} data-testid="on" /></>} />
     </page>; }`);
   assert.equal(screen.getByTestId('page').props.background, 'surface');
   assert.equal(screen.getByTestId('off').props.background, 'surface-overlay');
@@ -87,7 +87,7 @@ test('a ToggleButton in a disabled ButtonGroup is disabled', async () => {
   const screen = await renderPage(`
     import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
     import { ToggleButton } from '@liulidesign/core/ToggleButton';
-    export function render() { return <page><ButtonGroup label="Style" isDisabled><ToggleButton label="Bold" value={false} onChange={() => {}} data-testid="b" /></ButtonGroup></page>; }
+    export function render() { return <page><ButtonGroup label="Style" disabled><ToggleButton label="Bold" value={false} onChange={() => {}} data-testid="b" /></ButtonGroup></page>; }
   `);
   assert.equal(screen.getByTestId('b').props.enabled, 0);
 });

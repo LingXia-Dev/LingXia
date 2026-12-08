@@ -17,13 +17,13 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'plot', required: true, description: 'The box that centres the ring.' },
     { part: 'drawing', required: false, description: 'The slices, clockwise from the top with a constant gap between them; with `onChange` a tap chooses a slice. Hidden from assistive tech, which chooses in the legend.' },
-    { part: 'centre', required: false, description: 'A donut\'s hole: the total under `totalLabel`, or the chosen part; announced when it changes.' },
+    { part: 'center', required: false, description: 'A donut\'s hole: the total under `totalLabel`, or the chosen part; announced when it changes.' },
   ],
   accessibility: {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Tab', effect: 'Moves through the legend rows when they can be pressed' },
       { keys: 'Enter or Space', effect: 'Chooses the part, or lets it go' },

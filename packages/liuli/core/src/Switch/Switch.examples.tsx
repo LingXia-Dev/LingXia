@@ -45,7 +45,7 @@ export function LabelHidden() {
   return (
     <view className="flex-row items-center gap-3">
       <text className="grow text-body text-text">Keep this chat at the top</text>
-      <Switch bind={pinned} label="Pin chat" isLabelHidden data-testid="pin" />
+      <Switch bind={pinned} label="Pin chat" labelHidden data-testid="pin" />
     </view>
   );
 }
@@ -68,15 +68,15 @@ export function StateOn() {
 }
 
 export function StateReadOnlyOn() {
-  return <Switch value onChange={unused} label="Automatic updates" description="Set by your organisation" isReadOnly data-testid="read-only-on" />;
+  return <Switch value onChange={unused} label="Automatic updates" description="Set by your organisation" readOnly data-testid="read-only-on" />;
 }
 
 export function StateDisabledOff() {
-  return <Switch value={false} onChange={unused} label="Wi-Fi" isDisabled />;
+  return <Switch value={false} onChange={unused} label="Wi-Fi" disabled />;
 }
 
 export function StateDisabledOn() {
-  return <Switch value onChange={unused} label="Wi-Fi" isDisabled />;
+  return <Switch value onChange={unused} label="Wi-Fi" disabled />;
 }
 
 /** The home tile. */
@@ -121,9 +121,9 @@ export function SavedLabelHidden() {
     <view className="-m-5 divide-y divide-line">
       <view className="flex-row items-center gap-3 px-4 py-2.5 min-h-control-lg">
         <text className="grow text-body text-text">Keep this chat at the top</text>
-        <Switch bind={pinned} label="Pin chat" isLabelHidden changeAction={offline} data-testid="pin-saved" />
+        <Switch bind={pinned} label="Pin chat" labelHidden changeAction={offline} data-testid="pin-saved" />
       </view>
-      <Item label="Back up photos" description="Over Wi-Fi only." endContent={<Switch bind={backup} label="Back up photos" isLabelHidden changeAction={offline} data-testid="backup-saved" />} data-testid="backup-row" />
+      <Item label="Back up photos" description="Over Wi-Fi only." endContent={<Switch bind={backup} label="Back up photos" labelHidden changeAction={offline} data-testid="backup-saved" />} data-testid="backup-row" />
     </view>
   );
 }

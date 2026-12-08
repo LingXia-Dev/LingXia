@@ -20,8 +20,8 @@ export const jinshuDiffParts = {
   sides: 'view',
   side: 'view',
   sideLabel: 'text',
-  attrs: 'view',
-  attr: 'text',
+  attributes: 'view',
+  attribute: 'text',
   empty: 'text',
 } as const;
 
@@ -98,10 +98,10 @@ export const jinshuDiffRecipe = {
     before: 'text-caption font-medium text-danger',
     after: 'text-caption font-medium text-success',
   },
-  attrs: {
+  attributes: {
     base: 'gap-1 pt-1 border-t border-line',
   },
-  attr: {
+  attribute: {
     base: 'text-caption font-mono text-muted',
   },
   empty: {

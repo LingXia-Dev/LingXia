@@ -31,7 +31,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: null,
     description: [],
-    states: [{ state: 'busy', from: 'isBusy' }],
+    states: [{ state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Tab', effect: 'Reaches the action and the dismiss button after the page.' },
       { keys: 'Escape', effect: 'Nothing on the toast; it stays with what has focus.' },
@@ -57,7 +57,7 @@ export const doc: ComponentDoc = {
       'Offer Undo for an action that is easy to regret.',
       'Give a running message an `id`, so each update replaces it; while the work runs make it busy, and end with the result.',
       'Show a failure with `toast.show(e)` in its `catch`: it reads as the `errorText` words, `danger`, and a cancel shows nothing.',
-      'Where a page keeps a control or bar at the bottom end, move the toasts with `position` or keep that edge clear with `inset`; they show in the bottom end corner, up to 400 pt wide.',
+      'Where a page keeps a control or bar at the bottom end, move the toasts with `placement` or keep that edge clear with `inset`; they show in the bottom end corner, up to 400 pt wide.',
     ],
     dont: [
       'Put something people must read or act on in a toast; use a Banner or a Dialog.',

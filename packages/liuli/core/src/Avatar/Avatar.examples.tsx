@@ -68,7 +68,7 @@ export function Group() {
 export function WithName() {
   return (
     <view className="flex-row items-center gap-3">
-      <Avatar name="Kai Chen" isDecorative />
+      <Avatar name="Kai Chen" decorative />
       <view className="gap-0.5">
         <text className="text-body font-medium text-text">Kai Chen</text>
         <text className="text-footnote text-muted">Edited 2 minutes ago</text>
@@ -125,14 +125,14 @@ export function Teams() {
   return (
     <view className="gap-3">
       <view className="flex-row items-center gap-3">
-        <Avatar name="Design Systems" shape="rounded" isDecorative data-testid="team" />
+        <Avatar name="Design Systems" shape="rounded" decorative data-testid="team" />
         <view className="gap-0.5">
           <text className="text-body font-medium text-text">Design Systems</text>
           <text className="text-footnote text-muted">Team · 12 members</text>
         </view>
       </view>
       <view className="flex-row items-center gap-3">
-        <Avatar name="Ana Lima" isDecorative />
+        <Avatar name="Ana Lima" decorative />
         <view className="gap-0.5">
           <text className="text-body font-medium text-text">Ana Lima</text>
           <text className="text-footnote text-muted">Owner</text>

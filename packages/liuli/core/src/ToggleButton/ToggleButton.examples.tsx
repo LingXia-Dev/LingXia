@@ -35,8 +35,8 @@ export function Icons() {
   return (
     <view className="flex-row flex-wrap items-center gap-2">
       <ToggleButton label="Starred" icon="star" bind={starred} data-testid="icons-starred" />
-      <ToggleButton label="Mute" icon="volume" pressedIcon="mute" isLabelHidden bind={muted} data-testid="icons-mute" />
-      <ToggleButton label="Show hidden files" icon="visible" pressedIcon="hidden" isLabelHidden bind={hidden} data-testid="icons-hidden" />
+      <ToggleButton label="Mute" icon="volume" pressedIcon="mute" labelHidden bind={muted} data-testid="icons-mute" />
+      <ToggleButton label="Show hidden files" icon="visible" pressedIcon="hidden" labelHidden bind={hidden} data-testid="icons-hidden" />
     </view>
   );
 }
@@ -49,8 +49,8 @@ export function Toolbar() {
     <Said>
       {say => (
         <view className="flex-row items-center gap-1">
-          <ToggleButton label="Bold" icon="bold" isLabelHidden variant="ghost" size="sm" bind={bold} data-testid="toolbar-bold" />
-          <ToggleButton label="Italic" icon="italic" isLabelHidden variant="ghost" size="sm" bind={italic} data-testid="toolbar-italic" />
+          <ToggleButton label="Bold" icon="bold" labelHidden variant="ghost" size="sm" bind={bold} data-testid="toolbar-bold" />
+          <ToggleButton label="Italic" icon="italic" labelHidden variant="ghost" size="sm" bind={italic} data-testid="toolbar-italic" />
           <IconButton label="Link" icon="link" size="sm" onClick={() => say('Added a link')} data-testid="toolbar-link" />
         </view>
       )}
@@ -65,10 +65,10 @@ export function Group() {
   const italic = useLocal(false);
   const underline = useLocal(false);
   return (
-    <ButtonGroup label="Text style" isAttached size="sm" data-testid="style">
-      <ToggleButton label="Bold" icon="bold" isLabelHidden bind={bold} data-testid="style-bold" />
-      <ToggleButton label="Italic" icon="italic" isLabelHidden bind={italic} data-testid="style-italic" />
-      <ToggleButton label="Underline" icon="underline" isLabelHidden bind={underline} data-testid="style-underline" />
+    <ButtonGroup label="Text style" attached size="sm" data-testid="style">
+      <ToggleButton label="Bold" icon="bold" labelHidden bind={bold} data-testid="style-bold" />
+      <ToggleButton label="Italic" icon="italic" labelHidden bind={italic} data-testid="style-italic" />
+      <ToggleButton label="Underline" icon="underline" labelHidden bind={underline} data-testid="style-underline" />
     </ButtonGroup>
   );
 }
@@ -104,11 +104,11 @@ export function StateOn() {
 }
 
 export function StateDisabled() {
-  return <ToggleButton label="Starred" value={false} isDisabled onChange={unused} className="self-start" />;
+  return <ToggleButton label="Starred" value={false} disabled onChange={unused} className="self-start" />;
 }
 
 export function StateDisabledOn() {
-  return <ToggleButton label="Starred" value isDisabled onChange={unused} className="self-start" />;
+  return <ToggleButton label="Starred" value disabled onChange={unused} className="self-start" />;
 }
 
 /** The home tile. */

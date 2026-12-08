@@ -1,7 +1,7 @@
 import { cx, useView, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, keysOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
+import { colorOf, keysOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../data';
 import { summarize as summarizeFacts } from '../summary';
 import { gaugeChartRecipe as r } from './GaugeChart.recipe';
 
@@ -35,7 +35,7 @@ export type GaugeChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -72,7 +72,7 @@ function arc(cx: number, cy: number, radius: number, from: number, to: number): 
 /** How far each measure has come against its scale: a dial, rings, or bullet bars with their ranges and targets. */
 export function GaugeChart<Row extends ChartRecord<Row>>({
   rows, x, y, maxField, max = 100, targetField, ranges = [], variant = 'gauge', label: ownLabel, title, description, formatValue: givenFormat, summarize, color = 1,
-  size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: GaugeChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const { language } = useView().env;
@@ -141,13 +141,13 @@ export function GaugeChart<Row extends ChartRecord<Row>>({
   };
 
   const rings = () => {
-    const [centre, wide, gap] = [50, 9, 2.5];
+    const [center, wide, gap] = [50, 9, 2.5];
     const paths: VectorPath[] = shown.flatMap((measure, index) => {
-      const radius = centre - wide / 2 - 1 - index * (wide + gap);
+      const radius = center - wide / 2 - 1 - index * (wide + gap);
       const top = -Math.PI / 2;
       return [
-        { key: `${measure.key}-track`, d: arc(centre, centre, radius, top, top + Math.PI * 2), stroke: `${roleOf(measure.color)}/15`, strokeWidth: wide, fill: 'none' } satisfies VectorPath,
-        ...(measure.share > 0 ? [{ key: `${measure.key}-value`, d: arc(centre, centre, radius, top, top + Math.PI * 2 * Math.min(measure.share, 0.9999)), stroke: roleOf(measure.color), strokeWidth: wide, strokeLinecap: 'round', fill: 'none' } satisfies VectorPath] : []),
+        { key: `${measure.key}-track`, d: arc(center, center, radius, top, top + Math.PI * 2), stroke: `${roleOf(measure.color)}/15`, strokeWidth: wide, fill: 'none' } satisfies VectorPath,
+        ...(measure.share > 0 ? [{ key: `${measure.key}-value`, d: arc(center, center, radius, top, top + Math.PI * 2 * Math.min(measure.share, 0.9999)), stroke: roleOf(measure.color), strokeWidth: wide, strokeLinecap: 'round', fill: 'none' } satisfies VectorPath] : []),
       ];
     });
     return (
@@ -205,14 +205,14 @@ export function GaugeChart<Row extends ChartRecord<Row>>({
       title={title}
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'gauge', count: shown.length, series: [], readings: shown.map(words) })}
-      size={isLoading || error !== undefined || !shown.length ? size : 'fit'}
-      isLoading={isLoading}
+      size={loading || error !== undefined || !shown.length ? size : 'content'}
+      loading={loading}
       plotShape={variant === 'bullet' ? 'bars' : 'ring'}
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!shown.length}
+      empty={!shown.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}

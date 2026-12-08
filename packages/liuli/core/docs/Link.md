@@ -63,7 +63,7 @@ import { Link } from '@liulidesign/core/Link';
 export function Disabled() {
   return (
     <text className="text-footnote text-muted">
-      No code yet? <Link label="Send it again" onClick={unused} isDisabled data-testid="resend" /> in 30 seconds.
+      No code yet? <Link label="Send it again" onClick={unused} disabled data-testid="resend" /> in 30 seconds.
     </text>
   );
 }
@@ -103,7 +103,7 @@ export function ToWebsite() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The linked words. They say where the link goes: "terms of service", never "here". |
-| `isDisabled` | `boolean` | `false` | Takes no press, is drawn faint and is read as unavailable. |
+| `disabled` | `boolean` | `false` | Takes no press, is drawn faint and is read as unavailable. |
 | `data-testid` | `string` |  |  |
 | `onClick` | `(() => void)` |  | Called when the link is pressed: the app opens the page or the address. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
@@ -128,7 +128,7 @@ export function ToWebsite() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: disabled (from isDisabled).
+- States: disabled (from disabled).
 - Tab: Moves to the link.
 - Enter: Follows it.
 - Press target: .

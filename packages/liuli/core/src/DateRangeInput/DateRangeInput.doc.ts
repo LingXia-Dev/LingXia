@@ -26,7 +26,7 @@ export const doc: ComponentDoc = {
     pattern: 'button',
     name: 'label',
     description: ['the chosen span', 'description', 'status message'],
-    states: [{ state: 'expanded', from: 'the open sheet' }, { state: 'disabled', from: 'isDisabled' }, { state: 'modal', from: 'the sheet on touch' }],
+    states: [{ state: 'expanded', from: 'the open sheet' }, { state: 'disabled', from: 'disabled' }, { state: 'modal', from: 'the sheet on touch' }],
     keyboard: [
       { keys: 'Enter or Space', effect: 'On the field: opens the calendar' },
       { keys: 'Tab', effect: 'Through the month buttons and the days' },

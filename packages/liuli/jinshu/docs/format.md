@@ -9,10 +9,9 @@ Jinshu Markup, an XML subset that converts both ways without loss.
 Rules that hold for every field below:
 
 - An optional field equal to its default is left out, and a `true`-only flag is left out when off.
-- Keys the format does not know are kept as they are, so a document from a newer app survives a
-  round trip through an older one.
-- A document, custom block or inline atom with a `version` newer than this package understands is
-  read-only: it renders, and edits to it are refused with problem `VERSION`.
+- A key the tables below do not list is an error (problem `UNKNOWN_FIELD`).
+- A document with a `version` newer than this package reads, or a custom block or inline atom newer
+  than its registered spec, is an error (problem `VERSION`).
 - `update` sets only the fields marked in the `update` column; content changes go through
   `replace` or the text operations.
 
@@ -116,7 +115,7 @@ No fields beyond `id` and `type`.
 | `width` | integer |  |  | ≥ 1 | yes |
 | `height` | integer |  |  | ≥ 1 | yes |
 | `caption` | Inline[] |  |  |  | yes |
-| `size` | string |  | `"full"` | `small` · `medium` · `full` | yes |
+| `size` | string |  | `"full"` | `sm` · `md` · `full` | yes |
 
 ### `video`
 
@@ -158,12 +157,12 @@ No fields beyond `id` and `type`.
 
 ### Custom blocks (`x-<scope>-<name>`)
 
-Registered with `defineBlock`; `attrs` is checked against the block's own schema.
+Registered with `defineBlock`; `attributes` is checked against the block's own schema.
 
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
 | `version` | integer | yes | `1` | ≥ 1 | yes |
-| `attrs` | object | yes |  |  | yes |
+| `attributes` | object | yes |  |  | yes |
 | `fallback` | string |  |  |  | yes |
 | `runs` | Inline[] |  |  |  |  |
 | `blocks` | Block[] |  |  |  |  |
@@ -256,7 +255,7 @@ Registered with `defineInline`.
 | `id` | id | yes |  |  |
 | `inline` | string | yes |  |  |
 | `version` | integer | yes | `1` | ≥ 1 |
-| `attrs` | object | yes |  |  |
+| `attributes` | object | yes |  |  |
 | `fallback` | string | yes |  |  |
 
 ## Markdown
@@ -306,7 +305,7 @@ Not in Markdown: `id`, `title`, `lang`.
 This is the guide the agent tools carry:
 
 ```text
-Jinshu Markup (strict XML subset, lowercase tags, double-quoted attrs, explicit closing tags).
+Jinshu Markup (strict XML subset, lowercase tags, double-quoted attributes, explicit closing tags).
 An attribute has the same name and unit as the JSON field (durationMs="125400", width="480"); lists are comma lists (widths="2,1").
 Blocks (attributes in brackets are optional):
   <p id>inline</p>
@@ -320,13 +319,13 @@ Blocks (attributes in brackets are optional):
   <table id [align="start|center|end"] [widths] [headerRow]><tr id><th|td>inline</th|td></tr> (headerRow="true": the first row is the header)</table>
   <columns id [widths]><col id>blocks</col></columns>
   <divider id/>
-  <image id src [alt] [width] [height] [size="small|medium|full"]><caption>inline</caption></image>
+  <image id src [alt] [width] [height] [size="sm|md|full"]><caption>inline</caption></image>
   <video id src [poster] [durationMs] [seek="any|played-only|none"] [maxRate]><caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track></video>
   <audio id src [title] [cover] [durationMs]><chapter atMs>title</chapter> transcript paragraphs</audio>
   <file id [display="attachment|inline"] src name [mimeType] [sizeBytes] [pageCount] [description]/>
-  <x-scope-name id [version] [fallback]><attrs>{JSON}</attrs>inline or block content</x-scope-name> for custom blocks.
+  <x-scope-name id [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.
 Inline: <b>, <i>, <u>, <s>, <code>, <mark [tone="warning|success|danger"]>, <sub>, <sup>, <a href="...">, <br/>, <math>...</math>,
-  <x-scope-name id [fallback]/> for an inline atom (echo its id to keep it; add <attrs>{JSON}</attrs> to change it).
+  <x-scope-name id [fallback]/> for an inline atom (echo its id to keep it; add <attributes>{JSON}</attributes> to change it).
 Canonical nesting order: a > mark > b > i > u > s > sub/sup > code. Escape only &lt; &gt; &amp; &quot;.
 edit matches `find` against the plain text of the field; `replace` is inline markup (plain text keeps the marks at the match).
 update sets non-structural fields only; change runs/items/blocks/rows/columns with replace.

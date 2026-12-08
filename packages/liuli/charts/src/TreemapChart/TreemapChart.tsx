@@ -1,6 +1,6 @@
 import { cx, useElement, useLocal, useView, type Color, type Local } from '@lingxia/view';
 import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, keysOf, numberFormat, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
+import { colorOf, keysOf, numberFormat, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
 import { summarize as summarizeFacts } from '../summary';
 import { treemapChartRecipe as r } from './TreemapChart.recipe';
 
@@ -31,7 +31,7 @@ export type TreemapChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -50,9 +50,14 @@ const namedFrom = { w: 44, h: 26 };
 const amountFrom = 42;
 const groupHead = 20;
 const gap = 2;
+// A tile's padding down, round its caption lines.
+const tilePadHeight = 10;
 
-/** About how wide a caption is, in points, with the tile's padding: wide script twice as wide as Latin. */
+/** Until a tile's captions are laid out: about how wide one is, wide script twice as wide as Latin, with the tile's padding. */
 const fits = (text: string, width: number) => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! >= 0x2e80 ? 12 : 6.8), 12) <= width;
+
+/** A tile's captions as laid out: whether each is cut, and its line's height. */
+interface Laid { truncated: boolean; height: number }
 
 /** The worst ratio of long side to short among tiles laid in one row along `side`. */
 function worst(row: readonly Item[], side: number, scale: number): number {
@@ -93,7 +98,7 @@ function squarify(items: readonly Item[], rect: Rect): Map<number, Rect> {
 /** Parts of a whole as tiles, each as large as its amount, in groups when there are groups. */
 export function TreemapChart<Row extends ChartRecord<Row>>({
   rows, x, y, groupField, keyField, label: ownLabel, title, description, formatValue: givenFormat, summarize, color = 1,
-  value, onChange, defaultValue, bind, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: TreemapChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -102,8 +107,14 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
   const { language } = useView().env;
   const formatValue = givenFormat ?? numberIn(language);
-  const percent = numberFormat(language, { isPercent: true, maximumFractionDigits: 0 });
+  const percent = numberFormat(language, { percent: true, maximumFractionDigits: 0 });
   const plot = useElement();
+  // Each tile's name and amount as drawn, so a larger text size or another font hides what no longer fits.
+  const laid = useLocal<Readonly<Record<string, Laid>>>({});
+  const report = (slot: string) => (box: { height: number; truncated: boolean }) => {
+    const was = laid.value[slot];
+    if (was?.truncated !== box.truncated || was.height !== box.height) laid.set(latest => ({ ...latest, [slot]: { truncated: box.truncated, height: box.height } }));
+  };
   const data = (rows as readonly ChartRow[]).filter(row => numberOf(row, y) > 0);
   const keys = keysOf(data, keyField ?? x);
   const total = data.reduce((sum, row) => sum + numberOf(row, y), 0);
@@ -141,12 +152,19 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
     const inset = { left: rect.x + padX, top: rect.y + padY, width: rect.w - padX * 2, height: rect.h - padY * 2 };
     const role = roleOf(colorFor(index));
     const isBack = chosen >= 0 && chosen !== index;
-    // Written only where it fits whole: a cut name says less than none.
+    // Written only where it fits whole: a cut name says less than none. A caption that does not fit stays
+    // laid out, unseen, so it shows again once it fits.
     const [name, amount] = [textOf(row, x), formatValue(numberOf(row, y))];
-    const isNamed = size !== 'xs' && inset.height >= namedFrom.h && fits(name, inset.width);
-    const body = isNamed && [
-      <text key="name" className={cx(r.name.base, chosen === index && r.name.chosen)}>{name}</text>,
-      inset.height >= amountFrom && fits(amount, inset.width) && <text key="amount" className={r.amount.base}>{amount}</text>,
+    const [nameAt, amountAt] = [laid.value[`${keys[index]}:name`], laid.value[`${keys[index]}:amount`]];
+    const isNamed = size !== 'xs' && rect.w > 0 && (nameAt
+      ? !nameAt.truncated && inset.height >= nameAt.height + tilePadHeight
+      : inset.height >= namedFrom.h && fits(name, inset.width));
+    const isAmount = isNamed && (amountAt && nameAt
+      ? !amountAt.truncated && inset.height >= nameAt.height + amountAt.height + tilePadHeight
+      : inset.height >= amountFrom && fits(amount, inset.width));
+    const body = size !== 'xs' && rect.w > 0 && [
+      <text key="name" onLayout={report(`${keys[index]}:name`)} className={cx(r.name.base, chosen === index && r.name.selected, !isNamed && r.name.unfit)}>{name}</text>,
+      <text key="amount" onLayout={report(`${keys[index]}:amount`)} className={cx(r.amount.base, !isAmount && r.amount.unfit)}>{amount}</text>,
     ];
     const fill: Color = isBack ? `${role}/10` : chosen === index ? `${role}/45` : `${role}/25`;
     const style = { ...inset, backgroundColor: fill };
@@ -166,13 +184,13 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'pie', count: data.length, series: facts ? [facts] : [] })}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="block"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!data.length}
+      empty={!data.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}

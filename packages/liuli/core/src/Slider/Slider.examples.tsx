@@ -88,7 +88,7 @@ export function Position() {
   return (
     <view className="gap-1">
       <text className="text-body font-medium text-text">Interview with the architect</text>
-      <Slider bind={at} label="Position" isLabelHidden valueLabel={`${time(at.value)} of 3:10`} hasValueBubble max={190} bufferedValue={132} size="sm" data-testid="position" />
+      <Slider bind={at} label="Position" labelHidden valueLabel={`${time(at.value)} of 3:10`} hasValueBubble max={190} bufferedValue={132} size="sm" data-testid="position" />
     </view>
   );
 }
@@ -108,16 +108,16 @@ export function StateDefault() {
 
 /** Disabled with a reason: it takes the description's place while disabled. */
 export function DisabledWithReason() {
-  return <Slider value={30} onChange={unused} label="Download quality" description="Higher uses more storage." isDisabled disabledMessage="Connect to Wi-Fi to change the quality." data-testid="quality" />;
+  return <Slider value={30} onChange={unused} label="Download quality" description="Higher uses more storage." disabled disabledMessage="Connect to Wi-Fi to change the quality." data-testid="quality" />;
 }
 
 export function StateDisabled() {
-  return <Slider value={40} onChange={unused} label="Brightness" description="Set by the system." isDisabled />;
+  return <Slider value={40} onChange={unused} label="Brightness" description="Set by the system." disabled />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <Slider value={60} onChange={unused} label="Volume" isLabelHidden className="w-28" />;
+  return <Slider value={60} onChange={unused} label="Volume" labelHidden className="w-28" />;
 }
 
 /** A short scale with its points named: ticks under the track, labels at the ends and the middle. */

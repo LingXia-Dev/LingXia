@@ -53,7 +53,7 @@ export function VariantTonal() {
               <text className="text-body">Your photos are syncing.</text>
               <view className="flex-row flex-wrap gap-2">
                 <Button label="Pause sync" variant="tonal" startIcon="pause" onClick={() => say('Paused sync')} />
-                <Button label="Sync now" variant="tonal" isDisabled disabledMessage="Already syncing" />
+                <Button label="Sync now" variant="tonal" disabled disabledMessage="Already syncing" />
               </view>
             </view>
           </Card>
@@ -141,7 +141,7 @@ export function DisabledWithReason() {
             label="Continue"
             variant="primary"
             width="fill"
-            isDisabled={!agreed.value}
+            disabled={!agreed.value}
             disabledMessage="Accept the terms first"
             onClick={() => say('Continued')}
             data-testid="continue"
@@ -220,16 +220,16 @@ export function ToPage() {
 | `endContent` | `Child` |  | Drawn after the label: a count, a shortcut hint. Hidden from assistive tech. |
 | `width` | `ButtonWidth` |  | `content` keeps its own width in a column; `fill` stretches across. Unset follows the parent. |
 | `edge` | `ButtonEdge` |  | For a ghost or link button at the edge of a row: its padding hangs past that side, so the label or the icon's drawing lines up with the content edge, as the text above and below does. |
-| `isFocusKept` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
+| `keepFocus` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle attached to the button: to bring focus back to it after an action. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Why it is disabled. With it, a disabled button keeps its Tab stop, is described by the reason, and shows it as a hint under a resting pointer or a long press. |
-| `isLoading` | `boolean` | `false` | Shows a spinner and ignores presses; the button stays focusable and reports busy. |
+| `loading` | `boolean` | `false` | Shows a spinner and ignores presses; the button stays focusable and reports busy. |
 | `className` | `string` |  | Merged last, so its classes win over the recipe's. |
 | `id` | `string` |  | The element's id, for another element that names this button: `aria-actions`, `aria-controls`. |
 | `data-testid` | `string` |  |  |
 | `onClick` | `((event: PressEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
-| `clickAction` | `(() => Promise<unknown>)` |  | An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label. |
+| `clickAction` | `(() => void \| Promise<unknown>)` |  | An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 
 - `onClick` + `clickAction` | `to`: props from one side only.
@@ -241,7 +241,7 @@ export function ToPage() {
 | root | `<button>` | yes | The pressable box: fill, border, press and hover paint. |
 | glyph | `<vector>` | no | `startIcon`, replaced by the spinner while loading, and `endIcon`; from the icon set in use, hidden from assistive tech. |
 | icon | `<view>` | no | The trailing slot that holds `endContent`. |
-| spinner | `<view>` | no | Spins while `isLoading` or a `clickAction` is pending. |
+| spinner | `<view>` | no | Spins while `loading` or a `clickAction` is pending. |
 | label | `<text>` | yes | The text; never truncated, so keep it short. |
 
 ## What an app may override
@@ -256,7 +256,7 @@ export function ToPage() {
 - Pattern: button.
 - Name: label.
 - Description: disabledMessage, while disabled.
-- States: disabled (from isDisabled); busy (from isLoading, or a pending clickAction).
+- States: disabled (from disabled); busy (from loading, or a pending clickAction).
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - A loading button stays enabled and focusable, reports busy, and ignores presses.
 - Disabled, every variant turns to a faint ink fill with muted text, so the label stays readable in both themes.

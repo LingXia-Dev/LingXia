@@ -13,7 +13,7 @@ const workspace = [
   { id: 'projects', title: 'Projects', items: [
     { value: 'launch', label: 'Spring launch' },
     { value: 'research', label: 'User research' },
-    { value: 'archive', label: 'Archive', isDisabled: true },
+    { value: 'archive', label: 'Archive', disabled: true },
   ] },
 ] as const;
 
@@ -69,13 +69,13 @@ export function Icons() {
 /** A sidebar that folds to a rail of icons; the header and footer stay put while the rows scroll. */
 export function Rail() {
   const current = useLocal<string>('inbox');
-  const isRail = useLocal(false);
+  const rail = useLocal(false);
   const toggle = (
     <IconButton
-      label={isRail.value ? 'Show sidebar' : 'Hide sidebar'}
+      label={rail.value ? 'Show sidebar' : 'Hide sidebar'}
       icon="sidebar"
       variant="ghost"
-      onClick={() => isRail.set(!isRail.value)}
+      onClick={() => rail.set(!rail.value)}
       data-testid="rail-toggle"
     />
   );
@@ -84,8 +84,8 @@ export function Rail() {
       label="Mailboxes"
       sections={mailboxes}
       bind={current}
-      isRail={isRail.value}
-      header={isRail.value ? toggle : (
+      rail={rail.value}
+      header={rail.value ? toggle : (
         <view className="flex-row items-center gap-2 ps-3">
           <text className="grow text-callout font-semibold text-text">Mail</text>
           {toggle}
@@ -94,10 +94,10 @@ export function Rail() {
       footer={(
         <view className="flex-row items-center gap-2 px-1.5">
           <Avatar name="Ada Park" size="sm" />
-          {!isRail.value && <text className="grow truncate text-body text-text">Ada Park</text>}
+          {!rail.value && <text className="grow truncate text-body text-text">Ada Park</text>}
         </view>
       )}
-      className={isRail.value ? 'w-14 h-80' : 'w-60 h-80'}
+      className={rail.value ? 'w-14 h-80' : 'w-60 h-80'}
       data-testid="rail"
     />
   );

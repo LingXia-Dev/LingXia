@@ -14,7 +14,7 @@ export const doc: ComponentDoc = {
   propsType: 'SliderProps',
   recipe: { map: 'sliderRecipe', parts: 'sliderParts' },
   anatomy: [
-    { part: 'label', required: true, description: 'The visible label; visually hidden with `isLabelHidden`, still the name.' },
+    { part: 'label', required: true, description: 'The visible label; visually hidden with `labelHidden`, still the name.' },
     { part: 'value', required: false, description: 'The value in words, from `valueLabel`; read as the slider\'s value.' },
     { part: 'control', required: true, description: 'The slider primitive: track, range, the optional secondary range, the thumb, and the accessible node.' },
     { part: 'description', required: false, description: 'Help text, read as the description.' },
@@ -23,7 +23,7 @@ export const doc: ComponentDoc = {
     pattern: 'slider',
     name: 'label',
     description: ['description', 'disabledMessage, in its place while disabled'],
-    states: [{ state: 'disabled', from: 'isDisabled' }],
+    states: [{ state: 'disabled', from: 'disabled' }],
     keyboard: [
       { keys: 'Left / Down, Right / Up', effect: 'One step down or up.' },
       { keys: 'Home, End', effect: 'The minimum or the maximum.' },

@@ -25,7 +25,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Tab', effect: 'Moves through the tiles, largest first within each group' },
       { keys: 'Enter or Space', effect: 'Chooses the tile, or lets it go' },

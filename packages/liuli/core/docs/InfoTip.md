@@ -104,8 +104,8 @@ export function Beside() {
 | `content` (required) | `string` |  | The note: one or two short sentences. |
 | `placement` | `InfoTipPlacement` | `'top'` | Which side of the button the note opens on. |
 | `size` | `InfoTipSize` | `'md'` |  |
-| `isOpen` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
+| `open` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. |
+| `onOpenChange` | `((open: boolean) => void)` |  |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the info button; the note gets `<testid>-panel`. |
 
@@ -130,7 +130,7 @@ export function Beside() {
 - Pattern: button.
 - Name: label.
 - Description: the note, while open.
-- States: expanded (from isOpen, or a press).
+- States: expanded (from open, or a press).
 - Enter, Space: Opens or closes the note; focus alone does not open it..
 - Escape: Closes it..
 - Press target: sm 32 px, md 40 px.

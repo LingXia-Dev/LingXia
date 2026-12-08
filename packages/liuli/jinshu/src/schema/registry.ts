@@ -1,4 +1,4 @@
-import { BLOCK_FIELDS, LIST_ITEM_FIELDS, attrFields, updatableFields, type FieldSpec } from './fields.ts';
+import { BLOCK_FIELDS, LIST_ITEM_FIELDS, attributeFields, updatableFields, type FieldSpec } from './fields.ts';
 import type {
   BuiltinBlockType,
   BlockSpec,
@@ -34,7 +34,7 @@ export function createRegistry(specs?: {
 export const emptyRegistry: JinshuRegistry = createRegistry();
 
 /** Validates a runtime value against a `JsonSchema` subset, returning error messages. */
-export function validateJsonSchema(value: unknown, schema: JsonSchema<unknown>, path = 'attrs'): string[] {
+export function validateJsonSchema(value: unknown, schema: JsonSchema<unknown>, path = 'attributes'): string[] {
   const errors: string[] = [];
   if (schema.enum !== undefined) {
     if (!schema.enum.some(item => Object.is(item, value))) {
@@ -132,14 +132,14 @@ export interface ExportedAiSchema {
     readonly version: number;
     readonly content: BlockSpec['content'];
     readonly description: string;
-    readonly attrsSchema: JsonSchema<unknown>;
+    readonly attributesSchema: JsonSchema<unknown>;
     readonly example?: Readonly<Record<string, unknown>>;
   }[];
   readonly customInlines: readonly {
     readonly inline: string;
     readonly version: number;
     readonly description: string;
-    readonly attrsSchema: JsonSchema<unknown>;
+    readonly attributesSchema: JsonSchema<unknown>;
     readonly example?: Readonly<Record<string, unknown>>;
   }[];
   readonly operationsSchema: Readonly<Record<string, unknown>>;
@@ -156,25 +156,25 @@ export function exportAiSchema(
     version: spec.version,
     content: spec.content,
     description: spec.aiDescription,
-    attrsSchema: spec.attrsSchema,
+    attributesSchema: spec.attributesSchema,
     ...(spec.aiExample ? { example: spec.aiExample } : {}),
   }));
   const customInlines = Array.from(registry.inlines.values()).map(spec => ({
     inline: spec.inline,
     version: spec.version,
     description: spec.aiDescription,
-    attrsSchema: spec.attrsSchema,
+    attributesSchema: spec.attributesSchema,
     ...(spec.aiExample ? { example: spec.aiExample } : {}),
   }));
 
   const markupLines = [
-    'Jinshu Markup (strict XML subset, lowercase tags, double-quoted attrs, explicit closing tags).',
+    'Jinshu Markup (strict XML subset, lowercase tags, double-quoted attributes, explicit closing tags).',
     'An attribute has the same name and unit as the JSON field (durationMs="125400", width="480"); lists are comma lists (widths="2,1").',
     'Blocks (attributes in brackets are optional):',
     ...BLOCK_MARKUP_ORDER.map(type => `  ${blockMarkupLine(type, allowInlineFile)}`),
-    '  <x-scope-name id [version] [fallback]><attrs>{JSON}</attrs>inline or block content</x-scope-name> for custom blocks.',
+    '  <x-scope-name id [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.',
     'Inline: <b>, <i>, <u>, <s>, <code>, <mark [tone="warning|success|danger"]>, <sub>, <sup>, <a href="...">, <br/>, <math>...</math>,',
-    '  <x-scope-name id [fallback]/> for an inline atom (echo its id to keep it; add <attrs>{JSON}</attrs> to change it).',
+    '  <x-scope-name id [fallback]/> for an inline atom (echo its id to keep it; add <attributes>{JSON}</attributes> to change it).',
     'Canonical nesting order: a > mark > b > i > u > s > sub/sup > code. Escape only &lt; &gt; &amp; &quot;.',
     'edit matches `find` against the plain text of the field; `replace` is inline markup (plain text keeps the marks at the match).',
     'update sets non-structural fields only; change runs/items/blocks/rows/columns with replace.',
@@ -217,7 +217,7 @@ const BLOCK_BODY: Partial<Record<BuiltinBlockType, string>> = {
   audio: '<chapter atMs>title</chapter> transcript paragraphs',
 };
 
-function attrText(f: FieldSpec): string {
+function attributeText(f: FieldSpec): string {
   const value = f.enum ? `"${f.enum.join('|')}"` : '';
   const text = `${f.name}${value ? `=${value}` : ''}`;
   return f.required && f.default === undefined ? text : `[${text}]`;
@@ -225,12 +225,12 @@ function attrText(f: FieldSpec): string {
 
 /** One markup quick-reference line per block type, generated from the field table. */
 function blockMarkupLine(type: BuiltinBlockType, allowInlineFile: boolean): string {
-  const fields = attrFields(BLOCK_FIELDS[type]).filter(f => !(type === 'file' && f.name === 'display' && !allowInlineFile));
-  const attrs = fields.map(attrText).join(' ');
+  const fields = attributeFields(BLOCK_FIELDS[type]).filter(f => !(type === 'file' && f.name === 'display' && !allowInlineFile));
+  const attributes = fields.map(attributeText).join(' ');
   const tag = BLOCK_TAG[type];
   const body = BLOCK_BODY[type];
   const note = type === 'file' && !allowInlineFile ? ' (inline display disabled by host policy)' : '';
-  return body ? `<${tag} ${attrs}>${body}</${tag}>${note}` : `<${tag} ${attrs}/>${note}`;
+  return body ? `<${tag} ${attributes}>${body}</${tag}>${note}` : `<${tag} ${attributes}/>${note}`;
 }
 
 function fieldJsonSchema(f: FieldSpec): Record<string, unknown> {
@@ -243,12 +243,12 @@ function fieldJsonSchema(f: FieldSpec): Record<string, unknown> {
     case 'boolean': base.type = 'boolean'; break;
     case 'true': base.const = true; break;
     case 'object': base.type = 'object'; break;
-    case 'numberList':
-    case 'integerList': base.type = 'array'; base.items = { type: f.type === 'integerList' ? 'integer' : 'number' }; break;
-    case 'enumList': base.type = 'array'; base.items = { enum: f.enum }; break;
+    case 'number-list':
+    case 'integer-list': base.type = 'array'; base.items = { type: f.type === 'integer-list' ? 'integer' : 'number' }; break;
+    case 'enum-list': base.type = 'array'; base.items = { enum: f.enum }; break;
     default: base.type = 'array'; break;
   }
-  if (f.enum && f.type !== 'enumList') base.enum = f.enum;
+  if (f.enum && f.type !== 'enum-list') base.enum = f.enum;
   if (f.min !== undefined) base.minimum = f.min;
   return base;
 }
@@ -263,7 +263,7 @@ const position = {
 const note = { type: 'string', description: 'Human-readable reason shown in review & revision history.' };
 const blockInputs = { type: 'array', minItems: 1, description: 'Structured BlockInput[] (JSON blocks).' };
 
-/** Per-op JSON Schema (`oneOf`), with `update` attrs described from the field table. */
+/** Per-op JSON Schema (`oneOf`), with `update` attributes described from the field table. */
 function buildOperationsSchema(): Record<string, unknown> {
   const opSchema = (op: string, required: readonly string[], properties: Record<string, unknown>, description: string) => ({
     type: 'object',
@@ -296,10 +296,10 @@ function buildOperationsSchema(): Record<string, unknown> {
       variants.set(f.name, entry);
     }
   }
-  const attrProps: Record<string, unknown> = {};
+  const attributeProps: Record<string, unknown> = {};
   for (const [name, { schemas, nullable }] of variants) {
     const options = [...schemas.values(), ...(nullable ? [{ type: 'null' }] : [])];
-    attrProps[name] = options.length === 1 ? options[0] : { anyOf: options };
+    attributeProps[name] = options.length === 1 ? options[0] : { anyOf: options };
   }
   return {
     type: 'array',
@@ -316,16 +316,16 @@ function buildOperationsSchema(): Record<string, unknown> {
           replace: { type: 'string', description: 'Inline markup; plain text keeps the marks at the match.' },
           all: { type: 'boolean', description: 'Replace every occurrence instead of requiring one.' },
         }, 'Find-and-replace inside one field of one block.'),
-        opSchema('update', ['id', 'attrs'], {
+        opSchema('update', ['id', 'attributes'], {
           id: { type: 'string' },
-          attrs: {
+          attributes: {
             type: 'object',
             minProperties: 1,
-            properties: attrProps,
-            description: `Fields to set (null removes an optional one). Updatable per type: ${Object.entries(updatable).map(([t, n]) => `${t}: ${n}`).join('; ')}. Custom blocks: their attrs.`,
+            properties: attributeProps,
+            description: `Fields to set (null removes an optional one). Updatable per type: ${Object.entries(updatable).map(([t, n]) => `${t}: ${n}`).join('; ')}. Custom blocks: their attributes.`,
           },
-        }, 'Set non-structural fields of a block, list item, or custom block attrs.'),
-        opSchema('tableRow', ['id', 'action'], {
+        }, 'Set non-structural fields of a block, list item, or custom block attributes.'),
+        opSchema('table-row', ['id', 'action'], {
           id: { type: 'string', description: 'Table block id.' },
           action: { enum: ['insert', 'delete', 'move'] },
           rowId: { type: 'string', description: 'Row to delete/move, or the id for the inserted row.' },
@@ -333,7 +333,7 @@ function buildOperationsSchema(): Record<string, unknown> {
           after: { type: 'string', description: 'Anchor row id.' },
           cells: { type: 'array', items: { type: 'array' }, description: 'Inline[] per cell for insert.' },
         }, 'Insert, delete or move a table row by row id.'),
-        opSchema('tableCol', ['id', 'action', 'index'], {
+        opSchema('table-column', ['id', 'action', 'index'], {
           id: { type: 'string' },
           action: { enum: ['insert', 'delete', 'move'] },
           index: { type: 'integer', minimum: 0 },
@@ -344,7 +344,7 @@ function buildOperationsSchema(): Record<string, unknown> {
         }, 'Insert, delete or move a table column by index.'),
         opSchema('delete', ['id'], { id: { type: 'string' } }, 'Delete a block or list item.'),
         opSchema('move', ['id', 'to'], { id: { type: 'string' }, to: position }, 'Move a block.'),
-        opSchema('setMeta', [], { title: { type: 'string' }, lang: { type: 'string' }, meta: { type: 'object' } }, 'Set document title, language or metadata.'),
+        opSchema('set-meta', [], { title: { type: 'string' }, lang: { type: 'string' }, meta: { type: 'object' } }, 'Set document title, language or metadata.'),
         opSchema('rewrite', ['markup'], { markup: { type: 'string' } }, 'Replace the whole document with markup; blocks keep ids by id or content.'),
       ],
     },

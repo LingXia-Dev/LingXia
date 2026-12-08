@@ -11,7 +11,7 @@ export const doc: ComponentDoc = {
     'On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. ' +
     'On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. ' +
     'Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly. ' +
-    'With `isResizable` the list\'s edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.',
+    'With `resizable` the list\'s edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.',
   keywords: ['list detail', 'master detail', 'two pane', 'split view', 'sidebar layout', 'workspace', 'adaptive', 'foldable'],
   propsType: 'ListDetailProps',
   otherPropsTypes: ['ListDetailListProps', 'ListDetailDetailProps'],
@@ -26,7 +26,7 @@ export const doc: ComponentDoc = {
     { part: 'detailInner', required: true, description: 'The detail\'s padding and cap, held to the start of its pane.' },
     { part: 'placeholder', required: false, description: 'Wide screen, nothing chosen: what choosing a row will show.' },
     { part: 'actions', required: false, description: 'With `actions`: a row under the detail\'s scroll, behind a hairline, that stays in view.' },
-    { part: 'handle', required: false, description: 'With `isResizable`: a strip over the list\'s hairline, named "Resize" and the list, that a drag or the arrow keys move.' },
+    { part: 'handle', required: false, description: 'With `resizable`: a strip over the list\'s hairline, named "Resize" and the list, that a drag or the arrow keys move.' },
     { part: 'handleLine', required: false, description: 'The edge drawn while a pointer is over the strip, in the accent while held.' },
   ],
   accessibility: {
@@ -40,7 +40,7 @@ export const doc: ComponentDoc = {
     contrast: [],
     notes: [
       'Each pane is a group named by its label, so a screen reader can move between them; the detail\'s name follows the chosen record.',
-      'The chosen row says so itself: pass `isSelected` to its Item.',
+      'The chosen row says so itself: pass `selected` to its Item.',
       'On a phone Back leaves the detail for the list, as the back button does; it is taken only with `bind`, or `value` with `onChange`.',
     ],
   },

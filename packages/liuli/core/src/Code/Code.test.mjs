@@ -19,7 +19,7 @@ test('Command: a named group with its title, a copy button, and the code unwrapp
   assert.equal(screen.getByTestId('install-copy').props.ariaLabel, 'Copy');
 });
 
-test('a block copies its whole code by default; onCopy hears it after, and isCopyable turns the button off', async () => {
+test('a block copies its whole code by default; onCopy hears it after, and hasCopyButton turns the button off', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { CodeBlock } from '@liulidesign/core/Code';
@@ -27,7 +27,7 @@ test('a block copies its whole code by default; onCopy hears it after, and isCop
       const heard = useLocal(0);
       return <view>
         <CodeBlock code={'a\\nb'} label="Sample" onCopy={() => heard.set(heard.value + 1)} data-testid="sample" />
-        <CodeBlock code="c" label="Quiet" title="Output" isCopyable={false} data-testid="quiet" />
+        <CodeBlock code="c" label="Quiet" title="Output" hasCopyButton={false} data-testid="quiet" />
         <text data-testid="heard">{String(heard.value)}</text>
       </view>;
     }

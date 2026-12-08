@@ -117,14 +117,14 @@ export function InRows() {
 | `size` | `ButtonSize` | `'md'` | 32, 40 or 48 points square. In a ButtonGroup the group's size, unless set here. |
 | `edge` | `ButtonEdge` |  | At the edge of a row: the square's inset hangs past that side, so the icon's drawing lines up with the content edge. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle attached to the button: to bring focus back to it after an action. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Why it is disabled: read as its description while disabled; not drawn. |
-| `isLoading` | `boolean` | `false` | Shows a spinner in place of the icon and ignores presses. |
+| `loading` | `boolean` | `false` | Shows a spinner in place of the icon and ignores presses. |
 | `hasTooltip` | `boolean` | `true` | Shows `label` as a hint while a pointer rests on it or keyboard focus is on it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 | `onClick` | `((event: PressEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
-| `clickAction` | `(() => Promise<unknown>)` |  | An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label. |
+| `clickAction` | `(() => void \| Promise<unknown>)` |  | An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 
 - `onClick` + `clickAction` | `to`: props from one side only.
@@ -147,7 +147,7 @@ export function InRows() {
 - Pattern: button.
 - Name: label.
 - Description: disabledMessage, while disabled.
-- States: disabled (from isDisabled); busy (from isLoading, or a pending clickAction).
+- States: disabled (from disabled); busy (from loading, or a pending clickAction).
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - Role button, named by `label`; the icon is hidden. The name stays the same while loading.
 - The label shows as a Tooltip on hover and keyboard focus; `hasTooltip={false}` turns it off where the name is drawn beside it. A Tooltip around it, or a Menu it opens, keeps the one hint.

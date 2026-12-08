@@ -30,16 +30,17 @@ export type ItemAction =
       /** A chevron at the end, for a row that opens another page. @default false */
       hasChevron?: boolean;
       /** @default false */
-      isDisabled?: boolean;
+      disabled?: boolean;
       /** Shown in place of `description` while disabled. */
       disabledMessage?: string;
       /**
        * The current choice among rows that select, such as a sidebar's open page: an accent wash and a
        * heavier label, read as selected. Pass `false` on the other rows so they read as not selected.
+       * @default false
        */
-      isSelected?: boolean;
+      selected?: boolean;
     })
-  | { onClick?: never; to?: never; hasChevron?: never; isDisabled?: never; disabledMessage?: never; isSelected?: never };
+  | { onClick?: never; to?: never; hasChevron?: never; disabled?: never; disabledMessage?: never; selected?: never };
 
 /** A row's kind: `destructive` for a row that deletes or ends something. */
 export type ItemVariant = 'default' | 'destructive';
@@ -57,7 +58,7 @@ export type ItemEndAction = Press<{ onClick: () => void }> & {
   /** `destructive` for an action that destroys or ends something at once, as a menu row's. @default 'default' */
   variant?: ItemVariant;
   /** Shown but not pressable, so the row does not move; say why in `disabledMessage`. @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** Why it is disabled: read as its description while disabled; not drawn. */
   disabledMessage?: string;
   'data-testid'?: string;
@@ -76,7 +77,7 @@ export interface ItemSwipeAction {
 }
 
 /** The density an ItemList gives its rows. */
-export const ItemDensityContext = createContext<Density | undefined>(undefined);
+const ItemDensityContext = createContext<Density | undefined>(undefined);
 
 export type ItemProps = ItemAction & {
   /** The row's main text, and its accessible name when it is pressable. */
@@ -133,18 +134,18 @@ export function Item(props: ItemProps) {
   const descriptionId = `${baseId}-description`;
   const valueId = `${baseId}-value`;
   const besideId = `${baseId}-beside`;
-  const isDisabled = props.isDisabled ?? false;
-  const help = isDisabled && props.disabledMessage !== undefined ? props.disabledMessage : description;
+  const disabled = props.disabled ?? false;
+  const help = disabled && props.disabledMessage !== undefined ? props.disabledMessage : description;
   const pressable = props.onClick !== undefined || props.to !== undefined;
   if (pressable && (holdsControl(labelEnd) || holdsControl(endContent))) warnOnce(`Item "${typeof label === 'string' ? label : ''}": a control in labelEnd or endContent of a pressable row cannot be reached; use endAction for one button, or make the row not pressable`);
-  const isSelected = props.isSelected ?? false;
+  const selected = props.selected ?? false;
   // labelEnd stays beside a name that fits whole, or that keeps at least half the line; a name left less is cut to a few letters, so labelEnd goes under it.
   const labelLine = useElement();
   const labelEndBox = useElement();
   const nameBox = useElement();
   const room = labelLine.box !== null && labelEndBox.box !== null ? labelLine.box.width - labelEndBox.box.width - 8 : null;
   const stacked = room !== null && nameBox.box !== null && nameBox.box.maxContentWidth > room && room < labelLine.box!.width / 2;
-  const name = <text dir={dataDirection(label)} ref={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], isSelected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
+  const name = <text dir={dataDirection(label)} ref={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], selected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
   const tile = useTextGrowth(32, tileGrowth);
   // Leading content centres on a row of one or two lines, and on the first line of a taller one; the chevron stays centred.
   const line = useElement();
@@ -158,12 +159,12 @@ export function Item(props: ItemProps) {
   const content = (
     <>
       {startIcon !== undefined && (
-        <FirstLine strut={strut} box={line} isCentred={!tall} aria-hidden>
+        <FirstLine strut={strut} box={line} isCentered={!tall} aria-hidden>
           <view style={tile} className={r.iconTile.base}><Glyph name={startIcon} side={18} cap={tileGrowth} className={r.iconTile.icon} /></view>
         </FirstLine>
       )}
       {startContent !== undefined && (
-        <FirstLine strut={strut} box={startIcon === undefined ? line : undefined} isCentred={!tall} aria-hidden={pressable || undefined}>
+        <FirstLine strut={strut} box={startIcon === undefined ? line : undefined} isCentered={!tall} aria-hidden={pressable || undefined}>
           <view className={r.start.base}>{startContent}</view>
         </FirstLine>
       )}
@@ -181,7 +182,7 @@ export function Item(props: ItemProps) {
         {isEndUnder && end}
       </view>
       {!isEndUnder && end}
-      {props.hasChevron && <Glyph name="chevron-end" className={cx(r.chevron.base, isSelected && r.chevron.selected)} />}
+      {props.hasChevron && <Glyph name="chevron-end" className={cx(r.chevron.base, selected && r.chevron.selected)} />}
       {/* Outermost: the chevron belongs to the row's press, the action is a control of its own at the edge. */}
       {endAction !== undefined && (
         <IconButton
@@ -192,7 +193,7 @@ export function Item(props: ItemProps) {
           // A hint cannot sit inside the row's press; the name is read with the action.
           hasTooltip={false}
           {...(endAction.to !== undefined ? { to: endAction.to } : { onClick: endAction.onClick })}
-          isDisabled={endAction.isDisabled}
+          disabled={endAction.disabled}
           disabledMessage={endAction.disabledMessage}
           data-testid={endAction['data-testid']}
           className={cx(r.endAction.base, r.endAction.variant[endAction.variant ?? 'default'])}
@@ -202,14 +203,14 @@ export function Item(props: ItemProps) {
   );
   const root = cx(r.root.base, r.root.density[density]);
   const actions = swipeActions?.slice(0, maxSwipeActions) ?? [];
-  const pressedClasses = cx(root, r.root.pressable, isSelected ? r.root.selected : r.root.idle, actions.length === 0 && className);
+  const pressedClasses = cx(root, r.root.pressable, selected ? r.root.selected : r.root.idle, actions.length === 0 && className);
   const row = !pressable ? <view data-testid={testId} {...dataOf(props)} className={cx(root, actions.length === 0 && className)}>{content}</view> : props.to !== undefined ? (
     <button
       to={props.to}
       aria-label={label}
       aria-describedby={describedBy(labelEnd !== undefined && besideId, help !== undefined && descriptionId, endContent !== undefined && valueId)}
-      aria-selected={props.isSelected}
-      disabled={isDisabled}
+      aria-selected={props.selected}
+      disabled={disabled}
       data-testid={testId} {...dataOf(props)}
       className={pressedClasses}
     >
@@ -219,8 +220,8 @@ export function Item(props: ItemProps) {
     <button
       aria-label={label}
       aria-describedby={describedBy(labelEnd !== undefined && besideId, help !== undefined && descriptionId, endContent !== undefined && valueId)}
-      aria-selected={props.isSelected}
-      disabled={isDisabled}
+      aria-selected={props.selected}
+      disabled={disabled}
       onClick={props.onClick}
       data-testid={testId} {...dataOf(props)}
       className={pressedClasses}
@@ -278,7 +279,7 @@ export interface ItemListProps {
   /** The rows' height and padding; a row's own `density` wins. @default the screen's density, 'comfortable' unless a DensityProvider says otherwise */
   density?: Density;
   /** Rows on the pane's own surface, with no border, corners or fill of the list's: for a list that fills a bordered pane. @default false */
-  isFlush?: boolean;
+  flush?: boolean;
   /**
    * Makes the rows reorderable: a long press lifts a row on touch, its grip drags it with a mouse,
    * and arrows on the grip or a reader's move actions move it one place. Apply the move to your data
@@ -294,17 +295,17 @@ export interface ItemListProps {
 }
 
 /** Rows in one bordered list, read as a list: each row reports its position. */
-export function ItemList({ children, label, title, description, density, isFlush = false, onReorder: ownReorder, rowKeys, reorderLabel, className, 'data-testid': testId, ...attributes }: ItemListProps) {
+export function ItemList({ children, label, title, description, density, flush = false, onReorder: ownReorder, rowKeys, reorderLabel, className, 'data-testid': testId, ...attributes }: ItemListProps) {
   const layer = useContext(LayerContext);
   const hasFrame = title !== undefined || description !== undefined;
   const all = childrenToArray(children);
   if (ownReorder && rowKeys?.length !== all.length) warnOnce('ItemList onReorder needs one rowKeys entry per row, in order, or a moved row takes its neighbour\'s state.');
   const { onReorder, status } = useReorder(all.length, ownReorder);
-  const isWrapped = hasFrame || status !== null;
+  const wrapped = hasFrame || status !== null;
   const gripLabel = (index: number) => reorderLabel?.(index) ?? liuliText('@liuli.reorderItem', { number: index + 1 });
   // A button keeps its own role, so each row sits in a listitem that carries the position.
   const list = (
-    <view role="list" aria-label={label ?? title} onReorder={onReorder} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, !isFlush && cx(r.list.framed, r.list.layer[layer]), !isWrapped && className)}>
+    <view role="list" aria-label={label ?? title} onReorder={onReorder} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, !flush && cx(r.list.framed, r.list.layer[layer]), !wrapped && className)}>
       {all.map((row, index) => {
         const key = rowKeys?.[index] ?? String(index);
         return onReorder
@@ -319,7 +320,7 @@ export function ItemList({ children, label, title, description, density, isFlush
     </view>
   );
   const rows = density === undefined ? list : <ItemDensityContext.Provider value={density}>{list}</ItemDensityContext.Provider>;
-  if (!isWrapped) return rows;
+  if (!wrapped) return rows;
   return (
     <view className={cx(r.group.base, className)}>
       {/* The list is named by the same words, so the heading is not read twice. */}

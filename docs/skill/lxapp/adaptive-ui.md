@@ -58,7 +58,7 @@ export function render({ data, env }: View) {
   detail and Back returns to the list; on `regular` the panes sit side by side.
 - A main area with a companion pane: `<Split aside={…} asideLabel="Comments">` from
   `@liulidesign/core/Split`; on `compact` the aside stacks below, or opens as a sheet with
-  `compact="sheet"` plus `bind` (or `isOpen` and `onOpenChange`).
+  `compact="sheet"` plus `bind` (or `open` and `onOpenChange`).
 - Columns and visibility by class: `grid-cols-1 regular:grid-cols-2`, `regular:hidden`.
   `regular:` follows the nearest `<SizeClassScope value>`, then `env.sizeClass`. `<Split>` sets it
   from each pane's width; `<ListDetail>` makes both panes `compact`, so `regular:` never applies inside

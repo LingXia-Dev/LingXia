@@ -33,7 +33,7 @@ export const doc: ComponentDoc = {
     states: [
       { state: 'expanded', from: 'the open panel or sheet' },
       { state: 'selected', from: 'value, on the chosen option' },
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'disabled', from: 'disabled' },
       { state: 'modal', from: 'the sheet on touch' },
     ],
     keyboard: [
@@ -68,7 +68,7 @@ export const doc: ComponentDoc = {
       'Use it from about fifteen options up; below that a Select is quicker.',
       'Order options as people expect to find them: by name, or most used first.',
       'Write `noMatchesLabel` for what was searched: "No country matches".',
-      'Use `onQueryChange` to match more than the label (a code, an email) or to fetch options; show `isLoading` while fetching.',
+      'Use `onQueryChange` to match more than the label (a code, an email) or to fetch options; show `loading` while fetching.',
     ],
     dont: [
       'Use it for free text with suggestions; the field only ever holds one of its options.',

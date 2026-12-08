@@ -26,7 +26,7 @@ export const doc: ComponentDoc = {
     description: ['description'],
     states: [
       { state: 'checked', from: 'value or bind' },
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'disabled', from: 'disabled' },
     ],
     keyboard: [{ keys: 'Space', effect: 'Flips it.' }],
     target: { sm: 32, md: 32 },

@@ -148,7 +148,7 @@ test('like the reference, the toast sits in the bottom end corner on any screen,
   }
 });
 
-test('position moves the toast to another corner, from its own edge; inset keeps an edge clear for the page\'s own bar', async () => {
+test('placement moves the toast to another corner, from its own edge; inset keeps an edge clear for the page\'s own bar', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const page = (props) => `
     import { Button } from '@liulidesign/core/Button';
@@ -156,7 +156,7 @@ test('position moves the toast to another corner, from its own edge; inset keeps
     function Save() { const toast = useToast(); return <Button label="Save" onClick={() => toast.show({ message: 'Saved' })} data-testid="save" />; }
     export function render() { return <page><ToastRegion ${props}><Save /></ToastRegion></page>; }
   `;
-  const top = await renderPage(page(`position="topStart"`));
+  const top = await renderPage(page(`placement="top-start"`));
   top.press(top.getByTestId('save'));
   assert.deepEqual([region(top).props.justify, region(top).props.align], ['start', 'start']);
   assert.match(text(region(top).props.stateStyles?.starting), /"translate":\[0,-8\]/, 'it moves in from above');
@@ -208,7 +208,7 @@ test('a toast\'s own duration overrides the region\'s', async () => {
 
 test('a showing toast leaves the rest of the page pressable: its top-layer box never covers the page', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
-  for (const position of ['bottomEnd', 'topStart']) for (const pointer of ['coarse', 'fine']) {
+  for (const placement of ['bottom-end', 'top-start']) for (const pointer of ['coarse', 'fine']) {
     const screen = await renderPage(`
       import { useLocal } from '@lingxia/view';
       import { Button } from '@liulidesign/core/Button';
@@ -222,16 +222,16 @@ test('a showing toast leaves the rest of the page pressable: its top-layer box n
           <text data-testid="counted">{String(count.value)}</text>
         </view>;
       }
-      export function render() { return <page><ToastRegion position="${position}"><Page /></ToastRegion></page>; }
+      export function render() { return <page><ToastRegion placement="${placement}"><Page /></ToastRegion></page>; }
     `, { env: { pointer } });
     screen.press(screen.getByTestId('save'));
     assert.equal(shown(screen).length, 1);
     // A box that met all four edges would sit over the whole page, and a press there would never reach it.
     const props = region(screen).props;
     const edges = ['insetTop', 'insetBottom'].filter(edge => props[edge] === 0).length + (props.insetLeft === 0 && props.insetRight === 0 ? 2 : [props.insetInlineStart, props.insetInlineEnd].filter(edge => edge === 0).length);
-    assert.ok(edges < 4, `${position} ${pointer}: the region meets ${edges} edges`);
+    assert.ok(edges < 4, `${placement} ${pointer}: the region meets ${edges} edges`);
     screen.press(screen.getByTestId('count'));
-    assert.equal(screen.getByTestId('counted').text ?? screen.getByTestId('counted').children?.[0]?.text, '1', `${position} ${pointer}: the press reached the page`);
+    assert.equal(screen.getByTestId('counted').text ?? screen.getByTestId('counted').children?.[0]?.text, '1', `${placement} ${pointer}: the press reached the page`);
     assert.equal(shown(screen).length, 1, 'and the undo toast stays');
   }
 });

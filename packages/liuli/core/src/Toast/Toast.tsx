@@ -1,7 +1,7 @@
 import { createContext, cx, errorText, useContext, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
 import type { BannerTone } from '../Banner/Banner';
 import { ToastFace } from '../internal/ToastFace';
-import { AlertHostContext, type AlertDialogHost, type ConfirmOptions } from '../internal/alertHost';
+import { AlertHostContext, type AlertDialogHost, type ConfirmOptions } from '../Dialog/alertHost';
 import { AlertDialog } from '../Dialog/Dialog';
 import { toastRecipe as r } from './Toast.recipe';
 
@@ -22,7 +22,7 @@ export interface ToastOptions {
   /** One follow-up; the toast closes after it runs. */
   action?: ToastAction;
   /** Work still under way: a spinner in the tone's glyph's place, reported busy, and no closing by itself; show the result with the same `id` to replace it. @default false */
-  isBusy?: boolean;
+  loading?: boolean;
   /** Replaces the toast with this id where it stands in the queue, instead of adding another. */
   id?: string;
   /** How long it shows, in ms (1 to 60000), over the region's `duration`; a toast with an action, or busy, stays until closed or replaced. */
@@ -45,11 +45,11 @@ export interface Toaster {
 }
 
 /** The corner toasts show in. */
-export type ToastPosition = 'bottomEnd' | 'bottomStart' | 'topEnd' | 'topStart';
+export type ToastRegionPlacement = 'bottom-end' | 'bottom-start' | 'top-end' | 'top-start';
 
 export interface ToastRegionProps {
-  /** The corner toasts show in: move them off controls the page keeps at the bottom end. @default 'bottomEnd' */
-  position?: ToastPosition;
+  /** The corner toasts show in: move them off controls the page keeps at the bottom end. @default 'bottom-end' */
+  placement?: ToastRegionPlacement;
   /** Room the page keeps on an edge for a bar of its own, in pt, added to the 16 pt gap and the system bars. */
   inset?: { top?: number; bottom?: number; start?: number; end?: number };
   /** The dismiss button's name on every toast: "Dismiss". Defaults to "Dismiss" in the page's language. */
@@ -67,7 +67,7 @@ interface Entry {
   message: string;
   tone: ToastTone;
   action: string | null;
-  isBusy: boolean;
+  loading: boolean;
   duration: number | null;
 }
 
@@ -99,7 +99,7 @@ function regionFor(queue: Local<Entry[]>, seq: Local<number>, slot: Local<number
       message: options.message,
       tone: options.tone ?? 'neutral',
       action: options.action?.label ?? null,
-      isBusy: options.isBusy ?? false,
+      loading: options.loading ?? false,
       duration: options.duration ?? null,
     };
     if (options.action) actions.set(id, options.action.onClick);
@@ -137,7 +137,7 @@ function isToastOptions(value: unknown): value is ToastOptions {
 }
 
 /** The question `confirm` shows; its action and answer are kept beside it, as functions. */
-type Asked = Omit<ConfirmOptions, 'action'> & { seq: number; isOpen: boolean };
+type Asked = Omit<ConfirmOptions, 'action'> & { seq: number; open: boolean };
 
 interface Asking { seq: number; action?: () => Promise<unknown>; isConfirmed: boolean; resolve: (yes: boolean) => void }
 
@@ -151,7 +151,7 @@ function hostFor(asked: Local<Asked | null>) {
   const settle = () => {
     const done = asking;
     asking = null;
-    if (asked.value) asked.set({ ...asked.value, isOpen: false });
+    if (asked.value) asked.set({ ...asked.value, open: false });
     done?.resolve(done.isConfirmed);
   };
   const host: AlertDialogHost = {
@@ -161,7 +161,7 @@ function hostFor(asked: Local<Asked | null>) {
       seq += 1;
       return new Promise<boolean>(resolve => {
         asking = { seq, action, isConfirmed: false, resolve };
-        asked.set({ ...options, seq, isOpen: true });
+        asked.set({ ...options, seq, open: true });
       });
     },
   };
@@ -187,7 +187,7 @@ const edges = (inset: NonNullable<ToastRegionProps['inset']>) => {
   };
 };
 
-function Shown({ entry, regionId, position, inset, dismissLabel, duration, toaster, actions }: { entry: Entry; regionId: string; position: ToastPosition; inset?: ToastRegionProps['inset']; dismissLabel?: string; duration: number; toaster: Toaster; actions: Map<string, () => void> }) {
+function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toaster, actions }: { entry: Entry; regionId: string; placement: ToastRegionPlacement; inset?: ToastRegionProps['inset']; dismissLabel?: string; duration: number; toaster: Toaster; actions: Map<string, () => void> }) {
   // Rests on the middle point; a swipe to either side closes it.
   const swipe = useLocal(1);
   const close = () => toaster.dismiss(entry.id);
@@ -195,7 +195,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
   // The host counts only while nothing holds the toast (a press, a resting pointer, focus inside)
   // and closes it through onOpenChange; a toast with an action, or busy, waits to be closed or replaced.
   const isTouch = useView().env.pointer !== 'fine';
-  const closeAfter = entry.action !== null || entry.isBusy ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
+  const closeAfter = entry.action !== null || entry.loading ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
   return (
     <popover
       id={`${regionId}-${entry.seq}`} mode="manual"
@@ -203,7 +203,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
       closeAfter={closeAfter}
       onOpenChange={open => { if (!open) close(); }}
       style={inset && edges(inset)}
-      className={cx(r.region.base, r.region.position[position], r.region.width[isTouch ? 'touch' : 'pointer'])}
+      className={cx(r.region.base, r.region.placement[placement], r.region.width[isTouch ? 'touch' : 'pointer'])}
     >
       <view
         drag="x"
@@ -216,7 +216,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
         <ToastFace
           message={entry.message}
           tone={entry.tone}
-          isBusy={entry.isBusy}
+          loading={entry.loading}
           action={entry.action !== null && run ? { label: entry.action, onClick: () => { run(); close(); } } : undefined}
           onDismiss={close}
           dismissLabel={dismissLabel}
@@ -232,7 +232,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
  * page and reach it with `useToast()`. Each new message is announced, politely unless its tone is
  * danger.
  */
-export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, duration = 5000, children }: ToastRegionProps) {
+export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, duration = 5000, children }: ToastRegionProps) {
   const regionId = useId();
   const queue = useLocal<Entry[]>([]);
   const seq = useLocal(0);
@@ -258,12 +258,12 @@ export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, durat
       {question && (
         <AlertDialog
           key={`a${question.seq}`}
-          isOpen={question.isOpen}
+          open={question.open}
           onOpenChange={open => { if (!open && current()?.seq === question.seq) settle(); }}
           label={question.label}
           description={question.description}
           confirmLabel={question.confirmLabel}
-          isDestructive={question.isDestructive}
+          destructive={question.destructive}
           cancelLabel={question.cancelLabel}
           failedMessage={question.failedMessage}
           confirmAction={async () => {
@@ -274,7 +274,7 @@ export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, durat
           data-testid="alert"
         />
       )}
-      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} position={position} inset={inset} dismissLabel={dismissLabel} duration={duration} toaster={toaster} actions={actions} />}
+      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} placement={placement} inset={inset} dismissLabel={dismissLabel} duration={duration} toaster={toaster} actions={actions} />}
     </>
   );
 }

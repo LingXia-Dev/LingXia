@@ -12,7 +12,7 @@ import {
   listBlocks,
   walkBlocks,
   markdownToDocument,
-  migrateDocument,
+  loadDocument,
   newBlockId,
   normalizeDocument,
   parseAgentMarkup,
@@ -42,9 +42,9 @@ import type {
 import type {
   AgentActivity,
   AgentBatch,
-  ChannelClientMsg,
+  ChannelClientMessage,
   ChannelParams,
-  ChannelServerMsg,
+  ChannelServerMessage,
   ForAgentOptions,
   ForAgentResult,
   JinshuMediaAdapter,
@@ -63,6 +63,7 @@ import type {
 } from './types.ts';
 import { blockFields } from '../schema/fields.ts';
 import { remintedIds } from '../schema/sidecar.ts';
+import { documentDelta } from './delta.ts';
 import { timeoutSignal, type AbortSignalLike } from './signal.ts';
 
 interface LogRecord {
@@ -113,13 +114,13 @@ function extractOpTargetIds(op: AnyJinshuOp): string[] {
     case 'replace':
     case 'edit':
     case 'update':
-    case 'tableRow':
-    case 'tableCol':
+    case 'table-row':
+    case 'table-column':
     case 'delete':
     case 'move':
     case 'split':
     case 'merge':
-    case 'setType':
+    case 'set-type':
       return [op.id];
     case 'text':
     case 'mark':
@@ -341,14 +342,14 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       return { doc: read.doc, problems: [...read.problems], source: read.source };
     }
     try {
-      return { doc: migrateDocument(JSON.parse(text) as JinshuDocument, registry), problems: [] };
+      return { doc: loadDocument(JSON.parse(text) as JinshuDocument, registry), problems: [] };
     } catch (err) {
       return { problems: [{ code: 'INVALID', severity: 'error', message: `The stored file is not JSON: ${err instanceof Error ? err.message : String(err)}` }] };
     }
   }
 
   function readStored(stored: LoadResult, previous?: JinshuDocument): { doc?: JinshuDocument; problems: Problem[]; source?: MarkdownSource } {
-    return 'text' in stored ? readText(stored.text, previous) : { doc: migrateDocument(stored.doc, registry), problems: [] };
+    return 'text' in stored ? readText(stored.text, previous) : { doc: loadDocument(stored.doc, registry), problems: [] };
   }
 
   /** The draft as the file `save` writes: canonical JSON, or Markdown. */
@@ -369,17 +370,17 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     return out;
   }
 
-  const initial = options.initialText !== undefined ? readText(options.initialText) : undefined;
-  if (!options.initialDoc) markdownSource = initial?.source;
-  let doc: JinshuDocument = options.initialDoc
-    ? migrateDocument(options.initialDoc, registry)
+  const initial = options.defaultText !== undefined ? readText(options.defaultText) : undefined;
+  if (!options.defaultDoc) markdownSource = initial?.source;
+  let doc: JinshuDocument = options.defaultDoc
+    ? loadDocument(options.defaultDoc, registry)
     : initial?.doc
       ? initial.doc
       : options.template
-        ? migrateDocument(options.template.doc, registry)
+        ? loadDocument(options.template.doc, registry)
         : createDocument();
   // A template block whose id was replaced on load keeps its slot.
-  const slotIds = options.template && !options.initialDoc && !initial?.doc ? remintedIds.get(doc) : undefined;
+  const slotIds = options.template && !options.defaultDoc && !initial?.doc ? remintedIds.get(doc) : undefined;
   const slotBlock = (block: string): string => slotIds?.get(block) ?? block;
 
   let revision = 1;
@@ -387,7 +388,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   // The content last saved or loaded: a draft edited back to it (undo, retyping) is clean again.
   let savedDoc: JinshuDocument = doc;
   let cleanCheckedAt = 0;
-  let baseVersion = options.initialVersion ?? 'v1';
+  let baseVersion = options.defaultVersion ?? 'v1';
   let saving = false;
   let saveError: string | undefined;
   let problems: Problem[] = [...(initial?.problems ?? []), ...checkDocument(doc, registry, options)];
@@ -452,6 +453,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   const landedUploads: { readonly id: string; readonly tempSrc: string; readonly fields: Readonly<Record<string, unknown>> }[] = [];
   const listeners = new Set<(state: JinshuSourceState) => void>();
   const channels = new Set<MinimalChannelEndpoint>();
+  // The copy each page holds, by what was last sent to it: later changes go as deltas against it.
+  const sentDocs = new Map<MinimalChannelEndpoint, { readonly doc: JinshuDocument; readonly revision: number }>();
   const channelCleanups = new Set<() => void>();
 
   /** A replaced draft starts a new history: undo must not rewind to the document it dropped. */
@@ -465,7 +468,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     replacedAt = revision;
   }
 
-  function broadcast(msg: ChannelServerMsg): void {
+  function broadcast(msg: ChannelServerMessage): void {
     for (const ch of channels) {
       try {
         ch.send(msg);
@@ -569,8 +572,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     });
   }
 
-  function saveStateMsg(state: JinshuSourceState): Extract<ChannelServerMsg, { t: 'saveState' }> {
-    return { t: 'saveState', dirty: state.dirty, saveStatus: state.saveStatus, ...(state.saveError ? { saveError: state.saveError } : {}) };
+  function saveStateMsg(state: JinshuSourceState): Extract<ChannelServerMessage, { t: 'save-state' }> {
+    return { t: 'save-state', dirty: state.dirty, saveStatus: state.saveStatus, ...(state.saveError ? { saveError: state.saveError } : {}) };
   }
 
   let sentSaveState = '';
@@ -610,13 +613,37 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     };
   }
 
-  function pushSnapshotAndMeta(): void {
-    broadcast({
-      t: 'snapshot',
-      revision,
-      doc,
-      policy: policy(),
-    });
+  function sendSnapshot(channel: MinimalChannelEndpoint): void {
+    channel.send({ t: 'snapshot', revision, doc, policy: policy() });
+    sentDocs.set(channel, { doc, revision });
+  }
+
+  /** The draft to every page: the blocks that changed since its copy, or the whole document when that is smaller. */
+  function pushDoc(): void {
+    const deltas = new Map<JinshuDocument, ReturnType<typeof documentDelta>>();
+    for (const ch of channels) {
+      try {
+        const sent = sentDocs.get(ch);
+        if (!sent) {
+          sendSnapshot(ch);
+          continue;
+        }
+        if (!deltas.has(sent.doc)) deltas.set(sent.doc, documentDelta(sent.doc, doc));
+        const delta = deltas.get(sent.doc);
+        if (!delta) {
+          sendSnapshot(ch);
+          continue;
+        }
+        ch.send({ t: 'delta', revision, base: sent.revision, ...delta });
+        sentDocs.set(ch, { doc, revision });
+      } catch {
+        // Channel may have closed; cleanup will remove it.
+      }
+    }
+  }
+
+  function pushDocAndMeta(): void {
+    pushDoc();
     broadcast({
       t: 'history',
       entries: toHistoryEntries(),
@@ -708,7 +735,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
           });
         } else {
           const slot = slotByBlock.get(id)!;
-          if (slot.kind === 'attrs' && op.op !== 'update') {
+          if (slot.kind === 'attributes' && op.op !== 'update') {
             errs.push({
               code: 'REJECTED',
               severity: 'error',
@@ -982,13 +1009,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     if (batch.origin.kind === 'agent') {
       const shown: AgentBatch = { batchId: batch.batchId, revision, origin: batch.origin, blockIds: touchedIds };
       // Every open page shows it as it lands; without an editor it also waits for the next editor's undo.
-      if (channels.size > 0) broadcast({ t: 'agentBatches', batches: [shown] });
+      if (channels.size > 0) broadcast({ t: 'agent-batches', batches: [shown] });
       else readerAway = [...readerAway, { ...shown, away: true }];
       if (editors.size === 0) awayBatches = [...awayBatches, channels.size > 0 ? shown : { ...shown, away: true }];
     }
 
     markStaleSuggestions(touchedIds, [prevDoc, doc]);
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     if (batch.origin.kind === 'human') {
       if (flushAsked) {
@@ -1099,7 +1126,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     recordTouch(rec.touchedIds, revision, by, [prevDoc, doc]);
     recordTakeBack(kind, rec, origin);
     markStaleSuggestions(rec.touchedIds, [prevDoc, doc]);
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     if ((origin?.kind ?? 'human') === 'human') scheduleAutoSave();
   }
@@ -1138,13 +1165,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   /** `batch` with the local srcs of uploads that landed since written as the stored ones. */
   function withLandedUploads(batch: OpBatch): OpBatch {
     if (landedUploads.length === 0) return batch;
-    const attr = (v: unknown) => `src="${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}"`;
+    const attribute = (v: unknown) => `src="${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}"`;
     let ops = batch.ops;
     for (const u of landedUploads) {
       ops = withUploaded(ops, u.id, u.tempSrc, u.fields);
       if (typeof u.fields.src !== 'string') continue;
-      const from = attr(u.tempSrc);
-      const to = attr(u.fields.src);
+      const from = attribute(u.tempSrc);
+      const to = attribute(u.fields.src);
       if (ops.some(op => op.op === 'rewrite' && typeof op.markup === 'string' && op.markup.includes(from))) ops = ops.map(op => (op.op === 'rewrite' && typeof op.markup === 'string' && op.markup.includes(from) ? { ...op, markup: op.markup.split(from).join(to) } : op));
     }
     return ops === batch.ops ? batch : { ...batch, ops };
@@ -1223,7 +1250,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     reviewLog.push({ revision, kind: 'suggestion', suggestionId, accepted: true });
     markStaleSuggestions(touchedIds, [prevDoc, doc]);
     broadcast({ t: 'suggestions', suggestions });
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     scheduleAutoSave();
     return { revision, problems: [] };
@@ -1342,7 +1369,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     conflicts = [];
     conflictSource = undefined;
     saveError = undefined;
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     return getState();
   }
@@ -1444,7 +1471,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       }
       if (agentSave === 'confirm') {
         pendingAgentSave = { origin, ...(summary ? { summary } : {}) };
-        broadcast({ t: 'saveRequest', origin, ...(summary ? { summary } : {}) });
+        broadcast({ t: 'save-request', origin, ...(summary ? { summary } : {}) });
         notify();
         return { saved: false, pendingConfirmation: true, problems: [] };
       }
@@ -1474,7 +1501,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     if (!versionConflict) return null;
 
     if (resolution === 'theirs' && versionConflict.remoteDoc) {
-      doc = migrateDocument(versionConflict.remoteDoc, registry);
+      doc = loadDocument(versionConflict.remoteDoc, registry);
       markdownSource = conflictSource;
       conflictSource = undefined;
       baseVersion = versionConflict.remoteVersion ?? baseVersion;
@@ -1485,7 +1512,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       startHistory();
       conflicts = [];
       broadcast({ t: 'conflicts', conflicts });
-      pushSnapshotAndMeta();
+      pushDocAndMeta();
       notify();
       return { ok: true, version: baseVersion };
     }
@@ -1531,7 +1558,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       revision += 1;
       startHistory();
       problems = checkDocument(doc, registry, options);
-      pushSnapshotAndMeta();
+      pushDocAndMeta();
       if (suggestions.length > 0) broadcast({ t: 'suggestions', suggestions });
       notify();
       return true;
@@ -1690,7 +1717,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     };
   }
 
-  async function handleMediaPick(msg: Extract<ChannelClientMsg, { t: 'media' }>): Promise<void> {
+  async function handleMediaPick(msg: Extract<ChannelClientMessage, { t: 'media' }>): Promise<void> {
     if (!options.media?.pick) return;
     const kind = msg.kind ?? 'image';
     if (!formatAllows(format, { block: kind })) return;
@@ -1704,7 +1731,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
    * Pasted or dropped files, in order from `at`: each a block of the kind its MIME type names (a
    * file block where the format takes no such block), uploaded as a picked file is.
    */
-  async function handleMediaFiles(msg: Extract<ChannelClientMsg, { t: 'media' }>): Promise<void> {
+  async function handleMediaFiles(msg: Extract<ChannelClientMessage, { t: 'media' }>): Promise<void> {
     if (!options.media?.pick || !options.media.upload || !Array.isArray(msg.files)) return;
     let at: Position = msg.at ?? { end: 'doc' };
     const uploads: Promise<void>[] = [];
@@ -1787,7 +1814,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     activeUploads += 1;
     try {
       const uploaded = await upload(file, ratio => {
-        broadcast({ t: 'uploadProgress', blockId: tempBlockId, ratio });
+        broadcast({ t: 'upload-progress', blockId: tempBlockId, ratio });
       });
       const fields: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(fitFormat(kind, uploaded))) if (v !== undefined && k !== 'id' && k !== 'type') fields[k] = v;
@@ -1796,7 +1823,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       const current = findBlockById(doc, tempBlockId) as { src?: string } | undefined;
       let nextDoc = doc;
       if (current?.src === tempSrc) {
-        const res = applyOps(doc, [{ op: 'update', id: tempBlockId, attrs: fields }], registry, options);
+        const res = applyOps(doc, [{ op: 'update', id: tempBlockId, attributes: fields }], registry, options);
         if (res.problems.some(p => p.severity === 'error')) return;
         nextDoc = res.doc;
       }
@@ -1809,12 +1836,12 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         suggestions = nextSuggestions;
         broadcast({ t: 'suggestions', suggestions });
       }
-      broadcast({ t: 'uploadProgress', blockId: tempBlockId, ratio: 1 });
+      broadcast({ t: 'upload-progress', blockId: tempBlockId, ratio: 1 });
       landedUploads.push({ id: tempBlockId, tempSrc, fields });
       if (nextDoc !== doc) {
         doc = nextDoc;
         revision += 1;
-        pushSnapshotAndMeta();
+        pushDocAndMeta();
       }
       notify();
     } finally {
@@ -1828,7 +1855,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     editors.add(channel);
     readerAway = [];
     if (awayBatches.length === 0) return;
-    channel.send({ t: 'agentBatches', batches: awayBatches });
+    channel.send({ t: 'agent-batches', batches: awayBatches });
     awayBatches = [];
   }
 
@@ -1836,19 +1863,14 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   function joinAsReader(channel: MinimalChannelEndpoint): void {
     const news = readerAway.filter(b => log.some(r => r.batchId === b.batchId && !r.undone));
     readerAway = [];
-    if (news.length > 0) channel.send({ t: 'agentBatches', batches: news });
+    if (news.length > 0) channel.send({ t: 'agent-batches', batches: news });
   }
 
   function serve(channel: MinimalChannelEndpoint, params?: ChannelParams): () => void {
     channels.add(channel);
 
     // Send initial state immediately
-    channel.send({
-      t: 'snapshot',
-      revision,
-      doc,
-      policy: policy(),
-    });
+    sendSnapshot(channel);
     if (suggestions.length > 0) channel.send({ t: 'suggestions', suggestions });
     if (conflicts.length > 0) channel.send({ t: 'conflicts', conflicts });
     channel.send({
@@ -1858,7 +1880,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       canRedo: redoStack.some(e => e.by.kind === 'human'),
     });
     if (pendingAgentSave) {
-      channel.send({ t: 'saveRequest', ...pendingAgentSave });
+      channel.send({ t: 'save-request', ...pendingAgentSave });
     }
     if (activities.length > 0) channel.send({ t: 'activity', activities });
     channel.send(saveStateMsg(getState()));
@@ -1869,7 +1891,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const offData = channel.on('data', msg => {
       switch (msg.t) {
         case 'open':
-          channel.send({ t: 'snapshot', revision, doc, policy: policy() });
+          sendSnapshot(channel);
           if (msg.role === 'editor') joinAsEditor(channel);
           else if (msg.role === 'reader') joinAsReader(channel);
           break;
@@ -1877,6 +1899,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
           const res = apply(msg.batch, channel);
           if (res.problems.some(p => p.severity === 'error')) {
             channel.send({ t: 'reject', batchId: msg.batch.batchId, problems: res.problems, snapshot: doc, revision });
+            sentDocs.set(channel, { doc, revision });
           } else {
             channel.send({ t: 'ack', revision: res.revision, batchId: res.batchId });
           }
@@ -1890,13 +1913,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         case 'review':
           if (msg.action === 'accept' && msg.suggestionId) acceptSuggestion(msg.suggestionId);
           else if (msg.action === 'reject' && msg.suggestionId) rejectSuggestion(msg.suggestionId);
-          else if (msg.action === 'acceptAll') acceptAllSuggestions();
-          else if (msg.action === 'rejectAll') rejectAllSuggestions();
+          else if (msg.action === 'accept-all') acceptAllSuggestions();
+          else if (msg.action === 'reject-all') rejectAllSuggestions();
           break;
         case 'history':
           if (msg.action === 'undo') undo(undefined, undefined, { by: channel });
           else if (msg.action === 'redo') redo(undefined, channel);
-          else if (msg.action === 'undoBatch' && msg.batchId) undo(msg.batchId, undefined, { by: channel });
+          else if (msg.action === 'undo-batch' && msg.batchId) undo(msg.batchId, undefined, { by: channel });
           break;
         case 'save':
           if (msg.action === 'save') {
@@ -1904,25 +1927,25 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
             void save().then(res => {
               if (requestId === undefined || !channels.has(channel)) return;
               try {
-                channel.send({ t: 'saveResult', requestId, ok: res.ok });
+                channel.send({ t: 'save-result', requestId, ok: res.ok });
               } catch {
                 // Closed meanwhile.
               }
             });
           }
-          else if (msg.action === 'confirmAgentSave') void confirmAgentSave();
-          else if (msg.action === 'cancelAgentSave') cancelAgentSave();
-          else if (msg.action === 'resolveConflict' && msg.resolution) void resolveConflict(msg.resolution);
+          else if (msg.action === 'confirm-agent-save') void confirmAgentSave();
+          else if (msg.action === 'cancel-agent-save') cancelAgentSave();
+          else if (msg.action === 'resolve-conflict' && msg.resolution) void resolveConflict(msg.resolution);
           break;
         case 'media':
           void (msg.action === 'files' ? handleMediaFiles(msg) : handleMediaPick(msg));
           break;
-        case 'streamAbort':
+        case 'stream-abort':
           if (activeStream && (!msg.streamId || activeStream.streamId === msg.streamId)) {
             activeStream.abort();
           }
           break;
-        case 'stopAgent':
+        case 'stop-agent':
           stopAgent(msg.originId);
           break;
         case 'typing':
@@ -1939,6 +1962,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       offClose();
       const wasEditor = editors.delete(channel);
       channels.delete(channel);
+      sentDocs.delete(channel);
       focusBy.delete(channel);
       channelCleanups.delete(cleanup);
       notify();

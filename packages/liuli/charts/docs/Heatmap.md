@@ -66,13 +66,13 @@ export function Calendar() {
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
 | `steps` | `number` | `5` | How many shades the values are sorted into, from the lightest to the full colour. |
 | `color` | `ChartColor` | `1` | The colour whose shades the cells take. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | Where the key "Less … More", naming each shade's range, goes. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | Where the key "Less … More", naming each shade's range, goes. |
 | `value` | `string \| null` |  | The chosen cell's key: `x\|y` for a matrix, the day for a calendar. It is outlined and read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap on a cell choose it; runs with its key, or `null` when the chosen one is tapped again. |
 | `defaultValue` | `string \| null` |  | Where the choice starts when the chart keeps it itself: give this instead of `value`; `onChange` still hears each choice. |
 | `bind` | `Local<string \| null>` |  | A View-local cell holding the chosen key, read and written instead of `value` with `onChange`; `onChange` still hears each choice. |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  | What to say when no cell has a number. Defaults to "No data" in the page's language. |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
@@ -107,7 +107,7 @@ export function Calendar() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the cells in the reading list when they can be chosen.
 - Enter or Space: Chooses the cell, or lets it go.
 - Shades alone carry the number on screen; every cell is read with its value, and a summary gives the lowest and highest.

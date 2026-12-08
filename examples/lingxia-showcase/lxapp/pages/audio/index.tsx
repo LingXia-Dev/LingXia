@@ -38,7 +38,7 @@ export function render({ data, actions }: View) {
         <text data-testid="audio-track" className="text-sm font-medium">
           {data.trackTitle || t('audio.nothingLoaded')}
         </text>
-        <Progress label={t('audio.player')} isLabelHidden value={pct} />
+        <Progress label={t('audio.player')} labelHidden value={pct} />
         <view className="flex-row items-center justify-between">
           <text data-testid="audio-position" className="text-xs text-muted">{data.positionText}</text>
           <text data-testid="audio-status" className="text-xs font-medium text-muted">{data.playback}</text>
@@ -51,7 +51,7 @@ export function render({ data, actions }: View) {
             variant="secondary"
             size="sm"
             data-testid="audio-next"
-            isDisabled={!data.hasNext}
+            disabled={!data.hasNext}
             clickAction={actions.next}
             label={t('audio.next')}
           />
@@ -70,7 +70,7 @@ export function render({ data, actions }: View) {
               key={track.id}
               data-testid={`audio-queue-${idx}`}
               label={track.title}
-              isSelected={idx === data.index}
+              selected={idx === data.index}
               onClick={() => actions.skipTo({ index: idx })}
             />
           ))}
@@ -120,7 +120,7 @@ export function render({ data, actions }: View) {
           <Button
             variant="secondary"
             size="sm"
-            isDisabled={!data.soundReady}
+            disabled={!data.soundReady}
             clickAction={() => actions.playSound({ pan: -1 })}
             label={t('audio.panLeft')}
           />
@@ -128,14 +128,14 @@ export function render({ data, actions }: View) {
             variant="primary"
             size="sm"
             data-testid="audio-sound"
-            isDisabled={!data.soundReady}
+            disabled={!data.soundReady}
             clickAction={() => actions.playSound({ pan: 0 })}
             label={t('audio.beep')}
           />
           <Button
             variant="secondary"
             size="sm"
-            isDisabled={!data.soundReady}
+            disabled={!data.soundReady}
             clickAction={() => actions.playSound({ pan: 1 })}
             label={t('audio.panRight')}
           />

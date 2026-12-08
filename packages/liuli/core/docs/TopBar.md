@@ -42,7 +42,7 @@ export function Standard() {
             ]}
             data-testid="orders-topbar"
           />
-          <ItemList label="Orders" isFlush>
+          <ItemList label="Orders" flush>
             {orders.map(order => (
               <Item
                 key={order.id}
@@ -84,11 +84,11 @@ export function WithSearch() {
     <view className="overflow-hidden rounded-container border border-line bg-canvas">
       <TopBar
         heading="Mail"
-        centerContent={<SearchField label="Search mail" isLabelHidden placeholder="Search mail" bind={query} data-testid="mail-search" />}
+        centerContent={<SearchField label="Search mail" labelHidden placeholder="Search mail" bind={query} data-testid="mail-search" />}
         endContent={<IconButton icon="add" label="New message" variant="ghost" onClick={unused} />}
         data-testid="mail-topbar"
       />
-      <ItemList label="Inbox" isFlush>
+      <ItemList label="Inbox" flush>
         {mail.map(message => (
           <Item key={message.from} label={message.from} description={message.subject} endContent={<text className="text-footnote text-muted">{message.when}</text>} />
         ))}

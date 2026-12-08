@@ -63,7 +63,7 @@ export function TextSize() {
       title="Text size"
       initialFocus={slider}
       content={<>
-        <Button label="Reset" size="sm" variant="ghost" width="content" edge="start" isDisabled={size.value === 100} onClick={() => size.set(100)} data-testid="text-size-reset" />
+        <Button label="Reset" size="sm" variant="ghost" width="content" edge="start" disabled={size.value === 100} onClick={() => size.set(100)} data-testid="text-size-reset" />
         <Slider bind={size} label="Size" valueLabel={`${size.value}%`} min={80} max={160} step={10} ref={slider} data-testid="text-size-slider" />
       </>}
       data-testid="text-size"
@@ -77,19 +77,19 @@ export function TextSize() {
 export function Rename() {
   const name = useLocal('Groceries');
   const draft = useLocal('Groceries');
-  const isOpen = useLocal(false);
-  const save = () => { name.set(draft.value.trim() || name.value); isOpen.set(false); };
+  const open = useLocal(false);
+  const save = () => { name.set(draft.value.trim() || name.value); open.set(false); };
   return (
     <view className="flex-row items-center gap-2">
       <text className="text-body font-semibold text-text" data-testid="list-name">{name.value}</text>
       <Popover
         title="Rename the list"
-        isOpen={isOpen.value}
-        onOpenChange={open => { isOpen.set(open); if (open) draft.set(name.value); }}
+        open={open.value}
+        onOpenChange={next => { open.set(next); if (next) draft.set(name.value); }}
         hasCloseButton
-        isModal
+        modal
         content={<>
-          <TextInput label="Name" isLabelHidden bind={draft} enterKeyHint="done" onSubmit={save} data-testid="rename-input" />
+          <TextInput label="Name" labelHidden bind={draft} enterKeyHint="done" onSubmit={save} data-testid="rename-input" />
           <Button label="Save" variant="primary" size="sm" width="content" onClick={save} data-testid="rename-save" />
         </>}
         data-testid="rename"
@@ -145,18 +145,18 @@ export function Beside() {
 
 /** Against something that is not its trigger: a row's count opens its detail from a button at the foot of the list. */
 export function Anchored() {
-  const isOpen = useLocal(false);
+  const open = useLocal(false);
   return (
     <view className="gap-3">
       <view className="flex-row items-center justify-between gap-3">
         <text className="text-body text-text">Shared albums</text>
         <view id="album-conflicts" className="rounded-full bg-warning-soft px-2 py-0.5"><text className="text-footnote font-medium text-text">3 conflicts</text></view>
       </view>
-      <Button label="Explain conflicts" width="content" onClick={() => isOpen.set(true)} data-testid="explain" />
+      <Button label="Explain conflicts" width="content" onClick={() => open.set(true)} data-testid="explain" />
       <Popover
         anchor="album-conflicts"
-        isOpen={isOpen.value}
-        onOpenChange={isOpen.set}
+        open={open.value}
+        onOpenChange={open.set}
         title="3 photos changed in two places"
         content={<text className="text-footnote text-muted">Pick which copy to keep from each photo's page.</text>}
         data-testid="conflicts"
@@ -187,7 +187,7 @@ export function Person() {
         label="About Ana Lima"
         content={<>
           <view className="flex-row items-center gap-3">
-            <Avatar name="Ana Lima" isDecorative />
+            <Avatar name="Ana Lima" decorative />
             <view className="gap-0.5">
               <text className="text-body font-medium text-text">Ana Lima</text>
               <text className="text-footnote text-muted">Design lead · Lisbon</text>

@@ -85,7 +85,7 @@ export function render({ data, actions }: View) {
       <view className="gap-1 pt-1">
         <Progress
           label={item.fileName}
-          isLabelHidden
+          labelHidden
           value={item.totalBytes ? item.downloadedBytes : undefined}
           max={item.totalBytes ?? undefined}
           valueLabel={sizeText(item)}
@@ -157,7 +157,7 @@ export function render({ data, actions }: View) {
             />
             <SearchField
               label={t('downloads.search')}
-              isLabelHidden
+              labelHidden
               placeholder={t('downloads.search')}
               bind={query}
               size="sm"
@@ -167,7 +167,7 @@ export function render({ data, actions }: View) {
               label={t('downloads.clearCompleted')}
               variant="secondary"
               size="sm"
-              isDisabled={!data.downloads.some((item) => !isActive(item))}
+              disabled={!data.downloads.some((item) => !isActive(item))}
               clickAction={() => clearCompleted.run()}
             />
             <IconButton label={t('downloads.settings')} icon="settings" size="sm" edge="end" clickAction={() => openSettings.run()} data-testid="downloads-settings-btn" />

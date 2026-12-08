@@ -36,7 +36,7 @@ export const doc: ComponentDoc = {
       { what: 'fill against the track', pair: ['accent', 'text/10'], over: 'surface', minimum: '3:1' },
       { what: 'fill and spinner on a card', pair: ['accent', 'surface'], minimum: '3:1' },
       { what: 'spinner over media', pair: ['on-media', 'media'], minimum: '3:1' },
-      { what: 'muted spinner', pair: ['text-muted', 'surface'], minimum: '3:1' },
+      { what: 'neutral spinner', pair: ['text-muted', 'surface'], minimum: '3:1' },
       { what: 'a spinner\'s shown label', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
       { what: 'success fill', pair: ['success-mark', 'surface'], minimum: '3:1' },
       { what: 'warning fill', pair: ['warning-mark', 'surface'], minimum: '3:1' },

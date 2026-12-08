@@ -40,7 +40,7 @@ import { Details, DetailsGroup } from '@liulidesign/core/Details';
 /** An accordion: opening one row closes the one that was open. */
 export function Accordion() {
   return (
-    <DetailsGroup isExclusive defaultValue="refunds" data-testid="faq">
+    <DetailsGroup exclusive defaultValue="refunds" data-testid="faq">
       <Details value="refunds" label="Can I get a refund?" data-testid="refunds">
         <text className="text-body text-muted">Within 14 days of a payment, in full, from Billing.</text>
       </Details>
@@ -64,10 +64,10 @@ import { Details, DetailsGroup } from '@liulidesign/core/Details';
 export function Independent() {
   return (
     <DetailsGroup>
-      <Details label="Shipping" isDefaultOpen>
+      <Details label="Shipping" defaultOpen>
         <text className="text-body text-muted">Free over €40. Two to four working days.</text>
       </Details>
-      <Details label="Returns" isDefaultOpen>
+      <Details label="Returns" defaultOpen>
         <text className="text-body text-muted">30 days, in the original packaging.</text>
       </Details>
     </DetailsGroup>
@@ -85,14 +85,14 @@ import { Details, DetailsGroup } from '@liulidesign/core/Details';
 export function Sections() {
   const open = useLocal<string | null>('notifications');
   return (
-    <DetailsGroup isExclusive label="Settings" bind={open} data-testid="sections">
+    <DetailsGroup exclusive label="Settings" bind={open} data-testid="sections">
       <Details value="notifications" label="Notifications" description="Mentions and the weekly digest" icon="notifications" data-testid="section-notifications">
         <text className="text-body text-muted">You are told about mentions at once and get a digest on Mondays.</text>
       </Details>
       <Details value="privacy" label="Privacy" description="Who can see your profile" icon="lock" data-testid="section-privacy">
         <text className="text-body text-muted">Only members of your workspace can see your profile.</text>
       </Details>
-      <Details value="billing" label="Billing" description="Managed by your workspace owner" icon="payment" isDisabled data-testid="section-billing">
+      <Details value="billing" label="Billing" description="Managed by your workspace owner" icon="payment" disabled data-testid="section-billing">
         <text className="text-body text-muted">Ask the owner for an invoice.</text>
       </Details>
     </DetailsGroup>
@@ -127,11 +127,11 @@ export function WithForm() {
 | `icon` | `IconRef` |  | An icon before the label, by name or as a definition; not read. |
 | `children` (required) | `Child` |  | The body, which exists only while open. |
 | `value` | `string` |  | Identifies the row in an exclusive `DetailsGroup`. |
-| `isDefaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
-| `isOpen` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
-| `bind` | `Local<boolean>` |  | A View-local cell the row reads and writes its open state in, instead of `isOpen` with `onOpenChange`. |
-| `isDisabled` | `boolean` | `false` | Cannot be opened or closed. |
+| `defaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
+| `open` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. |
+| `onOpenChange` | `((open: boolean) => void)` |  |  |
+| `bind` | `Local<boolean>` |  | A View-local cell the row reads and writes its open state in, instead of `open` with `onOpenChange`. |
+| `disabled` | `boolean` | `false` | Cannot be opened or closed. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the disclosure. |
 
@@ -159,7 +159,7 @@ export function WithForm() {
 - Pattern: button.
 - Name: label.
 - Description: none.
-- States: expanded (from isOpen, isDefaultOpen, or the group's open row).
+- States: expanded (from open, defaultOpen, or the group's open row).
 - Enter, Space: Opens or closes the row..
 - Press target: lg 48 px.
 - Closed content is not mounted: focus, a press and a screen reader reach it only once it is open.

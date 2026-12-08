@@ -94,7 +94,7 @@ export const dialogRecipe = {
     sheet: 'overscroll-contain',
   },
   /**
-   * With `hasScrollingContent`, the body's place without its scroll: one cell that takes the height the header and
+   * With `contentScrolls`, the body's place without its scroll: one cell that takes the height the header and
    * footer leave, which its child fills on both axes.
    */
   content: {

@@ -22,11 +22,11 @@ import { MessageBubble } from '@liulidesign/core/MessageBubble';
 export function Exchange() {
   return (
     <view className="gap-1">
-      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} text="Are we still on for the coast on Saturday?" isJoinedAfter data-testid="theirs" />
-      <MessageBubble hasAvatarSpace text="I can drive if you bring the tent." isJoinedBefore meta="09:41" />
+      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" decorative />} text="Are we still on for the coast on Saturday?" joinedAfter data-testid="theirs" />
+      <MessageBubble hasAvatarSpace text="I can drive if you bring the tent." joinedBefore meta="09:41" />
       <view className="h-2" />
-      <MessageBubble side="end" text="Yes! Leaving at eight." isJoinedAfter data-testid="mine" />
-      <MessageBubble side="end" text="The directions are at https://example.com/maps/place/a-very-long-address-that-does-not-fit-on-one-line" isJoinedBefore meta="09:42" data-testid="long" />
+      <MessageBubble side="end" text="Yes! Leaving at eight." joinedAfter data-testid="mine" />
+      <MessageBubble side="end" text="The directions are at https://example.com/maps/place/a-very-long-address-that-does-not-fit-on-one-line" joinedBefore meta="09:42" data-testid="long" />
     </view>
   );
 }
@@ -117,13 +117,13 @@ export function Reasoning() {
       <MessageReasoning
         label="Thought for 8 seconds"
         text="The trip is Saturday and the forecast shows rain after four. The ferry at 14:10 gets in before that; the 16:40 does not. So the earlier ferry, and the tent can wait in the car."
-        isDefaultOpen
+        defaultOpen
         hasAvatarSpace
         data-testid="reasoning"
       />
-      <MessageBubble avatar={<Avatar name="Assistant" initials="A" size="sm" isDecorative />} author="Assistant" text="Take the 14:10 ferry: it lands before the rain." />
+      <MessageBubble avatar={<Avatar name="Assistant" initials="A" size="sm" decorative />} author="Assistant" text="Take the 14:10 ferry: it lands before the rain." />
       <view className="h-2" />
-      <MessageReasoning label="Thinking" text="Checking the return times for Sunday" isStreaming hasAvatarSpace data-testid="thinking" />
+      <MessageReasoning label="Thinking" text="Checking the return times for Sunday" streaming hasAvatarSpace data-testid="thinking" />
     </view>
   );
 }
@@ -144,7 +144,7 @@ export function ToolCalls() {
       <MessageToolCall label="Searched the notes for 'packing list'" status="done" meta="3 results" hasAvatarSpace data-testid="searched">
         <text>Packing list (Saturday), Tent checklist, Ferry times</text>
       </MessageToolCall>
-      <MessageToolCall label="npm test" status="failed" meta="4.2 s" isDefaultOpen hasAvatarSpace data-testid="tests">
+      <MessageToolCall label="npm test" status="failed" meta="4.2 s" defaultOpen hasAvatarSpace data-testid="tests">
         <CodeBlock label="Test output" code={'FAIL  src/trip.test.ts\n  ferry › lands before the rain\n    expected 14:10, got 16:40'} />
       </MessageToolCall>
       <MessageToolCall label="Reading the forecast for Saturday" status="running" hasAvatarSpace data-testid="forecast" />
@@ -153,7 +153,7 @@ export function ToolCalls() {
           <MessageToolCall
             label="Delete 3 old drafts in Notes"
             status="waiting"
-            approval={{ allowLabel: 'Delete 3 drafts', isDestructive: true, onAllow: () => answer.set('allowed'), onDeny: () => answer.set('denied') }}
+            approval={{ allowLabel: 'Delete 3 drafts', destructive: true, onAllow: () => answer.set('allowed'), onDeny: () => answer.set('denied') }}
             hasAvatarSpace
             data-testid="delete"
           >
@@ -185,7 +185,7 @@ export function Conversation() {
       <MessageDivider data-testid="unread" />
       <MessageBubble text={retried.value === 0 ? answer : `${answer} (written again)`} />
       <MessageActions copyText={answer} onRetry={() => retried.set(retried.value + 1)} feedback={feedback.value} onFeedbackChange={next => feedback.set(next)} data-testid="answer" />
-      <MessageTyping label="Kai is typing" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} data-testid="typing" />
+      <MessageTyping label="Kai is typing" avatar={<Avatar name="Kai Chen" size="sm" decorative />} data-testid="typing" />
     </view>
   );
 }
@@ -200,17 +200,17 @@ import { MessageActions, MessageBubble, type MessageReaction } from '@liulidesig
 
 /** Reactions under a message: press one to add or take back yours, or add another from the row of emoji. */
 export function Reactions() {
-  const reactions = useLocal<readonly MessageReaction[]>([{ emoji: '👍', count: 2 }, { emoji: '🎉', count: 1, isMine: true }]);
-  const react = ({ emoji, isMine }: { emoji: string; isMine: boolean }) => {
+  const reactions = useLocal<readonly MessageReaction[]>([{ emoji: '👍', count: 2 }, { emoji: '🎉', count: 1, mine: true }]);
+  const react = ({ emoji, mine }: { emoji: string; mine: boolean }) => {
     const found = reactions.value.find(each => each.emoji === emoji);
     const next = found
-      ? reactions.value.map(each => (each.emoji === emoji ? { ...each, count: each.count + (isMine ? 1 : -1), isMine } : each))
-      : [...reactions.value, { emoji, count: 1, isMine: true }];
+      ? reactions.value.map(each => (each.emoji === emoji ? { ...each, count: each.count + (mine ? 1 : -1), mine } : each))
+      : [...reactions.value, { emoji, count: 1, mine: true }];
     reactions.set(next.filter(each => each.count > 0));
   };
   return (
     <view className="gap-1">
-      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} text="Booked the campsite for Saturday!" meta="09:40" />
+      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" decorative />} text="Booked the campsite for Saturday!" meta="09:40" />
       <MessageActions hasAvatarSpace reactions={reactions.value} onReact={react} data-testid="trip" />
     </view>
   );
@@ -232,8 +232,8 @@ export function Reactions() {
 | `meta` | `string` |  | A line under the bubble, as the app writes it: the time, "Sending", "Not sent". |
 | `status` | `MessageStatus` |  | `failed` adds an error mark to `meta`; say what failed in `meta`. |
 | `action` | `Child` |  | Beside `meta`, for a failed message: a Button that sends it again. |
-| `isJoinedBefore` | `boolean` | `false` | Whether the same person\'s bubble comes right before this one: tightens the corner toward it. |
-| `isJoinedAfter` | `boolean` | `false` | Whether the same person\'s bubble comes right after. |
+| `joinedBefore` | `boolean` | `false` | Whether the same person\'s bubble comes right before this one: tightens the corner toward it. |
+| `joinedAfter` | `boolean` | `false` | Whether the same person\'s bubble comes right after. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -243,11 +243,11 @@ export function Reactions() {
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The one line that is always shown, and the toggle's name: "Thought for 8 seconds". |
 | `text` (required) | `string` |  | The reasoning itself, shown while open. |
-| `isStreaming` | `boolean` | `false` | Still being written: a spinner sits before the label and the toggle reports busy. |
+| `streaming` | `boolean` | `false` | Still being written: a spinner sits before the label and the toggle reports busy. |
 | `hasAvatarSpace` | `boolean` | `false` | Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. |
-| `isDefaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
-| `isOpen` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
+| `defaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
+| `open` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. |
+| `onOpenChange` | `((open: boolean) => void)` |  |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the toggle; the text gets `<testid>-text`. |
 
@@ -255,15 +255,15 @@ export function Reactions() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `status` (required) | `"denied" \| "done" \| "failed" \| "running" \| "waiting"` |  |  |
+| `status` (required) | `MessageToolCallStatus` |  |  |
 | `approval` | `MessageToolCallApproval` |  | The two answers, shown under the line with the details open while it waits. |
 | `label` (required) | `string` |  | What the tool does or did, in one line: "Searched the web for tide times", "npm test". |
 | `meta` | `string` |  | A short fact after the label: "2.4 s", "3 results". |
 | `children` | `Child` |  | The details, shown while open: its arguments and what it returned, as a CodeBlock, a Markdown or text. Without them the line does not open. |
 | `hasAvatarSpace` | `boolean` | `false` | Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. |
-| `isDefaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
-| `isOpen` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
+| `defaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
+| `open` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. |
+| `onOpenChange` | `((open: boolean) => void)` |  |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the line; the details get `<testid>-details`, the answers `<testid>-allow` and `<testid>-deny`. |
 
@@ -302,7 +302,7 @@ export function Reactions() {
 | `feedback` | `MessageFeedback` | `null` | What the person said of it; with `onFeedbackChange`, thumbs up and down, pressed again to take back. |
 | `onFeedbackChange` | `((feedback: MessageFeedback) => void)` |  |  |
 | `reactions` | `readonly MessageReaction[]` | `[]` | The emoji people answered with, each with how many and whether the person is among them. |
-| `onReact` | `((reaction: { emoji: string; isMine: boolean; }) => void)` |  | Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. |
+| `onReact` | `((reaction: { emoji: string; mine: boolean; }) => void)` |  | Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. |
 | `reactionChoices` | `readonly string[]` | `['👍', '❤️', '😂', '😮', '😢', '🙏']` | The emoji the add button offers. |
 | `hasAvatarSpace` | `boolean` | `false` | Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. |
 | `className` | `string` |  |  |
@@ -318,7 +318,7 @@ export function Reactions() {
 | author | `<text>` | no | Who wrote it, over the first bubble of a run. |
 | bubble | `<view>` | yes | The message: up to four fifths of the row, 520 px at most. |
 | meta | `<view>` | no | The line under the bubble: time, state, and the retry action. |
-| reasoningToggle | `<button>` | no | MessageReasoning's one line: a button named by `label`, with a spinner while `isStreaming`. |
+| reasoningToggle | `<button>` | no | MessageReasoning's one line: a button named by `label`, with a spinner while `streaming`. |
 | reasoningText | `<text>` | no | The reasoning, behind a rule at the start; it can be selected. |
 | toolLine | `<button>` | no | MessageToolCall's line: the mark for where it stands, the label, "Failed" or "Denied" in words, the meta; a button when it has details. |
 | toolDetails | `<view>` | no | Its details, behind the same rule as the reasoning; open while the step waits. |
@@ -348,7 +348,7 @@ export function Reactions() {
 - Pattern: none.
 - Name: none; its content is read.
 - Description: none.
-- States: expanded (from MessageReasoning: isOpen, or isDefaultOpen and the presses since); busy (from MessageReasoning: isStreaming; MessageToolCall: status running); expanded (from MessageToolCall with details: isOpen, or isDefaultOpen and the presses since).
+- States: expanded (from MessageReasoning: open, or defaultOpen and the presses since); busy (from MessageReasoning: streaming; MessageToolCall: status running); expanded (from MessageToolCall with details: open, or defaultOpen and the presses since).
 - Enter or Space: Opens and closes a MessageReasoning, or a MessageToolCall that has details.
 - Press target: .
 - It is read in order: the name, the message, then the line under it. Put the list in the View's list so a screen reader steps message by message.
@@ -373,7 +373,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Write `meta` in full: "Not sent", "Sending", a time.
 - Do: Join the bubbles of one person's run and name the run once.
 - Do: Label a tool step by what it does, in the user's words: "Searched the web for tide times", not the tool's name.
-- Do: Name what allowing does when it cannot be undone: `allowLabel` "Delete 3 files" with `isDestructive`.
+- Do: Name what allowing does when it cannot be undone: `allowLabel` "Delete 3 files" with `destructive`.
 - Don't: Colour bubbles per person; side and name tell them apart.
 - Don't: Put a whole form in a bubble; a bubble holds a message, a picture or a file.
 

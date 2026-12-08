@@ -2,7 +2,7 @@ import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath 
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from '../internal/Cartesian';
-import { keysOf, numberIn, numberOf, risingRoles, roleOf, scaleFormat, textOf, type ChartRisingTone, type ChartNaming } from '../internal/data';
+import { keysOf, numberIn, numberOf, risingRoles, roleOf, scaleFormat, textOf, type ChartRisingColor, type ChartNaming } from '../data';
 import { box } from '../internal/geometry';
 import { summarize as summarizeFacts } from '../summary';
 import { waterfallChartRecipe as r } from './WaterfallChart.recipe';
@@ -24,7 +24,7 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   formatValue?: (value: number) => string;
   summarize?: ChartSummarize;
   /** By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other. */
-  risingTone?: ChartRisingTone;
+  risingColor?: ChartRisingColor;
   /** The totals' colour. @default 1 */
   totalColor?: ChartColor;
   /** The chosen step's key: its change and the total after it are read out. */
@@ -36,7 +36,7 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -53,8 +53,8 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 /** A starting amount, the changes that move it, and the totals they reach, each change a bar floating from the total before it. */
 export function WaterfallChart<Row extends ChartRecord<Row>>({
-  rows, x, y, totals = [], keyField, label: ownLabel, title, description, formatValue: givenFormat, summarize, risingTone, totalColor = 1,
-  value, onChange, defaultValue, bind, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  rows, x, y, totals = [], keyField, label: ownLabel, title, description, formatValue: givenFormat, summarize, risingColor, totalColor = 1,
+  value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: WaterfallChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -64,7 +64,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
   const { language } = useView().env;
   const formatValue = givenFormat ?? numberIn(language);
   const signed = (amount: number) => (amount > 0 ? `+${formatValue(amount)}` : formatValue(amount));
-  const [upRole, downRole] = risingRoles(language, risingTone);
+  const [upRole, downRole] = risingRoles(language, risingColor);
   const data = rows as readonly ChartRow[];
   const keys = keysOf(data, keyField ?? x);
 
@@ -87,7 +87,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
   const slot = count > 0 ? box / count : box;
   const yOf = (amount: number) => round((1 - axis.share(amount)) * box);
   const half = slot * 0.32;
-  const centre = (index: number) => (index + 0.5) * slot;
+  const center = (index: number) => (index + 0.5) * slot;
   const chosen = keys.indexOf(selectedKey ?? '');
   const isDimmed = (index: number) => chosen >= 0 && chosen !== index;
 
@@ -96,7 +96,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
     const [top, bottom] = [yOf(Math.max(from, to)), yOf(Math.min(from, to))];
     // A change of nothing still shows its level as a hairline bar.
     const flat = bottom - top < 0.4 ? 0.2 : 0;
-    return `M${round(centre(index) - half)} ${round(top - flat)}H${round(centre(index) + half)}V${round(bottom + flat)}H${round(centre(index) - half)}Z`;
+    return `M${round(center(index) - half)} ${round(top - flat)}H${round(center(index) + half)}V${round(bottom + flat)}H${round(center(index) - half)}Z`;
   };
   const kindOf = (index: number) => (steps[index].isTotal ? 'total' : steps[index].change >= 0 ? 'up' : 'down');
   const fills = { total: roleOf(totalColor), up: upRole, down: downRole } as const;
@@ -105,7 +105,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
     return d ? [{ key: `${kind}${back ? '-back' : ''}`, d, fill: back ? `${fills[kind]}/35` : fills[kind] } satisfies VectorPath] : [];
   }));
   // A dashed step from each bar's end to the next bar, at the total between them.
-  const joins = steps.slice(0, -1).map((step, index) => `M${round(centre(index) + half)} ${yOf(step.after)}H${round(centre(index + 1) - half)}`).join('');
+  const joins = steps.slice(0, -1).map((step, index) => `M${round(center(index) + half)} ${yOf(step.after)}H${round(center(index + 1) - half)}`).join('');
   if (joins) paths.unshift({ key: 'steps', d: joins, stroke: 'text-muted', strokeWidth: 1, strokeDasharray: [2, 2], fill: 'none', vectorEffect: 'non-scaling-stroke' });
 
   const pointer = onSelect ? {
@@ -120,7 +120,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
     ? formatValue(steps[index].after)
     : Number.isFinite(steps[index].change) ? `${signed(steps[index].change)}, ${liuliText('@liuli.chart.totalSoFar', { total: formatValue(steps[index].after) })}` : '–');
   const every = count > maxLabelled ? Math.ceil(count / maxLabelled) : 1;
-  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentred: true }] : []));
+  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
   const drawn = steps.some(step => step.isTotal ? step.after !== 0 : Number.isFinite(step.change));
   const changes = steps.flatMap((step, index) => (!step.isTotal && Number.isFinite(step.change) ? [{ x: textOf(data[index], x), change: step.change }] : []));
   const rise = changes.reduce<typeof changes[number] | undefined>((best, each) => (each.change > 0 && (!best || each.change > best.change) ? each : best), undefined);
@@ -141,13 +141,13 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
         } : undefined,
       })}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="bars"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!drawn}
+      empty={!drawn}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}

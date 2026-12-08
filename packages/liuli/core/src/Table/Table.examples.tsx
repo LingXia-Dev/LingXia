@@ -48,7 +48,7 @@ export function Pressable() {
   return (
     <Table
       label="Invoices"
-      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', cell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}
+      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', renderCell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}
       rows={invoices}
       keyField="id"
       bind={open}
@@ -111,9 +111,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** Each row's actions in a menu: a button at each row's end; a long press or secondary click opens the same menu. */
@@ -127,7 +127,7 @@ export function RowMenu() {
         rows={invoices}
         keyField="id"
         rowMenu={invoice => [
-          { label: 'Send reminder', isDisabled: invoice.status === 'Paid', onClick: () => said.set(`Reminded ${invoice.customer}`) },
+          { label: 'Send reminder', disabled: invoice.status === 'Paid', onClick: () => said.set(`Reminded ${invoice.customer}`) },
           { label: 'Download PDF', onClick: () => said.set(`Downloaded ${invoice.id}`) },
           { type: 'divider' },
           { label: 'Void', variant: 'destructive', onClick: () => said.set(`Voided ${invoice.id}`) },
@@ -157,13 +157,13 @@ export function SortStacked() {
 
 /** While the rows load: placeholder bars under the headings, the table already its final shape. */
 export function Loading() {
-  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" isLoading emptyLabel="No invoices yet" data-testid="loading" />;
+  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" loading emptyLabel="No invoices yet" data-testid="loading" />;
 }
 
 /** Loading stacked records, each checkbox already in its place. */
 export function LoadingStacked() {
   const picked = useLocal<string[]>([]);
-  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" layout="stacked" isLoading checkedRows={picked.value} onCheckedRowsChange={picked.set} data-testid="loading-stacked" />;
+  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" layout="stacked" loading checkedRows={picked.value} onCheckedRowsChange={picked.set} data-testid="loading-stacked" />;
 }
 
 /** A checkbox on each row and one for all; the rows checked are the page's, here counted above the table. */
@@ -213,8 +213,8 @@ export function Wide() {
       label="Plans"
       layout="scroll"
       columns={[
-        { field: 'plan', header: 'Plan', isSortable: true },
-        { field: 'price', header: 'Per seat', align: 'end', isSortable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
+        { field: 'plan', header: 'Plan', sortable: true },
+        { field: 'price', header: 'Per seat', align: 'end', sortable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
         { field: 'seats', header: 'Seats', align: 'end', format: value => Number(value).toLocaleString('en') },
         { field: 'storage', header: 'Storage' },
         { field: 'support', header: 'Support', width: '2fr' },
@@ -270,7 +270,7 @@ export function LoadMore() {
       maxHeight={288}
       hasMore={shown.value < activity.length}
       // An app's loader fetches the next page; here the next thirty are at hand.
-      onLoadMore={async () => shown.set(Math.min(activity.length, shown.value + 30))}
+      loadMoreAction={() => shown.set(Math.min(activity.length, shown.value + 30))}
       data-testid="activity"
     />
   );
@@ -290,7 +290,7 @@ export function Expandable() {
       columns={columns}
       rows={invoices}
       keyField="id"
-      rowDetail={invoice => {
+      renderRowDetail={invoice => {
         const items = lines[String(invoice.id)];
         return items ? <view className="gap-1">{items.map(item => <text key={item} className="text-footnote text-muted">{item}</text>)}</view> : null;
       }}
@@ -315,9 +315,9 @@ export function Tree() {
     <Table
       label="Spend by team"
       columns={[
-        { field: 'name', header: 'Team', width: '2fr', isSortable: true },
+        { field: 'name', header: 'Team', width: '2fr', sortable: true },
         { field: 'owner', header: 'Owner' },
-        { field: 'spend', header: 'Spend', align: 'end', isSortable: true, format: value => `$${grouped(value, 0)}` },
+        { field: 'spend', header: 'Spend', align: 'end', sortable: true, format: value => `$${grouped(value, 0)}` },
       ]}
       rows={spend}
       keyField="name"
@@ -370,7 +370,7 @@ export function LazyTree() {
           ? { error, onRetry: () => errors.set(Object.fromEntries(Object.entries(errors.value).filter(([name]) => name !== team.name))) }
           : loaded.value[team.name] ?? 'loading';
       }}
-      onRowChildrenNeeded={team => fetchTeams(team.name)}
+      onLoadRowChildren={team => fetchTeams(team.name)}
       data-testid="lazy-tree"
     />
   );
@@ -390,10 +390,10 @@ export function ColumnVisibility() {
       layout="columns"
       columns={[
         { field: 'plan', header: 'Plan' },
-        { field: 'price', header: 'Per seat', align: 'end', isHideable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
-        { field: 'storage', header: 'Storage', isHideable: true },
-        { field: 'uptime', header: 'Uptime', align: 'end', isHideable: true },
-        { field: 'history', header: 'History', isHideable: true },
+        { field: 'price', header: 'Per seat', align: 'end', hideable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
+        { field: 'storage', header: 'Storage', hideable: true },
+        { field: 'uptime', header: 'Uptime', align: 'end', hideable: true },
+        { field: 'history', header: 'History', hideable: true },
       ]}
       rows={plans}
       keyField="plan"
@@ -440,9 +440,9 @@ export function Resizable() {
         label="Members"
         layout="columns"
         columns={[
-          { field: 'name', header: 'Name', isResizable: true },
-          { field: 'role', header: 'Role', isResizable: true },
-          { field: 'joined', header: 'Joined', width: 112, isResizable: true },
+          { field: 'name', header: 'Name', resizable: true },
+          { field: 'role', header: 'Role', resizable: true },
+          { field: 'joined', header: 'Joined', width: 112, resizable: true },
         ]}
         rows={members}
         keyField="name"

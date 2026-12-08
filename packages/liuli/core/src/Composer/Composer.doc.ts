@@ -11,7 +11,7 @@ export const doc: ComponentDoc = {
     'The send button wakes when there is something to send. ' +
     'The keyboard\'s send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. ' +
     'It sits at the bottom of a conversation, where the page keeps it above the keyboard. ' +
-    '`endContent` puts the app\'s buttons before send, a model picker or a mode. `dictation` adds the standard microphone there, its name and look following `isListening`; the app\'s speech recognition writes into the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.',
+    '`endContent` puts the app\'s buttons before send, a model picker or a mode. `dictation` adds the standard microphone there, its name and look following `listening`; the app\'s speech recognition writes into the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.',
   keywords: ['composer', 'message input', 'chat input', 'reply', 'send', 'comment box', 'slash command', 'mention', 'prompt'],
   propsType: 'ComposerProps',
   otherPropsTypes: ['ComposerTrigger', 'ComposerSuggestion'],
@@ -33,8 +33,8 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: [],
     states: [
-      { state: 'disabled', from: 'isDisabled; the send button also while the draft is empty' },
-      { state: 'busy', from: 'isSending, on the send button, unless `onStop` makes it the stop button' },
+      { state: 'disabled', from: 'disabled; the send button also while the draft is empty' },
+      { state: 'busy', from: 'sending, on the send button, unless `onStop` makes it the stop button' },
     ],
     keyboard: [
       { keys: 'Return', effect: 'Sends, with a hardware keyboard' },

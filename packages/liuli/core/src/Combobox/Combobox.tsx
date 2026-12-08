@@ -21,7 +21,7 @@ export interface ComboboxOption {
   /** An icon by name from the set, or a definition, before the label in the list; hidden from assistive tech. */
   icon?: IconRef;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 export type ComboboxBinding =
@@ -68,7 +68,7 @@ export type ComboboxProps = FieldOwnProps & ComboboxBinding & {
    */
   onQueryChange?: (query: string) => void;
   /** Shows a spinner in place of the list while the app fetches options. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /** Runs when the person leaves the field: the editor loses focus, or the sheet a finger gets closes. */
   onBlur?: () => void;
   className?: string;
@@ -107,7 +107,7 @@ interface OptionsProps {
   current: string | null;
   size: FieldSize;
   testId?: string;
-  onChoose: (value: string) => void;
+  onSelect: (value: string) => void;
   /** The list's id and the active option's index, for a field that keeps focus while its list is open. */
   listId?: string;
   active?: number;
@@ -116,7 +116,7 @@ interface OptionsProps {
 const optionId = (listId: string, index: number) => `${listId}-${index}`;
 
 /** The options as a listbox; the chosen one carries a tick, the active one a wash. */
-function Options({ label, items, current, size, testId, onChoose, listId, active }: OptionsProps) {
+function Options({ label, items, current, size, testId, onSelect, listId, active }: OptionsProps) {
   return (
     <view id={listId} role="listbox" aria-label={label} className={r.list.box}>
       {items.map((option, index) => (
@@ -125,8 +125,8 @@ function Options({ label, items, current, size, testId, onChoose, listId, active
           id={listId === undefined ? undefined : optionId(listId, index)}
           role="option"
           aria-selected={option.value === current}
-          disabled={option.isDisabled}
-          onClick={() => onChoose(option.value)}
+          disabled={option.disabled}
+          onClick={() => onSelect(option.value)}
           data-testid={testId && `${testId}-${option.value}`}
           className={cx(r.option.base, r.option.size[size], index === active && r.option.active)}
         >
@@ -152,27 +152,27 @@ interface PanelProps {
   noMatchesLabel: string;
   moreLabel?: string;
   onQueryChange?: (query: string) => void;
-  isLoading: boolean;
+  loading: boolean;
   listClass: string;
   testId?: string;
-  onChoose: (value: string) => void;
+  onSelect: (value: string) => void;
 }
 
 /** The sheet's search field and list. It lives inside the sheet, so what was typed is forgotten when that closes. */
 function ComboboxPanel({
-  label, items, current, size, searchLabel, searchPlaceholder, noMatchesLabel, moreLabel, onQueryChange, isLoading, listClass, testId, onChoose,
+  label, items, current, size, searchLabel, searchPlaceholder, noMatchesLabel, moreLabel, onQueryChange, loading, listClass, testId, onSelect,
 }: PanelProps) {
   const query = useLocal('');
   const typed = query.value.trim().toLowerCase();
   const matches = onQueryChange ? items : ranked(items, typed);
   const shown = matches.slice(0, maxShown);
-  const first = shown.find(option => !option.isDisabled);
+  const first = shown.find(option => !option.disabled);
   return (
     <LayerContext.Provider value="overlay">
       <view className={r.list.box}>
         <TextInput
           label={searchLabel}
-          isLabelHidden
+          labelHidden
           startIcon="search"
           enterKeyHint="search"
           size={size}
@@ -180,14 +180,14 @@ function ComboboxPanel({
           value={query.value}
           onChange={text => { query.set(text); onQueryChange?.(text); }}
           // Return takes the first match, so a choice needs no pointer and no arrow keys.
-          onSubmit={() => { if (first) onChoose(first.value); }}
+          onSubmit={() => { if (first) onSelect(first.value); }}
           data-testid={testId && `${testId}-search`}
         />
         <scroll className={listClass}>
-          {!isLoading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onChoose={onChoose} />}
-          {isLoading && <SpinnerMark className={r.spinner.base} />}
-          {!isLoading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
-          {!isLoading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
+          {!loading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onSelect={onSelect} />}
+          {loading && <SpinnerMark className={r.spinner.base} />}
+          {!loading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
+          {!loading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
         </scroll>
       </view>
     </LayerContext.Provider>
@@ -205,12 +205,12 @@ interface TypeaheadProps {
   current: string | null;
   size: FieldSize;
   statusType?: 'error' | 'warning' | 'success';
-  isDisabled: boolean;
+  disabled: boolean;
   placeholder?: string;
   noMatchesLabel: string;
   moreLabel?: string;
   onQueryChange?: (query: string) => void;
-  isLoading: boolean;
+  loading: boolean;
   testId?: string;
   /** The field's own `data-*` props, for the editor that carries its test id. */
   data: Record<string, unknown>;
@@ -225,7 +225,7 @@ interface TypeaheadProps {
  * under it while focus stays in the text; the arrow keys move through the list and Return chooses.
  */
 function ComboboxTypeahead({
-  control, label, items, current, size, statusType, isDisabled, placeholder, noMatchesLabel, moreLabel, onQueryChange, isLoading, testId, data, hasClear, clearLabel, onChange, onBlur, field: given,
+  control, label, items, current, size, statusType, disabled, placeholder, noMatchesLabel, moreLabel, onQueryChange, loading, testId, data, hasClear, clearLabel, onChange, onBlur, field: given,
 }: TypeaheadProps) {
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
@@ -246,16 +246,16 @@ function ComboboxTypeahead({
   const show = (index: number) => { open.set(true); active.set(index); if (index >= 0) reveal(optionId(listId, index)); };
   // The next option that can be chosen, from `from` in `direction`, stopping at the ends; -1 when none is.
   const step = (from: number, direction: 1 | -1) => {
-    for (let index = from + direction; index >= 0 && index < shown.length; index += direction) if (!shown[index].isDisabled) return index;
+    for (let index = from + direction; index >= 0 && index < shown.length; index += direction) if (!shown[index].disabled) return index;
     return from >= 0 && from < shown.length ? from : -1;
   };
   const first = () => step(-1, 1);
   const last = () => step(shown.length, -1);
-  const isShowing = open.value && !isDisabled;
+  const isShowing = open.value && !disabled;
   const keys = {
     ArrowDown: () => {
       if (isShowing) return show(step(active.value, 1));
-      const at = shown.findIndex(option => option.value === current && !option.isDisabled);
+      const at = shown.findIndex(option => option.value === current && !option.disabled);
       show(at >= 0 ? at : first());
     },
     ArrowUp: () => show(isShowing && active.value >= 0 ? step(active.value, -1) : last()),
@@ -264,13 +264,13 @@ function ComboboxTypeahead({
       Home: () => show(first()),
       End: () => show(last()),
       // Return takes the active option, or the first match of what was typed.
-      Enter: () => { const pick = shown[active.value] ?? (query.value !== null ? shown[first()] : undefined); if (pick && !pick.isDisabled) choose(pick.value); },
+      Enter: () => { const pick = shown[active.value] ?? (query.value !== null ? shown[first()] : undefined); if (pick && !pick.disabled) choose(pick.value); },
       Escape: close,
     } : {}),
   };
   return (
     <>
-      <view id={boxId} ref={box} className={cx(r.trigger.base, r.trigger.size[size], r.trigger.editable, statusType && r.trigger.status[statusType], isDisabled && r.trigger.disabled)}>
+      <view id={boxId} ref={box} className={cx(r.trigger.base, r.trigger.size[size], r.trigger.editable, statusType && r.trigger.status[statusType], disabled && r.trigger.disabled)}>
         <input
           role="combobox"
           aria-autocomplete="list"
@@ -293,10 +293,10 @@ function ComboboxTypeahead({
           data-testid={testId} {...data}
           className={cx(r.editor.base, r.value.size[size])}
         />
-        {hasClear && current !== null && !isDisabled && (
+        {hasClear && current !== null && !disabled && (
           <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose(null)} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
         )}
-        <Glyph name="chevron-down" weight={chevronWeight} side={20} className={cx(r.chevron.base, isDisabled && r.chevron.disabled)} />
+        <Glyph name="chevron-down" weight={chevronWeight} side={20} className={cx(r.chevron.base, disabled && r.chevron.disabled)} />
       </view>
       {/* A manual popover takes no focus and has no backdrop, so the text keeps the keys while the list is open. */}
       <popover
@@ -310,10 +310,10 @@ function ComboboxTypeahead({
       >
         <LayerContext.Provider value="overlay">
           <scroll className={r.list.popover}>
-            {!isLoading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onChoose={choose} listId={listId} active={active.value} />}
-            {isLoading && <SpinnerMark className={r.spinner.base} />}
-            {!isLoading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
-            {!isLoading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
+            {!loading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onSelect={choose} listId={listId} active={active.value} />}
+            {loading && <SpinnerMark className={r.spinner.base} />}
+            {!loading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
+            {!loading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
           </scroll>
         </LayerContext.Provider>
       </popover>
@@ -324,8 +324,8 @@ function ComboboxTypeahead({
 /** One choice from a long list, found by typing: in the field itself with a keyboard, in a sheet with a finger. */
 export function Combobox(props: ComboboxProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    items, placeholder, hasClear = false, clearLabel, searchLabel = liuliText('@liuli.search'), searchPlaceholder, noMatchesLabel = liuliText('@liuli.noMatches'), moreLabel, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), onQueryChange, isLoading = false, onBlur,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
+    items, placeholder, hasClear = false, clearLabel, searchLabel = liuliText('@liuli.search'), searchPlaceholder, noMatchesLabel = liuliText('@liuli.noMatches'), moreLabel, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), onQueryChange, loading = false, onBlur,
     className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
@@ -356,7 +356,7 @@ export function Combobox(props: ComboboxProps) {
   const withClear = (trigger: Child) => !hasClear ? trigger : (
     <view className={r.clear.wrap}>
       {trigger}
-      {current !== null && !isDisabled && (
+      {current !== null && !disabled && (
         <view className={cx(r.clear.dock, !dock && r.clear.dockEnd.chevron)} style={dock}>
           <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose(null)} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
         </view>
@@ -366,14 +366,14 @@ export function Combobox(props: ComboboxProps) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
@@ -388,12 +388,12 @@ export function Combobox(props: ComboboxProps) {
           current={current}
           size={size}
           statusType={status?.type}
-          isDisabled={isDisabled}
+          disabled={disabled}
           placeholder={placeholder}
           noMatchesLabel={noMatchesLabel}
           moreLabel={moreLabel}
           onQueryChange={onQueryChange}
-          isLoading={isLoading}
+          loading={loading}
           testId={testId}
           hasClear={hasClear}
           clearLabel={clearLabel}
@@ -415,10 +415,10 @@ export function Combobox(props: ComboboxProps) {
               data-testid={testId} {...dataOf(props)}
               className={cx(r.trigger.base, r.trigger.size[size], r.trigger.pressable, status && r.trigger.status[status.type])}
             >
-              <text id={valueId} className={cx(chosen ? r.value.base : r.value.placeholder, r.value.size[size], isDisabled && r.value.disabled, hasClear && r.clear.lane)}>
+              <text id={valueId} className={cx(chosen ? r.value.base : r.value.placeholder, r.value.size[size], disabled && r.value.disabled, hasClear && r.clear.lane)}>
                 {chosen?.label ?? placeholder ?? ''}
               </text>
-              <Glyph name="chevron-down" weight={chevronWeight} side={20} className={cx(r.chevron.base, isDisabled && r.chevron.disabled)} />
+              <Glyph name="chevron-down" weight={chevronWeight} side={20} className={cx(r.chevron.base, disabled && r.chevron.disabled)} />
             </button>
           )}
           <dialog
@@ -448,10 +448,10 @@ export function Combobox(props: ComboboxProps) {
               noMatchesLabel={noMatchesLabel}
               moreLabel={moreLabel}
               onQueryChange={onQueryChange && (text => { queried.current = text !== ''; onQueryChange(text); })}
-              isLoading={isLoading}
+              loading={loading}
               listClass={r.list.sheet}
               testId={testId}
-              onChoose={choose}
+              onSelect={choose}
             />
           </dialog>
         </>

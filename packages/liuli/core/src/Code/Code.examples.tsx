@@ -17,7 +17,7 @@ export function Command() {
 
 /** Without a header: an example response to read, not to copy, whose long line scrolls sideways. */
 export function Plain() {
-  return <CodeBlock code={response} language="json" label="Example response" isCopyable={false} data-testid="response" />;
+  return <CodeBlock code={response} language="json" label="Example response" hasCopyButton={false} data-testid="response" />;
 }
 
 const excerpt = `export function total(items: readonly Item[]) {
@@ -42,7 +42,7 @@ const change = `--- a/cart.ts
 
 /** A change as a unified diff: each sign in its own column, added and removed lines tinted. */
 export function Diff() {
-  return <CodeBlock code={change} language="ts" label="Change to cart.ts" title="cart.ts" isDiff data-testid="diff" />;
+  return <CodeBlock code={change} language="ts" label="Change to cart.ts" title="cart.ts" diff data-testid="diff" />;
 }
 
 const wholeFile = `@@ -1,18 +1,18 @@
@@ -58,7 +58,7 @@ const wholeFile = `@@ -1,18 +1,18 @@
    return sum;
  }
  
- export function isEmpty(items: readonly Item[]) {
+ export function empty(items: readonly Item[]) {
    return items.length === 0;
  }
  
@@ -69,7 +69,7 @@ const wholeFile = `@@ -1,18 +1,18 @@
 
 /** A whole file's diff: unchanged lines far from a change fold into a row that shows them. */
 export function DiffFolded() {
-  return <CodeBlock code={wholeFile} language="ts" label="Change to cart.ts" title="cart.ts" isDiff data-testid="whole-diff" />;
+  return <CodeBlock code={wholeFile} language="ts" label="Change to cart.ts" title="cart.ts" diff data-testid="whole-diff" />;
 }
 
 const reworked = `--- a/cart.ts
@@ -87,14 +87,14 @@ const reworked = `--- a/cart.ts
  }
  
 @@ -60,4 +62,3 @@
- export function isEmpty(items: readonly Item[]) {
+ export function empty(items: readonly Item[]) {
 -  // An empty cart has no items.
    return items.length === 0;
  }`;
 
 /** The old file beside the new on a wide screen, each numbered from the hunk headers; a phone shows the unified diff. */
 export function DiffSplit() {
-  return <CodeBlock code={reworked} language="ts" label="Change to cart.ts" title="cart.ts" isDiff diffLayout="split" data-testid="split" />;
+  return <CodeBlock code={reworked} language="ts" label="Change to cart.ts" title="cart.ts" diff diffLayout="split" data-testid="split" />;
 }
 
 const config = `export default {
@@ -118,7 +118,7 @@ const prompt = 'Summarise the note in three short bullet points, keep every date
 
 /** Prose-like text, such as a prompt, wrapped at the block's width rather than scrolled. */
 export function Wrapped() {
-  return <CodeBlock code={prompt} label="Prompt" title="Prompt" isWrapped data-testid="wrapped" />;
+  return <CodeBlock code={prompt} label="Prompt" title="Prompt" wrapped data-testid="wrapped" />;
 }
 
 /** In a sentence: a file name and a value to type exactly. */

@@ -39,7 +39,7 @@ test('every component puts the data-* props it is given where it puts its test i
   const found = await probe(`import { PlaygroundSubject, playgroundEntries } from ${JSON.stringify(playground)};
 const opened = ${JSON.stringify(opened)};
 export function render() {
-  return <page><scroll>{playgroundEntries.map(entry => <view key={entry.name}><PlaygroundSubject name={entry.name} props={{ ...entry.defaults, ...(opened.includes(entry.name) ? { isOpen: true } : {}), 'data-testid': 'probe-' + entry.name, 'data-probe': entry.name }} set={() => {}} /></view>)}</scroll></page>;
+  return <page><scroll>{playgroundEntries.map(entry => <view key={entry.name}><PlaygroundSubject name={entry.name} props={{ ...entry.defaults, ...(opened.includes(entry.name) ? { open: true } : {}), 'data-testid': 'probe-' + entry.name, 'data-probe': entry.name }} set={() => {}} /></view>)}</scroll></page>;
 }
 `);
   for (const [name, source] of Object.entries(direct)) {

@@ -2984,8 +2984,8 @@
     "source": "8776102c"
   },
   "Tooltip.examples.Labelled": {
-    "text": "标签已显示时关闭：isDisabled",
-    "source": "5fc3e31f"
+    "text": "标签已显示时关闭：disabled",
+    "source": "e9e1821b"
   },
   "Tooltip.examples.OnWords": {
     "text": "用在文字上：包在一个普通按钮中",

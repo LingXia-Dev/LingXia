@@ -43,12 +43,12 @@ export function Address() {
           actions={<><Button label="Cancel" onClick={() => say('Cancelled')} /><Button label="Save address" variant="primary" onClick={() => say('Saved the address')} /></>}
           data-testid="address"
         >
-          <TextInput label="First name" bind={first} autoComplete="given-name" isRequired />
-          <TextInput label="Last name" bind={last} autoComplete="family-name" isRequired />
-          <FormSpan><TextInput label="Street and number" bind={street} isRequired data-testid="street" /></FormSpan>
-          <TextInput label="City" bind={city} isRequired />
-          <TextInput label="Postcode" bind={post} isRequired />
-          <Select label="Country" bind={country} items={countries} isRequired />
+          <TextInput label="First name" bind={first} autoComplete="given-name" required />
+          <TextInput label="Last name" bind={last} autoComplete="family-name" required />
+          <FormSpan><TextInput label="Street and number" bind={street} required data-testid="street" /></FormSpan>
+          <TextInput label="City" bind={city} required />
+          <TextInput label="Postcode" bind={post} required />
+          <Select label="Country" bind={country} items={countries} required />
           <FormSpan><TextArea label="Notes for the courier" bind={notes} /></FormSpan>
         </FormLayout>
       )}
@@ -76,7 +76,7 @@ export function Profile() {
     <Said>
       {say => (
         <FormLayout actions={<Button label="Save profile" variant="primary" onClick={() => say('Saved the profile')} />} data-testid="profile">
-          <TextInput label="Display name" bind={name} isRequired data-testid="display-name" />
+          <TextInput label="Display name" bind={name} required data-testid="display-name" />
           <TextInput label="Website" bind={site} placeholder="example.com" />
           <TextArea label="About you" bind={about} />
         </FormLayout>
@@ -92,7 +92,7 @@ export function Profile() {
 | --- | --- | --- | --- |
 | `children` (required) | `Child` |  | The fields, in reading order; a `FormSpan` takes a whole line. |
 | `columns` | `1 \| 2` | `1` | The most columns the fields may take, where the form is wide enough for them. |
-| `labels` | `FieldLabelPosition` | `'above'` | `beside` puts each label in a column next to its control, for a settings form on a wide screen; narrower than a field needs, labels go above. |
+| `labelPlacement` | `FieldLabelPlacement` | `'above'` | `beside` puts each label in a column next to its control, for a settings form on a wide screen; narrower than a field needs, labels go above. |
 | `marks` | `FieldMarks` | `'required'` | Which fields carry a mark: `required` draws an asterisk on the required ones; `optional` writes "optional" after the others, for a form where most fields are needed. |
 | `actions` | `Child` |  | The buttons that submit or leave the form, drawn after the fields. |
 | `className` | `string` |  |  |

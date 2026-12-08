@@ -85,7 +85,7 @@ export function Content() {
         <Item
           label="Ana Lima"
           description="ana@example.com"
-          startContent={<Avatar name="Ana Lima" isDecorative />}
+          startContent={<Avatar name="Ana Lima" decorative />}
           endContent={<Badge label={t(planName[plan.value ?? 'Free'])} tone="accent" />}
           data-testid="account"
         />
@@ -93,7 +93,7 @@ export function Content() {
 
       <view className="gap-2">
         <text role="heading" aria-level={2} className="text-footnote font-medium text-muted">{t('content.settings.plan')}</text>
-        <RadioGroup bind={plan} label={t('content.settings.plan')} isLabelHidden items={plans()} variant="card" data-testid="plan" />
+        <RadioGroup bind={plan} label={t('content.settings.plan')} labelHidden items={plans()} variant="card" data-testid="plan" />
       </view>
 
       <Group title={t('content.settings.general')}>
@@ -148,7 +148,7 @@ export function Content() {
                         {
                           label: t('content.settings.signOut'),
                           variant: 'destructive',
-                          isDisabled: device.id === 'mac',
+                          disabled: device.id === 'mac',
                           onClick: () => devices.set(devices.value.filter(id => id !== device.id)),
                           'data-testid': `sign-out-${device.id}`,
                         },
@@ -184,14 +184,14 @@ export function Content() {
       </Group>
 
       <AlertDialog
-        isOpen={confirming.value}
+        open={confirming.value}
         onOpenChange={next => confirming.set(next)}
         label={t('content.settings.deleteTitle')}
         description={t('content.settings.deleteDescription')}
         confirmLabel={t('content.settings.delete')}
-        confirmAction={async () => scheduled.set(true)}
+        confirmAction={() => scheduled.set(true)}
         cancelLabel={t('content.settings.keepAccount')}
-        isDestructive
+        destructive
         data-testid="delete-dialog"
       />
     </>

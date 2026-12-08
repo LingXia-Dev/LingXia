@@ -1,7 +1,7 @@
 import { cx, useElement, useLocal, useView, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
-import { Chart, ChartLegend, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
+import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
 import { box, circle, sector } from '../internal/geometry';
 import { remember } from '../internal/memo';
 import { pieChartRecipe as r } from './PieChart.recipe';
@@ -35,7 +35,7 @@ export type PieChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** How many parts keep their own slice when `otherLabel` is set. @default 5 */
   maxParts?: number;
   /** The legend lists each part with its amount and share. @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
   /** The chosen part's key; its slice grows a little and keeps its colour, the rest step back. */
@@ -49,7 +49,7 @@ export type PieChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   /** What to say when no part has an amount. Defaults to "No data" in the page's language. */
   emptyLabel?: string;
@@ -79,8 +79,8 @@ export const otherKey = '__other';
 /** Parts of one whole, as a ring with the total in its hole and the parts listed under it. */
 export function PieChart<Row extends ChartRecord<Row>>({
   rows, x: name, y: value, keyField, label: ownLabel, title, description, formatValue: format, formatShare, summarize, variant = 'donut', totalLabel: ownTotalLabel,
-  otherLabel, maxParts = 5, legendPosition = 'bottom', legendLabel, value: given, onChange, defaultValue, bind, size = 'md',
-  isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  otherLabel, maxParts = 5, legendPlacement = 'bottom', legendLabel, value: given, onChange, defaultValue, bind, size = 'md',
+  loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: PieChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   // Without `value`, a `defaultValue` makes the choice the chart's own.
@@ -125,7 +125,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
 
   const facts = seriesFacts(parts.map(part => ({ name: part.name, amount: part.amount })), 'name', { field: 'amount', label: '' }, formatValue, true);
   const totalLabel = ownTotalLabel !== undefined ? ownTotalLabel : variant === 'donut' ? liuliText('@liuli.chart.total') : null;
-  const centre = chosen ? [chosen.name, formatValue(chosen.amount)] : totalLabel !== null ? [totalLabel, formatValue(total)] : undefined;
+  const center = chosen ? [chosen.name, formatValue(chosen.amount)] : totalLabel !== null ? [totalLabel, formatValue(total)] : undefined;
   const ring = useElement();
   // A tap on a slice chooses it, as its legend entry does; the legend stays the way in for a keyboard and a screen reader.
   const partAt = (event: PointerInputEvent) => {
@@ -149,15 +149,15 @@ export function PieChart<Row extends ChartRecord<Row>>({
     },
     'data-testid': testId === undefined ? undefined : `${testId}-ring`,
   } : {};
-  const centreBox = useElement();
+  const centerBox = useElement();
   const figure = useElement();
   // Words whose corners would cross the ring, as at large text, go under it instead.
-  const [across, high, wide] = [ring.box?.width ?? 0, centreBox.box?.height ?? 0, figure.box?.width ?? 0];
+  const [across, high, wide] = [ring.box?.width ?? 0, centerBox.box?.height ?? 0, figure.box?.width ?? 0];
   const isUnder = variant === 'donut' && across > 0 && wide > 0 && Math.hypot(wide, high) > (across * 2 * hole) / box;
-  const words = centre && (
-    <view ref={centreBox} role="status" className={cx(r.centre.base, isUnder ? r.centre.under : cx(r.centre.variant[variant], r.centre.size[size]))}>
-      <text className={r.centreLabel.base}>{centre[0]}</text>
-      <text className={r.centreValue.base}>{centre[1]}</text>
+  const words = center && (
+    <view ref={centerBox} role="status" className={cx(r.center.base, isUnder ? r.center.under : cx(r.center.variant[variant], r.center.size[size]))}>
+      <text className={r.centerLabel.base}>{center[0]}</text>
+      <text className={r.centerValue.base}>{center[1]}</text>
     </view>
   );
   return (
@@ -167,18 +167,18 @@ export function PieChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'pie', count: parts.length, series: facts ? [facts] : [] })}
       // Words under the ring add their height to the plot.
-      size={isUnder && !isLoading && error === undefined ? 'fit' : size}
-      isLoading={isLoading}
+      size={isUnder && !loading && error === undefined ? 'content' : size}
+      loading={loading}
       plotShape={variant === 'donut' ? 'ring' : 'disc'}
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!parts.length}
+      empty={!parts.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={(
         <ChartLegend
           label={legendLabel ?? label}
@@ -194,12 +194,12 @@ export function PieChart<Row extends ChartRecord<Row>>({
     >
       <view className={r.plot.base}>
         {paths.length > 0 && <vector ref={ring} aria-hidden {...ringPointer} paths={paths} viewBox={[0, 0, box, box]} className={cx(r.drawing.base, r.drawing.size[size])} />}
-        {centre && variant === 'donut' && size !== 'xs' && <text aria-hidden ref={figure} className={cx(r.centreValue.base, r.centreValue.ghost)}>{centre[1]}</text>}
+        {center && variant === 'donut' && size !== 'xs' && <text aria-hidden ref={figure} className={cx(r.centerValue.base, r.centerValue.ghost)}>{center[1]}</text>}
         {!isUnder && words}
       </view>
       {isUnder && words}
       {/* Without a legend the parts are still read, each with its amount, and chosen as the legend chooses them. */}
-      {legendPosition === 'none' && (
+      {legendPlacement === 'none' && (
         <view role="list" aria-label={legendLabel ?? label} className={r.reading.base}>
           {parts.map(part => {
             const words = `${part.name}: ${formatValue(part.amount)}${formatShare ? `, ${formatShare(part.amount / total)}` : ''}`;

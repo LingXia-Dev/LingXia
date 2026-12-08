@@ -17,7 +17,7 @@ export type ToastFaceProps = {
   tone?: ToastTone;
   action?: ToastAction;
   /** A spinner in the tone's glyph's place, and the toast reported busy. @default false */
-  isBusy?: boolean;
+  loading?: boolean;
   /** Shows a dismiss button. */
   onDismiss?: () => void;
   /** The dismiss button's name, with `onDismiss`. */
@@ -28,7 +28,7 @@ export type ToastFaceProps = {
 };
 
 /** The toast as drawn. Pages show toasts through `ToastRegion` and `useToast()`; this is its face. */
-export function ToastFace({ message, tone = 'neutral', action, isBusy = false, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), className, 'data-testid': testId, ...attributes }: ToastFaceProps) {
+export function ToastFace({ message, tone = 'neutral', action, loading = false, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), className, 'data-testid': testId, ...attributes }: ToastFaceProps) {
   const glyph = toneGlyph[tone];
   // At accessibility text sizes, or with a long action label, the action goes under the message, so the message keeps the card's width.
   const { row, action: actionBox, isStacked: isUnder } = useStackedAction(action !== undefined);
@@ -39,11 +39,11 @@ export function ToastFace({ message, tone = 'neutral', action, isBusy = false, o
     </view>
   );
   return (
-    <view ref={action !== undefined ? row : undefined} data-testid={testId} {...dataOf(attributes)} aria-busy={isBusy || undefined} className={cx(r.toast.base, onDismiss === undefined && r.toast.plain, className)}>
-      {(isBusy || glyph) && (
+    <view ref={action !== undefined ? row : undefined} data-testid={testId} {...dataOf(attributes)} aria-busy={loading || undefined} className={cx(r.toast.base, onDismiss === undefined && r.toast.plain, className)}>
+      {(loading || glyph) && (
         // One slot for the glyph and the spinner, on the message's first line.
         <FirstLine strut={r.message.type}>
-          {isBusy
+          {loading
             ? <SpinnerMark side={20} className={cx(r.icon.base, r.icon.tone[tone], r.spinner.base)} />
             : glyph && <Glyph name={glyph} side={20} className={cx(r.icon.base, r.icon.tone[tone])} />}
         </FirstLine>

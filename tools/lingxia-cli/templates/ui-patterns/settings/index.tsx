@@ -37,7 +37,7 @@ export function render({ data, actions }: View) {
                 <Item
                   label={account.name}
                   description={account.email}
-                  startContent={<Avatar name={account.name} isDecorative />}
+                  startContent={<Avatar name={account.name} decorative />}
                   data-testid="__PAGE__-account"
                 />
               </ItemList>
@@ -49,7 +49,7 @@ export function render({ data, actions }: View) {
           <Section title={t('__KEY__.appearance')}>
             <RadioGroup
               label={t('__KEY__.appearance')}
-              isLabelHidden
+              labelHidden
               items={appearances}
               value={settings.appearance}
               onChange={value => actions.setAppearance({ appearance: value as Settings['appearance'] })}
@@ -90,13 +90,13 @@ export function render({ data, actions }: View) {
             />
           ) : null}
           <AlertDialog
-            isOpen={confirming.value}
+            open={confirming.value}
             onOpenChange={confirming.set}
             label={t('__KEY__.signOutQuestion')}
             description={t('__KEY__.signOutHelp')}
             confirmLabel={t('__KEY__.signOut')}
             confirmAction={() => actions.signOut()}
-            isDestructive
+            destructive
             data-testid="__PAGE__-confirm"
           />
         </view>

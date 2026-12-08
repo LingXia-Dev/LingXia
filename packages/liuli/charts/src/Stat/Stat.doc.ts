@@ -30,7 +30,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'busy', from: 'loading' }],
     keyboard: [],
     contrast: [
       { what: 'figure', pair: ['text', 'surface'], minimum: '4.5:1' },
@@ -62,7 +62,7 @@ export const doc: ComponentDoc = {
       'Put a unit or a sign in `label`; it names the measure.',
       'Show more than one figure in a Stat; use one Stat each.',
       'Use the `sm` figure alone on a page; it is for cards two to a row.',
-      'Leave a figure blank while it loads; set `isLoading`.',
+      'Leave a figure blank while it loads; set `loading`.',
     ],
   },
   examples: [

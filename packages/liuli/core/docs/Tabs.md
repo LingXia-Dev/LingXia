@@ -52,8 +52,8 @@ const boxes = [
   { value: 'sent', label: 'Sent', icon: 'send' },
 ] as const;
 const layouts = [
-  { value: 'list', label: 'List', icon: 'list', isLabelHidden: true },
-  { value: 'grid', label: 'Grid', icon: 'grid', isLabelHidden: true },
+  { value: 'list', label: 'List', icon: 'list', labelHidden: true },
+  { value: 'grid', label: 'Grid', icon: 'grid', labelHidden: true },
 ] as const;
 
 /** Tabs that lead with an icon, one with a count read as part of its name; and icon-only tabs, still named by their labels. */
@@ -84,7 +84,7 @@ const settings = [
 export function Fitted() {
   const tab = useLocal('general');
   return (
-    <Tabs label="Settings" items={settings} bind={tab} tabWidth="content" data-testid="settings">
+    <Tabs label="Settings" items={settings} bind={tab} width="content" data-testid="settings">
       <text className="text-body text-muted">{settings.find(item => item.value === tab.value)?.label}</text>
     </Tabs>
   );
@@ -100,7 +100,7 @@ export function Fitted() {
 | `onChange` | `((value: string) => void)` |  | Runs with the tab chosen by a tap or by arrowing onto it. |
 | `label` (required) | `string` |  | Names the tab list for assistive tech: "Range", "Sections". |
 | `items` (required) | `readonly TabItem[]` |  | The tabs, in order. |
-| `tabWidth` | `TabsWidth` | `'equal'` | How wide a tab is. `content` suits many tabs or long labels. |
+| `width` | `TabsWidth` | `'fill'` | How wide a tab is. `content` suits many tabs or long labels. |
 | `children` | `Child` |  | The chosen tab's panel. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the tab list; each tab gets `<testid>-<value>`, the panel `<testid>-panel`. |
@@ -130,7 +130,7 @@ export function Fitted() {
 - Pattern: tabs.
 - Name: label.
 - Description: none.
-- States: selected (from value or bind); disabled (from items[].isDisabled).
+- States: selected (from value or bind); disabled (from items[].disabled).
 - Tab: Into the row, on the chosen tab; again, on to the panel..
 - Left, Right: The previous or next tab, chosen on arrival; wraps at the ends..
 - Home, End: The first or last tab..

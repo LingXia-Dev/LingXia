@@ -8,7 +8,7 @@ import { dataOf } from '../internal/data';
 interface GroupState {
   /** Set in an exclusive group: the open row's value, or null. */
   open: string | null;
-  isExclusive: boolean;
+  exclusive: boolean;
   set: (value: string | null) => void;
 }
 
@@ -26,29 +26,29 @@ export interface DetailsProps {
   /** Identifies the row in an exclusive `DetailsGroup`. */
   value?: string;
   /** Open on first render, uncontrolled. @default false */
-  isDefaultOpen?: boolean;
-  /** Controlled open state; pass `onOpenChange` with it. */
-  isOpen?: boolean;
-  onOpenChange?: (isOpen: boolean) => void;
-  /** A View-local cell the row reads and writes its open state in, instead of `isOpen` with `onOpenChange`. */
+  defaultOpen?: boolean;
+  /** Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** A View-local cell the row reads and writes its open state in, instead of `open` with `onOpenChange`. */
   bind?: Local<boolean>;
   /** Cannot be opened or closed. @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   className?: string;
   /** On the disclosure. */
   'data-testid'?: string;
 }
 
 /** A summary row that shows and hides the content under it. */
-export function Details({ label, description, icon, children, value, isDefaultOpen = false, isOpen, onOpenChange, bind, isDisabled = false, className, 'data-testid': testId, ...attributes }: DetailsProps) {
+export function Details({ label, description, icon, children, value, defaultOpen = false, open, onOpenChange, bind, disabled = false, className, 'data-testid': testId, ...attributes }: DetailsProps) {
   const group = useContext(Group);
-  const local = useLocal(isDefaultOpen);
-  const exclusive = group?.isExclusive && value !== undefined;
-  const open = exclusive ? group.open === value : bind ? bind.value : isOpen ?? local.value;
+  const local = useLocal(defaultOpen);
+  const exclusive = group?.exclusive && value !== undefined;
+  const expanded = exclusive ? group.open === value : bind ? bind.value : open ?? local.value;
   const toggle = (next: boolean) => {
     if (exclusive) group.set(next ? value : group.open === value ? null : group.open);
     else if (bind) bind.set(next);
-    else if (isOpen === undefined) local.set(next);
+    else if (open === undefined) local.set(next);
     onOpenChange?.(next);
   };
   const inGroup = group !== null;
@@ -56,10 +56,10 @@ export function Details({ label, description, icon, children, value, isDefaultOp
     // A button with aria-expanded, as the Details primitive builds, so the chevron can sit at the end.
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
       <button
-        aria-expanded={open}
-        data-state={open ? 'open' : 'closed'}
-        disabled={isDisabled}
-        onClick={() => toggle(!open)}
+        aria-expanded={expanded}
+        data-state={expanded ? 'open' : 'closed'}
+        disabled={disabled}
+        onClick={() => toggle(!expanded)}
         data-testid={testId && `${testId}-summary`}
         className={cx(r.summary.base, inGroup ? r.summary.inGroup : r.summary.alone)}
       >
@@ -68,10 +68,10 @@ export function Details({ label, description, icon, children, value, isDefaultOp
           <text className={r.label.base}>{label}</text>
           {description !== undefined && <text className={r.description.base}>{description}</text>}
         </view>
-        <Glyph name="chevron-down" className={cx(r.chevron.base, open && r.chevron.open)} />
+        <Glyph name="chevron-down" className={cx(r.chevron.base, expanded && r.chevron.open)} />
       </button>
       {/* Mounted only while open so large lists of closed rows do not inflate the node tree. */}
-      {open && (
+      {expanded && (
         <view data-testid={testId && `${testId}-body`} className={r.box.base}>
           <view className={cx(r.body.base, inGroup && r.body.inGroup)}>{children}</view>
         </view>
@@ -84,7 +84,7 @@ export interface DetailsGroupProps {
   /** Details rows. */
   children: Child;
   /** Opening one row closes the others; each row needs a `value`. @default false */
-  isExclusive?: boolean;
+  exclusive?: boolean;
   /** In an exclusive group, the row open at first. */
   defaultValue?: string;
   /** In an exclusive group, the open row, controlled: its value, or `null` for none. Pass `onChange` with it. */
@@ -99,7 +99,7 @@ export interface DetailsGroupProps {
 }
 
 /** Details rows in one bordered list: an accordion. */
-export function DetailsGroup({ children, isExclusive = false, defaultValue, value, onChange, bind, label, className, 'data-testid': testId, ...attributes }: DetailsGroupProps) {
+export function DetailsGroup({ children, exclusive = false, defaultValue, value, onChange, bind, label, className, 'data-testid': testId, ...attributes }: DetailsGroupProps) {
   const own = useLocal<string | null>(defaultValue ?? null);
   const current = bind ? bind.value : value === undefined ? own.value : value;
   const set = (next: string | null) => {
@@ -109,7 +109,7 @@ export function DetailsGroup({ children, isExclusive = false, defaultValue, valu
   };
   const layer = useContext(LayerContext);
   return (
-    <Group.Provider value={{ open: current, isExclusive, set }}>
+    <Group.Provider value={{ open: current, exclusive, set }}>
       <view role={label === undefined ? undefined : 'group'} aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.group.base, r.group.layer[layer], className)}>{children}</view>
     </Group.Provider>
   );

@@ -1,4 +1,4 @@
-import type { SegmentedControlLayout, SegmentedControlSize } from './SegmentedControl';
+import type { SegmentedControlWidth, SegmentedControlSize } from './SegmentedControl';
 
 export const segmentedControlParts = {
   root: 'view',
@@ -21,7 +21,7 @@ export const segmentedControlRecipe = {
     base: 'relative p-0.5 rounded-control bg-surface-sunken inset-ring inset-ring-line',
     row: 'flex-row',
     stacked: 'flex-col',
-    layout: { fill: '', hug: 'self-start' } satisfies Record<SegmentedControlLayout, string>,
+    width: { fill: '', content: 'self-start' } satisfies Record<SegmentedControlWidth, string>,
   },
   /** Inside the padding, so a segment is exactly a share of the row; mirrors in right-to-left. */
   track: {
@@ -43,7 +43,7 @@ export const segmentedControlRecipe = {
     row: '',
     stacked: '',
     /** Filled: equal shares, but never narrower than the label. Hugged: as wide as the label. */
-    layout: { fill: 'grow basis-0', hug: 'shrink-0' } satisfies Record<SegmentedControlLayout, string>,
+    width: { fill: 'grow basis-0', content: 'shrink-0' } satisfies Record<SegmentedControlWidth, string>,
   },
   /** The icon and the label, measured together: a segment never gets narrower than both. */
   content: {
@@ -56,7 +56,7 @@ export const segmentedControlRecipe = {
   /** Leading, as tall as the label's line; the thumb, not the colour, shows which is chosen. */
   icon: {
     size: { sm: 'size-4 shrink-0', md: 'size-5 shrink-0' } satisfies Record<SegmentedControlSize, string>,
-    chosen: 'text-text',
+    selected: 'text-text',
     other: 'text-muted',
   },
   /** Whole in a row; cut short only when a stacked segment, the full width, cannot hold it. */
@@ -65,7 +65,7 @@ export const segmentedControlRecipe = {
     row: 'whitespace-nowrap',
     stacked: 'truncate',
     size: { sm: 'text-footnote', md: 'text-body' } satisfies Record<SegmentedControlSize, string>,
-    chosen: 'text-text',
+    selected: 'text-text',
     other: 'text-muted',
   },
 } as const;

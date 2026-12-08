@@ -25,13 +25,13 @@ const lines = {
 } as const;
 
 /**
- * Counts a panel's openings, however the last one closed: by its own close or the app's `isOpen={false}`.
+ * Counts a panel's openings, however the last one closed: by its own close or the app's `open={false}`.
  * State keyed by it starts afresh on each opening, since state cannot be set during render.
  */
-export function useOpenings(isOpen: boolean) {
-  const seen = useRef({ isOpen, count: 0 });
-  if (isOpen && !seen.current.isOpen) seen.current.count += 1;
-  seen.current.isOpen = isOpen;
+export function useOpenings(open: boolean) {
+  const seen = useRef({ open, count: 0 });
+  if (open && !seen.current.open) seen.current.count += 1;
+  seen.current.open = open;
   return seen.current.count;
 }
 

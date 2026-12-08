@@ -35,7 +35,7 @@ export function Budget() {
       title="Budget"
       description="Third quarter, $10,000"
       summary="62% spent, 23% committed, 15% left."
-      size="fit"
+      size="content"
       legend={<ChartLegend label="Parts" variant="list" items={budget.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} />}
       data-testid="budget"
     >
@@ -77,7 +77,7 @@ export function Spending() {
       title="Spending"
       description="May, $3,100"
       summary="Rent is 45% of spending; food 20%; the other six kinds share the rest."
-      size="fit"
+      size="content"
       legend={<ChartLegend label="Kinds" variant="list" items={spending.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} data-testid="spending-legend" />}
       data-testid="spending"
     >
@@ -108,7 +108,7 @@ export function Legends() {
   return (
     <view className="gap-5">
       <ChartLegend label="Plans" items={plans} data-testid="squares" />
-      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState="shown" onItemClick={toggle} data-testid="lines" />
+      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, hidden: hidden.value.includes(plan.key) }))} pressedState="shown" onItemClick={toggle} data-testid="lines" />
     </view>
   );
 }
@@ -141,14 +141,14 @@ export function Readout() {
 | `children` | `Child` |  | The plot: marks drawn to fill the box. |
 | `axis` | `Child` |  | What sits under the plot and belongs to it: the category labels. |
 | `legend` | `Child` |  | A `ChartLegend`. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` |  |
-| `size` | `ChartPlotSize` | `'md'` | The plot's height: 64, 112, 176 or 240, or `fit` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks. |
-| `isLoading` | `boolean` | `false` | Stands a skeleton in for the plot; the chart is reported busy. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` |  |
+| `size` | `ChartPlotSize` | `'md'` | The plot's height: 64, 112, 176 or 240, or `content` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks. |
+| `loading` | `boolean` | `false` | Stands a skeleton in for the plot; the chart is reported busy. |
 | `plotShape` | `ChartPlotShape` | `'block'` | What the plot is: the loading skeleton takes its outline and the empty state its mark, so a chart with nothing to draw still looks like itself. |
 | `error` | `string` |  | Why the data could not be shown; drawn in place of the plot with an error mark, and announced. |
 | `onRetry` | `(() => void)` |  | With `error`: tries again. |
 | `retryLabel` | `string` |  | The words on the retry button. Defaults to "Try again" in the page's language. |
-| `isEmpty` | `boolean` | `false` | Shows `emptyLabel` in place of the plot. |
+| `empty` | `boolean` | `false` | Shows `emptyLabel` in place of the plot. |
 | `emptyLabel` | `string` |  | What to say when there is nothing to draw: "No sales yet". Defaults to "No data" in the page's language. |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
 | `className` | `string` |  |  |
@@ -161,10 +161,10 @@ export function Readout() {
 | `label` (required) | `string` |  | The list's accessible name: "Series", "Parts". |
 | `items` (required) | `readonly ChartLegendItem[]` |  |  |
 | `variant` | `ChartLegendVariant` | `'inline'` | `inline` wraps entries on a line; `list` gives each entry a row with its figures. |
-| `mark` | `"line" \| "square"` | `'square'` | `line` draws each swatch as a stroke with the entry's dash. |
+| `mark` | `ChartLegendMark` | `'square'` | `line` draws each swatch as a stroke with the entry's dash. |
 | `value` | `string \| null` |  | The entry shown as chosen. Lists only. |
 | `onItemClick` | `((key: string) => void)` |  | Makes each entry a button and runs with its key. |
-| `pressedState` | `"selected" \| "shown"` | `'selected'` | What a pressed entry means to assistive tech: `selected` picks one, `shown` toggles a series. |
+| `pressedState` | `ChartLegendPressedState` | `'selected'` | What a pressed entry means to assistive tech: `selected` picks one, `shown` toggles a series. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -203,7 +203,7 @@ export function Readout() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: busy (from isLoading); pressed (from ChartLegend value, or an entry that is shown).
+- States: busy (from loading); pressed (from ChartLegend value, or an entry that is shown).
 - Tab, Enter or Space: Reach a legend entry that is a button, and press it.
 - Press target: md 36 px.
 - A group named by `label`, read in order: the title when it differs from the name, the description, the summary, the readout, the marks, the legend.

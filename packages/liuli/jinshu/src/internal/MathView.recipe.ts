@@ -66,7 +66,7 @@ export const mathRecipe = {
     text: 'font-serif text-caption text-text',
     raised: 'items-start',
     lowered: 'items-end',
-    centred: 'items-center',
+    centered: 'items-center',
     both: 'justify-between gap-1',
     supOnly: '-mt-1',
     subOnly: '-mb-1',

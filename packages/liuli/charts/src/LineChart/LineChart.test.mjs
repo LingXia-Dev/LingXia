@@ -119,7 +119,7 @@ test('hasScale off fits the data exactly; the smallest size is bare; several ser
   assert.deepEqual(points(drawing(bare).paths[0].d).map(point => point[1]), [100, 0, 50]);
   assert.deepEqual(texts(bare), ['a', 'c']);
   assert.deepEqual(texts(await renderPage(page('y="v" size="xs" hasEndLabel'))).filter(text => /\d/.test(text)), ['5']);
-  const two = await renderPage(page('y={[{ field: "v", label: "V" }, { field: "w", label: "W" }]} hasEndLabel legendPosition="none"'));
+  const two = await renderPage(page('y={[{ field: "v", label: "V" }, { field: "w", label: "W" }]} hasEndLabel legendPlacement="none"'));
   assert.deepEqual(texts(two).filter(text => /\d/.test(text)), Array(3).fill(['40', '30', '20', '10']).flat(), 'the scale, its unseen copy for its own width and one for the category labels; no end figure for two lines');
   const apart = await renderPage(page('y="w" hasEndLabel'));
   const scale = ['40', '35', '', '25', '20'];

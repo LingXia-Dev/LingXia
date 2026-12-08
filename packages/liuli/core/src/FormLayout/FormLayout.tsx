@@ -1,5 +1,6 @@
 import { createContext, cx, useElement, useContext, type Child } from '@lingxia/view';
-import { FormFields, type FieldLabelPosition, type FieldMarks } from '../Field/Field';
+import type { FieldLabelPlacement, FieldMarks } from '../Field/Field';
+import { FormFields } from '../internal/formFields';
 import { formLayoutRecipe as r } from './FormLayout.recipe';
 import { dataOf } from '../internal/data';
 
@@ -11,7 +12,7 @@ export interface FormLayoutProps {
   /** The most columns the fields may take, where the form is wide enough for them. @default 1 */
   columns?: 1 | 2;
   /** `beside` puts each label in a column next to its control, for a settings form on a wide screen; narrower than a field needs, labels go above. @default 'above' */
-  labels?: FieldLabelPosition;
+  labelPlacement?: FieldLabelPlacement;
   /** Which fields carry a mark: `required` draws an asterisk on the required ones; `optional` writes "optional" after the others, for a form where most fields are needed. @default 'required' */
   marks?: FieldMarks;
   /** The buttons that submit or leave the form, drawn after the fields. */
@@ -26,15 +27,15 @@ const wideFrom = 560;
 const besideFrom = 480;
 
 /** A form's fields at one rhythm: a column on a phone, two where the form is wide enough. */
-export function FormLayout({ children, columns = 1, labels = 'above', marks = 'required', actions, className, 'data-testid': testId, ...attributes }: FormLayoutProps) {
+export function FormLayout({ children, columns = 1, labelPlacement = 'above', marks = 'required', actions, className, 'data-testid': testId, ...attributes }: FormLayoutProps) {
   const box = useElement();
   // Until it is measured the form is one column: right on a phone, and it never jumps narrower.
   const width = box.box?.width ?? 0;
   const shown = columns === 2 && width >= wideFrom ? 2 : 1;
   // Measured too: until then labels sit above, as they will on a phone.
-  const position = labels === 'beside' && width / shown >= besideFrom ? 'beside' : 'above';
+  const placement = labelPlacement === 'beside' && width / shown >= besideFrom ? 'beside' : 'above';
   return (
-    <FormFields.Provider value={{ labels: position, marks }}>
+    <FormFields.Provider value={{ labelPlacement: placement, marks }}>
     <Columns.Provider value={shown}>
       <view ref={box} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
         <view className={cx(r.fields.base, r.fields.columns[shown])}>{children}</view>

@@ -172,17 +172,17 @@ test('SortControlled: the page holds the order; the table sorts by it and asks f
   assert.deepEqual(order(screen, 'sort-controlled'), ['INV-1044', 'INV-1042', 'INV-1043', 'INV-1046', 'INV-1045']);
 });
 
-test('defaultSort starts the headings\' order; isPresorted shows the order and keeps the rows as given', async () => {
+test('defaultSort starts the headings\' order; presorted shows the order and keeps the rows as given', async () => {
   const page = props => `
     import { Table } from '@liulidesign/core/Table';
     const rows = [{ id: 'b', n: 2 }, { id: 'a', n: 1 }, { id: 'c', n: 3 }];
     export function render() {
-      return <page><Table label="T" data-testid="t" layout="columns" keyField="id" rows={rows} columns={[{ field: 'n', header: 'N', isSortable: true }]} ${props} /></page>;
+      return <page><Table label="T" data-testid="t" layout="columns" keyField="id" rows={rows} columns={[{ field: 'n', header: 'N', sortable: true }]} ${props} /></page>;
     }`;
   const own = await renderPage(page(`defaultSort={{ field: 'n', direction: 'descending' }}`));
   assert.deepEqual(order(own, 't'), ['c', 'b', 'a']);
   assert.equal(own.getByTestId('t-sort-n').props.ariaSort, 'descending');
-  const server = await renderPage(page(`sort={{ field: 'n', direction: 'ascending' }} isPresorted`));
+  const server = await renderPage(page(`sort={{ field: 'n', direction: 'ascending' }} presorted`));
   assert.deepEqual(order(server, 't'), ['b', 'a', 'c'], 'the server\'s order, untouched');
   assert.equal(server.getByTestId('t-sort-n').props.ariaSort, 'ascending');
 });
@@ -193,8 +193,8 @@ test('text sorts as the language does: case aside and numbers inside it by value
     const rows = [{ name: 'item 10', rank: 'b' }, { name: 'Item 9', rank: 'c' }, { name: 'apple', rank: 'a' }];
     export function render() {
       return <page><Table label="Things" data-testid="t" layout="columns" columns={[
-        { field: 'name', header: 'Name', isSortable: true },
-        { field: 'rank', header: 'Rank', isSortable: true, compare: (a, b) => (a.rank < b.rank ? 1 : a.rank > b.rank ? -1 : 0) },
+        { field: 'name', header: 'Name', sortable: true },
+        { field: 'rank', header: 'Rank', sortable: true, compare: (a, b) => (a.rank < b.rank ? 1 : a.rank > b.rank ? -1 : 0) },
       ]} rows={rows} keyField="name" /></page>;
     }
   `);
@@ -382,8 +382,8 @@ const loader = (hasMore = 'true') => `
     return <page>
       <button data-testid="hide" onClick={() => shown.set(false)}>Hide</button>
       <text data-testid="aborted">{String(aborted.value)}</text>
-      {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', isSortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
-        hasMore={${hasMore}} onLoadMore={load} data-testid="t" />}
+      {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', sortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
+        hasMore={${hasMore}} loadMoreAction={load} data-testid="t" />}
     </page>;
   }`;
 // The page runs in its own context: each load reaches the test's list through an action it answers.
@@ -440,7 +440,7 @@ test('hasMore turning true again at the end asks once: the end row comes back an
       return <page>
         <button data-testid="more" onClick={() => more.set(true)}>More</button>
         <Table label="Rows" columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
-          hasMore={more.value} onLoadMore={({ signal }) => new Promise(() => { actions.track({ signal }); })} data-testid="t" />
+          hasMore={more.value} loadMoreAction={({ signal }) => new Promise(() => { actions.track({ signal }); })} data-testid="t" />
       </page>;
     }`, { actions: { track: load => { loads.push(load); } } });
   await atEnd(screen);
@@ -502,7 +502,7 @@ test('leaving the page aborts the load in flight, and its late result is ignored
   assert.throws(() => screen.getByTestId('t'));
 });
 
-test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is a failure that waits for its retry', async () => {
+test('loadMoreAction={() => more.run()}: a failed run, resolved and not rejected, is a failure that waits for its retry', async () => {
   // `page` is served as a channel so it is a real catalog action; its calls wait in takeRequests.
   const screen = await renderPage(`
     import { useAction } from '@lingxia/view';
@@ -511,7 +511,7 @@ test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is
       const more = useAction(actions.page);
       const rows = Array.from({ length: 5 }, (_, i) => ({ id: 'r' + i, n: i }));
       return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
-        hasMore onLoadMore={() => more.run()} data-testid="t" /></page>;
+        hasMore loadMoreAction={() => more.run()} data-testid="t" /></page>;
     }`, { channels: { page() {} } });
   const fail = async () => {
     const calls = screen.takeRequests().filter(request => request.kind === 'req' && request.method === 'page');
@@ -529,13 +529,13 @@ test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is
   assert.equal(await fail(), 0, 'read as a failure, it waits for its retry: an idle table would ask again');
 });
 
-test('onLoadMore without maxHeight fails to type-check; untyped, a warning points at Pagination once', async () => {
+test('loadMoreAction without maxHeight fails to type-check; untyped, a warning points at Pagination once', async () => {
   const warned = [], warn = console.warn;
   console.warn = message => warned.push(String(message));
   try {
     await renderPage(`
       import { Table } from '@liulidesign/core/Table';
-      export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore onLoadMore={() => Promise.resolve()} /></page>; }`);
+      export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore loadMoreAction={() => Promise.resolve()} /></page>; }`);
     assert.equal(warned.filter(line => /needs maxHeight.*Pagination/.test(line)).length, 1);
   } finally {
     console.warn = warn;
@@ -638,7 +638,7 @@ test('a sorted Table draws no grips', async () => {
   const screen = await renderPage(`
     import { Table } from '@liulidesign/core/Table';
     export function render() {
-      return <page><Table label="T" columns={[{ field: 'a', header: 'A', isSortable: true }]} rows={[{ a: 'x' }, { a: 'y' }]} onReorder={() => {}} sort={{ field: "a", direction: "ascending" }} /></page>;
+      return <page><Table label="T" columns={[{ field: 'a', header: 'A', sortable: true }]} rows={[{ a: 'x' }, { a: 'y' }]} onReorder={() => {}} sort={{ field: "a", direction: "ascending" }} /></page>;
     }`);
   assert.equal(screen.queryAll(node => node.props.reorderHandle).length, 0);
 });
@@ -652,7 +652,7 @@ test('Reorder under maxHeight: the rows\' list takes the drop by row index', asy
     export function render({ actions }) {
       const rows = useLocal(Array.from({ length: 30 }, (_, i) => ({ id: 'r' + i })));
       return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={rows.value} keyField="id" maxHeight={200} data-testid="t"
-        hasMore onLoadMore={() => new Promise(() => {})}
+        hasMore loadMoreAction={() => new Promise(() => {})}
         onReorder={event => { actions.track(event); rows.set(reorder(rows.value, event)); }} /></page>;
     }`, { actions: { track: event => { moves.push([event.from, event.to]); } } });
   const list = screen.queryAll(node => node.tag === 'list')[0];
@@ -702,7 +702,7 @@ test('openRows: held by the page, a press asks for the next set, in the rows\' o
     export function render({ actions }) {
       const open = useLocal(['b']);
       return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }, { id: 'b' }, { id: 'c' }]}
-        rowDetail={row => <text>{'About ' + row.id}</text>} openRows={open.value} onOpenRowsChange={keys => { actions.ask(keys); open.set(keys); }} /></page>;
+        renderRowDetail={row => <text>{'About ' + row.id}</text>} openRows={open.value} onOpenRowsChange={keys => { actions.ask(keys); open.set(keys); }} /></page>;
     }`, { actions: { ask: keys => { asked.push(keys); } } });
   assert.equal(textOf(screen.getByTestId('t-b-detail')), 'About b');
   screen.press(screen.getByTestId('t-c-expand'));
@@ -716,7 +716,7 @@ test('openRows: rows open but not shown, filtered out or on another page, stay o
     import { Table } from '@liulidesign/core/Table';
     export function render({ actions }) {
       return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'c' }, { id: 'd' }]}
-        rowDetail={row => <text>{'About ' + row.id}</text>} openRows={['a', 'c']} onOpenRowsChange={keys => actions.ask(keys)} /></page>;
+        renderRowDetail={row => <text>{'About ' + row.id}</text>} openRows={['a', 'c']} onOpenRowsChange={keys => actions.ask(keys)} /></page>;
     }`, { actions: { ask: keys => { asked.push(keys); } } });
   screen.press(screen.getByTestId('t-d-expand'));
   screen.press(screen.getByTestId('t-c-expand'));
@@ -731,7 +731,7 @@ test('defaultOpenRows: a row open on another page is still open when the rows co
       const page = useLocal(0);
       const rows = page.value === 0 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'c' }];
       return <page><button data-testid="flip" onClick={() => page.set(1 - page.value)}><text>Flip</text></button>
-        <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} rowDetail={row => <text>{'About ' + row.id}</text>} /></page>;
+        <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} renderRowDetail={row => <text>{'About ' + row.id}</text>} /></page>;
     }`);
   screen.press(screen.getByTestId('t-a-expand'));
   await screen.press(screen.getByTestId('flip'));
@@ -766,7 +766,7 @@ test('defaultOpenRows: the rows open at first, and the disclosures own them afte
     import { Table } from '@liulidesign/core/Table';
     export function render() {
       return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }, { id: 'b' }]}
-        rowDetail={row => <text>{'About ' + row.id}</text>} defaultOpenRows={['b']} /></page>;
+        renderRowDetail={row => <text>{'About ' + row.id}</text>} defaultOpenRows={['b']} /></page>;
     }`);
   assert.equal(textOf(screen.getByTestId('t-b-detail')), 'About b');
   screen.press(screen.getByTestId('t-b-expand'));
@@ -826,7 +826,7 @@ test('rowChildren loading: a closed row asks nothing; open, a loading line asks 
       const kids = useLocal({ a: 'loading', c: [] });
       return <page>
         <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} rowChildren={row => (kids.value[row.id] === 'failed' ? { error: 'Offline', onRetry: () => kids.set({ ...kids.value, a: 'loading' }) } : kids.value[row.id])}
-          onRowChildrenNeeded={row => actions.ask(row.id)} />
+          onLoadRowChildren={row => actions.ask(row.id)} />
         <button aria-label="Fail" translate="no" data-testid="fail" onClick={() => kids.set({ ...kids.value, a: 'failed' })} />
         <button aria-label="Arrive" translate="no" data-testid="arrive" onClick={() => kids.set({ ...kids.value, a: [{ id: 'a1' }] })} />
       </page>;
@@ -856,15 +856,15 @@ test('rowChildren loading: a closed row asks nothing; open, a loading line asks 
   assert.equal(rowOf('t-a').props.ariaBusy, undefined);
 });
 
-test('rowDetail and rowChildren together fail to type-check; untyped, rowChildren wins and a warning says so once', async () => {
+test('renderRowDetail and rowChildren together fail to type-check; untyped, rowChildren wins and a warning says so once', async () => {
   const warned = [], warn = console.warn;
   console.warn = message => warned.push(String(message));
   try {
     const screen = await renderPage(`
       import { Table } from '@liulidesign/core/Table';
-      export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} rowDetail={() => <text>detail</text>} rowChildren={() => []} /></page>; }`);
+      export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} renderRowDetail={() => <text>detail</text>} rowChildren={() => []} /></page>; }`);
     assert.equal(screen.queryAll(node => node.text === 'detail').length, 0);
-    assert.equal(warned.filter(line => /rowDetail and rowChildren/.test(line)).length, 1);
+    assert.equal(warned.filter(line => /renderRowDetail and rowChildren/.test(line)).length, 1);
   } finally {
     console.warn = warn;
   }
@@ -910,7 +910,7 @@ test('hiddenColumns: the last column shown cannot be hidden; a row keeps its key
   const screen = await renderPage(`
     import { Table } from '@liulidesign/core/Table';
     export function render() {
-      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id', isHideable: true }, { field: 'n', header: 'N', isHideable: true }]} rows={[{ id: 'a', n: 1 }]} /></page>;
+      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id', hideable: true }, { field: 'n', header: 'N', hideable: true }]} rows={[{ id: 'a', n: 1 }]} /></page>;
     }`);
   screen.press(screen.getByTestId('t-columns'));
   screen.press(screen.getByTestId('t-column-id'));
@@ -972,7 +972,7 @@ test('a dragged width holds until the page gives the column a new width', async 
       const width = useLocal(112);
       return <page>
         <Table label="T" data-testid="t" layout="columns" keyField="id" rows={[{ id: 'a', n: 1 }]}
-          columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', width: width.value, isResizable: true }]} />
+          columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', width: width.value, resizable: true }]} />
         <button data-testid="reset" onClick={() => width.set(width.value === 112 ? 96 : 112)}><text>Reset</text></button>
       </page>;
     }`, { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
@@ -990,7 +990,7 @@ test('layout="scroll" with details: the disclosure is held at the start with the
     const rows = [{ id: 'a', b: 'x', c: 'y', d: 'z' }];
     export function render() {
       return <page><Table keyField="id" label="T" data-testid="t" layout="scroll" columns={['id', 'b', 'c', 'd'].map(field => ({ field, header: field, minWidth: 160 }))} rows={rows}
-        rowDetail={() => <text>More</text>} checkedRows={[]} onCheckedRowsChange={() => {}} /></page>;
+        renderRowDetail={() => <text>More</text>} checkedRows={[]} onCheckedRowsChange={() => {}} /></page>;
     }`);
   screen.layout(screen.getByTestId('t'), { width: 328, height: 400 });
   const lead = () => screen.getByTestId('t-a-expand').parent;

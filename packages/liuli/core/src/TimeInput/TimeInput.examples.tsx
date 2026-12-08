@@ -42,7 +42,7 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <TimeInput label="Start" value="14:45" onChange={unused} isDisabled />;
+  return <TimeInput label="Start" value="14:45" onChange={unused} disabled />;
 }
 
 /** A time that can be taken back: the clear button empties the field. */
@@ -53,5 +53,5 @@ export function Clearable() {
 
 /** The home tile. */
 export function Specimen() {
-  return <TimeInput label="Start" isLabelHidden value="09:30" onChange={unused} size="sm" className="w-28" />;
+  return <TimeInput label="Start" labelHidden value="09:30" onChange={unused} size="sm" className="w-28" />;
 }

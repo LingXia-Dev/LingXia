@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'panel', required: true, description: 'The dialog: on the bottom edge on a phone, rounded at the top; in the middle when wider.' },
     { part: 'grabber', required: false, description: 'On a phone, the handle at the top edge; decoration, hidden from assistive tech.' },
-    { part: 'header', required: false, description: 'The title (`label`, unless `isLabelHidden`) and `description`, in footnote type above the rows.' },
+    { part: 'header', required: false, description: 'The title (`label`, unless `labelHidden`) and `description`, in footnote type above the rows.' },
     { part: 'actions', required: true, description: 'The rows, in order; each a button with an optional icon. With any icon, every row keeps the icon\'s space, so the labels line up.' },
     { part: 'cancel', required: true, description: 'Cancel, under a hairline, apart from the actions.' },
   ],
@@ -25,7 +25,7 @@ export const doc: ComponentDoc = {
     pattern: 'dialog',
     name: 'label',
     description: ['description'],
-    states: [{ state: 'modal', from: 'isOpen' }, { state: 'disabled', from: 'items[].isDisabled' }],
+    states: [{ state: 'modal', from: 'open' }, { state: 'disabled', from: 'items[].disabled' }],
     keyboard: [
       { keys: 'Tab, Shift+Tab', effect: 'Moves between the rows and Cancel; focus stays in the sheet.' },
       { keys: 'Enter, Space', effect: 'Chooses the focused row: the sheet closes and its action runs.' },
@@ -59,7 +59,7 @@ export const doc: ComponentDoc = {
     { name: 'Untitled', title: 'No drawn title: the rows speak for themselves' },
   ],
   gaps: [],
-  playground: { props: { isOpen: false, label: 'This photo' }, fixture: true, opener: 'Photo options' },
+  playground: { props: { open: false, label: 'This photo' }, fixture: true, opener: 'Photo options' },
   related: ['Dialog', 'Menu', 'AlertDialog'],
   gallery: {
     specimen: 'Specimen',

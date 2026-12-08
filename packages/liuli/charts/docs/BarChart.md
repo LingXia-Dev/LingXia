@@ -418,7 +418,7 @@ export function WithLines() {
       lines={[{ field: 'rate', label: 'Conversion' }]}
       barsLabel="Orders"
       linesLabel="Conversion"
-      formatLines={numberFormat(language, { isPercent: true, maximumFractionDigits: 1 })}
+      formatLines={numberFormat(language, { percent: true, maximumFractionDigits: 1 })}
       label="Orders and conversion by month"
       title="Orders"
       description="First half"
@@ -478,7 +478,7 @@ export function WithLinesShared() {
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
 | `xLabels` | `BarChartLabels` | `'fit'` | Category labels under the bars: `fit` writes as many as fit side by side, each under its bar; `all` every one, cut short where it is too long; `ends` the first and last. |
 | `valueLabels` | `BarChartValueLabels` | `'auto'` | How the chart shows its scale. `auto` writes each value over its bar up to eight bars of one series, and otherwise the top of the scale, a round number, above the plot; `always` writes every value of one series; `none` shows neither. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | Shown when there is more than one series. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | Shown when there is more than one series. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The chosen row's key; its bars keep their colour and the rest step back. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes each category a button, up to 36 of them; runs with its key, or `null` when the chosen one is pressed again. A drag across the bars chooses each it passes. |
@@ -494,7 +494,7 @@ export function WithLinesShared() {
 | `domainMin` | `number` |  | Widens the value range downward; zero is always in range. |
 | `domainMax` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  | What to say when no row has a number. Defaults to "No data" in the page's language. |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
@@ -503,7 +503,7 @@ export function WithLinesShared() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the chart; a bar's button is `<id>-<key>`. With `lines`, the plot is `<id>-plot` and a category's reading `<id>-category-<key>`. |
 | `lines` | `ChartNumberField<Row> \| readonly ChartSeries<Row>[]` |  | Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. |
-| `linesScale` | `"own" \| "shared"` | `'own'` | Whether the lines read against their own scale at the end, or the bars' one, as a target does. |
+| `linesScale` | `BarChartLinesScale` | `'own'` | Whether the lines read against their own scale at the end, or the bars' one, as a target does. |
 | `barsLabel` | `string` |  | With `lines`, what the bars measure, over their scale at the start: "Orders". |
 | `linesLabel` | `string` |  | With `lines`, what the lines measure, over their scale at the end: "Conversion". |
 | `formatLines` | `((value: number) => string)` |  | Turns a line's number into words: a rate as a percent, say. By default the number as the page's language writes it. |
@@ -535,7 +535,7 @@ export function WithLinesShared() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the categories when they can be pressed.
 - Enter or Space: Chooses the category, or lets it go.
 - Left and Right: Past 36 categories, with `onChange`, on the plot: chooses the previous or next category.

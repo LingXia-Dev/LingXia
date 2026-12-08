@@ -2988,8 +2988,8 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "8776102c"
     ],
     "Tooltip.examples.Labelled": [
-      "标签已显示时关闭：isDisabled",
-      "5fc3e31f"
+      "标签已显示时关闭：disabled",
+      "e9e1821b"
     ],
     "Tooltip.examples.OnWords": [
       "用在文字上：包在一个普通按钮中",

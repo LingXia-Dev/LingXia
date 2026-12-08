@@ -26,9 +26,9 @@ export const doc: ComponentDoc = {
     description: ['description, or disabledMessage while disabled', 'the status message'],
     states: [
       { state: 'checked', from: 'value or bind, on the chosen option' },
-      { state: 'disabled', from: 'isDisabled, or the option\'s isDisabled' },
+      { state: 'disabled', from: 'disabled, or the option\'s disabled' },
       { state: 'invalid', from: "status.type === 'error'" },
-      { state: 'required', from: 'isRequired' },
+      { state: 'required', from: 'required' },
     ],
     keyboard: [
       { keys: 'Tab', effect: 'Into the group, on the chosen option or else the first.' },

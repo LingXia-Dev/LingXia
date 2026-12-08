@@ -22,7 +22,7 @@ export interface TreeNode {
   /** The nodes inside; a node with children is a branch that opens and closes. */
   children?: readonly TreeNode[];
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 export type TreeListBinding =
@@ -79,8 +79,8 @@ export function TreeList({
   // `lastAt[n]` says whether the row's ancestor at depth n + 1 (or the row itself) is the last of its siblings.
   const rows = (list: readonly TreeNode[], depth: number, lastAt: readonly boolean[]): JSX.Element[] => list.flatMap((node, index) => {
     const isBranch = node.children !== undefined;
-    const isOpen = isBranch && shown.includes(node.id);
-    const isSelected = node.id === value;
+    const open = isBranch && shown.includes(node.id);
+    const selected = node.id === value;
     const isLast = [...lastAt, index === list.length - 1];
     const hasEnd = node.endContent !== undefined;
     // The label is the row's name; its description and count follow it as the description.
@@ -98,32 +98,32 @@ export function TreeList({
         key={node.id}
         role="treeitem"
         aria-level={depth}
-        aria-expanded={isBranch ? isOpen : undefined}
-        aria-selected={isSelected}
+        aria-expanded={isBranch ? open : undefined}
+        aria-selected={selected}
         aria-label={describedBy === undefined && node.startContent === undefined ? undefined : node.label}
         aria-describedby={describedBy}
-        disabled={node.isDisabled}
+        disabled={node.disabled}
         onClick={() => { if (isBranch) toggle(node.id); onChange(node.id); }}
         data-testid={testId && `${testId}-${node.id}`}
         className={cx(
           r.row.base,
           r.row.density[density],
           r.row.level[Math.min(depth, 6) as Level],
-          hasEnd ? r.row.inItem : isSelected ? r.row.selected : r.row.idle,
+          hasEnd ? r.row.inItem : selected ? r.row.selected : r.row.idle,
           node.description !== undefined && r.row.described[density],
           hasLineGuides && r.row.guided,
         )}
       >
         {guides}
-        {isBranch ? <Glyph name="chevron-down" className={cx(r.chevron.base, !isOpen && r.chevron.closed)} /> : <view className={r.spacer.base} />}
+        {isBranch ? <Glyph name="chevron-down" className={cx(r.chevron.base, !open && r.chevron.closed)} /> : <view className={r.spacer.base} />}
         {node.startContent !== undefined
           ? <view aria-hidden className={r.startContent.base}>{node.startContent}</view>
           : node.icon !== undefined && <Glyph name={node.icon} className={r.icon.base} />}
         {node.description === undefined
-          ? <text className={cx(r.label.base, isSelected && r.label.selected)}>{node.label}</text>
+          ? <text className={cx(r.label.base, selected && r.label.selected)}>{node.label}</text>
           : (
             <view className={r.words.base}>
-              <text className={cx(r.label.stacked, isSelected && r.label.selected)}>{node.label}</text>
+              <text className={cx(r.label.stacked, selected && r.label.selected)}>{node.label}</text>
               <text id={descriptionId} className={r.description.base}>{node.description}</text>
             </view>
           )}
@@ -133,13 +133,13 @@ export function TreeList({
     // The row's own content cannot sit inside its button, so the two share a row that carries the fill.
     const row = hasEnd
       ? (
-        <view key={node.id} className={cx(r.item.base, isSelected ? r.item.selected : r.item.idle)}>
+        <view key={node.id} className={cx(r.item.base, selected ? r.item.selected : r.item.idle)}>
           {button}
           <view className={r.endContent.base}>{node.endContent}</view>
         </view>
       )
       : button;
-    return isOpen ? [row, ...rows(node.children ?? [], depth + 1, isLast)] : [row];
+    return open ? [row, ...rows(node.children ?? [], depth + 1, isLast)] : [row];
   });
   return (
     <view role="tree" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.density[density], className)}>

@@ -42,10 +42,10 @@ export type SearchFieldBinding =
 export type SearchFilterKind = 'text' | 'choice' | 'number' | 'date';
 
 /**
- * How a filter compares: text `contains`, `is`, `isNot`; a choice `is`, `isNot`; a number `is`,
+ * How a filter compares: text `contains`, `is`, `is-not`; a choice `is`, `is-not`; a number `is`,
  * `greater`, `less`; a date `within` a span of days before today, `after` or `before` a day.
  */
-export type SearchFilterOperator = 'contains' | 'is' | 'isNot' | 'greater' | 'less' | 'within' | 'after' | 'before';
+export type SearchFilterOperator = 'contains' | 'is' | 'is-not' | 'greater' | 'less' | 'within' | 'after' | 'before';
 
 /** A field people can filter by. */
 export interface SearchFilterField {
@@ -92,10 +92,10 @@ export type SearchFilters = {
 export type SearchFieldProps = SearchFieldBinding & {
   /** A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
-  /** The accessible name: what is searched ("Search notes"), drawn above the field unless `isLabelHidden`. */
+  /** The accessible name: what is searched ("Search notes"), drawn above the field unless `labelHidden`. */
   label: string;
   /** Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. @default false */
-  isLabelHidden?: boolean;
+  labelHidden?: boolean;
   /** A hint shown while empty: "Search notes". */
   placeholder?: string;
   /** Help text under the field, read as its description: what can be searched. */
@@ -112,9 +112,9 @@ export type SearchFieldProps = SearchFieldBinding & {
   /** What the search found, as the app words it: "12 notes", "No notes match". Announced when it changes. */
   resultsLabel?: string;
   /** Keeps `resultsLabel` for assistive tech only, when the list under the field already shows it. @default false */
-  isResultsLabelHidden?: boolean;
+  resultsLabelHidden?: boolean;
   /** Shows a spinner in place of the magnifier while a search runs. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /** Runs on the keyboard's search key, or Enter. */
   onSubmit?: (value: string) => void;
   /** Runs once typing pauses for `searchDelay`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`. */
@@ -122,11 +122,11 @@ export type SearchFieldProps = SearchFieldBinding & {
   /** The pause, in ms, before `onSearch` runs. @default 300 */
   searchDelay?: number;
   /** Focus it when it first appears. @default false */
-  hasAutoFocus?: boolean;
+  autoFocus?: boolean;
   /** @default 'md' */
   size?: FieldSize;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   className?: string;
   /**
    * On the editor. With `filters`: the box is `<id>-box`, a filter `<id>-filter-<index>`, the menu button `<id>-add`,
@@ -139,9 +139,9 @@ export type SearchFieldProps = SearchFieldBinding & {
 /** A field for searching what is on the page: a magnifier, the text, a clear button, and a line that says what was found. */
 export function SearchField(props: SearchFieldProps) {
   const {
-    label, isLabelHidden = false, placeholder, description, info, clearLabel = liuliText('@liuli.clearSearch'), filters, resultsLabel, isResultsLabelHidden = false, isLoading = false, onSubmit: ownSubmit,
+    label, labelHidden = false, placeholder, description, info, clearLabel = liuliText('@liuli.clearSearch'), filters, resultsLabel, resultsLabelHidden = false, loading = false, onSubmit: ownSubmit,
     onSearch, searchDelay = 300,
-    hasAutoFocus = false, size: ownSize, isDisabled = false, className, 'data-testid': testId,
+    autoFocus = false, size: ownSize, disabled = false, className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
   const mark = useTextGrowth(16, glyphGrowth);
@@ -151,11 +151,11 @@ export function SearchField(props: SearchFieldProps) {
     if (cleared) { pause.cancel(); onSearch(value); } else pause.after(searchDelay, () => onSearch(value));
   });
   const onSubmit = onSearch ? (value: string) => { pause.cancel(); onSearch(value); ownSubmit?.(value); } : ownSubmit;
-  const spinner = isLoading ? <SpinnerMark style={mark} className={r.spinner.base} /> : undefined;
+  const spinner = loading ? <SpinnerMark style={mark} className={r.spinner.base} /> : undefined;
   const shared = {
     ref: props.ref,
     label,
-    isLabelHidden,
+    labelHidden,
     description,
     info,
     startIcon: 'search',
@@ -163,30 +163,35 @@ export function SearchField(props: SearchFieldProps) {
     placeholder,
     hasClear: true,
     clearLabel,
-    isLoading,
+    loading,
     onSubmit,
-    hasAutoFocus,
+    autoFocus,
     size,
-    isDisabled,
+    disabled,
     'data-testid': testId, ...dataOf(props),
     ...{ lxSearch: true, lxOnText: onText },
   } as const;
   return (
-    <view aria-busy={isLoading || undefined} className={cx(r.root.base, className)}>
+    <view aria-busy={loading || undefined} className={cx(r.root.base, className)}>
       {filters ? <Filtered {...props} filters={filters} size={size} spinner={spinner} clearLabel={clearLabel} />
         : props.bind ? <TextInput {...shared} bind={props.bind} /> : <TextInput {...shared} value={props.value} onChange={props.onChange} />}
       <text aria-hidden style={mark && { paddingInlineStart: 21 + mark.width }} className={cx(r.natural.base, r.natural.size[size])}>{natural}</text>
       {/* Always mounted: a status region announces a change, not its first appearance. */}
-      <text role="status" data-testid={testId && `${testId}-results`} className={cx(r.results.base, (isResultsLabelHidden || resultsLabel === undefined) && r.results.hidden)}>
+      <text role="status" data-testid={testId && `${testId}-results`} className={cx(r.results.base, (resultsLabelHidden || resultsLabel === undefined) && r.results.hidden)}>
         {resultsLabel ?? ''}
       </text>
     </view>
   );
 }
 
+const operatorWord = {
+  contains: '@liuli.filter.contains', is: '@liuli.filter.is', 'is-not': '@liuli.filter.isNot', greater: '@liuli.filter.greater',
+  less: '@liuli.filter.less', within: '@liuli.filter.within', after: '@liuli.filter.after', before: '@liuli.filter.before',
+} as const satisfies Record<SearchFilterOperator, `@liuli.${string}`>;
+
 const conditions: Record<SearchFilterKind, readonly SearchFilterOperator[]> = {
-  text: ['contains', 'is', 'isNot'],
-  choice: ['is', 'isNot'],
+  text: ['contains', 'is', 'is-not'],
+  choice: ['is', 'is-not'],
   number: ['is', 'greater', 'less'],
   date: ['within', 'after', 'before'],
 };
@@ -211,7 +216,7 @@ type FilteredProps = SearchFieldProps & {
 
 /** The filter box: the filters as tokens, then the text taking the rest of the line, then the button that adds a filter. */
 function Filtered(props: FilteredProps) {
-  const { label, placeholder, description, info, clearLabel, filters: own, isLoading = false, onSubmit, hasAutoFocus = false, size, spinner, isDisabled = false, isLabelHidden = false, 'data-testid': testId } = props;
+  const { label, placeholder, description, info, clearLabel, filters: own, loading = false, onSubmit, autoFocus = false, size, spinner, disabled = false, labelHidden = false, 'data-testid': testId } = props;
   const { fields } = own;
   const { language } = useView().env;
   const baseId = useId();
@@ -238,7 +243,7 @@ function Filtered(props: FilteredProps) {
   };
   const words = (filter: SearchFilter) => {
     const field = fieldOf(filter.field);
-    return field ? liuliText('@liuli.filter.token', { field: field.label, operator: liuliText(`@liuli.filter.${filter.operator}`), value: valueText(field, filter) }) : filter.value;
+    return field ? liuliText('@liuli.filter.token', { field: field.label, operator: liuliText(operatorWord[filter.operator]), value: valueText(field, filter) }) : filter.value;
   };
   const begin = (field: SearchFilterField) => editing.set({ at: -1, field: field.id, operator: conditions[field.kind][0], value: field.kind === 'date' ? String((field.spans ?? defaultSpans)[0]) : '' });
   const apply = () => {
@@ -276,7 +281,7 @@ function Filtered(props: FilteredProps) {
   const change = (next: Partial<Editing>) => draft && editing.set({ ...draft, ...next });
   const valueInput = () => {
     if (!draft || !field) return null;
-    const named = { label: field.label, isLabelHidden: true, value: draft.value, onChange: (value: string) => change({ value }) };
+    const named = { label: field.label, labelHidden: true, value: draft.value, onChange: (value: string) => change({ value }) };
     // A choice or a day is `null` until picked; the draft keeps `''`.
     const picked = { ...named, value: draft.value === '' ? null : draft.value, onChange: (value: string | null) => change({ value: value ?? '' }) };
     if (field.kind === 'choice') return <Select {...picked} items={field.options ?? []} placeholder={field.label} data-testid={id('value')} />;
@@ -298,9 +303,9 @@ function Filtered(props: FilteredProps) {
 
   return (
     <>
-      <Field label={label} isLabelHidden={isLabelHidden} description={description} info={info} isDisabled={isDisabled} size={size}>
+      <Field label={label} labelHidden={labelHidden} description={description} info={info} disabled={disabled} size={size}>
         {control => (
-      <view id={boxId} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={id('box')} className={cx(r.box.base, r.box.size[size], isDisabled && r.box.disabled)}>
+      <view id={boxId} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={id('box')} className={cx(r.box.base, r.box.size[size], disabled && r.box.disabled)}>
         {spinner ?? <Icon name="search" size="sm" className={r.icon.base} />}
         <view className={r.entries.base}>
           {filters.map((filter, index) => (
@@ -308,7 +313,7 @@ function Filtered(props: FilteredProps) {
               key={`${filter.field}-${index}`}
               label={words(filter)}
               size="sm"
-              isDisabled={isDisabled}
+              disabled={disabled}
               onClick={() => editing.set({ at: index, ...filter })}
               removeLabel={liuliText('@liuli.removeNamed', { name: words(filter) })}
               onRemove={() => set(filters.filter((_, other) => other !== index))}
@@ -323,13 +328,13 @@ function Filtered(props: FilteredProps) {
             aria-controls={listId}
             aria-expanded={offered.length > 0}
             aria-label={label}
-            aria-busy={isLoading || undefined}
+            aria-busy={loading || undefined}
             aria-activedescendant={at >= 0 ? rowId(at) : undefined}
             value={query}
             placeholder={filters.length === 0 ? placeholder : undefined}
             enterKeyHint="search"
-            autoFocus={hasAutoFocus || undefined}
-            disabled={isDisabled}
+            autoFocus={autoFocus || undefined}
+            disabled={disabled}
             onChange={next => { active.set(-1); dismissed.set(false); setQuery(next); }}
             onSubmit={() => onSubmit?.(query)}
             keys={{
@@ -348,17 +353,17 @@ function Filtered(props: FilteredProps) {
             className={r.editor.base}
           />
         </view>
-        {hasSomething && !isDisabled && (
+        {hasSomething && !disabled && (
           <ClearButton label={label} clearLabel={clearLabel} onClear={() => { setQuery(''); set([]); }} field={editor} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
         )}
         <Menu label={liuliText('@liuli.filter.add')} items={fields.map(each => ({ id: each.id, label: each.label, onClick: () => begin(each), 'data-testid': id(`field-${each.id}`) }))}>
-          <IconButton icon="filter" label={liuliText('@liuli.filter.add')} size="sm" isDisabled={isDisabled} data-testid={id('add')} />
+          <IconButton icon="filter" label={liuliText('@liuli.filter.add')} size="sm" disabled={disabled} data-testid={id('add')} />
         </Menu>
       </view>
         )}
       </Field>
       {/* A manual popover takes no focus, so the text keeps the keys while the matches show. */}
-      <popover id={`${baseId}-matches`} mode="manual" anchor={boxId} open={offered.length > 0} onOpenChange={isOpen => { if (!isOpen) active.set(-1); }} data-testid={id('panel')} className={r.matches.base}>
+      <popover id={`${baseId}-matches`} mode="manual" anchor={boxId} open={offered.length > 0} onOpenChange={open => { if (!open) active.set(-1); }} data-testid={id('panel')} className={r.matches.base}>
         <LayerContext.Provider value="overlay">
         <view id={listId} role="listbox" aria-label={liuliText('@liuli.filter.matches')} className={r.matches.list}>
           {offered.map((row, index) => (
@@ -383,23 +388,23 @@ function Filtered(props: FilteredProps) {
       </popover>
       <Popover
         anchor={boxId}
-        isOpen={draft !== null}
-        onOpenChange={isOpen => { if (!isOpen) editing.set(null); }}
+        open={draft !== null}
+        onOpenChange={open => { if (!open) editing.set(null); }}
         {...(field ? { title: field.label } : { label })}
-        isModal
+        modal
         panelClassName={r.panel.width}
         data-testid={id('editor')}
         content={draft && field ? (
           <view className={r.panel.base}>
             <SegmentedControl label={liuliText('@liuli.filter.condition')} value={draft.operator} onChange={switchTo} size="sm" data-testid={id('condition')}
-              items={conditions[field.kind].map(operator => ({ value: operator, label: liuliText(`@liuli.filter.${operator}`) }))} />
+              items={conditions[field.kind].map(operator => ({ value: operator, label: liuliText(operatorWord[operator]) }))} />
             {valueInput()}
             <view className={r.actions.base}>
               {draft.at >= 0 && (
                 <Button label={liuliText('@liuli.filter.remove')} variant="ghost" size="sm"
                   onClick={() => { set(filters.filter((_, index) => index !== draft.at)); editing.set(null); }} data-testid={id('remove')} />
               )}
-              <Button label={liuliText('@liuli.filter.apply')} variant="primary" size="sm" isDisabled={draft.value.trim() === ''} onClick={apply} data-testid={id('apply')} />
+              <Button label={liuliText('@liuli.filter.apply')} variant="primary" size="sm" disabled={draft.value.trim() === ''} onClick={apply} data-testid={id('apply')} />
             </view>
           </view>
         ) : <view />}

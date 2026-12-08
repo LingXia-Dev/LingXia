@@ -308,7 +308,7 @@
     "description": "Placeholder of the image caption field."
   },
   "@jinshu.editor.block.imageSize": {
-    "defaultMessage": "{size, select, small {Small} medium {Medium} other {Full width}}",
+    "defaultMessage": "{size, select, sm {Small} md {Medium} other {Full width}}",
     "description": "Image size buttons in the image inspector."
   },
   "@jinshu.editor.block.imageSizeLabel": {

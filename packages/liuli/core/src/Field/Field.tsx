@@ -1,6 +1,7 @@
-import { createContext, cx, useContext, useId, type Child } from '@lingxia/view';
+import { cx, useContext, useId, type Child } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { describedBy } from '../internal/describedBy';
+import { FormFields } from '../internal/formFields';
 import { hasMessage, StatusRegion } from '../internal/StatusRegion';
 import { InfoTip } from '../InfoTip/InfoTip';
 import { fieldRecipe as r } from './Field.recipe';
@@ -10,12 +11,10 @@ import { liuliText } from '../i18n/text';
 export type FieldSize = 'sm' | 'md' | 'lg';
 export type FieldStatusType = 'error' | 'warning' | 'success';
 /** Where a field's label sits: over the control, or in a column beside it. */
-export type FieldLabelPosition = 'above' | 'beside';
+export type FieldLabelPlacement = 'above' | 'beside';
 /** Which fields a label marks: required ones with an asterisk, or the others with the word "optional". */
 export type FieldMarks = 'required' | 'optional';
 
-/** What a FormLayout sets for its fields: labels beside where it has the room, and one kind of mark. */
-export const FormFields = createContext<{ labels: FieldLabelPosition; marks: FieldMarks }>({ labels: 'above', marks: 'required' });
 /** A validation result. `message` is the app's own copy. */
 export interface FieldStatus {
   type: FieldStatusType;
@@ -35,13 +34,13 @@ export interface FieldOwnProps {
   /** The visible label and the control's accessible name. */
   label: string;
   /** Hides the visible label; the control keeps it as its name. @default false */
-  isLabelHidden?: boolean;
+  labelHidden?: boolean;
   /** Help text under the control, read as the control's description. */
   description?: string;
   /** An `error` status marks the control invalid; its message is read as the control's description. */
   status?: FieldStatus;
   /** Marks the label with an asterisk and the control as required. Validation is the app's. @default false */
-  isRequired?: boolean;
+  required?: boolean;
   /** Draws the asterisk on a required label. In a FormLayout, its `marks` decides. @default true */
   hasRequiredMark?: boolean;
   /** A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. */
@@ -49,7 +48,7 @@ export interface FieldOwnProps {
   /** An info button after the label that opens a note. For what most people need, use `description`: it is always in view. */
   info?: FieldInfo;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** Shown in place of `description` while disabled. */
   disabledMessage?: string;
   /** @default 'md' */
@@ -60,7 +59,9 @@ export interface FieldOwnProps {
 export interface FieldControl {
   'aria-label': string;
   'aria-describedby'?: string;
+  /** @default false */
   'aria-invalid'?: boolean;
+  /** @default false */
   'aria-required'?: boolean;
   disabled: boolean;
 }
@@ -78,14 +79,14 @@ export interface FieldProps extends FieldOwnProps {
  */
 export function Field({
   label,
-  isLabelHidden = false,
+  labelHidden = false,
   description,
   status,
-  isRequired = false,
+  required = false,
   hasRequiredMark: ownRequiredMark,
   optionalLabel: ownOptionalLabel,
   info,
-  isDisabled = false,
+  disabled = false,
   disabledMessage,
   size: ownSize,
   children,
@@ -94,33 +95,33 @@ export function Field({
 }: FieldProps) {
   const size = useControlSize(ownSize);
   const form = useContext(FormFields);
-  const isBeside = form.labels === 'beside';
+  const isBeside = form.labelPlacement === 'beside';
   const hasRequiredMark = ownRequiredMark ?? form.marks === 'required';
   const optionalLabel = ownOptionalLabel ?? (form.marks === 'optional' ? liuliText('@liuli.optional') : undefined);
   const id = useId();
   const helpId = `${id}-help`;
   const statusId = `${id}-status`;
   const optionalId = `${id}-optional`;
-  const hasOptional = optionalLabel !== undefined && !isRequired && !isLabelHidden;
-  const hasInfo = info !== undefined && !isLabelHidden;
-  const help = isDisabled && disabledMessage ? disabledMessage : description;
+  const hasOptional = optionalLabel !== undefined && !required && !labelHidden;
+  const hasInfo = info !== undefined && !labelHidden;
+  const help = disabled && disabledMessage ? disabledMessage : description;
   const control: FieldControl = {
     'aria-label': label,
     'aria-describedby': describedBy(hasOptional && optionalId, help !== undefined && helpId, hasMessage(status) && statusId),
     'aria-invalid': status?.type === 'error' || undefined,
-    'aria-required': isRequired || undefined,
-    disabled: isDisabled,
+    'aria-required': required || undefined,
+    disabled: disabled,
   };
   // The control carries the same text as its name, so the visible label is not read again.
   const visibleLabel = (
-    <text aria-hidden className={cx(r.label.base, r.label.size[size], isDisabled && r.label.disabled)}>
+    <text aria-hidden className={cx(r.label.base, r.label.size[size], disabled && r.label.disabled)}>
       {label}
-      {isRequired && hasRequiredMark && <span className={r.required.base}>{' *'}</span>}
+      {required && hasRequiredMark && <span className={r.required.base}>{' *'}</span>}
     </text>
   );
   const labels = (
     <>
-      {!isLabelHidden && !hasOptional && !hasInfo && visibleLabel}
+      {!labelHidden && !hasOptional && !hasInfo && visibleLabel}
       {(hasOptional || hasInfo) && (
         <view className={cx(r.labelRow.base, isBeside && r.labelRow.beside)}>
           {visibleLabel}

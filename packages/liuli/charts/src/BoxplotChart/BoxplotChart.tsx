@@ -2,7 +2,7 @@ import { useLocal, useView, type Color, type Local, type PointerInputEvent, type
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from '../internal/Cartesian';
-import { numberIn, numberOf, roleOf, scaleFormat, textOf, type ChartNaming } from '../internal/data';
+import { numberIn, numberOf, roleOf, scaleFormat, textOf, type ChartNaming } from '../data';
 import { box as unit, dot } from '../internal/geometry';
 import { summarize as summarizeFacts } from '../summary';
 import { boxplotChartRecipe as r } from './BoxplotChart.recipe';
@@ -30,7 +30,7 @@ export type BoxplotChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -84,7 +84,7 @@ function boxesOf(rows: readonly ChartRow[], group: string, field: string): Box[]
 /** How values spread within each group: the middle half as a box, the median across it, whiskers to the rest, and outliers as dots. */
 export function BoxplotChart<Row extends ChartRecord<Row>>({
   rows, x, y, label: ownLabel, title, description, formatValue: givenFormat, summarize, color = 1,
-  value, onChange, defaultValue, bind, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BoxplotChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -98,7 +98,7 @@ export function BoxplotChart<Row extends ChartRecord<Row>>({
   const axis = cartesianAxis(boxes.flatMap(each => [each.low, each.high, ...each.outliers]), size === 'sm' || size === 'xs' ? 2 : 4);
   const scale = { axis, format: scaleFormat(language, axis.ticks, undefined, givenFormat) };
   const slot = count > 0 ? unit / count : unit;
-  const centre = (index: number) => (index + 0.5) * slot;
+  const center = (index: number) => (index + 0.5) * slot;
   const half = slot * 0.26;
   const yOf = (amount: number) => round((1 - axis.share(amount)) * unit);
   const chosen = boxes.findIndex(each => each.name === selected);
@@ -111,16 +111,16 @@ export function BoxplotChart<Row extends ChartRecord<Row>>({
     const suffix = back ? '-back' : '';
     const boxPath = (index: number) => {
       const { q1, q3 } = boxes[index];
-      const [left, right] = [round(centre(index) - half), round(centre(index) + half)];
+      const [left, right] = [round(center(index) - half), round(center(index) + half)];
       return `M${left} ${yOf(q3)}H${right}V${yOf(q1)}H${left}Z`;
     };
     const whiskers = (index: number) => {
       const { q1, q3, low, high } = boxes[index];
-      const [c, cap] = [round(centre(index)), half / 2];
+      const [c, cap] = [round(center(index)), half / 2];
       return `M${c} ${yOf(q3)}V${yOf(high)}M${round(c - cap)} ${yOf(high)}H${round(c + cap)}M${c} ${yOf(q1)}V${yOf(low)}M${round(c - cap)} ${yOf(low)}H${round(c + cap)}`;
     };
-    const medians = at.map(index => `M${round(centre(index) - half)} ${yOf(boxes[index].median)}H${round(centre(index) + half)}`).join('');
-    const dots = at.flatMap(index => boxes[index].outliers.map(each => dot([round(centre(index)), yOf(each)]))).join('');
+    const medians = at.map(index => `M${round(center(index) - half)} ${yOf(boxes[index].median)}H${round(center(index) + half)}`).join('');
+    const dots = at.flatMap(index => boxes[index].outliers.map(each => dot([round(center(index)), yOf(each)]))).join('');
     return [
       { key: `boxes${suffix}`, d: at.map(boxPath).join(''), fill: tone(18), stroke: tone(100), strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke' } satisfies VectorPath,
       { key: `whiskers${suffix}`, d: at.map(whiskers).join(''), stroke: tone(100), strokeWidth: 1.5, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' } satisfies VectorPath,
@@ -144,7 +144,7 @@ export function BoxplotChart<Row extends ChartRecord<Row>>({
     ...(each.outliers.length ? [liuliText('@liuli.chart.outliers', { count: each.outliers.length })] : []),
   ].join(', ');
   const every = count > maxLabelled ? Math.ceil(count / maxLabelled) : 1;
-  const labels: CartesianLabel[] = boxes.flatMap((each, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: each.name, isCentred: true }] : []));
+  const labels: CartesianLabel[] = boxes.flatMap((each, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: each.name, isCentered: true }] : []));
   const byMedian = [...boxes].sort((a, b) => a.median - b.median);
   const picked = chosen >= 0 ? boxes[chosen] : undefined;
 
@@ -161,13 +161,13 @@ export function BoxplotChart<Row extends ChartRecord<Row>>({
         } : undefined,
       })}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="bars"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!count}
+      empty={!count}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}

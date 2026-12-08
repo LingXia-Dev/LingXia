@@ -1,5 +1,6 @@
 import { cx, useLocal, type VectorPath } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
+import { runAction } from '../internal/action';
 import { SpinnerMark } from '../internal/spinner';
 import { audioPlayerRecipe as r } from './AudioPlayer.recipe';
 
@@ -13,10 +14,15 @@ export interface AudioTrack {
   artwork?: string;
 }
 
+export type AudioPlayerPlayback = 'idle' | 'loading' | 'paused' | 'playing' | 'stopped' | 'ended' | 'failed' | 'disposed';
+export type AudioPlayerRepeat = 'off' | 'one' | 'all';
+
 /** What the player draws: the fields of `lx.audio`'s `AudioPlayerState` it reads, so `player.state` passes as is. */
 export interface AudioPlayerStatus {
-  playback: 'idle' | 'loading' | 'paused' | 'playing' | 'stopped' | 'ended' | 'failed' | 'disposed';
+  playback: AudioPlayerPlayback;
+  /** @default false */
   buffering?: boolean;
+  /** @default false */
   seeking?: boolean;
   positionMs: number;
   /** `null` while unknown or live. */
@@ -26,7 +32,7 @@ export interface AudioPlayerStatus {
   index?: number | null;
   item?: AudioTrack | null;
   playbackRate?: number;
-  repeat?: 'off' | 'one' | 'all';
+  repeat?: AudioPlayerRepeat;
   error?: { message?: string } | null;
 }
 
@@ -44,26 +50,26 @@ export interface AudioPlayerProps {
   state: AudioPlayerStatus;
   /** Names the player when the track has no title. */
   label: string;
-  onPlay: () => unknown;
-  onPause: () => unknown;
+  onPlay: () => void;
+  onPause: () => void;
   /** Seeks to a position in milliseconds; without it the scrubber only shows progress. A returned promise that rejects lets go of the dragged position. */
-  onSeek?: (positionMs: number) => unknown;
+  seekAction?: (positionMs: number) => void | Promise<unknown>;
   /** Shows Previous. */
-  onPrevious?: () => unknown;
+  onPrevious?: () => void;
   /** Shows Next; it is disabled at the end of a list that does not repeat. */
-  onNext?: () => unknown;
+  onNext?: () => void;
   /** Makes the list's rows play their track; shows the list when the queue has more than one. */
-  onSkipTo?: (index: number) => unknown;
+  onSkipTo?: (index: number) => void;
   /** Shows the speed, which steps through `rates`. */
-  onRateChange?: (rate: number) => unknown;
+  onRateChange?: (rate: number) => void;
   /** @default [1, 1.25, 1.5, 2] */
   rates?: readonly number[];
   /** Shows Repeat, which steps off, all, one. */
-  onRepeatChange?: (mode: 'off' | 'one' | 'all') => unknown;
+  onRepeatChange?: (repeat: AudioPlayerRepeat) => void;
   /** Shown under the scrubber as a list; the one playing is named under the title. @default [] */
   chapters?: readonly AudioChapter[];
   /** Shows Retry beside a failure. */
-  onRetry?: () => unknown;
+  onRetry?: () => void;
   /** @default 'full' */
   variant?: AudioPlayerVariant;
   className?: string;
@@ -105,7 +111,7 @@ const reachedMs = 1000;
  * nothing itself: Logic owns the player, and each control calls back.
  */
 export function AudioPlayer({
-  state, label, onPlay, onPause, onSeek, onPrevious, onNext, onSkipTo, onRateChange, rates = [1, 1.25, 1.5, 2], onRepeatChange,
+  state, label, onPlay, onPause, seekAction, onPrevious, onNext, onSkipTo, onRateChange, rates = [1, 1.25, 1.5, 2], onRepeatChange,
   chapters = [], onRetry, variant = 'full', className, 'data-testid': testId,
 }: AudioPlayerProps) {
   const id = (part: string) => testId && `${testId}-${part}`;
@@ -129,13 +135,12 @@ export function AudioPlayer({
   const isLast = index !== null && index >= queue.length - 1 && repeat !== 'all';
 
   const seek = (value: number) => {
-    if (!onSeek) return;
+    if (!seekAction) return;
     held.set(value);
-    const result = onSeek(Math.round(value));
-    if (result && typeof (result as Promise<unknown>).catch === 'function') (result as Promise<unknown>).catch(() => held.set(null));
+    runAction(seekAction, Math.round(value))?.catch(() => held.set(null));
   };
   const glyph = (icon: Icon, className: string) => <vector aria-hidden paths={icons[icon]} viewBox={box} className={className} />;
-  const button = (part: string, name: string, icon: Icon, onClick: () => unknown, extra: Record<string, unknown> = {}) => (
+  const button = (part: string, name: string, icon: Icon, onClick: () => void, extra: Record<string, unknown> = {}) => (
     <button data-testid={id(part)} aria-label={name} onClick={onClick} {...extra} className={cx(r.button.base, r.button.variant[variant])}>
       {glyph(icon, r.glyph.variant[variant])}
     </button>
@@ -194,7 +199,7 @@ export function AudioPlayer({
       {live ? <text className={r.chapter.base}>{liuliText('@liuli.video.live')}</text> : (
         <view>
           <slider data-testid={id('scrub')} aria-label={liuliText('@liuli.video.seek')} aria-valuetext={valueText}
-            min={0} max={known ? durationMs : 1} step={known ? Math.min(1000, durationMs) : 1} value={at} disabled={!known || !onSeek} onChange={seek}
+            min={0} max={known ? durationMs : 1} step={known ? Math.min(1000, durationMs) : 1} value={at} disabled={!known || !seekAction} onChange={seek}
             // A new press starts from where the player is, not from an earlier drag's value.
             onPressChange={({ pressed }: { pressed: boolean }) => { if (pressed) held.set(null); down.set(pressed); }}
             bufferedValue={known ? Math.min(durationMs, state.bufferedMs ?? 0) : 0}
@@ -233,7 +238,7 @@ export function AudioPlayer({
           <view role="list" className={r.list.base}>
             {chapters.map((chapter, at) => (
               <view key={`${chapter.startMs}`} role="listitem">
-                <button data-testid={id(`chapter-${at}`)} aria-current={at === current || undefined} disabled={!onSeek} onClick={() => seek(chapter.startMs)}
+                <button data-testid={id(`chapter-${at}`)} aria-current={at === current || undefined} disabled={!seekAction} onClick={() => seek(chapter.startMs)}
                   className={cx(r.row.base, at === current ? r.row.on : r.row.off)}>
                   <text className={cx(r.rowWords.base, r.rowTitle.base, at === current ? r.rowTitle.on : r.rowTitle.off)}>{chapter.title}</text>
                   <text className={r.rowTime.base}>{clock(chapter.startMs)}</text>

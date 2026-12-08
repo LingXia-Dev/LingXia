@@ -1,5 +1,5 @@
 import { reveal, useLocal, type VisibleChangeEvent } from '@lingxia/view';
-import type { JinshuDocument } from '../schema/types';
+import type { JinshuDocument } from './schema/types';
 
 /** A block's element id in the instance `scope`; ids are only unique per page, so each instance scopes its own. */
 export function blockElementId(scope: string, blockId: string): string {
@@ -25,7 +25,7 @@ export function revealTargetId(doc: JinshuDocument, id: string): string | undefi
     if (rec.id === id) return isAtom ? owner : id;
     const next = !isAtom && typeof rec.id === 'string' ? rec.id : owner;
     for (const key in rec) {
-      if (key === 'attrs') continue;
+      if (key === 'attributes') continue;
       const value = rec[key];
       if (value && typeof value === 'object') {
         const hit = visit(value, next);

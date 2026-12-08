@@ -3,17 +3,17 @@ import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Skeleton } from '@liulidesign/core/Skeleton';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { roleOf, type ChartColor, type ChartNaming } from '../internal/data';
+import { roleOf, type ChartColor, type ChartNaming } from '../data';
 import { circle } from '../internal/geometry';
 import { chartRecipe as r } from './Chart.recipe';
 
-export type { ChartAutoMark, ChartColor, ChartNaming, ChartDatum, ChartFacts, ChartCategoryField, ChartNumberField, ChartPointFact, ChartRecord, ChartReference, ChartRow, ChartSeries, ChartSeriesFacts, ChartSpan, ChartSummarize } from '../internal/data';
+export type { ChartAutoMark, ChartAxisFacts, ChartColor, ChartKind, ChartScale, ChartTrend, ChartNaming, ChartDatum, ChartFacts, ChartCategoryField, ChartNumberField, ChartPointFact, ChartRecord, ChartReference, ChartRow, ChartSeries, ChartSeriesFacts, ChartSpan, ChartSummarize } from '../data';
 
 export type ChartSize = 'xs' | 'sm' | 'md' | 'lg';
-/** `fit` is for a plot of your own that has its own height, such as a single bar. */
-export type ChartPlotSize = ChartSize | 'fit';
+/** `content` is for a plot of your own that has its own height, such as a single bar. */
+export type ChartPlotSize = ChartSize | 'content';
 export type ChartLegendVariant = 'inline' | 'list';
-export type ChartLegendPosition = 'top' | 'bottom' | 'none';
+export type ChartLegendPlacement = 'top' | 'bottom' | 'none';
 
 export type ChartProps = ChartNaming & {
   /** One line under the title: the period, the unit. */
@@ -29,11 +29,11 @@ export type ChartProps = ChartNaming & {
   /** A `ChartLegend`. */
   legend?: Child;
   /** @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
-  /** The plot's height: 64, 112, 176 or 240, or `fit` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks. @default 'md' */
+  legendPlacement?: ChartLegendPlacement;
+  /** The plot's height: 64, 112, 176 or 240, or `content` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks. @default 'md' */
   size?: ChartPlotSize;
   /** Stands a skeleton in for the plot; the chart is reported busy. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /** What the plot is: the loading skeleton takes its outline and the empty state its mark, so a chart with nothing to draw still looks like itself. @default 'block' */
   plotShape?: ChartPlotShape;
   /** Why the data could not be shown; drawn in place of the plot with an error mark, and announced. */
@@ -43,7 +43,7 @@ export type ChartProps = ChartNaming & {
   /** The words on the retry button. Defaults to "Try again" in the page's language. */
   retryLabel?: string;
   /** Shows `emptyLabel` in place of the plot. @default false */
-  isEmpty?: boolean;
+  empty?: boolean;
   /** What to say when there is nothing to draw: "No sales yet". Defaults to "No data" in the page's language. */
   emptyLabel?: string;
   /** A second, quieter line under `emptyLabel`: what to do next. */
@@ -105,26 +105,26 @@ export function Chart({
   children,
   axis,
   legend,
-  legendPosition = 'bottom',
+  legendPlacement = 'bottom',
   size = 'md',
-  isLoading = false,
+  loading = false,
   plotShape = 'block',
   error,
   onRetry,
   retryLabel = liuliText('@liuli.tryAgain'),
-  isEmpty = false,
+  empty = false,
   emptyLabel = liuliText('@liuli.chart.empty'),
   emptyHint,
   className,
   'data-testid': testId,
 }: ChartProps) {
   const label = (ownLabel ?? title) as string;
-  const isReady = !isLoading && error === undefined && !isEmpty;
+  const isReady = !loading && error === undefined && !empty;
   // The shortest plot has room for one line: the mark sits beside the words, and nothing else is drawn.
   const isSmall = size === 'xs';
-  const hasLegend = legend !== undefined && isReady && legendPosition !== 'none';
+  const hasLegend = legend !== undefined && isReady && legendPlacement !== 'none';
   return (
-    <view role="group" aria-label={label} aria-busy={isLoading || undefined} data-testid={testId} className={cx(r.root.base, className)}>
+    <view role="group" aria-label={label} aria-busy={loading || undefined} data-testid={testId} className={cx(r.root.base, className)}>
       {(title !== undefined || description !== undefined) && (
         <view className={r.header.base}>
           {/* A title that repeats the name is not read a second time. */}
@@ -133,12 +133,12 @@ export function Chart({
         </view>
       )}
       {summary !== undefined && isReady && <text className={r.summary.base}>{summary}</text>}
-      {hasLegend && legendPosition === 'top' && legend}
+      {hasLegend && legendPlacement === 'top' && legend}
       {isReady && readout}
       {/* Drawn data keeps its physical order in either direction: the marks, figures, slots and axis run left to right. */}
       <view dir={isReady ? 'ltr' : undefined} className={cx(r.plot.base, r.plot.size[size], !isReady && r.plot.state)}>
-        {isLoading && <LoadingPlot shape={plotShape} size={size} />}
-        {!isLoading && error !== undefined && (
+        {loading && <LoadingPlot shape={plotShape} size={size} />}
+        {!loading && error !== undefined && (
           // A mark and a way on, so a failure reads as a state the chart is in, not as nothing drawn.
           <view className={cx(r.state.base, isSmall && r.state.small)}>
             <Icon name="error" size={isSmall ? 'sm' : 'md'} className={r.stateIcon.error} />
@@ -150,7 +150,7 @@ export function Chart({
             )}
           </view>
         )}
-        {!isLoading && error === undefined && isEmpty && (
+        {!loading && error === undefined && empty && (
           <view className={cx(r.state.base, isSmall && r.state.small)}>
             {plotShape === 'line' || plotShape === 'ring' || plotShape === 'disc'
               ? <Icon icon={marks[plotShape]} size={isSmall ? 'sm' : 'md'} className={r.stateIcon.empty} />
@@ -164,7 +164,7 @@ export function Chart({
         {isReady && children}
       </view>
       {isReady && axis !== undefined && <view aria-hidden dir="ltr" className={r.axis.base}>{axis}</view>}
-      {hasLegend && legendPosition === 'bottom' && legend}
+      {hasLegend && legendPlacement === 'bottom' && legend}
     </view>
   );
 }
@@ -182,8 +182,11 @@ export interface ChartLegendItem {
   /** A second, quieter figure at the end: a share. Lists only. */
   detail?: string;
   /** The entry's mark is not drawn at present. @default false */
-  isOff?: boolean;
+  hidden?: boolean;
 }
+
+export type ChartLegendMark = 'square' | 'line';
+export type ChartLegendPressedState = 'selected' | 'shown';
 
 export interface ChartLegendProps {
   /** The list's accessible name: "Series", "Parts". */
@@ -192,13 +195,13 @@ export interface ChartLegendProps {
   /** `inline` wraps entries on a line; `list` gives each entry a row with its figures. @default 'inline' */
   variant?: ChartLegendVariant;
   /** `line` draws each swatch as a stroke with the entry's dash. @default 'square' */
-  mark?: 'square' | 'line';
+  mark?: ChartLegendMark;
   /** The entry shown as chosen. Lists only. */
   value?: string | null;
   /** Makes each entry a button and runs with its key. */
   onItemClick?: (key: string) => void;
   /** What a pressed entry means to assistive tech: `selected` picks one, `shown` toggles a series. @default 'selected' */
-  pressedState?: 'selected' | 'shown';
+  pressedState?: ChartLegendPressedState;
   className?: string;
   'data-testid'?: string;
 }
@@ -212,28 +215,28 @@ export function ChartLegend({
   return (
     <view role="list" aria-label={label} data-testid={testId} className={cx(r.legend.variant[variant], className)}>
       {items.map(item => {
-        const isOff = item.isOff === true;
+        const hidden = item.hidden === true;
         const line: VectorPath[] = [{
-          d: 'M1 2H15', fill: 'none', stroke: item.color && !isOff ? roleOf(item.color) : 'text-faint', strokeWidth: 2, strokeLinecap: 'round',
+          d: 'M1 2H15', fill: 'none', stroke: item.color && !hidden ? roleOf(item.color) : 'text-faint', strokeWidth: 2, strokeLinecap: 'round',
           ...(item.dash?.length ? { strokeDasharray: item.dash } : {}),
         }];
         const content = [
           mark === 'line'
             ? <vector key="mark" aria-hidden paths={line} viewBox={lineBox} className={r.legendLine.base} />
-            : <view key="mark" aria-hidden className={cx(r.legendSwatch.base, isOff ? r.legendSwatch.off : item.color ? r.legendSwatch.color[item.color] : r.legendSwatch.other)} />,
-          <text key="label" className={cx(r.legendLabel.base, variant === 'list' && r.legendLabel.list, isOff && r.legendLabel.off)}>{item.label}</text>,
+            : <view key="mark" aria-hidden className={cx(r.legendSwatch.base, hidden ? r.legendSwatch.off : item.color ? r.legendSwatch.color[item.color] : r.legendSwatch.other)} />,
+          <text key="label" className={cx(r.legendLabel.base, variant === 'list' && r.legendLabel.list, hidden && r.legendLabel.off)}>{item.label}</text>,
           variant === 'list' && item.value !== undefined && <text key="value" className={r.legendValue.base}>{item.value}</text>,
           variant === 'list' && item.detail !== undefined && <text key="detail" className={r.legendDetail.base}>{item.detail}</text>,
         ];
-        const isSelected = selectedKey === item.key;
+        const selected = selectedKey === item.key;
         if (!onItemClick) return <view key={item.key} role="listitem" className={r.legendItem.variant[variant]}>{content}</view>;
         return (
           <view key={item.key} role="listitem">
             <button
-              aria-pressed={pressedState === 'shown' ? !isOff : isSelected}
+              aria-pressed={pressedState === 'shown' ? !hidden : selected}
               onClick={() => onItemClick(item.key)}
               data-testid={testId === undefined ? undefined : `${testId}-${item.key}`}
-              className={cx(r.legendItem.variant[variant], r.legendItem.pressable, isSelected && r.legendItem.selected)}
+              className={cx(r.legendItem.variant[variant], r.legendItem.pressable, selected && r.legendItem.selected)}
             >
               {content}
             </button>

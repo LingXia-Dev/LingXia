@@ -31,7 +31,7 @@ export const doc: ComponentDoc = {
     states: [
       { state: 'expanded', from: 'the trigger, while the menu is open (set by the View)' },
       { state: 'checked', from: "a checkbox row's value; a radio option matching its set's value" },
-      { state: 'disabled', from: "the trigger's isDisabled; a row's isDisabled" },
+      { state: 'disabled', from: "the trigger's disabled; a row's disabled" },
     ],
     keyboard: [
       { keys: 'Enter, Space on the trigger', effect: 'opens the menu on its first row' },
@@ -53,7 +53,7 @@ export const doc: ComponentDoc = {
       'A tap outside, Escape and back close the menu; that tap reaches nothing else.',
       'On a narrow screen, or docked, the row that opens a submenu and the row that goes back are menu items that keep the menu open, so the arrow keys reach them; Escape and back go up one level before they close the menu.',
       'While a submenu takes the panel the menu is named by the submenu, so a screen reader says where it is.',
-      'An `isRepeatable` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen.',
+      'A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row\'s own `keepOpen={false}` still closes it. A checkbox or radio row with `keepOpen: false` closes the menu on choice.',
       'When a row has an icon, every row in that panel keeps an icon\'s width at its start, so the labels share one edge.',
       'A screen reader user asks for a context menu with the platform\'s own gesture for it; after a long press the same finger does not also press the thing.',
     ],
@@ -102,7 +102,7 @@ export const doc: ComponentDoc = {
   limits: [
     'At a point the menu is placed from the size of the page; a very long menu can still reach past its edge.',
   ],
-  playground: { props: { isOpen: false, label: 'Sort by' }, fixture: true },
+  playground: { props: { open: false, label: 'Sort by' }, fixture: true },
   related: ['Button', 'ActionSheet', 'Item', 'Popover'],
   gallery: {
     specimen: 'Specimen',

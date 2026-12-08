@@ -51,7 +51,7 @@ export function AtLeastOne() {
     <CheckboxList
       label="Office days"
       description="We book a desk for each day you choose."
-      isRequired
+      required
       bind={chosen}
       items={days}
       status={chosen.value.length === 0 ? { type: 'error', message: 'Choose at least one day.' } : undefined}
@@ -70,7 +70,7 @@ import { CheckboxList } from '@liulidesign/core/CheckboxList';
 const toppings = [
   { value: 'olives', label: 'Olives' },
   { value: 'mushrooms', label: 'Mushrooms' },
-  { value: 'anchovies', label: 'Anchovies', description: 'Sold out today.', isDisabled: true },
+  { value: 'anchovies', label: 'Anchovies', description: 'Sold out today.', disabled: true },
 ];
 
 export function WithUnavailable() {
@@ -190,14 +190,14 @@ export function Inline() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `Local<readonly V[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
@@ -209,7 +209,7 @@ export function Inline() {
 | `selectAllLabel` | `string` |  | Names the box for all: "All folders". Defaults to "Select all" in the page's language. |
 | `variant` | `CheckboxListVariant` | `'list'` |  |
 | `orientation` | `CheckboxListOrientation` | `'vertical'` | Not with `variant="divided"`. |
-| `isReadOnly` | `boolean` | `false` | Every box, the one for all included, shows its state and takes focus, but a press does not change it. |
+| `readOnly` | `boolean` | `false` | Every box, the one for all included, shows its state and takes focus, but a press does not change it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; an option's checkbox is `<id>-<value>`. |
 
@@ -234,7 +234,7 @@ export function Inline() {
 - Pattern: none.
 - Name: label.
 - Description: description, then status message.
-- States: checked (from value, on each option); disabled (from isDisabled, or an option's own); invalid (from status.type === "error", on the group's message).
+- States: checked (from value, on each option); disabled (from disabled, or an option's own); invalid (from status.type === "error", on the group's message).
 - Tab: Moves from one checkbox to the next; each is its own stop.
 - Space: Turns the focused checkbox on or off.
 - A group named by `label`; each option is a checkbox named by its own label and described by its own help text.
@@ -254,7 +254,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Word `label` as the question the options answer: "Notify me about".
 - Do: Keep it to about seven options; past that, group them or use a searchable list.
 - Do: Put a rule about the whole group ("Choose at least one") in `status`, shown once the choice breaks it.
-- Do: Keep an unavailable option visible with `isDisabled` and say why in its `description`.
+- Do: Keep an unavailable option visible with `disabled` and say why in its `description`.
 - Don't: Use it when only one answer is allowed; that is a RadioGroup.
 - Don't: Use it for a single on/off setting; that is a Checkbox or a Switch.
 - Don't: Reorder options when they are chosen.

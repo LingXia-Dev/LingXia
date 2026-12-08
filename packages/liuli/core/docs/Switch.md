@@ -98,7 +98,7 @@ export function LabelHidden() {
   return (
     <view className="flex-row items-center gap-3">
       <text className="grow text-body text-text">Keep this chat at the top</text>
-      <Switch bind={pinned} label="Pin chat" isLabelHidden data-testid="pin" />
+      <Switch bind={pinned} label="Pin chat" labelHidden data-testid="pin" />
     </view>
   );
 }
@@ -155,9 +155,9 @@ export function SavedLabelHidden() {
     <view className="-m-5 divide-y divide-line">
       <view className="flex-row items-center gap-3 px-4 py-2.5 min-h-control-lg">
         <text className="grow text-body text-text">Keep this chat at the top</text>
-        <Switch bind={pinned} label="Pin chat" isLabelHidden changeAction={offline} data-testid="pin-saved" />
+        <Switch bind={pinned} label="Pin chat" labelHidden changeAction={offline} data-testid="pin-saved" />
       </view>
-      <Item label="Back up photos" description="Over Wi-Fi only." endContent={<Switch bind={backup} label="Back up photos" isLabelHidden changeAction={offline} data-testid="backup-saved" />} data-testid="backup-row" />
+      <Item label="Back up photos" description="Over Wi-Fi only." endContent={<Switch bind={backup} label="Back up photos" labelHidden changeAction={offline} data-testid="backup-saved" />} data-testid="backup-row" />
     </view>
   );
 }
@@ -172,12 +172,12 @@ export function SavedLabelHidden() {
 | `onChange` | `((value: boolean) => void)` |  | Runs with the new value; the app passes it back as `value`. |
 | `label` (required) | `string` |  | The visible label and the switch's name. Say what is on, not the action: "Wi-Fi", "Sync over mobile data". |
 | `description` | `string` |  | Help text under the label, read as the switch's description. |
-| `info` | `FieldInfo` |  | An info button after the label that opens a note. The words then sit beside the track as their own part: the track alone flips the switch, so the button can be pressed. A `row` keeps its padding but neither lights nor rings as one target. Ignored with `isLabelHidden`. |
-| `isLabelHidden` | `boolean` | `false` | Keeps `label` as the name and draws only the track, for a switch whose row already says what it sets. Help text is not drawn either. |
-| `isDisabled` | `boolean` | `false` |  |
+| `info` | `FieldInfo` |  | An info button after the label that opens a note. The words then sit beside the track as their own part: the track alone flips the switch, so the button can be pressed. A `row` keeps its padding but neither lights nor rings as one target. Ignored with `labelHidden`. |
+| `labelHidden` | `boolean` | `false` | Keeps `label` as the name and draws only the track, for a switch whose row already says what it sets. Help text is not drawn either. |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Why it is disabled: shown in place of `description` while disabled, and read as the description. |
-| `isReadOnly` | `boolean` | `false` | Shows its state and takes focus, but a press does not change it: a setting the person may see but not change here. |
-| `changeAction` | `((value: boolean) => Promise<unknown>)` |  | An async change, such as a Logic action. The switch flips at once and reports busy to assistive tech while it runs, with no spinner; if it fails, the switch flips back and says so under its label. A rejection is logged with the label. |
+| `readOnly` | `boolean` | `false` | Shows its state and takes focus, but a press does not change it: a setting the person may see but not change here. |
+| `changeAction` | `((value: boolean) => void \| Promise<unknown>)` |  | A change action, such as a Logic action. The switch flips at once and reports busy to assistive tech while it runs, with no spinner; if it fails, the switch flips back and says so under its label. A rejection is logged with the label. |
 | `failedMessage` | `string` |  | Said under the label when `changeAction` fails. Defaults to a short "try again", in the page's language. |
 | `size` | `SwitchSize` |  | `sm` for dense rows. By default `sm` inside a compact `DensityProvider`, else `md`. |
 | `variant` | `SwitchVariant` | `'standalone'` | `row` sits in a list group among `Item` rows, with the row's padding and height. |
@@ -209,7 +209,7 @@ export function SavedLabelHidden() {
 - Pattern: switch.
 - Name: label.
 - Description: description.
-- States: checked (from value or bind); disabled (from isDisabled).
+- States: checked (from value or bind); disabled (from disabled).
 - Space: Flips it..
 - Press target: sm 32 px, md 32 px.
 - On and off differ in the thumb's side as well as the track colour, never in colour alone.

@@ -129,7 +129,7 @@ export function render({ data, actions }: View) {
               <TextInput data-testid="device-phone-number" label={t('device.phoneNumber')} bind={phone} type="tel" placeholder={t('device.enterPhoneNumber')} />
               <Button variant="primary"
                 data-testid="device-phone-call"
-                isDisabled={!phone.value.trim()}
+                disabled={!phone.value.trim()}
                 onClick={() => call.run(phone.value.trim())}
                 label={t('device.call')}
               />

@@ -24,7 +24,7 @@ export const doc: ComponentDoc = {
     pattern: 'textbox',
     name: 'label',
     description: ['prefix', 'suffix', 'optionalLabel', 'description', 'status message'],
-    states: [{ state: 'invalid', from: 'status.type === "error"' }, { state: 'required', from: 'isRequired' }, { state: 'disabled', from: 'isDisabled' }],
+    states: [{ state: 'invalid', from: 'status.type === "error"' }, { state: 'required', from: 'required' }, { state: 'disabled', from: 'disabled' }],
     keyboard: [
       { keys: 'Up and Down', effect: 'In the number: one step up or down' },
       { keys: 'Page Up and Page Down', effect: 'In the number: ten steps' },

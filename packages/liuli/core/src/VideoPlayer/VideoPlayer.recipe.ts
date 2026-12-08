@@ -8,7 +8,7 @@ export const videoPlayerParts = {
   captions: 'view',
   captionText: 'text',
   surface: 'button',
-  centre: 'view',
+  center: 'view',
   start: 'button',
   chrome: 'view',
   bar: 'view',

@@ -87,7 +87,7 @@ export function Breadcrumb({ label, items, maxItems = 4, moreLabel = liuliText('
                   id: each.id,
                   label: each.label,
                   icon: each.icon,
-                  ...(each.menu !== undefined ? { items: each.menu } : each.to !== undefined ? { to: each.to } : { onClick: each.onClick ?? (() => {}), isDisabled: !each.onClick }),
+                  ...(each.menu !== undefined ? { items: each.menu } : each.to !== undefined ? { to: each.to } : { onClick: each.onClick ?? (() => {}), disabled: !each.onClick }),
                   'data-testid': testId && `${testId}-${each.id}`,
                 }))}
               >

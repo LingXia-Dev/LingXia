@@ -33,7 +33,7 @@ export function render() {
   return (
     <page className="p-4 gap-3">
       <TextInput bind={name} label="Name" />
-      <Button label="Save" variant="primary" isDisabled={!name.value} onClick={() => {}} />
+      <Button label="Save" variant="primary" disabled={!name.value} onClick={() => {}} />
     </page>
   );
 }
@@ -192,7 +192,7 @@ there is no switch at run time.
 - Sizes are `sm`, `md` and `lg` (32, 40 and 48 pt for most controls). A control shorter than the 44 pt
   touch minimum still takes a finger in a band around it, which the host adds without changing what
   is drawn.
-- Booleans are `is*`/`has*`; values are `value` + `onChange` or `bind`; overlays are `isOpen` + `onOpenChange`; sizes are `sm`/`md`/`lg`.
+- Booleans are `is*`/`has*`; values are `value` + `onChange` or `bind`; overlays are `open` + `onOpenChange`; sizes are `sm`/`md`/`lg`.
 - Handlers: `on<Prop>Change` takes the bare new value, the controlled form of `bind`; a handler that hands on a View event (`onReorder`, `onAttach`, a WebView's `onLoad`) passes that stamped event; a command (`onClick`, `onRemove`, `onRetry`) takes what it acts on, or nothing. A handler takes at most one argument: more than one fact travels as one object (`onSubmit({ text, pasted })`).
 - Choices that belong together sit in a group component, which owns the value and the keyboard:
   `RadioGroup`, `ClickableCardGroup`, a Menu's `radio` row. Rows that belong together sit in an

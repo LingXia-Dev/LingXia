@@ -30,7 +30,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Left and Right', effect: 'With `onChange`, on the plot: chooses the previous or next row' },
     ],

@@ -40,7 +40,7 @@ export function Stay() {
   const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
   return (
     <view className="gap-2">
-      <Calendar label="Stay" isRange bind={stay} min={today} today={today} data-testid="stay" />
+      <Calendar label="Stay" selection="range" bind={stay} min={today} today={today} data-testid="stay" />
       <text role="status" className="px-2 text-footnote text-muted tabular-nums">{`${stay.value.start ?? ''} – ${stay.value.end ?? ''}`}</text>
     </view>
   );
@@ -90,7 +90,7 @@ export function Booking() {
   const booking = useLocal<CalendarRange>({ start: null, end: null });
   return (
     <view className="gap-2">
-      <Calendar label="Booking" isRange bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid="booking" />
+      <Calendar label="Booking" selection="range" bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid="booking" />
       <text role="status" className="px-2 text-footnote text-muted">Two to seven days.</text>
     </view>
   );
@@ -101,7 +101,7 @@ export function Booking() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `isRange` | `boolean` | `false` | Chooses one day. Chooses a span of days. |
+| `selection` | `"day" \| "range"` | `'day'` | `day` chooses one day; `range` a span of days, from a first press to a second. |
 | `bind` | `Local<string \| null> \| Local<CalendarRange>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| CalendarRange \| null` |  | The chosen day, or `null`. The chosen span. A first press sets `start` and clears `end`; a second sets `end`, the earlier day first. |
 | `onChange` | `((value: string) => void) \| ((range: CalendarRange) => void)` |  | Runs with the pressed day. |
@@ -112,11 +112,11 @@ export function Booking() {
 | `max` | `string` |  |  |
 | `disabledDays` | `DisabledDays` |  | Days that cannot be chosen, besides those outside `min` and `max`: closed weekdays (1 = Monday … 7 = Sunday) and up to 366 taken dates, as on `DateInput`. For more, pass the shown months' dates, following `month` and `onMonthChange`. |
 | `today` | `string` |  | The day marked as today, and the month shown when nothing is chosen. By default the page's day, in its time zone. |
-| `monthButtons` | `"both" \| "next" \| "previous"` | `'both'` | Which month buttons it shows; paired months show previous on the first and next on the second, and both still page by keyboard. |
+| `monthButtons` | `CalendarMonthButtons` | `'both'` | Which month buttons it shows; paired months show previous on the first and next on the second, and both still page by keyboard. |
 | `firstWeekday` | `Weekday` | `the user's first weekday` | The week's first day, 1 is Monday to 7 is Sunday, for a week that is the app's own (a school timetable). |
 | `hasWeekNumbers` | `boolean` | `false` | Shows each week's ISO 8601 number before it, for plans counted in weeks. |
-| `minRangeSpan` | `number` |  | With `isRange`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen. |
-| `maxRangeSpan` | `number` |  | With `isRange`: the most days a span may cover, both ends counted. |
+| `minRangeSpan` | `number` |  | With `selection="range"`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen. |
+| `maxRangeSpan` | `number` |  | With `selection="range"`: the most days a span may cover, both ends counted. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the calendar; a day is `<id>-<YYYY-MM-DD>`, the month buttons `<id>-previous` and `<id>-next`, the title `<id>-title`; choosing a month, a month is `<id>-<YYYY-MM>`. |
 

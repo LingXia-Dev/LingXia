@@ -8,7 +8,7 @@ Records in rows and fields in columns, under headings that stay in view. Status:
 import { Table } from '@liulidesign/core/Table';
 ```
 
-Table shows a set of records that share the same fields: invoices, members, files. Pass the records as `rows` and say which fields to show as `columns`; a column formats its value, sets its width and aligns numbers to the end edge so their digits line up. With `onChange` each row is one button that opens its record. With `maxHeight` the rows scroll under the headings. Where the columns would be too narrow to read, as with four of them on a phone, the table stacks: each record becomes a block with its first field and its number on one line and the other fields, each beside its heading, under them. With `layout="scroll"` the columns keep their width instead and scroll sideways under the first, which stays. A row can open in place: `rowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row's start; rows fetched on open return `'loading'` until they arrive, and `onRowChildrenNeeded` says when to fetch. `groupBy` puts the rows under group headings. Columns marked `isHideable` are listed in a Columns menu over the headings, and `isResizable` ones have an edge to drag. With `bulkActions`, checking rows shows a bar over the headings with how many are checked and what to do with them.
+Table shows a set of records that share the same fields: invoices, members, files. Pass the records as `rows` and say which fields to show as `columns`; a column formats its value, sets its width and aligns numbers to the end edge so their digits line up. With `onChange` each row is one button that opens its record. With `maxHeight` the rows scroll under the headings. Where the columns would be too narrow to read, as with four of them on a phone, the table stacks: each record becomes a block with its first field and its number on one line and the other fields, each beside its heading, under them. With `layout="scroll"` the columns keep their width instead and scroll sideways under the first, which stays. A row can open in place: `renderRowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row's start; rows fetched on open return `'loading'` until they arrive, and `onLoadRowChildren` says when to fetch. `groupBy` puts the rows under group headings. Columns marked `hideable` are listed in a Columns menu over the headings, and `resizable` ones have an edge to drag. With `bulkActions`, checking rows shows a bar over the headings with how many are checked and what to do with them.
 
 ## Examples
 
@@ -63,7 +63,7 @@ export function Pressable() {
   return (
     <Table
       label="Invoices"
-      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', cell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}
+      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', renderCell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}
       rows={invoices}
       keyField="id"
       bind={open}
@@ -127,9 +127,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** Headings that order the rows: a press sorts by that column, a second press the other way. A row without an amount stays last. */
@@ -157,9 +157,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** The order held by the page, here starting with the latest due date, so it can be kept or sent to a server. */
@@ -187,9 +187,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** On a phone the records stack, and the order is set from one menu above them. */
@@ -220,9 +220,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** A checkbox on each row and one for all; the rows checked are the page's, here counted above the table. */
@@ -269,7 +269,7 @@ export function RowMenu() {
         rows={invoices}
         keyField="id"
         rowMenu={invoice => [
-          { label: 'Send reminder', isDisabled: invoice.status === 'Paid', onClick: () => said.set(`Reminded ${invoice.customer}`) },
+          { label: 'Send reminder', disabled: invoice.status === 'Paid', onClick: () => said.set(`Reminded ${invoice.customer}`) },
           { label: 'Download PDF', onClick: () => said.set(`Downloaded ${invoice.id}`) },
           { type: 'divider' },
           { label: 'Void', variant: 'destructive', onClick: () => said.set(`Voided ${invoice.id}`) },
@@ -301,9 +301,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** Stacked, the checkbox for all sits beside the sort menu, and each record's at its start. */
@@ -330,14 +330,14 @@ const columns: TableColumn[] = [
   { field: 'amount', header: 'Amount', align: 'end', format: money },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** While the rows load: placeholder bars under the headings, the table already its final shape. */
 export function Loading() {
-  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" isLoading emptyLabel="No invoices yet" data-testid="loading" />;
+  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" loading emptyLabel="No invoices yet" data-testid="loading" />;
 }
 ```
 
@@ -353,15 +353,15 @@ const columns: TableColumn[] = [
   { field: 'amount', header: 'Amount', align: 'end', format: money },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** Loading stacked records, each checkbox already in its place. */
 export function LoadingStacked() {
   const picked = useLocal<string[]>([]);
-  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" layout="stacked" isLoading checkedRows={picked.value} onCheckedRowsChange={picked.set} data-testid="loading-stacked" />;
+  return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" layout="stacked" loading checkedRows={picked.value} onCheckedRowsChange={picked.set} data-testid="loading-stacked" />;
 }
 ```
 
@@ -458,7 +458,7 @@ export function LoadMore() {
       maxHeight={288}
       hasMore={shown.value < activity.length}
       // An app's loader fetches the next page; here the next thirty are at hand.
-      onLoadMore={async () => shown.set(Math.min(activity.length, shown.value + 30))}
+      loadMoreAction={() => shown.set(Math.min(activity.length, shown.value + 30))}
       data-testid="activity"
     />
   );
@@ -588,8 +588,8 @@ export function Wide() {
       label="Plans"
       layout="scroll"
       columns={[
-        { field: 'plan', header: 'Plan', isSortable: true },
-        { field: 'price', header: 'Per seat', align: 'end', isSortable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
+        { field: 'plan', header: 'Plan', sortable: true },
+        { field: 'price', header: 'Per seat', align: 'end', sortable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
         { field: 'seats', header: 'Seats', align: 'end', format: value => Number(value).toLocaleString('en') },
         { field: 'storage', header: 'Storage' },
         { field: 'support', header: 'Support', width: '2fr' },
@@ -636,7 +636,7 @@ export function Expandable() {
       columns={columns}
       rows={invoices}
       keyField="id"
-      rowDetail={invoice => {
+      renderRowDetail={invoice => {
         const items = lines[String(invoice.id)];
         return items ? <view className="gap-1">{items.map(item => <text key={item} className="text-footnote text-muted">{item}</text>)}</view> : null;
       }}
@@ -677,9 +677,9 @@ export function Tree() {
     <Table
       label="Spend by team"
       columns={[
-        { field: 'name', header: 'Team', width: '2fr', isSortable: true },
+        { field: 'name', header: 'Team', width: '2fr', sortable: true },
         { field: 'owner', header: 'Owner' },
-        { field: 'spend', header: 'Spend', align: 'end', isSortable: true, format: value => `$${grouped(value, 0)}` },
+        { field: 'spend', header: 'Spend', align: 'end', sortable: true, format: value => `$${grouped(value, 0)}` },
       ]}
       rows={spend}
       keyField="name"
@@ -752,7 +752,7 @@ export function LazyTree() {
           ? { error, onRetry: () => errors.set(Object.fromEntries(Object.entries(errors.value).filter(([name]) => name !== team.name))) }
           : loaded.value[team.name] ?? 'loading';
       }}
-      onRowChildrenNeeded={team => fetchTeams(team.name)}
+      onLoadRowChildren={team => fetchTeams(team.name)}
       data-testid="lazy-tree"
     />
   );
@@ -787,9 +787,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 const orders = Array.from({ length: 2000 }, (_, index) => ({
   id: `ORD-${String(index + 1).padStart(4, '0')}`,
@@ -830,10 +830,10 @@ export function ColumnVisibility() {
       layout="columns"
       columns={[
         { field: 'plan', header: 'Plan' },
-        { field: 'price', header: 'Per seat', align: 'end', isHideable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
-        { field: 'storage', header: 'Storage', isHideable: true },
-        { field: 'uptime', header: 'Uptime', align: 'end', isHideable: true },
-        { field: 'history', header: 'History', isHideable: true },
+        { field: 'price', header: 'Per seat', align: 'end', hideable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
+        { field: 'storage', header: 'Storage', hideable: true },
+        { field: 'uptime', header: 'Uptime', align: 'end', hideable: true },
+        { field: 'history', header: 'History', hideable: true },
       ]}
       rows={plans}
       keyField="plan"
@@ -870,9 +870,9 @@ const bills = [
   { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },
 ];
 const sortableColumns: TableColumn[] = [
-  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },
-  { field: 'dueOn', header: 'Due', format: day, isSortable: true },
-  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
+  { field: 'customer', header: 'Customer', width: '2fr', sortable: true },
+  { field: 'dueOn', header: 'Due', format: day, sortable: true },
+  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), sortable: true },
 ];
 
 /** Check rows, then act on them all: a bar over the headings counts them and holds the actions. */
@@ -929,9 +929,9 @@ export function Resizable() {
         label="Members"
         layout="columns"
         columns={[
-          { field: 'name', header: 'Name', isResizable: true },
-          { field: 'role', header: 'Role', isResizable: true },
-          { field: 'joined', header: 'Joined', width: 112, isResizable: true },
+          { field: 'name', header: 'Name', resizable: true },
+          { field: 'role', header: 'Role', resizable: true },
+          { field: 'joined', header: 'Joined', width: 112, resizable: true },
         ]}
         rows={members}
         keyField="name"
@@ -951,12 +951,12 @@ export function Resizable() {
 | `bind` | `Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The row drawn and read as selected. |
 | `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. |
-| `onLoadMore` | `((event: LoadMoreEvent) => Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
+| `loadMoreAction` | `((event: LoadMoreEvent) => void \| Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
 | `hasMore` | `boolean` | `false` | There are rows still to load, as Pagination's. |
 | `maxHeight` | `number` |  | Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays. |
-| `rowDetail` | `((row: Row) => Child)` |  | A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. |
+| `renderRowDetail` | `((row: Row) => Child)` |  | A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. |
 | `rowChildren` | `((row: Row) => TableRowChildren<Row>)` |  | A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `onReorder`. |
-| `onRowChildrenNeeded` | `((row: Row) => void)` |  | Runs once each time an open row's loading line appears, to fetch its rows. |
+| `onLoadRowChildren` | `((row: Row) => void)` |  | Runs once each time an open row's loading line appears, to fetch its rows. |
 | `label` (required) | `string` |  | The table's accessible name: "Invoices". |
 | `columns` (required) | `readonly TableColumn<Row>[]` |  |  |
 | `rows` (required) | `readonly Row[]` |  |  |
@@ -968,11 +968,11 @@ export function Resizable() {
 | `error` | `string` |  | Why the rows could not be shown; drawn in their place with an error mark, and announced. |
 | `onRetry` | `(() => void)` |  | With `error`: tries again. |
 | `retryLabel` | `string` |  | The words on the retry button. Defaults to "Try again" in the page's language. |
-| `isLoading` | `boolean` | `false` | Draws placeholder rows under the headings, in place of `rows`, while they load. |
-| `sort` | `NoInfer<TableSort<Row>> \| null` |  | The order the rows are shown in, `null` for `rows` as given; the table sorts `rows` by it unless `isPresorted`. Leave it out to let the headings own it, starting from `defaultSort`. |
+| `loading` | `boolean` | `false` | Draws placeholder rows under the headings, in place of `rows`, while they load. |
+| `sort` | `NoInfer<TableSort<Row>> \| null` |  | The order the rows are shown in, `null` for `rows` as given; the table sorts `rows` by it unless `presorted`. Leave it out to let the headings own it, starting from `defaultSort`. |
 | `defaultSort` | `NoInfer<TableSort<Row>> \| null` | `null` | The order the headings start from while they own it. |
 | `onSortChange` | `((sort: NoInfer<TableSort<Row>> \| null) => void)` |  | Runs when a heading asks for another order: ascending, descending, then `null`, as given. |
-| `isPresorted` | `boolean` | `false` | `rows` arrive already in `sort`'s order (a server sorted them): the headings show the order and the table keeps the rows as given. |
+| `presorted` | `boolean` | `false` | `rows` arrive already in `sort`'s order (a server sorted them): the headings show the order and the table keeps the rows as given. |
 | `checkedRows` | `readonly string[]` | `[]` | The rows checked, by key. |
 | `onCheckedRowsChange` | `((keys: readonly string[]) => void)` |  | Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`. |
 | `rowMenu` | `((row: Row) => readonly MenuEntry[])` |  | A row's actions, from a button at each row's end; a long press or secondary click on the row opens the same menu. A row given no entries has none. |
@@ -990,7 +990,7 @@ export function Resizable() {
 | `data-testid` | `string` |  | On the table; a row is `<id>-<key>`. |
 
 - `bind` | `value` + `onChange`: props from one side only.
-- `rowDetail` | `rowChildren` + `onRowChildrenNeeded`: props from one side only.
+- `renderRowDetail` | `rowChildren` + `onLoadRowChildren`: props from one side only.
 
 ## TableColumn props
 
@@ -1000,14 +1000,14 @@ export function Resizable() {
 | `header` (required) | `string` |  | The column's heading, and what each of its cells is read with: "Amount". |
 | `align` | `TableAlign` | `'start'` | `end` for numbers, so their digits line up. |
 | `width` | `number \| `${number}fr`` | `'1fr'` | The column's width in points, or its share of what is left: `'2fr'`. |
-| `minWidth` | `number` |  | With `layout="scroll"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a `cell` drawn column. |
+| `minWidth` | `number` |  | With `layout="scroll"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a column drawn by `renderCell`. |
 | `format` | `((value: TableValue, row: Row) => string)` |  | Turns the field's value into the text shown and read. By default the value as written. |
-| `cell` | `((row: Row) => Child)` |  | Draws the cell in place of its text: a Badge, an Avatar. The text is still what is read. |
-| `isSortable` | `boolean` | `false` | Its heading orders the rows by it, ascending, then descending on a second press. |
+| `renderCell` | `((row: Row) => Child)` |  | Draws the cell in place of its text: a Badge, an Avatar. The text is still what is read. |
+| `sortable` | `boolean` | `false` | Its heading orders the rows by it, ascending, then descending on a second press. |
 | `compare` | `((a: Row, b: Row) => number)` |  | Orders two rows for this column, ascending; by default numbers by value and text as the reader's language sorts it, numbers inside text by value, with empty values last either way. |
 | `summary` | `((rows: readonly Row[]) => string)` |  | A line for the whole column under its heading, staying with it: a total, an average. Runs with every row. |
-| `isHideable` | `boolean` | `false` | Listed in the Columns menu over the headings, which shows or hides it. |
-| `isResizable` | `boolean` | `false` | Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes points. Not stacked. |
+| `hideable` | `boolean` | `false` | Listed in the Columns menu over the headings, which shows or hides it. |
+| `resizable` | `boolean` | `false` | Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes points. Not stacked. |
 
 ## TableBulkAction props
 
@@ -1015,9 +1015,9 @@ export function Resizable() {
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The button's words and name: "Archive". |
 | `icon` | `IconRef` |  |  |
-| `variant` | `"default" \| "destructive"` | `'default'` | `destructive` for an action that loses data. |
+| `variant` | `TableBulkActionVariant` | `'default'` | `destructive` for an action that loses data. |
 | `onClick` (required) | `(keys: readonly string[]) => void` |  | Runs with the keys checked, in the rows' order. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 
 ## Anatomy
 
@@ -1026,11 +1026,11 @@ export function Resizable() {
 | root | `<view>` | yes | The bordered table, a grid named by `label`. |
 | header | `<view>` | yes | The row of headings; it sticks to the top of the page's scroll, or stays above the rows `maxHeight` scrolls. |
 | summary | `<view>` | no | With a column `summary`: a line under the headings that stays with them, each read with its heading; stacked, a line of pairs. |
-| toolbar | `<view>` | no | Over the headings: with `bulkActions`, while rows are checked, a toolbar with their count, the actions and a button that clears them; with an `isHideable` column, the Columns menu at the end. |
-| disclosure | `<button>` | no | With `rowDetail` or `rowChildren`: a button at the row's start, before its checkbox, whose chevron turns as the row expands. A row with nothing to show keeps its room. |
+| toolbar | `<view>` | no | Over the headings: with `bulkActions`, while rows are checked, a toolbar with their count, the actions and a button that clears them; with an `hideable` column, the Columns menu at the end. |
+| disclosure | `<button>` | no | With `renderRowDetail` or `rowChildren`: a button at the row's start, before its checkbox, whose chevron turns as the row expands. A row with nothing to show keeps its room. |
 | detail | `<view>` | no | An expanded row's details, under it and inside the same divider, set in to where its fields start. |
 | group | `<view>` | no | With `groupBy`: a group's heading row, its name and how many rows it holds, on a quiet band. |
-| resize | `<view>` | no | An `isResizable` heading's end edge, over the gap to the next column; it lights under a pointer and takes the accent while dragged. |
+| resize | `<view>` | no | An `resizable` heading's end edge, over the gap to the next column; it lights under a pointer and takes the accent while dragged. |
 | grip | `<view>` | no | With `onReorder`: the room of the grip at each row's end, kept under the headings; the grip moves its row. |
 | more | `<view>` | no | With `rowMenu`: a button at each row's end that opens its actions, and its room under the headings; a long press or secondary click opens the same menu. |
 | heading | `<text>` | yes | One column's heading, in muted footnote type; it wraps when its column is narrower. |
@@ -1038,7 +1038,7 @@ export function Resizable() {
 | row | `<view>` | no | One record: a grid of the same tracks as the headings. A `button` with `onChange`. |
 | cell | `<view>` | no | One field of one record; it wraps rather than truncating, except numbers. |
 | empty | `<view>` | no | `emptyLabel`, and `emptyHint` under it, in place of the rows. |
-| moreRow | `<view>` | no | With `onLoadMore`: the row after the last while more load, a spinner and words, or what failed and a retry. |
+| moreRow | `<view>` | no | With `loadMoreAction`: the row after the last while more load, a spinner and words, or what failed and a retry. |
 | failed | `<view>` | no | `error` with an error mark, announced, and a retry button with `onRetry`, in place of the rows. |
 | block | `<view>` | no | Stacked: one record, in place of a row of cells. |
 | lead | `<view>` | no | Stacked: the first column's value in medium weight and, at the end edge, the last number column's, so numbers still line up down the table. |
@@ -1066,7 +1066,7 @@ export function Resizable() {
 - The table is a grid named by `label`. Each cell is read with its column's heading, "Amount: $420.50", so the row of headings is not read on its own.
 - With `onChange` a row is one button read as all its cells in order, and reports selected when its key is `value`.
 - With `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row's new place. With `rowMenu` a long press opens the menu, so on touch the grip moves the row.
-- A cell drawn by `cell` is still read as its text, so a badge's meaning must be in the field's value or `format`.
+- A cell drawn by `renderCell` is still read as its text, so a badge's meaning must be in the field's value or `format`.
 - Stacked or in columns, a record is read the same way: each field with its heading. Stacked, the heading row is not drawn, since every field is beside its own heading or leads the record.
 - `auto` stacks when a text column would be narrower than 11 characters, or than its longest value where that is shorter, or a number column narrower than its widest value. Characters and numbers are measured at the reader's text size, so larger text stacks sooner.
 - A comfortable row is at least 44 px tall; a `compact` row is 36 px, for tables read with a mouse.
@@ -1091,14 +1091,14 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Give a narrow, fixed-content column (a date, a count) a width in points and let the text columns share the rest.
 - Do: Put the field that names the record first and its most compared number last: stacked, those two share the first line.
 - Do: Leave `layout` on `auto`: a table whose text columns fit stays in columns on a phone, and one whose do not stacks.
-- Do: For a table compared across many columns, set `layout` to `scroll`: the first column stays while the others scroll sideways. Give a column drawn by `cell` a `minWidth`.
+- Do: For a table compared across many columns, set `layout` to `scroll`: the first column stays while the others scroll sideways. Give a column drawn by `renderCell` a `minWidth`.
 - Do: At large text, leave `layout` on `auto`: the table stacks before a word breaks or a number is cut; `columns` holds and breaks words instead.
 - Do: Keep a row's details short, a few lines that belong to it; open a page or a Dialog for a whole record.
-- Do: Mark as `isHideable` only the columns a reader may not need; leave the one that names the record always shown.
+- Do: Mark as `hideable` only the columns a reader may not need; leave the one that names the record always shown.
 - Do: Keep the widths people drag to with `onColumnWidthChange` and pass them back as each column's `width` on the next visit.
 - Don't: Use a table for layout, or for a list whose rows have one field; that is an ItemList.
 - Don't: Pass thousands of rows; page them, or filter first.
-- Don't: Give both `rowDetail` and `rowChildren`; a row opens one way. Use `rowChildren` for a hierarchy and `groupBy` for a flat list sorted into kinds.
+- Don't: Give both `renderRowDetail` and `rowChildren`; a row opens one way. Use `rowChildren` for a hierarchy and `groupBy` for a flat list sorted into kinds.
 - Don't: Leave a table uncapped under a sticky bar of the page's own: its headings stick to the top of the scroll, behind the bar. Set `maxHeight` there.
 
 ## Not yet

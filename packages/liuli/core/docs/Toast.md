@@ -75,7 +75,7 @@ export function Faces() {
         <view className="gap-8 pb-8">
           <ToastFace message="Note moved to Travel" onDismiss={() => say('Dismissed')} />
           <ToastFace message="Changes saved" tone="success" onDismiss={() => say('Dismissed')} />
-          <ToastFace message="Exporting 24 notes" isBusy onDismiss={() => say('Dismissed')} />
+          <ToastFace message="Exporting 24 notes" loading onDismiss={() => say('Dismissed')} />
           <ToastFace message={'"Q3 plan" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
           <ToastFace message="Could not save the note" tone="danger" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />
         </view>
@@ -89,7 +89,7 @@ export function Faces() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `position` | `ToastPosition` | `'bottomEnd'` | The corner toasts show in: move them off controls the page keeps at the bottom end. |
+| `placement` | `ToastRegionPlacement` | `'bottom-end'` | The corner toasts show in: move them off controls the page keeps at the bottom end. |
 | `inset` | `{ top?: number \| undefined; bottom?: number \| undefined; start?: number \| undefined; end?: number \| undefined; }` |  | Room the page keeps on an edge for a bar of its own, in pt, added to the 16 pt gap and the system bars. |
 | `dismissLabel` | `string` |  | The dismiss button's name on every toast: "Dismiss". Defaults to "Dismiss" in the page's language. |
 | `duration` | `number` | `5000` | How long a toast without an action, and not busy, shows, in ms. |
@@ -102,7 +102,7 @@ export function Faces() {
 | `message` (required) | `string` |  | What happened, in a few words: "Note archived". |
 | `tone` | `BannerTone` | `'neutral'` |  |
 | `action` | `ToastAction` |  | One follow-up; the toast closes after it runs. |
-| `isBusy` | `boolean` | `false` | Work still under way: a spinner in the tone's glyph's place, reported busy, and no closing by itself; show the result with the same `id` to replace it. |
+| `loading` | `boolean` | `false` | Work still under way: a spinner in the tone's glyph's place, reported busy, and no closing by itself; show the result with the same `id` to replace it. |
 | `id` | `string` |  | Replaces the toast with this id where it stands in the queue, instead of adding another. |
 | `duration` | `number` |  | How long it shows, in ms (1 to 60000), over the region's `duration`; a toast with an action, or busy, stays until closed or replaced. |
 
@@ -132,7 +132,7 @@ export function Faces() {
 - Pattern: none.
 - Name: none; its content is read.
 - Description: none.
-- States: busy (from isBusy).
+- States: busy (from loading).
 - Tab: Reaches the action and the dismiss button after the page..
 - Escape: Nothing on the toast; it stays with what has focus..
 - Press target: md 36 px.
@@ -157,7 +157,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Offer Undo for an action that is easy to regret.
 - Do: Give a running message an `id`, so each update replaces it; while the work runs make it busy, and end with the result.
 - Do: Show a failure with `toast.show(e)` in its `catch`: it reads as the `errorText` words, `danger`, and a cancel shows nothing.
-- Do: Where a page keeps a control or bar at the bottom end, move the toasts with `position` or keep that edge clear with `inset`; they show in the bottom end corner, up to 400 pt wide.
+- Do: Where a page keeps a control or bar at the bottom end, move the toasts with `placement` or keep that edge clear with `inset`; they show in the bottom end corner, up to 400 pt wide.
 - Don't: Put something people must read or act on in a toast; use a Banner or a Dialog.
 - Don't: Show a toast for the result people can already see where they pressed.
 - Don't: Use a toast for an error that stops work; show it where the work is.

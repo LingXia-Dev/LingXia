@@ -10,7 +10,7 @@ export interface FollowLatest {
   anchor: { index: number; align: 'end'; seq: number } | undefined;
   onScrollEdge: (event: ScrollEdgeEvent) => void;
   /** The newest message is in view. */
-  isAtEnd: boolean;
+  atEnd: boolean;
   /** Messages that arrived while the reader was further up. */
   unseen: number;
   /** Scrolls to the newest message. */
@@ -25,14 +25,14 @@ export interface FollowLatest {
  */
 export function useFollowLatest<T>(items: readonly T[], getKey: (item: T) => string): FollowLatest {
   const count = items.length;
-  const atEnd = useLocal(true);
+  const following = useLocal(true);
   const newestKey = count === 0 ? null : getKey(items[count - 1]);
   // The newest row the reader has seen, by key.
   const seen = useLocal<string | null>(newestKey);
   // Each jump is a new seq, so the List moves even when the anchor's index is unchanged.
   const jumps = useLocal(0);
-  const isAtEnd = atEnd.value;
-  const seenAt = isAtEnd || seen.value === null ? -1 : items.findIndex(item => getKey(item) === seen.value);
+  const atEnd = following.value;
+  const seenAt = atEnd || seen.value === null ? -1 : items.findIndex(item => getKey(item) === seen.value);
   // A seen row that is gone (the rows were swapped or cleared) leaves nothing to hold: follow the end.
   const held = seenAt < 0 ? count - 1 : seenAt;
   return {
@@ -40,11 +40,11 @@ export function useFollowLatest<T>(items: readonly T[], getKey: (item: T) => str
     anchor: count === 0 ? undefined : { index: Math.max(0, held), align: 'end', seq: jumps.value },
     onScrollEdge: event => {
       if (event.edge !== 'end') return;
-      atEnd.set(event.at);
+      following.set(event.at);
       seen.set(newestKey);
     },
-    isAtEnd,
-    unseen: isAtEnd ? 0 : count - 1 - held,
+    atEnd,
+    unseen: atEnd ? 0 : count - 1 - held,
     jumpToLatest: () => { seen.set(newestKey); jumps.set(jumps.value + 1); },
   };
 }
@@ -63,7 +63,7 @@ export interface JumpToLatestProps {
  * back to the newest message, with how many arrived meanwhile. Put it after the List in a box that holds both.
  */
 export function JumpToLatest({ scroll, label, className, 'data-testid': testId, ...attributes }: JumpToLatestProps) {
-  if (scroll.isAtEnd) return null;
+  if (scroll.atEnd) return null;
   const { unseen } = scroll;
   return (
     <button

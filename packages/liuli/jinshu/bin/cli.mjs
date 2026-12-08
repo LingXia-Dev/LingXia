@@ -201,7 +201,7 @@ function entryLine(e) {
       if (e.wordDiff && !e.fullBlockReplace) parts.push(clip(wordDiffText(e.wordDiff), 120));
       else if (e.fullBlockReplace) parts.push('replaced');
       if (e.marksOnly) parts.push('marks only');
-      if (e.attrChanges.length) parts.push(`fields: ${e.attrChanges.map(c => c.key).join(', ')}`);
+      if (e.attributeChanges.length) parts.push(`fields: ${e.attributeChanges.map(c => c.key).join(', ')}`);
       if (e.moved) parts.push(`moved ${e.moved.fromIndex} -> ${e.moved.toIndex}`);
       return `~ ${type} #${e.id}: ${parts.join('; ')}`;
     }
@@ -295,7 +295,7 @@ function convert([file], opts, io) {
   const format = formatOf(file, opts.format);
   const outFormat = opts.out === '-' ? 'json' : formatOf(opts.out);
   if (opts.title && (format !== 'markdown' || outFormat === 'markdown')) throw new UsageError('--title leading-heading reads Markdown into JSON or markup.');
-  const read = readDocument(file, format, io, undefined, opts.profile, opts.title && 'leadingHeading');
+  const read = readDocument(file, format, io, undefined, opts.profile, opts.title && 'leading-heading');
   if (!read.doc || hasErrors(read.problems)) {
     printProblems(io, file, read.problems);
     return 1;

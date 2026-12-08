@@ -9,7 +9,7 @@ const overlays = ['ActionSheet', 'CommandPalette', 'Dialog', 'Menu', 'Popover', 
 const opened = `import { PlaygroundSubject, playgroundEntries } from ${JSON.stringify(playground)};
 export function render() {
   return <page><scroll>{playgroundEntries.filter(entry => ${JSON.stringify(overlays)}.includes(entry.name)).map(entry =>
-    <view key={entry.name} data-testid={'probe:' + entry.name + '/open'}><PlaygroundSubject name={entry.name} props={{ ...entry.defaults, isOpen: true }} set={() => {}} /></view>)}</scroll></page>;
+    <view key={entry.name} data-testid={'probe:' + entry.name + '/open'}><PlaygroundSubject name={entry.name} props={{ ...entry.defaults, open: true }} set={() => {}} /></view>)}</scroll></page>;
 }
 `;
 const found = await probe(fileURLToPath(new URL('..', import.meta.url)), { pages: [opened] });

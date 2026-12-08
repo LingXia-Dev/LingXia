@@ -16,7 +16,7 @@ export function Content() {
         </Stage>
       </PageSection>
       <PageSection title={t('section.variants')}>
-        <Stage caption={doc("Tooltip.examples.Labelled", "Off while the labels are drawn: isDisabled")}>
+        <Stage caption={doc("Tooltip.examples.Labelled", "Off while the labels are drawn: disabled")}>
           <Labelled />
         </Stage>
       </PageSection>

@@ -24,7 +24,7 @@ const labels = [
   { value: 'recipes', label: 'Recipes' },
   { value: 'garden', label: 'Garden' },
   { value: 'money', label: 'Money' },
-  { value: 'archive', label: 'Archive', isDisabled: true },
+  { value: 'archive', label: 'Archive', disabled: true },
 ];
 
 /** Labels for a note: the chosen ones are tokens in the field, the list opens from its end. */
@@ -59,7 +59,7 @@ export function Empty() {
       items={[{ value: 'design', label: 'Design' }, { value: 'eng', label: 'Engineering' }, { value: 'support', label: 'Support' }]}
       placeholder="No teams yet"
       addLabel="Add a team"
-      isRequired
+      required
       status={chosen.value.length === 0 ? { type: 'error', message: 'Choose at least one team.' } : undefined}
       data-testid="teams"
     />
@@ -126,14 +126,14 @@ export function Team() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `Local<readonly string[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
@@ -173,7 +173,7 @@ export function Team() {
 - Pattern: none.
 - Name: label.
 - Description: description, then status.
-- States: disabled (from isDisabled, or isDisabled on an option).
+- States: disabled (from disabled, or disabled on an option).
 - Tab: To each token's remove button, then to the add button.
 - Enter or Space on the add button: Opens the list.
 - Enter or Space on an option: Checks or unchecks it; the list stays open.

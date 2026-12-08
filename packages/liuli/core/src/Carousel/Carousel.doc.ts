@@ -9,7 +9,7 @@ export const doc: ComponentDoc = {
   description:
     'Carousel lays its children side by side in a scroll that stops on each one, and puts a PageControl with it: under the pages, or over their bottom edge for pictures. ' +
     'A swipe, a dot or the app\'s own button moves the page; `bind` shares it with the app. With `hasButtons` round buttons over the side edges move it too, ' +
-    'and with `hasLoop` they go round from the last page to the first. With `itemWidth` it is a rail of cards, several in view, that stops on each.',
+    'and with `loop` they go round from the last page to the first. With `itemWidth` it is a rail of cards, several in view, that stops on each.',
   keywords: ['carousel', 'slider', 'slideshow', 'gallery', 'pager', 'swipe', 'onboarding'],
   propsType: 'CarouselProps',
   recipe: { map: 'carouselRecipe', parts: 'carouselParts' },

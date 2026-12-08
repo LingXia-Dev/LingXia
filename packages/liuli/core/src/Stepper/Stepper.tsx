@@ -14,11 +14,11 @@ export interface StepperStep {
   /** A second line; vertical only. */
   description?: string;
   /** Marks a step with a problem to fix, such as a rejected payment: a danger mark in place of its number or tick, read as needing attention. @default false */
-  isInvalid?: boolean;
+  invalid?: boolean;
   /** A finished step that cannot be gone back to: it stays a plain step, not a button. @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** A step that may be skipped: "Optional" under its label, in the page's language, and read with it. @default false */
-  isOptional?: boolean;
+  optional?: boolean;
   /** Something at the end of the step's row, such as a time estimate or an edit button; vertical only. */
   endContent?: Child;
 }
@@ -65,7 +65,7 @@ export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLab
   const onStepClick = bind ? (index: number) => bind.set(index) : ownChange;
   const isRow = orientation === 'horizontal';
   const box = useElement();
-  const stateOf = (index: number): StepState => (steps[index]?.isInvalid ? 'error' : index < current ? 'done' : index === current ? 'current' : 'upcoming');
+  const stateOf = (index: number): StepState => (steps[index]?.invalid ? 'error' : index < current ? 'done' : index === current ? 'current' : 'upcoming');
   // The step in progress is marked current, which readers say themselves, so it has no word of its own.
   const stateName = (state: StepState) => (state === 'done' ? doneLabel ?? liuliText('@liuli.step.done')
     : state === 'upcoming' ? upcomingLabel ?? liuliText('@liuli.step.upcoming')
@@ -77,12 +77,12 @@ export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLab
     const at = Math.min(current, steps.length - 1);
     const step = steps[at];
     const state = stateOf(at);
-    const name = [label, liuliText('@liuli.stepOf', { step: at + 1, count: steps.length }), step.label, step.isOptional && optionalName, stateName(state)].filter(Boolean).join(', ');
+    const name = [label, liuliText('@liuli.stepOf', { step: at + 1, count: steps.length }), step.label, step.optional && optionalName, stateName(state)].filter(Boolean).join(', ');
     return (
       <view ref={box} aria-label={name} aria-current={at === current ? 'step' : undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.compact.base, className)}>
         <view className={r.compact.row}>
           <text className={cx(r.label.base, r.label.state[state], r.compact.label)}>{step.label}</text>
-          {step.isOptional && <text className={r.optional.base}>{optionalName}</text>}
+          {step.optional && <text className={r.optional.base}>{optionalName}</text>}
           <text className={r.compact.count}>{`${at + 1} / ${steps.length}`}</text>
         </view>
         <view aria-hidden className={r.compact.bar}>
@@ -98,7 +98,7 @@ export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLab
       {steps.map((step, index) => {
         const progress = index < current ? 'done' : index === current ? 'current' : 'upcoming';
         const state = stateOf(index);
-        const canGoBack = progress === 'done' && !step.isDisabled && onStepClick !== undefined;
+        const canGoBack = progress === 'done' && !step.disabled && onStepClick !== undefined;
         const isLast = index === steps.length - 1;
         const marker = (
           <view aria-hidden className={cx(r.marker.base, r.marker.state[state])}>
@@ -114,14 +114,14 @@ export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLab
         const text = (
           <view className={cx(r.text.base, r.text.orientation[orientation])}>
             <text className={cx(r.label.base, r.label.state[state], isRow && r.label.row)}>{step.label}</text>
-            {step.isOptional && <text className={cx(r.optional.base, isRow && r.label.row)}>{optionalName}</text>}
+            {step.optional && <text className={cx(r.optional.base, isRow && r.label.row)}>{optionalName}</text>}
             {!isRow && step.description !== undefined && <text className={r.description.base}>{step.description}</text>}
           </view>
         );
         const body = isRow
           ? [<view key="rail" className={r.rail.row}>{marker}{line}</view>, <view key="text">{text}</view>]
           : [<view key="rail" className={r.rail.column}>{marker}{line}</view>, <view key="text" className={cx(r.body.column, !isLast && r.body.gap)}>{text}</view>];
-        const name = [step.label, step.isOptional && optionalName, stateName(state)].filter(Boolean).join(', ');
+        const name = [step.label, step.optional && optionalName, stateName(state)].filter(Boolean).join(', ');
         const hasEnd = !isRow && step.endContent !== undefined;
         const shape = cx(r.step.base, r.step.orientation[orientation], hasEnd && r.step.beforeEnd);
         return (

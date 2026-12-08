@@ -50,8 +50,8 @@ export function render({ data, actions }: View) {
               className="min-h-11 px-3 rounded-lg border border-line-strong bg-surface text-sm"
             />
             <view className="grid gap-3 grid-cols-2">
-              <Button variant="primary" data-testid="native-add" isDisabled={busy} onClick={submit} label={t('native.add')} />
-              <Button data-testid="native-missing" isDisabled={busy} onClick={() => findMissing.run()} label={t('native.findMissing')} />
+              <Button variant="primary" data-testid="native-add" disabled={busy} onClick={submit} label={t('native.add')} />
+              <Button data-testid="native-missing" disabled={busy} onClick={() => findMissing.run()} label={t('native.findMissing')} />
             </view>
             {data.notes.map(note => (
               <text key={String(note.id)} data-testid={`native-note-${note.id}`} className="text-sm">{`${note.id}. ${note.title}`}</text>
@@ -60,7 +60,7 @@ export function render({ data, actions }: View) {
           <Section title={t('native.stream')} description={t('native.streamDetail')}>
             <Button variant="primary"
               data-testid="native-export"
-              isDisabled={busy || data.notes.length === 0}
+              disabled={busy || data.notes.length === 0}
               onClick={() => { progress.set(''); exporting.run(); }}
               label={t('native.export')}
             />

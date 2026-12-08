@@ -59,15 +59,10 @@ test('a loop fed by a source: the total is what enters, counted once at the sour
   assert.match(summaryOf(screen), /^4 stages joined by 4 flows, 100 in all\./);
 });
 
-test('a loop no source feeds cannot be totalled: the author is warned once', async () => {
-  const warned = [];
-  const warn = console.warn;
-  console.warn = message => warned.push(message);
-  try {
-    const screen = await flowsPage('[{ from: "A", to: "B", n: 10 }, { from: "B", to: "C", n: 10 }, { from: "C", to: "A", n: 10 }]');
-    screen.rerender({});
-    assert.deepEqual(warned.filter(message => message.includes('SankeyChart')), ['Liuli: SankeyChart "Moves": some flows run in a loop that no source feeds, so the summary\'s total leaves them out']);
-  } finally {
-    console.warn = warn;
-  }
+test('a loop no source feeds has no total: the summary says so instead of reading 0', async () => {
+  const alone = await flowsPage('[{ from: "A", to: "B", n: 10 }, { from: "B", to: "C", n: 10 }, { from: "C", to: "A", n: 10 }]');
+  assert.equal(summaryOf(alone), '3 stages joined by 3 flows, some in a loop no stage feeds, so there is no total. The largest flow, 10, runs from A to B.');
+  // A source elsewhere does not make the loop's share countable.
+  const beside = await flowsPage('[{ from: "In", to: "Out", n: 50 }, { from: "A", to: "B", n: 10 }, { from: "B", to: "A", n: 10 }]');
+  assert.match(summaryOf(beside), /^4 stages joined by 3 flows, some in a loop no stage feeds, so there is no total\. The largest flow, 50, runs from In to Out\.$/);
 });

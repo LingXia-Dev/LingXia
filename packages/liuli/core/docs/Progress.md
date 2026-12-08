@@ -29,7 +29,7 @@ export function Determinate() {
         label="Send one more"
         size="sm"
         width="content"
-        isDisabled={sent.value === 8}
+        disabled={sent.value === 8}
         onClick={() => sent.set(sent.value + 1)}
         data-testid="more"
       />
@@ -94,7 +94,7 @@ export function Compact() {
   return (
     <view className="gap-2">
       <text className="text-footnote font-medium text-text">Storage</text>
-      <Progress label="Storage used" isLabelHidden size="sm" value={72} valueLabel="7.2 of 10 GB" data-testid="storage" />
+      <Progress label="Storage used" labelHidden size="sm" value={72} valueLabel="7.2 of 10 GB" data-testid="storage" />
     </view>
   );
 }
@@ -108,9 +108,9 @@ import { Spinner } from '@liulidesign/core/Progress';
 export function Spinners() {
   return (
     <view className="flex-row items-center gap-4">
-      <Spinner label="Loading" isLabelHidden size="sm" />
-      <Spinner label="Loading messages" isLabelHidden data-testid="spinner" />
-      <Spinner label="Loading" isLabelHidden size="lg" />
+      <Spinner label="Loading" labelHidden size="sm" />
+      <Spinner label="Loading messages" labelHidden data-testid="spinner" />
+      <Spinner label="Loading" labelHidden size="lg" />
     </view>
   );
 }
@@ -158,10 +158,10 @@ export function SpinnerTones() {
   return (
     <view className="gap-3">
       <view className="h-36 items-center justify-center rounded-container bg-media">
-        <Spinner label="Loading the video" isLabelHidden size="xl" tone="on-media" data-testid="on-media" />
+        <Spinner label="Loading the video" labelHidden size="xl" tone="on-media" data-testid="on-media" />
       </view>
       <view className="flex-row items-center gap-2">
-        <Spinner label="Checking for updates" isLabelHidden size="sm" tone="muted" data-testid="quiet" />
+        <Spinner label="Checking for updates" labelHidden size="sm" tone="neutral" data-testid="quiet" />
         <text className="text-footnote text-muted">Checking for updates</text>
       </view>
     </view>
@@ -219,7 +219,7 @@ export function RingInRows() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the element that reports the progress. |
 | `shape` | `"bar" \| "ring"` | `'bar'` | A ring: for a tile, a row or a button where a bar has no room. |
-| `isLabelHidden` | `boolean` | `false` | Hides the label row; `label` stays the name. |
+| `labelHidden` | `boolean` | `false` | Hides the label row; `label` stays the name. |
 | `size` | `"lg" \| "md" \| "sm"` | `'md'` | The track's thickness; a ring is 24, 48 or 80 px. 24, 48 or 80 px; `sm` has no room for words. |
 | `marks` | `readonly ProgressMark[]` |  | Fixed points on a bar with a known amount, in increasing order; they show whether the fill has passed them or not. |
 
@@ -229,8 +229,8 @@ export function RingInRows() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `label` (required) | `string` |  | The accessible name: what is loading, drawn under the ring unless `isLabelHidden`. |
-| `isLabelHidden` | `boolean` | `false` | Draws the ring alone, the label read only: for a spinner inside a control or a row. Leave the label shown for a page, a panel or a list that has room to say what. |
+| `label` (required) | `string` |  | The accessible name: what is loading, drawn under the ring unless `labelHidden`. |
+| `labelHidden` | `boolean` | `false` | Draws the ring alone, the label read only: for a spinner inside a control or a row. Leave the label shown for a page, a panel or a list that has room to say what. |
 | `size` | `SpinnerSize` | `'md'` | 16, 24, 32 or 48 px; `xl` for a whole page or a media frame that is loading. |
 | `tone` | `SpinnerTone` | `'accent'` |  |
 | `className` | `string` |  |  |
@@ -281,7 +281,7 @@ export function RingInRows() {
 | fill against the track | `accent` on `text/10` over `surface` | 3:1 | 4.62:1 | 4.75:1 |
 | fill and spinner on a card | `accent` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 | spinner over media | `on-media` on `media` | 3:1 | 7.94:1 | 7.94:1 |
-| muted spinner | `text-muted` on `surface` | 3:1 | 5.89:1 | 6.64:1 |
+| neutral spinner | `text-muted` on `surface` | 3:1 | 5.89:1 | 6.64:1 |
 | a spinner's shown label | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 | success fill | `success-mark` on `surface` | 3:1 | 3.71:1 | 7.61:1 |
 | warning fill | `warning-mark` on `surface` | 3:1 | 3.70:1 | 8.18:1 |

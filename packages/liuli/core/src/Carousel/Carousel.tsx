@@ -37,7 +37,7 @@ export type CarouselProps = CarouselBinding & {
   /** Round buttons over the side edges that move a page; with a pointer, where a swipe is not to hand. @default false */
   hasButtons?: boolean;
   /** With the buttons: past the last page comes the first, and before the first the last. @default false */
-  hasLoop?: boolean;
+  loop?: boolean;
   /** The previous button's accessible name: "Previous photo". Defaults to "Previous" in the page's language. */
   previousLabel?: string;
   /** The next button's accessible name: "Next photo". Defaults to "Next" in the page's language. */
@@ -52,7 +52,7 @@ const railGap = 12;
 
 /** A few pages to swipe through, one at a time, with dots that follow; or a rail of cards. */
 export function Carousel({
-  label, children, bind, value, onChange, itemLabel = (index: number, count: number) => liuliText('@liuli.itemOf', { page: index + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
+  label, children, bind, value, onChange, itemLabel = (index: number, count: number) => liuliText('@liuli.itemOf', { page: index + 1, count }), dots = 'below', itemWidth, hasButtons = false, loop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
 }: CarouselProps) {
   const local = useLocal(0);
   const cell = bind ?? local;
@@ -61,19 +61,19 @@ export function Carousel({
   const dotsFollow = onChange !== undefined ? { value: value ?? 0, onChange } : { bind: cell };
   const pages = childrenToArray(children);
   const box = useElement();
-  const isRail = itemWidth !== undefined;
+  const rail = itemWidth !== undefined;
   // On a rail the last stops share one end; the furthest a page can go is the one that brings the end into view.
   const room = box.box?.width;
-  const last = isRail && room !== undefined
+  const last = rail && room !== undefined
     ? Math.min(pages.length - 1, Math.max(0, Math.ceil((pages.length * (itemWidth + railGap) - railGap - room) / (itemWidth + railGap))))
     : pages.length - 1;
   const at = Math.min(Math.max(0, Math.round(page.value)), last);
   const step = (direction: -1 | 1) => {
     const next = at + direction;
-    page.set(next < 0 ? (hasLoop ? last : 0) : next > last ? (hasLoop ? 0 : last) : next);
+    page.set(next < 0 ? (loop ? last : 0) : next > last ? (loop ? 0 : last) : next);
   };
   const button = (direction: -1 | 1) => {
-    const isShown = hasLoop ? last > 0 : direction < 0 ? at > 0 : at < last;
+    const isShown = loop ? last > 0 : direction < 0 ? at > 0 : at < last;
     return isShown && (
       <view className={cx(r.button.base, direction < 0 ? r.button.start : r.button.end)}>
         <view className={r.button.chip}>
@@ -93,9 +93,9 @@ export function Carousel({
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
       <view className={r.frame.base}>
         <scroll ref={box} {...follow} className={r.scroll.base}>
-          <view role="list" aria-label={label} className={cx(r.track.base, isRail && r.track.rail)}>
+          <view role="list" aria-label={label} className={cx(r.track.base, rail && r.track.rail)}>
             {pages.map((content, index) => (
-              <view key={elementKey(content) ?? `page-${index}`} role="listitem" style={isRail ? { width: itemWidth } : undefined} className={cx(r.page.base, !isRail && r.page.full)}>
+              <view key={elementKey(content) ?? `page-${index}`} role="listitem" style={rail ? { width: itemWidth } : undefined} className={cx(r.page.base, !rail && r.page.full)}>
                 {content}
               </view>
             ))}

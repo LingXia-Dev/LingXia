@@ -38,7 +38,7 @@ export type NumberInputProps = FieldOwnProps & NumberInputBinding & {
   decrementLabel?: string;
   /** The plus stepper's accessible name: "More guests". Defaults to "Increase" in the page's language. */
   incrementLabel?: string;
-  /** Leaves the steppers out, for a number people type and never nudge. @default true */
+  /** The minus and plus steppers beside the field; `false` leaves them out, for a number people type and never nudge. @default true */
   hasSteppers?: boolean;
   /** Fixed text before the number: a currency sign. Read with the description. */
   prefix?: string;
@@ -78,7 +78,7 @@ const decimalsOf = (value: number) => {
 /** A number typed or nudged by steps, kept between a minimum and a maximum. */
 export function NumberInput(props: NumberInputProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
     min, max, step = 1, decimals, decrementLabel = liuliText('@liuli.decrease'), incrementLabel = liuliText('@liuli.increase'), hasSteppers = true, prefix, suffix, placeholder, format, onFocus, onBlur, className, 'data-testid': testId,
   } = props;
   const { env } = useView();
@@ -137,20 +137,20 @@ export function NumberInput(props: NumberInputProps) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
     >
       {control => (
-        <view className={cx(t.box.base, t.box.size[size], status && t.box.status[status.type], isDisabled && t.box.disabled, hasSteppers && r.box.base)}>
+        <view className={cx(t.box.base, t.box.size[size], status && t.box.status[status.type], disabled && t.box.disabled, hasSteppers && r.box.base)}>
           {prefix !== undefined && <text id={prefixId} className={cx(t.adornment.base, t.input.size[size])}>{prefix}</text>}
           <input
             ref={props.ref}
@@ -159,7 +159,7 @@ export function NumberInput(props: NumberInputProps) {
             onChange={input}
             onFocus={() => { isEditing.set(true); hasLeft.set(false); onFocus?.(); }}
             onBlur={settle}
-            keys={isDisabled ? undefined : keys}
+            keys={disabled ? undefined : keys}
             role="spinbutton"
             aria-valuenow={current ?? undefined}
             aria-valuemin={min}
@@ -184,7 +184,7 @@ export function NumberInput(props: NumberInputProps) {
               <view aria-hidden className={r.divider.base} />
               <button
                 aria-label={decrementLabel}
-                disabled={isDisabled || (current !== null && min !== undefined && current <= min)}
+                disabled={disabled || (current !== null && min !== undefined && current <= min)}
                 repeat
                 onClick={() => nudge(-1)}
                 data-testid={testId && `${testId}-decrement`}
@@ -195,7 +195,7 @@ export function NumberInput(props: NumberInputProps) {
               <view aria-hidden className={r.divider.base} />
               <button
                 aria-label={incrementLabel}
-                disabled={isDisabled || (current !== null && max !== undefined && current >= max)}
+                disabled={disabled || (current !== null && max !== undefined && current >= max)}
                 repeat
                 onClick={() => nudge(1)}
                 data-testid={testId && `${testId}-increment`}

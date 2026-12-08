@@ -278,7 +278,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
       </text>
     );
   const disc = isFull ? r.disc.full : r.disc.inline;
-  const centre = error
+  const center = error
     ? (
       <view data-testid={id('error')} role="alert" aria-label={say.failed} className={r.error.base}>
         <text className={r.error.text}>{say.failed}</text>
@@ -318,7 +318,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
         </view>
       )}
       {/* Play and Retry sit above the bar so the scrubber's touch box never takes them; the ring stays under it. */}
-      {centre && <view className={cx(r.centre.base, loading && !error ? r.centre.under : r.centre.over)}>{centre}</view>}
+      {center && <view className={cx(r.center.base, loading && !error ? r.center.under : r.center.over)}>{center}</view>}
       <view data-testid={id('chrome')} className={cx(r.chrome.base, up && !menu.value ? r.chrome.shown : r.chrome.hidden)}>
         <view data-testid={id('bar')} className={r.bar[size]}>
           {!live && <slider {...seek} className={cx(r.scrubber.base, r.scrubber[size])} />}

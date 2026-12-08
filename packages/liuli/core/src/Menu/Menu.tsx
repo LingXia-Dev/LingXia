@@ -18,10 +18,10 @@ export interface MenuItemData {
   description?: string;
   /** An icon by name from the set, or a definition, before the label; hidden from assistive tech. */
   icon?: IconRef;
-  /** Runs on choice; the menu then closes, unless `isRepeatable` or the menu's `hasCloseOnSelect` is off. Leave it out on a submenu. */
+  /** Runs on choice; the menu then closes, unless `keepOpen` is on for the row or, left unset there, for the menu. Leave it out on a submenu. */
   onClick?: () => void;
-  /** A row pressed again and again, "Zoom in": it runs `onClick` and leaves the menu open. Not with `to` or `items`. @default false */
-  isRepeatable?: boolean;
+  /** Leaves the menu open after `onClick`, for a row pressed again and again: "Zoom in". `false` closes it though the menu's `keepOpen` is on. Not with `to` or `items`. @default the menu's `keepOpen` */
+  keepOpen?: boolean;
   /** Goes to a page instead of running `onClick`: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a menu item that is a link. Not on a submenu. */
   to?: LinkTarget;
   /** At the row's trailing edge, muted: a shortcut as a `Kbd`, or a count. Not read; name a shortcut in `description` if it matters. Not on a submenu. */
@@ -29,13 +29,13 @@ export interface MenuItemData {
   /** Makes the row a submenu of these rows, which may hold submenus of their own. */
   items?: readonly MenuEntry[];
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** `destructive` draws the label and the icon in the danger role. Not on a submenu. @default 'default' */
   variant?: MenuItemVariant;
   'data-testid'?: string;
 }
 
-/** A row that turns one option on or off, checked at its end. Choosing it keeps the menu open. */
+/** A row that turns one option on or off, checked at its end. Choosing it keeps the menu open, unless `keepOpen` is false. */
 export interface MenuCheckboxData {
   type: 'checkbox';
   /** Keys the row, as an action's `id` does. */
@@ -48,11 +48,13 @@ export interface MenuCheckboxData {
   icon?: IconRef;
   value: boolean;
   /** Stands for a set that is partly on, such as "All labels": draws a dash and is read as mixed. A press asks for all. @default false */
-  isIndeterminate?: boolean;
+  indeterminate?: boolean;
   /** Runs with the new state. */
   onChange: (value: boolean) => void;
+  /** Leaves the menu open after a choice, so the change can be seen; `false` closes it, for a one-off choice. Unlike an action row's, on unless turned off. @default true */
+  keepOpen?: boolean;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   'data-testid'?: string;
 }
 
@@ -65,11 +67,11 @@ export interface MenuRadioOption {
   /** A second line, read as the row's description. */
   description?: string;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   'data-testid'?: string;
 }
 
-/** Rows of which one is checked, at its end. Choosing one keeps the menu open. */
+/** Rows of which one is checked, at its end. Choosing one keeps the menu open, unless `keepOpen` is false. */
 export interface MenuRadioData {
   type: 'radio';
   /** Names the choices for assistive tech when the menu's label does not, as in a menu with other rows. */
@@ -78,6 +80,8 @@ export interface MenuRadioData {
   value: string | null;
   /** Runs with the value of the option chosen. */
   onChange: (value: string) => void;
+  /** Leaves the menu open after a choice, so the change can be seen; `false` closes it, as for a sort order. Unlike an action row's, on unless turned off. @default true */
+  keepOpen?: boolean;
   options: readonly MenuRadioOption[];
 }
 
@@ -97,13 +101,13 @@ interface MenuOwnProps {
   /** The rows, in order. In a context menu the same actions must be reachable another way. */
   items: readonly MenuEntry[];
   /** Runs when the menu opens and when it closes, however it closes. */
-  onOpenChange?: (isOpen: boolean) => void;
+  onOpenChange?: (open: boolean) => void;
   /** Above the rows and not one of them: a search field, a title. Arrow keys do not reach it. */
   header?: Child;
   /** Under the rows and not one of them: a note, a button that manages the list. */
   footer?: Child;
-  /** Whether choosing an action row closes the menu; checkable rows never do, and a row that goes to a page always does. @default true */
-  hasCloseOnSelect?: boolean;
+  /** Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows keep it open unless their own `keepOpen` is false, and a row that goes to a page always closes it. @default false */
+  keepOpen?: boolean;
   /** Classes for the menu panel. */
   panelClassName?: string;
   /** On the trigger (the wrapper, or a Button or Link child without a test id of its own) or the target's wrapper. The menu gets `<testid>-panel`. */
@@ -121,24 +125,24 @@ export type MenuProps = MenuOwnProps & (
       children: Child;
       /** The rows' height; match the trigger's size. A context menu sizes its rows for the pointer that asked instead. @default 'md' */
       size?: ButtonSize;
-      /** Controls whether the menu is open; leave it out to let the trigger own it. Opened from code it still sits at its trigger. Not in a context menu. */
-      isOpen?: boolean;
+      /** Controls whether the menu is open; unset, the trigger owns it. Opened from code it still sits at its trigger. Not in a context menu. */
+      open?: boolean;
       /** Which side of the trigger the menu opens on. Not in a context menu. @default 'bottom' */
       placement?: MenuPlacement;
       /** Which edge of the trigger the menu lines up with. Not in a context menu. @default 'start' */
       alignment?: MenuAlignment;
-      isDisabled?: never;
+      disabled?: never;
       className?: never;
     }
   | {
       openOn: 'context';
       children: Child;
       /** Stops the target asking for the menu. Only with `openOn="context"`; a trigger has its own. @default false */
-      isDisabled?: boolean;
+      disabled?: boolean;
       /** Classes for the wrapper around the target. Only with `openOn="context"`. */
       className?: string;
       size?: never;
-      isOpen?: never;
+      open?: never;
       placement?: never;
       alignment?: never;
     }
@@ -150,12 +154,12 @@ export type MenuProps = MenuOwnProps & (
  */
 export function Menu(props: MenuProps) {
   const {
-    openOn = 'press', children, items, label, onOpenChange, header, footer, hasCloseOnSelect = true, panelClassName,
-    size = 'md', isOpen, placement = 'bottom', alignment = 'start', isDisabled = false, className, 'data-testid': testId, ...attributes
-  } = props as MenuOwnProps & { openOn?: 'press' | 'context'; children: Child; size?: ButtonSize; isOpen?: boolean; placement?: MenuPlacement; alignment?: MenuAlignment; isDisabled?: boolean; className?: string };
+    openOn = 'press', children, items, label, onOpenChange, header, footer, keepOpen = false, panelClassName,
+    size = 'md', open, placement = 'bottom', alignment = 'start', disabled = false, className, 'data-testid': testId, ...attributes
+  } = props as MenuOwnProps & { openOn?: 'press' | 'context'; children: Child; size?: ButtonSize; open?: boolean; placement?: MenuPlacement; alignment?: MenuAlignment; disabled?: boolean; className?: string };
   checkEntries('Menu', items);
-  const panel = { label, entries: items, onOpenChange, header, footer, hasCloseOnSelect, panelClassName, testId, data: dataOf(attributes) };
+  const panel = { label, entries: items, onOpenChange, header, footer, keepOpen, panelClassName, testId, data: dataOf(attributes) };
   return openOn === 'context'
-    ? <PointMenu {...panel} target={children} isDisabled={isDisabled} className={className} />
-    : <AnchoredMenu {...panel} trigger={children} size={size} isOpen={isOpen} placement={placement} alignment={alignment} />;
+    ? <PointMenu {...panel} target={children} disabled={disabled} className={className} />
+    : <AnchoredMenu {...panel} trigger={children} size={size} open={open} placement={placement} alignment={alignment} />;
 }

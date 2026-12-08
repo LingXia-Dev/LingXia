@@ -34,7 +34,7 @@ export function Activity() {
     <view className="gap-3">
       {activity.map((entry, index) => (
         <view key={entry.when + entry.who} className="flex-row items-center gap-3">
-          <Avatar name={entry.who} size="sm" isDecorative />
+          <Avatar name={entry.who} size="sm" decorative />
           <view className="grow basis-0 min-w-0 gap-0.5">
             <text className="text-body text-text">{`${entry.who} ${entry.what}`}</text>
             <Timestamp value={entry.when} now={now} className="text-footnote text-muted" data-testid={`when-${index}`} />

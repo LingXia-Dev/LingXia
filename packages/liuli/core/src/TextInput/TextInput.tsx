@@ -27,6 +27,11 @@ export type TextInputBinding =
       onChange: (value: string) => void;
     };
 
+export type TextInputType = 'text' | 'password' | 'email' | 'number' | 'tel';
+export type TextInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
+export type TextInputEnterKeyHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
+export type TextInputAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters';
+
 export type TextInputProps = FieldOwnProps & TextInputBinding & {
   /** A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
@@ -37,21 +42,21 @@ export type TextInputProps = FieldOwnProps & TextInputBinding & {
   /** A hint shown while empty; never a substitute for `label`. */
   placeholder?: string;
   /** `password` hides the text and adds a button that shows it. A search is a SearchField. @default 'text' */
-  type?: 'text' | 'password' | 'email' | 'number' | 'tel';
-  inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
+  type?: TextInputType;
+  inputMode?: TextInputMode;
   autoComplete?: AutoComplete;
   /** The label of the keyboard's action key; `onSubmit` runs on it. */
-  enterKeyHint?: 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  enterKeyHint?: TextInputEnterKeyHint;
+  autoCapitalize?: TextInputAutoCapitalize;
   /** Unset follows the platform. */
-  hasSpellCheck?: boolean;
+  spellCheck?: boolean;
   /** Focus it when it first appears. @default false */
-  hasAutoFocus?: boolean;
+  autoFocus?: boolean;
   maxLength?: number;
-  /** Shows the value without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `isDisabled`. @default false */
-  isReadOnly?: boolean;
+  /** Shows the value without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `disabled`. @default false */
+  readOnly?: boolean;
   /** A spinner while the app checks or fetches the value, in `startIcon`'s place or else at the end of the box; the field reports busy and stays editable. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /** An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted colour. */
   startIcon?: IconRef;
   /** Fixed text inside the box before the value, as the app writes it: "$", "https://". Read with the description. */
@@ -79,13 +84,13 @@ export type TextInputProps = FieldOwnProps & TextInputBinding & {
 /** A labelled one-line text editor. */
 export function TextInput(props: TextInputProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled: ownDisabled = false, disabledMessage, size: ownSize,
-    placeholder, type, inputMode, autoComplete, enterKeyHint, autoCapitalize, hasSpellCheck, hasAutoFocus = false, maxLength, isReadOnly = false, isLoading = false,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled: ownDisabled = false, disabledMessage, size: ownSize,
+    placeholder, type, inputMode, autoComplete, enterKeyHint, autoCapitalize, spellCheck, autoFocus = false, maxLength, readOnly = false, loading = false,
     startIcon, prefix, suffix, endContent, onSubmit, onFocus, onBlur, onCancel, className, controlClassName, 'data-testid': testId,
   } = props;
   // In an InputGroup the group is named, placed and sized; the field takes the room the others leave.
   const group = useJoined();
-  const isDisabled = ownDisabled || group?.isDisabled === true;
+  const disabled = ownDisabled || group?.disabled === true;
   const joined = group?.edge ?? null;
   const edgeStatus = status?.type ?? group?.status;
   const size = useControlSize(ownSize ?? group?.size);
@@ -99,7 +104,7 @@ export function TextInput(props: TextInputProps) {
   const editorType = isPassword && revealed.value ? undefined : isSearch ? 'search' : type;
   // The icon lane and its marks grow with the text, as a Button's icon does.
   const mark = useTextGrowth(16, glyphGrowth);
-  const leading = startIcon === undefined ? undefined : isLoading ? <SpinnerMark style={mark} className={r.spinner.base} /> : <Glyph name={startIcon} side={16} className={r.searchIcon.base} />;
+  const leading = startIcon === undefined ? undefined : loading ? <SpinnerMark style={mark} className={r.spinner.base} /> : <Glyph name={startIcon} side={16} className={r.searchIcon.base} />;
   // Clearing hides the clear button; focus moves to the editor rather than falling to the page.
   const own = useElement();
   const field = props.ref ?? own;
@@ -115,20 +120,20 @@ export function TextInput(props: TextInputProps) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden || (joined !== null && joined !== 'only')}
+      labelHidden={labelHidden || (joined !== null && joined !== 'only')}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={cx(joined && joinedPlace[joined], joined && joined !== 'only' && inputGroupRecipe.grows, className)}
     >
       {control => (
-        <view className={cx(r.box.base, r.box.size[size], joined && joinedCorners[joined], edgeStatus && r.box.status[edgeStatus], isReadOnly && r.box.readOnly, isDisabled && r.box.disabled, controlClassName)}>
+        <view className={cx(r.box.base, r.box.size[size], joined && joinedCorners[joined], edgeStatus && r.box.status[edgeStatus], readOnly && r.box.readOnly, disabled && r.box.disabled, controlClassName)}>
           {leading !== undefined && <view aria-hidden style={mark} className={r.icon.base}>{leading}</view>}
           {prefix !== undefined && <text id={prefixId} className={cx(r.adornment.base, r.input.size[size])}>{prefix}</text>}
           {props.bind ? (
@@ -146,11 +151,11 @@ export function TextInput(props: TextInputProps) {
               autoComplete={autoComplete}
               enterKeyHint={enterKeyHint}
               autoCapitalize={autoCapitalize}
-              spellCheck={hasSpellCheck}
-              autoFocus={hasAutoFocus}
+              spellCheck={spellCheck}
+              autoFocus={autoFocus}
               maxLength={maxLength}
-              readOnly={isReadOnly || undefined}
-              aria-busy={isLoading || undefined}
+              readOnly={readOnly || undefined}
+              aria-busy={loading || undefined}
               disabled={control.disabled}
               ref={field}
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
@@ -174,11 +179,11 @@ export function TextInput(props: TextInputProps) {
               autoComplete={autoComplete}
               enterKeyHint={enterKeyHint}
               autoCapitalize={autoCapitalize}
-              spellCheck={hasSpellCheck}
-              autoFocus={hasAutoFocus}
+              spellCheck={spellCheck}
+              autoFocus={autoFocus}
               maxLength={maxLength}
-              readOnly={isReadOnly || undefined}
-              aria-busy={isLoading || undefined}
+              readOnly={readOnly || undefined}
+              aria-busy={loading || undefined}
               disabled={control.disabled}
               ref={field}
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
@@ -190,8 +195,8 @@ export function TextInput(props: TextInputProps) {
           )}
           {suffix !== undefined && <text id={suffixId} className={cx(r.adornment.base, r.input.size[size])}>{suffix}</text>}
           {endContent !== undefined && <view className={r.end.base}>{endContent}</view>}
-          {isLoading && startIcon === undefined && <SpinnerMark style={mark} className={r.spinner.base} />}
-          {props.hasClear && text !== '' && !isDisabled && !isReadOnly && (
+          {loading && startIcon === undefined && <SpinnerMark style={mark} className={r.spinner.base} />}
+          {props.hasClear && text !== '' && !disabled && !readOnly && (
             <button aria-label={props.clearLabel ?? liuliText('@liuli.clearField', { label })} onClick={clear} data-testid={testId !== undefined ? `${testId}-clear` : undefined} className={r.clear.base}>
               <Glyph name="close" side={16} className={r.clearIcon.base} />
             </button>
@@ -200,7 +205,7 @@ export function TextInput(props: TextInputProps) {
             <button
               aria-label={liuliText(revealed.value ? '@liuli.hidePassword' : '@liuli.showPassword')}
               onClick={() => revealed.set(!revealed.value)}
-              disabled={isDisabled}
+              disabled={disabled}
               data-testid={testId !== undefined ? `${testId}-reveal` : undefined}
               className={r.clear.base}
             >

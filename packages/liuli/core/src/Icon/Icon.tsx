@@ -96,7 +96,7 @@ export function Icon(props: IconProps) {
   const { size = 'md', label, className, 'data-testid': testId } = props;
   const named = useIconRef(props.name ?? 'close');
   const icon = props.icon ?? named;
-  const mirrored = icon.isMirrored && r.glyph.mirrored;
+  const mirrored = icon.rtlMirrored && r.glyph.mirrored;
   if (label === undefined)
     return <vector aria-hidden data-testid={testId} {...dataOf(props)} paths={iconPaths(icon)} viewBox={grid} className={cx(r.glyph.base, r.glyph.size[size], mirrored, className)} />;
   return (

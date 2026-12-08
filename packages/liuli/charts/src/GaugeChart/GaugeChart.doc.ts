@@ -24,7 +24,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'busy', from: 'loading' }],
     keyboard: [],
     contrast: [
       { what: 'values', pair: ['chart-1', 'surface'], minimum: '3:1' },

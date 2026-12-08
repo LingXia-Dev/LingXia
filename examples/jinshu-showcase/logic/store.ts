@@ -128,8 +128,8 @@ export const sources = createJinshuSources(key => {
   if (!entry) return null;
   return {
     registry: demoRegistry,
-    ...(entry.format === 'markdown' ? { format: 'markdown', initialText: entry.text, saveMode: 'auto' } as const : { initialDoc: entry.doc() }),
-    initialVersion: 'v1',
+    ...(entry.format === 'markdown' ? { format: 'markdown', defaultText: entry.text, saveMode: 'auto' } as const : { defaultDoc: entry.doc() }),
+    defaultVersion: 'v1',
     filePolicy: { default: 'attachment', inline: 'never' },
     agentSave: 'confirm',
     media,
@@ -519,7 +519,7 @@ async function task(scenario: ScenarioId, doc: string, run: Run): Promise<boolea
     return true;
   }
 
-  if (scenario === 'attrs') {
+  if (scenario === 'attributes') {
     const callout = topBlocks(doc).find(b => b.type === 'callout');
     if (!callout) {
       run.fail('这篇没有提示框。');
@@ -527,7 +527,7 @@ async function task(scenario: ScenarioId, doc: string, run: Run): Promise<boolea
     }
     const base = await revisionOf(run, doc);
     const tone = callout.tone === 'warning' ? 'info' : 'warning';
-    const result = await run.tool('jinshu_edit', { doc, base, ops: [{ op: 'update', id: callout.id, attrs: { tone }, note: '改提示框样式' }] });
+    const result = await run.tool('jinshu_edit', { doc, base, ops: [{ op: 'update', id: callout.id, attributes: { tone }, note: '改提示框样式' }] });
     if (result.status === 'error') run.fail(failure(result));
     else run.done(`提示框改成了「${tone === 'warning' ? '警告' : '说明'}」样式，文字没有动。`);
     return true;

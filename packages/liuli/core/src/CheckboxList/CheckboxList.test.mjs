@@ -81,13 +81,13 @@ test('Divided: the box for all is ruled off like an option, in the same list', a
   assert.equal(box(screen, 'alerts-all').parent.parent, box(screen, 'alerts-sign-in').parent.parent);
 });
 
-test('isReadOnly: every box, the one for all included, is read-only, not disabled', async () => {
+test('readOnly: every box, the one for all included, is read-only, not disabled', async () => {
   const screen = await renderPage(`
     import { CheckboxList } from '@liulidesign/core/CheckboxList';
     import { useLocal } from '@lingxia/view';
     export function render() {
       const chosen = useLocal(['a']);
-      return <page><CheckboxList label="Plan" bind={chosen} hasSelectAll isReadOnly data-testid="l"
+      return <page><CheckboxList label="Plan" bind={chosen} hasSelectAll readOnly data-testid="l"
         items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} /></page>;
     }`);
   for (const id of ['l-all', 'l-a', 'l-b']) {

@@ -25,8 +25,8 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: [],
     states: [
-      { state: 'pressed', from: 'isSelected, on a pressable token' },
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'pressed', from: 'selected, on a pressable token' },
+      { state: 'disabled', from: 'disabled' },
     ],
     keyboard: [
       { keys: 'Tab', effect: 'To a pressable token, and to each remove button' },
@@ -83,7 +83,7 @@ export const doc: ComponentDoc = {
     'Backspace in a field does not remove the last token; MultiSelect removes by each token\'s button.',
   ],
   related: ['MultiSelect', 'Badge', 'ToggleButton'],
-  playground: { props: { label: 'Travel', size: 'md', isSelected: false, isDisabled: false } },
+  playground: { props: { label: 'Travel', size: 'md', selected: false, disabled: false } },
   gallery: {
     specimen: 'Specimen',
     tagline: 'A chosen thing',

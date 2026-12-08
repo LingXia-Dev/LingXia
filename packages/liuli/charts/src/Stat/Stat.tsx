@@ -28,7 +28,7 @@ export interface StatProps {
   /** The figure's size: title or display type. @default 'md' */
   size?: StatSize;
   /** Stands skeletons in for the figure and the change, and leaves out the chart; the group is reported busy. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   className?: string;
   /** On the group. */
   'data-testid'?: string;
@@ -55,16 +55,16 @@ export function Stat({
   description,
   chart,
   size = 'md',
-  isLoading = false,
+  loading = false,
   className,
   'data-testid': testId,
 }: StatProps) {
-  const hasDelta = delta !== undefined && !isLoading;
+  const hasDelta = delta !== undefined && !loading;
   return (
-    <view role="group" aria-label={label} aria-busy={isLoading || undefined} data-testid={testId} className={cx(r.root.base, className)}>
+    <view role="group" aria-label={label} aria-busy={loading || undefined} data-testid={testId} className={cx(r.root.base, className)}>
       {/* The group carries the label as its name, so it is not read a second time. */}
       <text aria-hidden className={r.label.base}>{label}</text>
-      {isLoading ? <Skeleton textSize={size === 'sm' ? 'title' : 'display'} className={r.skeleton.size[size]} /> : unit === undefined ? <text className={cx(r.value.base, r.value.size[size])}>{value}</text> : (
+      {loading ? <Skeleton textSize={size === 'sm' ? 'title' : 'display'} className={r.skeleton.size[size]} /> : unit === undefined ? <text className={cx(r.value.base, r.value.size[size])}>{value}</text> : (
         <view className={r.figure.base}>
           <text className={cx(r.value.base, r.value.size[size])}>{value}</text>
           <text className={cx(r.unit.base, r.unit.size[size])}>{unit}</text>
@@ -73,7 +73,7 @@ export function Stat({
       {(delta !== undefined || description !== undefined) && (
         <view className={r.change.base}>
           {/* Loading, a bar holds the change's line, so the figure's card keeps its height when the data comes. */}
-          {isLoading && delta !== undefined && <Skeleton textSize="footnote" className={r.skeleton.change} />}
+          {loading && delta !== undefined && <Skeleton textSize="footnote" className={r.skeleton.change} />}
           {hasDelta && (
             <view className={cx(r.delta.base, r.delta.tone[deltaTone ?? toneOf[deltaDirection]])}>
               <vector aria-hidden paths={glyphs[deltaDirection]} viewBox={glyphBox} className={r.deltaGlyph.base} />
@@ -84,7 +84,7 @@ export function Stat({
           {description !== undefined && <text className={r.description.base}>{description}</text>}
         </view>
       )}
-      {chart !== undefined && !isLoading && <view className={r.chart.base}>{chart}</view>}
+      {chart !== undefined && !loading && <view className={r.chart.base}>{chart}</view>}
     </view>
   );
 }

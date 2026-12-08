@@ -19,7 +19,7 @@ export function Glyph({ name, weight, className, side, cap = glyphGrowth }: {
 }) {
   const icon = useIconRef(name);
   const grown = useTextGrowth(side, cap);
-  return <vector aria-hidden paths={iconPaths(icon, weight)} viewBox={iconGrid} style={grown} className={cx(icon.isMirrored && iconRecipe.glyph.mirrored, className)} />;
+  return <vector aria-hidden paths={iconPaths(icon, weight)} viewBox={iconGrid} style={grown} className={cx(icon.rtlMirrored && iconRecipe.glyph.mirrored, className)} />;
 }
 
 /** A box of `side` points grown with the text size up to `cap` times, or nothing at the default size. */

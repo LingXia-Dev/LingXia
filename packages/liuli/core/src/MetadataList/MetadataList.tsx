@@ -35,10 +35,10 @@ export interface MetadataListProps {
 
 /** What is known about one thing, as labels and their values. */
 export function MetadataList({ label, items, layout = 'rows', columns = 2, maxItems, className, 'data-testid': testId, ...attributes }: MetadataListProps) {
-  const isOpen = useLocal(false);
+  const open = useLocal(false);
   // Hiding one pair saves no room: the button would take its line.
   const isFoldable = maxItems !== undefined && items.length > maxItems + 1;
-  const shown = isFoldable && !isOpen.value ? items.slice(0, maxItems) : items;
+  const shown = isFoldable && !open.value ? items.slice(0, maxItems) : items;
   const list = (
     <view role="list" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.layout[layout], layout === 'stacked' && r.root.columns[columns], className)}>
       {shown.map(item => {
@@ -61,13 +61,13 @@ export function MetadataList({ label, items, layout = 'rows', columns = 2, maxIt
     <view className={r.fold.base}>
       {list}
       <button
-        aria-expanded={isOpen.value}
-        onClick={() => isOpen.set(!isOpen.value)}
+        aria-expanded={open.value}
+        onClick={() => open.set(!open.value)}
         data-testid={testId && `${testId}-more`}
         className={r.more.base}
       >
-        <text className={r.moreLabel.base}>{isOpen.value ? liuliText('@liuli.showFewer') : liuliText('@liuli.showAll', { count: items.length })}</text>
-        <Glyph name={isOpen.value ? 'chevron-up' : 'chevron-down'} side={16} className={r.moreIcon.base} />
+        <text className={r.moreLabel.base}>{open.value ? liuliText('@liuli.showFewer') : liuliText('@liuli.showAll', { count: items.length })}</text>
+        <Glyph name={open.value ? 'chevron-up' : 'chevron-down'} side={16} className={r.moreIcon.base} />
       </button>
     </view>
   );

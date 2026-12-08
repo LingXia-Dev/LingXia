@@ -98,8 +98,8 @@ export function Collapsible() {
           title="Scheduled maintenance on Sunday"
           description="Sync pauses from 02:00 to 04:00 UTC. Notes you write then are kept on this device and sent when it ends."
           action={{ label: 'See the schedule', onClick: () => say('Opened the schedule') }}
-          isCollapsible
-          isDefaultOpen={false}
+          collapsible
+          defaultOpen={false}
           data-testid="maintenance"
         />
       )}
@@ -136,9 +136,9 @@ export function Failure() {
 | --- | --- | --- | --- |
 | `onDismiss` | `(() => void)` |  | Removes the banner; the app stops rendering it. |
 | `dismissLabel` | `string` |  | The dismiss button's name: "Dismiss". Defaults to "Dismiss" in the page's language. |
-| `isCollapsible` | `boolean` | `false` | Folds the description and the action under the title, behind a chevron button. |
+| `collapsible` | `boolean` | `false` | Folds the description and the action under the title, behind a chevron button. |
 | `toggleLabel` | `string` |  | The chevron button's name: "Details". Read with whether it is open. Defaults to "Details" in the page's language. |
-| `isDefaultOpen` | `boolean` | `true` | Whether it starts unfolded. |
+| `defaultOpen` | `boolean` | `true` | Whether it starts unfolded. |
 | `title` | `string` |  | The point, in a few words. |
 | `error` | `{ readonly code?: string \| undefined; } \| null` |  | A failure, worded by its code as the title: `errorText(error, fallback)`. Nothing renders while it is null or undefined, or for a cancel (`E_ABORT`). |
 | `fallback` | `string` |  | The page's own words when the failure's code has none: "Couldn't load your notes". |

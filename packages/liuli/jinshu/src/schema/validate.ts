@@ -93,17 +93,17 @@ export function checkFieldValue(value: unknown, spec: FieldSpec, options?: Check
       return value === true ? null : `${name} must be true or omitted`;
     case 'object':
       return isRecord(value) ? null : `${name} must be an object`;
-    case 'numberList':
-    case 'integerList':
-    case 'enumList': {
+    case 'number-list':
+    case 'integer-list':
+    case 'enum-list': {
       if (!Array.isArray(value)) return `${name} must be an array`;
       for (const v of value) {
-        if (spec.type === 'enumList') {
+        if (spec.type === 'enum-list') {
           if (!inEnum(v)) return `${name} entries must be one of ${enumText()}`;
           continue;
         }
         if (typeof v !== 'number' || !Number.isFinite(v)) return `${name} entries must be numbers`;
-        if (spec.type === 'integerList' && !Number.isInteger(v)) return `${name} entries must be integers`;
+        if (spec.type === 'integer-list' && !Number.isInteger(v)) return `${name} entries must be integers`;
         if (spec.min !== undefined && v < spec.min) return `${name} entries must be >= ${spec.min}`;
         if (spec.positive && v <= 0) return `${name} entries must be > 0`;
       }
@@ -122,7 +122,7 @@ export function checkFieldValue(value: unknown, spec: FieldSpec, options?: Check
 
 type Recurse = (spec: FieldSpec, value: unknown) => unknown;
 
-/** Copies known fields in table order (canonicalised, defaults omitted), then any unknown keys untouched. */
+/** Copies known fields in table order (canonicalised, defaults omitted), then any unknown keys untouched for validation to report. */
 function normalizeRecord(raw: Rec, fields: readonly FieldSpec[], recurse: Recurse): Rec {
   const out: Rec = {};
   for (const f of fields) {
@@ -159,7 +159,10 @@ function runMarksKey(run: Rec): string {
 }
 
 /** Canonicalizes an `Inline[]` list. Unknown shapes are kept for validation to report. */
-export function normalizeInlines(inlines: readonly Inline[], options?: { inHeading?: boolean }): Inline[] {
+export function normalizeInlines(inlines: readonly Inline[], options?: {
+  /** @default false */
+  inHeading?: boolean;
+}): Inline[] {
   if (!Array.isArray(inlines)) return inlines as Inline[];
   const inHeading = options?.inHeading === true;
   const out: Inline[] = [];
@@ -215,12 +218,12 @@ export function normalizeInlines(inlines: readonly Inline[], options?: { inHeadi
   return out;
 }
 
-function safeFallback(spec: BlockSpec<any> | InlineSpec<any>, attrs: unknown, current: unknown): string | undefined {
+function safeFallback(spec: BlockSpec<any> | InlineSpec<any>, attributes: unknown, current: unknown): string | undefined {
   try {
-    const text = spec.fallbackText(attrs as Rec);
+    const text = spec.fallbackText(attributes as Rec);
     if (typeof text === 'string') return text;
   } catch {
-    // An app's fallbackText throwing on malformed attrs must not break normalize; validation reports the attrs.
+    // An app's fallbackText throwing on malformed attributes must not break normalize; validation reports the attributes.
   }
   return typeof current === 'string' ? current : undefined;
 }
@@ -243,7 +246,7 @@ function normalizeBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlo
     raw = { ...raw };
     if (raw.version === undefined) raw.version = 1;
     const spec = registry.blocks.get(blockType);
-    const fallback = spec ? safeFallback(spec, raw.attrs, raw.fallback) : raw.fallback;
+    const fallback = spec ? safeFallback(spec, raw.attributes, raw.fallback) : raw.fallback;
     raw.fallback = typeof fallback === 'string' ? fallback : `[${blockType}]`;
   } else {
     return { ...raw } as unknown as JinshuBlock;
@@ -377,8 +380,8 @@ function assignAtomIds(blocks: JinshuBlock[], reused: Set<number>, registry: Jin
 }
 
 /**
- * Produces the canonical form of a `JinshuDocument`. Never throws; keeps unknown keys at every
- * level and never rewrites `version` (a missing one becomes the current version).
+ * Produces the canonical form of a `JinshuDocument`. Never throws; leaves unknown keys and `version` for
+ * validation to report (a missing version becomes the current one).
  */
 export function normalizeDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
   if (!isRecord(doc)) return doc;
@@ -400,58 +403,30 @@ export function normalizeDocument(doc: JinshuDocument, registry: JinshuRegistry 
   return out as unknown as JinshuDocument;
 }
 
-function migrateBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlock {
-  if (!isRecord(block)) return block;
-  const raw = block as unknown as Rec;
-  const fields = blockFields(raw.type);
-  // A copy even so: ids are fixed in place on what this returns.
-  if (!fields) return { ...raw } as unknown as JinshuBlock;
-  const next: Rec = { ...raw };
-  for (const f of fields) {
-    const v = raw[f.name];
-    if (!Array.isArray(v)) continue;
-    if (f.type === 'blocks') next[f.name] = v.map(b => migrateBlock(b as JinshuBlock, registry));
-    else if (f.type === 'items' || f.type === 'columns') {
-      next[f.name] = v.map(item => (isRecord(item) && Array.isArray(item.blocks)
-        ? { ...item, blocks: (item.blocks as JinshuBlock[]).map(b => migrateBlock(b, registry)) }
-        : item));
-    }
-  }
-  if (typeof raw.type === 'string' && raw.type.startsWith('x-')) {
-    const spec = registry.blocks.get(raw.type);
-    const from = typeof raw.version === 'number' ? raw.version : 1;
-    if (spec && from < spec.version && spec.migrate) {
-      try {
-        next.attrs = spec.migrate(raw.attrs, from);
-        next.version = spec.version;
-      } catch {
-        // Leave the block at its old version; validation reports the attrs.
-      }
-    }
-  }
-  return next as unknown as JinshuBlock;
-}
-
-/** Re-ids, in place, every block, item, column and row whose id breaks the pattern, and moves `#id` links with it. */
+/**
+ * Re-ids, in place, every block, item, column and row whose id breaks the pattern or repeats an earlier one,
+ * and moves `#id` links with a broken id; a repeated id's links stay with its first holder.
+ */
 function remintIds(doc: JinshuDocument): Map<string, string> {
   const renamed = new Map<string, string>();
-  const bad: { rec: Rec; prefix: string }[] = [];
+  const bad: { rec: Rec; prefix: string; repeat?: true }[] = [];
   const taken = new Set<string>();
   const note = (rec: Rec, prefix: string) => {
-    if (typeof rec.id === 'string' && ID_RE.test(rec.id)) taken.add(rec.id);
-    else bad.push({ rec, prefix });
+    if (typeof rec.id !== 'string' || !ID_RE.test(rec.id)) bad.push({ rec, prefix });
+    else if (taken.has(rec.id)) bad.push({ rec, prefix, repeat: true });
+    else taken.add(rec.id);
   };
   visitBlocks(doc.blocks, { block: b => note(b, typeof b.type === 'string' ? b.type.replace(/^x-/, '').slice(0, 4) : 'b'), nested: item => note(item, 'i') });
   if (bad.length === 0) return renamed;
-  bad.forEach(({ rec, prefix }, at) => {
-    const fitted = typeof rec.id === 'string' ? rec.id.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) : '';
+  bad.forEach(({ rec, prefix, repeat }, at) => {
+    const fitted = typeof rec.id === 'string' && !repeat ? rec.id.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) : '';
     // Derived from the old id and its place, so loading the same file twice gives the same ids.
     const derived = (salt: number) => `${prefix}-${hashString(`${String(rec.id ?? '')}\u0000${at}\u0000${salt}`)}`;
     let salt = 0;
     let next = ID_RE.test(fitted) && !taken.has(fitted) ? fitted : derived(salt);
     while (taken.has(next)) next = derived(++salt);
     taken.add(next);
-    if (typeof rec.id === 'string' && !renamed.has(rec.id)) renamed.set(rec.id, next);
+    if (typeof rec.id === 'string' && !repeat && !renamed.has(rec.id)) renamed.set(rec.id, next);
     rec.id = next;
   });
   visitBlocks(doc.blocks, {
@@ -467,32 +442,15 @@ function remintIds(doc: JinshuDocument): Map<string, string> {
 }
 
 /**
- * Runs registered extension `migrate` functions, of blocks and inline atoms, up to their spec versions, then
- * normalizes; ids that do not match the id pattern get new ones. Never throws.
+ * Normalizes a document read from storage; an id that breaks the id pattern or repeats an earlier one gets a
+ * new one, the same on every load. Never throws.
  */
-export function migrateDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
+export function loadDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
   if (!isRecord(doc) || !Array.isArray(doc.blocks)) return normalizeDocument(doc, registry);
-  const out = normalizeDocument({ ...doc, blocks: doc.blocks.map(b => migrateBlock(b, registry)) }, registry);
+  // Fresh top-level copies, so the ids fixed in place below never touch blocks shared with another document.
+  const out = normalizeDocument({ ...doc, blocks: doc.blocks.map(b => (isRecord(b) ? { ...b } : b)) as JinshuBlock[] }, registry);
   const renamed = remintIds(out);
   if (renamed.size > 0) remintedIds.set(out, renamed);
-  // The normalized atoms are the document's own copies, so they are migrated in place.
-  visitBlocks(out.blocks, {
-    inlines: list => {
-      for (const item of list) {
-        if (inlineKind(item) !== 'atom') continue;
-        const atom = item as Rec;
-        const spec = typeof atom.inline === 'string' ? registry.inlines.get(atom.inline) : undefined;
-        const from = typeof atom.version === 'number' ? atom.version : 1;
-        if (!spec?.migrate || from >= spec.version) continue;
-        try {
-          atom.attrs = spec.migrate(atom.attrs, from);
-          atom.version = spec.version;
-        } catch {
-          // Left at its old version; validation reports the attrs.
-        }
-      }
-    },
-  });
   return out;
 }
 
@@ -569,77 +527,6 @@ export function validateLink(href: string, options?: CheckOptions): string | nul
 }
 
 // ============================================================================
-// Versions
-// ============================================================================
-
-/**
- * Reasons this document cannot be edited by this code: a newer document `version`, or an extension block
- * or inline atom newer than its registered spec. Rendering is unaffected.
- */
-// Per top-level block and registry: documents are never changed in place.
-const readOnlyTops = new WeakMap<object, { readonly registry: JinshuRegistry; readonly problems: readonly Problem[] }>();
-
-export function readOnlyReasons(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): Problem[] {
-  const out: Problem[] = [];
-  if (!isRecord(doc)) return out;
-  if (typeof doc.version === 'number' && doc.version > JINSHU_DOC_VERSION) {
-    out.push({
-      code: 'VERSION',
-      severity: 'error',
-      message: `Document version ${doc.version} is newer than supported ${JINSHU_DOC_VERSION}; it is read-only here.`,
-    });
-  }
-  if (!Array.isArray(doc.blocks)) return out;
-  for (const block of doc.blocks as unknown[]) {
-    const cached = isRecord(block) ? readOnlyTops.get(block) : undefined;
-    if (cached && cached.registry === registry) {
-      out.push(...cached.problems);
-      continue;
-    }
-    const problems = blockReadOnlyReasons(block, registry);
-    if (isRecord(block)) readOnlyTops.set(block, { registry, problems });
-    out.push(...problems);
-  }
-  return out;
-}
-
-function blockReadOnlyReasons(block: unknown, registry: JinshuRegistry): Problem[] {
-  const out: Problem[] = [];
-  const versionOf = (r: Rec) => (typeof r.version === 'number' ? r.version : 1);
-  {
-    visitBlocks([block], {
-      block: b => {
-        const spec = typeof b.type === 'string' ? registry.blocks.get(b.type) : undefined;
-        if (spec && versionOf(b) > spec.version) {
-          out.push({
-            code: 'VERSION',
-            severity: 'error',
-            id: typeof b.id === 'string' ? b.id : undefined,
-            message: `${String(b.type)} version ${versionOf(b)} is newer than the registered ${spec.version}; the document is read-only here.`,
-          });
-        }
-      },
-      inlines: list => {
-        for (const item of list) {
-          if (inlineKind(item) !== 'atom') continue;
-          const atom = item as Rec;
-          const spec = typeof atom.inline === 'string' ? registry.inlines.get(atom.inline) : undefined;
-          if (spec && versionOf(atom) > spec.version) {
-            out.push({
-              code: 'VERSION',
-              severity: 'error',
-              id: typeof atom.id === 'string' ? atom.id : undefined,
-              message: `${String(atom.inline)} version ${versionOf(atom)} is newer than the registered ${spec.version}; the document is read-only here.`,
-            });
-          }
-        }
-      },
-    });
-  }
-  return out;
-}
-
-// ============================================================================
 // Validation
 // ============================================================================
 
@@ -701,7 +588,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     return [{ code: 'INVALID', severity: 'error', message: 'Document must be an object.' }];
   }
   if (typeof doc.version === 'number' && doc.version > JINSHU_DOC_VERSION) {
-    warn(`Document version ${doc.version} is newer than supported ${JINSHU_DOC_VERSION}; it renders read-only and unknown fields are preserved.`, undefined, 'VERSION');
+    error(`Document version ${doc.version} is newer than this package reads (${JINSHU_DOC_VERSION}).`, undefined, 'VERSION');
   }
   if (!Array.isArray(doc.blocks) || doc.blocks.length === 0) {
     error('Document must contain at least 1 block (empty document = one empty paragraph).');
@@ -717,7 +604,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     sink?.push({ id });
   }
 
-  /** Type/enum/URL/required checks from the field table, plus warnings for unknown keys. */
+  /** Type/enum/URL/required checks from the field table; a key the table does not list is an error. */
   function checkFields(raw: Rec, fields: readonly FieldSpec[], label: string, ownerId: string | undefined): void {
     const known = fieldNames(fields);
     for (const f of fields) {
@@ -736,7 +623,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     }
     for (const key of Object.keys(raw)) {
       if (!known.has(key) && !FORBIDDEN_KEYS.has(key)) {
-        warn(`Unknown optional field "${key}" on ${label} (preserved for forward compatibility).`, ownerId);
+        error(`Unknown field "${key}" on ${label}; its fields are ${[...known].join(', ')}.`, ownerId, 'UNKNOWN_FIELD');
       }
     }
   }
@@ -772,11 +659,11 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
         }
         registerId(raw.id, `Inline atom (${String(raw.inline)})`);
         const spec = typeof raw.inline === 'string' ? registry.inlines.get(raw.inline) : undefined;
-        if (spec && isRecord(raw.attrs)) {
-          for (const err of validateJsonSchema(raw.attrs, spec.attrsSchema)) error(`Inline ${raw.inline}: ${err}`, blockId);
+        if (spec && isRecord(raw.attributes)) {
+          for (const err of validateJsonSchema(raw.attributes, spec.attributesSchema)) error(`Inline ${raw.inline}: ${err}`, blockId);
         }
         if (spec && typeof raw.version === 'number' && raw.version > spec.version) {
-          warn(`Inline ${raw.inline} version ${raw.version} is newer than the registered ${spec.version}; read-only here.`, blockId, 'VERSION');
+          error(`Inline ${raw.inline} version ${raw.version} is newer than the registered ${spec.version}.`, blockId, 'VERSION');
         }
         charCount += 1;
       } else {
@@ -990,12 +877,12 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     const hasRuns = Array.isArray(raw.runs) && raw.runs.length > 0;
     const hasBlocks = Array.isArray(raw.blocks) && raw.blocks.length > 0;
     if (spec) {
-      if (isRecord(raw.attrs)) {
-        for (const err of validateJsonSchema(raw.attrs, spec.attrsSchema)) error(`${ext.type}: ${err}`, id);
+      if (isRecord(raw.attributes)) {
+        for (const err of validateJsonSchema(raw.attributes, spec.attributesSchema)) error(`${ext.type}: ${err}`, id);
       }
       const version = typeof raw.version === 'number' ? raw.version : 1;
       if (version > spec.version) {
-        warn(`${ext.type} version ${version} is newer than the registered ${spec.version}; read-only here.`, id, 'VERSION');
+        error(`${ext.type} version ${version} is newer than the registered ${spec.version}.`, id, 'VERSION');
       }
       if (spec.content === 'none' && (hasRuns || hasBlocks)) {
         error(`${ext.type} has content "none" and must not carry runs or blocks.`, id);

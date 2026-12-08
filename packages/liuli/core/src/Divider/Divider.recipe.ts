@@ -2,7 +2,7 @@ import type { DividerInset } from './Divider';
 
 export const dividerParts = {
   line: 'view',
-  labelled: 'view',
+  labeled: 'view',
   label: 'text',
 } as const;
 
@@ -14,7 +14,7 @@ export const dividerRecipe = {
     side: 'grow basis-0 h-px bg-line',
   },
   inset: { none: '', start: 'ms-4', both: 'mx-4' } satisfies Record<DividerInset, string>,
-  labelled: {
+  labeled: {
     base: 'self-stretch flex-row items-center gap-3',
   },
   label: {

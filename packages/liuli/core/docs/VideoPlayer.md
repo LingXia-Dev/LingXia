@@ -96,9 +96,9 @@ export function Captions() {
 | `hideControlsLabel` | `string` |  | On touch, the picture's name while the bar shows. Defaults to "Hide controls" in the page's language. |
 | `poster` | `string` |  | Shown until the first frame, here and full screen. |
 | `variant` | `VideoPlayerVariant` | `'overlay'` | `overlay` lays the controls over the picture; `bar` puts them in a row under it. |
-| `isAutoPlay` | `boolean` | `false` | Starts playing once it can, muted where the platform requires it. |
-| `isLooping` | `boolean` | `false` | Starts again at the end. |
-| `isMuted` | `boolean` | `false` | Starts without sound; the mute button turns it on. |
+| `autoPlay` | `boolean` | `false` | Starts playing once it can, muted where the platform requires it. |
+| `loop` | `boolean` | `false` | Starts again at the end. |
+| `muted` | `boolean` | `false` | Starts without sound; the mute button turns it on. |
 | `seekMode` | `VideoSeekMode` | `'any'` | Scrubbing: anywhere, only back to where it has played, not at all, or up to a second, `{ upTo: 30 }`. |
 | `maxRate` | `number` |  | The fastest speed the settings offer, such as `1.5`. |
 | `subtitles` | `readonly VideoSubtitleTrack[]` |  | WebVTT or parsed caption tracks, shown over the picture here and full screen. |
@@ -134,7 +134,7 @@ export function Captions() {
 | boost | `<?>` | no | The fast rate, at the top while a hold lasts. |
 | bar | `<view>` | yes | Media glass at the bottom edge: the scrubber line, then play and the time, then settings, mute and full screen. Under the picture, one row: play, the slider, the time, settings, mute and full screen. |
 | scrubber | `<slider>` | no | A slider whose touch box grows up into the picture; it thickens and shows its thumb while pressed. Absent for live streams. |
-| centre | `<view>` | no | A large play before the first play, a ring from a play tap until the player answers and while loading, or the error with Retry. |
+| center | `<view>` | no | A large play before the first play, a ring from a play tap until the player answers and while loading, or the error with Retry. |
 | menu | `<view>` | no | Speed and quality, a row of chips each, in the bar's place while open. |
 | fullscreen | `<dialog>` | no | A dialog showing the player again, full window, with its captions, the same controls and a way out. |
 
@@ -175,7 +175,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Give it a poster, so the box is never blank before the first frame.
 - Do: Pass `sources` when the video comes at several qualities.
 - Do: Pass every label in the page's language.
-- Don't: Start a video with sound on its own; pair `isAutoPlay` with `isMuted`, or use it only for silent clips.
+- Don't: Start a video with sound on its own; pair `autoPlay` with `muted`, or use it only for silent clips.
 
 ## Not yet
 

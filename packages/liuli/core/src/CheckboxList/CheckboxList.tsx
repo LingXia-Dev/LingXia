@@ -2,7 +2,8 @@ import { cx, useContext, type Child, type Local, type ElementHandle } from '@lin
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Checkbox } from '../Checkbox/Checkbox';
-import { Field, FormFields, type FieldOwnProps } from '../Field/Field';
+import { Field, type FieldOwnProps } from '../Field/Field';
+import { FormFields } from '../internal/formFields';
 import { checkboxListRecipe as r } from './CheckboxList.recipe';
 import { dataOf } from '../internal/data';
 
@@ -17,7 +18,7 @@ export interface CheckboxListOption<V extends string = string> {
   /** Trailing content at the end of the label's line: a price, a size, a count. Never shrinks, and is read after the label. */
   endContent?: Child;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 /** `list` stacks plain rows; `divided` rules a hairline between rows, for longer lists such as settings. */
@@ -55,7 +56,7 @@ export type CheckboxListProps<V extends string = string> = FieldOwnProps & Check
   /** Not with `variant="divided"`. @default 'vertical' */
   orientation?: CheckboxListOrientation;
   /** Every box, the one for all included, shows its state and takes focus, but a press does not change it. @default false */
-  isReadOnly?: boolean;
+  readOnly?: boolean;
   className?: string;
   /** On the group; an option's checkbox is `<id>-<value>`. */
   'data-testid'?: string;
@@ -64,7 +65,7 @@ export type CheckboxListProps<V extends string = string> = FieldOwnProps & Check
 /** Several on/off choices under one question, any number of which can be chosen. */
 export function CheckboxList<V extends string = string>(props: CheckboxListProps<V>) {
   const {
-    label, items, hasSelectAll = false, selectAllLabel = liuliText('@liuli.selectAll'), variant = 'list', orientation = 'vertical', isDisabled = false, isReadOnly = false, size: ownSize,
+    label, items, hasSelectAll = false, selectAllLabel = liuliText('@liuli.selectAll'), variant = 'list', orientation = 'vertical', disabled = false, readOnly = false, size: ownSize,
     className, 'data-testid': testId,
   } = props;
   if (variant === 'divided' && orientation === 'horizontal') throw Error(`CheckboxList "${label}": divided rows stack; leave orientation vertical`);
@@ -86,7 +87,7 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
     emit(next);
   };
   // Options the list may change; a disabled one keeps its state through "all" and "none".
-  const free = items.filter(option => !option.isDisabled).map(option => option.value);
+  const free = items.filter(option => !option.disabled).map(option => option.value);
   const on = free.filter(value => chosen.includes(value)).length;
   const setAll = (isOn: boolean) => {
     const next = items.map(option => option.value).filter(each => (free.includes(each) ? isOn : chosen.includes(each)));
@@ -112,10 +113,10 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
                   ref={props.ref}
                   label={selectAllLabel}
                   value={free.length > 0 && on === free.length}
-                  isIndeterminate={on > 0 && on < free.length}
+                  indeterminate={on > 0 && on < free.length}
                   onChange={() => setAll(on < free.length)}
-                  isDisabled={isDisabled || free.length === 0}
-                  isReadOnly={isReadOnly}
+                  disabled={disabled || free.length === 0}
+                  readOnly={readOnly}
                   size={size}
                   className={variant === 'divided' ? r.row.divided : r.all.base}
                   data-testid={testId && `${testId}-all`}
@@ -131,8 +132,8 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
                   endContent={option.endContent}
                   value={chosen.includes(option.value)}
                   onChange={isOn => toggle(option.value, isOn)}
-                  isDisabled={isDisabled || option.isDisabled}
-                  isReadOnly={isReadOnly}
+                  disabled={disabled || option.disabled}
+                  readOnly={readOnly}
                   size={size}
                   className={variant === 'divided' ? r.row.divided : undefined}
                   data-testid={testId && `${testId}-${option.value}`}

@@ -60,7 +60,8 @@
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.mjs\"",
-    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && tsc --noEmit -p tsconfig.json",
+    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && tsc --noEmit -p tsconfig.json && npm run check:names",
+    "check:names": "node ../scripts/check-prop-names.mjs",
     "generate": "node ../core/scripts/generate.mjs .",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

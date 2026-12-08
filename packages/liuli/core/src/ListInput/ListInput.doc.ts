@@ -25,7 +25,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: ['description', 'status'],
-    states: [{ state: 'disabled', from: 'isDisabled; the add button at `max`, the remove buttons at `min`' }],
+    states: [{ state: 'disabled', from: 'disabled; the add button at `max`, the remove buttons at `min`' }],
     keyboard: [
       { keys: 'Tab', effect: 'Through each row\'s controls and its remove button, then to the add button' },
       { keys: 'Enter or Space', effect: 'Removes the row, or adds one' },

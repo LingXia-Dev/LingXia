@@ -184,7 +184,7 @@ test('a long list shows fifty options and says there are more; loading shows a s
   screen.type(screen.getByTestId('item-search'), 'item 11');
   assert.equal(options(screen).length, 11);
   assert.equal(screen.queryAll(node => node.text === 'Keep typing to see more').length, 0);
-  const loading = await renderPage(page('isLoading'));
+  const loading = await renderPage(page('loading'));
   loading.press(loading.getByTestId('item'));
   assert.equal(options(loading).length, 0);
   assert.equal(loading.queryAll(node => node.text === 'None').length, 0);
@@ -227,14 +227,14 @@ test('with a keyboard, no option that can be chosen leaves nothing active; Down 
     import { Combobox } from '@liulidesign/core/Combobox';
     export function render() { return <page><Combobox label="Plan" value="a" onChange={() => {}} items={${items}} searchLabel="Search" noMatchesLabel="None" data-testid="plan" /></page>; }
   `;
-  const none = await renderPage(page(`[{ value: 'a', label: 'Alpha', isDisabled: true }, { value: 'b', label: 'Beta', isDisabled: true }]`), fine);
+  const none = await renderPage(page(`[{ value: 'a', label: 'Alpha', disabled: true }, { value: 'b', label: 'Beta', disabled: true }]`), fine);
   const field = () => none.getByTestId('plan');
   none.focus(field());
   for (const name of ['ArrowDown', 'End', 'ArrowUp', 'Home']) {
     none.key(field(), name);
     assert.equal(field().props.ariaActiveDescendant, undefined, `${name} points at no option`);
   }
-  const some = await renderPage(page(`[{ value: 'a', label: 'Alpha', isDisabled: true }, { value: 'b', label: 'Beta' }]`), fine);
+  const some = await renderPage(page(`[{ value: 'a', label: 'Alpha', disabled: true }, { value: 'b', label: 'Beta' }]`), fine);
   some.focus(some.getByTestId('plan'));
   some.key(some.getByTestId('plan'), 'Escape');
   some.key(some.getByTestId('plan'), 'ArrowDown');

@@ -143,7 +143,7 @@ function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; scheme
           label={t('appearance.import')}
           size="sm"
           startIcon="add"
-          isLoading={importScheme.pending}
+          loading={importScheme.pending}
           clickAction={runImport}
           data-testid="scheme-import"
         />
@@ -247,7 +247,7 @@ function Type({ snapshot, fonts, actions }: { snapshot: Snapshot; fonts: Data['f
           endContent={(
             <Select
               label={t('type.family')}
-              isLabelHidden
+              labelHidden
               size="sm"
               value={effective.family}
               items={fonts.map((family) => ({ value: family, label: family }))}
@@ -262,7 +262,7 @@ function Type({ snapshot, fonts, actions }: { snapshot: Snapshot; fonts: Data['f
           endContent={(
             <NumberInput
               label={t('type.sizeName')}
-              isLabelHidden
+              labelHidden
               size="sm"
               value={shownSize}
               min={SIZE_MIN}
@@ -319,7 +319,7 @@ function InlineImages({ data, actions }: { data: Data; actions: View['actions'] 
           label={t('windows.inlineImages')}
           description={t('windows.inlineImagesHint')}
           value={data.inlineImages?.enabled ?? false}
-          isDisabled={setInlineImages.pending}
+          disabled={setInlineImages.pending}
           onChange={(enabled) => { void setInlineImages.run({ enabled }); }}
           variant="row"
           data-testid="inline-images"
@@ -356,7 +356,7 @@ function Reset({ actions }: { actions: View['actions'] }) {
               label={t('reset.action')}
               variant="destructive"
               size="sm"
-              isLoading={resetAll.pending}
+              loading={resetAll.pending}
               onClick={() => confirming.set(true)}
               data-testid="reset"
             />
@@ -365,13 +365,13 @@ function Reset({ actions }: { actions: View['actions'] }) {
       </ItemList>
       {resetAll.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
       <AlertDialog
-        isOpen={confirming.value}
+        open={confirming.value}
         onOpenChange={(next) => confirming.set(next)}
         label={t('reset.confirmTitle')}
         description={t('reset.confirmMessage')}
         confirmLabel={t('reset.confirm')}
         confirmAction={reset}
-        isDestructive
+        destructive
         cancelLabel={t('common.cancel')}
         data-testid="reset-dialog"
       />

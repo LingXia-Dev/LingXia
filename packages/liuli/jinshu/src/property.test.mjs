@@ -88,7 +88,7 @@ function runSequence(seed) {
       title: 'Property',
       blocks: [heading(1, 'Start', 'h0'), ...['alpha', 'beta', 'gamma', 'delta'].map((w, i) => paragraph(`${w} one two`, `p${i}`))],
     });
-    const source = createJinshuSource({ key: `prop-${seed}`, initialDoc: initial });
+    const source = createJinshuSource({ key: `prop-${seed}`, defaultDoc: initial });
     const editor = fakeChannel();
     source.serve(editor, { doc: source.key, role: 'editor' });
 
@@ -305,7 +305,7 @@ describe('property: found cases', () => {
   const human = (source, ops) => source.apply({ batchId: `h${Math.random()}`, origin: HUMAN, base: source.getState().revision, ops });
 
   it('a merge counts as a change to the block it folds into', () => {
-    const source = createJinshuSource({ key: 'merge-stale', initialDoc: three() });
+    const source = createJinshuSource({ key: 'merge-stale', defaultDoc: three() });
     const read = source.getState().revision;
     assert.deepEqual(errorsIn(human(source, [{ op: 'merge', id: 'p2' }]).problems), []);
     const res = source.apply({ batchId: 'a1', origin: AGENT, base: read, ops: [{ op: 'replace', id: 'p1', markup: '<p id="p1">rewritten</p>' }] });
@@ -314,7 +314,7 @@ describe('property: found cases', () => {
   });
 
   it('undo then redo puts an insert back where it was, after a later insert at the same place', () => {
-    const source = createJinshuSource({ key: 'redo-order', initialDoc: three() });
+    const source = createJinshuSource({ key: 'redo-order', defaultDoc: three() });
     human(source, [{ op: 'insert', at: { after: 'p0' }, blocks: [{ id: 'mine', type: 'paragraph', runs: [{ text: 'mine' }] }] }]);
     source.apply({ batchId: 'a1', origin: AGENT, base: source.getState().revision, ops: [{ op: 'insert', at: { after: 'p0' }, markup: '<p id="theirs">theirs</p>' }] });
     const before = source.getState().doc;
@@ -325,7 +325,7 @@ describe('property: found cases', () => {
 
   it("undoing an agent's delete does not fold a later merge into the restored block", () => {
     const doc = createDocument({ blocks: [...three().blocks, paragraph('three', 'p3')] }); // a delete under the large-edit guard
-    const source = createJinshuSource({ key: 'merge-replay', initialDoc: doc });
+    const source = createJinshuSource({ key: 'merge-replay', defaultDoc: doc });
     source.apply({ batchId: 'del', origin: AGENT, base: source.getState().revision, ops: [{ op: 'delete', id: 'p1' }] });
     human(source, [{ op: 'merge', id: 'p2' }]);
     const before = source.getState().doc;

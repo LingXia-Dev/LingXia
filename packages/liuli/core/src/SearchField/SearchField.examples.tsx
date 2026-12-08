@@ -14,7 +14,7 @@ export function Notes() {
     <view className="gap-3">
       <SearchField
         label="Search notes"
-        isLabelHidden
+        labelHidden
         placeholder="Search notes"
         bind={query}
         resultsLabel={text === '' ? undefined : found.length === 0 ? 'No notes match' : `${found.length} of ${notes.length} notes`}
@@ -29,7 +29,7 @@ export function Notes() {
 
 /** While a search runs elsewhere, the magnifier gives way to a spinner. */
 export function Loading() {
-  return <Held value="lamp">{(query, set) => <SearchField label="Search the catalogue" isLabelHidden placeholder="Search the catalogue" value={query} onChange={set} isLoading resultsLabel="Searching" data-testid="catalogue" />}</Held>;
+  return <Held value="lamp">{(query, set) => <SearchField label="Search the catalogue" labelHidden placeholder="Search the catalogue" value={query} onChange={set} loading resultsLabel="Searching" data-testid="catalogue" />}</Held>;
 }
 
 /** With a label above, where the field is one of several on a form. */
@@ -42,27 +42,27 @@ export function Sizes() {
   const query = useLocal('');
   return (
     <view className="gap-3">
-      <SearchField label="Search, small" isLabelHidden placeholder="Small" clearLabel="Clear" size="sm" bind={query} data-testid="small" />
-      <SearchField label="Search, medium" isLabelHidden placeholder="Medium" clearLabel="Clear" bind={query} />
-      <SearchField label="Search, large" isLabelHidden placeholder="Large" clearLabel="Clear" size="lg" bind={query} data-testid="large" />
+      <SearchField label="Search, small" labelHidden placeholder="Small" clearLabel="Clear" size="sm" bind={query} data-testid="small" />
+      <SearchField label="Search, medium" labelHidden placeholder="Medium" clearLabel="Clear" bind={query} />
+      <SearchField label="Search, large" labelHidden placeholder="Large" clearLabel="Clear" size="lg" bind={query} data-testid="large" />
     </view>
   );
 }
 
 export function StateEmpty() {
-  return <Held value="">{(query, set) => <SearchField label="Search notes" isLabelHidden placeholder="Search notes" value={query} onChange={set} />}</Held>;
+  return <Held value="">{(query, set) => <SearchField label="Search notes" labelHidden placeholder="Search notes" value={query} onChange={set} />}</Held>;
 }
 
 export function StateFilled() {
-  return <Held value="lisbon">{(query, set) => <SearchField label="Search notes" isLabelHidden placeholder="Search notes" value={query} onChange={set} resultsLabel={query === 'lisbon' ? '1 of 6 notes' : undefined} data-testid="filled" />}</Held>;
+  return <Held value="lisbon">{(query, set) => <SearchField label="Search notes" labelHidden placeholder="Search notes" value={query} onChange={set} resultsLabel={query === 'lisbon' ? '1 of 6 notes' : undefined} data-testid="filled" />}</Held>;
 }
 
 export function StateNothing() {
-  return <Held value="zebra">{(query, set) => <SearchField label="Search notes" isLabelHidden placeholder="Search notes" value={query} onChange={set} resultsLabel={query === 'zebra' ? 'No notes match' : undefined} />}</Held>;
+  return <Held value="zebra">{(query, set) => <SearchField label="Search notes" labelHidden placeholder="Search notes" value={query} onChange={set} resultsLabel={query === 'zebra' ? 'No notes match' : undefined} />}</Held>;
 }
 
 export function StateDisabled() {
-  return <SearchField label="Search notes" isLabelHidden placeholder="Search notes" value="" onChange={unused} isDisabled data-testid="disabled" />;
+  return <SearchField label="Search notes" labelHidden placeholder="Search notes" value="" onChange={unused} disabled data-testid="disabled" />;
 }
 
 const fields: SearchFilterField[] = [
@@ -90,7 +90,7 @@ function matches(order: (typeof orders)[number], filter: SearchFilter): boolean 
   switch (filter.operator) {
     case 'contains': return have.includes(want);
     case 'is': return filter.field === 'total' ? order.total === Number(filter.value) : have === want;
-    case 'isNot': return have !== want;
+    case 'is-not': return have !== want;
     case 'greater': return order.total > Number(filter.value);
     case 'less': return order.total < Number(filter.value);
     case 'within': return today - dayOf(order.placed) <= Number(filter.value) * 86_400_000;
@@ -110,8 +110,8 @@ export function Orders() {
   const found = orders.filter(order => filters.value.every(filter => matches(order, filter)) && (typed === '' || `${order.id} ${order.customer}`.toLowerCase().includes(typed)));
   return (
     <view className="self-stretch gap-3">
-      <SearchField label="Search orders" isLabelHidden placeholder="Search orders" bind={query} filters={{ fields, bind: filters }}
-        resultsLabel={found.length === 0 ? 'No orders match' : `${found.length} of ${orders.length} orders`} isResultsLabelHidden data-testid="orders" />
+      <SearchField label="Search orders" labelHidden placeholder="Search orders" bind={query} filters={{ fields, bind: filters }}
+        resultsLabel={found.length === 0 ? 'No orders match' : `${found.length} of ${orders.length} orders`} resultsLabelHidden data-testid="orders" />
       <view role="list" aria-label="Orders found" className="gap-1">
         {found.map(order => <text key={order.id} role="listitem" className="text-footnote text-text">{`${order.id} · ${order.customer} · ${order.total}`}</text>)}
         {found.length === 0 && <text className="text-footnote text-muted">No orders match</text>}
@@ -124,10 +124,10 @@ export function Orders() {
 export function FiltersEmpty() {
   const filters = useLocal<readonly SearchFilter[]>([]);
   const query = useLocal('');
-  return <SearchField label="Search people" isLabelHidden placeholder="Search people" bind={query} filters={{ fields: fields.slice(0, 2), bind: filters }} data-testid="people" />;
+  return <SearchField label="Search people" labelHidden placeholder="Search people" bind={query} filters={{ fields: fields.slice(0, 2), bind: filters }} data-testid="people" />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <SearchField label="Search" isLabelHidden placeholder="Search" clearLabel="Clear" value="" onChange={unused} size="sm" className="w-32" />;
+  return <SearchField label="Search" labelHidden placeholder="Search" clearLabel="Clear" value="" onChange={unused} size="sm" className="w-32" />;
 }

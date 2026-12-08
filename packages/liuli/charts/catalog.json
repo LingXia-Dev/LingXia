@@ -133,8 +133,8 @@
           "default": "'auto'"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "Shown when there is more than one series.",
           "values": [
@@ -254,7 +254,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -310,7 +310,7 @@
         },
         {
           "name": "linesScale",
-          "type": "\"own\" | \"shared\"",
+          "type": "BarChartLinesScale",
           "required": false,
           "description": "Whether the lines read against their own scale at the end, or the bars' one, as a target does.",
           "values": [
@@ -381,7 +381,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -606,7 +606,7 @@
         {
           "name": "WithLines",
           "title": "With lines: an amount and a rate, each on its own scale",
-          "source": "import { useLocal, useView } from '@lingxia/view';\nimport { numberFormat } from '../format';\nimport { BarChart } from '@liulidesign/charts/BarChart';\n\nconst halfYear = [\n  { month: 'Jan', orders: 1240, rate: 0.031 }, { month: 'Feb', orders: 1380, rate: 0.034 }, { month: 'Mar', orders: 1610, rate: 0.029 },\n  { month: 'Apr', orders: 1490, rate: 0.036 }, { month: 'May', orders: 1820, rate: 0.041 }, { month: 'Jun', orders: 2050, rate: 0.044 },\n];\n\n/** With `lines`: orders as bars on their scale, the conversion rate as a line on its own: tap a month to read both. */\nexport function WithLines() {\n  const { language } = useView().env;\n  const month = useLocal<string | null>('May');\n  return (\n    <BarChart\n      rows={halfYear}\n      x=\"month\"\n      y={[{ field: 'orders', label: 'Orders' }]}\n      lines={[{ field: 'rate', label: 'Conversion' }]}\n      barsLabel=\"Orders\"\n      linesLabel=\"Conversion\"\n      formatLines={numberFormat(language, { isPercent: true, maximumFractionDigits: 1 })}\n      label=\"Orders and conversion by month\"\n      title=\"Orders\"\n      description=\"First half\"\n      bind={month}\n      defaultHiddenSeries={[]}\n      data-testid=\"combo\"\n    />\n  );\n}"
+          "source": "import { useLocal, useView } from '@lingxia/view';\nimport { numberFormat } from '../format';\nimport { BarChart } from '@liulidesign/charts/BarChart';\n\nconst halfYear = [\n  { month: 'Jan', orders: 1240, rate: 0.031 }, { month: 'Feb', orders: 1380, rate: 0.034 }, { month: 'Mar', orders: 1610, rate: 0.029 },\n  { month: 'Apr', orders: 1490, rate: 0.036 }, { month: 'May', orders: 1820, rate: 0.041 }, { month: 'Jun', orders: 2050, rate: 0.044 },\n];\n\n/** With `lines`: orders as bars on their scale, the conversion rate as a line on its own: tap a month to read both. */\nexport function WithLines() {\n  const { language } = useView().env;\n  const month = useLocal<string | null>('May');\n  return (\n    <BarChart\n      rows={halfYear}\n      x=\"month\"\n      y={[{ field: 'orders', label: 'Orders' }]}\n      lines={[{ field: 'rate', label: 'Conversion' }]}\n      barsLabel=\"Orders\"\n      linesLabel=\"Conversion\"\n      formatLines={numberFormat(language, { percent: true, maximumFractionDigits: 1 })}\n      label=\"Orders and conversion by month\"\n      title=\"Orders\"\n      description=\"First half\"\n      bind={month}\n      defaultHiddenSeries={[]}\n      data-testid=\"combo\"\n    />\n  );\n}"
         },
         {
           "name": "WithLinesShared",
@@ -862,7 +862,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -929,7 +929,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -1023,7 +1023,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Prices over time as candles: open, high, low and close",
-      "description": "CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingTone` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.",
+      "description": "CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.",
       "keywords": [
         "candlestick chart",
         "ohlc",
@@ -1121,8 +1121,8 @@
           "description": ""
         },
         {
-          "name": "risingTone",
-          "type": "ChartRisingTone",
+          "name": "risingColor",
+          "type": "ChartRisingColor",
           "required": false,
           "description": "By default red in Chinese, Japanese and Korean pages, green elsewhere; a falling period takes the other.",
           "values": [
@@ -1168,7 +1168,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -1235,7 +1235,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -1288,7 +1288,7 @@
         {
           "name": "RedUp",
           "title": "Rising periods in red",
-          "source": "import { CandlestickChart } from '@liulidesign/charts/CandlestickChart';\n\nconst days = Array.from({ length: 20 }, (_, index) => {\n  const drift = 40 + index * 0.6 + Math.sin(index / 2) * 2.4;\n  const open = Math.round((drift + ((index * 7) % 5) * 0.3 - 0.6) * 100) / 100;\n  const close = Math.round((drift + ((index * 3) % 7) * 0.35 - 1) * 100) / 100;\n  const high = Math.round((Math.max(open, close) + 0.4 + ((index * 5) % 4) * 0.25) * 100) / 100;\n  const low = Math.round((Math.min(open, close) - 0.35 - ((index * 11) % 4) * 0.2) * 100) / 100;\n  return { day: `${index + 1} Jun`, open, high, low, close, volume: 1200000 + ((index * 37) % 13) * 180000 };\n});\n\n/** Rising periods in red, as markets in China, Japan and Korea show them. */\nexport function RedUp() {\n  return <CandlestickChart rows={days.slice(0, 12)} x=\"day\" openField=\"open\" highField=\"high\" lowField=\"low\" closeField=\"close\" risingTone=\"red\" label=\"Daily price\" title=\"Price\" size=\"sm\" data-testid=\"redup\" />;\n}"
+          "source": "import { CandlestickChart } from '@liulidesign/charts/CandlestickChart';\n\nconst days = Array.from({ length: 20 }, (_, index) => {\n  const drift = 40 + index * 0.6 + Math.sin(index / 2) * 2.4;\n  const open = Math.round((drift + ((index * 7) % 5) * 0.3 - 0.6) * 100) / 100;\n  const close = Math.round((drift + ((index * 3) % 7) * 0.35 - 1) * 100) / 100;\n  const high = Math.round((Math.max(open, close) + 0.4 + ((index * 5) % 4) * 0.25) * 100) / 100;\n  const low = Math.round((Math.min(open, close) - 0.35 - ((index * 11) % 4) * 0.2) * 100) / 100;\n  return { day: `${index + 1} Jun`, open, high, low, close, volume: 1200000 + ((index * 37) % 13) * 180000 };\n});\n\n/** Rising periods in red, as markets in China, Japan and Korea show them. */\nexport function RedUp() {\n  return <CandlestickChart rows={days.slice(0, 12)} x=\"day\" openField=\"open\" highField=\"high\" lowField=\"low\" closeField=\"close\" risingColor=\"red\" label=\"Daily price\" title=\"Price\" size=\"sm\" data-testid=\"redup\" />;\n}"
         }
       ],
       "gaps": [],
@@ -1402,8 +1402,8 @@
           "description": "A `ChartLegend`."
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "",
           "values": [
@@ -1417,18 +1417,18 @@
           "name": "size",
           "type": "ChartPlotSize",
           "required": false,
-          "description": "The plot's height: 64, 112, 176 or 240, or `fit` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks.",
+          "description": "The plot's height: 64, 112, 176 or 240, or `content` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks.",
           "values": [
-            "fit",
             "xs",
             "sm",
             "md",
-            "lg"
+            "lg",
+            "content"
           ],
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "Stands a skeleton in for the plot; the chart is reported busy.",
@@ -1467,7 +1467,7 @@
           "description": "The words on the retry button. Defaults to \"Try again\" in the page's language."
         },
         {
-          "name": "isEmpty",
+          "name": "empty",
           "type": "boolean",
           "required": false,
           "description": "Shows `emptyLabel` in place of the plot.",
@@ -1525,12 +1525,12 @@
           },
           {
             "name": "mark",
-            "type": "\"line\" | \"square\"",
+            "type": "ChartLegendMark",
             "required": false,
             "description": "`line` draws each swatch as a stroke with the entry's dash.",
             "values": [
-              "square",
-              "line"
+              "line",
+              "square"
             ],
             "default": "'square'"
           },
@@ -1548,7 +1548,7 @@
           },
           {
             "name": "pressedState",
-            "type": "\"selected\" | \"shown\"",
+            "type": "ChartLegendPressedState",
             "required": false,
             "description": "What a pressed entry means to assistive tech: `selected` picks one, `shown` toggles a series.",
             "values": [
@@ -1637,7 +1637,7 @@
         "states": [
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           },
           {
             "state": "pressed",
@@ -1774,17 +1774,17 @@
         {
           "name": "Budget",
           "title": "A plot of your own in the frame",
-          "source": "import { cx } from '@lingxia/view';\nimport { Chart, ChartLegend } from '@liulidesign/charts/Chart';\n\nconst budget = [\n  { key: 'spent', label: 'Spent', amount: 6200, color: 1 as const },\n  { key: 'committed', label: 'Committed', amount: 2300, color: 2 as const },\n  { key: 'left', label: 'Left', amount: 1500, color: 3 as const },\n];\nconst fills = { 1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3' } as const;\nconst percent = (amount: number, parts: readonly { amount: number }[]) => Math.round((amount / parts.reduce((sum, part) => sum + part.amount, 0)) * 100);\nconst dollars = (value: number) => `$${String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',')}`;\n\n/** The frame around a plot of your own: here one bar split into parts, built from plain views. */\nexport function Budget() {\n  return (\n    <Chart\n      label=\"Budget for the quarter\"\n      title=\"Budget\"\n      description=\"Third quarter, $10,000\"\n      summary=\"62% spent, 23% committed, 15% left.\"\n      size=\"fit\"\n      legend={<ChartLegend label=\"Parts\" variant=\"list\" items={budget.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} />}\n      data-testid=\"budget\"\n    >\n      <view aria-hidden className=\"flex-row gap-0.5\">\n        {budget.map(part => <view key={part.key} className={cx('h-6 basis-0 rounded-[calc(var(--radius-sm)*0.5)]', fills[part.color])} style={{ flexGrow: percent(part.amount, budget) }} />)}\n      </view>\n    </Chart>\n  );\n}"
+          "source": "import { cx } from '@lingxia/view';\nimport { Chart, ChartLegend } from '@liulidesign/charts/Chart';\n\nconst budget = [\n  { key: 'spent', label: 'Spent', amount: 6200, color: 1 as const },\n  { key: 'committed', label: 'Committed', amount: 2300, color: 2 as const },\n  { key: 'left', label: 'Left', amount: 1500, color: 3 as const },\n];\nconst fills = { 1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3' } as const;\nconst percent = (amount: number, parts: readonly { amount: number }[]) => Math.round((amount / parts.reduce((sum, part) => sum + part.amount, 0)) * 100);\nconst dollars = (value: number) => `$${String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',')}`;\n\n/** The frame around a plot of your own: here one bar split into parts, built from plain views. */\nexport function Budget() {\n  return (\n    <Chart\n      label=\"Budget for the quarter\"\n      title=\"Budget\"\n      description=\"Third quarter, $10,000\"\n      summary=\"62% spent, 23% committed, 15% left.\"\n      size=\"content\"\n      legend={<ChartLegend label=\"Parts\" variant=\"list\" items={budget.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} />}\n      data-testid=\"budget\"\n    >\n      <view aria-hidden className=\"flex-row gap-0.5\">\n        {budget.map(part => <view key={part.key} className={cx('h-6 basis-0 rounded-[calc(var(--radius-sm)*0.5)]', fills[part.color])} style={{ flexGrow: percent(part.amount, budget) }} />)}\n      </view>\n    </Chart>\n  );\n}"
         },
         {
           "name": "Spending",
           "title": "Eight series colours",
-          "source": "import { cx } from '@lingxia/view';\nimport { Chart, ChartLegend } from '@liulidesign/charts/Chart';\n\nconst percent = (amount: number, parts: readonly { amount: number }[]) => Math.round((amount / parts.reduce((sum, part) => sum + part.amount, 0)) * 100);\nconst dollars = (value: number) => `$${String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',')}`;\nconst spending = [\n  { key: 'rent', label: 'Rent', amount: 1400, color: 1 as const },\n  { key: 'food', label: 'Food', amount: 620, color: 2 as const },\n  { key: 'transport', label: 'Transport', amount: 310, color: 3 as const },\n  { key: 'utilities', label: 'Utilities', amount: 240, color: 4 as const },\n  { key: 'health', label: 'Health', amount: 180, color: 5 as const },\n  { key: 'leisure', label: 'Leisure', amount: 160, color: 6 as const },\n  { key: 'clothes', label: 'Clothes', amount: 120, color: 7 as const },\n  { key: 'gifts', label: 'Gifts', amount: 70, color: 8 as const },\n];\nconst eight = {\n  1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3', 4: 'bg-chart-4', 5: 'bg-chart-5', 6: 'bg-chart-6', 7: 'bg-chart-7', 8: 'bg-chart-8',\n} as const;\n\n/** Eight series colours, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */\nexport function Spending() {\n  return (\n    <Chart\n      label=\"Spending in May\"\n      title=\"Spending\"\n      description=\"May, $3,100\"\n      summary=\"Rent is 45% of spending; food 20%; the other six kinds share the rest.\"\n      size=\"fit\"\n      legend={<ChartLegend label=\"Kinds\" variant=\"list\" items={spending.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} data-testid=\"spending-legend\" />}\n      data-testid=\"spending\"\n    >\n      <view aria-hidden className=\"flex-row gap-0.5\">\n        {spending.map(part => <view key={part.key} className={cx('h-6 basis-0 rounded-[calc(var(--radius-sm)*0.5)]', eight[part.color])} style={{ flexGrow: percent(part.amount, spending) }} data-testid={`part-${part.key}`} />)}\n      </view>\n    </Chart>\n  );\n}"
+          "source": "import { cx } from '@lingxia/view';\nimport { Chart, ChartLegend } from '@liulidesign/charts/Chart';\n\nconst percent = (amount: number, parts: readonly { amount: number }[]) => Math.round((amount / parts.reduce((sum, part) => sum + part.amount, 0)) * 100);\nconst dollars = (value: number) => `$${String(value).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',')}`;\nconst spending = [\n  { key: 'rent', label: 'Rent', amount: 1400, color: 1 as const },\n  { key: 'food', label: 'Food', amount: 620, color: 2 as const },\n  { key: 'transport', label: 'Transport', amount: 310, color: 3 as const },\n  { key: 'utilities', label: 'Utilities', amount: 240, color: 4 as const },\n  { key: 'health', label: 'Health', amount: 180, color: 5 as const },\n  { key: 'leisure', label: 'Leisure', amount: 160, color: 6 as const },\n  { key: 'clothes', label: 'Clothes', amount: 120, color: 7 as const },\n  { key: 'gifts', label: 'Gifts', amount: 70, color: 8 as const },\n];\nconst eight = {\n  1: 'bg-chart-1', 2: 'bg-chart-2', 3: 'bg-chart-3', 4: 'bg-chart-4', 5: 'bg-chart-5', 6: 'bg-chart-6', 7: 'bg-chart-7', 8: 'bg-chart-8',\n} as const;\n\n/** Eight series colours, the theme's `chart-1` to `chart-8`. Past eight, merge the rest. */\nexport function Spending() {\n  return (\n    <Chart\n      label=\"Spending in May\"\n      title=\"Spending\"\n      description=\"May, $3,100\"\n      summary=\"Rent is 45% of spending; food 20%; the other six kinds share the rest.\"\n      size=\"content\"\n      legend={<ChartLegend label=\"Kinds\" variant=\"list\" items={spending.map(part => ({ key: part.key, label: part.label, color: part.color, value: dollars(part.amount) }))} data-testid=\"spending-legend\" />}\n      data-testid=\"spending\"\n    >\n      <view aria-hidden className=\"flex-row gap-0.5\">\n        {spending.map(part => <view key={part.key} className={cx('h-6 basis-0 rounded-[calc(var(--radius-sm)*0.5)]', eight[part.color])} style={{ flexGrow: percent(part.amount, spending) }} data-testid={`part-${part.key}`} />)}\n      </view>\n    </Chart>\n  );\n}"
         },
         {
           "name": "Legends",
           "title": "Legends for bars and for lines",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { ChartLegend } from '@liulidesign/charts/Chart';\n\nconst plans = [\n  { key: 'free', label: 'Free', color: 1 as const, dash: [] },\n  { key: 'team', label: 'Team', color: 2 as const, dash: [6, 4] },\n  { key: 'pro', label: 'Pro', color: 3 as const, dash: [2, 3] },\n];\n\n/** Squares name bars and slices; strokes name lines and carry each line's dash. */\nexport function Legends() {\n  const hidden = useLocal<readonly string[]>(['pro']);\n  const toggle = (key: string) => hidden.set(hidden.value.includes(key) ? hidden.value.filter(each => each !== key) : [...hidden.value, key]);\n  return (\n    <view className=\"gap-5\">\n      <ChartLegend label=\"Plans\" items={plans} data-testid=\"squares\" />\n      <ChartLegend label=\"Plans, as lines\" mark=\"line\" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState=\"shown\" onItemClick={toggle} data-testid=\"lines\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { ChartLegend } from '@liulidesign/charts/Chart';\n\nconst plans = [\n  { key: 'free', label: 'Free', color: 1 as const, dash: [] },\n  { key: 'team', label: 'Team', color: 2 as const, dash: [6, 4] },\n  { key: 'pro', label: 'Pro', color: 3 as const, dash: [2, 3] },\n];\n\n/** Squares name bars and slices; strokes name lines and carry each line's dash. */\nexport function Legends() {\n  const hidden = useLocal<readonly string[]>(['pro']);\n  const toggle = (key: string) => hidden.set(hidden.value.includes(key) ? hidden.value.filter(each => each !== key) : [...hidden.value, key]);\n  return (\n    <view className=\"gap-5\">\n      <ChartLegend label=\"Plans\" items={plans} data-testid=\"squares\" />\n      <ChartLegend label=\"Plans, as lines\" mark=\"line\" items={plans.map(plan => ({ ...plan, hidden: hidden.value.includes(plan.key) }))} pressedState=\"shown\" onItemClick={toggle} data-testid=\"lines\" />\n    </view>\n  );\n}"
         },
         {
           "name": "Readout",
@@ -2178,7 +2178,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -2252,7 +2252,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -2486,7 +2486,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -2562,7 +2562,7 @@
         "states": [
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [],
@@ -2766,8 +2766,8 @@
           "default": "1"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "Where the key \"Less … More\", naming each shade's range, goes.",
           "values": [
@@ -2815,7 +2815,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -2901,7 +2901,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -3139,7 +3139,7 @@
         },
         {
           "name": "yScale",
-          "type": "\"linear\" | \"log\"",
+          "type": "LineChartYScale",
           "required": false,
           "description": "`log` spaces powers of ten evenly, for values that span several of them; values at or below zero leave a gap. A stacked layout stays linear.",
           "values": [
@@ -3173,8 +3173,8 @@
           "description": "A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them."
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "Shown when there is more than one series.",
           "values": [
@@ -3278,7 +3278,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -3351,7 +3351,7 @@
         "states": [
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -3528,7 +3528,7 @@
         {
           "name": "Selected",
           "title": "Scrubbing chooses a row",
-          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst plans = [\n  { month: 'Jan', free: 410, team: 120, pro: 64 }, { month: 'Feb', free: 455, team: 131, pro: 71 }, { month: 'Mar', free: 440, team: 150, pro: 83 },\n  { month: 'Apr', free: 492, team: 171, pro: 88 }, { month: 'May', free: 530, team: 204, pro: 97 }, { month: 'Jun', free: 561, team: 236, pro: 121 },\n];\nconst series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];\n\n/** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */\nexport function Selected() {\n  const month = useLocal<string | null>('Apr');\n  return <LineChart rows={plans} x=\"month\" y={series} label=\"Accounts by plan and month\" bind={month} legendPosition=\"none\" size=\"sm\" data-testid=\"picked\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst plans = [\n  { month: 'Jan', free: 410, team: 120, pro: 64 }, { month: 'Feb', free: 455, team: 131, pro: 71 }, { month: 'Mar', free: 440, team: 150, pro: 83 },\n  { month: 'Apr', free: 492, team: 171, pro: 88 }, { month: 'May', free: 530, team: 204, pro: 97 }, { month: 'Jun', free: 561, team: 236, pro: 121 },\n];\nconst series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];\n\n/** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */\nexport function Selected() {\n  const month = useLocal<string | null>('Apr');\n  return <LineChart rows={plans} x=\"month\" y={series} label=\"Accounts by plan and month\" bind={month} legendPlacement=\"none\" size=\"sm\" data-testid=\"picked\" />;\n}"
         },
         {
           "name": "Gaps",
@@ -3785,8 +3785,8 @@
           "default": "5"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "The legend lists each part with its amount and share.",
           "values": [
@@ -3840,7 +3840,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -3894,9 +3894,9 @@
       "parts": {
         "plot": "view",
         "drawing": "vector",
-        "centre": "view",
-        "centreLabel": "text",
-        "centreValue": "text",
+        "center": "view",
+        "centerLabel": "text",
+        "centerValue": "text",
         "reading": "view"
       },
       "accessibility": {
@@ -3910,7 +3910,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -4216,8 +4216,8 @@
           "description": "The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value."
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "With several series, the legend names each and shows or hides it.",
           "values": [
@@ -4290,7 +4290,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -4359,7 +4359,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -4578,7 +4578,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -4649,7 +4649,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -4866,7 +4866,7 @@
         },
         {
           "name": "xScale",
-          "type": "CartesianKind",
+          "type": "ChartScale",
           "required": false,
           "description": "`log` places x by powers of ten, for values that span them; `time` reads x as instants (milliseconds since 1970) and marks round days, months or hours in the page's time zone.",
           "values": [
@@ -4878,7 +4878,7 @@
         },
         {
           "name": "yScale",
-          "type": "\"linear\" | \"log\"",
+          "type": "ScatterChartYScale",
           "required": false,
           "description": "`log` places y by powers of ten.",
           "values": [
@@ -4888,8 +4888,8 @@
           "default": "'linear'"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "",
           "values": [
@@ -4962,7 +4962,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -5029,7 +5029,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -5534,7 +5534,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "Stands skeletons in for the figure and the change, and leaves out the chart; the group is reported busy.",
@@ -5577,7 +5577,7 @@
         "states": [
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [],
@@ -5912,7 +5912,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -5982,7 +5982,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [
@@ -6076,7 +6076,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "A starting amount, the changes that move it, and the totals they reach",
-      "description": "WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingTone` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.",
+      "description": "WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.",
       "keywords": [
         "waterfall chart",
         "bridge chart",
@@ -6150,8 +6150,8 @@
           "description": ""
         },
         {
-          "name": "risingTone",
-          "type": "ChartRisingTone",
+          "name": "risingColor",
+          "type": "ChartRisingColor",
           "required": false,
           "description": "By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other.",
           "values": [
@@ -6214,7 +6214,7 @@
           "default": "'md'"
         },
         {
-          "name": "isLoading",
+          "name": "loading",
           "type": "boolean",
           "required": false,
           "description": "",
@@ -6281,7 +6281,7 @@
           },
           {
             "state": "busy",
-            "from": "isLoading"
+            "from": "loading"
           }
         ],
         "keyboard": [

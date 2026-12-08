@@ -96,13 +96,13 @@ export function render({ data, actions }: View) {
               <MetadataList label={t('file.defaultFolder')} data-testid="file-default" items={[
                 { id: 'path', label: t('file.defaultFolder'), value: shown(data.defaultFolder) },
               ]} />
-              <Button variant="primary" data-testid="file-choose" isDisabled={choose.pending} onClick={choose.run} label={t('file.openFileChooser')} />
+              <Button variant="primary" data-testid="file-choose" disabled={choose.pending} onClick={choose.run} label={t('file.openFileChooser')} />
               <MetadataList label={t('file.chooseFile')} data-testid="file-selected" items={[
                 { id: 'status', label: t('file.status'), value: shown(chooseStatus) },
                 { id: 'path', label: t('file.selectedPath'), value: shown(chosen?.path || 'None') },
                 { id: 'type', label: t('file.detectedType'), value: shown(chosen?.type || 'Unknown') },
               ]} />
-              <Button data-testid="file-open-selected" isDisabled={!chosen} onClick={() => chosen && openChosen.run(chosen.path)} label={t('file.openSelectedFile')} />
+              <Button data-testid="file-open-selected" disabled={!chosen} onClick={() => chosen && openChosen.run(chosen.path)} label={t('file.openSelectedFile')} />
               <Banner error={openChosen.error} fallback={t('common.requestFailed')} />
             </Section>
           ) : (
@@ -121,7 +121,7 @@ export function render({ data, actions }: View) {
                 />
                 <Button variant="primary"
                   data-testid="file-pdf-open"
-                  isDisabled={streaming || !pdfUrl.value.trim()}
+                  disabled={streaming || !pdfUrl.value.trim()}
                   onClick={() => {
                     progress.set(null);
                     paused.set(false);
@@ -175,7 +175,7 @@ export function render({ data, actions }: View) {
                 <text className="text-xs text-muted">{t('file.autoDetectedFromUrl')}</text>
                 <Button variant="primary"
                   data-testid="file-office-open"
-                  isDisabled={office.pending || !officeUrl.value.trim() || !officeType.value.trim()}
+                  disabled={office.pending || !officeUrl.value.trim() || !officeType.value.trim()}
                   onClick={() => office.run({ url: officeUrl.value.trim(), type: officeType.value.trim() })}
                   label={office.pending ? t('file.fetching') : t('file.fetchOpen')}
                 />

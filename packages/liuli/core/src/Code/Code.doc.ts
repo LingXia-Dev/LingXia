@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'Code as it was written, in a sentence or as a block',
   description:
     'Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. ' +
-    'CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `isWrapped`, and it can carry a title, a copy button and one action of the app\'s. ' +
+    'CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `wrapped`, and it can carry a title, a copy button and one action of the app\'s. ' +
     'It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.',
   keywords: ['code', 'code block', 'snippet', 'monospace', 'pre', 'terminal', 'command'],
   propsType: 'CodeBlockProps',
@@ -17,10 +17,10 @@ export const doc: ComponentDoc = {
     { part: 'inline', required: false, description: 'Code: a fixed-width run on a tint, inside a `<text>`.' },
     { part: 'block', required: false, description: 'CodeBlock: a tinted box, a group named by `label`.' },
     { part: 'header', required: false, description: 'The title, the action and the copy button, over a hairline.' },
-    { part: 'copy', required: false, description: 'A CopyButton at the end of the header, unless `isCopyable` is false: it puts the code on the clipboard and says "Copied".' },
+    { part: 'copy', required: false, description: 'A CopyButton at the end of the header, unless `hasCopyButton` is false: it puts the code on the clipboard and says "Copied".' },
     { part: 'title', required: false, description: 'A file name or a language.' },
     { part: 'scroll', required: false, description: 'The sideways scroll around the code.' },
-    { part: 'wrap', required: false, description: 'With `isWrapped`: the box the wrapped code fills, in place of the sideways scroll.' },
+    { part: 'wrap', required: false, description: 'With `wrapped`: the box the wrapped code fills, in place of the sideways scroll.' },
     { part: 'capped', required: false, description: 'With `maxHeight`: the scroll up and down around the code, under the header.' },
     { part: 'fold', required: false, description: 'With `collapsedLines`, under longer code: a hairline and the button that shows the rest or folds it again.' },
     { part: 'tint', required: false, description: 'A row behind one line: marked, added, removed, or a diff\'s header. In a diff a mark tints only an unchanged line.' },
@@ -64,12 +64,12 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Use Code for what must be typed exactly; use plain emphasis for a term.',
-      'Turn the copy button off (`isCopyable={false}`) only for code people read and do not paste: an example response.',
+      'Turn the copy button off (`hasCopyButton={false}`) only for code people read and do not paste: an example response.',
       'Cap a long file with `maxHeight` so the page around it stays in reach; in a feed of answers, fold it with `collapsedLines` so each one is short until asked.',
     ],
     dont: [
       'Put prose in a block to set it apart; that is a Card or a Banner.',
-      'Break a long line by hand to make it fit; it scrolls, or use `isWrapped` for prose-like text such as a prompt.',
+      'Break a long line by hand to make it fit; it scrolls, or use `wrapped` for prose-like text such as a prompt.',
       'Wrap code whose line breaks carry meaning; a wrapped line reads as two.',
     ],
   },
@@ -88,7 +88,7 @@ export const doc: ComponentDoc = {
   gaps: [],
   limits: [
     'Colouring reads tokens, not meaning: a name is coloured as a type by its capital, and a regular expression in JavaScript is not told from division.',
-    'With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `isWrapped` does not go with them.',
+    'With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `wrapped` does not go with them.',
     'Code past 64 KiB or about 800 coloured runs is several texts, one under another; a selection stays inside one of them.',
   ],
   playground: { props: { code: 'npm run build', label: 'Build command', title: 'Terminal' } },

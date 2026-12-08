@@ -20,7 +20,7 @@ export interface MultiSelectOption {
   /** An icon by name from the set, or a definition, before the label in the list; hidden from assistive tech. */
   icon?: IconRef;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 export type MultiSelectBinding =
@@ -65,7 +65,7 @@ export type MultiSelectProps = FieldOwnProps & MultiSelectBinding & {
 /** Several choices from a list, shown as tokens in the field, with Field\'s label, help text and status. */
 export function MultiSelect(props: MultiSelectProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
     items, placeholder, addLabel = liuliText('@liuli.add'), removeLabel = (label: string) => liuliText('@liuli.removeNamed', { name: label }), className, 'data-testid': testId,
     hasSearch = false, hasSelectAll = false, selectAllLabel = liuliText('@liuli.selectAll'), maxTokens,
   } = props;
@@ -90,21 +90,21 @@ export function MultiSelect(props: MultiSelectProps) {
   const needle = query.value.trim().toLocaleLowerCase();
   const listed = needle === '' ? items : items.filter(option => option.label.toLocaleLowerCase().includes(needle));
   // Select all reaches the options listed and open to change; the rest keep what they are.
-  const open = listed.filter(option => !option.isDisabled);
+  const open = listed.filter(option => !option.disabled);
   const onCount = open.filter(option => chosen.includes(option.value)).length;
   const isAll = open.length > 0 && onCount === open.length;
   const isNone = listed.length === 0;
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
@@ -115,21 +115,21 @@ export function MultiSelect(props: MultiSelectProps) {
           aria-label={control['aria-label']}
           aria-describedby={control['aria-describedby']}
           data-testid={testId} {...dataOf(props)}
-          className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], isDisabled && r.box.disabled)}
+          className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], disabled && r.box.disabled)}
         >
           {shown.map(option => (
             <Token
               key={option.value}
               label={option.label}
               size="sm"
-              isDisabled={isDisabled || option.isDisabled}
+              disabled={disabled || option.disabled}
               removeLabel={removeLabel(option.label)}
               onRemove={() => toggle(option.value, false)}
               data-testid={testId && `${testId}-token-${option.value}`}
             />
           ))}
           {counted > 0 && (
-            <text aria-label={liuliText('@liuli.multiSelect.more', { count: counted })} data-testid={testId && `${testId}-more`} className={cx(r.more.base, isDisabled && r.more.disabled)}>
+            <text aria-label={liuliText('@liuli.multiSelect.more', { count: counted })} data-testid={testId && `${testId}-more`} className={cx(r.more.base, disabled && r.more.disabled)}>
               {`+${counted}`}
             </text>
           )}
@@ -138,7 +138,7 @@ export function MultiSelect(props: MultiSelectProps) {
             label={addLabel}
             size="sm"
             alignment="end"
-            hasCloseOnSelect={false}
+            keepOpen
             // A list that closes starts over: the next opening shows every option.
             onOpenChange={next => { if (!next) query.set(''); }}
             items={[
@@ -148,7 +148,7 @@ export function MultiSelect(props: MultiSelectProps) {
                   id: '__all',
                   label: selectAllLabel,
                   value: isAll,
-                  isIndeterminate: onCount > 0,
+                  indeterminate: onCount > 0,
                   onChange: isOn => set(isOn ? [...chosen, ...open.map(option => option.value)] : chosen.filter(value => !open.some(option => option.value === value))),
                   'data-testid': testId && `${testId}-all`,
                 },
@@ -161,19 +161,19 @@ export function MultiSelect(props: MultiSelectProps) {
                 description: option.description,
                 icon: option.icon,
                 value: chosen.includes(option.value),
-                isDisabled: option.isDisabled,
+                disabled: option.disabled,
                 onChange: isOn => toggle(option.value, isOn),
                 'data-testid': testId && `${testId}-${option.value}`,
               })),
             ]}
             header={hasSearch || isNone ? (
               <>
-                {hasSearch && <SearchField bind={query} label={liuliText('@liuli.search')} isLabelHidden placeholder={liuliText('@liuli.search')} size="sm" data-testid={testId && `${testId}-search`} />}
+                {hasSearch && <SearchField bind={query} label={liuliText('@liuli.search')} labelHidden placeholder={liuliText('@liuli.search')} size="sm" data-testid={testId && `${testId}-search`} />}
                 {isNone && <text role="status" className={r.none.base}>{liuliText('@liuli.noMatches')}</text>}
               </>
             ) : undefined}
           >
-            <IconButton ref={props.ref} label={addLabel} icon="add" size="sm" isDisabled={isDisabled} className={r.add.base} data-testid={testId && `${testId}-add`} />
+            <IconButton ref={props.ref} label={addLabel} icon="add" size="sm" disabled={disabled} className={r.add.base} data-testid={testId && `${testId}-add`} />
           </Menu>
         </view>
       )}

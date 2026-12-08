@@ -2,7 +2,7 @@ import { cx, type VectorPath } from '@lingxia/view';
 import { useBoxes } from '@liulidesign/core/internal/boxes';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { chartRecipe as r } from '../Chart/Chart.recipe';
-import { numberOf, referenceEnds, referenceTop, textOf, type ChartAutoMark, type ChartLevel, type ChartReference, type ChartRow } from './data';
+import { numberOf, referenceEnds, referenceTop, textOf, type ChartAutoMark, type ChartLevel, type ChartReference, type ChartRow } from '../data';
 import { placeReferences, type Extent, type ReferenceLine, type ReferencePlace } from './geometry';
 
 // The space between a label and its line, in points: `pb-0.5` and `pt-0.5`.

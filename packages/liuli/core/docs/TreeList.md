@@ -35,7 +35,7 @@ const folders: TreeNode[] = [
   { id: 'shared', label: 'Shared with me', icon: 'users', endText: '6', children: [
     { id: 'plan', label: 'Q3 plan', icon: 'file' },
   ] },
-  { id: 'archive', label: 'Archive', icon: 'folder', isDisabled: true },
+  { id: 'archive', label: 'Archive', icon: 'folder', disabled: true },
 ];
 
 /** Folders with their notes: a branch opens in place, and the row that was pressed is the current one. */
@@ -205,7 +205,7 @@ export function People() {
 - Pattern: tree.
 - Name: label.
 - Description: none.
-- States: expanded (from openBranches, or defaultOpenBranches and the rows opened since); selected (from value or bind); disabled (from isDisabled on a node).
+- States: expanded (from openBranches, or defaultOpenBranches and the rows opened since); selected (from value or bind); disabled (from disabled on a node).
 - Up and Down: Move between the rows in view.
 - Right: Opens a closed branch; on an open one, moves to its first child (Left, right to left).
 - Left: Closes an open branch; on any other row, moves to its parent (Right, right to left).

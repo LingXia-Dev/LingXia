@@ -42,8 +42,8 @@ export interface ComponentDoc {
   /**
    * Puts the component in the gallery's playground, starting from these plain props. With `fixture`, the
    * examples file exports `playground()`, returning the props that are not plain values (items, children, labels made by a function).
-   * The playground keeps `value` and `isOpen` itself through `onChange` and `onOpenChange`. `opener` labels a button on the
-   * stage that sets `isOpen`, for an overlay with no trigger of its own.
+   * The playground keeps `value` and `open` itself through `onChange` and `onOpenChange`. `opener` labels a button on the
+   * stage that sets `open`, for an overlay with no trigger of its own.
    */
   readonly playground?: { readonly props: Readonly<Record<string, string | number | boolean | null>>; readonly fixture?: boolean; readonly opener?: string };
   /** Optional translations of the prose fields, keyed by BCP 47 tag (`zh-Hans`). */

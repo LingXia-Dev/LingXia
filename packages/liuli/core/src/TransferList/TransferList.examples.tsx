@@ -8,7 +8,7 @@ const people: TransferListItem[] = [
   { value: 'dara', label: 'Dara Novak', description: 'Research' },
   { value: 'eli', label: 'Eli Haddad', description: 'Support' },
   { value: 'fay', label: 'Fay Moreau', description: 'Design' },
-  { value: 'gus', label: 'Gus Larsen', description: 'Owner, always on the project', isDisabled: true },
+  { value: 'gus', label: 'Gus Larsen', description: 'Owner, always on the project', disabled: true },
   { value: 'hana', label: 'Hana Sato', description: 'Marketing' },
 ];
 
@@ -17,7 +17,7 @@ export function Members() {
   const members = useLocal<readonly string[]>(['chen', 'gus']);
   return (
     <view className="gap-2">
-      <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} data-testid="members" />
+      <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} hasSearch data-testid="members" />
       <text className="text-footnote text-muted" data-testid="said">{`On the project: ${members.value.join(', ')}`}</text>
     </view>
   );
@@ -27,10 +27,10 @@ export function Members() {
 export function Columns() {
   const columns = useLocal<readonly string[]>(['name', 'status']);
   const items = ['Name', 'Status', 'Owner', 'Due date', 'Priority'].map(label => ({ value: label.toLowerCase().replace(' ', '-'), label }));
-  return <TransferList label="Table columns" sourceLabel="Hidden" targetLabel="Shown" items={items} bind={columns} hasSearch={false} data-testid="columns" />;
+  return <TransferList label="Table columns" sourceLabel="Hidden" targetLabel="Shown" items={items} bind={columns} data-testid="columns" />;
 }
 
 export function Specimen() {
   const members = useLocal<readonly string[]>(['chen']);
-  return <TransferList label="Project members" items={people.slice(0, 4)} bind={members} hasSearch={false} className="w-full" />;
+  return <TransferList label="Project members" items={people.slice(0, 4)} bind={members} className="w-full" />;
 }

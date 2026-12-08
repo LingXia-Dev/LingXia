@@ -8,9 +8,11 @@ import { VideoPlayer } from '../VideoPlayer/VideoPlayer';
 import { lightboxRecipe as r } from './Lightbox.recipe';
 import { dataOf } from '../internal/data';
 
+export type LightboxItemType = 'image' | 'video';
+
 export interface LightboxItem {
   /** `video` plays the file or stream at `src` with its controls; a picture by default. @default 'image' */
-  type?: 'image' | 'video';
+  type?: LightboxItemType;
   src: string;
   /** What the picture or the video shows: a picture's alternative text, a video's name. */
   alt: string;
@@ -38,15 +40,15 @@ export type LightboxBinding =
 
 export type LightboxProps = LightboxBinding & {
   /** Whether it is shown. A closed lightbox renders nothing. */
-  isOpen: boolean;
+  open: boolean;
   /** Called with `false` on a close request: Escape, back, the close button, a swipe down. */
-  onOpenChange: (isOpen: boolean) => void;
+  onOpenChange: (open: boolean) => void;
   /** The lightbox's accessible name: "Photos of the house". */
   label: string;
   /** Pictures and videos, one at a time. */
   items: readonly LightboxItem[];
   /** A video plays as it comes into view. Every video pauses when it leaves the view or the lightbox closes. @default false */
-  isAutoPlay?: boolean;
+  autoPlay?: boolean;
   /** The close button's name: "Close". Defaults to "Close" in the page's language. */
   closeLabel?: string;
   /** Where the viewer is, written by the app, from index 0: `(index, count) => \`${index + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. */
@@ -65,7 +67,7 @@ const zoomStep = 2;
 const maxZoom = 4;
 
 /** Pictures and videos one at a time over the whole screen, shown whole. */
-export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = false, bind, value, onChange, closeLabel = liuliText('@liuli.close'), itemLabel = (index: number, count: number) => liuliText('@liuli.pictureOf', { page: index + 1, count }), hasZoom = false, zoomInLabel = liuliText('@liuli.zoomIn'), zoomOutLabel = liuliText('@liuli.zoomOut'), 'data-testid': testId, ...attributes }: LightboxProps) {
+export function Lightbox({ open, onOpenChange, label, items, autoPlay = false, bind, value, onChange, closeLabel = liuliText('@liuli.close'), itemLabel = (index: number, count: number) => liuliText('@liuli.pictureOf', { page: index + 1, count }), hasZoom = false, zoomInLabel = liuliText('@liuli.zoomIn'), zoomOutLabel = liuliText('@liuli.zoomOut'), 'data-testid': testId, ...attributes }: LightboxProps) {
   const local = useLocal(0);
   const cell = bind ?? local;
   const current = onChange !== undefined ? value ?? 0 : cell.value;
@@ -93,7 +95,7 @@ export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = fals
   const stage = canZoom ? zoom.props : swipe.props;
   return (
     <dialog
-      open={isOpen}
+      open={open}
       onOpenChange={close}
       closedBy="closerequest"
       aria-label={label}
@@ -119,7 +121,7 @@ export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = fals
             <view key={`item-${place}`} role="listitem" className={r.page.base}>
               {each.type === 'video'
                 ? place === at
-                  ? <VideoPlayer player={player} label={each.alt} src={each.src} poster={each.poster} isAutoPlay={isAutoPlay} data-testid={testId && `${testId}-video-${place}`} className={r.video.base} />
+                  ? <VideoPlayer player={player} label={each.alt} src={each.src} poster={each.poster} autoPlay={autoPlay} data-testid={testId && `${testId}-video-${place}`} className={r.video.base} />
                   : <image src={each.poster ?? ''} alt={each.alt} className={r.image.base} />
                 : (
                   // Every page keeps the same frame, so the picture in view gaining the gestures rebuilds no image.

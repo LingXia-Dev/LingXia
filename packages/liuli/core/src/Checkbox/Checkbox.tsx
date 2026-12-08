@@ -1,6 +1,7 @@
 import { cx, useContext, useId, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
-import { FormFields, type FieldOwnProps } from '../Field/Field';
+import { type FieldOwnProps } from '../Field/Field';
+import { FormFields } from '../internal/formFields';
 import { liuliText } from '../i18n/text';
 import { InfoTip } from '../InfoTip/InfoTip';
 import { fieldRecipe } from '../Field/Field.recipe';
@@ -30,10 +31,10 @@ export type CheckboxProps = FieldOwnProps & CheckboxBinding & {
   /** A `useElement()` handle on the checkbox: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
   /**
-   * An async change, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner;
+   * A change action, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner;
    * if it fails, it changes back and says so in its status line. A rejection is logged with the label.
    */
-  changeAction?: (value: boolean) => Promise<unknown>;
+  changeAction?: (value: boolean) => void | Promise<unknown>;
   /** Said in the status line when `changeAction` fails. Defaults to a short "try again", in the page's language. */
   failedMessage?: string;
   /** Before the label, after the mark: an icon, a logo, an avatar. Not read; the label names the option. */
@@ -41,9 +42,9 @@ export type CheckboxProps = FieldOwnProps & CheckboxBinding & {
   /** Trailing content at the end of the label's line: a price, a size, a count. Never shrinks, and is read after the label. */
   endContent?: Child;
   /** Stands for a set that is partly chosen: draws a dash and is read as mixed. A press asks for all; the app clears it when the set is all or none. @default false */
-  isIndeterminate?: boolean;
+  indeterminate?: boolean;
   /** Shows its state and takes focus, but a press does not change it: a setting the person may see but not change here. @default false */
-  isReadOnly?: boolean;
+  readOnly?: boolean;
   className?: string;
   /** On the checkbox. */
   'data-testid'?: string;
@@ -56,8 +57,8 @@ export type CheckboxProps = FieldOwnProps & CheckboxBinding & {
  */
 export function Checkbox(props: CheckboxProps) {
   const {
-    label, isLabelHidden = false, description, status, isRequired = false, hasRequiredMark: ownRequiredMark, optionalLabel: ownOptionalLabel, info,
-    isDisabled = false, disabledMessage, size: ownSize, isIndeterminate = false, isReadOnly = false, changeAction, failedMessage, startContent, endContent, className, 'data-testid': testId,
+    label, labelHidden = false, description, status, required = false, hasRequiredMark: ownRequiredMark, optionalLabel: ownOptionalLabel, info,
+    disabled = false, disabledMessage, size: ownSize, indeterminate = false, readOnly = false, changeAction, failedMessage, startContent, endContent, className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
   const id = useId();
@@ -69,26 +70,26 @@ export function Checkbox(props: CheckboxProps) {
   const form = useContext(FormFields);
   const hasRequiredMark = ownRequiredMark ?? form.marks === 'required';
   const optionalLabel = ownOptionalLabel ?? (form.marks === 'optional' ? liuliText('@liuli.optional') : undefined);
-  const hasOptional = optionalLabel !== undefined && !isRequired && !isLabelHidden;
-  const hasInfo = info !== undefined && !isLabelHidden;
+  const hasOptional = optionalLabel !== undefined && !required && !labelHidden;
+  const hasInfo = info !== undefined && !labelHidden;
   const checked = props.bind ? props.bind.value : props.value;
   const apply = (next: boolean) => (props.bind ? props.bind.set(next) : props.onChange(next));
   const { isPending, failure, change } = useChangeAction('Checkbox', label, apply, changeAction, failedMessage);
   // A failed action is said where the field's own status goes, until the next change.
   const shownStatus = failure !== undefined ? { type: 'error' as const, message: failure } : status;
-  const isMixed = isIndeterminate && !checked;
+  const isMixed = indeterminate && !checked;
   const state = checked ? 'on' : isMixed ? 'mixed' : 'off';
-  const help = isDisabled && disabledMessage ? disabledMessage : description;
+  const help = disabled && disabledMessage ? disabledMessage : description;
   const semantics = {
     'aria-label': label,
     'aria-describedby': describedBy(endContent !== undefined && endId, hasOptional && optionalId, help !== undefined && helpId, hasMessage(shownStatus) && statusId),
     'aria-invalid': status?.type === 'error' || undefined,
-    'aria-required': isRequired || undefined,
+    'aria-required': required || undefined,
   };
   const labelOnly = (
-    <text className={cx(r.label.base, endContent !== undefined && !hasOptional && r.label.beside, r.label.size[size], isDisabled && r.label.disabled, isLabelHidden && r.label.hidden)}>
+    <text className={cx(r.label.base, endContent !== undefined && !hasOptional && r.label.beside, r.label.size[size], disabled && r.label.disabled, labelHidden && r.label.hidden)}>
       {label}
-      {isRequired && hasRequiredMark && <span className={fieldRecipe.required.base}>{' *'}</span>}
+      {required && hasRequiredMark && <span className={fieldRecipe.required.base}>{' *'}</span>}
     </text>
   );
   const labelText = !hasOptional ? labelOnly : (
@@ -101,17 +102,17 @@ export function Checkbox(props: CheckboxProps) {
     <view className={r.row.base}>
       <view aria-hidden className={r.line.base}>
         <text className={cx(r.ghost.base, r.label.size[size])}>{'\u200B'}</text>
-        <view className={cx(r.box.base, r.box.size[size], r.box.state[`${checked || isMixed ? 'on' : 'off'}${isDisabled ? 'Disabled' : isReadOnly ? 'ReadOnly' : ''}` as const], !checked && !isMixed && status?.type === 'error' && r.box.invalid)}>
+        <view className={cx(r.box.base, r.box.size[size], r.box.state[`${checked || isMixed ? 'on' : 'off'}${disabled ? 'Disabled' : readOnly ? 'ReadOnly' : ''}` as const], !checked && !isMixed && status?.type === 'error' && r.box.invalid)}>
           {checked && <Glyph name="check" weight={2.5} className={r.mark.base} />}
-          {isMixed && <view className={cx(r.dash.base, isDisabled && r.dash.disabled)} />}
+          {isMixed && <view className={cx(r.dash.base, disabled && r.dash.disabled)} />}
         </view>
       </view>
-      {startContent !== undefined && <view aria-hidden className={cx(r.start.base, isDisabled && r.start.disabled)}>{startContent}</view>}
+      {startContent !== undefined && <view aria-hidden className={cx(r.start.base, disabled && r.start.disabled)}>{startContent}</view>}
       <view className={r.text.base}>
         {endContent === undefined ? labelText : (
           <view className={r.top.base}>
             {labelText}
-            <view id={endId} aria-hidden className={cx(r.end.base, isDisabled && r.end.disabled)}>{endContent}</view>
+            <view id={endId} aria-hidden className={cx(r.end.base, disabled && r.end.disabled)}>{endContent}</view>
           </view>
         )}
         {help !== undefined && <text id={helpId} className={r.description.base}>{help}</text>}
@@ -128,11 +129,11 @@ export function Checkbox(props: CheckboxProps) {
       aria-invalid={semantics['aria-invalid']}
       aria-required={semantics['aria-required']}
       indeterminate={isMixed || undefined}
-      disabled={isDisabled}
-      readOnly={isReadOnly || undefined}
+      disabled={disabled}
+      readOnly={readOnly || undefined}
       data-testid={testId} {...dataOf(props)}
       data-state={state}
-      className={cx(r.control.base, !isReadOnly && r.control.pressable)}
+      className={cx(r.control.base, !readOnly && r.control.pressable)}
     >
       {content}
     </checkbox>
@@ -147,11 +148,11 @@ export function Checkbox(props: CheckboxProps) {
       aria-invalid={semantics['aria-invalid']}
       aria-required={semantics['aria-required']}
       indeterminate={isMixed || undefined}
-      disabled={isDisabled}
-      readOnly={isReadOnly || undefined}
+      disabled={disabled}
+      readOnly={readOnly || undefined}
       data-testid={testId} {...dataOf(props)}
       data-state={state}
-      className={cx(r.control.base, !isReadOnly && r.control.pressable)}
+      className={cx(r.control.base, !readOnly && r.control.pressable)}
     >
       {content}
     </checkbox>

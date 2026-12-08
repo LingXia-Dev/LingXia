@@ -91,7 +91,7 @@ export const doc: ComponentDoc = {
       'Set `onAskAgent` to offer "Ask the agent" in each block\'s menu, and open the app\'s own conversation with those blocks.',
       'Give the source `media.pick` to offer images, video, audio and files; without it, the editor offers none.',
       'Set `saveMode: \'auto\'` on the source to save 1.5 s after the person stops editing, and at once when the page hides or the editor closes; an agent\'s edit alone never saves.',
-      'Offer writing focus with `isTypewriter` (the caret\'s line stays at the middle of the scroll) and `isFocusMode` (every block but the edited one dims); hiding the app\'s own chrome stays the app\'s.',
+      'Offer writing focus with `typewriterMode` (the caret\'s line stays at the middle of the scroll) and `focusMode` (every block but the edited one dims); hiding the app\'s own chrome stays the app\'s.',
     ],
     dont: [
       'Apply an agent\'s edit in the page; it goes through the source so the change bar, undo and history see it.',
@@ -114,7 +114,7 @@ export const doc: ComponentDoc = {
     'History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.',
     '`openAt` brings the block to the nearest edge of the scroll, not to its top.',
     'A table\'s header row scrolls with the page; it does not stay pinned.',
-    '`isTypewriter` centres the caret\'s line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.',
+    '`typewriterMode` centres the caret\'s line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.',
     'Find counts and steps through at most 999 matches; Replace all replaces every one.',
   ],
   related: ['JinshuView', 'JinshuDiff', 'Outline'],

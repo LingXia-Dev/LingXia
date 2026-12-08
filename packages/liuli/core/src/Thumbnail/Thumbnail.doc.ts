@@ -36,7 +36,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Write `alt` for what the picture shows, not "photo" or its file name.',
-      'Use `fill` in a grid so the columns set the width.',
+      'Use `full` in a grid so the columns set the width.',
     ],
     dont: [
       'Use a thumbnail for a person; that is an Avatar.',

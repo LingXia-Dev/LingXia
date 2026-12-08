@@ -6,30 +6,30 @@ import { dataOf } from '../internal/data';
 import { useBoxes } from '../internal/boxes';
 import { warnOnce } from '../internal/warn';
 
-/** `equal` shares the row; `content` makes each tab as wide as its label. Either row scrolls when the labels do not fit. */
-export type TabsWidth = 'equal' | 'content';
+/** `fill` shares the row; `content` makes each tab as wide as its label. Either row scrolls when the labels do not fit. */
+export type TabsWidth = 'fill' | 'content';
 
 export type TabItem = {
   /** What `value` and `onChange` carry. */
   value: string;
-  /** The tab's text and accessible name; with `isLabelHidden`, its name alone. */
+  /** The tab's text and accessible name; with `labelHidden`, its name alone. */
   label: string;
   /** A short count after the label, such as unread items: "3". Read with the name ("Inbox, 3"), not announced when it changes. */
   badge?: string;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** Drawn in place of `icon` while the tab is chosen: the same shape filled, `star-filled`. */
   selectedIcon?: IconRef;
 } & (
   | {
       /** An icon by name from the set, or a definition, before the label. */
       icon?: IconRef;
-      isLabelHidden?: false;
+      labelHidden?: false;
     }
   | {
       icon: IconRef;
       /** Shows the icon alone; the label still names the tab. @default false */
-      isLabelHidden: true;
+      labelHidden: true;
     }
 );
 
@@ -53,8 +53,8 @@ export type TabsProps = TabsBinding & {
   label: string;
   /** The tabs, in order. */
   items: readonly TabItem[];
-  /** How wide a tab is. `content` suits many tabs or long labels. @default 'equal' */
-  tabWidth?: TabsWidth;
+  /** How wide a tab is. `content` suits many tabs or long labels. @default 'fill' */
+  width?: TabsWidth;
   /** The chosen tab's panel. */
   children?: Child;
   className?: string;
@@ -63,7 +63,7 @@ export type TabsProps = TabsBinding & {
 };
 
 /** Tabs over one panel: one Tab stop for the row, arrows move between tabs and choose on arrival. */
-export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabWidth: width = 'equal', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
+export function Tabs({ label, items, bind, value: own, onChange: ownChange, width = 'fill', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();
@@ -84,7 +84,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
   const overflows = room !== undefined && isMeasured && total > room + 0.5;
   const share = 100 / Math.max(1, items.length);
-  const place = index < 0 ? undefined : width === 'equal' && (!isMeasured || isEven)
+  const place = index < 0 ? undefined : width === 'fill' && (!isMeasured || isEven)
     ? { width: `${share}%` as const, translate: [`${index * 100}%`, 0] as const }
     : isMeasured
       ? { width: widths[index], translate: [widths.slice(0, index).reduce<number>((sum, each) => sum + (each ?? 0), 0), 0] as const }
@@ -104,7 +104,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
               </view>
             )}
             {items.map((item, at) => {
-              const isSelected = at === index;
+              const selected = at === index;
               const tabId = `${id}-${item.value}`;
               return (
                 <button
@@ -112,22 +112,22 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
                   role="tab"
                   id={tabId}
                   aria-label={item.badge === undefined ? item.label : `${item.label}, ${item.badge}`}
-                  aria-selected={isSelected}
-                  data-state={isSelected ? 'on' : 'off'}
-                  disabled={item.isDisabled}
+                  aria-selected={selected}
+                  data-state={selected ? 'on' : 'off'}
+                  disabled={item.disabled}
                   data-testid={testId && `${testId}-${item.value}`}
                   // A tab chosen at the row's edge is brought fully into view.
-                  onClick={() => { if (!isSelected) { onChange(item.value); reveal(tabId); } }}
+                  onClick={() => { if (!selected) { onChange(item.value); reveal(tabId); } }}
                   // Its content box is the whole tab: the padding sits on the content inside.
                   onLayout={boxes.of(at).report}
                   className={cx(r.tab.base, r.tab[width], r.tab.underline)}
                 >
                   <view aria-hidden className={cx(r.content.base, r.content.pad[width])}>
-                    {item.icon !== undefined && <Glyph name={isSelected ? item.selectedIcon ?? item.icon : item.icon} side={20} className={cx(r.icon.base, isSelected ? r.icon.selected : r.icon.unselected)} />}
-                    {!item.isLabelHidden && <text className={cx(r.label.base, r.label.underline, isSelected ? r.label.selected : r.label.unselected)}>{item.label}</text>}
+                    {item.icon !== undefined && <Glyph name={selected ? item.selectedIcon ?? item.icon : item.icon} side={20} className={cx(r.icon.base, selected ? r.icon.selected : r.icon.unselected)} />}
+                    {!item.labelHidden && <text className={cx(r.label.base, r.label.underline, selected ? r.label.selected : r.label.unselected)}>{item.label}</text>}
                     {item.badge !== undefined && (
                       <view className={r.badge.base}>
-                        <text className={cx(r.badge.label, isSelected ? r.label.selected : r.label.unselected)}>{item.badge}</text>
+                        <text className={cx(r.badge.label, selected ? r.label.selected : r.label.unselected)}>{item.badge}</text>
                       </view>
                     )}
                   </view>

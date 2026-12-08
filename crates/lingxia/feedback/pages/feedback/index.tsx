@@ -45,7 +45,7 @@ function dialogLayer(dialog: DialogData, answer: (choice: Choice) => void) {
     const choose = (index: number) => () => { chosen = true; answer(index); };
     const cancel = () => { void Promise.resolve().then(() => { if (!chosen) answer('cancel'); }); };
     return (
-      <ActionSheet key={`sheet-${dialog.key}`} isOpen onOpenChange={cancel} label={dialog.label} isLabelHidden
+      <ActionSheet key={`sheet-${dialog.key}`} open onOpenChange={cancel} label={dialog.label} labelHidden
         cancelLabel={dialog.cancel} data-testid="lx-action-sheet"
         items={dialog.items.map((item, index) => ({
           id: `item-${index}`, label: item, variant: dialog.destructive ? 'destructive' : 'default',
@@ -57,9 +57,9 @@ function dialogLayer(dialog: DialogData, answer: (choice: Choice) => void) {
   let confirmed = false;
   const cancel = () => { if (!confirmed) answer(dialog.kind === 'alert' ? 'confirm' : 'cancel'); };
   return (
-    <AlertDialog key={`modal-${dialog.key}`} isOpen onOpenChange={cancel} label={dialog.title || dialog.message}
+    <AlertDialog key={`modal-${dialog.key}`} open onOpenChange={cancel} label={dialog.title || dialog.message}
       description={dialog.title && dialog.message ? dialog.message : undefined} data-testid="lx-modal"
-      confirmLabel={dialog.confirm} confirmAction={async () => { confirmed = true; answer('confirm'); }} isDestructive={dialog.destructive}
+      confirmLabel={dialog.confirm} confirmAction={async () => { confirmed = true; answer('confirm'); }} destructive={dialog.destructive}
       hasCancel={dialog.kind === 'confirm'} cancelLabel={dialog.cancel} />
   );
 }

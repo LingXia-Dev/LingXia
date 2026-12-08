@@ -82,7 +82,7 @@ export function Budget() {
 | `defaultValue` | `string \| null` |  |  |
 | `bind` | `Local<string \| null>` |  |  |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  |  |
 | `emptyHint` | `string` |  |  |
@@ -113,7 +113,7 @@ export function Budget() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the stages in the reading list.
 - Enter or Space: Chooses the stage, or lets it go.
 - Each stage is read with its amount and where it flows, or for a final stage where it came from.

@@ -1,1 +1,1 @@
-export { numberFormat, type ChartNumberFormat } from '../internal/data';
+export { numberFormat, type ChartNumberFormat } from '../data';

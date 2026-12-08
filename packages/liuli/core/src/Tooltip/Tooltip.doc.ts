@@ -37,7 +37,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Use a `Link` as the trigger for words in a sentence: put the overlay in the `<text>`, around the Link, and the panel opens from the linked words.',
-      'Leave an IconButton to its own hint; wrap it only for `placement` or `isOpen`.',
+      'Leave an IconButton to its own hint; wrap it only for `placement` or `open`.',
       'Keep it to a few words: "Undo", "Share".',
       'On a phone a tooltip does not show: what someone needs to read there goes in an `InfoTip`, which opens on a tap.',
     ],
@@ -59,7 +59,7 @@ export const doc: ComponentDoc = {
       today: 'Shown by the View\'s interest: a pointer resting or keyboard focus.',
     },
   ],
-  playground: { props: { content: 'Undo', isOpen: false }, fixture: true },
+  playground: { props: { content: 'Undo', open: false }, fixture: true },
   related: ['InfoTip', 'IconButton', 'Popover'],
   gallery: {
     specimen: 'Specimen',
@@ -69,7 +69,7 @@ export const doc: ComponentDoc = {
       lead: 'Use a tooltip to name a trigger in words; an icon button names itself. Rest a pointer on the trigger, or long-press it on a phone.',
       hero: 'Below',
       parts: { name: 'Parts', title: 'The hint' },
-      variants: [{ name: 'Labelled', title: 'Off while the labels are drawn: isDisabled' }],
+      variants: [{ name: 'Labelled', title: 'Off while the labels are drawn: disabled' }],
       inContext: [{ name: 'OnWords', title: 'On words: wrapped in one plain button' }, { name: 'InSentence', title: 'On a link in a sentence' }],
     },
   },

@@ -48,18 +48,18 @@ export function render({ actions }: View) {
           <view className={isWide ? 'flex-row items-end gap-3' : 'gap-3'}>
             <SearchField
               label={t('__KEY__.search')}
-              isLabelHidden
+              labelHidden
               bind={draft}
               onSearch={value => refine(() => search.set(value))}
               placeholder={t('__KEY__.search')}
               resultsLabel={t('__KEY__.results', { count: total })}
-              isLoading={result.status === 'pending'}
+              loading={result.status === 'pending'}
               className={isWide ? 'grow basis-0' : undefined}
               data-testid="__PAGE__-search"
             />
             <Select
               label={t('__KEY__.status')}
-              isLabelHidden
+              labelHidden
               placeholder={t('__KEY__.anyStatus')}
               hasClear
               items={[
@@ -77,18 +77,18 @@ export function render({ actions }: View) {
             label={t('__KEY__.title')}
             keyField="id"
             columns={[
-              { field: 'name', header: t('__KEY__.name'), width: '2fr', isSortable: true },
-              { field: 'plan', header: t('__KEY__.plan'), isSortable: true },
+              { field: 'name', header: t('__KEY__.name'), width: '2fr', sortable: true },
+              { field: 'plan', header: t('__KEY__.plan'), sortable: true },
               { field: 'status', header: t('__KEY__.status'), cell: statusBadge },
-              { field: 'seats', header: t('__KEY__.seats'), align: 'end', width: 72, isSortable: true, format: seats => format.number(Number(seats)) },
-              { field: 'renews', header: t('__KEY__.renews'), align: 'end', width: 112, isSortable: true, format: renews => format.date(Number(renews), 'monthDayYear', { timeZone: 'UTC' }) },
+              { field: 'seats', header: t('__KEY__.seats'), align: 'end', width: 72, sortable: true, format: seats => format.number(Number(seats)) },
+              { field: 'renews', header: t('__KEY__.renews'), align: 'end', width: 112, sortable: true, format: renews => format.date(Number(renews), 'monthDayYear', { timeZone: 'UTC' }) },
             ]}
             rows={result.value?.rows ?? []}
-            isLoading={result.value === undefined || result.value === null}
+            loading={result.value === undefined || result.value === null}
             error={result.status === 'failed' ? t('__KEY__.failed') : undefined}
             onRetry={() => { void result.reload(); }}
             sort={sort.value}
-            isPresorted
+            presorted
             onSortChange={next => refine(() => sort.set(next))}
             emptyLabel={t('__KEY__.empty')}
             emptyHint={t('__KEY__.emptyHint')}

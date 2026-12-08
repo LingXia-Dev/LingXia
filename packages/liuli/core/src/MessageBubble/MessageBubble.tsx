@@ -83,9 +83,9 @@ export interface MessageBubbleProps {
   /** Beside `meta`, for a failed message: a Button that sends it again. */
   action?: Child;
   /** Whether the same person\'s bubble comes right before this one: tightens the corner toward it. @default false */
-  isJoinedBefore?: boolean;
+  joinedBefore?: boolean;
   /** Whether the same person\'s bubble comes right after. @default false */
-  isJoinedAfter?: boolean;
+  joinedAfter?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -93,9 +93,9 @@ export interface MessageBubbleProps {
 /** One message of a conversation. */
 export function MessageBubble({
   text, children, tokens = [], onLinkClick, side = 'start', author, avatar, hasAvatarSpace = false, meta, status, action,
-  isJoinedBefore = false, isJoinedAfter = false, className, 'data-testid': testId, ...attributes
+  joinedBefore = false, joinedAfter = false, className, 'data-testid': testId, ...attributes
 }: MessageBubbleProps) {
-  const isFailed = status === 'failed';
+  const failed = status === 'failed';
   const hasAvatar = avatar !== undefined || hasAvatarSpace;
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.side[side], className)}>
@@ -103,7 +103,7 @@ export function MessageBubble({
         {hasAvatar && <view className={r.avatar.base}>{avatar}</view>}
         <view className={cx(r.column.base, r.column.side[side])}>
           {author !== undefined && <text className={r.author.base}>{author}</text>}
-          <view className={cx(r.bubble.base, r.bubble.side[side], isJoinedBefore && r.bubble.joinBefore[side], isJoinedAfter && r.bubble.joinAfter[side])}>
+          <view className={cx(r.bubble.base, r.bubble.side[side], joinedBefore && r.bubble.joinBefore[side], joinedAfter && r.bubble.joinAfter[side])}>
             {children ?? (
               <text className={r.text.base}>
                 {text === undefined || (tokens.length === 0 && onLinkClick === undefined) ? text : runsOf(text, tokens).flatMap(run => (run.token === undefined && onLinkClick ? linksOf(run.text) : [run])).map((run, index, runs) => {
@@ -127,8 +127,8 @@ export function MessageBubble({
       </view>
       {(meta !== undefined || action !== undefined) && (
         <view className={cx(r.meta.base, hasAvatar && r.meta.afterAvatar)}>
-          {isFailed && <Glyph name="error" className={r.statusIcon.base} />}
-          {meta !== undefined && <text className={cx(r.metaText.base, isFailed && r.metaText.failed)}>{meta}</text>}
+          {failed && <Glyph name="error" className={r.statusIcon.base} />}
+          {meta !== undefined && <text className={cx(r.metaText.base, failed && r.metaText.failed)}>{meta}</text>}
           {action}
         </view>
       )}
@@ -142,36 +142,36 @@ export interface MessageReasoningProps {
   /** The reasoning itself, shown while open. */
   text: string;
   /** Still being written: a spinner sits before the label and the toggle reports busy. @default false */
-  isStreaming?: boolean;
+  streaming?: boolean;
   /** Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. @default false */
   hasAvatarSpace?: boolean;
   /** Open on first render, uncontrolled. @default false */
-  isDefaultOpen?: boolean;
-  /** Controlled open state; pass `onOpenChange` with it. */
-  isOpen?: boolean;
-  onOpenChange?: (isOpen: boolean) => void;
+  defaultOpen?: boolean;
+  /** Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   /** On the toggle; the text gets `<testid>-text`. */
   'data-testid'?: string;
 }
 
 /** How an assistant got to its answer, folded to one quiet line over the message it belongs to. */
-export function MessageReasoning({ label, text, isStreaming = false, hasAvatarSpace = false, isDefaultOpen = false, isOpen, onOpenChange, className, 'data-testid': testId, ...attributes }: MessageReasoningProps) {
-  const local = useLocal(isDefaultOpen);
-  const open = isOpen ?? local.value;
+export function MessageReasoning({ label, text, streaming = false, hasAvatarSpace = false, defaultOpen = false, open, onOpenChange, className, 'data-testid': testId, ...attributes }: MessageReasoningProps) {
+  const local = useLocal(defaultOpen);
+  const expanded = open ?? local.value;
   const toggle = () => {
-    if (isOpen === undefined) local.set(!open);
-    onOpenChange?.(!open);
+    if (open === undefined) local.set(!expanded);
+    onOpenChange?.(!expanded);
   };
   return (
     <view className={cx(r.reasoning.base, hasAvatarSpace && r.reasoning.afterAvatar, className)}>
-      <button aria-label={label} aria-expanded={open} aria-busy={isStreaming || undefined} onClick={toggle} data-testid={testId} {...dataOf(attributes)} className={r.reasoningToggle.base}>
-        {isStreaming && <SpinnerMark className={r.reasoningSpinner.base} />}
+      <button aria-label={label} aria-expanded={expanded} aria-busy={streaming || undefined} onClick={toggle} data-testid={testId} {...dataOf(attributes)} className={r.reasoningToggle.base}>
+        {streaming && <SpinnerMark className={r.reasoningSpinner.base} />}
         <text className={r.reasoningLabel.base}>{label}</text>
-        <Glyph name="chevron-down" className={cx(r.reasoningChevron.base, open && r.reasoningChevron.open)} />
+        <Glyph name="chevron-down" className={cx(r.reasoningChevron.base, expanded && r.reasoningChevron.open)} />
       </button>
       {/* Kept in the tree so the box can close around it; closed, it is clipped to nothing and hidden. */}
-      <view aria-hidden={!open || undefined} className={cx(r.reasoningBox.base, !open && r.reasoningBox.closed)}>
+      <view aria-hidden={!expanded || undefined} className={cx(r.reasoningBox.base, !expanded && r.reasoningBox.closed)}>
         <text data-testid={testId && `${testId}-text`} className={r.reasoningText.base}>{text}</text>
       </view>
     </view>
@@ -189,7 +189,7 @@ export interface MessageToolCallApproval {
   /** The deny button's words. Defaults to "Deny" in the page's language. */
   denyLabel?: string;
   /** Allowing removes, spends or sends something that cannot be taken back: the allow button is drawn destructive. @default false */
-  isDestructive?: boolean;
+  destructive?: boolean;
 }
 
 export type MessageToolCallState =
@@ -198,7 +198,7 @@ export type MessageToolCallState =
       /** The two answers, shown under the line with the details open while it waits. */
       approval: MessageToolCallApproval;
     }
-  | { status: 'running' | 'done' | 'failed' | 'denied'; approval?: never };
+  | { status: MessageToolCallStatus; approval?: never };
 
 export type MessageToolCallProps = MessageToolCallState & {
   /** What the tool does or did, in one line: "Searched the web for tide times", "npm test". */
@@ -210,10 +210,10 @@ export type MessageToolCallProps = MessageToolCallState & {
   /** Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. @default false */
   hasAvatarSpace?: boolean;
   /** Open on first render, uncontrolled. @default false */
-  isDefaultOpen?: boolean;
-  /** Controlled open state; pass `onOpenChange` with it. */
-  isOpen?: boolean;
-  onOpenChange?: (isOpen: boolean) => void;
+  defaultOpen?: boolean;
+  /** Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   /** On the line; the details get `<testid>-details`, the answers `<testid>-allow` and `<testid>-deny`. */
   'data-testid'?: string;
@@ -223,14 +223,14 @@ const glyphs = { done: 'success', failed: 'error', denied: 'blocked', waiting: '
 
 /** One step an assistant took with a tool, folded to a quiet line with its state; one that waits on the user asks to be allowed. */
 export function MessageToolCall(props: MessageToolCallProps) {
-  const { label, status, approval, meta, children, hasAvatarSpace = false, isDefaultOpen = false, isOpen, onOpenChange, className, 'data-testid': testId } = props;
-  const local = useLocal(isDefaultOpen);
+  const { label, status, approval, meta, children, hasAvatarSpace = false, defaultOpen = false, open, onOpenChange, className, 'data-testid': testId } = props;
+  const local = useLocal(defaultOpen);
   const isWaiting = status === 'waiting';
   const canOpen = children !== undefined && !isWaiting;
-  const open = isWaiting || (children !== undefined && (isOpen ?? local.value));
+  const expanded = isWaiting || (children !== undefined && (open ?? local.value));
   const toggle = () => {
-    if (isOpen === undefined) local.set(!open);
-    onOpenChange?.(!open);
+    if (open === undefined) local.set(!expanded);
+    onOpenChange?.(!expanded);
   };
   const name = liuliText('@liuli.toolCall.state', { label, status, hasMeta: meta === undefined ? 'no' : 'yes', meta: meta ?? '' });
   // Read once, as the line's name: the words drawn on it are hidden from assistive tech.
@@ -249,22 +249,22 @@ export function MessageToolCall(props: MessageToolCallProps) {
     <view className={cx(r.tool.base, hasAvatarSpace && r.tool.afterAvatar, className)}>
       {canOpen
         ? (
-          <button aria-label={name} aria-expanded={open} aria-busy={status === 'running' || undefined} onClick={toggle} data-testid={testId} {...dataOf(props)} className={cx(r.toolLine.base, r.toolLine.toggle)}>
+          <button aria-label={name} aria-expanded={expanded} aria-busy={status === 'running' || undefined} onClick={toggle} data-testid={testId} {...dataOf(props)} className={cx(r.toolLine.base, r.toolLine.toggle)}>
             {line}
-            <Glyph name="chevron-down" className={cx(r.reasoningChevron.base, open && r.reasoningChevron.open)} />
+            <Glyph name="chevron-down" className={cx(r.reasoningChevron.base, expanded && r.reasoningChevron.open)} />
           </button>
         )
         : <view role="group" aria-label={name} aria-busy={status === 'running' || undefined} data-testid={testId} {...dataOf(props)} className={r.toolLine.base}>{line}</view>}
       {children !== undefined && (
         // Kept in the tree so the box can close around it; closed, it is clipped to nothing and hidden.
-        <view aria-hidden={!open || undefined} className={cx(r.reasoningBox.base, !open && r.reasoningBox.closed)}>
+        <view aria-hidden={!expanded || undefined} className={cx(r.reasoningBox.base, !expanded && r.reasoningBox.closed)}>
           <view data-testid={testId && `${testId}-details`} className={r.toolDetails.base}>{children}</view>
         </view>
       )}
       {approval !== undefined && (
         <view className={r.toolAnswers.base}>
           <Button size="sm" variant="secondary" label={approval.denyLabel ?? liuliText('@liuli.toolCall.deny')} onClick={approval.onDeny} data-testid={testId && `${testId}-deny`} />
-          <Button size="sm" variant={approval.isDestructive ? 'destructive' : 'primary'} label={approval.allowLabel ?? liuliText('@liuli.toolCall.allow')} onClick={approval.onAllow} data-testid={testId && `${testId}-allow`} />
+          <Button size="sm" variant={approval.destructive ? 'destructive' : 'primary'} label={approval.allowLabel ?? liuliText('@liuli.toolCall.allow')} onClick={approval.onAllow} data-testid={testId && `${testId}-allow`} />
         </view>
       )}
     </view>
@@ -339,7 +339,7 @@ export interface MessageActionsProps {
   /** The emoji people answered with, each with how many and whether the person is among them. @default [] */
   reactions?: readonly MessageReaction[];
   /** Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. */
-  onReact?: (reaction: { emoji: string; isMine: boolean }) => void;
+  onReact?: (reaction: { emoji: string; mine: boolean }) => void;
   /** The emoji the add button offers. @default ['👍', '❤️', '😂', '😮', '😢', '🙏'] */
   reactionChoices?: readonly string[];
   /** Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. @default false */
@@ -355,7 +355,7 @@ export interface MessageReaction {
   /** How many reacted with it, the person included. */
   count: number;
   /** The person is among them: drawn pressed, and a press takes theirs back. @default false */
-  isMine?: boolean;
+  mine?: boolean;
 }
 
 /** Quiet buttons under a message: its reactions, copy it, write it again, say whether it helped. */
@@ -368,18 +368,18 @@ export function MessageActions({
     const name = liuliText('@liuli.message.reaction', { emoji: each.emoji, count: each.count });
     const id = testId && `${testId}-reaction-${each.emoji}`;
     return onReact
-      ? <ToggleButton key={each.emoji} label={`${each.emoji} ${each.count}`} size="sm" value={each.isMine === true} onChange={isOn => onReact({ emoji: each.emoji, isMine: isOn })} className={r.reaction.base} data-testid={id} />
+      ? <ToggleButton key={each.emoji} label={`${each.emoji} ${each.count}`} size="sm" value={each.mine === true} onChange={isOn => onReact({ emoji: each.emoji, mine: isOn })} className={r.reaction.base} data-testid={id} />
       : <text key={each.emoji} aria-label={name} className={cx(r.reaction.base, r.reaction.still)} data-testid={id}>{`${each.emoji} ${each.count}`}</text>;
   });
   // Choosing one the person already has leaves it as it is.
   const choose = (emoji: string) => {
     isPicking.set(false);
-    if (!shown.some(each => each.emoji === emoji && each.isMine)) onReact?.({ emoji, isMine: true });
+    if (!shown.some(each => each.emoji === emoji && each.mine)) onReact?.({ emoji, mine: true });
   };
   const add = onReact && (
     <Popover
       label={liuliText('@liuli.message.reactions')}
-      isOpen={isPicking.value}
+      open={isPicking.value}
       onOpenChange={isPicking.set}
       content={(
         <view className={r.choices.base}>
@@ -398,7 +398,7 @@ export function MessageActions({
     <ToggleButton
       label={liuliText(kind === 'good' ? '@liuli.message.good' : '@liuli.message.bad')}
       icon="like"
-      isLabelHidden
+      labelHidden
       variant="ghost"
       size="sm"
       value={feedback === kind}

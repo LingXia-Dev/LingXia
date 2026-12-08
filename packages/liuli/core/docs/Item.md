@@ -83,7 +83,7 @@ export function Selection() {
           key={box.id}
           label={box.label}
           endContent={box.count ? <text className="text-footnote text-muted">{box.count}</text> : undefined}
-          isSelected={open.value === box.id}
+          selected={open.value === box.id}
           onClick={() => open.set(box.id)}
           data-testid={`mailbox-${box.id}`}
         />
@@ -146,7 +146,7 @@ export function WithStatus() {
               label={member.name}
               labelEnd={member.tone === 'success' ? <Badge tone="success" size="sm" label={member.status} /> : <Badge size="sm" label={member.status} />}
               description={member.note}
-              startContent={<Avatar name={member.name} hue={member.hue} isDecorative />}
+              startContent={<Avatar name={member.name} hue={member.hue} decorative />}
               hasChevron
               onClick={() => say(`Opened ${member.name}`)}
               data-testid={`member-${member.id}`}
@@ -182,7 +182,7 @@ export function WithFacts() {
               key={person.id}
               label={person.name}
               description={<>{person.facts.map((fact, index) => <text key={`f${index}`}>{fact}</text>)}</>}
-              startContent={<Avatar name={person.name} hue={person.hue} isDecorative />}
+              startContent={<Avatar name={person.name} hue={person.hue} decorative />}
               hasChevron
               onClick={() => say(`Opened ${person.name}`)}
               data-testid={`person-${person.id}`}
@@ -263,9 +263,9 @@ export function RightToLeft() {
   return (
     <view dir="rtl" data-testid="rtl-family">
       <ItemList label="חברי הצוות">
-        <Item label="לנה" labelEnd={<Badge tone="success" size="sm" label="במשמרת" />} description="עד 18:00 היום" startContent={<Avatar name="Lena" hue={7} isDecorative />} hasChevron onClick={unused} />
+        <Item label="לנה" labelEnd={<Badge tone="success" size="sm" label="במשמרת" />} description="עד 18:00 היום" startContent={<Avatar name="Lena" hue={7} decorative />} hasChevron onClick={unused} />
         <Item label="הטאבלט של לנה" description="מחובר" startIcon="phone" onClick={unused} endAction={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />
-        <Item label="אלכסנדרה-שרלוט מונטגומרי" labelEnd={<Badge size="sm" label="לא זמינה" />} description="חוזרת ביום שני · 3 משימות פתוחות" startContent={<Avatar name="Alexandra" hue={5} isDecorative />} hasChevron onClick={unused} />
+        <Item label="אלכסנדרה-שרלוט מונטגומרי" labelEnd={<Badge size="sm" label="לא זמינה" />} description="חוזרת ביום שני · 3 משימות פתוחות" startContent={<Avatar name="Alexandra" hue={5} decorative />} hasChevron onClick={unused} />
       </ItemList>
     </view>
   );
@@ -292,7 +292,7 @@ export function TitledLists() {
     <view className="gap-6" data-testid="titled-lists">
       <Section title="Team members" headingLevel={4}>
         <ItemList label="Team members">
-          <Item label="Lena" description="4 open tasks" startContent={<Avatar name="Lena" hue={7} isDecorative />} hasChevron onClick={unused} />
+          <Item label="Lena" description="4 open tasks" startContent={<Avatar name="Lena" hue={7} decorative />} hasChevron onClick={unused} />
         </ItemList>
       </Section>
       <ItemList title="Unclaimed tasks" description="Tasks wait here until someone on the team picks them up.">
@@ -347,7 +347,7 @@ export function Disabled() {
         label="Export history"
         description="Download every change as a file"
         disabledMessage="Available once a change is saved"
-        isDisabled
+        disabled
         hasChevron
         onClick={unused}
         data-testid="export"
@@ -491,9 +491,9 @@ export function Reorder() {
 | `onClick` | `(() => void)` |  | Makes the whole row one button. Its `endContent` is then drawn only, never pressed. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 | `hasChevron` | `boolean` | `false` | A chevron at the end, for a row that opens another page. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
-| `isSelected` | `boolean` |  | The current choice among rows that select, such as a sidebar's open page: an accent wash and a heavier label, read as selected. Pass `false` on the other rows so they read as not selected. |
+| `selected` | `boolean` | `false` | The current choice among rows that select, such as a sidebar's open page: an accent wash and a heavier label, read as selected. Pass `false` on the other rows so they read as not selected. |
 | `label` (required) | `string` |  | The row's main text, and its accessible name when it is pressable. |
 | `variant` | `ItemVariant` | `'default'` | `destructive` draws the label in the danger role, for a row that deletes or ends something. |
 | `description` | `Child` |  | Under the label; read as the row's description when it is pressable. A string wraps; for several facts pass one `<text>` per fact in a fragment: each wraps within itself, 4 pt from the next. |
@@ -519,7 +519,7 @@ export function Reorder() {
 | `title` | `string` |  | A heading over the list, in the quiet type of a settings group; it names the list. |
 | `description` | `string` |  | A line under the list that explains the group. |
 | `density` | `Density` | `the screen's density, 'comfortable' unless a DensityProvider says otherwise` | The rows' height and padding; a row's own `density` wins. |
-| `isFlush` | `boolean` | `false` | Rows on the pane's own surface, with no border, corners or fill of the list's: for a list that fills a bordered pane. |
+| `flush` | `boolean` | `false` | Rows on the pane's own surface, with no border, corners or fill of the list's: for a list that fills a bordered pane. |
 | `onReorder` | `((event: ReorderEvent) => void)` |  | Makes the rows reorderable: a long press lifts a row on touch, its grip drags it with a mouse, and arrows on the grip or a reader's move actions move it one place. Apply the move to your data and render the rows in the new order, with `rowKeys` in that order too. |
 | `rowKeys` | `readonly string[]` |  | Each row's key, in the rows' order: a reorderable list needs them, so a moved row keeps its state and focus. |
 | `reorderLabel` | `((index: number) => string)` | `"Reorder item n"` | Names a row's grip for assistive input. |
@@ -571,7 +571,7 @@ export function Reorder() {
 - Pattern: button.
 - Name: label.
 - Description: description, or disabledMessage while disabled, then then the text of endContent, on a pressable row.
-- States: disabled (from isDisabled); selected (from isSelected).
+- States: disabled (from disabled); selected (from selected).
 - Left and Right: On a row with `swipeActions`: opens and closes the row; Tab then reaches the actions.
 - Arrow Up or Down, Home, End: On a row's grip in an ItemList with `onReorder`: moves the row a place, or to the first or last.
 - Press target: md 40 px, lg 48 px.
@@ -582,7 +582,7 @@ export function Reorder() {
 - A row with `swipeActions` is read as an adjustable named by its label that offers each action by its label; while it is closed the action buttons are out of the reading order. The actions never depend on the drag: a screen reader runs them from the row, and a keyboard opens the row with the arrow keys.
 - An ItemList's `title` names the list and is not read a second time; pass `label` as well to name the list differently.
 - In an ItemList with `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move earlier and move later actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row's new place.
-- A row with `isSelected` is read as selected, and one with `isSelected={false}` as not selected; a row without the prop has no selected state.
+- A row with `selected` is read as selected, and one with `selected={false}` as not selected; a row without the prop has no selected state.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -612,7 +612,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Keep swipe actions to the two or three a person repeats down a list, the destructive one last; offer the same actions on the page the row opens.
 - Do: Use `compact` where the list is long and read with a mouse; keep `comfortable` on a phone.
 - Do: With `onReorder`, apply the move to your data and pass `rowKeys` in the new order; the list does not reorder its rows itself.
-- Do: Mark the current choice with `isSelected` and pass `isSelected={false}` on the other rows of the same list.
+- Do: Mark the current choice with `selected` and pass `selected={false}` on the other rows of the same list.
 - Don't: Put a button or other control in `endContent` of a row with `onClick`; the View refuses a button inside a button.
 - Don't: Use a row for a single action; that is a Button.
 - Don't: Put more than three facts under one row; that is a page of its own, which the row opens.

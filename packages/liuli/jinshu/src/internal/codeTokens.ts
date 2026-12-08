@@ -1,4 +1,4 @@
-export type CodeTokenKind = 'plain' | 'keyword' | 'string' | 'comment' | 'number' | 'type' | 'attr';
+export type CodeTokenKind = 'plain' | 'keyword' | 'string' | 'comment' | 'number' | 'type' | 'attribute';
 
 export interface CodeToken {
   readonly kind: CodeTokenKind;

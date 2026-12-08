@@ -50,13 +50,15 @@ const translucentInk = /^(?:[a-z-]+:)*text-[a-z][a-z0-9-]*\/\d+$/;
 // The names every icon set answers to; an icon asked for by another name would have nothing to draw.
 const iconNames = new Set(Object.keys(JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../icons/icons.json'), 'utf8')).icons));
 const iconProps = new Set(['startIcon', 'endIcon']);
-const replacedProps = new Set(['disabled', 'checked', 'open', 'onPress', 'onClose', 'onValueChange', 'style']);
+const replacedProps = new Set(['checked', 'onPress', 'onClose', 'onValueChange', 'style']);
 
 // Colours are theme roles and fonts the theme's steps, so every part follows every pack; an app may use any CSS colour, Liuli may not.
 const namedColors = new Set(Object.keys((await import('../../../lingxia-view/src/style/css-color.js')).namedColors));
 const colourToken = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(/i;
 const hasColour = text => colourToken.test(text) || text.split(/[\s_,()/]+/).some(word => namedColors.has(word.toLowerCase()));
 const paintKeys = /^(?:fill|stroke|colou?rs?|stopColor|[a-z]+Colou?r)$/;
+// Props that pick between two named hues by convention, not paints: a rise is green or red by market.
+const hueChoices = new Set(['risingColor']);
 const canvasPaints = new Set(['fillStyle', 'strokeStyle', 'shadowColor']);
 const genericFamilies = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|fangsong|ui-[a-z-]+)$/;
 const nameOf = node => node && (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : node?.getText();
@@ -65,7 +67,7 @@ const nameOf = node => node && (ts.isIdentifier(node) || ts.isStringLiteral(node
 // without one. `Said`, `Held` and `unused` in src/example.tsx are the ways to answer.
 const pressed = new Set(['Button', 'IconButton', 'Link']);
 // `to` answers by going to its page.
-const answering = new Set(['onClick', 'clickAction', 'to', 'isDisabled', 'isLoading']);
+const answering = new Set(['onClick', 'clickAction', 'to', 'disabled', 'loading']);
 // An overlay's trigger answers a press by opening it.
 const overlays = new Set(['Popover', 'Tooltip', 'Menu']);
 const fixtureOf = node => {
@@ -196,7 +198,7 @@ function placeOf(node) {
     ts.isTemplateSpan(at.parent) || ts.isTemplateExpression(at.parent) || ts.isJsxExpression(at.parent) ||
     (ts.isBinaryExpression(at.parent) && at.parent.left !== at && at.parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken)) at = at.parent;
   const parent = at.parent;
-  if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isJsxAttribute(parent)) && paintKeys.test(nameOf(parent.name))) return 'paint';
+  if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isJsxAttribute(parent)) && paintKeys.test(nameOf(parent.name)) && !hueChoices.has(nameOf(parent.name))) return 'paint';
   if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(parent.left)) {
     if (canvasPaints.has(parent.left.name.text)) return 'paint';
     if (parent.left.name.text === 'font') return 'canvas-font';
@@ -319,13 +321,10 @@ function checkProps(node, report) {
   for (const member of members) {
     if (!ts.isPropertySignature(member) || !member.name) continue;
     const name = member.name.getText().replace(/^['"]|['"]$/g, '');
-    if (replacedProps.has(name)) report(member, 'props', `${name} is the primitive's name; Liuli uses is*/on*Change forms`);
+    if (replacedProps.has(name)) report(member, 'props', `${name}: Liuli uses value and on*Change forms`);
     if (/^(left|right)[A-Z]/.test(name)) report(member, 'props', `${name}: use start/end`);
     // `ref` is the View's element handle; a player or a session goes by its own name (`player`, `webView`).
     if (name === 'ref' && member.type?.getText() !== 'ElementHandle') report(member, 'props', 'ref is an ElementHandle from useElement(); name another handle for what it is');
-    // `value` is the one changing value's name whatever its type, a checked item's or a toggle's too.
-    if (member.type?.kind === ts.SyntaxKind.BooleanKeyword && name !== 'value' && !/^(is|has)[A-Z]/.test(name))
-      report(member, 'props', `${name}: a boolean prop is named is* or has*`);
   }
 }
 

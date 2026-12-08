@@ -70,7 +70,7 @@ test('hint: the label shows on hover and focus by default; hasTooltip={false} tu
       return <page><view className="flex-row">
         <IconButton label="Undo" icon="undo" data-testid="undo" />
         <IconButton label="Redo" icon="redo" hasTooltip={false} data-testid="redo" />
-        <Tooltip content="Share it" isOpen><IconButton label="Share" icon="share" data-testid="share" /></Tooltip>
+        <Tooltip content="Share it" open><IconButton label="Share" icon="share" data-testid="share" /></Tooltip>
         <IconButton label="Settings" icon="settings" to={{ page: 'settings' }} data-testid="settings" />
       </view></page>;
     }
@@ -91,7 +91,7 @@ test('hint: as a Menu trigger, the one button carries the menu\'s id and test id
     import { Menu } from '@liulidesign/core/Menu';
     export function render() {
       const open = useLocal(false);
-      return <page><Menu label="More" isOpen={open.value} onOpenChange={open.set} items={[{ id: 'a', label: 'Archive', onClick: () => {} }]} data-testid="menu">
+      return <page><Menu label="More" open={open.value} onOpenChange={open.set} items={[{ id: 'a', label: 'Archive', onClick: () => {} }]} data-testid="menu">
         <IconButton label="More" icon="more" />
       </Menu></page>;
     }

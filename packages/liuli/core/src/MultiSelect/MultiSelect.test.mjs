@@ -40,7 +40,7 @@ test('a chosen option that is disabled keeps its token, with no way to remove it
     export function render() {
       const chosen = useLocal(['archive', 'travel']);
       return <page><MultiSelect label="Labels" bind={chosen} addLabel="Add a label" data-testid="labels" items={[
-        { value: 'travel', label: 'Travel' }, { value: 'archive', label: 'Archive', isDisabled: true },
+        { value: 'travel', label: 'Travel' }, { value: 'archive', label: 'Archive', disabled: true },
       ]} /></page>;
     }
   `);

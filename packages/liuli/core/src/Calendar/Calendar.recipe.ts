@@ -71,12 +71,12 @@ export const calendarRecipe = {
     // At least 40 px; at large text a two-digit day widens it and it stays square, up to its seventh of the row.
     base: 'min-w-10 min-h-10 max-w-full aspect-square px-1 items-center justify-center rounded-full transition-colors duration-fast ease-standard disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     idle: 'hover:bg-text/6 active:bg-text/10',
-    chosen: 'bg-accent-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
+    selected: 'bg-accent-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
     today: 'inset-ring-1 inset-ring-line-strong',
   },
   dayLabel: {
     base: 'text-body text-text tabular-nums',
-    chosen: 'font-semibold text-on-accent-solid',
+    selected: 'font-semibold text-on-accent-solid',
   },
   // A year as three columns of months, the shown one filled like a chosen day, this month ringed like today.
   monthGrid: {
@@ -88,11 +88,11 @@ export const calendarRecipe = {
   month: {
     base: 'grow basis-0 min-w-0 min-h-11 px-2 items-center justify-center rounded-control transition-colors duration-fast ease-standard disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     idle: 'hover:bg-text/6 active:bg-text/10',
-    chosen: 'bg-accent-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
+    selected: 'bg-accent-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
     current: 'inset-ring-1 inset-ring-line-strong',
   },
   monthLabel: {
     base: 'text-body text-text text-center',
-    chosen: 'font-semibold text-on-accent-solid',
+    selected: 'font-semibold text-on-accent-solid',
   },
 } as const;

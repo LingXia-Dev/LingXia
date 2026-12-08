@@ -109,10 +109,10 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <NumberInput label="Quantity" value={3} onChange={unused} isDisabled decrementLabel="Less" incrementLabel="More" data-testid="disabled" />;
+  return <NumberInput label="Quantity" value={3} onChange={unused} disabled decrementLabel="Less" incrementLabel="More" data-testid="disabled" />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <NumberInput label="Guests" isLabelHidden value={2} onChange={unused} size="sm" decrementLabel="Fewer" incrementLabel="More" className="w-32" />;
+  return <NumberInput label="Guests" labelHidden value={2} onChange={unused} size="sm" decrementLabel="Fewer" incrementLabel="More" className="w-32" />;
 }

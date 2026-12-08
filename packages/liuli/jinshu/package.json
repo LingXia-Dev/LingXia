@@ -41,7 +41,8 @@
   },
   "scripts": {
     "test": "node --import ./scripts/ts-resolve.mjs --test \"src/**/*.test.mjs\"",
-    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && lingxia gen i18n --package . --check && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs --check && tsc --noEmit -p tsconfig.json",
+    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && lingxia gen i18n --package . --check && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs --check && tsc --noEmit -p tsconfig.json && npm run check:names",
+    "check:names": "node ../scripts/check-prop-names.mjs",
     "generate": "lingxia gen i18n --package . && node ../core/scripts/generate.mjs . && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

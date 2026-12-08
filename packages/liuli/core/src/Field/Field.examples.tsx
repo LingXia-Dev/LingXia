@@ -16,7 +16,7 @@ export function WrappedSelect() {
       label="Billing period"
       description="You can change it later."
       status={period.value ? undefined : { type: 'warning', message: 'Choose a period to see the price.' }}
-      isRequired
+      required
       data-testid="field"
     >
       {control => (
@@ -55,11 +55,11 @@ export function Specimen() {
   );
 }
 
-function PeriodField({ status, isDisabled = false }: { status?: { type: 'error' | 'warning' | 'success'; message: string }; isDisabled?: boolean }) {
+function PeriodField({ status, disabled = false }: { status?: { type: 'error' | 'warning' | 'success'; message: string }; disabled?: boolean }) {
   return (
     <Held value="yearly">
       {(period, set) => (
-        <Field label="Billing" description="Change it any time." status={status} isDisabled={isDisabled}>
+        <Field label="Billing" description="Change it any time." status={status} disabled={disabled}>
           {control => (
             <select
               value={period}
@@ -91,7 +91,7 @@ export function StateError() {
 }
 
 export function StateDisabled() {
-  return <PeriodField isDisabled />;
+  return <PeriodField disabled />;
 }
 
 /** A note behind an info button, for what only some people need to know. */

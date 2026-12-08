@@ -8,7 +8,7 @@ A modal panel: centred, on a side edge, or a sheet on the bottom edge. Status: p
 import { Dialog, AlertDialog, useAlertDialog } from '@liulidesign/core/Dialog';
 ```
 
-Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `isOpen` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `isModal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `hasScrollingContent` hands that to the content instead: one child, such as a `<List>` that pages in with its own `onScrollEdge`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.
+Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `onScrollEdge`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.
 
 ## Examples
 
@@ -28,13 +28,13 @@ export function Confirm() {
       <Button label="Delete note" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="confirm-open" />
       {deleted.value && <text role="status" data-testid="outcome" className="text-footnote text-muted">Deleted</text>}
       <AlertDialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Delete this note?"
         description="It leaves every device you are signed in on."
         confirmLabel="Delete"
-        confirmAction={async () => deleted.set(true)}
-        isDestructive
+        confirmAction={() => deleted.set(true)}
+        destructive
         data-testid="confirm-dialog"
       />
     </view>
@@ -64,12 +64,12 @@ export function Alert() {
       <Button label="Delete note" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="alert-open" />
       {deleted.value && <text role="status" className="text-footnote text-muted">Deleted</text>}
       <AlertDialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Delete this note?"
         description="It leaves every device you are signed in on."
         confirmLabel="Delete"
-        isDestructive
+        destructive
         confirmAction={async () => {
           await actions.publish();
           if (offline.value) throw Error('offline');
@@ -113,14 +113,14 @@ export function Form() {
     <view className="gap-2">
       <Button label="Rename" width="content" onClick={() => open.set(true)} data-testid="rename-open" />
       <Dialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Rename notebook"
-        dismissOn="closeRequest"
+        dismissOn="close-request"
         data-testid="rename-dialog"
-        actions={<Button label="Save" variant="primary" isDisabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid="save" />}
+        actions={<Button label="Save" variant="primary" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid="save" />}
       >
-        <TextInput bind={name} label="Name" hasAutoFocus enterKeyHint="done" onSubmit={() => open.set(false)} data-testid="name" />
+        <TextInput bind={name} label="Name" autoFocus enterKeyHint="done" onSubmit={() => open.set(false)} data-testid="name" />
       </Dialog>
     </view>
   );
@@ -145,11 +145,11 @@ export function Full() {
     <view className="gap-2">
       <Button label="New note" variant="primary" width="content" onClick={() => open.set(true)} data-testid="full-open" />
       <Dialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="New note"
         size="full"
-        dismissOn="closeRequest"
+        dismissOn="close-request"
         data-testid="full-dialog"
         actions={
           <>
@@ -180,7 +180,7 @@ export function Hero() {
     <view className="flex-row">
       <Button label="What is new" width="content" onClick={() => open.set(true)} data-testid="hero-open" />
       <Dialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Shared notebooks"
         description="Invite people to a notebook and write in it together. Changes show as they are made."
@@ -222,7 +222,7 @@ export function Filters() {
       <Button label="Filters" startIcon="filter" onClick={() => open.set(true)} data-testid="filters-open" />
       <Dialog
         placement="end"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Filters"
         data-testid="filters"
@@ -262,7 +262,7 @@ export function Navigation() {
   return (
     <view className="items-start">
       <Button label="Menu" startIcon="menu" onClick={() => open.set(true)} data-testid="nav-open" />
-      <Dialog placement="start" isOpen={open.value} onOpenChange={next => open.set(next)} label="Notes" description="ana@example.com" size="sm" data-testid="nav">
+      <Dialog placement="start" open={open.value} onOpenChange={next => open.set(next)} label="Notes" description="ana@example.com" size="sm" data-testid="nav">
         <ItemList label="Places">
           <Item label="All notes" startIcon="file" onClick={() => open.set(false)} data-testid="nav-all" />
           <Item label="Shared with me" startIcon="users" onClick={() => open.set(false)} />
@@ -309,10 +309,10 @@ export function History() {
       <Button label="History" startIcon="clock" onClick={() => open.set(true)} data-testid="history-open" />
       <Dialog
         placement="end"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="History"
-        hasScrollingContent
+        contentScrolls
         actions={<Button label="Done" variant="primary" onClick={() => open.set(false)} />}
         data-testid="history"
       >
@@ -356,7 +356,7 @@ export function MoveTo() {
     <view className="gap-3">
       <Button label="Move note" width="content" onClick={() => open.set(true)} data-testid="move-open" />
       <text className="text-footnote text-muted" data-testid="folder">{`In ${folder.value}`}</text>
-      <Dialog placement="bottom" isOpen={open.value} onOpenChange={next => open.set(next)} label="Move to"
+      <Dialog placement="bottom" open={open.value} onOpenChange={next => open.set(next)} label="Move to"
         headerAction={<IconButton icon="add" label="New folder" size="sm" onClick={unused} data-testid="move-new-folder" />}
         data-testid="move"
       >
@@ -395,7 +395,7 @@ export function Comments() {
       <Button label="Show comments" width="content" onClick={() => open.set(true)} data-testid="comments-open" />
       <Dialog
         placement="bottom"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Comments"
         hasCloseButton
@@ -430,7 +430,7 @@ export function Detents() {
   return (
     <view className="gap-3">
       <Button label="Show nearby" width="content" onClick={() => open.set(true)} data-testid="nearby-open" />
-      <Dialog placement="bottom" isOpen={open.value} onOpenChange={next => open.set(next)} label="Nearby" detents={[0.25, 0.5, 0.9]} hasCloseButton data-testid="nearby">
+      <Dialog placement="bottom" open={open.value} onOpenChange={next => open.set(next)} label="Nearby" detents={[0.25, 0.5, 0.9]} hasCloseButton data-testid="nearby">
         <ItemList label="Places">
           {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}
         </ItemList>
@@ -458,7 +458,7 @@ export function Beside() {
     <view className="gap-3">
       <Button label="Show places" width="content" onClick={() => open.set(true)} data-testid="beside-open" />
       <Button label={`Zoom ${zoom.value}×`} width="content" variant="secondary" onClick={() => zoom.set(zoom.value + 1)} data-testid="beside-zoom" />
-      <Dialog placement="bottom" isModal={false} isOpen={open.value} onOpenChange={next => open.set(next)} label="Places" detents={[0.25, 0.6]} hasCloseButton data-testid="beside">
+      <Dialog placement="bottom" modal={false} open={open.value} onOpenChange={next => open.set(next)} label="Places" detents={[0.25, 0.6]} hasCloseButton data-testid="beside">
         <ItemList label="Places">
           {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}
         </ItemList>
@@ -491,7 +491,7 @@ export function TallForm() {
       <Button label="New port rule" width="content" onClick={() => open.set(true)} data-testid="rule-open" />
       <Dialog
         placement="bottom"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="New port rule"
         hasCloseButton
@@ -508,7 +508,7 @@ export function TallForm() {
         <TextInput bind={external} label="External port" inputMode="numeric" data-testid="rule-external" />
         <TextInput bind={address} label="Device address" inputMode="decimal" description="The device on your network that takes the traffic." data-testid="rule-address" />
         <TextInput bind={internal} label="Device port" inputMode="numeric" data-testid="rule-internal" />
-        <TextInput bind={allowed} label="Allowed from" placeholder="Any address" isRequired={false} description="Leave empty to accept traffic from anywhere." data-testid="rule-allowed" />
+        <TextInput bind={allowed} label="Allowed from" placeholder="Any address" required={false} description="Leave empty to accept traffic from anywhere." data-testid="rule-allowed" />
         <TextInput bind={note} label="Note" placeholder="What it is for" data-testid="rule-note" />
       </Dialog>
     </view>
@@ -533,7 +533,7 @@ export function Required() {
       {answer.value !== '' && <text className="text-footnote text-muted" data-testid="answer">{answer.value}</text>}
       <Dialog
         placement="bottom"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Leave this notebook?"
         description="You lose access to its notes until someone invites you again."
@@ -555,40 +555,40 @@ export function Required() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `isOpen` (required) | `boolean` |  | Whether it is shown. A closed dialog renders nothing, so local state inside starts over. |
-| `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button. |
+| `open` (required) | `boolean` |  | Whether it is shown. A closed dialog renders nothing, so local state inside starts over. |
+| `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button. |
 | `label` (required) | `string` |  | The title, and the dialog's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it as a title. |
+| `labelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it as a title. |
 | `description` | `string` |  | One or two sentences under the title, read as the dialog's description. |
-| `children` | `Child` |  | The body; it scrolls when the panel reaches its height, unless `hasScrollingContent`. |
-| `hasScrollingContent` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `onScrollEdge`. The panel stands at its tallest, since the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. |
+| `children` | `Child` |  | The body; it scrolls when the panel reaches its height, unless `contentScrolls`. |
+| `contentScrolls` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `onScrollEdge`. The panel stands at its tallest, since the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. |
 | `actions` | `Child` |  | The footer, typically Buttons, the main action last. |
 | `headerAction` | `Child` |  | Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. |
 | `hasCloseButton` | `boolean` | `true, except at the bottom, where Escape, a tap outside, Back or a drag already close it` | Shows a close button in the header. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
-| `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closeRequest` (Escape, back); `none` leaves closing to your code, for a step that must finish. |
+| `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `close-request` (Escape, back); `none` leaves closing to your code, for a step that must finish. |
 | `className` | `string` |  | Classes for the panel. |
 | `data-testid` | `string` |  |  |
 | `placement` | `"bottom" \| "center" \| "end" \| "start"` | `'center'` | Where the panel sits. `center` floats over the page, for a decision or a short task. `end` and `start` are the screen's height on a side edge, for details, filters or an app's places beside the page; on a compact window they come up from the bottom instead. `bottom` is in reach of a thumb and follows a drag between its `detents`. |
 | `size` | `DialogSize` | `'md'` | Maximum width: 360, 480 or 640. `full` covers the screen, for a task with its own scrolling content: an editor, a long form on a phone. Maximum width: 320, 420 or 560; never more than most of the screen. |
 | `media` | `Child` |  | A picture or an illustration above the title, edge to edge under the panel's top corners: for a dialog that introduces something. Give it its own height or aspect ratio. The close button, if any, sits over it. |
 | `detents` | `DialogDetents` | `'fit'` | The heights the sheet rests at. |
-| `initialDetent` | `number \| "full" \| "half"` | `'half'` | Where an `expandable` sheet opens: `full` when its working field sits at its bottom (a composer, a form), which `half` would hide. With a list of detents, one of them; the lowest by default. |
+| `defaultDetent` | `DialogDetent` | `'half'` | Where an `expandable` sheet opens: `full` when its working field sits at its bottom (a composer, a form), which `half` would hide. With a list of detents, one of them; the lowest by default. |
 
-- `size` | `detents` + `initialDetent` + `isModal`: props from one side only.
+- `size` | `detents` + `defaultDetent` + `modal`: props from one side only.
 
 ## AlertDialog props
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `hasCancel` | `boolean` | `true` | Without Cancel the alert is acknowledged with its one button; Escape and back still close it. Offers Cancel beside the action. |
-| `confirmAction` | `(() => Promise<unknown>) \| (() => Promise<unknown>)` |  | Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. |
-| `isOpen` (required) | `boolean` |  | Whether it is shown. |
-| `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on cancel, Escape or back, and after `confirmAction` succeeds. |
+| `confirmAction` | `(() => void \| Promise<unknown>) \| (() => void \| Promise<unknown>)` |  | Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. A returned promise keeps the dialog open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. |
+| `open` (required) | `boolean` |  | Whether it is shown. |
+| `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on cancel, Escape or back, and after `confirmAction` succeeds. |
 | `label` (required) | `string` |  | The question, as the title and the dialog's accessible name ("Delete this note?"). |
 | `description` | `string` |  | What happens if the person goes on. |
 | `confirmLabel` (required) | `string` |  | Names the action by its outcome ("Delete"). |
-| `isDestructive` | `boolean` | `false` | Draws the action in the danger colour, for something that cannot be undone. |
+| `destructive` | `boolean` | `false` | Draws the action in the danger colour, for something that cannot be undone. |
 | `cancelLabel` | `string` |  | Names the cancel button. Defaults to "Cancel" in the page's language. |
 | `failedMessage` | `string` |  | Shown in the dialog when `confirmAction` fails; the person can try again or cancel. Defaults to "That didn't work. Try again." in the page's language. |
 | `data-testid` | `string` |  |  |
@@ -601,11 +601,11 @@ export function Required() {
 | grabber | `<view>` | no | At the bottom, the handle at the top edge; decoration, hidden from assistive tech. |
 | media | `<view>` | no | `media`: a picture above the title, reaching the panel's top edges; hidden from assistive tech. |
 | mediaClose | `<button>` | no | With `media`, the close button sits over the picture on its own dock. |
-| title | `<text>` | yes | `label` as a level-2 heading, unless `isLabelHidden`. |
+| title | `<text>` | yes | `label` as a level-2 heading, unless `labelHidden`. |
 | close | `<button>` | no | A close button, unless `hasCloseButton` is false; a bottom sheet and an AlertDialog have none unless asked. `closeLabel` names it. |
 | description | `<text>` | no | Text under the title. |
 | body | `<scroll>` | no | `children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it. |
-| content | `<view>` | no | With `hasScrollingContent`, in place of the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines. |
+| content | `<view>` | no | With `contentScrolls`, in place of the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines. |
 | headerAction | `<view>` | no | `headerAction`: one small control beside the title that acts on the whole panel, such as Refresh. |
 | failed | `<view>` | no | AlertDialog: the failure row, in the body, when `confirmAction` fails. |
 | failedIcon | `<vector>` | no | AlertDialog: the danger glyph that marks the failure. |
@@ -624,7 +624,7 @@ export function Required() {
 - Pattern: dialog.
 - Name: label.
 - Description: description.
-- States: modal (from isOpen; AlertDialog is announced as an alert dialog).
+- States: modal (from open; AlertDialog is announced as an alert dialog).
 - Escape: onOpenChange(false), unless dismissOn is none; an AlertDialog takes it as cancel, and ignores it while its action runs.
 - Up, Down: A bottom sheet, focused: the next detent up or down..
 - Opened from a hardware keyboard, focus moves to the first control and returns to the opener on close; opened by touch, focus stays put.
@@ -632,7 +632,7 @@ export function Required() {
 - A side panel mirrors with the reading direction: `end` is the right edge in left-to-right text.
 - Screen readers announce a bottom sheet as adjustable: increment and decrement step it between detents. It pads its bottom by the safe area, so its last control clears the home indicator.
 - Under reduced motion a side panel and a sheet fade instead of sliding.
-- A sheet with `isModal={false}` is a non-modal dialog: Tab and assistive tech reach the page around it, and Escape and back leave it open; its close button or a drag off screen closes it.
+- A sheet with `modal={false}` is a non-modal dialog: Tab and assistive tech reach the page around it, and Escape and back leave it open; its close button or a drag off screen closes it.
 - An AlertDialog never closes on a backdrop tap. AlertDialog puts Cancel first, so a keyboard lands on the safe answer, and announces a failure as an alert.
 - The close button is 32 px; a finger reaches it in a 44 pt band around it. Offer an action button too, so closing is never the only way on.
 
@@ -653,12 +653,12 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Name the actions by their outcome; put the main one last.
 - Do: Keep a draft in state declared outside the dialog.
 - Do: Put filters and a record beside a list at `end`; an app's places at `start`. Give a side panel its close button.
-- Do: Give a long or paged list in a side panel or a sheet `hasScrollingContent` and a `<List>` with its own `onScrollEdge`, rather than every row and a "Load more" button.
-- Do: At the bottom, use `expandable` for a list that can grow long and `fit` for a few rows; open with `initialDetent="full"` when the working field sits at the sheet's bottom, a composer or a form.
+- Do: Give a long or paged list in a side panel or a sheet `contentScrolls` and a `<List>` with its own `onScrollEdge`, rather than every row and a "Load more" button.
+- Do: At the bottom, use `expandable` for a list that can grow long and `fit` for a few rows; open with `defaultDetent="full"` when the working field sits at the sheet's bottom, a composer or a form.
 - Don't: Open a dialog from a dialog; finish or close the first.
 - Don't: Put a long scrolling list in a centred dialog; use a bottom sheet or a page.
 - Don't: Use `dismissOn="none"` unless the step must be answered.
-- Don't: Give `hasScrollingContent` content that does not scroll itself, or several children; it fills one cell and nothing scrolls it.
+- Don't: Give `contentScrolls` content that does not scroll itself, or several children; it fills one cell and nothing scrolls it.
 - Don't: Place it inside a Button; overlays cannot sit in a pressable control.
 
 ## Not yet
@@ -670,7 +670,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Limits
 
 - A side panel does not follow the finger; it opens and closes as a whole.
-- With `hasScrollingContent` the body draws no hairlines at its edges: the content's scroll edges are its own.
-- Centred and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `isModal={false}`.
+- With `contentScrolls` the body draws no hairlines at its edges: the content's scroll edges are its own.
+- Centred and side panels are always modal: a panel that stays open beside the page is the aside of a Split. Only a bottom sheet takes `modal={false}`.
 
 Related: Button, Menu, ActionSheet, Split.

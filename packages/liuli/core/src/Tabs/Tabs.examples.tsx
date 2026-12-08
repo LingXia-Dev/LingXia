@@ -36,8 +36,8 @@ const boxes = [
 ] as const;
 
 const layouts = [
-  { value: 'list', label: 'List', icon: 'list', isLabelHidden: true },
-  { value: 'grid', label: 'Grid', icon: 'grid', isLabelHidden: true },
+  { value: 'list', label: 'List', icon: 'list', labelHidden: true },
+  { value: 'grid', label: 'Grid', icon: 'grid', labelHidden: true },
 ] as const;
 
 /** Tabs that lead with an icon, one with a count read as part of its name; and icon-only tabs, still named by their labels. */
@@ -56,7 +56,7 @@ export function Icons() {
 export function Fitted() {
   const tab = useLocal('general');
   return (
-    <Tabs label="Settings" items={settings} bind={tab} tabWidth="content" data-testid="settings">
+    <Tabs label="Settings" items={settings} bind={tab} width="content" data-testid="settings">
       <text className="text-body text-muted">{settings.find(item => item.value === tab.value)?.label}</text>
     </Tabs>
   );
@@ -78,7 +78,7 @@ export function StateDisabled() {
       {(tab, set) => (
         <Tabs
           label="Sections"
-          items={[{ value: 'notes', label: 'Notes' }, { value: 'billing', label: 'Billing', isDisabled: true }]}
+          items={[{ value: 'notes', label: 'Notes' }, { value: 'billing', label: 'Billing', disabled: true }]}
           value={tab}
           onChange={set}
         />

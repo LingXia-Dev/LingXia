@@ -56,7 +56,7 @@ export function render({ actions }: View) {
                   variant={value === symbol.value ? 'primary' : 'secondary'}
                   data-testid={`channel-symbol-${value}`}
                   label={value}
-                  isDisabled={channel.status !== 'connected'}
+                  disabled={channel.status !== 'connected'}
                   onClick={() => subscribe(value)}
                   className="rounded-full"
                 />
@@ -106,8 +106,8 @@ export function render({ actions }: View) {
             </scroll>
           </Section>
           <view className="grid gap-3 grid-cols-2">
-            <Button variant="secondary" data-testid="channel-disconnect" label={t('channel.disconnect')} isDisabled={channel.status !== 'connected'} onClick={channel.close} />
-            <Button variant="primary" data-testid="channel-reconnect" label={t('channel.reconnect')} isDisabled={channel.status === 'connecting' || channel.status === 'connected'} onClick={channel.connect} />
+            <Button variant="secondary" data-testid="channel-disconnect" label={t('channel.disconnect')} disabled={channel.status !== 'connected'} onClick={channel.close} />
+            <Button variant="primary" data-testid="channel-reconnect" label={t('channel.reconnect')} disabled={channel.status === 'connecting' || channel.status === 'connected'} onClick={channel.connect} />
           </view>
           <Banner error={channel.error} />
         </view>

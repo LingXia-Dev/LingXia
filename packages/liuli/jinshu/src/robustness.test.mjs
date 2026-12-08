@@ -194,7 +194,7 @@ describe('Concurrent human + agent edits', () => {
     const source = createJinshuSource({
       key: 'c1',
       registry,
-      initialDoc: createDocument({ blocks: [paragraph('Alpha', 'a'), paragraph('Beta', 'b')] }),
+      defaultDoc: createDocument({ blocks: [paragraph('Alpha', 'a'), paragraph('Beta', 'b')] }),
     });
     const base = source.getState().revision;
     // Human edits block a first.
@@ -212,7 +212,7 @@ describe('Concurrent human + agent edits', () => {
   });
 
   it('refuses to undo a human batch that the agent later overlapped', () => {
-    const source = createJinshuSource({ key: 'c2', registry, initialDoc: createDocument({ blocks: [paragraph('One', 'a')] }) });
+    const source = createJinshuSource({ key: 'c2', registry, defaultDoc: createDocument({ blocks: [paragraph('One', 'a')] }) });
     const h = source.apply({ batchId: 'h1', origin: human, base: source.getState().revision, ops: [{ op: 'edit', id: 'a', find: 'One', replace: 'Two' }] });
     source.apply({ batchId: 'g1', origin: agent, base: h.revision, ops: [{ op: 'edit', id: 'a', find: 'Two', replace: 'Three' }] });
     const res = source.undo('h1', human);
@@ -221,7 +221,7 @@ describe('Concurrent human + agent edits', () => {
   });
 
   it('marks a pending agent suggestion stale when the human edits its block', () => {
-    const source = createJinshuSource({ key: 'c3', registry, initialDoc: createDocument({ blocks: [paragraph('Draft', 'a')] }) });
+    const source = createJinshuSource({ key: 'c3', registry, defaultDoc: createDocument({ blocks: [paragraph('Draft', 'a')] }) });
     const r0 = source.getState().revision;
     const s = source.apply({ batchId: 'g1', origin: agent, base: r0, mode: 'suggest', ops: [{ op: 'replace', id: 'a', blocks: [paragraph('AI version', 'a')] }] });
     assert.ok(s.suggestionId);
@@ -234,7 +234,7 @@ describe('Concurrent human + agent edits', () => {
 
 describe('Streaming', () => {
   it('previews the open trailing paragraph as it streams', () => {
-    const source = createJinshuSource({ key: 's1', registry, initialDoc: createDocument({ blocks: [paragraph('x', 'p0')] }) });
+    const source = createJinshuSource({ key: 's1', registry, defaultDoc: createDocument({ blocks: [paragraph('x', 'p0')] }) });
     const st = source.stream({ at: { end: 'doc' }, origin: agent });
     const first = st.push('<p id="s1">hel');
     assert.equal(first.blocks.length, 1, 'half-written paragraph is already visible');
@@ -247,13 +247,13 @@ describe('Streaming', () => {
     assert.deepEqual(source.getState().doc.blocks.slice(1).map(b => plainText(b.runs)), ['hello', 'world']);
   });
 
-  it('stops a live stream when the View sends streamAbort, keeping partial output as a suggestion', () => {
-    const source = createJinshuSource({ key: 's2', registry, initialDoc: createDocument({ blocks: [paragraph('x', 'p0')] }) });
+  it('stops a live stream when the View sends stream-abort, keeping partial output as a suggestion', () => {
+    const source = createJinshuSource({ key: 's2', registry, defaultDoc: createDocument({ blocks: [paragraph('x', 'p0')] }) });
     const ch = fakeChannel();
     source.serve(ch.channel);
     const st = source.stream({ at: { end: 'doc' }, origin: agent });
     st.push('<p>partial answer</p><p>still typ');
-    ch.deliver({ t: 'streamAbort', streamId: st.streamId });
+    ch.deliver({ t: 'stream-abort', streamId: st.streamId });
     assert.ok(ch.sent.some(m => m.t === 'stream' && m.status === 'aborted'), 'View is told the stream stopped');
     assert.equal(source.getState().suggestions.length, 1, 'partial output kept for review');
     assert.equal(source.getState().doc.blocks.length, 1, 'nothing was applied directly');
@@ -265,13 +265,13 @@ describe('Streaming', () => {
 describe('Crash-recovery draft', () => {
   it('persists unsaved edits and restores them into a fresh source', async () => {
     const storage = memoryStorage();
-    const initialDoc = createDocument({ blocks: [paragraph('Saved text', 'a')] });
-    const s1 = createJinshuSource({ key: 'd1', registry, initialDoc, storage });
+    const defaultDoc = createDocument({ blocks: [paragraph('Saved text', 'a')] });
+    const s1 = createJinshuSource({ key: 'd1', registry, defaultDoc, storage });
     s1.apply({ batchId: 'h1', origin: human, base: s1.getState().revision, ops: [{ op: 'edit', id: 'a', find: 'Saved', replace: 'Unsaved' }] });
     await tick();
     assert.ok(storage.map.has('jinshu:draft:d1'), 'draft written to storage');
 
-    const s2 = createJinshuSource({ key: 'd1', registry, initialDoc, storage });
+    const s2 = createJinshuSource({ key: 'd1', registry, defaultDoc, storage });
     assert.equal(await s2.restoreDraft(), true);
     assert.equal(plainText(s2.getState().doc.blocks[0].runs), 'Unsaved text');
 
@@ -283,7 +283,7 @@ describe('Crash-recovery draft', () => {
   it('ignores a corrupt draft', async () => {
     const storage = memoryStorage();
     storage.map.set('jinshu:draft:d2', { doc: { nope: true } });
-    const s = createJinshuSource({ key: 'd2', registry, initialDoc: createDocument({ blocks: [heading(1, 'T', 'h')] }), storage });
+    const s = createJinshuSource({ key: 'd2', registry, defaultDoc: createDocument({ blocks: [heading(1, 'T', 'h')] }), storage });
     assert.equal(await s.restoreDraft(), false);
     assert.equal(plainText(s.getState().doc.blocks[0].runs), 'T');
   });
@@ -312,11 +312,11 @@ describe('Code highlighting tokenizer', () => {
 describe('Ops for table and container editing', () => {
   it('moves table columns with alignment and rejects deleting the last one', () => {
     const doc = createDocument({ blocks: [table(['A', 'B'], [['1', '2']], { id: 't', align: ['start', 'end'] })] });
-    const moved = applyOps(doc, [{ op: 'tableCol', id: 't', action: 'move', index: 0, toIndex: 1 }], registry);
+    const moved = applyOps(doc, [{ op: 'table-column', id: 't', action: 'move', index: 0, toIndex: 1 }], registry);
     assert.deepEqual(moved.doc.blocks[0].rows[0].cells.map(plainText), ['B', 'A']);
     assert.deepEqual(moved.doc.blocks[0].align, ['end', 'start']);
-    const one = applyOps(doc, [{ op: 'tableCol', id: 't', action: 'delete', index: 0 }], registry).doc;
-    const last = applyOps(one, [{ op: 'tableCol', id: 't', action: 'delete', index: 0 }], registry);
+    const one = applyOps(doc, [{ op: 'table-column', id: 't', action: 'delete', index: 0 }], registry).doc;
+    const last = applyOps(one, [{ op: 'table-column', id: 't', action: 'delete', index: 0 }], registry);
     assert.ok(last.problems.some(p => p.code === 'INVALID'));
   });
 

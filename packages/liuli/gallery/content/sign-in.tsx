@@ -79,7 +79,7 @@ export function Content() {
           autoComplete="email"
           placeholder={t('content.signIn.emailPlaceholder')}
           size="lg"
-          isRequired
+          required
           hasRequiredMark={false}
           status={status(errors.email)}
           data-testid="email"
@@ -89,7 +89,7 @@ export function Content() {
           label={t('content.signIn.password')}
           type="password"
           size="lg"
-          isRequired
+          required
           hasRequiredMark={false}
           description={t('content.signIn.passwordHelp')}
           status={status(errors.password)}

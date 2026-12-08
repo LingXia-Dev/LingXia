@@ -9,7 +9,7 @@ import type { CheckOptions, JinshuBlock, JinshuFormat } from './types.ts';
 
 interface HtmlNode {
   readonly tag: string;
-  readonly attrs: Readonly<Record<string, string>>;
+  readonly attributes: Readonly<Record<string, string>>;
   readonly children: (HtmlNode | string)[];
 }
 
@@ -54,7 +54,7 @@ function decodeEntities(text: string): string {
 
 /** A forgiving HTML reader: unclosed and misnested tags, unquoted attributes, comments and CDATA all read. */
 function parseHtml(src: string): HtmlNode {
-  const root: HtmlNode = { tag: '#root', attrs: {}, children: [] };
+  const root: HtmlNode = { tag: '#root', attributes: {}, children: [] };
   const stack: HtmlNode[] = [root];
   const top = () => stack[stack.length - 1];
   const closeTo = (index: number) => {
@@ -104,7 +104,7 @@ function parseHtml(src: string): HtmlNode {
       const body = src.slice(pos + (comment ? 4 : 2), close < 0 ? src.length : close).trim().toLowerCase();
       pos = close < 0 ? src.length : close + (comment ? 3 : 1);
       if (body === '[if !supportlists]') {
-        const node: HtmlNode = { tag: WORD_MARKER, attrs: {}, children: [] };
+        const node: HtmlNode = { tag: WORD_MARKER, attributes: {}, children: [] };
         top().children.push(node);
         if (stack.length < MAX_DEPTH) stack.push(node);
       } else if (body === '[endif]' && top().tag === WORD_MARKER) stack.pop();
@@ -121,7 +121,7 @@ function parseHtml(src: string): HtmlNode {
     pos += (closing ? 2 : 1) + nameMatch[0].length;
 
     // Attributes, up to `>`; quotes may hold `>`.
-    const attrs: Record<string, string> = {};
+    const attributes: Record<string, string> = {};
     let selfClosing = false;
     while (pos < src.length && src[pos] !== '>') {
       const ch = src[pos];
@@ -134,12 +134,12 @@ function parseHtml(src: string): HtmlNode {
         pos += 1;
         continue;
       }
-      const attr = /^[^\s"'>/=]+/.exec(src.slice(pos, pos + 256));
-      if (!attr) {
+      const attribute = /^[^\s"'>/=]+/.exec(src.slice(pos, pos + 256));
+      if (!attribute) {
         pos += 1;
         continue;
       }
-      pos += attr[0].length;
+      pos += attribute[0].length;
       while (pos < src.length && /\s/.test(src[pos])) pos += 1;
       let value = '';
       if (src[pos] === '=') {
@@ -156,7 +156,7 @@ function parseHtml(src: string): HtmlNode {
           pos += unquoted.length;
         }
       }
-      if (!closing) attrs[attr[0].toLowerCase()] = decodeEntities(value);
+      if (!closing) attributes[attribute[0].toLowerCase()] = decodeEntities(value);
     }
     pos += 1; // `>`
 
@@ -175,7 +175,7 @@ function parseHtml(src: string): HtmlNode {
       continue;
     }
     implicitClose(tag);
-    const node: HtmlNode = { tag, attrs, children: [] };
+    const node: HtmlNode = { tag, attributes, children: [] };
     top().children.push(node);
     if (!VOID.has(tag) && !selfClosing && stack.length < MAX_DEPTH) stack.push(node);
   }
@@ -211,7 +211,7 @@ function escapeXml(text: string): string {
 
 function styleOf(node: HtmlNode): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const decl of (node.attrs.style ?? '').split(';')) {
+  for (const decl of (node.attributes.style ?? '').split(';')) {
     const colon = decl.indexOf(':');
     if (colon > 0) out[decl.slice(0, colon).trim().toLowerCase()] = decl.slice(colon + 1).trim().toLowerCase();
   }
@@ -220,7 +220,7 @@ function styleOf(node: HtmlNode): Record<string, string> {
 
 function isDropped(node: HtmlNode): boolean {
   if (DROPPED.has(node.tag) || node.tag === WORD_MARKER) return true;
-  if (node.attrs.hidden !== undefined || node.attrs['aria-hidden'] === 'true') return true;
+  if (node.attributes.hidden !== undefined || node.attributes['aria-hidden'] === 'true') return true;
   const style = styleOf(node);
   // A word processor's list bullets and hidden text.
   return /ignore/.test(style['mso-list'] ?? '') || style.display === 'none';
@@ -265,7 +265,7 @@ function marksOf(node: HtmlNode, marks: Marks, check: CheckOptions | undefined):
       next.highlight = true;
       break;
     case 'a': {
-      const href = (node.attrs.href ?? '').trim();
+      const href = (node.attributes.href ?? '').trim();
       // Another page's `#anchor` points at nothing here.
       if (href && !href.startsWith('#') && validateLink(href, check) === null) next.link = href;
       break;
@@ -397,7 +397,7 @@ function wordListEntry(node: HtmlNode): WordListEntry | undefined {
     return undefined;
   };
   const markerNode = find(node);
-  if (!level && !(markerNode && /(?:^|\s)MsoListParagraph/i.test(node.attrs.class ?? ''))) return undefined;
+  if (!level && !(markerNode && /(?:^|\s)MsoListParagraph/i.test(node.attributes.class ?? ''))) return undefined;
   const marker = markerNode ? textOf(markerNode).replace(/[\s\u00a0]+/g, ' ').trim() : '';
   const ordered = /^\(?(?:\d{1,6}|[a-z]|[ivxlcdm]{1,8})[.)]$/i.test(marker);
   const number = ordered ? /\d+/.exec(marker) : null;
@@ -487,7 +487,7 @@ class BlockWriter {
       case 'pre': {
         const code = codeText(node).replace(/\r\n?/g, '\n').replace(/^\n/, '').replace(/\n$/, '');
         if (!code.trim()) return;
-        const classes = `${node.attrs.class ?? ''} ${node.children.map(c => (typeof c === 'string' ? '' : c.attrs.class ?? '')).join(' ')}`;
+        const classes = `${node.attributes.class ?? ''} ${node.children.map(c => (typeof c === 'string' ? '' : c.attributes.class ?? '')).join(' ')}`;
         const lang = /(?:^|\s)(?:language|lang)-([a-z0-9_+#-]{1,24})(?:\s|$)/i.exec(classes)?.[1]?.toLowerCase() ?? 'text';
         let longest = 0;
         for (const m of code.matchAll(/`+/g)) longest = Math.max(longest, m[0].length);
@@ -522,7 +522,7 @@ class BlockWriter {
           if (c.trim()) return undefined;
           continue;
         }
-        if (c.tag === 'input' && (c.attrs.type ?? '').toLowerCase() === 'checkbox') return c;
+        if (c.tag === 'input' && (c.attributes.type ?? '').toLowerCase() === 'checkbox') return c;
         if (c.tag === 'p' || c.tag === 'label' || c.tag === 'span') return checkboxOf(c);
         return undefined;
       }
@@ -532,14 +532,14 @@ class BlockWriter {
     const written: string[] = [];
     for (const item of items) {
       const box = isTask ? checkboxOf(item) : undefined;
-      const li = this.item(item.children, marks, ctx.listDepth + 1, [], box ? (box.attrs.checked !== undefined ? 'checked' : 'unchecked') : undefined);
+      const li = this.item(item.children, marks, ctx.listDepth + 1, [], box ? (box.attributes.checked !== undefined ? 'checked' : 'unchecked') : undefined);
       if (li) written.push(li);
     }
     if (written.length === 0) return;
     const style = isTask ? 'task' : node.tag === 'ol' ? 'ordered' : 'bullet';
-    const start = Number(node.attrs.start);
-    const startAttr = style === 'ordered' && Number.isInteger(start) && start >= 0 && start !== 1 && start < 1e6 ? ` start="${start}"` : '';
-    this.blocks.push(`<list style="${style}"${startAttr}>${written.join('')}</list>`);
+    const start = Number(node.attributes.start);
+    const startAttribute = style === 'ordered' && Number.isInteger(start) && start >= 0 && start !== 1 && start < 1e6 ? ` start="${start}"` : '';
+    this.blocks.push(`<list style="${style}"${startAttribute}>${written.join('')}</list>`);
   }
 
   /** An `<li>` of `children`, with `after` (nested lists) following its own blocks; undefined when empty. */

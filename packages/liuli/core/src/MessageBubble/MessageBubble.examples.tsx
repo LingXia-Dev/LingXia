@@ -11,13 +11,13 @@ export function Reasoning() {
       <MessageReasoning
         label="Thought for 8 seconds"
         text="The trip is Saturday and the forecast shows rain after four. The ferry at 14:10 gets in before that; the 16:40 does not. So the earlier ferry, and the tent can wait in the car."
-        isDefaultOpen
+        defaultOpen
         hasAvatarSpace
         data-testid="reasoning"
       />
-      <MessageBubble avatar={<Avatar name="Assistant" initials="A" size="sm" isDecorative />} author="Assistant" text="Take the 14:10 ferry: it lands before the rain." />
+      <MessageBubble avatar={<Avatar name="Assistant" initials="A" size="sm" decorative />} author="Assistant" text="Take the 14:10 ferry: it lands before the rain." />
       <view className="h-2" />
-      <MessageReasoning label="Thinking" text="Checking the return times for Sunday" isStreaming hasAvatarSpace data-testid="thinking" />
+      <MessageReasoning label="Thinking" text="Checking the return times for Sunday" streaming hasAvatarSpace data-testid="thinking" />
     </view>
   );
 }
@@ -26,28 +26,28 @@ export function Reasoning() {
 export function Exchange() {
   return (
     <view className="gap-1">
-      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} text="Are we still on for the coast on Saturday?" isJoinedAfter data-testid="theirs" />
-      <MessageBubble hasAvatarSpace text="I can drive if you bring the tent." isJoinedBefore meta="09:41" />
+      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" decorative />} text="Are we still on for the coast on Saturday?" joinedAfter data-testid="theirs" />
+      <MessageBubble hasAvatarSpace text="I can drive if you bring the tent." joinedBefore meta="09:41" />
       <view className="h-2" />
-      <MessageBubble side="end" text="Yes! Leaving at eight." isJoinedAfter data-testid="mine" />
-      <MessageBubble side="end" text="The directions are at https://example.com/maps/place/a-very-long-address-that-does-not-fit-on-one-line" isJoinedBefore meta="09:42" data-testid="long" />
+      <MessageBubble side="end" text="Yes! Leaving at eight." joinedAfter data-testid="mine" />
+      <MessageBubble side="end" text="The directions are at https://example.com/maps/place/a-very-long-address-that-does-not-fit-on-one-line" joinedBefore meta="09:42" data-testid="long" />
     </view>
   );
 }
 
 /** Reactions under a message: press one to add or take back yours, or add another from the row of emoji. */
 export function Reactions() {
-  const reactions = useLocal<readonly MessageReaction[]>([{ emoji: '👍', count: 2 }, { emoji: '🎉', count: 1, isMine: true }]);
-  const react = ({ emoji, isMine }: { emoji: string; isMine: boolean }) => {
+  const reactions = useLocal<readonly MessageReaction[]>([{ emoji: '👍', count: 2 }, { emoji: '🎉', count: 1, mine: true }]);
+  const react = ({ emoji, mine }: { emoji: string; mine: boolean }) => {
     const found = reactions.value.find(each => each.emoji === emoji);
     const next = found
-      ? reactions.value.map(each => (each.emoji === emoji ? { ...each, count: each.count + (isMine ? 1 : -1), isMine } : each))
-      : [...reactions.value, { emoji, count: 1, isMine: true }];
+      ? reactions.value.map(each => (each.emoji === emoji ? { ...each, count: each.count + (mine ? 1 : -1), mine } : each))
+      : [...reactions.value, { emoji, count: 1, mine: true }];
     reactions.set(next.filter(each => each.count > 0));
   };
   return (
     <view className="gap-1">
-      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} text="Booked the campsite for Saturday!" meta="09:40" />
+      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" decorative />} text="Booked the campsite for Saturday!" meta="09:40" />
       <MessageActions hasAvatarSpace reactions={reactions.value} onReact={react} data-testid="trip" />
     </view>
   );
@@ -65,7 +65,7 @@ export function Conversation() {
       <MessageDivider data-testid="unread" />
       <MessageBubble text={retried.value === 0 ? answer : `${answer} (written again)`} />
       <MessageActions copyText={answer} onRetry={() => retried.set(retried.value + 1)} feedback={feedback.value} onFeedbackChange={next => feedback.set(next)} data-testid="answer" />
-      <MessageTyping label="Kai is typing" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} data-testid="typing" />
+      <MessageTyping label="Kai is typing" avatar={<Avatar name="Kai Chen" size="sm" decorative />} data-testid="typing" />
     </view>
   );
 }
@@ -138,7 +138,7 @@ export function ToolCalls() {
       <MessageToolCall label="Searched the notes for 'packing list'" status="done" meta="3 results" hasAvatarSpace data-testid="searched">
         <text>Packing list (Saturday), Tent checklist, Ferry times</text>
       </MessageToolCall>
-      <MessageToolCall label="npm test" status="failed" meta="4.2 s" isDefaultOpen hasAvatarSpace data-testid="tests">
+      <MessageToolCall label="npm test" status="failed" meta="4.2 s" defaultOpen hasAvatarSpace data-testid="tests">
         <CodeBlock label="Test output" code={'FAIL  src/trip.test.ts\n  ferry › lands before the rain\n    expected 14:10, got 16:40'} />
       </MessageToolCall>
       <MessageToolCall label="Reading the forecast for Saturday" status="running" hasAvatarSpace data-testid="forecast" />
@@ -147,7 +147,7 @@ export function ToolCalls() {
           <MessageToolCall
             label="Delete 3 old drafts in Notes"
             status="waiting"
-            approval={{ allowLabel: 'Delete 3 drafts', isDestructive: true, onAllow: () => answer.set('allowed'), onDeny: () => answer.set('denied') }}
+            approval={{ allowLabel: 'Delete 3 drafts', destructive: true, onAllow: () => answer.set('allowed'), onDeny: () => answer.set('denied') }}
             hasAvatarSpace
             data-testid="delete"
           >

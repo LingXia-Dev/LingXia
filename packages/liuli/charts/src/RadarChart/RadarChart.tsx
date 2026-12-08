@@ -1,6 +1,6 @@
 import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, seriesOf, textOf, type ChartNaming } from '../internal/data';
+import { Chart, ChartLegend, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, seriesOf, textOf, type ChartNaming } from '../data';
 import { box, niceTicks } from '../internal/geometry';
 import { remember } from '../internal/memo';
 import { summarize as summarizeFacts } from '../summary';
@@ -24,7 +24,7 @@ export type RadarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value. */
   domainMax?: number;
   /** With several series, the legend names each and shows or hides it. @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
   /** The chosen spoke's key; its values are read out over the web and its points marked. */
@@ -44,7 +44,7 @@ export type RadarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   /** What to say when no spoke has a number. Defaults to "No data" in the page's language. */
   emptyLabel?: string;
@@ -75,9 +75,9 @@ const shape = (points: readonly (readonly [number, number])[]) => `M${points.map
 
 /** Several measures of one thing, or of a few things compared, as shapes on a web of spokes. */
 export function RadarChart<Row extends ChartRecord<Row>>({
-  rows, x: axis, y, keyField, label: ownLabel, title, description, formatValue: format, summarize, domainMax, legendPosition = 'bottom', legendLabel,
+  rows, x: axis, y, keyField, label: ownLabel, title, description, formatValue: format, summarize, domainMax, legendPlacement = 'bottom', legendLabel,
   value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries, size = 'md',
-  isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: RadarChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -157,14 +157,14 @@ export function RadarChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'radar', count, series: facts })}
       // The web is a square as wide as its size asks; the plot grows to hold it and its names.
-      size={isLoading || error !== undefined ? size : 'fit'}
-      isLoading={isLoading}
+      size={loading || error !== undefined ? size : 'content'}
+      loading={loading}
       plotShape="disc"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={count < 3 || !facts.length}
+      empty={count < 3 || !facts.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
@@ -176,11 +176,11 @@ export function RadarChart<Row extends ChartRecord<Row>>({
           }))}
         />
       )}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={all.length > 1 && (
         <ChartLegend
           label={legendLabel ?? label}
-          items={all.map(series => ({ key: series.field, label: series.label, color: series.color, isOff: hiddenSeries.includes(series.field) }))}
+          items={all.map(series => ({ key: series.field, label: series.label, color: series.color, hidden: hiddenSeries.includes(series.field) }))}
           pressedState="shown"
           onItemClick={onHiddenSeriesChange && (field => onHiddenSeriesChange(hiddenSeries.includes(field) ? hiddenSeries.filter(each => each !== field) : [...hiddenSeries, field]))}
           data-testid={testId === undefined ? undefined : `${testId}-legend`}
@@ -197,7 +197,7 @@ export function RadarChart<Row extends ChartRecord<Row>>({
             // Each name leans away from the web: centred over a spoke at the top or bottom, beside one at the sides.
             const lean: [`${number}%`, `${number}%`] = [`${round(-50 + Math.sin(turn) * 50)}%`, `${round(-50 - Math.cos(turn) * 50)}%`];
             return (
-              <text key={keys[at]} aria-hidden className={cx(r.axisLabel.base, at === chosen && r.axisLabel.chosen)} style={{ left: `${round(x)}%`, top: `${round(down)}%`, translate: lean }}>
+              <text key={keys[at]} aria-hidden className={cx(r.axisLabel.base, at === chosen && r.axisLabel.selected)} style={{ left: `${round(x)}%`, top: `${round(down)}%`, translate: lean }}>
                 {textOf(row, axis)}
               </text>
             );

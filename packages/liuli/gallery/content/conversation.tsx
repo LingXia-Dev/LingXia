@@ -46,7 +46,7 @@ export function Content() {
       {!isWide && <text role="heading" aria-level={1} className="text-title font-semibold tracking-tight text-text">{t('guide.conversation.title')}</text>}
       <view className="grow basis-0 min-h-0 overflow-hidden rounded-container border border-line bg-canvas">
         <view className="flex-row items-center gap-3 px-4 py-3 border-b border-line bg-surface">
-          <Avatar name="Kai Chen" size="sm" isDecorative />
+          <Avatar name="Kai Chen" size="sm" decorative />
           <view className="grow basis-0 min-w-0 gap-0.5">
             <text translate="no" className="text-body font-medium text-text">Kai Chen</text>
             <StatusDot label={t('content.conversation.online')} tone="success" size="sm" />
@@ -70,10 +70,10 @@ export function Content() {
               <MessageBubble
                 side={entry.mine ? 'end' : 'start'}
                 text={typeof entry.text === 'string' ? entry.text : t(entry.text.key)}
-                avatar={!entry.mine && endsRun ? <Avatar name="Kai Chen" size="sm" isDecorative /> : undefined}
+                avatar={!entry.mine && endsRun ? <Avatar name="Kai Chen" size="sm" decorative /> : undefined}
                 hasAvatarSpace={!entry.mine}
-                isJoinedBefore={!startsRun}
-                isJoinedAfter={!endsRun}
+                joinedBefore={!startsRun}
+                joinedAfter={!endsRun}
                 status={entry.failed ? 'failed' : undefined}
                 meta={entry.failed ? t('content.conversation.notSent') : endsRun ? entry.time : undefined}
                 action={entry.failed ? <IconButton label={t('content.conversation.sendAgain')} icon="refresh" size="sm" onClick={() => retry(entry.id)} data-testid={`retry-${entry.id}`} /> : undefined}

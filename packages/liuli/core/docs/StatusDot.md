@@ -82,7 +82,7 @@ import { StatusDot } from '@liulidesign/core/StatusDot';
 export function DotOnly() {
   return (
     <view className="flex-row items-center gap-2">
-      <StatusDot label="Online" tone="success" isLabelHidden data-testid="bare" />
+      <StatusDot label="Online" tone="success" labelHidden data-testid="bare" />
       <text className="text-body font-medium text-text">Ana Lima</text>
       <text className="text-footnote text-muted">Online</text>
     </view>
@@ -99,8 +99,8 @@ import { StatusDot } from '@liulidesign/core/StatusDot';
 export function Live() {
   return (
     <view className="gap-3">
-      <StatusDot label="Recording" tone="danger" isPulsing data-testid="recording" />
-      <StatusDot label="On a call" tone="success" isPulsing size="sm" />
+      <StatusDot label="Recording" tone="danger" pulsing data-testid="recording" />
+      <StatusDot label="On a call" tone="success" pulsing size="sm" />
     </view>
   );
 }
@@ -111,11 +111,11 @@ export function Live() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The status in words: "Online", "Degraded", "Paused". Shown beside the dot, and what is read. |
-| `isLabelHidden` | `boolean` | `false` | Hides the words, keeping them as the dot\'s name: only where the same words are already beside it. |
+| `labelHidden` | `boolean` | `false` | Hides the words, keeping them as the dot\'s name: only where the same words are already beside it. |
 | `tone` | `StatusDotTone` | `'neutral'` |  |
 | `hue` | `Hue` |  | A category's colour in place of a tone, one of the theme's eight hues: which calendar, which project. Not for a status. |
 | `size` | `StatusDotSize` | `'md'` |  |
-| `isPulsing` | `boolean` | `false` | A halo that keeps ringing out from the dot, for a state that is live right now: recording, on a call. Still when motion is reduced. |
+| `pulsing` | `boolean` | `false` | A halo that keeps ringing out from the dot, for a state that is live right now: recording, on a call. Still when motion is reduced. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -140,7 +140,7 @@ export function Live() {
 - Name: label.
 - Description: none.
 - Press target: .
-- The word is read; the dot is not. With `isLabelHidden` the dot is an image named by the word.
+- The word is read; the dot is not. With `labelHidden` the dot is an image named by the word.
 - Colour is never the only sign: the word says the status, and neutral differs by shape.
 - It does not announce a change; say that with a Toast or a status of your own.
 

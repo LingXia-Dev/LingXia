@@ -33,7 +33,7 @@ export interface HoldEndEvent extends GesturePoint {
   /** How far the pointer is from where the hold began. */
   readonly dx: number; readonly dy: number;
   /** The system or the page took the gesture: discard, do not send. */
-  readonly cancelled: boolean;
+  readonly canceled: boolean;
 }
 
 export type GestureAxis = 'x' | 'y' | 'both' | 'none';
@@ -63,6 +63,7 @@ export interface GestureBindings {
   onPointer?: (event: PointerInputEvent) => void;
   onAdjust?: (event: AdjustEvent) => void;
   pointerAxis?: GestureAxis;
+  /** @default false */
   pointerHold?: boolean;
 }
 
@@ -109,8 +110,8 @@ export function useGesture(options: GestureOptions): Gesture {
   const { axis = 'both', enabled = true, onHold, onHoldMove, onHoldEnd, onAdjust } = options;
   if (!enabled) return { props: {}, holding: holding.value };
 
-  const holdEvent = (event: PointerInputEvent, cancelled: boolean): HoldEndEvent =>
-    ({ ...pointOf(event), dx: event.x - track.current.fromX, dy: event.y - track.current.fromY, cancelled });
+  const holdEvent = (event: PointerInputEvent, canceled: boolean): HoldEndEvent =>
+    ({ ...pointOf(event), dx: event.x - track.current.fromX, dy: event.y - track.current.fromY, canceled });
   const pan = (event: PointerInputEvent, phase: PanEvent['phase'], dx: number, dy: number) => latest.current.onPan?.({
     ...pointOf(event), phase, dx, dy, totalX: event.x - track.current.fromX, totalY: event.y - track.current.fromY,
     ...(phase === 'end' ? { velocityX: event.velocityX ?? 0, velocityY: event.velocityY ?? 0 } : {}),
@@ -134,9 +135,9 @@ export function useGesture(options: GestureOptions): Gesture {
     }
     if (onTap) wait.after(DOUBLE_TAP_WAIT, () => latest.current.onTap?.(point));
   };
-  const endHold = (event: PointerInputEvent, cancelled: boolean) => {
+  const endHold = (event: PointerInputEvent, canceled: boolean) => {
     holding.set(false);
-    latest.current.onHoldEnd?.(holdEvent(event, cancelled));
+    latest.current.onHoldEnd?.(holdEvent(event, canceled));
   };
 
   const onPointer = (event: PointerInputEvent) => {

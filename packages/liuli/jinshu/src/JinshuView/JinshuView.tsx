@@ -7,6 +7,7 @@ import {
   useEvery,
   useId,
   useLocal,
+  useRef,
   type Child,
   type Video,
   type VisibleChangeEvent,
@@ -16,6 +17,7 @@ import { IconButton } from '@liulidesign/core/IconButton';
 import { Lightbox, type LightboxItem } from '@liulidesign/core/Lightbox';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import type { AgentActivity, AgentBatch } from '../source/types';
+import { applyDocDelta } from '../source/delta';
 import { blockContentHash, findBlockById, listBlocks, plainText, walkBlocks } from '../schema/helpers';
 import { validateSrc } from '../schema/validate';
 import type {
@@ -29,22 +31,27 @@ import type {
   Observation,
 } from '../schema/types';
 import type { InlineAtomRenderer } from '../internal/InlineRuns';
-import { blockElementId, scrollToInPage, setNavReader, type JinshuNavHandle } from '../internal/nav';
+import { blockElementId, scrollToInPage, setNavReader, type JinshuNavHandle } from '../nav';
 import { newReadingState, readVisibility, SHOWN_TICK_MS, type ReadingState } from '../internal/reading';
-import { useJinshuChannelContext, type JinshuChannelAction } from '../internal/channel';
+import { useJinshuChannelContext, type JinshuChannelAction } from '../channel';
 import { jinshuText } from '../i18n/text';
 import { BlockBody, JinshuSkeleton, type BlockRenderContext, type CustomBlockRenderer, type ResumeMedia } from '../internal/Blocks';
 import { selectCost } from '../internal/select';
 import { stableCallbacks } from '../internal/stable';
 import { jinshuViewRecipe as r } from './JinshuView.recipe';
 
-export { JinshuProvider, type JinshuChannelAction, type JinshuProviderProps } from '../internal/channel';
-export type { CustomBlockRenderer } from '../internal/Blocks';
-export type { InlineAtomRenderer } from '../internal/InlineRuns';
-export { useJinshuNav, type JinshuNavHandle, type JinshuNavState } from '../internal/nav';
+export { JinshuProvider, type JinshuChannelAction, type JinshuProviderProps } from '../channel';
+export type { CustomBlockRenderer, InlineAtomRenderer } from '../renderers';
+export { useJinshuNav, type JinshuNavHandle, type JinshuNavState } from '../nav';
 // What an `Outline` beside the reader lists, taken out of a document here or in Logic.
 export { extractOutline } from '../schema/helpers';
 export type { OutlineItem } from '../schema/types';
+
+/** Whether the text can be selected. */
+export type JinshuViewUserSelect = 'text' | 'none';
+
+export type JinshuViewFileAction = 'open' | 'download';
+export type JinshuViewContentWidth = 'prose' | 'full';
 
 export interface JinshuViewProps {
   /** The document, held by the page: `null` says it is unavailable, `undefined` that it is still loading. Leave it out to read a live `channel`. */
@@ -71,30 +78,30 @@ export interface JinshuViewProps {
   readonly customBlocks?: Readonly<Record<string, CustomBlockRenderer>>;
   /** Renderers for the app's own inline atoms, keyed by `x-scope-name`. */
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
-  /** Tints the blocks a live update changed, briefly. */
+  /** Tints the blocks a live update changed, briefly. @default false */
   readonly hasUpdateHighlights?: boolean;
   /** On a live `channel`, shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks. @default true */
   readonly hasAgentFeedback?: boolean;
-  /** Runs with a pressed link's address and its block; the app opens it. In-page links scroll on their own. */
-  readonly onLinkClick?: (href: string, blockId: string) => void;
-  /** A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. */
-  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
+  /** Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own. */
+  readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
+  /** Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. */
+  readonly onFileClick?: (src: string, details: { readonly blockId: string; readonly action: JinshuViewFileAction }) => void;
   /** A Copy button on each code block that puts its code on the clipboard. @default true */
-  readonly isCodeCopyable?: boolean;
-  /** A code block's code was copied: for counting, not for copying. */
-  readonly onCopyCode?: (code: string, blockId: string) => void;
-  /** Text can be selected and copied, up to the page's budget of selectable nodes. @default true */
-  readonly isSelectable?: boolean;
+  readonly hasCodeCopyButton?: boolean;
+  /** A code block's code was copied, with its block's id in `details`: for counting, not for copying. */
+  readonly onCopyCode?: (code: string, details: { readonly blockId: string }) => void;
+  /** `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. @default 'text' */
+  readonly userSelect?: JinshuViewUserSelect;
   /** Shows the document's title above its blocks. @default true */
   readonly hasTitle?: boolean;
-  /** Fills its container instead of a 65-character reading measure. @default false */
-  readonly isFullWidth?: boolean;
+  /** `prose` keeps the blocks to a 65-character reading measure; `full` fills the container. @default 'prose' */
+  readonly contentWidth?: JinshuViewContentWidth;
   /**
    * Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded
    * height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav`
    * needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. @default false
    */
-  readonly isScrollable?: boolean;
+  readonly scrollable?: boolean;
   /** Drawn in place of the document when it is unavailable. Defaults to one line in the page's language. */
   readonly fallback?: Child;
   readonly className?: string;
@@ -131,31 +138,46 @@ interface AgentFeedback {
 function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: JinshuChannelAction; readonly docKey: string }) {
   // Until the first snapshot the document is loading, not missing: the skeleton shows, not "unavailable".
   const snapshot = useLocal<{
-    doc?: JinshuDocument;
+    docTick: number;
     filePolicy?: FilePolicy;
     highlightedIds: string[];
     activities: AgentActivity[];
     batches: AgentBatch[];
-  }>({ highlightedIds: [], activities: [], batches: [] });
+  }>({ docTick: 0, highlightedIds: [], activities: [], batches: [] });
+  // Held outside the cell, which copies what it is set to: unchanged blocks keep their identity, so they stay memoised.
+  const received = useRef<{ doc: JinshuDocument; revision: number } | null>(null);
 
   const channel = useChannel(props.activeChannel, {
     params: { doc: props.docKey, role: 'reader' },
     onData(msg) {
       const cur = snapshot.value;
-      if (msg.t === 'snapshot') {
-        const nextDoc = msg.doc as JinshuDocument;
-        const prevDoc = cur.doc;
-        const changed: string[] = [];
-        if (props.hasUpdateHighlights && prevDoc) {
-          const prevHashes = new Map(prevDoc.blocks.map(b => [b.id, blockContentHash(b)]));
-          for (const b of nextDoc.blocks) {
-            if (prevHashes.get(b.id) !== blockContentHash(b)) changed.push(b.id);
+      if (msg.t === 'snapshot' || msg.t === 'delta') {
+        const prevDoc = received.current?.doc;
+        let nextDoc: JinshuDocument;
+        if (msg.t === 'snapshot') nextDoc = msg.doc as JinshuDocument;
+        else {
+          try {
+            if (!prevDoc || received.current?.revision !== msg.base) throw new Error('stale');
+            nextDoc = applyDocDelta(prevDoc, msg);
+          } catch {
+            channel.send({ t: 'open', doc: props.docKey, role: 'reader' });
+            return;
           }
         }
-        snapshot.set({ ...cur, doc: nextDoc, filePolicy: msg.policy?.filePolicy, highlightedIds: changed });
+        const changed: string[] = [];
+        if (props.hasUpdateHighlights && prevDoc) {
+          const prevById = new Map(prevDoc.blocks.map(b => [b.id, b]));
+          // A delta names what changed; only those are hashed.
+          for (const b of msg.t === 'delta' ? msg.blocks : nextDoc.blocks) {
+            const was = prevById.get(b.id);
+            if (was !== b && (!was || blockContentHash(was) !== blockContentHash(b))) changed.push(b.id);
+          }
+        }
+        received.current = { doc: nextDoc, revision: msg.revision };
+        snapshot.set({ ...cur, docTick: cur.docTick + 1, filePolicy: msg.t === 'snapshot' ? msg.policy?.filePolicy : cur.filePolicy, highlightedIds: changed });
       } else if (msg.t === 'activity') {
         snapshot.set({ ...cur, activities: msg.activities as AgentActivity[] });
-      } else if (msg.t === 'agentBatches') {
+      } else if (msg.t === 'agent-batches') {
         snapshot.set({ ...cur, batches: [...cur.batches, ...(msg.batches as AgentBatch[])] });
       } else if (msg.t === 'history' && cur.batches.length > 0) {
         // A batch undone from anywhere drops its bar and marks.
@@ -178,7 +200,7 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
   return (
     <ControlledJinshuView
       {...props}
-      doc={snapshot.value.doc ?? (channel.error ? null : undefined)}
+      doc={(snapshot.value.docTick > 0 ? received.current?.doc : undefined) ?? (channel.error ? null : undefined)}
       filePolicy={props.filePolicy ?? snapshot.value.filePolicy}
       highlightedIds={snapshot.value.highlightedIds}
       agent={agent}
@@ -218,13 +240,13 @@ function ControlledJinshuView({
   highlightedIds,
   agent,
   onLinkClick,
-  onFileAction,
-  isCodeCopyable = true,
+  onFileClick,
+  hasCodeCopyButton = true,
   onCopyCode,
-  isSelectable = true,
+  userSelect = 'text',
   hasTitle = true,
-  isFullWidth = false,
-  isScrollable = false,
+  contentWidth = 'prose',
+  scrollable = false,
   fallback,
   className,
   'data-testid': testId,
@@ -247,11 +269,11 @@ function ControlledJinshuView({
   const live = liveOf(obsSeq);
   const env = useEnv();
   // Timers count only the page's shown time, so these ticks keep a hidden stretch out of dwell.
-  useEvery(SHOWN_TICK_MS, () => void live.shownTicks++, { enabled: (nav !== undefined || isScrollable) && onObserve !== undefined });
+  useEvery(SHOWN_TICK_MS, () => void live.shownTicks++, { enabled: (nav !== undefined || scrollable) && onObserve !== undefined });
 
   if (doc === undefined) {
     return (
-      <view data-testid={testId} className={cx(isFullWidth ? r.root.wide : r.root.base, className)}>
+      <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
         <JinshuSkeleton />
       </view>
     );
@@ -259,7 +281,7 @@ function ControlledJinshuView({
 
   if (doc === null) {
     return (
-      <view data-testid={testId} className={cx(isFullWidth ? r.root.wide : r.root.base, className)}>
+      <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
         {fallback ?? <text className={r.unavailable.base}>{jinshuText('@jinshu.view.unavailable')}</text>}
       </view>
     );
@@ -302,7 +324,7 @@ function ControlledJinshuView({
     const resolved = scrollToInPage(doc, id, scope, nav);
     if (resolved && !nav) {
       ownTarget.set(resolved);
-      if (isScrollable) ownJumps.set(ownJumps.value + 1);
+      if (scrollable) ownJumps.set(ownJumps.value + 1);
     }
   };
 
@@ -339,12 +361,12 @@ function ControlledJinshuView({
   // The page's scroll reports what it shows through the nav, or the reader's own list does; the reader turns
   // that into facts. A list names its rows by key, the block's id.
   let onShown: ((event: VisibleChangeEvent) => void) | undefined;
-  if (nav || isScrollable) {
+  if (nav || scrollable) {
     const topIds = new Set(doc.blocks.map(b => b.id));
     const prefix = blockElementId(scope, '');
     onShown = event => {
       const shown = event.items.flatMap(item => {
-        const id = item.id.startsWith(prefix) ? item.id.slice(prefix.length) : isScrollable ? item.id : '';
+        const id = item.id.startsWith(prefix) ? item.id.slice(prefix.length) : scrollable ? item.id : '';
         return topIds.has(id) ? [{ id, ratio: item.ratio, top: item.top }] : [];
       });
       const { facts, left, headingId } = readVisibility(live.reading, doc, event.timeStamp, shown, {
@@ -394,8 +416,8 @@ function ControlledJinshuView({
     mediaPolicy,
     customBlocks,
     customInlines,
-    isSelectable,
-    isCodeCopyable,
+    isSelectable: userSelect === 'text',
+    hasCodeCopyButton,
     resumeMedia,
     players: live.players,
     targetBlockId: target,
@@ -403,7 +425,7 @@ function ControlledJinshuView({
       resolveSrc,
       onLinkClick,
       onInPageLink: scrollToTarget,
-      onFileAction,
+      onFileClick,
       onOpenImage: (blockId: string) => {
         const idx = galleryImages.findIndex(g => g.blockId === blockId);
         if (idx >= 0) {
@@ -479,7 +501,7 @@ function ControlledJinshuView({
 
   // Each block's share of the selection budget, in document order.
   const allowedAt = doc.blocks.map(block => {
-    const allowed = isSelectable ? selectLeft : 0;
+    const allowed = userSelect === 'text' ? selectLeft : 0;
     selectLeft = Math.max(0, selectLeft - selectCost(block));
     return allowed;
   });
@@ -496,7 +518,7 @@ function ControlledJinshuView({
   );
   const lightbox = galleryImages.length > 0 && (
     <Lightbox
-      isOpen={lightboxOpen.value}
+      open={lightboxOpen.value}
       onOpenChange={open => lightboxOpen.set(open)}
       value={lightboxIndex.value}
       onChange={idx => lightboxIndex.set(idx)}
@@ -505,7 +527,7 @@ function ControlledJinshuView({
     />
   );
 
-  if (isScrollable) {
+  if (scrollable) {
     // A jump (nav, link, resume, View), else `openAt`, goes to the row holding its block. Its index is kept from
     // the jump, so blocks a live update adds or removes above do not pull the reader back.
     const seq = nav ? nav.state.seq : ownJumps.value;
@@ -516,7 +538,7 @@ function ControlledJinshuView({
       const index = top ? doc.blocks.findIndex(b => b.id === top) : -1;
       live.jump = { key, anchor: index >= 0 ? { index: index + 1, align: 'start', seq } : live.jump?.anchor };
     }
-    const measure = isFullWidth ? r.rows.wide : r.rows.measure;
+    const measure = contentWidth === 'full' ? r.rows.wide : r.rows.measure;
     const indexOf = new Map(doc.blocks.map((b, idx) => [b.id, idx]));
     return (
       <view data-testid={testId} className={cx(r.root.scrollable, className)}>
@@ -548,7 +570,7 @@ function ControlledJinshuView({
   }
 
   return (
-    <view data-testid={testId} className={cx(isFullWidth ? r.root.wide : r.root.base, className)}>
+    <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
       {title}
       {agentHeader}
       {resumeBar}

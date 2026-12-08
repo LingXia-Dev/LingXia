@@ -18,11 +18,11 @@ export function FromGrid() {
     <view className="gap-2">
       <view className="grid grid-cols-4 gap-2">
         {photos.map((each, index) => (
-          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size="fill" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />
+          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size="full" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />
         ))}
       </view>
       <Lightbox
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Photos of the house"
         items={photos}
@@ -46,7 +46,7 @@ export function WithVideo() {
   return (
     <view className="items-start">
       <Thumbnail src={photo(1)} alt="The trip, three items" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="trip-open" />
-      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="The trip" items={items} hasZoom data-testid="trip" />
+      <Lightbox open={open.value} onOpenChange={next => open.set(next)} label="The trip" items={items} hasZoom data-testid="trip" />
     </view>
   );
 }
@@ -57,7 +57,7 @@ export function Single() {
   return (
     <view className="items-start">
       <Thumbnail src={photo(5)} alt="Dunes at noon" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="one-open" />
-      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} itemLabel={() => ''} data-testid="one" />
+      <Lightbox open={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} itemLabel={() => ''} data-testid="one" />
     </view>
   );
 }

@@ -77,7 +77,7 @@ export function StateFlat() {
 }
 
 export function StateLoading() {
-  return <Stat label="Sign-ups" value="" delta="3.1%" isLoading data-testid="loading" />;
+  return <Stat label="Sign-ups" value="" delta="3.1%" loading data-testid="loading" />;
 }
 
 /** Four figures on a phone: two columns of cards, each figure with how it changed. */

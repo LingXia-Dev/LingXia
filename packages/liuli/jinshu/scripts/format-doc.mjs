@@ -31,9 +31,9 @@ const typeNames = {
   boolean: 'boolean',
   true: '`true`',
   object: 'object',
-  numberList: 'number[]',
-  integerList: 'integer[]',
-  enumList: 'list',
+  'number-list': 'number[]',
+  'integer-list': 'integer[]',
+  'enum-list': 'list',
   inlines: 'Inline[]',
   blocks: 'Block[]',
   items: 'ListItem[]',
@@ -141,10 +141,9 @@ Jinshu Markup, an XML subset that converts both ways without loss.
 Rules that hold for every field below:
 
 - An optional field equal to its default is left out, and a \`true\`-only flag is left out when off.
-- Keys the format does not know are kept as they are, so a document from a newer app survives a
-  round trip through an older one.
-- A document, custom block or inline atom with a \`version\` newer than this package understands is
-  read-only: it renders, and edits to it are refused with problem \`VERSION\`.
+- A key the tables below do not list is an error (problem \`UNKNOWN_FIELD\`).
+- A document with a \`version\` newer than this package reads, or a custom block or inline atom newer
+  than its registered spec, is an error (problem \`VERSION\`).
 - \`update\` sets only the fields marked in the \`update\` column; content changes go through
   \`replace\` or the text operations.
 
@@ -158,7 +157,7 @@ ${blockSections.join('\n\n')}
 
 ### Custom blocks (\`x-<scope>-<name>\`)
 
-Registered with \`defineBlock\`; \`attrs\` is checked against the block's own schema.
+Registered with \`defineBlock\`; \`attributes\` is checked against the block's own schema.
 
 ${table(own(EXTENSION_BLOCK_FIELDS))}
 

@@ -137,7 +137,7 @@ test('a slider takes the field props: an error marks it invalid and describes it
   const screen = await renderPage(`
     import { Slider } from '@liulidesign/core/Slider';
     export function render() {
-      return <page><Slider label="Budget" value={20} onChange={() => {}} description="Per month." status={{ type: 'error', message: 'Set at least 30.' }} isRequired info={{ label: 'About budgets', content: 'We never spend more.' }} data-testid="budget" /></page>;
+      return <page><Slider label="Budget" value={20} onChange={() => {}} description="Per month." status={{ type: 'error', message: 'Set at least 30.' }} required info={{ label: 'About budgets', content: 'We never spend more.' }} data-testid="budget" /></page>;
     }`);
   const slider = screen.getByTestId('budget');
   assert.equal(slider.props.ariaInvalid, 1);
@@ -176,7 +176,7 @@ test('a vertical range takes disabled to both thumbs and still refuses marks', a
   const screen = await renderPage(`
     import { Slider } from '@liulidesign/core/Slider';
     export function render() {
-      return <page><Slider value={[10, 20]} onChange={() => {}} thumbLabels={['From', 'To']} label="Price" orientation="vertical" isDisabled data-testid="p" /></page>;
+      return <page><Slider value={[10, 20]} onChange={() => {}} thumbLabels={['From', 'To']} label="Price" orientation="vertical" disabled data-testid="p" /></page>;
     }
   `);
   assert.deepEqual(['p-lower', 'p-upper'].map(id => screen.getByTestId(id).props.enabled), [0, 0]);

@@ -767,6 +767,10 @@
     "defaultMessage": "{stages} stages joined by {links} flows, {total} in all. The largest flow, {value}, runs from {from} to {to}.",
     "description": "A flow chart's summary."
   },
+  "@liuli.chart.summary.flowsLoop": {
+    "defaultMessage": "{stages} stages joined by {links} flows, some in a loop no stage feeds, so there is no total. The largest flow, {value}, runs from {from} to {to}.",
+    "description": "A flow chart's summary when some flows run in a loop that nothing enters, so what flows in all cannot be told."
+  },
   "@liuli.chart.ofPrevious": {
     "defaultMessage": "{share} of the stage before",
     "description": "A funnel stage's count against the stage before it, read after the count."

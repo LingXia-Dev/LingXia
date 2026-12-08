@@ -676,7 +676,7 @@ function asText(items: readonly (Inline | InlineImage)[], ctx: ReadContext, line
       out.push({ text: item.source, ...(item.link ? { link: item.link } : {}) } as Inline);
     } else out.push(item);
   }
-  if (images) ctx.warn('An image inside text is kept as its Markdown source.', 'inlineImage', line);
+  if (images) ctx.warn('An image inside text is kept as its Markdown source.', 'inline-image', line);
   return normalizeInlines(out, { inHeading });
 }
 
@@ -687,7 +687,7 @@ function imageBlocks(items: readonly (Inline | InlineImage)[], ctx: ReadContext,
   const onlyImages = items.every(i => 'image' in i || ('text' in i && typeof i.text === 'string' && !hasContent(i.text) && Object.keys(i).length === 1));
   if (!onlyImages || images.some(i => i.link)) return null;
   return images.map(img => {
-    if (img.alt === '') ctx.warn(`Image "${img.source}" has an empty alt, read as no alt.`, 'emptyAlt', line);
+    if (img.alt === '') ctx.warn(`Image "${img.source}" has an empty alt, read as no alt.`, 'empty-alt', line);
     return { id: ctx.id('img'), type: 'image', src: img.src, ...(img.alt ? { alt: img.alt.replace(/\s*\n\s*/g, ' ') } : {}) } as JinshuBlock;
   });
 }
@@ -698,7 +698,7 @@ function textLines(content: string): string {
 
 function lowerForItem(block: JinshuBlock, ctx: ReadContext, line: number): JinshuBlock[] {
   if (ITEM_CHILD_TYPES.has(block.type)) return [block];
-  ctx.warn(`A ${block.type} inside a list item is not kept as one; ${block.type === 'divider' ? 'it is dropped' : 'its content is kept as text'}.`, 'blockInList', line);
+  ctx.warn(`A ${block.type} inside a list item is not kept as one; ${block.type === 'divider' ? 'it is dropped' : 'its content is kept as text'}.`, 'block-in-list', line);
   switch (block.type) {
     case 'heading':
       return [{ id: block.id, type: 'paragraph', runs: block.runs }];
@@ -738,12 +738,12 @@ function convertNode(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock[
     case 'heading': {
       const runs = asText(inlineNodes(node.content.split('\n').map(trimMd).join('\n'), ctx, line, true), ctx, line, true);
       if (where.inQuote) {
-        ctx.warn('A heading inside a quote is read as a paragraph.', 'headingInQuote', line);
+        ctx.warn('A heading inside a quote is read as a paragraph.', 'heading-in-quote', line);
         return [{ id: ctx.id('p'), type: 'paragraph', runs }];
       }
       let level = node.level!;
       if (level > 4) {
-        ctx.warn(`A level-${level} heading is read as level 4.`, 'headingLevel', line);
+        ctx.warn(`A level-${level} heading is read as level 4.`, 'heading-level', line);
         level = 4;
       }
       return [{ id: ctx.id('h'), type: 'heading', level: level as 1 | 2 | 3 | 4, runs }];
@@ -753,7 +753,7 @@ function convertNode(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock[
     case 'code_block': {
       const code = node.content.endsWith('\n') ? node.content.slice(0, -1) : node.content;
       const words = (node.info ?? '').split(/[ \t]+/).filter(Boolean);
-      if (words.length > 1) ctx.warn(`Code block info "${node.info}": only the language "${words[0]}" is kept.`, 'codeInfo', line);
+      if (words.length > 1) ctx.warn(`Code block info "${node.info}": only the language "${words[0]}" is kept.`, 'code-info', line);
       const language = words[0] ?? 'text';
       if (language === 'math') return [{ id: ctx.id('m'), type: 'math', latex: code }];
       return [{ id: ctx.id('code'), type: 'code', language, code }];
@@ -763,7 +763,7 @@ function convertNode(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock[
       return [{ id: ctx.id('m'), type: 'math', latex }];
     }
     case 'html_block': {
-      ctx.warn('Raw HTML is kept as text.', 'rawHtml', line);
+      ctx.warn('Raw HTML is kept as text.', 'raw-html', line);
       const lines = node.content.replace(/\n$/, '').split('\n');
       const runs: Inline[] = [];
       lines.forEach((l, i) => {
@@ -792,7 +792,7 @@ function convertQuote(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock
   }
   const kind = alert[1].toUpperCase();
   const tone = (Object.keys(CALLOUT_ALERTS) as CalloutTone[]).find(t => CALLOUT_ALERTS[t] === kind);
-  if (!tone) ctx.warn(`Alert type "${alert[1]}" has no callout tone; read as a note.`, 'alertType', first.line);
+  if (!tone) ctx.warn(`Alert type "${alert[1]}" has no callout tone; read as a note.`, 'alert-type', first.line);
   const rest = first.content.slice(first.content.indexOf('\n') + 1);
   const body: JinshuBlock[] = [];
   let title: Inline[] | undefined;
@@ -800,7 +800,7 @@ function convertQuote(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock
     const runs = asText(inlineNodes(trimMd(alert[2]), ctx, first.line), ctx, first.line);
     if (ctx.format === 'json') title = runs;
     else {
-      ctx.warn('A callout title is kept as the callout\'s first paragraph.', 'calloutTitle', first.line);
+      ctx.warn('A callout title is kept as the callout\'s first paragraph.', 'callout-title', first.line);
       body.push({ id: ctx.id('p'), type: 'paragraph', runs });
     }
   }
@@ -822,7 +822,7 @@ function convertList(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock[
   // A task list only when every item has a box; otherwise a leading `[x] ` is the item's text.
   const task = data.type === 'bullet' && firstParas.every(p => p !== undefined && TASK_RE.test(textLines(p.content)));
   if (depth > MAX_LIST_DEPTH) {
-    ctx.warn(`Lists nest at most ${MAX_LIST_DEPTH} deep; a deeper list is read as paragraphs.`, 'listDepth', node.line);
+    ctx.warn(`Lists nest at most ${MAX_LIST_DEPTH} deep; a deeper list is read as paragraphs.`, 'list-depth', node.line);
     return node.children.flatMap(item => convertChildren(item.children, ctx, { ...where, inItem: false }));
   }
   const items = node.children.map((item, i) => {
@@ -869,7 +869,7 @@ function convertTable(node: MdNode, ctx: ReadContext): JinshuBlock {
     const cells = Array.from({ length: cols }, (_, i) => asText(inlineNodes(cellSource(raw[i] ?? ''), ctx, node.line), ctx, node.line));
     return { id: ctx.id('r'), cells };
   });
-  if (extra) ctx.warn('Table cells beyond the header\'s columns are dropped.', 'tableCells', node.line);
+  if (extra) ctx.warn('Table cells beyond the header\'s columns are dropped.', 'table-cells', node.line);
   const aligned = align.some(a => a !== null);
   return {
     id: ctx.id('t'),
@@ -1077,13 +1077,13 @@ function parseMarkdown(
  * the same place, and are otherwise derived from content. `source` lets `documentToMarkdown` keep the
  * bytes of unchanged parts. Never throws.
  *
- * A leading `# Heading` is a heading block, as any other. `title: 'leadingHeading'`, for a document that
+ * A leading `# Heading` is a heading block, as any other. `title: 'leading-heading'`, for a document that
  * leaves Markdown (an import into JSON), makes it the title instead, as plain text: a warning says when
  * its formatting is dropped.
  */
 export function markdownToDocument(
   text: string,
-  options?: { readonly registry?: JinshuRegistry; readonly previous?: JinshuDocument; readonly title?: 'leadingHeading' },
+  options?: { readonly registry?: JinshuRegistry; readonly previous?: JinshuDocument; readonly title?: 'leading-heading' },
 ): { doc: JinshuDocument; problems: Problem[]; source: MarkdownSource } {
   const registry = options?.registry ?? emptyRegistry;
   try {
@@ -1091,10 +1091,10 @@ export function markdownToDocument(
     const parsed = parseMarkdown(text, 'markdown', { whole: true });
     let title: string | undefined;
     const head = parsed.blocks[0];
-    if (options?.title === 'leadingHeading' && head?.type === 'heading' && head.level === 1) {
+    if (options?.title === 'leading-heading' && head?.type === 'heading' && head.level === 1) {
       title = plainText(head.runs).replace(/\s+/g, ' ').trim();
       if (head.runs.some(run => Object.keys(run).some(key => key !== 'text'))) {
-        parsed.problems.push({ code: 'FORMAT', severity: 'warning', message: 'The leading heading became the title as plain text; its formatting was dropped.', subject: { rule: 'titleMarks' } });
+        parsed.problems.push({ code: 'FORMAT', severity: 'warning', message: 'The leading heading became the title as plain text; its formatting was dropped.', subject: { rule: 'title-marks' } });
       }
       parsed.blocks.shift();
       const at = parsed.spans.findIndex(span => span.count > 0);
@@ -1347,7 +1347,7 @@ function canonicalText(d: JinshuDocument, state: WriteState): string {
 // Minimal rewrite: unchanged parts keep their original bytes
 // ============================================================================
 
-interface SourceSegment {
+export interface MarkdownSourceSegment {
   readonly kind: 'front' | 'blocks';
   /** Offsets of the part's text in the original file, without its last line's newline. */
   readonly start: number;
@@ -1364,7 +1364,7 @@ interface SourceSegment {
  */
 export interface MarkdownSource {
   readonly text: string;
-  readonly segments: readonly SourceSegment[];
+  readonly segments: readonly MarkdownSourceSegment[];
 }
 
 const contentKey = (value: unknown) => hashString(JSON.stringify(stripIds(value)));
@@ -1379,7 +1379,7 @@ function buildSource(raw: string, parsed: Parsed, doc: JinshuDocument): Markdown
   }
   ends.push(raw.length);
   const blocksMatch = doc.blocks.length === parsed.blocks.length;
-  const segments: SourceSegment[] = [];
+  const segments: MarkdownSourceSegment[] = [];
   let at = 0;
   for (const span of parsed.spans) {
     const ids = blocksMatch ? doc.blocks.slice(at, at + span.count).map(b => b.id) : [];
@@ -1443,7 +1443,7 @@ function writeWithSource(d: JinshuDocument, source: MarkdownSource): string | nu
   for (let attempt = 0; attempt < 4; attempt++) {
     const pieces: Piece[] = [];
     const used = new Set<number>();
-    const keep = (kind: SourceSegment['kind'], key: string) => {
+    const keep = (kind: MarkdownSourceSegment['kind'], key: string) => {
       const i = segs.findIndex((sg, n) => sg.kind === kind && !banned.has(n) && !used.has(n) && sg.key === key);
       if (i >= 0) used.add(i);
       return i;
@@ -1553,7 +1553,7 @@ export function documentToMarkdown(doc: JinshuDocument, options?: { readonly sou
   }
   for (const id of state.inexact) {
     if (problems.some(p => p.id === id)) continue;
-    problems.push({ code: 'FORMAT', severity: 'error', ...(id !== 'title' ? { id } : {}), message: 'Its inline formatting could not be written exactly in Markdown.', subject: { rule: 'inlineInexact' } });
+    problems.push({ code: 'FORMAT', severity: 'error', ...(id !== 'title' ? { id } : {}), message: 'Its inline formatting could not be written exactly in Markdown.', subject: { rule: 'inline-inexact' } });
   }
   return { text, problems };
 }

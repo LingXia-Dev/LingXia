@@ -1,8 +1,7 @@
 import { cx, useElement, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { warnOnce } from '@liulidesign/core/internal/warn';
 import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
+import { colorOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../data';
 import { summarize as summarizeFacts } from '../summary';
 import { sankeyChartRecipe as r } from './SankeyChart.recipe';
 
@@ -28,7 +27,7 @@ export type SankeyChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNam
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -144,7 +143,7 @@ function place(stages: readonly Stage[], tall: number, gap: number): void {
 /** Amounts flowing between stages: each stage a bar as tall as what passes through it, each flow a band as wide as its amount. */
 export function SankeyChart<Row extends ChartRecord<Row>>({
   rows, sourceField, targetField, valueField, label: ownLabel, title, description, formatValue: givenFormat, summarize, colorOf: givenColor,
-  value, onChange, defaultValue, bind, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: SankeyChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -213,11 +212,9 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
     ? stage.out.map(flow => liuliText('@liuli.chart.flowTo', { name: flow.to.name, value: formatValue(flow.value) }))
     : stage.into.map(flow => liuliText('@liuli.chart.flowFrom', { name: flow.from.name, value: formatValue(flow.value) }))).join(', ');
   const largest = flows.reduce<Flow | undefined>((best, flow) => (!best || flow.value > best.value ? flow : best), undefined);
-  // All that enters: what leaves the stages nothing flows into. A loop fed by such a stage is counted once, at its source.
-  const total = stages.filter(stage => stage.into.length === 0).reduce((sum, stage) => sum + stage.value, 0);
-  if (hasClosedLoop(stages)) {
-    warnOnce(`SankeyChart "${label}": some flows run in a loop that no source feeds, so the summary's total leaves them out`);
-  }
+  // All that enters: what leaves the stages nothing flows into. A loop fed by such a stage is counted once, at its source;
+  // one that nothing feeds has no amount entering it, so there is no total to give.
+  const total = hasClosedLoop(stages) ? undefined : stages.filter(stage => stage.into.length === 0).reduce((sum, stage) => sum + stage.value, 0);
   const reach = (stage: Stage) => (stage.column === columns - 1 ? gutter - labelGap : columns > 1 ? (span - bar) / (columns - 1) - bar - labelGap * 2 : wide / 2);
 
   return (
@@ -227,16 +224,16 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({
         kind: 'flow', count: stages.length, series: [],
-        flows: largest && { links: flows.length, total: formatValue(total), largest: { from: largest.from.name, to: largest.to.name, text: formatValue(largest.value) } },
+        flows: largest && { links: flows.length, total: total === undefined ? undefined : formatValue(total), largest: { from: largest.from.name, to: largest.to.name, text: formatValue(largest.value) } },
       })}
-      size={isLoading || error !== undefined || !flows.length ? size : 'fit'}
-      isLoading={isLoading}
+      size={loading || error !== undefined || !flows.length ? size : 'content'}
+      loading={loading}
       plotShape="block"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!flows.length}
+      empty={!flows.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
@@ -254,7 +251,7 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
           const isRow = stage.y1 - stage.y0 + stageGap[size] < stackedFrom;
           return (
             <view key={stage.name} aria-hidden className={cx(r.name.base, isRow && r.name.row)} style={{ left: round(xOf(stage) + bar + labelGap), top: round((stage.y0 + stage.y1) / 2), maxWidth: Math.max(0, round(reach(stage))), translate: [0, '-50%'] }}>
-              <text className={cx(r.nameText.base, chosen === stage && r.nameText.chosen)}>{stage.name}</text>
+              <text className={cx(r.nameText.base, chosen === stage && r.nameText.selected)}>{stage.name}</text>
               <text className={r.nameValue.base}>{formatValue(stage.value)}</text>
             </view>
           );

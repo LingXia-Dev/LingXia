@@ -83,7 +83,7 @@ export function Progress() {
 | `items` (required) | `readonly OutlineItem[]` |  | The page's headings, in order. |
 | `status` | `Readonly<Record<string, OutlineSectionStatus>>` |  | Each section's progress by heading id: `done`, `current` or `locked`, shown at the row's end. |
 | `title` | `string` |  | The outline's heading and accessible name. Defaults to "Contents" in the page's language. |
-| `isTitleHidden` | `boolean` | `false` | Hides the drawn title, for a sheet or popover that already shows one; it stays the accessible name. |
+| `titleHidden` | `boolean` | `false` | Hides the drawn title, for a sheet or popover that already shows one; it stays the accessible name. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the root; each heading gets `<testid>-<id>`. |
 

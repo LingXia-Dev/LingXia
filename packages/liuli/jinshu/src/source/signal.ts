@@ -1,7 +1,10 @@
 /** The part of `AbortSignal` Jinshu uses; Logic has it, the package's ES lib does not declare it. */
 export interface AbortSignalLike {
   readonly aborted: boolean;
-  addEventListener(type: 'abort', listener: () => void, options?: { readonly once?: boolean }): void;
+  addEventListener(type: 'abort', listener: () => void, options?: {
+    /** @default false */
+    readonly once?: boolean;
+  }): void;
   removeEventListener(type: 'abort', listener: () => void): void;
 }
 

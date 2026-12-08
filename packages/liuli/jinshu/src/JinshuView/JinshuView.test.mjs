@@ -55,6 +55,23 @@ export function render() {
   assert.equal(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-o-a')).length, 0);
 });
 
+test('onLinkClick: a pressed link gives its address, and its block in details', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(
+    linked => `import { useLocal } from '@lingxia/view';
+import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { createDocument, paragraph, run } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ title: 'T', blocks: [paragraph([run('Read '), run('the guide', { link: 'https://guide.example/a' })], 'a')] });
+export function render() {
+  const heard = useLocal('');
+  return <page><JinshuView doc={doc} onLinkClick={(href, { blockId }) => heard.set(href + ' ' + blockId)} /><text data-testid="heard">{heard.value}</text></page>;
+}
+`,
+  );
+  screen.press(screen.queryAll(n => n.tag === 'link')[0]);
+  assert.equal(textOf(screen.getByTestId('heard')), 'https://guide.example/a a');
+});
+
 test('One document twice on a page: each instance scopes its element ids', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const screen = await renderPage(
@@ -71,8 +88,8 @@ export function render() {
   return <page>
     <JinshuView doc={a} nav={nav} />
     <JinshuView doc={a} />
-    <JinshuEditor doc={a} onOps={() => {}} hasConfirmLeave={false} />
-    <JinshuEditor doc={a} onOps={() => {}} hasConfirmLeave={false} />
+    <JinshuEditor doc={a} onOps={() => {}} confirmLeave={false} />
+    <JinshuEditor doc={a} onOps={() => {}} confirmLeave={false} />
     <JinshuDiff a={a} b={b} />
     <JinshuDiff a={a} b={b} />
   </page>;
@@ -263,7 +280,7 @@ const liveDoc = async () => {
 };
 const sourceOf = async () => {
   const { createJinshuSource } = await import('../source/index.ts');
-  return createJinshuSource({ key: 'w3', initialDoc: await liveDoc() });
+  return createJinshuSource({ key: 'w3', defaultDoc: await liveDoc() });
 };
 const agentEditOn = async (source, id, find, replace) => {
   const { toolsOver } = await import('../testing/agent.mjs');
@@ -344,7 +361,7 @@ test('hasAgentFeedback={false}: the change lands with no bar or mark', async () 
   assert.deepEqual(markedBlocks(screen), []);
 });
 
-// An 800-block document read with `isScrollable`, as the engine's List builds it.
+// An 800-block document read with `scrollable`, as the engine's List builds it.
 const longPage = (linked, extra = '') => `${pageImports(linked)}
 const blocks = [];
 for (let i = 0; i < 800; i++) blocks.push(i % 10 === 0 ? heading(2, 'Section ' + i, 'b' + i) : paragraph('Paragraph ' + i + '.', 'b' + i));
@@ -355,7 +372,7 @@ export function render() {
   const log = useLocal('');
   return <page>
     <button data-testid="jump" onClick={() => nav.scrollTo('b700')}><text>Jump</text></button>
-    <JinshuView doc={doc} nav={nav} isScrollable ${extra} onObserve={events => log.set(log.value + events.map(e => JSON.stringify(e)).join('\\n') + '\\n')} className="grow basis-0 min-h-0" data-testid="r" />
+    <JinshuView doc={doc} nav={nav} scrollable ${extra} onObserve={events => log.set(log.value + events.map(e => JSON.stringify(e)).join('\\n') + '\\n')} className="grow basis-0 min-h-0" data-testid="r" />
     <text data-testid="log">{log.value}</text>
   </page>;
 }
@@ -363,7 +380,7 @@ export function render() {
 const wired = value => (typeof value === 'string' ? JSON.parse(value) : value);
 const builtBlocks = nodes => nodes.filter(n => /^r-block-b\d+$/.test(n.testId ?? '')).map(n => n.testId.slice('r-block-'.length));
 
-test('isScrollable: a long document builds only the rows near the screen, and a jump goes to its row', async () => {
+test('scrollable: a long document builds only the rows near the screen, and a jump goes to its row', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const { decode } = await import('@lingxia/view/testing');
   const screen = await renderPage(linked => longPage(linked));
@@ -385,7 +402,7 @@ test('isScrollable: a long document builds only the rows near the screen, and a 
   assert.ok(builtBlocks(rows).length < 10);
 });
 
-test('isScrollable: the list reports by row key; dwell and position follow it', async () => {
+test('scrollable: the list reports by row key; dwell and position follow it', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const screen = await renderPage(linked => longPage(linked));
   const list = () => screen.getByTestId('r-list');
@@ -398,7 +415,7 @@ test('isScrollable: the list reports by row key; dwell and position follow it', 
   assert.deepEqual(got.filter(f => f.kind === 'position').map(f => [f.blockId, f.offset]), [['b0', 0], ['b2', 4]]);
 });
 
-test('isScrollable: openAt and a jump without a nav anchor the list at the block row', async () => {
+test('scrollable: openAt and a jump without a nav anchor the list at the block row', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const screen = await renderPage(
     linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
@@ -407,7 +424,7 @@ const blocks = [];
 for (let i = 0; i < 300; i++) blocks.push(paragraph('Paragraph ' + i + '.', 'b' + i));
 const doc = createDocument({ title: 'Long', blocks });
 export function render() {
-  return <page><JinshuView doc={doc} openAt="b250" isScrollable resume={{ position: { blockId: 'b120', offset: 0 }, blocks: {}, media: {} }} className="grow basis-0 min-h-0" data-testid="r" /></page>;
+  return <page><JinshuView doc={doc} openAt="b250" scrollable resume={{ position: { blockId: 'b120', offset: 0 }, blocks: {}, media: {} }} className="grow basis-0 min-h-0" data-testid="r" /></page>;
 }
 `,
   );

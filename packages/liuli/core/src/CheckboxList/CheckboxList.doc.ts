@@ -21,7 +21,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: ['description', 'status message'],
-    states: [{ state: 'checked', from: 'value, on each option' }, { state: 'disabled', from: 'isDisabled, or an option\'s own' }, { state: 'invalid', from: 'status.type === "error", on the group\'s message' }],
+    states: [{ state: 'checked', from: 'value, on each option' }, { state: 'disabled', from: 'disabled, or an option\'s own' }, { state: 'invalid', from: 'status.type === "error", on the group\'s message' }],
     keyboard: [
       { keys: 'Tab', effect: 'Moves from one checkbox to the next; each is its own stop' },
       { keys: 'Space', effect: 'Turns the focused checkbox on or off' },
@@ -42,7 +42,7 @@ export const doc: ComponentDoc = {
       'Word `label` as the question the options answer: "Notify me about".',
       'Keep it to about seven options; past that, group them or use a searchable list.',
       'Put a rule about the whole group ("Choose at least one") in `status`, shown once the choice breaks it.',
-      'Keep an unavailable option visible with `isDisabled` and say why in its `description`.',
+      'Keep an unavailable option visible with `disabled` and say why in its `description`.',
     ],
     dont: [
       'Use it when only one answer is allowed; that is a RadioGroup.',

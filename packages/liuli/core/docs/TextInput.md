@@ -33,7 +33,7 @@ export function Bound() {
       enterKeyHint="next"
       description="We send the receipt here."
       status={invalid ? { type: 'error', message: 'Add the part after @, such as example.com.' } : undefined}
-      isRequired
+      required
       data-testid="email"
     />
   );
@@ -54,7 +54,7 @@ export function Search() {
       value={query.value}
       onChange={next => query.set(next)}
       label="Search notes"
-      isLabelHidden
+      labelHidden
       placeholder="Search notes"
       startIcon="search"
       enterKeyHint="search"
@@ -95,7 +95,7 @@ import { TextInput } from '@liulidesign/core/TextInput';
 
 export function Disabled() {
   const code = useLocal('LX-2041');
-  return <TextInput bind={code} label="Invite code" isDisabled disabledMessage="Codes are fixed once sent." data-testid="code" />;
+  return <TextInput bind={code} label="Invite code" disabled disabledMessage="Codes are fixed once sent." data-testid="code" />;
 }
 ```
 
@@ -108,7 +108,7 @@ import { TextInput } from '@liulidesign/core/TextInput';
 /** The app is checking what was typed; the field stays editable. */
 export function Checking() {
   const handle = useLocal('ana');
-  return <TextInput bind={handle} label="Username" prefix="@" description="Checking it is free." isLoading autoCapitalize="none" data-testid="handle" />;
+  return <TextInput bind={handle} label="Username" prefix="@" description="Checking it is free." loading autoCapitalize="none" data-testid="handle" />;
 }
 ```
 
@@ -120,7 +120,7 @@ import { TextInput } from '@liulidesign/core/TextInput';
 
 /** A value to read and copy, not to change. */
 export function ReadOnly() {
-  return <TextInput value="C-204188" onChange={unused} label="Customer ID" description="Set when the account was opened." isReadOnly data-testid="iban" />;
+  return <TextInput value="C-204188" onChange={unused} label="Customer ID" description="Set when the account was opened." readOnly data-testid="iban" />;
 }
 ```
 
@@ -188,7 +188,7 @@ export function ShareLink() {
       onChange={unused}
       label="Link"
       description={copied.value ? 'Copied.' : 'Anyone with the link can read the note.'}
-      isReadOnly
+      readOnly
       endContent={<IconButton icon="copy" label="Copy link" size="sm" variant="ghost" onClick={() => copied.set(true)} data-testid="copy-link" />}
       data-testid="share-link"
     />
@@ -221,8 +221,8 @@ export function Rename() {
       value={draft.value}
       onChange={value => draft.set(value)}
       label="Project name"
-      isLabelHidden
-      hasAutoFocus
+      labelHidden
+      autoFocus
       enterKeyHint="done"
       onSubmit={keep}
       onBlur={keep}
@@ -238,14 +238,14 @@ export function Rename() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
@@ -255,16 +255,16 @@ export function Rename() {
 | `hasClear` | `boolean` | `false` | A button that empties the text, shown while there is text. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
-| `type` | `"email" \| "number" \| "password" \| "tel" \| "text"` | `'text'` | `password` hides the text and adds a button that shows it. A search is a SearchField. |
-| `inputMode` | `"decimal" \| "email" \| "numeric" \| "tel" \| "text"` |  |  |
+| `type` | `TextInputType` | `'text'` | `password` hides the text and adds a button that shows it. A search is a SearchField. |
+| `inputMode` | `TextInputMode` |  |  |
 | `autoComplete` | `AutoComplete` |  |  |
-| `enterKeyHint` | `"done" \| "enter" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key; `onSubmit` runs on it. |
-| `autoCapitalize` | `"characters" \| "none" \| "sentences" \| "words"` |  |  |
-| `hasSpellCheck` | `boolean` |  | Unset follows the platform. |
-| `hasAutoFocus` | `boolean` | `false` | Focus it when it first appears. |
+| `enterKeyHint` | `TextInputEnterKeyHint` |  | The label of the keyboard's action key; `onSubmit` runs on it. |
+| `autoCapitalize` | `TextInputAutoCapitalize` |  |  |
+| `spellCheck` | `boolean` |  | Unset follows the platform. |
+| `autoFocus` | `boolean` | `false` | Focus it when it first appears. |
 | `maxLength` | `number` |  |  |
-| `isReadOnly` | `boolean` | `false` | Shows the value without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `isDisabled`. |
-| `isLoading` | `boolean` | `false` | A spinner while the app checks or fetches the value, in `startIcon`'s place or else at the end of the box; the field reports busy and stays editable. |
+| `readOnly` | `boolean` | `false` | Shows the value without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `disabled`. |
+| `loading` | `boolean` | `false` | A spinner while the app checks or fetches the value, in `startIcon`'s place or else at the end of the box; the field reports busy and stays editable. |
 | `startIcon` | `IconRef` |  | An icon by name from the set, or a definition, inside the box, before the text, 16 px in the muted colour. |
 | `prefix` | `string` |  | Fixed text inside the box before the value, as the app writes it: "$", "https://". Read with the description. |
 | `suffix` | `string` |  | Fixed text inside the box after the value: a unit such as "kg" or "%". Read with the description. |
@@ -284,7 +284,7 @@ export function Rename() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | box | `<view>` | yes | The bordered box; it takes the focus colour while the editor has focus and the status colour otherwise. |
-| icon | `<view>` | no | `startIcon` by name, or the spinner in its place while `isLoading`; 16 px, muted, hidden from assistive tech. |
+| icon | `<view>` | no | `startIcon` by name, or the spinner in its place while `loading`; 16 px, muted, hidden from assistive tech. |
 | input | `<input>` | yes | The editor; it fills the box height so taps above and below the text land in it. |
 | clear | `<button>` | no | Empties the text; shown while there is text and `hasClear` is on. |
 
@@ -301,7 +301,7 @@ export function Rename() {
 - Pattern: textbox.
 - Name: label.
 - Description: description, or disabledMessage while disabled, then the status message.
-- States: disabled (from isDisabled); invalid (from status.type === 'error'); required (from isRequired).
+- States: disabled (from disabled); invalid (from status.type === 'error'); required (from required).
 - The keyboard action key, Enter: runs onSubmit.
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - The clear button is a separate control named by `clearLabel`.
@@ -324,7 +324,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Check a value the person has finished typing in `onBlur`, not on every keystroke.
 - Do: To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `const ok = await actions.signIn(); if (!ok) password.focus();`.
 - Do: To change what is typed as it is typed, such as upper-casing a code, control the field: `value={code.value} onChange={next => code.set(next.toUpperCase())}`.
-- Don't: Leave out label because a placeholder is shown; use isLabelHidden when the label must not be drawn.
+- Don't: Leave out label because a placeholder is shown; use labelHidden when the label must not be drawn.
 - Don't: Use type="number" for codes, phone numbers or card numbers; use inputMode="numeric".
 
 ## Not yet

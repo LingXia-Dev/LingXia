@@ -26,7 +26,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'CommentPin isChosen' }],
+    states: [{ state: 'pressed', from: 'CommentPin selected' }],
     keyboard: [
       { keys: 'Tab', effect: 'To each comment\'s actions, Resolve, then the reply field and its send button' },
       { keys: 'Enter or Space on Resolve or Reopen', effect: 'Runs onResolvedChange; focus moves to the button that takes its place' },
@@ -44,7 +44,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Open the chosen pin\'s thread beside or below the picture, so the picture stays in view.',
-      'Put edit and delete for one\'s own comments in `actions`, as a Menu.',
+      'Put edit and delete for one\'s own comments in `renderActions`, as a Menu.',
     ],
     dont: [
       'Nest replies to replies: a thread is flat, as people read it.',

@@ -22,13 +22,13 @@ export function Confirm() {
       <Button label="Delete note" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="confirm-open" />
       {deleted.value && <text role="status" data-testid="outcome" className="text-footnote text-muted">Deleted</text>}
       <AlertDialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Delete this note?"
         description="It leaves every device you are signed in on."
         confirmLabel="Delete"
-        confirmAction={async () => deleted.set(true)}
-        isDestructive
+        confirmAction={() => deleted.set(true)}
+        destructive
         data-testid="confirm-dialog"
       />
     </view>
@@ -68,12 +68,12 @@ export function Alert() {
       <Button label="Delete note" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="alert-open" />
       {deleted.value && <text role="status" className="text-footnote text-muted">Deleted</text>}
       <AlertDialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Delete this note?"
         description="It leaves every device you are signed in on."
         confirmLabel="Delete"
-        isDestructive
+        destructive
         confirmAction={async () => {
           await actions.publish();
           if (offline.value) throw Error('offline');
@@ -96,14 +96,14 @@ export function Form() {
     <view className="gap-2">
       <Button label="Rename" width="content" onClick={() => open.set(true)} data-testid="rename-open" />
       <Dialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Rename notebook"
-        dismissOn="closeRequest"
+        dismissOn="close-request"
         data-testid="rename-dialog"
-        actions={<Button label="Save" variant="primary" isDisabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid="save" />}
+        actions={<Button label="Save" variant="primary" disabled={name.value.trim() === ''} onClick={() => open.set(false)} data-testid="save" />}
       >
-        <TextInput bind={name} label="Name" hasAutoFocus enterKeyHint="done" onSubmit={() => open.set(false)} data-testid="name" />
+        <TextInput bind={name} label="Name" autoFocus enterKeyHint="done" onSubmit={() => open.set(false)} data-testid="name" />
       </Dialog>
     </view>
   );
@@ -116,7 +116,7 @@ export function Hero() {
     <view className="flex-row">
       <Button label="What is new" width="content" onClick={() => open.set(true)} data-testid="hero-open" />
       <Dialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Shared notebooks"
         description="Invite people to a notebook and write in it together. Changes show as they are made."
@@ -148,7 +148,7 @@ export function Filters() {
       <Button label="Filters" startIcon="filter" onClick={() => open.set(true)} data-testid="filters-open" />
       <Dialog
         placement="end"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Filters"
         data-testid="filters"
@@ -177,7 +177,7 @@ export function Navigation() {
   return (
     <view className="items-start">
       <Button label="Menu" startIcon="menu" onClick={() => open.set(true)} data-testid="nav-open" />
-      <Dialog placement="start" isOpen={open.value} onOpenChange={next => open.set(next)} label="Notes" description="ana@example.com" size="sm" data-testid="nav">
+      <Dialog placement="start" open={open.value} onOpenChange={next => open.set(next)} label="Notes" description="ana@example.com" size="sm" data-testid="nav">
         <ItemList label="Places">
           <Item label="All notes" startIcon="file" onClick={() => open.set(false)} data-testid="nav-all" />
           <Item label="Shared with me" startIcon="users" onClick={() => open.set(false)} />
@@ -217,10 +217,10 @@ export function History() {
       <Button label="History" startIcon="clock" onClick={() => open.set(true)} data-testid="history-open" />
       <Dialog
         placement="end"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="History"
-        hasScrollingContent
+        contentScrolls
         actions={<Button label="Done" variant="primary" onClick={() => open.set(false)} />}
         data-testid="history"
       >
@@ -264,7 +264,7 @@ export function MoveTo() {
     <view className="gap-3">
       <Button label="Move note" width="content" onClick={() => open.set(true)} data-testid="move-open" />
       <text className="text-footnote text-muted" data-testid="folder">{`In ${folder.value}`}</text>
-      <Dialog placement="bottom" isOpen={open.value} onOpenChange={next => open.set(next)} label="Move to"
+      <Dialog placement="bottom" open={open.value} onOpenChange={next => open.set(next)} label="Move to"
         headerAction={<IconButton icon="add" label="New folder" size="sm" onClick={unused} data-testid="move-new-folder" />}
         data-testid="move"
       >
@@ -286,7 +286,7 @@ export function Comments() {
       <Button label="Show comments" width="content" onClick={() => open.set(true)} data-testid="comments-open" />
       <Dialog
         placement="bottom"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Comments"
         hasCloseButton
@@ -310,7 +310,7 @@ export function Detents() {
   return (
     <view className="gap-3">
       <Button label="Show nearby" width="content" onClick={() => open.set(true)} data-testid="nearby-open" />
-      <Dialog placement="bottom" isOpen={open.value} onOpenChange={next => open.set(next)} label="Nearby" detents={[0.25, 0.5, 0.9]} hasCloseButton data-testid="nearby">
+      <Dialog placement="bottom" open={open.value} onOpenChange={next => open.set(next)} label="Nearby" detents={[0.25, 0.5, 0.9]} hasCloseButton data-testid="nearby">
         <ItemList label="Places">
           {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}
         </ItemList>
@@ -327,7 +327,7 @@ export function Beside() {
     <view className="gap-3">
       <Button label="Show places" width="content" onClick={() => open.set(true)} data-testid="beside-open" />
       <Button label={`Zoom ${zoom.value}×`} width="content" variant="secondary" onClick={() => zoom.set(zoom.value + 1)} data-testid="beside-zoom" />
-      <Dialog placement="bottom" isModal={false} isOpen={open.value} onOpenChange={next => open.set(next)} label="Places" detents={[0.25, 0.6]} hasCloseButton data-testid="beside">
+      <Dialog placement="bottom" modal={false} open={open.value} onOpenChange={next => open.set(next)} label="Places" detents={[0.25, 0.6]} hasCloseButton data-testid="beside">
         <ItemList label="Places">
           {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}
         </ItemList>
@@ -351,7 +351,7 @@ export function TallForm() {
       <Button label="New port rule" width="content" onClick={() => open.set(true)} data-testid="rule-open" />
       <Dialog
         placement="bottom"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="New port rule"
         hasCloseButton
@@ -368,7 +368,7 @@ export function TallForm() {
         <TextInput bind={external} label="External port" inputMode="numeric" data-testid="rule-external" />
         <TextInput bind={address} label="Device address" inputMode="decimal" description="The device on your network that takes the traffic." data-testid="rule-address" />
         <TextInput bind={internal} label="Device port" inputMode="numeric" data-testid="rule-internal" />
-        <TextInput bind={allowed} label="Allowed from" placeholder="Any address" isRequired={false} description="Leave empty to accept traffic from anywhere." data-testid="rule-allowed" />
+        <TextInput bind={allowed} label="Allowed from" placeholder="Any address" required={false} description="Leave empty to accept traffic from anywhere." data-testid="rule-allowed" />
         <TextInput bind={note} label="Note" placeholder="What it is for" data-testid="rule-note" />
       </Dialog>
     </view>
@@ -385,7 +385,7 @@ export function Required() {
       {answer.value !== '' && <text className="text-footnote text-muted" data-testid="answer">{answer.value}</text>}
       <Dialog
         placement="bottom"
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Leave this notebook?"
         description="You lose access to its notes until someone invites you again."
@@ -452,11 +452,11 @@ export function Full() {
     <view className="gap-2">
       <Button label="New note" variant="primary" width="content" onClick={() => open.set(true)} data-testid="full-open" />
       <Dialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="New note"
         size="full"
-        dismissOn="closeRequest"
+        dismissOn="close-request"
         data-testid="full-dialog"
         actions={
           <>

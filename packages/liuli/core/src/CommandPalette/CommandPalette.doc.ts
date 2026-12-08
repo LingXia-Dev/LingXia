@@ -27,7 +27,7 @@ export const doc: ComponentDoc = {
     description: [],
     states: [
       { state: 'selected', from: 'the command the arrow keys are on' },
-      { state: 'disabled', from: 'isDisabled on a command' },
+      { state: 'disabled', from: 'disabled on a command' },
     ],
     keyboard: [
       { keys: 'Up and Down', effect: 'Move the highlight; rows that cannot be chosen are passed over' },
@@ -67,7 +67,7 @@ export const doc: ComponentDoc = {
     'It binds no shortcut to open itself: the app binds one with `useKeyCommand`.',
     'A row does not lead to a second page of rows.',
   ],
-  playground: { props: { isOpen: false, label: 'Search commands', placeholder: 'Type a command or a place', noMatchesLabel: 'No commands match' }, fixture: true, opener: 'Open commands' },
+  playground: { props: { open: false, label: 'Search commands', placeholder: 'Type a command or a place', noMatchesLabel: 'No commands match' }, fixture: true, opener: 'Open commands' },
   related: ['Combobox', 'SearchField', 'Menu', 'Kbd'],
   gallery: {
     specimen: 'Specimen',

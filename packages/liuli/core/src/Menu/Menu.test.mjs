@@ -101,6 +101,39 @@ test('Checkable: a checkbox item flips; a radio item checks one; the check is dr
   assert.equal(screen.getByTestId('group-Day').props.ariaChecked, 0);
 });
 
+test('keepOpen false on a radio row closes the menu on choice, and on a checkbox row; left unset they keep it open, the trigger opens it again', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Menu } from '@liulidesign/core/Menu';
+    export function render() {
+      const sort = useLocal('name');
+      const wrap = useLocal(false);
+      const grid = useLocal(false);
+      return (
+        <page>
+          <text data-testid="state">{sort.value} {String(wrap.value)} {String(grid.value)}</text>
+          <Menu label="View" items={[
+            { type: 'radio', label: 'Sort by', value: sort.value, onChange: sort.set, keepOpen: false, options: [{ value: 'name', label: 'Name', 'data-testid': 'name' }, { value: 'date', label: 'Date', 'data-testid': 'date' }] },
+            { type: 'checkbox', label: 'Wrap lines', value: wrap.value, onChange: wrap.set, keepOpen: false, 'data-testid': 'wrap' },
+            { type: 'checkbox', label: 'Show grid', value: grid.value, onChange: grid.set, 'data-testid': 'grid' },
+          ]} data-testid="view"><text>View</text></Menu>
+        </page>
+      );
+    }
+  `);
+  screen.press(screen.getByTestId('view'));
+  screen.press(screen.getByTestId('grid'));
+  assert.equal(menus(screen).length, 1, 'a checkable row keeps it open by default');
+  screen.press(screen.getByTestId('date'));
+  assert.equal(textOf(screen.getByTestId('state')), 'date false true');
+  assert.equal(menus(screen).length, 0, 'the radio row closes it');
+  screen.press(screen.getByTestId('view'));
+  assert.equal(menus(screen).length, 1, 'the trigger opens it again');
+  screen.press(screen.getByTestId('wrap'));
+  assert.equal(textOf(screen.getByTestId('state')), 'date true true');
+  assert.equal(menus(screen).length, 0, 'the checkbox row closes it');
+});
+
 test('StateMixed: a set partly on reads as mixed with a dash; a press turns all on, then all off', async () => {
   const screen = await renderExample('Menu/Menu', 'StateMixed');
   screen.press(screen.getByTestId('labels-menu'));
@@ -329,7 +362,7 @@ test('to: a data row with both onClick and to is refused', async () => {
       import { Button } from '@liulidesign/core/Button';
       import { Menu } from '@liulidesign/core/Menu';
       export function render() {
-        return <page><Menu label="M" isOpen onOpenChange={() => {}} items={[{ label: 'Both', onClick: () => {}, to: { page: 'x' } }]}><Button label="M" /></Menu></page>;
+        return <page><Menu label="M" open onOpenChange={() => {}} items={[{ label: 'Both', onClick: () => {}, to: { page: 'x' } }]}><Button label="M" /></Menu></page>;
       }
     `),
     /takes onClick or to, not both/,
@@ -349,15 +382,15 @@ test('Repeatable: a repeatable row runs and leaves the menu open; a plain row cl
   screen.getByText('100%');
 });
 
-test('isRepeatable with to is refused, naming why', async () => {
+test('keepOpen with to is refused, naming why', async () => {
   await assert.rejects(async () => {
     await renderPage(`
       import { Menu } from '@liulidesign/core/Menu';
       export function render() {
-        return <page><Menu label="Go" items={[{ label: 'Home', to: { tab: 'home' }, isRepeatable: true }]}><text>Go</text></Menu></page>;
+        return <page><Menu label="Go" items={[{ label: 'Home', to: { tab: 'home' }, keepOpen: true }]}><text>Go</text></Menu></page>;
       }
     `);
-  }, /isRepeatable is for onClick/);
+  }, /keepOpen is for onClick/);
 });
 
 test('icon column: a row without an icon keeps the icon\'s space when another row has one, so the labels share a start edge', async () => {
@@ -426,7 +459,7 @@ test('drilled, a submenu under a group heading takes the panel; the group\'s oth
   assert.deepEqual(['Copy link', 'Share'].map(text => screen.queryAll(node => textOf(node) === text).length), [0, 0]);
 });
 
-test('header and footer sit around the rows and are not rows; with hasCloseOnSelect off an action keeps the menu open', async () => {
+test('header and footer sit around the rows and are not rows; with the menu\'s keepOpen an action keeps it open, and a row\'s keepOpen={false} closes it', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { Menu } from '@liulidesign/core/Menu';
@@ -434,8 +467,8 @@ test('header and footer sit around the rows and are not rows; with hasCloseOnSel
       const zoom = useLocal(100);
       return (
         <page>
-          <Menu label="View" hasCloseOnSelect={false} header={<text>Zoom {zoom.value}%</text>} footer={<text>Ctrl and + also zoom</text>}
-            items={[{ label: 'Zoom in', onClick: () => zoom.set(zoom.value + 10), 'data-testid': 'in' }]} data-testid="m">
+          <Menu label="View" keepOpen header={<text>Zoom {zoom.value}%</text>} footer={<text>Ctrl and + also zoom</text>}
+            items={[{ label: 'Zoom in', onClick: () => zoom.set(zoom.value + 10), 'data-testid': 'in' }, { label: 'Reset', keepOpen: false, onClick: () => zoom.set(100), 'data-testid': 'reset' }]} data-testid="m">
             <text>View</text>
           </Menu>
         </page>
@@ -444,10 +477,13 @@ test('header and footer sit around the rows and are not rows; with hasCloseOnSel
   `);
   screen.press(screen.getByTestId('m'));
   const panel = screen.getByTestId('m-panel');
-  assert.deepEqual(panel.children.map(child => textOf(child)), ['Zoom 100%', 'Zoom in', 'Ctrl and + also zoom']);
+  assert.deepEqual(panel.children.map(child => textOf(child)), ['Zoom 100%', 'Zoom inReset', 'Ctrl and + also zoom']);
   screen.press(screen.getByTestId('in'));
   screen.press(screen.getByTestId('in'));
   screen.getByText('Zoom 120%');
+  assert.equal(menus(screen).length, 1, 'still open');
+  screen.press(screen.getByTestId('reset'));
+  assert.equal(menus(screen).length, 0, 'the row closes it');
 });
 
 test('Controlled: opened from code, the menu names its trigger as its anchor, so it sits under it', async () => {
@@ -462,11 +498,11 @@ test('Controlled: opened from code, the menu names its trigger as its anchor, so
   screen.getByText('Exported as PDF');
 });
 
-test('openOn="context": the children are the target, in a plain wrapper; isDisabled stops it listening for the ask', async () => {
+test('openOn="context": the children are the target, in a plain wrapper; disabled stops it listening for the ask', async () => {
   const screen = await renderPage(`
     import { Menu } from '@liulidesign/core/Menu';
     export function render() {
-      return <page><Menu openOn="context" label="Row" items={[{ label: 'Copy', onClick: () => {} }]} isDisabled data-testid="row"><text>Row</text></Menu></page>;
+      return <page><Menu openOn="context" label="Row" items={[{ label: 'Copy', onClick: () => {} }]} disabled data-testid="row"><text>Row</text></Menu></page>;
     }
   `);
   const row = screen.getByTestId('row');

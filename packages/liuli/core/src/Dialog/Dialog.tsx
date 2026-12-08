@@ -1,5 +1,6 @@
 import { cx, useContext, useId, useLocal, useView, type Child } from '@lingxia/view';
 import { Button } from '../Button/Button';
+import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
@@ -8,13 +9,13 @@ import { LayerContext } from '../internal/layer';
 import { dialogRecipe as r } from './Dialog.recipe';
 import { dataOf } from '../internal/data';
 import { Footer, useBodyEdges, useOpenings } from '../internal/footer';
-import { AlertHostContext, type AlertDialogHost } from '../internal/alertHost';
+import { AlertHostContext, type AlertDialogHost } from './alertHost';
 
-export type { AlertDialogHost, ConfirmOptions } from '../internal/alertHost';
+export type { AlertDialogHost, ConfirmOptions } from './alertHost';
 
 export type DialogPlacement = 'center' | 'start' | 'end' | 'bottom';
 export type DialogSize = 'sm' | 'md' | 'lg' | 'full';
-export type DialogDismissOn = 'any' | 'closeRequest' | 'none';
+export type DialogDismissOn = 'any' | 'close-request' | 'none';
 /**
  * `fit` is as tall as its content; `expandable` opens halfway and drags up to nearly full height;
  * a list of shares of the screen's height, such as `[0.3, 0.6, 0.9]`, gives the heights it rests at.
@@ -23,23 +24,23 @@ export type DialogDetents = 'fit' | 'expandable' | readonly number[];
 
 interface DialogOwnProps {
   /** Whether it is shown. A closed dialog renders nothing, so local state inside starts over. */
-  isOpen: boolean;
+  open: boolean;
   /** Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `dismissOn`, the close button. */
-  onOpenChange: (isOpen: boolean) => void;
+  onOpenChange: (open: boolean) => void;
   /** The title, and the dialog's accessible name. */
   label: string;
   /** Keeps `label` as the name without drawing it as a title. @default false */
-  isLabelHidden?: boolean;
+  labelHidden?: boolean;
   /** One or two sentences under the title, read as the dialog's description. */
   description?: string;
-  /** The body; it scrolls when the panel reaches its height, unless `hasScrollingContent`. */
+  /** The body; it scrolls when the panel reaches its height, unless `contentScrolls`. */
   children?: Child;
   /**
    * The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls
    * itself, such as a `<List>` that pages in with its own `onScrollEdge`. The panel stands at its tallest, since
    * the content gives it no height: a centred one at 85% of the screen, a `fit` sheet at 90%. @default false
    */
-  hasScrollingContent?: boolean;
+  contentScrolls?: boolean;
   /** The footer, typically Buttons, the main action last. */
   actions?: Child;
   /** Beside the title, before the close button: one small control that acts on the whole panel, such as Refresh. */
@@ -51,12 +52,14 @@ interface DialogOwnProps {
   hasCloseButton?: boolean;
   /** Names the close button. Defaults to "Close" in the page's language. */
   closeLabel?: string;
-  /** Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `closeRequest` (Escape, back); `none` leaves closing to your code, for a step that must finish. @default 'any' */
+  /** Which requests close it: `any` adds a backdrop tap (and at the bottom a drag off screen) to `close-request` (Escape, back); `none` leaves closing to your code, for a step that must finish. @default 'any' */
   dismissOn?: DialogDismissOn;
   /** Classes for the panel. */
   className?: string;
   'data-testid'?: string;
 }
+
+export type DialogDetent = 'full' | 'half' | number;
 
 export type DialogProps = DialogOwnProps & (
   | {
@@ -75,15 +78,15 @@ export type DialogProps = DialogOwnProps & (
        */
       media?: Child;
       detents?: never;
-      initialDetent?: never;
+      defaultDetent?: never;
     }
   | {
-      placement: 'start' | 'end';
+      placement: Extract<DialogPlacement, 'start' | 'end'>;
       /** Maximum width: 320, 420 or 560; never more than most of the screen. @default 'md' */
       size?: Exclude<DialogSize, 'full'>;
       media?: never;
       detents?: never;
-      initialDetent?: never;
+      defaultDetent?: never;
     }
   | {
       placement: 'bottom';
@@ -93,19 +96,19 @@ export type DialogProps = DialogOwnProps & (
        * Where an `expandable` sheet opens: `full` when its working field sits at its bottom (a composer, a form), which `half`
        * would hide. With a list of detents, one of them; the lowest by default. @default 'half'
        */
-      initialDetent?: 'full' | 'half' | number;
+      defaultDetent?: DialogDetent;
       /**
        * `false` leaves the page in use around the sheet: no scrim, taps outside reach the page, and Escape and back
        * do not close it. For results over a map, or a player under the page. It still drags between its detents, and
-       * off screen per `dismissOn`. @default true
+       * off screen per `dismissOn`. Unlike Popover's, on unless turned off: a sheet holds the page. @default true
        */
-      isModal?: boolean;
+      modal?: boolean;
       size?: never;
       media?: never;
     }
 );
 
-const closedBy = { any: 'any', closeRequest: 'closerequest', none: 'none' } as const satisfies Record<DialogDismissOn, string>;
+const closedBy = { any: 'any', 'close-request': 'closerequest', none: 'none' } as const satisfies Record<DialogDismissOn, string>;
 
 type Offset = number | `${number}%`;
 interface Shape { stay: readonly Offset[]; leave: readonly Offset[]; open: number; key: string; height?: `${number}vh` }
@@ -129,7 +132,7 @@ function shapeOf(detents: DialogDetents, initial: 'full' | 'half' | number): Sha
   const top = heights[0];
   const stay = heights.map((share): Offset => (share === top ? 0 : `${Math.round((1 - share / top) * 1000) / 10}%`));
   const open = typeof initial === 'number' ? heights.indexOf(initial) : heights.length - 1;
-  if (open < 0) throw Error(`Dialog: initialDetent ${initial} is not one of its detents`);
+  if (open < 0) throw Error(`Dialog: defaultDetent ${initial} is not one of its detents`);
   return { stay, leave: [...stay, '100%'], open, key: heights.join(','), height: `${Math.round(top * 1000) / 10}vh` };
 }
 
@@ -143,16 +146,16 @@ export function Dialog(props: DialogProps) {
 
 function panel(props: DialogProps, isAlert: boolean) {
   const {
-    isOpen, onOpenChange, label, isLabelHidden = false, description, children, hasScrollingContent = false, actions, headerAction,
-    closeLabel = liuliText('@liuli.close'), dismissOn = isAlert ? 'closeRequest' : 'any', className, 'data-testid': testId,
-    placement: asked = 'center', size, media, detents = 'fit', initialDetent = 'half', isModal = true, hasCloseButton: ownClose, ...attributes
-  } = props as DialogOwnProps & { placement?: DialogPlacement; size?: DialogSize; media?: Child; detents?: DialogDetents; initialDetent?: 'full' | 'half' | number; isModal?: boolean };
+    open, onOpenChange, label, labelHidden = false, description, children, contentScrolls = false, actions, headerAction,
+    closeLabel = liuliText('@liuli.close'), dismissOn = isAlert ? 'close-request' : 'any', className, 'data-testid': testId,
+    placement: asked = 'center', size, media, detents = 'fit', defaultDetent = 'half', modal = true, hasCloseButton: ownClose, ...attributes
+  } = props as DialogOwnProps & { placement?: DialogPlacement; size?: DialogSize; media?: Child; detents?: DialogDetents; defaultDetent?: 'full' | 'half' | number; modal?: boolean };
   const { sizeClass } = useView().env;
   // A side panel on a compact window would leave a strip of page too narrow to use: it comes up from the bottom.
   const placement = (asked === 'start' || asked === 'end') && sizeClass !== 'regular' ? 'bottom' : asked;
   const isSheet = placement === 'bottom';
   // A side panel that comes up from the bottom on a compact window stays modal, as it is on a wide one.
-  const isPanel = isSheet && asked === 'bottom' && !isModal;
+  const isPanel = isSheet && asked === 'bottom' && !modal;
   const panelId = useId();
   // A sheet beside the page closes on no tap outside, Escape or back: its button is the keyboard's way out.
   const hasCloseButton = ownClose ?? (isAlert ? false : asked !== 'bottom' || isPanel);
@@ -160,10 +163,10 @@ function panel(props: DialogProps, isAlert: boolean) {
     warnOnce(`Dialog "${label}" has no way out: no close button, no tap outside, no actions. Set hasCloseButton, or dismissOn="any", or give it an action that closes it.`);
   }
   // Each opening starts at the opening detent and fresh scroll edges, however the last one ended.
-  const opening = useOpenings(isOpen);
+  const opening = useOpenings(open);
   const bodyEdges = useBodyEdges(opening);
   const descriptionId = `${useId()}-description`;
-  const shape = shapeOf(detents, initialDetent);
+  const shape = shapeOf(detents, defaultDetent);
   // The dialog's bound detent goes back to where it opened when it closes; the panel's is its own.
   const detent = useLocal(shape.open);
   const panelDetent = useLocal({ opening, index: shape.open });
@@ -185,9 +188,9 @@ function panel(props: DialogProps, isAlert: boolean) {
     </button>
   );
   const panelClass = placement === 'center'
-    ? cx(r.panel.base, r.panel.center, !isFull && r.panel.floating, r.panel.size[size ?? 'md'], hasScrollingContent && !isFull && r.panel.tall.center)
+    ? cx(r.panel.base, r.panel.center, !isFull && r.panel.floating, r.panel.size[size ?? 'md'], contentScrolls && !isFull && r.panel.tall.center)
     : placement === 'bottom'
-      ? cx(r.panel.base, r.panel.bottom, typeof detents === 'string' && r.panel.detents[detents], hasScrollingContent && detents === 'fit' && r.panel.tall.sheet)
+      ? cx(r.panel.base, r.panel.bottom, typeof detents === 'string' && r.panel.detents[detents], contentScrolls && detents === 'fit' && r.panel.tall.sheet)
       : cx(r.panel.base, r.panel.side, r.panel.edge[placement], r.panel.sideSize[size === 'full' || size === undefined ? 'md' : size]);
   const content = (
     <>
@@ -198,9 +201,9 @@ function panel(props: DialogProps, isAlert: boolean) {
           {hasCloseButton && closeButton(r.mediaClose.base)}
         </view>
       )}
-      {(!isLabelHidden || headerAction !== undefined || (hasCloseButton && !hasMedia)) && (
-        <view className={cx(r.header.base, isSheet && r.header.sheet, isLabelHidden && r.header.bare)}>
-          {!isLabelHidden && <text role="heading" aria-level={2} className={cx(r.title.base, isSheet && r.title.sheet)}>{label}</text>}
+      {(!labelHidden || headerAction !== undefined || (hasCloseButton && !hasMedia)) && (
+        <view className={cx(r.header.base, isSheet && r.header.sheet, labelHidden && r.header.bare)}>
+          {!labelHidden && <text role="heading" aria-level={2} className={cx(r.title.base, isSheet && r.title.sheet)}>{label}</text>}
           {headerAction !== undefined && <view className={cx(r.headerAction.base, isSheet && r.headerAction.sheet)}>{headerAction}</view>}
           {hasCloseButton && !hasMedia && closeButton(cx(r.close.base, isSheet && r.close.sheet))}
         </view>
@@ -208,7 +211,7 @@ function panel(props: DialogProps, isAlert: boolean) {
       {description !== undefined && <text id={descriptionId} className={cx(r.description.base, isSheet && r.description.sheet)}>{description}</text>}
       {children !== undefined && (
         <LayerContext.Provider value="overlay">
-          {hasScrollingContent ? <view className={r.content.base}>{children}</view> : <scroll className={cx(r.body.base, (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} onScrollEdge={bodyEdges.onScrollEdge}>{children}</scroll>}
+          {contentScrolls ? <view className={r.content.base}>{children}</view> : <scroll className={cx(r.body.base, (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} onScrollEdge={bodyEdges.onScrollEdge}>{children}</scroll>}
         </LayerContext.Provider>
       )}
       {actions !== undefined && <Footer className={r.footer.base}>{actions}</Footer>}
@@ -219,7 +222,7 @@ function panel(props: DialogProps, isAlert: boolean) {
     return (
       <popover
         id={panelId} mode="manual"
-        open={isOpen}
+        open={open}
         role="dialog"
         aria-label={label}
         aria-describedby={description !== undefined ? descriptionId : undefined}
@@ -234,7 +237,7 @@ function panel(props: DialogProps, isAlert: boolean) {
   }
   return (
     <dialog
-      open={isOpen}
+      open={open}
       onOpenChange={close}
       closedBy={closedBy[dismissOn]}
       role={isAlert ? 'alertdialog' : undefined}
@@ -252,9 +255,9 @@ function panel(props: DialogProps, isAlert: boolean) {
 
 export type AlertDialogProps = AlertDialogAnswers & {
   /** Whether it is shown. */
-  isOpen: boolean;
+  open: boolean;
   /** Called with `false` on cancel, Escape or back, and after `confirmAction` succeeds. */
-  onOpenChange: (isOpen: boolean) => void;
+  onOpenChange: (open: boolean) => void;
   /** The question, as the title and the dialog's accessible name ("Delete this note?"). */
   label: string;
   /** What happens if the person goes on. */
@@ -262,7 +265,7 @@ export type AlertDialogProps = AlertDialogAnswers & {
   /** Names the action by its outcome ("Delete"). */
   confirmLabel: string;
   /** Draws the action in the danger colour, for something that cannot be undone. @default false */
-  isDestructive?: boolean;
+  destructive?: boolean;
   /** Names the cancel button. Defaults to "Cancel" in the page's language. */
   cancelLabel?: string;
   /** Shown in the dialog when `confirmAction` fails; the person can try again or cancel. Defaults to "That didn't work. Try again." in the page's language. */
@@ -276,13 +279,13 @@ export type AlertDialogAnswers =
       /** Without Cancel the alert is acknowledged with its one button; Escape and back still close it. */
       hasCancel: false;
       /** Runs as the button is pressed, as with Cancel; without it the button only closes the alert. */
-      confirmAction?: () => Promise<unknown>;
+      confirmAction?: () => void | Promise<unknown>;
     }
   | {
       /** Offers Cancel beside the action. @default true */
       hasCancel?: true;
-      /** Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. */
-      confirmAction: () => Promise<unknown>;
+      /** Runs the action. A returned promise keeps the dialog open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. */
+      confirmAction: () => void | Promise<unknown>;
     };
 
 // Answers that say yes without saying to what.
@@ -293,23 +296,23 @@ const vague = new Set(['ok', 'okay', 'yes', 'confirm', 'sure', '确定', '确认
  * back cancel, a backdrop tap does nothing. While the action runs, nothing closes it.
  */
 export function AlertDialog({
-  isOpen,
+  open,
   onOpenChange,
   label,
   description,
   confirmLabel,
   confirmAction,
-  isDestructive = false,
+  destructive = false,
   cancelLabel = liuliText('@liuli.cancel'),
   hasCancel = true,
   failedMessage = liuliText('@liuli.actionFailed'),
   'data-testid': testId,
   ...attributes
 }: AlertDialogProps) {
-  if (isOpen && hasCancel) {
+  if (open && hasCancel) {
     if (vague.has(confirmLabel.trim().toLowerCase().replace(/[.!。！]$/, ''))) warnOnce(`AlertDialog "${label}": confirmLabel "${confirmLabel}" names no outcome; name the action, as in "Delete" or "Send".`);
     if (confirmLabel.trim() === cancelLabel.trim()) warnOnce(`AlertDialog "${label}": confirm and cancel both read "${confirmLabel}".`);
-    if (isDestructive && !description) warnOnce(`AlertDialog "${label}" is destructive with no description; say what cannot be undone.`);
+    if (destructive && !description) warnOnce(`AlertDialog "${label}" is destructive with no description; say what cannot be undone.`);
   }
   const pending = useLocal(false);
   const failed = useLocal(false);
@@ -320,10 +323,12 @@ export function AlertDialog({
   };
   const confirm = async () => {
     if (pending.value) return;
-    pending.set(true);
     failed.set(false);
+    const result = confirmAction && runAction(confirmAction);
+    if (!result) return onOpenChange(false);
+    pending.set(true);
     try {
-      await confirmAction?.();
+      await result;
       pending.set(false);
       onOpenChange(false);
     } catch (error) {
@@ -333,18 +338,18 @@ export function AlertDialog({
     }
   };
   return panel({
-    isOpen,
+    open,
     onOpenChange: change,
     label,
     description,
-    dismissOn: pending.value ? 'none' : 'closeRequest',
+    dismissOn: pending.value ? 'none' : 'close-request',
     size: 'sm',
     'data-testid': testId,
     ...attributes,
     actions: (
       <>
-        {hasCancel && <Button label={cancelLabel} isDisabled={pending.value} onClick={() => change(false)} data-testid={testId && `${testId}-cancel`} />}
-        <Button label={confirmLabel} variant={isDestructive ? 'destructive' : 'primary'} isLoading={pending.value} onClick={confirm} data-testid={testId && `${testId}-confirm`} />
+        {hasCancel && <Button label={cancelLabel} disabled={pending.value} onClick={() => change(false)} data-testid={testId && `${testId}-cancel`} />}
+        <Button label={confirmLabel} variant={destructive ? 'destructive' : 'primary'} loading={pending.value} onClick={confirm} data-testid={testId && `${testId}-confirm`} />
       </>
     ),
     children: failed.value ? (

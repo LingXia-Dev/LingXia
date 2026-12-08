@@ -76,7 +76,7 @@ export function render({ data, actions }: View) {
               autoCapitalize="none"
               placeholder={t('__KEY__.emailPlaceholder')}
               size="lg"
-              isRequired
+              required
               hasRequiredMark={false}
               status={status(emailError)}
               enterKeyHint="next"
@@ -88,7 +88,7 @@ export function render({ data, actions }: View) {
               type="password"
               autoComplete="current-password"
               size="lg"
-              isRequired
+              required
               hasRequiredMark={false}
               status={status(passwordError)}
               enterKeyHint="go"

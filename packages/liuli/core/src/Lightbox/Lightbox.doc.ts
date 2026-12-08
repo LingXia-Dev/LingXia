@@ -66,7 +66,7 @@ export const doc: ComponentDoc = {
     'The picture does not follow a finger down before it closes.',
     'No previous and next arrows; on a desktop the dots move between pictures.',
   ],
-  playground: { props: { isOpen: false, label: 'Photos of the house', value: 0 }, fixture: true, opener: 'View photos' },
+  playground: { props: { open: false, label: 'Photos of the house', value: 0 }, fixture: true, opener: 'View photos' },
   related: ['Thumbnail', 'Carousel', 'Dialog'],
   gallery: {
     specimen: 'Specimen',

@@ -32,7 +32,7 @@ export const doc: ComponentDoc = {
     states: [
       { state: 'expanded', from: 'openBranches, or defaultOpenBranches and the rows opened since' },
       { state: 'selected', from: 'value or bind' },
-      { state: 'disabled', from: 'isDisabled on a node' },
+      { state: 'disabled', from: 'disabled on a node' },
     ],
     keyboard: [
       { keys: 'Up and Down', effect: 'Move between the rows in view' },

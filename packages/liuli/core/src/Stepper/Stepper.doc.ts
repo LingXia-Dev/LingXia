@@ -54,7 +54,7 @@ export const doc: ComponentDoc = {
       'Use it when the steps are known up front and done in order.',
       'Use `vertical` on a phone and wherever steps have descriptions; `horizontal` for up to four short labels on a wide form.',
       'Name steps by what is done in them: "Address", not "Step 2".',
-      'Mark a step that may be skipped `isOptional`, rather than writing "(optional)" in its label.',
+      'Mark a step that may be skipped `optional`, rather than writing "(optional)" in its label.',
       'Set `current` to the number of steps when the task is finished, so every step is ticked.',
     ],
     dont: [

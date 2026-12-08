@@ -375,7 +375,7 @@ const series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free',
 /** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */
 export function Selected() {
   const month = useLocal<string | null>('Apr');
-  return <LineChart rows={plans} x="month" y={series} label="Accounts by plan and month" bind={month} legendPosition="none" size="sm" data-testid="picked" />;
+  return <LineChart rows={plans} x="month" y={series} label="Accounts by plan and month" bind={month} legendPlacement="none" size="sm" data-testid="picked" />;
 }
 ```
 
@@ -433,11 +433,11 @@ export function LogScale() {
 | `layout` | `LineChartLayout` | `'overlaid'` | `stacked` lays each series on the ones before it, as filled bands whose top line is the running total; the values read stay each series' own. |
 | `hasEndDot` | `boolean` | `hasEndLabel` | Marks each line's latest value with a dot. By default only with the end label, which the dot ties to its line; a lone dot at rest reads as a chosen point. |
 | `hasScale` | `boolean` |  | Shows the scale: round numbers at the start edge, each with a hairline across the plot. The range reaches just past the data, so the plot is filled. By default on, except at the `xs` size. |
-| `yScale` | `"linear" \| "log"` | `'linear'` | `log` spaces powers of ten evenly, for values that span several of them; values at or below zero leave a gap. A stacked layout stays linear. |
+| `yScale` | `LineChartYScale` | `'linear'` | `log` spaces powers of ten evenly, for values that span several of them; values at or below zero leave a gap. A stacked layout stays linear. |
 | `hasEndLabel` | `boolean` | `false` | Writes the latest value at the end of the line. One series only. |
 | `xLabels` | `LineChartLabels` |  | Category labels under the plot: `fit` writes as many as fit side by side, each under its point; `ends` the first and last. By default `fit`, except at the `xs` size. |
 | `xValueField` | `ChartNumberField<Row>` |  | A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | Shown when there is more than one series. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | Shown when there is more than one series. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The row to mark with a rule and a dot on each line, and to read out above the plot. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes the plot a scrubber: a finger dragged across it, a tap, a mouse moving over it and the arrow keys choose the nearest row and run this with its key; a mouse leaving runs it with `null`. |
@@ -452,7 +452,7 @@ export function LogScale() {
 | `brush` | `LineChartBrush \| null` |  | The span of rows brushed, by key from the first to the last, shaded across the plot. |
 | `onBrushChange` | `((brush: LineChartBrush \| null) => void)` |  | Makes a sideways drag across the plot brush a span of rows in place of reading them; runs on release with its first and last keys, or `null` from a tap. The app narrows the rows to zoom in. |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  | What to say when no row has a number. Defaults to "No data" in the page's language. |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
@@ -485,7 +485,7 @@ export function LogScale() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: busy (from isLoading).
+- States: busy (from loading).
 - Left and Right: With `onChange`, on the plot: chooses the previous or next row.
 - With `summarize`, a sentence per series with its range, lowest and highest values and trend is read first.
 - Then every row is read as a list item: "3 Nov: 71.2 kg", or "Apr: Free 492, Team 171, Pro 88". Past 60 rows only the summary is read.

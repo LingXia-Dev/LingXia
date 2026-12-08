@@ -24,7 +24,7 @@ export function Vertical() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="Arrange" orientation="vertical" isAttached data-testid="arrange">
+        <ButtonGroup label="Arrange" orientation="vertical" attached data-testid="arrange">
           <Button label="Bring to front" startIcon="arrow-up" onClick={() => say('Brought to front')} data-testid="front" />
           <Button label="Send back" startIcon="arrow-down" onClick={() => say('Sent back')} data-testid="back" />
           <Button label="Group" onClick={() => say('Grouped')} data-testid="group" />
@@ -39,7 +39,7 @@ export function Attached() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="History" isAttached data-testid="history">
+        <ButtonGroup label="History" attached data-testid="history">
           <Button label="Undo" startIcon="undo" onClick={() => say('Undid the last change')} data-testid="undo" />
           <Button label="Redo" startIcon="redo" onClick={() => say('Redid the last change')} data-testid="redo" />
           <Button label="Reset" onClick={() => say('Reset')} data-testid="reset" />
@@ -53,7 +53,7 @@ export function IconsAttached() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="Zoom" isAttached variant="secondary" data-testid="zoom">
+        <ButtonGroup label="Zoom" attached variant="secondary" data-testid="zoom">
           <IconButton label="Zoom out" icon="remove" onClick={() => say('Zoomed out')} data-testid="zoom-out" />
           <IconButton label="Zoom in" icon="add" onClick={() => say('Zoomed in')} />
           <IconButton label="Fit to screen" icon="expand" onClick={() => say('Fitted to the screen')} />
@@ -68,12 +68,12 @@ export function Sizes() {
     <Said>
       {say => (
         <view className="gap-4">
-          <ButtonGroup label="Small" isAttached size="sm" data-testid="small">
+          <ButtonGroup label="Small" attached size="sm" data-testid="small">
             <Button label="Day" onClick={() => say('Showed the day')} data-testid="small-day" />
             <Button label="Week" onClick={() => say('Showed the week')} />
             <Button label="Month" onClick={() => say('Showed the month')} />
           </ButtonGroup>
-          <ButtonGroup label="Large" isAttached size="lg">
+          <ButtonGroup label="Large" attached size="lg">
             <Button label="Day" onClick={() => say('Showed the day')} data-testid="large-day" />
             <Button label="Week" onClick={() => say('Showed the week')} />
             <Button label="Month" onClick={() => say('Showed the month')} />
@@ -86,7 +86,7 @@ export function Sizes() {
 
 export function StateDisabled() {
   return (
-    <ButtonGroup label="History" isAttached isDisabled>
+    <ButtonGroup label="History" attached disabled>
       <Button label="Undo" startIcon="undo" onClick={unused} data-testid="disabled-undo" />
       <Button label="Redo" startIcon="redo" onClick={unused} />
     </ButtonGroup>
@@ -116,7 +116,7 @@ export function Overflow() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="Text style" isAttached overflow="menu" data-testid="style">
+        <ButtonGroup label="Text style" attached overflow="menu" data-testid="style">
           <Button label="Bold" startIcon="bold" onClick={() => say('Bold')} data-testid="bold" />
           <Button label="Italic" startIcon="italic" onClick={() => say('Italic')} />
           <Button label="Underline" startIcon="underline" onClick={() => say('Underline')} />
@@ -132,7 +132,7 @@ export function Overflow() {
 /** The home tile. */
 export function Specimen() {
   return (
-    <ButtonGroup label="History" isAttached size="sm">
+    <ButtonGroup label="History" attached size="sm">
       <Button label="Undo" onClick={unused} />
       <Button label="Redo" onClick={unused} />
     </ButtonGroup>

@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: ['description', 'status'],
-    states: [{ state: 'disabled', from: 'isDisabled, or isDisabled on an option' }],
+    states: [{ state: 'disabled', from: 'disabled, or disabled on an option' }],
     keyboard: [
       { keys: 'Tab', effect: 'To each token\'s remove button, then to the add button' },
       { keys: 'Enter or Space on the add button', effect: 'Opens the list' },

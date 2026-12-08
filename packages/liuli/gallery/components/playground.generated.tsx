@@ -122,12 +122,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "ActionSheet",
     "component": "ActionSheet",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "label": "This photo"
     },
     "controls": [
       {
-        "name": "isOpen",
+        "name": "open",
         "required": true,
         "kind": "boolean"
       },
@@ -137,7 +137,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -156,7 +156,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "items"
     ],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     },
     "opener": "Photo options"
   },
@@ -233,7 +233,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isDecorative",
+        "name": "decorative",
         "required": false,
         "kind": "boolean"
       }
@@ -457,7 +457,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isCollapsible",
+        "name": "collapsible",
         "required": false,
         "kind": "boolean"
       },
@@ -467,7 +467,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDefaultOpen",
+        "name": "defaultOpen",
         "required": false,
         "kind": "boolean"
       },
@@ -537,8 +537,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "label": "Save changes",
       "variant": "primary",
       "size": "md",
-      "isDisabled": false,
-      "isLoading": false
+      "disabled": false,
+      "loading": false
     },
     "controls": [
       {
@@ -892,12 +892,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isFocusKept",
+        "name": "keepFocus",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -907,7 +907,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       },
@@ -933,7 +933,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isAttached",
+        "name": "attached",
         "required": false,
         "kind": "boolean"
       },
@@ -979,7 +979,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       }
@@ -999,9 +999,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
     },
     "controls": [
       {
-        "name": "isRange",
+        "name": "selection",
         "required": false,
-        "kind": "boolean"
+        "kind": "choice",
+        "options": [
+          "day",
+          "range"
+        ]
       },
       {
         "name": "label",
@@ -1127,7 +1131,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "hasLoop",
+        "name": "loop",
         "required": false,
         "kind": "boolean"
       },
@@ -1165,7 +1169,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -1175,7 +1179,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -1190,7 +1194,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -1215,12 +1219,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isIndeterminate",
+        "name": "indeterminate",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isReadOnly",
+        "name": "readOnly",
         "required": false,
         "kind": "boolean"
       }
@@ -1243,7 +1247,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -1253,7 +1257,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -1268,7 +1272,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -1316,7 +1320,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isReadOnly",
+        "name": "readOnly",
         "required": false,
         "kind": "boolean"
       }
@@ -1349,7 +1353,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
-        "name": "isDiff",
+        "name": "diff",
         "required": false,
         "kind": "boolean"
       },
@@ -1368,7 +1372,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isWrapped",
+        "name": "wrapped",
         "required": false,
         "kind": "boolean"
       },
@@ -1393,7 +1397,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isCopyable",
+        "name": "hasCopyButton",
         "required": false,
         "kind": "boolean"
       },
@@ -1408,9 +1412,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
-        "name": "isSelectable",
+        "name": "userSelect",
         "required": false,
-        "kind": "boolean"
+        "kind": "choice",
+        "options": [
+          "none",
+          "text"
+        ]
       }
     ],
     "fixed": [],
@@ -1433,7 +1441,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -1443,7 +1451,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -1458,7 +1466,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -1523,7 +1531,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       }
@@ -1539,19 +1547,19 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "CommandPalette",
     "component": "CommandPalette",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "label": "Search commands",
       "placeholder": "Type a command or a place",
       "noMatchesLabel": "No commands match"
     },
     "controls": [
       {
-        "name": "isOpen",
+        "name": "open",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isInline",
+        "name": "inline",
         "required": false,
         "kind": "boolean"
       },
@@ -1566,7 +1574,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       },
@@ -1586,7 +1594,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "onSelect"
     ],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     },
     "opener": "Open commands"
   },
@@ -1626,12 +1634,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isSending",
+        "name": "sending",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -1703,7 +1711,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -1713,7 +1721,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -1728,7 +1736,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -1812,7 +1820,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -1822,7 +1830,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -1837,7 +1845,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -1918,7 +1926,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Details",
     "component": "Details",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "label": "What counts as an active member?"
     },
     "controls": [
@@ -2090,17 +2098,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDefaultOpen",
+        "name": "defaultOpen",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isOpen",
+        "name": "open",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       }
@@ -2109,20 +2117,20 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "children"
     ],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     }
   },
   {
     "name": "Dialog",
     "component": "Dialog",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "label": "Delete the file?",
       "description": "It goes to the bin for 30 days."
     },
     "controls": [
       {
-        "name": "isOpen",
+        "name": "open",
         "required": true,
         "kind": "boolean"
       },
@@ -2132,7 +2140,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -2142,7 +2150,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "hasScrollingContent",
+        "name": "contentScrolls",
         "required": false,
         "kind": "boolean"
       },
@@ -2162,7 +2170,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "choice",
         "options": [
           "any",
-          "closeRequest",
+          "close-request",
           "none"
         ]
       },
@@ -2202,7 +2210,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "actions"
     ],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     },
     "opener": "Delete the file"
   },
@@ -2287,7 +2295,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -2297,7 +2305,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -2312,7 +2320,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -2352,7 +2360,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -2362,7 +2370,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -2377,7 +2385,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -2417,7 +2425,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "defaults": {},
     "controls": [
       {
-        "name": "labels",
+        "name": "labelPlacement",
         "required": false,
         "kind": "choice",
         "options": [
@@ -2820,7 +2828,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -2830,7 +2838,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       },
@@ -2847,7 +2855,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "InfoTip",
     "component": "InfoTip",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "label": "About seats",
       "content": "A seat is one person who can edit. People who only read are free."
     },
@@ -2883,14 +2891,14 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isOpen",
+        "name": "open",
         "required": false,
         "kind": "boolean"
       }
     ],
     "fixed": [],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     }
   },
   {
@@ -2916,12 +2924,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isLabelHidden",
+        "name": "required",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -2929,11 +2942,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "description",
         "required": false,
         "kind": "text"
-      },
-      {
-        "name": "isRequired",
-        "required": false,
-        "kind": "boolean"
       },
       {
         "name": "hasRequiredMark",
@@ -2972,7 +2980,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -2982,7 +2990,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isSelected",
+        "name": "selected",
         "required": false,
         "kind": "boolean"
       },
@@ -3206,13 +3214,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Lightbox",
     "component": "Lightbox",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "label": "Photos of the house",
       "value": 0
     },
     "controls": [
       {
-        "name": "isOpen",
+        "name": "open",
         "required": true,
         "kind": "boolean"
       },
@@ -3222,7 +3230,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isAutoPlay",
+        "name": "autoPlay",
         "required": false,
         "kind": "boolean"
       },
@@ -3253,7 +3261,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     ],
     "binds": {
       "value": "onChange",
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     },
     "opener": "View photos"
   },
@@ -3273,7 +3281,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -3283,7 +3291,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -3298,7 +3306,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -3365,12 +3373,16 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isSelectable",
+        "name": "userSelect",
         "required": false,
-        "kind": "boolean"
+        "kind": "choice",
+        "options": [
+          "none",
+          "text"
+        ]
       },
       {
-        "name": "isCodeCopyable",
+        "name": "hasCodeCopyButton",
         "required": false,
         "kind": "boolean"
       },
@@ -3391,7 +3403,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Menu",
     "component": "Menu",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "label": "Sort by"
     },
     "controls": [
@@ -3401,7 +3413,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "hasCloseOnSelect",
+        "name": "keepOpen",
         "required": false,
         "kind": "boolean"
       },
@@ -3425,7 +3437,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isOpen",
+        "name": "open",
         "required": false,
         "kind": "boolean"
       },
@@ -3449,7 +3461,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       }
@@ -3459,7 +3471,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "children"
     ],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     }
   },
   {
@@ -3511,12 +3523,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isJoinedBefore",
+        "name": "joinedBefore",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isJoinedAfter",
+        "name": "joinedAfter",
         "required": false,
         "kind": "boolean"
       }
@@ -3570,7 +3582,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -3580,7 +3592,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -3595,7 +3607,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -3668,7 +3680,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRail",
+        "name": "rail",
         "required": false,
         "kind": "boolean"
       }
@@ -3698,7 +3710,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -3708,7 +3720,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -3723,7 +3735,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -3888,7 +3900,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
-        "name": "totalItems",
+        "name": "itemCount",
         "required": false,
         "kind": "number"
       },
@@ -3946,7 +3958,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "name": "Popover",
     "component": "Popover",
     "defaults": {
-      "isOpen": false,
+      "open": false,
       "title": "Show in the list"
     },
     "controls": [
@@ -3956,7 +3968,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isOpen",
+        "name": "open",
         "required": false,
         "kind": "boolean"
       },
@@ -3975,17 +3987,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "hasAutoFocus",
+        "name": "modal",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isModal",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -4036,7 +4043,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "children"
     ],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     }
   },
   {
@@ -4091,7 +4098,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -4168,7 +4175,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -4178,7 +4185,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -4193,7 +4200,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -4232,7 +4239,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isReadOnly",
+        "name": "readOnly",
         "required": false,
         "kind": "boolean"
       }
@@ -4260,7 +4267,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -4285,12 +4292,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isResultsLabelHidden",
+        "name": "resultsLabelHidden",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       },
@@ -4300,7 +4307,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
-        "name": "hasAutoFocus",
+        "name": "autoFocus",
         "required": false,
         "kind": "boolean"
       },
@@ -4315,7 +4322,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       }
@@ -4373,12 +4380,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "layout",
+        "name": "width",
         "required": false,
         "kind": "choice",
         "options": [
-          "fill",
-          "hug"
+          "content",
+          "fill"
         ]
       }
     ],
@@ -4404,7 +4411,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -4414,7 +4421,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -4429,7 +4436,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -4527,12 +4534,17 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isLabelHidden",
+        "name": "required",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -4540,11 +4552,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "description",
         "required": false,
         "kind": "text"
-      },
-      {
-        "name": "isRequired",
-        "required": false,
-        "kind": "boolean"
       },
       {
         "name": "hasRequiredMark",
@@ -4636,7 +4643,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "label": "Running",
       "tone": "success",
       "size": "md",
-      "isLabelHidden": false
+      "labelHidden": false
     },
     "controls": [
       {
@@ -4645,7 +4652,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -4672,7 +4679,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isPulsing",
+        "name": "pulsing",
         "required": false,
         "kind": "boolean"
       }
@@ -4745,12 +4752,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -4760,7 +4767,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isReadOnly",
+        "name": "readOnly",
         "required": false,
         "kind": "boolean"
       },
@@ -4856,12 +4863,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isPresorted",
+        "name": "presorted",
         "required": false,
         "kind": "boolean"
       }
@@ -4890,12 +4897,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "tabWidth",
+        "name": "width",
         "required": false,
         "kind": "choice",
         "options": [
           "content",
-          "equal"
+          "fill"
         ]
       }
     ],
@@ -4922,7 +4929,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -4932,7 +4939,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -4947,7 +4954,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -5044,12 +5051,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "hasSpellCheck",
+        "name": "spellCheck",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "hasAutoFocus",
+        "name": "autoFocus",
         "required": false,
         "kind": "boolean"
       },
@@ -5064,7 +5071,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "isReadOnly",
+        "name": "readOnly",
         "required": false,
         "kind": "boolean"
       }
@@ -5089,7 +5096,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -5099,7 +5106,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -5114,7 +5121,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -5223,12 +5230,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "hasSpellCheck",
+        "name": "spellCheck",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "hasAutoFocus",
+        "name": "autoFocus",
         "required": false,
         "kind": "boolean"
       },
@@ -5238,12 +5245,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
-        "name": "isReadOnly",
+        "name": "readOnly",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       },
@@ -5442,7 +5449,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "sm",
           "md",
           "lg",
-          "fill"
+          "full"
         ]
       },
       {
@@ -5456,7 +5463,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isSelected",
+        "name": "selected",
         "required": false,
         "kind": "boolean"
       },
@@ -5466,7 +5473,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       }
@@ -5488,7 +5495,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -5498,7 +5505,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -5513,7 +5520,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -5962,7 +5969,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -5991,12 +5998,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isFocusKept",
+        "name": "keepFocus",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       }
@@ -6012,8 +6019,8 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "defaults": {
       "label": "Travel",
       "size": "md",
-      "isSelected": false,
-      "isDisabled": false
+      "selected": false,
+      "disabled": false
     },
     "controls": [
       {
@@ -6179,7 +6186,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isSelected",
+        "name": "selected",
         "required": false,
         "kind": "boolean"
       },
@@ -6193,7 +6200,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       }
@@ -6215,7 +6222,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLabelHidden",
+        "name": "labelHidden",
         "required": false,
         "kind": "boolean"
       },
@@ -6225,7 +6232,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isRequired",
+        "name": "required",
         "required": false,
         "kind": "boolean"
       },
@@ -6240,7 +6247,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -6265,7 +6272,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isLoading",
+        "name": "loading",
         "required": false,
         "kind": "boolean"
       },
@@ -6298,7 +6305,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "component": "Tooltip",
     "defaults": {
       "content": "Undo",
-      "isOpen": false
+      "open": false
     },
     "controls": [
       {
@@ -6318,12 +6325,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "isOpen",
+        "name": "open",
         "required": false,
         "kind": "boolean"
       },
       {
-        "name": "isDisabled",
+        "name": "disabled",
         "required": false,
         "kind": "boolean"
       },
@@ -6342,7 +6349,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       "children"
     ],
     "binds": {
-      "isOpen": "onOpenChange"
+      "open": "onOpenChange"
     }
   },
   {
@@ -6385,7 +6392,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
 
 /** The chosen component, drawn from the props in hand; `set` keeps a state prop it reports. */
 export function PlaygroundSubject({ name, props, set }: { name: string; props: PlaygroundProps; set: (prop: string, value: PlaygroundValue) => void }) {
-  if (name === "ActionSheet") return <ActionSheet {...(ActionSheetFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "ActionSheet") return <ActionSheet {...(ActionSheetFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "Avatar") return <Avatar {...(props as any)} />;
   if (name === "Badge") return <Badge {...(props as any)} />;
   if (name === "Banner") return <Banner {...(props as any)} />;
@@ -6399,13 +6406,13 @@ export function PlaygroundSubject({ name, props, set }: { name: string; props: P
   if (name === "CheckboxList") return <CheckboxList {...(CheckboxListFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Code") return <CodeBlock {...(props as any)} />;
   if (name === "Combobox") return <Combobox {...(ComboboxFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "CommandPalette") return <CommandPalette {...(CommandPaletteFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "CommandPalette") return <CommandPalette {...(CommandPaletteFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "Composer") return <Composer {...(ComposerFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "CopyButton") return <CopyButton {...(CopyButtonFixture() as any)} {...(props as any)} />;
   if (name === "DateInput") return <DateInput {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "DateRangeInput") return <DateRangeInput {...(DateRangeInputFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "Details") return <Details {...(DetailsFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
-  if (name === "Dialog") return <Dialog {...(DialogFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "Details") return <Details {...(DetailsFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
+  if (name === "Dialog") return <Dialog {...(DialogFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "Divider") return <Divider {...(props as any)} />;
   if (name === "EmptyState") return <EmptyState {...(props as any)} />;
   if (name === "Field") return <Field {...(FieldFixture() as any)} {...(props as any)} />;
@@ -6413,14 +6420,14 @@ export function PlaygroundSubject({ name, props, set }: { name: string; props: P
   if (name === "FormLayout") return <FormLayout {...(FormLayoutFixture() as any)} {...(props as any)} />;
   if (name === "Icon") return <Icon {...(props as any)} />;
   if (name === "IconButton") return <IconButton {...(props as any)} />;
-  if (name === "InfoTip") return <InfoTip {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "InfoTip") return <InfoTip {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "InputGroup") return <InputGroup {...(InputGroupFixture() as any)} {...(props as any)} />;
   if (name === "Item") return <Item {...(props as any)} />;
   if (name === "Kbd") return <Kbd {...(KbdFixture() as any)} {...(props as any)} />;
-  if (name === "Lightbox") return <Lightbox {...(LightboxFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "Lightbox") return <Lightbox {...(LightboxFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "ListInput") return <ListInput {...(ListInputFixture() as any)} {...(props as any)} />;
   if (name === "Markdown") return <Markdown {...(props as any)} />;
-  if (name === "Menu") return <Menu {...(MenuFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "Menu") return <Menu {...(MenuFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "MessageBubble") return <MessageBubble {...(props as any)} />;
   if (name === "MetadataList") return <MetadataList {...(MetadataListFixture() as any)} {...(props as any)} />;
   if (name === "MultiSelect") return <MultiSelect {...(MultiSelectFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
@@ -6429,7 +6436,7 @@ export function PlaygroundSubject({ name, props, set }: { name: string; props: P
   if (name === "OverflowList") return <OverflowList {...(OverflowListFixture() as any)} {...(props as any)} />;
   if (name === "PageControl") return <PageControl {...(PageControlFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Pagination") return <Pagination {...(PaginationFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "Popover") return <Popover {...(PopoverFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "Popover") return <Popover {...(PopoverFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "Progress") return <Progress {...(props as any)} />;
   if (name === "QRCode") return <QRCode {...(props as any)} />;
   if (name === "RadioGroup") return <RadioGroup {...(RadioGroupFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
@@ -6453,7 +6460,7 @@ export function PlaygroundSubject({ name, props, set }: { name: string; props: P
   if (name === "ToggleButton") return <ToggleButton {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   if (name === "Token") return <Token {...(props as any)} />;
   if (name === "Tokenizer") return <Tokenizer {...(TokenizerFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
-  if (name === "Tooltip") return <Tooltip {...(TooltipFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("isOpen", next as PlaygroundValue)} />;
+  if (name === "Tooltip") return <Tooltip {...(TooltipFixture() as any)} {...(props as any)} onOpenChange={(next: unknown) => set("open", next as PlaygroundValue)} />;
   if (name === "TreeList") return <TreeList {...(TreeListFixture() as any)} {...(props as any)} onChange={(next: unknown) => set("value", next as PlaygroundValue)} />;
   return null;
 }

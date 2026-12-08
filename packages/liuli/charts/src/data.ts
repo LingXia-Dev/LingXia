@@ -51,6 +51,12 @@ export function withError(text: string, row: ChartRow, series: { lowField?: stri
  * A mark the chart works out from a series' values: the highest, the lowest or the average of those it has, each a
  * level; or `trend`, the straight line that best fits them, from the first point to the last.
  */
+/** How a line goes from one point to the next. */
+export type ChartCurve = 'straight' | 'smooth' | 'step';
+
+/** How values map to a scale: evenly, by powers of ten, or as instants on round calendar units. */
+export type ChartScale = 'linear' | 'log' | 'time';
+
 export type ChartAutoMark = 'max' | 'min' | 'average' | 'trend';
 
 /** A level drawn across the plot and named. */
@@ -106,6 +112,8 @@ export interface ChartPointFact {
   share?: number;
 }
 
+export type ChartTrend = 'up' | 'down' | 'flat';
+
 export interface ChartSeriesFacts {
   /** Empty for a chart with one unnamed series. */
   label: string;
@@ -118,7 +126,7 @@ export interface ChartSeriesFacts {
   total: number;
   totalText: string;
   /** The last value against the first. */
-  trend: 'up' | 'down' | 'flat';
+  trend: ChartTrend;
 }
 
 /** What a chart knows about its data, for a `summarize` function to put into words. */
@@ -130,16 +138,18 @@ export interface ChartAxisFacts {
   max: string;
 }
 
+export type ChartKind = 'bar' | 'line' | 'pie' | 'radar' | 'heatmap' | 'scatter' | 'flow' | 'funnel' | 'waterfall' | 'gauge' | 'box';
+
 export interface ChartFacts {
-  kind: 'bar' | 'line' | 'pie' | 'radar' | 'heatmap' | 'scatter' | 'flow' | 'funnel' | 'waterfall' | 'gauge' | 'box';
+  kind: ChartKind;
   /** Rows drawn. */
   count: number;
   /** Series with at least one finite value. */
   series: readonly ChartSeriesFacts[];
   /** A scatter's two axes, and which way the points lean: up when y grows with x. */
-  axes?: { x: ChartAxisFacts; y: ChartAxisFacts; trend: 'up' | 'down' | 'flat' };
-  /** A flow chart's flows: how many, all that enters, and the largest. `count` is its stages. */
-  flows?: { links: number; total: string; largest: { from: string; to: string; text: string } };
+  axes?: { x: ChartAxisFacts; y: ChartAxisFacts; trend: ChartTrend };
+  /** A flow chart's flows: how many, all that enters, and the largest. `count` is its stages. No total when some flows run in a loop that nothing enters. */
+  flows?: { links: number; total?: string; largest: { from: string; to: string; text: string } };
   /** A funnel's ends, the share of the first that reaches the last, and the largest drop between two stages. */
   stages?: { first: string; last: string; kept: string; drop?: { after: string; share: string } };
   /** A waterfall's end, and its largest rise and fall. `count` is its steps. */
@@ -190,7 +200,7 @@ export interface ChartNumberFormat {
   /** An ISO 4217 code: the number is money in that currency, "$1,200" or "€1.200". */
   currency?: string;
   /** A share of one: 0.25 is "25%". @default false */
-  isPercent?: boolean;
+  percent?: boolean;
   /** The most digits after the decimal mark. By default `Intl`'s: up to three, one when compact, the currency's own for money. */
   maximumFractionDigits?: number;
 }
@@ -201,10 +211,10 @@ export function numberFormat(language: string, options: ChartNumberFormat = {}):
   const key = `${language}|${JSON.stringify(options)}`;
   let format = numberFormats.get(key);
   if (!format) {
-    const { notation = 'standard', currency, isPercent = false, maximumFractionDigits } = options;
+    const { notation = 'standard', currency, percent = false, maximumFractionDigits } = options;
     const intl = new Intl.NumberFormat(language, {
       ...(notation === 'compact' ? { notation: 'compact' as const } : {}),
-      ...(currency ? { style: 'currency' as const, currency } : isPercent ? { style: 'percent' as const } : {}),
+      ...(currency ? { style: 'currency' as const, currency } : percent ? { style: 'percent' as const } : {}),
       ...(maximumFractionDigits !== undefined ? { maximumFractionDigits } : {}),
     });
     format = value => intl.format(value);
@@ -248,12 +258,12 @@ export function seriesFacts(
 }
 
 /** Which colour a rise takes: green, as in most markets, or red, as in China, Japan and Korea. */
-export type ChartRisingTone = 'green' | 'red';
+export type ChartRisingColor = 'green' | 'red';
 
 const redUp = new Set(['zh', 'ja', 'ko']);
 
 /** The mark colours for a rise and a fall: by default red rises in Chinese, Japanese and Korean pages. */
-export function risingRoles(language: string, tone?: ChartRisingTone): readonly ['success-mark' | 'danger-mark', 'success-mark' | 'danger-mark'] {
+export function risingRoles(language: string, tone?: ChartRisingColor): readonly ['success-mark' | 'danger-mark', 'success-mark' | 'danger-mark'] {
   return (tone ?? (redUp.has(language.split('-')[0]) ? 'red' : 'green')) === 'red' ? ['danger-mark', 'success-mark'] : ['success-mark', 'danger-mark'];
 }
 

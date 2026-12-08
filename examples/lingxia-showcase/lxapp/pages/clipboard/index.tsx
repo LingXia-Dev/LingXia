@@ -47,12 +47,12 @@ export function render({ data, actions }: View) {
               className="h-20 px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
             />
             <view className="grid gap-3 grid-cols-2">
-              <Button variant="primary" data-testid="clipboard-write-text" isDisabled={busy} onClick={() => press('writeText', draft.value)} label={t('clipboard.writeText')} />
-              <Button data-testid="clipboard-read-text" isDisabled={busy} onClick={() => press('readText')} label={t('clipboard.readText')} />
+              <Button variant="primary" data-testid="clipboard-write-text" disabled={busy} onClick={() => press('writeText', draft.value)} label={t('clipboard.writeText')} />
+              <Button data-testid="clipboard-read-text" disabled={busy} onClick={() => press('readText')} label={t('clipboard.readText')} />
             </view>
             <Button
               data-testid="clipboard-write-typed"
-              isDisabled={busy}
+              disabled={busy}
               onClick={() => press('writeTypedText', draft.value)}
               label={t('clipboard.writeTypedItem')}
             />
@@ -64,8 +64,8 @@ export function render({ data, actions }: View) {
           </Section>
           <Section title={t('clipboard.image')} description={t('clipboard.writeA11')}>
             <view className="grid gap-3 grid-cols-2">
-              <Button variant="primary" data-testid="clipboard-write-sample-image" isDisabled={busy} onClick={() => press('writeSampleImage')} label={t('clipboard.writeSamplePng')} />
-              <Button data-testid="clipboard-choose-image" isDisabled={busy} onClick={() => press('chooseAndWriteImage')} label={t('clipboard.chooseImage')} />
+              <Button variant="primary" data-testid="clipboard-write-sample-image" disabled={busy} onClick={() => press('writeSampleImage')} label={t('clipboard.writeSamplePng')} />
+              <Button data-testid="clipboard-choose-image" disabled={busy} onClick={() => press('chooseAndWriteImage')} label={t('clipboard.chooseImage')} />
             </view>
             {!!data.imagePath && (
               <view className="items-center gap-2">
@@ -81,9 +81,9 @@ export function render({ data, actions }: View) {
           </Section>
           <Section title={t('clipboard.inspect')} description={t('clipboard.peekTypesWithoutThe')}>
             <view className="grid gap-3 grid-cols-3">
-              <Button data-testid="clipboard-types" isDisabled={busy} onClick={() => press('peekTypes')} label={t('clipboard.types')} />
-              <Button variant="primary" data-testid="clipboard-read-all" isDisabled={busy} onClick={() => press('readAll')} label={t('clipboard.read')} />
-              <Button variant="destructive" data-testid="clipboard-clear" isDisabled={busy} onClick={() => press('clearClipboard')} label={t('clipboard.clear')} />
+              <Button data-testid="clipboard-types" disabled={busy} onClick={() => press('peekTypes')} label={t('clipboard.types')} />
+              <Button variant="primary" data-testid="clipboard-read-all" disabled={busy} onClick={() => press('readAll')} label={t('clipboard.read')} />
+              <Button variant="destructive" data-testid="clipboard-clear" disabled={busy} onClick={() => press('clearClipboard')} label={t('clipboard.clear')} />
             </view>
           </Section>
         </view>

@@ -13,7 +13,7 @@ export const doc: ComponentDoc = {
   propsType: 'MarkdownProps',
   recipe: { map: 'markdownRecipe', parts: 'markdownParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The blocks in a column; the text can be selected unless `isSelectable` is off.' },
+    { part: 'root', required: true, description: 'The blocks in a column; the text can be selected unless `userSelect` is `none`.' },
     { part: 'heading', required: false, description: 'A heading, read as one; `#` is at `topHeadingLevel` and each further `#` one level down.' },
     { part: 'paragraph', required: false, description: 'A paragraph of runs. A line end in the source is a space; two spaces before it break the line.' },
     { part: 'run', required: false, description: 'Bold, italic, struck or code text inside a paragraph.' },
@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     { part: 'marker', required: false, description: 'An item\'s bullet or number, hidden from assistive tech, which counts the items itself.' },
     { part: 'task', required: false, description: 'A task item\'s mark, empty or ticked. It shows the state; it cannot be pressed.' },
     { part: 'quote', required: false, description: 'A quotation, set off by a rule at its start edge.' },
-    { part: 'code', required: false, description: 'A fenced code block drawn as a CodeBlock: coloured and titled by the fence\'s language, long lines scrolling sideways, with a copy button unless `isCodeCopyable` is false.' },
+    { part: 'code', required: false, description: 'A fenced code block drawn as a CodeBlock: coloured and titled by the fence\'s language, long lines scrolling sideways, with a copy button unless `hasCodeCopyButton` is false.' },
     { part: 'rule', required: false, description: 'A hairline between sections.' },
   ],
   accessibility: {

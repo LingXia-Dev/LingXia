@@ -55,7 +55,7 @@ export function render({ data, actions, env }: View) {
               size="lg"
               data-testid="home-greet"
               label={send.pending ? t('home.sending') : t('home.sayHello')}
-              isDisabled={!trimmed || send.pending}
+              disabled={!trimmed || send.pending}
               onClick={greet}
             />
             {Boolean(greeting) && <Banner tone={send.error ? 'danger' : 'success'} data-testid="home-greeting" title={greeting} />}

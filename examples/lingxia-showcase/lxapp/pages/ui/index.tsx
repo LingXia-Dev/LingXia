@@ -431,7 +431,7 @@ function Options<T extends string>({
             size="sm"
             variant={value === option.value ? 'primary' : 'secondary'}
             data-testid={`${testId}-${option.value}`}
-            isDisabled={disabled}
+            disabled={disabled}
             onClick={() => onSelect(option.value)}
             label={option.label}
           />
@@ -495,12 +495,12 @@ function Placement({ data, actions }: Pane) {
             {sizeError}
           </text>
         )}
-        <Button variant="primary" data-testid="open-surface" data-surface-width={width.value} data-surface-height={height.value} isDisabled={active} onClick={open} label={active ? t('ui.surfaceOpen') : t('ui.openSurface')} />
+        <Button variant="primary" data-testid="open-surface" data-surface-width={width.value} data-surface-height={height.value} disabled={active} onClick={open} label={active ? t('ui.surfaceOpen') : t('ui.openSurface')} />
         <text className="text-xs text-muted">{t('ui.placementAppliesOnOpen')}</text>
         {active && (
           <view className="grid gap-2 grid-cols-3">
-            <Button variant="primary" size="sm" data-testid="surface-parent-show" isDisabled={visible} onClick={show.run} label={t('ui.show')} />
-            <Button size="sm" data-testid="surface-parent-hide" isDisabled={!visible} onClick={hide.run} label={t('ui.hide')} />
+            <Button variant="primary" size="sm" data-testid="surface-parent-show" disabled={visible} onClick={show.run} label={t('ui.show')} />
+            <Button size="sm" data-testid="surface-parent-hide" disabled={!visible} onClick={hide.run} label={t('ui.hide')} />
             <Button size="sm" variant="destructive" data-testid="surface-parent-close" onClick={close.run} label={t('ui.close')} />
           </view>
         )}

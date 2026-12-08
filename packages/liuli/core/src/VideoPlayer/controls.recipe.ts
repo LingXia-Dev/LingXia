@@ -25,7 +25,7 @@ export const videoControlsRecipe = {
     pill: 'rounded-full border border-on-media/20 bg-media px-3 py-1',
     text: 'text-footnote font-semibold text-on-media tabular-nums',
   },
-  centre: {
+  center: {
     base: 'absolute inset-0 items-center justify-center-safe',
     under: 'z-[1]',
     over: 'z-[2]',

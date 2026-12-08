@@ -36,11 +36,11 @@ test('names: the props of every component are read', () => {
   assert.ok(props.size >= components.length, `${props.size} props types for ${components.length} components`);
 });
 
-test('rule 3: a label is hidden by `isLabelHidden`; there is no `isLabelShown`', () => {
+test('rule 3: a label is hidden by `labelHidden`; there is no `isLabelShown`', () => {
   assert.deepEqual(offenders(name => /LabelShown$/.test(name)), []);
 });
 
-test('rule 2: what opens takes `isOpen`/`onOpenChange` and starts by `isDefaultOpen`; a set of open rows is `open<Rows>`/`onOpen<Rows>Change`/`defaultOpen<Rows>`', () => {
+test('rule 2: what opens takes `open`/`onOpenChange` and starts by `defaultOpen`; a set of open rows is `open<Rows>`/`onOpen<Rows>Change`/`defaultOpen<Rows>`', () => {
   assert.deepEqual(offenders(name => /Collapsed|Expanded|^defaultClosed$|^expanded$|^isExpanded$|^collapsed$/.test(name)), []);
 });
 
@@ -54,6 +54,6 @@ test('rule 4: every accessible name is `label`, and empty copy is `emptyLabel`; 
 });
 
 test('rule 1: the one value a person changes is `bind`, or `value` with `onChange`', () => {
-  const retired = ['selectedKey', 'current', 'page', 'range', 'isPressed', 'isChecked', 'onRowClick', 'onStepClick', 'selected', 'index'];
+  const retired = ['selectedKey', 'current', 'page', 'range', 'isPressed', 'isChecked', 'onRowClick', 'onStepClick', 'index'];
   assert.deepEqual(offenders(name => retired.includes(name) || /^on(Range|Pressed|Checked|Step|Page|Index|Selection|Selected)Change$/.test(name)), []);
 });

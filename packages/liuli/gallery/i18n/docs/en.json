@@ -2984,8 +2984,8 @@
     "source": "8776102c"
   },
   "Tooltip.examples.Labelled": {
-    "text": "Off while the labels are drawn: isDisabled",
-    "source": "5fc3e31f"
+    "text": "Off while the labels are drawn: disabled",
+    "source": "e9e1821b"
   },
   "Tooltip.examples.OnWords": {
     "text": "On words: wrapped in one plain button",

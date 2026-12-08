@@ -231,7 +231,7 @@
     "defaultMessage": "题注（支持 **粗体** 等行内格式）"
   },
   "@jinshu.editor.block.imageSize": {
-    "defaultMessage": "{size, select, small {小} medium {中} other {通栏}}"
+    "defaultMessage": "{size, select, sm {小} md {中} other {通栏}}"
   },
   "@jinshu.editor.block.imageSizeLabel": {
     "defaultMessage": "尺寸："

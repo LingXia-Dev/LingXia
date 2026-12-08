@@ -51,7 +51,7 @@ export function Content({ onSelect, hasMasthead = true }: { onSelect?: (page: st
         <SearchField
           bind={query}
           label={t('home.search')}
-          isLabelHidden
+          labelHidden
           placeholder={t('home.search')}
           data-testid="home-search"
         />
