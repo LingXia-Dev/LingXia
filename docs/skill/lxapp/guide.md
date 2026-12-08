@@ -93,6 +93,7 @@ export default definePage({
 ```
 
 - `params`, `result`, `messages`, `data`, [`follow`](#defineapp), and `setup` or `actions` are all optional; `definePage({ data })` is a static page.
+- Navigation checks `params` against the declaration; a page that declares none is opened without any. A page opened from outside (an App Link, a notification) declares `type<PageQuery>()` or all-optional strings and parses them in `onLoad`.
 - `messages: type<{ in: A; out: B }>()` types the line to the opener: the
   opener's handle sends `A` and receives `B`, `page.opener` the reverse.
   Messages sent before the other side's first `onMessage` wait for it.

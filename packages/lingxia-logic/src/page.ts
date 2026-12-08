@@ -7,7 +7,7 @@ import type {
   JsonValue,
   NavigationBarPatch,
   NoLifecycleTypos,
-  PageLoadOptions,
+  UndeclaredParams,
   Live,
   PageEnvContext,
   MessageIn,
@@ -407,7 +407,7 @@ type WithFollowed<Data, Follow> = [keyof Follow] extends [never] ? Data : Data &
  */
 export function definePage<
   Data extends object = {},
-  Params = PageLoadOptions,
+  Params = UndeclaredParams,
   Result = never,
   Messages = never,
   Actions extends object = {},
@@ -422,7 +422,7 @@ export function definePage<
 }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
 export function definePage<
   Data extends object = {},
-  Params = PageLoadOptions,
+  Params = UndeclaredParams,
   Result = never,
   Messages = never,
   Actions extends object = {},
@@ -437,7 +437,7 @@ export function definePage<
 }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
 export function definePage<
   Data extends object = {},
-  Params = PageLoadOptions,
+  Params = UndeclaredParams,
   Result = never,
   Messages = never,
   Actions extends object = {},

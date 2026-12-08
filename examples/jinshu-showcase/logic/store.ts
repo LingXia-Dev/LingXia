@@ -689,7 +689,5 @@ export async function openAgentPage(page: string): Promise<void> {
   const query = new Map(page.slice(page.indexOf('?') + 1).split('&').map(pair => pair.split('=') as [string, string]));
   const doc = query.get('doc');
   if (!doc) return;
-  const params: Record<string, string> = { doc };
-  for (const key of ['mode', 'at']) if (query.get(key)) params[key] = query.get(key)!;
-  await lx.nav.go({ page: 'doc', params });
+  await lx.nav.go({ page: 'doc', params: { doc, mode: query.get('mode') || undefined, at: query.get('at') || undefined } });
 }

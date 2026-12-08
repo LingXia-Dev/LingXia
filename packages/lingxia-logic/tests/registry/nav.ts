@@ -1,7 +1,7 @@
 // A project whose CLI-generated registry is present: names, tabs and each
 // page's declared params and result reach lx.nav.
 import { definePage, type } from '../../src/page.js';
-import type { Lx } from '../../src/index.js';
+import type { Lx, PageQuery } from '../../src/index.js';
 import type { alpha, beta } from './cycle.js';
 
 declare const lx: Lx;
@@ -11,7 +11,13 @@ const detail = definePage({
   result: type<{ saved: boolean }>(),
   messages: type<{ in: { draft: string }; out: { typing: boolean } }>(),
 });
-const settings = definePage({});
+const settings = definePage({
+  setup: () => ({
+    // A page that declares no params still reads whatever query arrived, an App Link's say.
+    onLoad(query) { const from: unknown = query.from; void from; },
+  }),
+});
+const link = definePage({ params: type<PageQuery>() });
 const feed = definePage({
   params: type<{ item?: string }>(),
   setup: () => ({
@@ -26,10 +32,10 @@ const feed = definePage({
 const inbox = definePage({ params: type<{ thread: string }>() });
 
 declare global {
-  interface LxAppPages { home: true; detail: true; settings: true; alpha: true; beta: true; feed: true; inbox: true }
+  interface LxAppPages { home: true; detail: true; settings: true; link: true; alpha: true; beta: true; feed: true; inbox: true }
   interface LxAppTabs { home: true; feed: true; inbox: true }
   interface LxAppPageTypes {
-    detail: typeof detail; settings: typeof settings; alpha: typeof alpha; beta: typeof beta;
+    detail: typeof detail; settings: typeof settings; link: typeof link; alpha: typeof alpha; beta: typeof beta;
     feed: typeof feed; inbox: typeof inbox;
   }
 }
@@ -44,6 +50,12 @@ async function navigation(): Promise<boolean> {
   await handle.opened;
   const result = await handle.result;
   await lx.nav.go({ page: 'settings' });
+  await lx.nav.go({ page: 'settings', params: {} });
+  // @ts-expect-error a page that declares no params is opened without any
+  lx.nav.go({ page: 'settings', params: { from: 'x' } });
+  await lx.nav.go({ page: 'link', params: { from: 'x', n: 1 } });
+  // A page without Logic has no declaration to check against.
+  await lx.nav.go({ page: 'home', params: { from: 'x' } });
   await lx.nav.go({ tab: 'home' });
   await lx.nav.reset({ tab: 'home' });
   await lx.nav.go({ tab: 'feed', params: { item: '7' } });

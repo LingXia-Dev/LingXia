@@ -3,6 +3,7 @@
 import type { LxErrorCode } from '../error.js';
 declare const appDownloadPathBrand: unique symbol;
 declare const systemDownloadsPathBrand: unique symbol;
+declare const undeclaredParamsBrand: unique symbol;
 /** Managed paths and relative userdata paths; system Downloads references are excluded. */
 export type ManagedPath = string & { readonly [systemDownloadsPathBrand]?: never };
 
@@ -118,10 +119,22 @@ export interface DownloadTask<TResult extends DownloadResult = DownloadResult>
   resume(): Promise<void>;
 }
 
-/** The params page `N` declares; any JSON params before the registry exists. */
-export type NavParams<N> = N extends keyof LxAppPageTypes
+/**
+ * What `onLoad` of a page that declares no `params` receives: whatever query arrived (an App
+ * Link's, say). Navigation inside the lxapp passes it none.
+ */
+export type UndeclaredParams = PageLoadOptions & { readonly [undeclaredParamsBrand]?: never };
+
+/** The params page `N` loads with: its declared ones, else any JSON params. */
+type LoadParams<N> = N extends keyof LxAppPageTypes
     ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? T : PageQuery
     : PageQuery;
+
+/**
+ * The params navigation passes page `N`: its declared ones; none when it declares none; any JSON
+ * params before the registry exists. Declare `params: type<PageQuery>()` to take any.
+ */
+export type NavParams<N> = typeof undeclaredParamsBrand extends keyof LoadParams<N> ? Record<string, never> : LoadParams<N>;
 
 /** The result page `N` declares; any JSON value before the registry exists. */
 export type NavResult<N> = N extends keyof LxAppPageTypes
@@ -160,7 +173,7 @@ export type NavCurrent = { [N in ConfiguredPageName]: {
     /** The page's name in `lxapp.json`. */
     page: N;
     /** The instance's current params. */
-    params: NavParams<N>;
+    params: LoadParams<N>;
 } }[ConfiguredPageName];
 
 /** A navigation target that switches to one of this lxapp's tabs. */

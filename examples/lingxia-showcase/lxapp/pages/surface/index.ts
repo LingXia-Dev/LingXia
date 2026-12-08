@@ -1,6 +1,8 @@
-import { definePage } from '@lingxia/logic';
+import { definePage, type, type PageQuery } from '@lingxia/logic';
 
 export default definePage({
+  // Shows whatever query it was opened with.
+  params: type<PageQuery>(),
   data: {
     queryString: '',
     // `surface.show()` / `hide()` fire onShow / onHide as navigation does.

@@ -1,4 +1,4 @@
-import { definePage, lx } from '@lingxia/logic';
+import { definePage, lx, type } from '@lingxia/logic';
 import { extractOutline, type JinshuDocument, type JinshuProgress, type Observation, type OutlineItem } from '@liulidesign/jinshu/schema';
 import type { MinimalChannelEndpoint } from '@liulidesign/jinshu/source';
 import {
@@ -32,6 +32,8 @@ function clipFile(file: SourceFile): ShownFile {
 }
 
 export default definePage({
+  // Strings: an agent's tool result opens this page too, so `onLoad` checks `mode` itself.
+  params: type<{ doc?: string; mode?: string; at?: string }>(),
   data: {
     /** Empty until onLoad: nothing connects to a document before the page knows which, and how. */
     docKey: '',
@@ -90,12 +92,12 @@ export default definePage({
     let resync: (() => void) | undefined;
 
     return {
-      async onLoad(query?: { doc?: string; mode?: DocMode; at?: string }) {
-        key = query?.doc ?? LESSON_KEY;
-        mode = query?.mode ?? 'read';
+      async onLoad(query) {
+        key = query.doc ?? LESSON_KEY;
+        mode = query.mode === 'edit' || query.mode === 'changes' ? query.mode : 'read';
         const notes = takeImportNotes(key);
         thisPage.update(d => {
-          d.openAt = query?.at ?? '';
+          d.openAt = query.at ?? '';
           d.importNotes = notes;
           // A page reused for another document never keeps the last one's file.
           d.file = null;
