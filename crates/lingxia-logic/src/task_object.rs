@@ -56,7 +56,8 @@ pub(crate) fn byte_events(loaded: &'static str) -> ProgressMap {
 
 /// Builds the task over a platform iterator and the platform's result. `cancel()`, leaving
 /// the progress loop early and aborting `signal` all cancel; the `E_ABORT` such a cancel
-/// rejects `result` with is not reported as unhandled, any other rejection is.
+/// rejects `result` with is not reported as unhandled, any other rejection is. A cancel
+/// `signal` started rejects as [`signal_abort_error`], so `AbortSignal.timeout` reads `E_TIMEOUT`.
 pub(crate) fn create_task(
     ctx: &JSContext,
     iterator: JSObject,
@@ -84,8 +85,19 @@ pub(crate) fn create_task(
             task.set(*name, control)?;
         }
     }
-    let listener = match (signal, &cancel) {
-        (Some(signal), Some(cancel)) => bind_abort_signal(ctx, signal, cancel.clone())?,
+    let by_signal = Rc::new(Cell::new(false));
+    let (signal, listener) = match (signal, &cancel) {
+        (Some(signal), Some(cancel)) => {
+            validate_abort_signal(Some(&signal))?;
+            let listener = bind_abort_signal(
+                ctx,
+                signal.clone(),
+                cancel.clone(),
+                requested.clone(),
+                by_signal.clone(),
+            )?;
+            (Some(signal), listener)
+        }
         (Some(_), None) => {
             return Err(rong::HostError::new(
                 rong::error::E_INTERNAL,
@@ -93,9 +105,10 @@ pub(crate) fn create_task(
             )
             .into());
         }
-        (None, _) => None,
+        (None, _) => (None, None),
     };
-    let result = relay_result(ctx, platform_result, requested, listener)?;
+    let signal = signal.map(|signal| (signal, by_signal));
+    let result = relay_result(ctx, platform_result, requested, signal, listener)?;
     task.set("result", result.clone())?;
     let symbol = ctx
         .global()
@@ -316,14 +329,19 @@ fn ignore_rejection(promise: &Promise) -> JSResult<()> {
     Ok(())
 }
 
-/// Cancels through `cancel` when `signal` aborts, at once if it already has; returns the
-/// listener to remove once the task settles.
+/// Cancels through `cancel` when `signal` aborts, at once if it already has, and marks
+/// `by_signal` unless `cancel()` came first; returns the listener to remove once the task settles.
 fn bind_abort_signal(
     ctx: &JSContext,
     signal: JSObject,
     cancel: JSFunc,
+    requested: Rc<Cell<bool>>,
+    by_signal: Rc<Cell<bool>>,
 ) -> JSResult<Option<(JSObject, JSFunc)>> {
     let on_abort = JSFunc::new(ctx, move || -> JSResult<()> {
+        if !requested.get() {
+            by_signal.set(true);
+        }
         // Abort events cannot await controls; callers observe task.result.
         ignore_rejection(&cancel.call::<_, Promise>(None, ())?)
     })?;
@@ -340,10 +358,12 @@ fn bind_abort_signal(
 
 /// The `result` the task exposes: it settles as the platform's does. Settling through a
 /// relay lets the task see the outcome without itself counting as the one who handled it.
+/// The platform's `E_ABORT` for a signal-started cancel becomes the signal's own rejection.
 fn relay_result(
     ctx: &JSContext,
     platform: Promise,
     requested: Rc<Cell<bool>>,
+    signal: Option<(JSObject, Rc<Cell<bool>>)>,
     listener: Option<(JSObject, JSFunc)>,
 ) -> JSResult<Promise> {
     let (result, resolve, reject) = ctx.promise()?;
@@ -362,13 +382,19 @@ fn relay_result(
         })?
     };
     let relayed = result.clone();
-    let rejected = JSFunc::new(ctx, move |reason: JSValue| -> JSResult<()> {
+    let rejected = JSFunc::new(ctx, move |ctx: JSContext, reason: JSValue| -> JSResult<()> {
         let caller_abort = requested.get()
             && reason
                 .clone()
                 .into_object()
                 .and_then(|error| error.get::<_, String>("code").ok())
                 .is_some_and(|code| code == rong::error::E_ABORT);
+        let reason = match &signal {
+            Some((signal, by_signal)) if caller_abort && by_signal.get() => {
+                signal_abort_error(&ctx, signal).into_catch_value(&ctx)
+            }
+            _ => reason,
+        };
         reject.call::<_, ()>(None, (reason,))?;
         // Marked in the same turn, so the rejection is never seen as unhandled.
         if caller_abort {
@@ -614,6 +640,38 @@ mod tests {
         assert_eq!(listeners, 0);
     }
 
+    /// A signal whose abort carries `AbortSignal.timeout`'s reason.
+    const TIMEOUT_SIGNAL: &str = "(() => { const listeners = new Set(); \
+        globalThis.timeoutReason = Object.assign(new Error('timed out'), { name: 'TimeoutError' }); \
+        globalThis.abortSignal = () => { signal.aborted = true; signal.reason = timeoutReason; for (const l of [...listeners]) l(); }; \
+        globalThis.listeners = listeners; const signal = { aborted: false, \
+        addEventListener(type, l) { listeners.add(l); }, removeEventListener(type, l) { listeners.delete(l); } }; return signal; })()";
+
+    #[test]
+    fn a_timed_out_signal_rejects_timeout_and_cancel_stays_abort() {
+        for (script, expected) in [
+            (
+                "(async () => { abortSignal(); return task.result.then(() => 'resolved', \
+                 (e) => [e.code, e.name, e.cause === timeoutReason].join(' ')); })()",
+                "E_TIMEOUT TimeoutError true",
+            ),
+            (
+                "(async () => { task.cancel(); abortSignal(); return task.result.then(() => 'resolved', \
+                 (e) => e.code); })()",
+                "E_ABORT",
+            ),
+        ] {
+            let runtime = <rong::RongJS as JSEngine>::runtime();
+            let ctx = runtime.context();
+            crate::errors::init(&ctx).unwrap();
+            task_with_signal(&ctx, ABORTABLE, "result", &["cancel"], Some(TIMEOUT_SIGNAL));
+            let Some((answer, reported)) = unhandled_after(&runtime, &ctx, script) else {
+                return;
+            };
+            assert_eq!((answer.as_str(), reported.as_str()), (expected, "[]"), "{script}");
+        }
+    }
+
     #[test]
     fn already_aborted_signal_cancels_without_retaining_listener() {
         let runtime = <rong::RongJS as JSEngine>::runtime();
@@ -623,7 +681,10 @@ mod tests {
             ABORTABLE,
             "result",
             &["cancel"],
-            Some("({ aborted: true, addEventListener() { throw new Error('must not attach'); } })"),
+            Some(
+                "({ aborted: true, addEventListener() { throw new Error('must not attach'); }, \
+                 removeEventListener() {} })",
+            ),
         );
         let Some((answer, reported)) = unhandled_after(
             &runtime,
