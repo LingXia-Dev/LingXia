@@ -18,7 +18,7 @@ const RUNNER_WEB_URL_ENV: &str = "LINGXIA_RUNNER_WEB_URL";
 const RUNNER_DEV_WS_URL_ENV: &str = "LINGXIA_DEV_WS_URL";
 const RUNNER_ENV_ENV: &str = "LINGXIA_RUNNER_ENV";
 /// Cloud server for this launch. `lingxia dev` resolves it from the server
-/// `lingxia auth login lingxia` saved for `--env`.
+/// `lingxia account login lingxia` saved for `--env`.
 const RUNNER_SERVER_ENV: &str = "LINGXIA_RUNNER_SERVER";
 const RUNNER_SERVER_ARG: &str = "--lingxia-server";
 const RUNNER_HEADLESS_ENV: &str = "LINGXIA_RUNNER_HEADLESS";
@@ -1003,7 +1003,7 @@ fn windows_runner_launch_args(
     Ok(args)
 }
 
-/// Server saved by `lingxia auth login lingxia` for `env`.
+/// Server saved by `lingxia account login lingxia` for `env`.
 fn runner_lingxia_server(env: crate::config::AppEnv) -> Option<String> {
     crate::cli_config::CliConfig::load()
         .ok()

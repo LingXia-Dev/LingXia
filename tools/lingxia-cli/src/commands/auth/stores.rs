@@ -36,7 +36,7 @@ fn provider_title(provider: &str) -> &'static str {
     }
 }
 
-/// Execute `lingxia auth login <store-provider>`.
+/// Execute `lingxia account login <store-provider>`.
 pub fn store_login(provider: &str, options: StoreLoginOptions) -> Result<()> {
     println!(
         "\n{}\n",
@@ -239,7 +239,7 @@ fn existing_fingerprint(wallet: &Wallet, provider: &str, identity: &str) -> Resu
     })
 }
 
-/// Execute `lingxia auth logout <store-provider>`.
+/// Execute `lingxia account logout <store-provider>`.
 pub fn store_logout(provider: &str, identity: Option<String>) -> Result<()> {
     let wallet = Wallet::open()?;
     let identities = wallet.store_identities(provider)?;
@@ -290,7 +290,7 @@ pub fn store_logout(provider: &str, identity: Option<String>) -> Result<()> {
     Ok(())
 }
 
-/// Print the store sections of `lingxia auth status` (silent when empty).
+/// Print the store sections of `lingxia account status` (silent when empty).
 pub fn stores_status() -> Result<()> {
     let wallet = Wallet::open()?;
     let mut printed = false;

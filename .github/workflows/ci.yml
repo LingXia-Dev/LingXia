@@ -1006,7 +1006,7 @@ jobs:
       # plumbing. The two secrets are base64 of the wallet slot files:
       #   APPLE_CREDENTIALS_JSON_BASE64    base64 -i ~/.lingxia/credentials/apple/<team>/asc.json
       #   APPLE_DEVELOPER_ID_JSON_BASE64   base64 -i ~/.lingxia/credentials/apple/<team>/developer-id.json
-      # (produced by `lingxia auth login apple`; the team id is read from
+      # (produced by `lingxia account login apple`; the team id is read from
       # asc.json). PRs only need an ad-hoc package to prove runner.sh still
       # links. Signing + notarize stay on main (and the release-cli executor).
       - name: Restore Apple credential wallet (if secrets present)

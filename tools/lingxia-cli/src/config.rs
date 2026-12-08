@@ -1753,7 +1753,7 @@ pub struct HarmonyConfig {
 }
 
 /// Huawei AppGallery Connect record settings. Lives in `lingxia.yaml` under
-/// `harmony.store`; credentials come from `lingxia auth login harmony`.
+/// `harmony.store`; credentials come from `lingxia account login harmony`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppGalleryConfig {
@@ -1862,7 +1862,7 @@ pub fn distinguished_name_owner(dn: &str) -> String {
 }
 
 /// Microsoft Store (Partner Center) record settings. Lives in `lingxia.yaml`
-/// under `windows.store`; credentials come from `lingxia auth login msstore`.
+/// under `windows.store`; credentials come from `lingxia account login msstore`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MsStoreConfig {

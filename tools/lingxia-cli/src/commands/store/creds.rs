@@ -3,7 +3,7 @@
 //! Each provider's env group must be complete or absent — a partial group is
 //! a hard error and is never mixed with wallet credentials. Wallet slots are
 //! identity-keyed (`credentials/stores/<provider>/<identity>/`), written by
-//! `lingxia auth login <provider>`.
+//! `lingxia account login <provider>`.
 
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -102,7 +102,7 @@ fn wallet_identity(
     let identities = wallet.store_identities(provider)?;
     let project = resolver::detect_project()?;
     let bindings = BindingStore::open()?;
-    let login_cmd = format!("lingxia auth login {provider}");
+    let login_cmd = format!("lingxia account login {provider}");
     resolver::resolve_single_identity(&SingleIdentityInput {
         provider,
         label,

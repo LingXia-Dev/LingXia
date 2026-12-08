@@ -75,7 +75,7 @@ web page in a hidden Runner.
   `lingxia dev stop`; `lxdev sessions` lists live ones.
 - **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).
 - **Env.** `--env dev|prod` (default `dev`) selects the Runner cloud server
-  saved by `lingxia auth login lingxia --server` and reaches the template's
+  saved by `lingxia account login lingxia --server` and reaches the template's
   companion: a Worker template runs its local Worker only in `dev`; with
   `--env prod` Functions call the deployed `prod` Worker. `--mock all` needs
   `--env dev`.

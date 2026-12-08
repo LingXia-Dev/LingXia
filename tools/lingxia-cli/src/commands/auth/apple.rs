@@ -1,6 +1,6 @@
 //! Apple authentication commands (wallet-backed).
 //!
-//! `lingxia auth login apple` stores credentials per Apple Team in the
+//! `lingxia account login apple` stores credentials per Apple Team in the
 //! wallet; mechanisms (ASC key, Apple ID session, Developer ID certificate,
 //! App-specific password) co-exist per team. Logging into the same team +
 //! mechanism again is a key rotation: the fingerprint change is shown and
@@ -53,7 +53,7 @@ impl ApiKeyLoginArgs {
     }
 }
 
-/// Execute `lingxia auth login apple`.
+/// Execute `lingxia account login apple`.
 pub fn apple_login(options: AppleLoginOptions) -> Result<()> {
     let AppleLoginOptions {
         username,
@@ -904,7 +904,7 @@ fn validate_api_key_credentials(
     Ok(key_content)
 }
 
-/// Execute `lingxia auth logout apple`.
+/// Execute `lingxia account logout apple`.
 pub fn apple_logout(team_id: Option<String>) -> Result<()> {
     let wallet = Wallet::open()?;
     let teams = wallet.apple_teams()?;
@@ -984,7 +984,7 @@ fn capability_line(caps: crate::wallet::AppleCapabilities) -> String {
     .join("   ")
 }
 
-/// Print the Apple section of `lingxia auth status`.
+/// Print the Apple section of `lingxia account status`.
 pub fn apple_status() -> Result<()> {
     let wallet = Wallet::open()?;
     wallet.notice_legacy_files();
@@ -992,7 +992,7 @@ pub fn apple_status() -> Result<()> {
 
     println!("{}", "Apple accounts on this Mac".cyan().bold());
     if teams.is_empty() {
-        println!("  {} None. Log in: lingxia auth login apple", "✗".red());
+        println!("  {} None. Log in: lingxia account login apple", "✗".red());
         return Ok(());
     }
     for team in teams {
@@ -1016,7 +1016,7 @@ pub fn apple_status() -> Result<()> {
             println!("    (log in again with the Apple ID to show the team name)");
         }
         if session.as_ref().is_some_and(AuthCredentials::is_expired) {
-            println!("    Renew: lingxia auth login apple --mode password");
+            println!("    Renew: lingxia account login apple --mode password");
         }
     }
     Ok(())

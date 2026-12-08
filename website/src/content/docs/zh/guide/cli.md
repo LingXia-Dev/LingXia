@@ -9,7 +9,7 @@ LingXia 提供两个可执行文件。记住它们的分工即可，具体参数
 
 | 可执行文件 | 负责 | 命令 |
 |---|---|---|
-| `lingxia` | 项目本身：创建、运行、构建、发布 | `new`、`dev`、`check`、`build`、`package`、`publish`、`clean`；`api`、`ui`、`theme`、`i18n`、`icon`、`template`；`device`；`auth`、`store`、`ds`；`doctor`、`pin`、`upgrade`、`skill`、`version` |
+| `lingxia` | 项目本身：创建、运行、构建、发布 | `new`、`dev`、`check`、`build`、`package`、`publish`、`gen`、`clean`；`api`、`ui`、`theme`、`i18n`、`icon`、`template`；`device`；`account`、`store`；`doctor`、`pin`、`upgrade`、`skill`、`version` |
 | `lxdev` | 一个运行中的 `lingxia dev` 会话 | `sessions`、`doctor`、`logs`、`test`、`mock`、`network`、`app`、`page`、`host`、`browser`、`device`、`desktop` |
 
 `lingxia dev` 负责构建、安装或启动，并维持开发会话。`lxdev` 从不启动会话：它连接、执行一条命令、打印结果然后退出。少数命令会一直运行到结束或被你停止：`logs -f`、`test`、`network devtools`。
