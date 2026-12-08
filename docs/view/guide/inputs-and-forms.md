@@ -155,6 +155,50 @@ export default definePage({
 `focus:` styles a focused editor (paint only). Focus follows the editor across reorders and ends when it
 is disabled or removed. `userSelect` (`select-*`) is refused on editors: they always select their own text.
 
+## Styled text and paste
+
+The children of a `<textarea>` (and of an `<input>` of type `text`, `search`, `email` or `tel`) are
+runs over its value: strings and `<span>`s whose text, in order, is exactly the value. They change how
+the value is drawn, never what it is; events, offsets and undo stay in the value. Derive them in
+render from the same value: runs from an older value fail with `VIEW_PROP`. A `<span shorthand>` shows
+only while the selection touches its group, as markup characters do in a Markdown editor.
+
+```tsx
+import { useLocal, useRef } from '@lingxia/view';
+
+export function render() {
+  const note = useLocal('Ship **today**');
+  const selection = useRef({ start: 0, end: 0 });
+  const bold = () => {
+    const { start, end } = selection.current;
+    note.replaceRange(start, end, `**${note.value.slice(start, end)}**`);
+  };
+  return (
+    <page className="p-4 gap-2">
+      <button keepFocus onClick={bold} className="self-start rounded-lg bg-surface-sunken px-3 py-1 font-bold">B</button>
+      <textarea bind={note} aria-label="Note" onSelectionChange={({ start, end }) => { selection.current = { start, end }; }}>
+        {note.value.split(/(\*\*[^*]+\*\*)/).map((part, i) => /^\*\*[^*]+\*\*$/.test(part)
+          ? <span key={i} className="font-bold"><span shorthand className="text-muted">**</span>{part.slice(2, -2)}<span shorthand className="text-muted">**</span></span>
+          : part)}
+      </textarea>
+    </page>
+  );
+}
+```
+
+- `onSelectionChange` reports `start` and `end` (UTF-16 offsets, as `value.slice` reads them) at
+  most once a frame, with where the caret and selected lines show.
+- On the bound cell, `setSelection(start, end)` selects and `replaceRange(start, end, text)` edits as
+  typing would: on a focused editor it is one undo step. `set()` while it is focused starts a new
+  undo history.
+- `keepFocus` on a `<button>` leaves the editor editing while it is pressed: caret, selection and
+  keyboard stay, as a format bar needs.
+- `onPaste(event)` hears a paste before anything is inserted: `text`, the source's `html`, and
+  pasted pictures or files as `lx://temp/…` copies in `files`. Call `event.preventDefault()` before
+  any `await` and insert your own result with `replaceRange(event.selection.start,
+  event.selection.end, …)`; otherwise the plain text goes in. macOS pastes pictures and files, iOS
+  pictures; on the other platforms `files` stays empty.
+
 ## Numbers, dates and times
 
 With `type="number"`, `min`, `max` and `step` clamp and snap the text when the editor blurs or

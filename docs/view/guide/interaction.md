@@ -367,6 +367,29 @@ the point on the page and `"touch"`, `"mouse"` or `"keyboard"`. The innermost el
 a handler is asked, once per gesture. After a long press the same finger neither clicks, scrolls
 nor drags, and an `onPointer` element under it hears `cancel`. The engine draws nothing: open your own menu at the point.
 
+## Hover
+
+`hover:` styles a hovered element. To act on hover (load a preview, show a cursor readout),
+`onPointerEnter` and `onPointerLeave` on a `<view>`, `<button>` or popover hear a mouse, pen or
+trackpad pointer arrive and leave. Touch never hovers, so whatever hover reveals needs a press too.
+
+## Dropping files
+
+`onDrop={({ files, omitted }) => …}` makes an element a target for files dragged in from the desktop.
+Each file is a copy in the lxapp's temp storage (`lx://temp/…`), with its `type`, `name` and `size`:
+hand the path to a Logic action to read it with `lx.fs` or upload it, and copy it into userdata to keep
+it. At most 64 arrive in a drop; `omitted` holds `"files"` when some could not be copied. The innermost
+target under the pointer takes the drop. `onDropOver({ over })` says when a drag enters and leaves, to
+highlight the target.
+
+## Haptics and the clipboard
+
+From a handler, `haptic()` plays the platform's selection tick with the frame the handler's change
+draws: a segment chosen, a detent, a swipe that came to rest. After an `await` or from a timer it plays
+nothing (`VIEW_HAPTIC` in a dev build); a vibration for a result is Logic's `lx.device.haptics()`.
+`copy(text)` puts text on the system clipboard and settles once it is there, rejecting as an action does
+when the platform refuses.
+
 ## Dialogs, popovers and menus
 
 See [Overlays](overlays.md): where they draw against the host bars, closing, sheets, focus.

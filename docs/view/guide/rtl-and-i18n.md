@@ -135,6 +135,38 @@ key with tags and `t.rich` a key without; every tag needs its function, and the 
 A tag always wraps words: `<br/>`, an empty tag, or a tag around the whole message fails the build.
 Each tag's runs keep their own direction, as an argument does.
 
+## Numbers, dates and lists
+
+`format` from `@lingxia/view` writes values the way the page's language does, in the device's time
+zone and hour cycle (`env.timeZone`, `env.hourCycle`), and a component that calls it in render
+re-renders when they change:
+
+```tsx
+import { format, useNow } from '@lingxia/view';
+
+export function render() {
+  const now = useNow('minute');
+  return (
+    <page className="p-4 gap-1">
+      <text className="tabular-nums">{format.number(1234.5)}</text>
+      <text>{format.date(now, 'weekdayTime')}</text>
+      <text>{format.list(['Ann', 'Ben', 'Cy'])}</text>
+      <text>{format.relativeTime(-2, 'hour')}</text>
+      <text>{format.bytes(1_500_000)}</text>
+    </page>
+  );
+}
+```
+
+`date` takes a named shape (`short`, `monthDay`, `time`, `dateTime`, …), not `Intl` options, so
+every language gets its own order; `duration`, `bitRate` and `in(language)` (a sample in another
+language) complete it. A number inside a sentence belongs in the message (`{count, number}`), so the
+translation places it. `Intl` exists too, but a bare `Intl` formatter follows the operating system's
+locale on some platforms, not the page's language. `dateParts` and `fromDateParts` convert between an
+instant and a wall-clock date in a time zone (`env.timeZone`, or one `isTimeZone` accepts).
+
+## Text that is not translated
+
 When lxapp.json lists more than one language, the build refuses text written in one of them:
 JSX text, and `aria-label`, `aria-valuetext`, `placeholder`, `alt` or a page `title` given as a
 literal with letters (`VIEW_TEXT_LITERAL`; `lingxia dev` warns once instead). Symbols and numbers

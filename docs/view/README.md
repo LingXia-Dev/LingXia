@@ -87,13 +87,14 @@ rendered by the test suite. Blocks marked `tsx error VIEW_…` show code that is
 | [Text](guide/text.md) | whitespace, fonts, numerics, rich text, links, selection |
 | [Images and vectors](guide/images-and-vectors.md) | images, fit, caching, vectors, icons |
 | [Canvas](guide/canvas.md) | `paint`, drawing from handlers, `onFrame`, the 2D context, colours and fonts |
-| [Inputs and forms](guide/inputs-and-forms.md) | editors, toggles, radios, sliders, keyboards, pickers |
+| [Video and web content](guide/video-and-web.md) | `<video>` and its player, full screen, `<webview>` and a shared live document |
+| [Inputs and forms](guide/inputs-and-forms.md) | editors, styled text, paste, toggles, radios, sliders, keyboards, pickers |
 | [Lists and scrolling](guide/lists-and-scrolling.md) | `<List>`, `<scroll>`, anchors, reach events, overscroll |
 | [State and data](guide/state-and-data.md) | hook keys, `useLocal`, `useElement`, `useAction`, `useRequest`, `useChannel`, `useConfirmLeave`, `useBackHandler` |
-| [Interaction](guide/interaction.md) | buttons, press states, gestures, hit testing |
+| [Interaction](guide/interaction.md) | buttons, press states, pointers, gestures, hover, file drops, haptics, hit testing |
 | [Overlays](guide/overlays.md) | dialogs, popovers, menus, sheets, the host bars |
 | [Accessibility](guide/accessibility.md) | labels, roles, headings, live regions, hidden content |
-| [RTL and i18n](guide/rtl-and-i18n.md) | direction, logical properties, `rtl:`, display language |
+| [RTL and i18n](guide/rtl-and-i18n.md) | direction, logical properties, `rtl:`, display language, formatting numbers and dates |
 | [Motion](guide/motion.md) | transitions, keyframe animations, reduced motion |
 | [Diagnostics](guide/diagnostics.md) | build and runtime errors |
 | [Limits and compatibility](guide/limits-and-compatibility.md) | bounds, host compatibility |

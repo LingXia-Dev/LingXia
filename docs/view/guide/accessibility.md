@@ -121,6 +121,8 @@ element that is inserted together with its message is not announced.
   and still receives taps. Use it for decoration and for icons inside labeled controls.
 - `hidden` (`display: none`) removes an element from layout, paint, hit testing and accessibility.
 - `opacity-0` hides nothing from the screen reader.
+- `inert` on a `<view>` takes its subtree out of taps, focus, keys and the accessibility tree while it
+  still paints: the page behind a non-modal panel.
 
 ## Order and focus
 
