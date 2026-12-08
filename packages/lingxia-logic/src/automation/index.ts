@@ -1644,25 +1644,34 @@ export interface NavDriver extends LogicNavDriver {
 
 // ============================ lxapp driver ============================
 
+/** The lxapp in front and its page. */
 export interface LxAppSummary {
+  /** Its id. */
   appId: string;
+  /** Its current page path, or `null` before one opens. */
   currentPage: string | null;
 }
 
+/** A page `lxapp.json` declares. */
 export interface LxAppPageConfig {
+  /** Configured page name. */
   name: string;
+  /** Page path. */
   path: string;
 }
 
 /**
  * Envelope `eval` resolves to with `captureCalls: true`.
  *
- * @internal Report plumbing for the test runner; the `@lingxia/test` fixture
+ * For the test runner's report; the `@lingxia/test` fixture
  * unwraps it, and tests never see it.
  */
 export interface LxAppEvalTrace<T = unknown> {
+  /** Marks the envelope. */
   __lxEval: 1;
+  /** What the script resolved to. */
   value: T;
+  /** The `lx.*` members it reached. */
   calls: readonly string[];
 }
 
@@ -1670,6 +1679,10 @@ export interface LxAppEvalTrace<T = unknown> {
 export interface LogicLxAppEvalOptions {
   /** JavaScript expression or function body run in the selected Logic runtime. */
   script: string;
+  /**
+   * Milliseconds the script may take.
+   * @default 5000
+   */
   timeoutMs?: number;
 }
 
@@ -1679,7 +1692,7 @@ export interface LxAppEvalOptions extends LogicLxAppEvalOptions {
    * Resolve to `{ value, calls }`, where `calls` lists the `lx.*` members the
    * script reached, instead of the bare value.
    *
-   * @internal The test runner sets this so a report can tell a capability a
+   * For the test runner, so a report can tell a capability a
    * test exercised from one it merely declared. Only the evaluated script is
    * observed — the lxapp's own concurrent work is not.
    */
@@ -1688,32 +1701,80 @@ export interface LxAppEvalOptions extends LogicLxAppEvalOptions {
 
 /** The window's size class, the same two classes content reads from `page.env` and the View's `env`. */
 export type SurfaceLayoutSizeClass = 'compact' | 'regular';
+/** How the host shows the main-surface switcher. */
 export type SurfaceLayoutSwitcherForm = 'none' | 'sidebar' | 'rail';
+/** How the host lays a main and its asides side by side. */
 export type SurfaceLayoutSplitForm = 'none' | 'split' | 'collapsible' | 'fullScreen';
+/** A window edge. */
 export type SurfaceLayoutEdge = 'left' | 'right' | 'top' | 'bottom';
 
+/** A switcher item's icon: built in, a resource, or a provider's asset. */
 export type SurfaceLayoutIcon =
-  | { source: 'builtIn'; name: string }
-  | { source: 'resource'; uri: string }
-  | { source: 'providerAsset'; provider: string; key: string };
+  | {
+    /** A built-in icon. */
+    source: 'builtIn';
+    /** Its name. */
+    name: string;
+  }
+  | {
+    /** An image resource. */
+    source: 'resource';
+    /** Where it is. */
+    uri: string;
+  }
+  | {
+    /** An asset an icon provider serves. */
+    source: 'providerAsset';
+    /** The provider. */
+    provider: string;
+    /** The asset's key. */
+    key: string;
+  };
 
 /** Resolved content identity carried by one host switcher item. */
 export type SurfaceSwitcherContent =
-  | { kind: 'lxapp'; appId: string }
-  | { kind: 'page'; appId: string }
-  | { kind: 'browser' }
-  | { kind: 'native'; capability: string };
+  | {
+    /** An lxapp. */
+    kind: 'lxapp';
+    /** Its id. */
+    appId: string;
+  }
+  | {
+    /** A page of an lxapp. */
+    kind: 'page';
+    /** The lxapp's id. */
+    appId: string;
+  }
+  | {
+    /** A browser tab. */
+    kind: 'browser';
+  }
+  | {
+    /** A native host view. */
+    kind: 'native';
+    /** The capability that draws it, such as `terminal`. */
+    capability: string;
+  };
 
+/** One item of the host's main-surface switcher. */
 export interface SurfaceSwitcherItem {
+  /** Runtime surface id. */
   surfaceId: string;
   /** What the item shows. */
   target: SurfaceSwitcherContent;
+  /** Its title, when it has one. */
   title?: string;
+  /** Its icon, when it has one. */
   icon?: SurfaceLayoutIcon;
+  /** It is the shown main. */
   active: boolean;
+  /** It is the root main, which cannot close. */
   root: boolean;
+  /** The user may close it. */
   closable: boolean;
+  /** The user may rename it. */
   renameable: boolean;
+  /** The user renamed it. */
   titleOverridden: boolean;
 }
 
@@ -1721,25 +1782,37 @@ export interface SurfaceSwitcherItem {
 export interface SurfaceSwitcherSnapshot {
   /** Monotonically changes when the host surface model changes. */
   revision: number;
+  /** The root main, when there is one. */
   rootSurfaceId?: string;
+  /** The shown main. */
   activeSurfaceId?: string;
+  /** Items in switcher order. */
   items: readonly SurfaceSwitcherItem[];
 }
 
+/** An aside docked beside the main. */
 export interface SurfaceLayoutAside {
+  /** Runtime surface id. */
   id: string;
+  /** The edge it docks to. */
   edge?: SurfaceLayoutEdge;
+  /** The size it asks for, in points. */
   preferredSize?: number;
 }
 
+/** A docked region holding asides as tabs. */
 export interface SurfaceLayoutAsideSlot {
   /** `panel`: the side panel (lxapp pages and browser tabs); `native`: host views such as the terminal. */
   kind: 'panel' | 'native';
+  /** The edge it docks to. */
   edge?: SurfaceLayoutEdge;
   /** Stable tab order within this slot. */
   children: readonly string[];
+  /** The shown tab. */
   activeChild?: string;
+  /** The region is on screen. */
   visible: boolean;
+  /** It draws over the main instead of beside it. */
   overlay: boolean;
   /** The user collapsed the region; its children stay open. */
   collapsed?: boolean;
@@ -1747,36 +1820,75 @@ export interface SurfaceLayoutAsideSlot {
   maximized?: boolean;
 }
 
+/** What a float is placed against. */
 export type SurfaceLayoutFloatAnchor =
-  | { to: 'screen' }
-  | { to: 'surface'; surfaceId: string };
+  | {
+    /** The screen. */
+    to: 'screen';
+  }
+  | {
+    /** A surface. */
+    to: 'surface';
+    /** Its runtime id. */
+    surfaceId: string;
+  };
 
+/** A surface floating over the layout. */
 export interface SurfaceLayoutFloat {
+  /** Runtime surface id. */
   id: string;
+  /** What it is placed against. */
   anchor: SurfaceLayoutFloatAnchor;
+  /** A tap outside closes it, or only the app does. */
   dismiss: 'tapOutside' | 'manual';
+  /** It blocks input to what lies under it. */
   modal: boolean;
+  /** It shows a close button. */
   closeButton: boolean;
 }
 
-/** Id-only surface tree emitted by the shared layout core. */
 /** Who owns a surface in the layout: an app, or a declaration and its key. */
 export interface SurfaceLayoutIdentity {
+  /** The owning lxapp. */
   appId?: string;
+  /** The surface declaration it was opened from. */
   declaration?: string;
+  /** The key it was opened with. */
   key?: string;
 }
 
+/** Id-only surface tree emitted by the shared layout core. */
 export type SurfaceLayoutTree =
-  | { kind: 'leaf'; surfaceId: string }
   | {
-    kind: 'split';
-    axis: 'horizontal' | 'vertical';
-    children: SurfaceLayoutTree[];
-    weights: number[];
+    /** One surface. */
+    kind: 'leaf';
+    /** Its runtime id. */
+    surfaceId: string;
   }
-  | { kind: 'tabs'; activeId: string; children: string[] }
-  | { kind: 'freeform'; surfaceId: string };
+  | {
+    /** Subtrees side by side or stacked. */
+    kind: 'split';
+    /** `horizontal` places children left to right; `vertical` stacks them. */
+    axis: 'horizontal' | 'vertical';
+    /** The subtrees. */
+    children: readonly SurfaceLayoutTree[];
+    /** Each child's share of the space. */
+    weights: readonly number[];
+  }
+  | {
+    /** Surfaces as tabs. */
+    kind: 'tabs';
+    /** The shown tab. */
+    activeId: string;
+    /** Tab order. */
+    children: readonly string[];
+  }
+  | {
+    /** A surface placed freely. */
+    kind: 'freeform';
+    /** Its runtime id. */
+    surfaceId: string;
+  };
 
 /**
  * Read-only automation snapshot of the exact render plan consumed by the host
@@ -1784,16 +1896,27 @@ export type SurfaceLayoutTree =
  * depend on `SurfaceHandle`, not host layout internals.
  */
 export interface SurfaceLayoutSnapshot {
+  /** The window's size class. */
   sizeClass: SurfaceLayoutSizeClass;
+  /** Always `'app'`: the app owns the bottom edge. */
   bottomOwner: 'app';
+  /** How the switcher shows. */
   switcherForm: SurfaceLayoutSwitcherForm;
+  /** How the main and its asides share the window. */
   splitForm: SurfaceLayoutSplitForm;
+  /** Main surfaces, in order. */
   mains: readonly string[];
+  /** The shown main. */
   activeMainId?: string;
+  /** The main-surface switcher. */
   mainSwitcher: SurfaceSwitcherSnapshot;
+  /** Docked asides. */
   asides: readonly SurfaceLayoutAside[];
+  /** Docked regions and their tabs. */
   asideSlots: readonly SurfaceLayoutAsideSlot[];
+  /** Floating surfaces. */
   floats: readonly SurfaceLayoutFloat[];
+  /** The surface tree, when the host has one. */
   tree?: SurfaceLayoutTree;
   /** Owner identity of every surface above, keyed by surface id. */
   identities: Record<string, SurfaceLayoutIdentity>;
@@ -1828,10 +1951,16 @@ type NetworkRouteFulfillKey =
   | 'delayMs';
 type NetworkRouteForbid<K extends string> = Partial<Record<K, never>>;
 
+/** The status line, headers and timing of a fulfilled answer. */
 interface NetworkRouteFulfillFields {
-  /** 200..=599. Default 200. */
+  /**
+   * HTTP status, 200..=599.
+   * @default 200
+   */
   status?: number;
+  /** Reason phrase. */
   statusText?: string;
+  /** Response headers. */
   headers?: Record<string, string>;
   /** Sets `content-type` unless `headers` already has one. */
   contentType?: string;
@@ -1850,15 +1979,26 @@ interface NetworkRouteFulfillFields {
 export type NetworkRouteFulfill = NetworkRouteFulfillFields &
   NetworkRouteForbid<'abort' | 'continue' | 'patchJson' | 'hang' | 'sse' | 'sequence'> &
   (
-    | { body?: string | ArrayBuffer | Uint8Array; json?: never }
-    | { json: unknown; body?: never }
+    | {
+      /** Body text or bytes, sent verbatim. */
+      body?: string | ArrayBuffer | Uint8Array;
+      json?: never;
+    }
+    | {
+      /** Serialized as the JSON body. */
+      json: unknown;
+      body?: never;
+    }
   );
 
 /**
  * Reject the `fetch` like a transport failure (`TypeError: fetch failed`).
  * `'failed'` is the only failure the wrapper emulates.
  */
-export type NetworkRouteAbort = { abort: 'failed' } &
+export type NetworkRouteAbort = {
+  /** The failure to emulate. */
+  abort: 'failed';
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'continue' | 'patchJson' | 'hang' | 'sse' | 'sequence'>;
 
 /**
@@ -1870,7 +2010,12 @@ export type NetworkRouteAbort = { abort: 'failed' } &
  * `TypeError` naming the URL; an empty body passes through. The patched
  * body is re-serialized, so object keys come back sorted.
  */
-export type NetworkRouteContinue = { continue: true; patchJson?: unknown } &
+export type NetworkRouteContinue = {
+  /** Let it through. */
+  continue: true;
+  /** Merge patch for the real JSON body. */
+  patchJson?: unknown;
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'abort' | 'hang' | 'sse' | 'sequence'>;
 
 /**
@@ -1880,7 +2025,10 @@ export type NetworkRouteContinue = { continue: true; patchJson?: unknown } &
  * loading states and client-side timeouts. `times` limits which requests are
  * held, not how long.
  */
-export type NetworkRouteHang = { hang: true } &
+export type NetworkRouteHang = {
+  /** Never answer. */
+  hang: true;
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'abort' | 'continue' | 'patchJson' | 'sse' | 'sequence'>;
 
 /**
@@ -1890,10 +2038,28 @@ export type NetworkRouteHang = { hang: true } &
  * the stream as a server dropping the connection would and must come last.
  */
 export type NetworkSseItem =
-  | { event?: string; data: unknown; id?: string; retry?: number }
-  | { comment: string }
-  | { delayMs: number }
-  | { drop: true };
+  | {
+    /** Event name; the default `message` when absent. */
+    event?: string;
+    /** Event data. */
+    data: unknown;
+    /** Event id, sent back as `Last-Event-ID` on reconnect. */
+    id?: string;
+    /** Reconnect delay the client is told, in ms. */
+    retry?: number;
+  }
+  | {
+    /** Comment line text. */
+    comment: string;
+  }
+  | {
+    /** Milliseconds to pause. */
+    delayMs: number;
+  }
+  | {
+    /** Drop the connection. */
+    drop: true;
+  };
 
 /**
  * Answer with a `text/event-stream` (status 200) that plays `sse`. Without a
@@ -1904,8 +2070,11 @@ export type NetworkSseItem =
  * before it opens.
  */
 export type NetworkRouteSse = {
+  /** Items to play, in order. */
   sse: readonly NetworkSseItem[];
+  /** Response headers. */
   headers?: Record<string, string>;
+  /** Milliseconds to hold the response before it opens. */
   delayMs?: number;
 } & NetworkRouteForbid<
   'status' | 'statusText' | 'contentType' | 'body' | 'json' | 'abort' | 'continue' | 'patchJson' | 'hang' | 'sequence'
@@ -1924,7 +2093,10 @@ export type NetworkRouteAnswer =
  * answer, and the last answer repeats. Answers take text or `json` bodies,
  * not bytes. Combine with a pattern's `times` to stop matching.
  */
-export type NetworkRouteSequence = { sequence: readonly NetworkRouteAnswer[] } &
+export type NetworkRouteSequence = {
+  /** Answers in call order; the last repeats. */
+  sequence: readonly NetworkRouteAnswer[];
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'abort' | 'continue' | 'patchJson' | 'hang' | 'sse'>;
 
 /**
@@ -1937,7 +2109,10 @@ export type NetworkRouteSequence = { sequence: readonly NetworkRouteAnswer[] } &
 export type NetworkRouteHandler = NetworkRouteAnswer | NetworkRouteSequence;
 
 /** `bodyBase64` answers: bytes in a file, instead of `body` or `json`. */
-export type ScenarioHttpBinary = NetworkRouteFulfillFields & { bodyBase64: string } &
+export type ScenarioHttpBinary = NetworkRouteFulfillFields & {
+  /** The body bytes, base64. */
+  bodyBase64: string;
+} &
   NetworkRouteForbid<'body' | 'json'>;
 
 /**
@@ -1962,17 +2137,39 @@ type ScenarioRuleCommon = {
  * and the answer is a route handler (or `bodyBase64`).
  */
 export type ScenarioHttpRule = ScenarioRuleCommon & {
+  /** `"METHOD url-glob"`. */
   http: string;
   function?: never;
   /** Match the request's JSON body. */
-  match?: { json: ScenarioMatchValue };
+  match?: {
+    /** What the JSON body must match. */
+    json: ScenarioMatchValue;
+  };
 } & (NetworkRouteHandler | ScenarioHttpBinary);
 
 /** How a `function` rule answers one call. */
-export type ScenarioFunctionAnswer = { delayMs?: number } & (
-  | { result: unknown; error?: never; fault?: never }
-  | { error: { code: string; [key: string]: unknown }; result?: never; fault?: never }
-  | { fault: 'notRun' | 'unknown'; result?: never; error?: never }
+export type ScenarioFunctionAnswer = {
+  /** Milliseconds before the answer. */
+  delayMs?: number;
+} & (
+  | {
+    /** The Function's return value. */
+    result: unknown;
+    error?: never;
+    fault?: never;
+  }
+  | {
+    /** A declared business error, delivered as the Function would. */
+    error: { code: string; [key: string]: unknown };
+    result?: never;
+    fault?: never;
+  }
+  | {
+    /** `notRun`: the call fails before the Function runs; `unknown`: its outcome is lost after it ran. */
+    fault: 'notRun' | 'unknown';
+    result?: never;
+    error?: never;
+  }
 );
 
 /**
@@ -1980,33 +2177,70 @@ export type ScenarioFunctionAnswer = { delayMs?: number } & (
  * companion: `result`, a declared `error`, or a transport `fault`.
  */
 export type ScenarioFunctionRule = ScenarioRuleCommon & {
+  /** The Function's name. */
   function: string;
   http?: never;
   /** Match the call's arguments. */
-  match?: { args: ScenarioMatchValue };
+  match?: {
+    /** What the arguments must match. */
+    args: ScenarioMatchValue;
+  };
 } & (
   | (ScenarioFunctionAnswer & { sequence?: never })
-  | { sequence: readonly ScenarioFunctionAnswer[]; result?: never; error?: never; fault?: never; delayMs?: never }
+  | {
+    /** Answers in call order; the last repeats. */
+    sequence: readonly ScenarioFunctionAnswer[];
+    result?: never;
+    error?: never;
+    fault?: never;
+    delayMs?: never;
+  }
 );
 
 /** How a `native` rule answers one call: its result (after a stream route's events), or its error. */
-export type ScenarioNativeAnswer = { delayMs?: number } & (
-  | { result: unknown; events?: unknown[]; error?: never }
-  | { error: { code: string; message?: string; data?: unknown }; result?: never; events?: never }
+export type ScenarioNativeAnswer = {
+  /** Milliseconds before the answer. */
+  delayMs?: number;
+} & (
+  | {
+    /** The route's result. */
+    result: unknown;
+    /** Events a stream route sends first. */
+    events?: readonly unknown[];
+    error?: never;
+  }
+  | {
+    /** The route's error. */
+    error: { code: string; message?: string; data?: unknown };
+    result?: never;
+    events?: never;
+  }
 );
 
 /** A rule for a native route call: `native` is a route glob (`notes.*`). */
 export type ScenarioNativeRule = ScenarioRuleCommon & {
+  /** Route glob. */
   native: string;
   http?: never;
   function?: never;
   /** Match the route's input. */
-  match?: { input: ScenarioMatchValue };
+  match?: {
+    /** What the input must match. */
+    input: ScenarioMatchValue;
+  };
 } & (
   | (ScenarioNativeAnswer & { sequence?: never })
-  | { sequence: readonly ScenarioNativeAnswer[]; result?: never; error?: never; events?: never; delayMs?: never }
+  | {
+    /** Answers in call order; the last repeats. */
+    sequence: readonly ScenarioNativeAnswer[];
+    result?: never;
+    error?: never;
+    events?: never;
+    delayMs?: never;
+  }
 );
 
+/** One scenario rule: for `fetch`, a native route, or a Worker Function. */
 export type ScenarioRule = ScenarioHttpRule | ScenarioNativeRule | ScenarioFunctionRule;
 
 /**
@@ -2015,11 +2249,21 @@ export type ScenarioRule = ScenarioHttpRule | ScenarioNativeRule | ScenarioFunct
  * go before the shared ones. Unknown fields are rejected.
  */
 export type ScenarioDefinition = {
+  /** The schema an editor validates the file with. */
   $schema?: string;
+  /** Its name in reports. */
   name?: string;
+  /** What it sets up. */
   description?: string;
+  /** Rules every variant shares. */
   rules?: readonly ScenarioRule[];
-  variants?: Record<string, { description?: string; rules: readonly ScenarioRule[] }>;
+  /** Named variants, each with rules tried before the shared ones. */
+  variants?: Record<string, {
+    /** What the variant sets up. */
+    description?: string;
+    /** Its rules. */
+    rules: readonly ScenarioRule[];
+  }>;
 };
 
 /**
@@ -2037,6 +2281,7 @@ export interface ScenarioRuleInfo {
   index: number;
   /** `GET **\/wifi/main`, `native notes.list`, `function orders.submit`. */
   target: string;
+  /** What the rule answers. */
   kind: 'http' | 'native' | 'function';
   /** Calls it answered (`http` and `native` rules); `null` for `function` rules. */
   hits: number | null;
@@ -2052,12 +2297,15 @@ export interface ScenarioCall {
   seq: number;
   /** Epoch milliseconds. */
   time: number;
+  /** What was called. */
   kind: 'http' | 'native' | 'function';
-  /** `native`: the route and its input; `outcome` is `result` or `error`. */
+  /** `native`: the route; `outcome` is `result` or `error`. */
   route?: string;
+  /** `native`: the route's input. */
   input?: unknown;
-  /** `http`: upper-case method and URL. */
+  /** `http`: upper-case method. */
   method?: string;
+  /** `http`: the URL. */
   url?: string;
   /** `http`: the request body, parsed when it is JSON. */
   body?: unknown;
@@ -2065,7 +2313,9 @@ export interface ScenarioCall {
   status?: number | null;
   /** `function`: its name, arguments, and `result`/`error`/`fault`/`default`. */
   function?: string;
+  /** `function`: its arguments. */
   args?: unknown;
+  /** `native` and `function`: how it was answered. */
   outcome?: string;
   /** The rule that answered, or `null` when none did. */
   rule: number | null;
@@ -2076,7 +2326,23 @@ export interface ScenarioCall {
 }
 
 /** `calls()` filter: one rule's target, or its number. */
-export type ScenarioCallFilter = { http: string } | { native: string } | { function: string } | { rule: number };
+export type ScenarioCallFilter =
+  | {
+    /** An `http` rule's target. */
+    http: string;
+  }
+  | {
+    /** A `native` rule's target. */
+    native: string;
+  }
+  | {
+    /** A `function` rule's target. */
+    function: string;
+  }
+  | {
+    /** The rule's number. */
+    rule: number;
+  };
 
 /**
  * Calls of one bounded log with a `seq` above the one asked for, oldest
@@ -2085,7 +2351,9 @@ export type ScenarioCallFilter = { http: string } | { native: string } | { funct
  * below it may have missed calls.
  */
 export interface CallWindow<T> {
+  /** The calls, oldest first. */
   calls: readonly T[];
+  /** The highest `seq` a trim took; 0 when none. */
   droppedThrough: number;
 }
 
@@ -2097,10 +2365,15 @@ export interface MockResetResult {
    * The companion's answer for the run's Functions, `null` when it does not
    * switch mocks.
    */
-  function: { reset: boolean; reason?: string } | null;
+  function: {
+    /** The companion started over. */
+    reset: boolean;
+    /** Why it did not, when it did not. */
+    reason?: string;
+  } | null;
 }
 
-/** `lx.automation().lxapp().mock` in a host run. */
+/** Scenario files and mock state of the selected lxapp, in a host run. */
 export interface MockDriver {
   /**
    * Install a scenario file (with one of its variants) for the host run:
@@ -2121,7 +2394,9 @@ export interface MockDriver {
 
 /** Handle returned by `mock.use()`. */
 export interface Scenario {
+  /** The file's `name`, or `null`. */
   readonly name: string | null;
+  /** The variant installed, or `null`. */
   readonly variant: string | null;
   /** Its rules with their hit counts, read when accessed. */
   readonly rules: readonly ScenarioRuleInfo[];
@@ -2144,11 +2419,13 @@ export interface NetworkRouteRequest {
    * one millisecond differ by it, and a trim leaves a gap.
    */
   seq: number;
+  /** The route that handled it. */
   routeId: number;
   /** The route's glob or `/source/flags`. */
   pattern: string;
   /** Upper-case method. */
   method: string;
+  /** The request URL. */
   url: string;
   /** Request headers with lower-case names. */
   headers: Record<string, string>;
@@ -2171,8 +2448,11 @@ export interface NetworkRouteRequest {
   timestamp: number;
 }
 
+/** A route `network.route()` installed. */
 export interface NetworkRoute {
+  /** Its id. */
   readonly id: number;
+  /** Its glob or `/source/flags`. */
   readonly pattern: string;
   /** Resolves `false` when the route already expired or was removed. */
   unroute(): Promise<boolean>;
@@ -2190,7 +2470,7 @@ export interface NetworkRoute {
  * One Logic `fetch` response recorded by `NetworkDriver.captureResponses()`.
  * Headers are never recorded, and `url` keeps only scheme, host and path.
  *
- * @internal Test-runner plumbing for `lxdev test --openapi`.
+ * For the test runner's `lxdev test --openapi`.
  */
 export interface NetworkResponseRecord {
   /** Increasing across the run; pass it as `since` to read only newer ones. */
@@ -2206,18 +2486,24 @@ export interface NetworkResponseRecord {
   source: 'route' | 'patch' | 'network';
   /** The route's pattern for `route` and `patch`. */
   pattern: string | null;
+  /** HTTP status. */
   status: number;
+  /** Its `content-type`, or `null`. */
   contentType: string | null;
   /** JSON body text, cut to `maxBodyBytes`; `null` for other content types. */
   body: string | null;
+  /** `body` was cut to `maxBodyBytes`. */
   bodyTruncated: boolean;
   /** Epoch milliseconds. */
   timestamp: number;
 }
 
-/** @internal `NetworkDriver.captureResponses()` options. */
+/** `NetworkDriver.captureResponses()` options, for the test runner. */
 export interface NetworkCaptureOptions {
-  /** Body bytes kept per response, 1..=1048576. Default 262144. */
+  /**
+   * Body bytes kept per response, 1..=1048576.
+   * @default 262144
+   */
   maxBodyBytes?: number;
 }
 
@@ -2230,6 +2516,7 @@ export interface NetworkCaptureOptions {
  * WebView page requests are not routed.
  */
 export interface NetworkDriver {
+  /** Route the app's matching requests to `handler`; the newest matching route answers. */
   route(pattern: NetworkRoutePattern, handler: NetworkRouteHandler): Promise<NetworkRoute>;
   /** Remove every route this run installed for the app; resolves the count. */
   unrouteAll(): Promise<number>;
@@ -2246,7 +2533,7 @@ export interface NetworkDriver {
    * large Content-Length) is read once and the app gets an equivalent
    * buffered `Response`.
    *
-   * @internal Test-runner plumbing for `lxdev test --openapi`.
+   * For the test runner's `lxdev test --openapi`.
    */
   captureResponses(options?: NetworkCaptureOptions): Promise<void>;
   /**
@@ -2256,7 +2543,7 @@ export interface NetworkDriver {
    * Rejects once when unread responses were lost. At most 500 records and
    * 8 MiB of bodies are kept; the oldest go first.
    *
-   * @internal Test-runner plumbing for `lxdev test --openapi`.
+   * For the test runner's `lxdev test --openapi`.
    */
   responses(options?: { since?: number; waitMs?: number }): Promise<NetworkResponseRecord[]>;
 }
@@ -2295,6 +2582,7 @@ export interface ProfileRestoreOptions {
   keep?: readonly string[];
 }
 
+/** What `restore` carried over. */
 export interface ProfileRestoreResult {
   /** Kept keys that currently exist and were carried into the restored data. */
   kept: readonly string[];
@@ -2305,13 +2593,18 @@ export interface ProfileRestoreResult {
 /** A time for the test clock: epoch milliseconds, a `Date.parse` string, or a `Date`. */
 export type ClockTime = number | string | Date;
 
+/** Options of `install`. */
 export interface ClockInstallOptions {
-  /** What Logic's `Date` reads at install. Default: the real current time. */
+  /** What Logic's `Date` reads at install; the real current time when absent. */
   now?: ClockTime;
 }
 
+/** Options of `runAll`. */
 export interface ClockRunAllOptions {
-  /** Reject once this many timers fired and more are pending. Default 1000. */
+  /**
+   * Reject once this many timers fired and more are pending.
+   * @default 1000
+   */
   maxTimers?: number;
 }
 
@@ -2329,6 +2622,7 @@ export interface ClockAdvance extends ClockState {
   fired: number;
 }
 
+/** What `uninstall` did. */
 export interface ClockUninstallResult {
   /** `false` when no clock was installed (never, or the app reopened since). */
   uninstalled: boolean;
@@ -2350,14 +2644,15 @@ export interface ClockUninstallResult {
 export interface ClockDriver {
   /**
    * Put Logic on test time; resolves its state (`pending` is 0: timers
-   * started before `install` keep real time). Rejects with
-   * `E_CLOCK_INSTALLED` when a clock is already installed.
+   * started before `install` keep real time).
+   * @throws {E_CLOCK_INSTALLED} A clock is already installed.
    */
   install(options?: ClockInstallOptions): Promise<ClockState>;
   /**
    * Advance by `ms`, firing each timer due on the way at its own time. After
    * every firing, promise chains the callback started settle before the next
-   * timer fires. Rejects with `E_CLOCK_NOT_INSTALLED` without a clock.
+   * timer fires.
+   * @throws {E_CLOCK_NOT_INSTALLED} No clock is installed.
    */
   tick(ms: number): Promise<ClockAdvance>;
   /**
@@ -2378,7 +2673,9 @@ export interface ClockDriver {
 
 /** A toast Logic presented while watched; the host drew it as usual. */
 export interface ToastRecord {
+  /** Its text. */
   message: string;
+  /** Its tone. */
   tone: 'default' | 'success' | 'danger';
   /** Shown with a spinner. */
   loading: boolean;
@@ -2390,7 +2687,9 @@ export interface ToastRecord {
   at: number;
 }
 
+/** How a queued modal answer closes the modal. */
 export interface ModalAnswer {
+  /** `true` confirms, `false` cancels. */
   confirm: boolean;
 }
 
@@ -2399,9 +2698,11 @@ export interface ModalAnswer {
  * queued a modal answer, answered from the queue after.
  */
 export interface ModalRecord {
+  /** Its title. */
   title: string;
+  /** Detail below the title. */
   message: string;
-  /** Only when the app set it (the default is localized). */
+  /** Only when the app set it; the default label is localized. */
   confirmText?: string;
   /** Only when the modal has a cancel button and the app set its text. */
   cancelText?: string;
@@ -2416,16 +2717,27 @@ export interface ModalRecord {
 }
 
 /** `{ index }` picks that item; `{ cancel: true }` dismisses the sheet. */
-export type ActionSheetAnswer = { index: number } | { cancel: true };
+export type ActionSheetAnswer =
+  | {
+    /** The item to pick. */
+    index: number;
+  }
+  | {
+    /** Dismiss the sheet. */
+    cancel: true;
+  };
 
 /** An `lx.ui.actionSheet` while watched: drawn, or answered like dialogs. */
 export interface ActionSheetRecord {
   /** Item labels, in order. */
   items: readonly string[];
+  /** The queued answer it got, or the user's choice when drawn; `null` like `ModalRecord.answer`. */
   answer: ActionSheetAnswer | null;
+  /** Drawn for the user, not answered from the queue. */
   drawn?: true;
 }
 
+/** What `unwatch` left unused. */
 export interface DialogUnwatchResult {
   /** Modal answers queued that no modal used. */
   modalAnswers: number;
@@ -2448,32 +2760,62 @@ export interface DialogDriver {
   unwatch(): DialogUnwatchResult;
   /** The first dialog that found no answer, or `null` once the watch ends. */
   unanswered(): Promise<string | null>;
+  /** Toasts presented since the watch started, oldest first. */
   toasts(): ToastRecord[];
+  /** Modals opened since the watch started, oldest first. */
   modals(): ModalRecord[];
+  /** Action sheets opened since the watch started, oldest first. */
   actionSheets(): ActionSheetRecord[];
+  /** Queue the answer the next modal gets. */
   answerNextModal(answer: ModalAnswer): void;
+  /** Queue the answer the next action sheet gets. */
   answerNextActionSheet(answer: ActionSheetAnswer): void;
   /** Strict mode refuses an unqueued dialog; returns the previous modes. */
   setAnswerMode(mode: { modals?: "draw" | "strict"; actionSheets?: "draw" | "strict" }):
     { modals: "draw" | "strict"; actionSheets: "draw" | "strict" };
 }
 
+/** Options of `setAsideCollapsed`. */
+export interface AsideCollapseOptions {
+  /** `true` collapses the slot, `false` restores it. */
+  collapsed: boolean;
+}
+
 /** Capability for one selected running lxapp, as app Logic sees it. */
 export interface LogicLxAppDriver {
+  /** The selected lxapp's pages. */
   readonly page: PageDriver;
+  /** The selected lxapp's page stack. */
   readonly nav: LogicNavDriver;
-  /** Complete runtime snapshot of the selected lxapp. */
+  /**
+   * Complete runtime snapshot of the selected lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   */
   info(): Promise<LxAppRuntimeInfo>;
-  /** Configured pages of the selected lxapp. */
+  /**
+   * Configured pages of the selected lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   */
   pages(): Promise<readonly LxAppPageConfig[]>;
-  /** Authoritative host surface render plan, for end-to-end assertions. */
+  /**
+   * Authoritative host surface render plan, for end-to-end assertions.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   * @throws {E_AUTOMATION} The host has no surface layout.
+   */
   surfaceLayout(): Promise<SurfaceLayoutSnapshot>;
-  /** Collapse or restore a shell aside slot (`"panel"` or `"native"`). */
-  setAsideCollapsed(slot: 'panel' | 'native', options: { collapsed: boolean }): Promise<boolean>;
+  /**
+   * Collapse or restore a shell aside slot (`"panel"` or `"native"`); resolves whether the slot changed.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   */
+  setAsideCollapsed(slot: 'panel' | 'native', options: AsideCollapseOptions): Promise<boolean>;
   /**
    * Logic-runtime eval of another lxapp; evaluating the calling Logic runtime
    * itself rejects. `T` describes the expected JSON result; it is not
    * runtime validation.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   * @throws {E_EVAL_SCRIPT} The script threw.
+   * @throws {E_EVAL_TIMEOUT} It did not settle within `timeoutMs`.
+   * @throws {E_AUTOMATION} The script would evaluate in the calling Logic runtime itself.
    */
   eval<T = unknown>(options: LogicLxAppEvalOptions): Promise<T>;
 }
@@ -2483,6 +2825,7 @@ export interface LogicLxAppDriver {
  * (`HostRunAutomation.lxapp()`): the Logic driver plus test-run-only members.
  */
 export interface LxAppDriver extends LogicLxAppDriver {
+  /** The selected lxapp's page stack; `waitUntil: 'ready'` waits for `onReady`. */
   readonly nav: NavDriver;
   /** The window feedback layer over the app's window (toast, dialogs), driven as a GPU page; no `page` option. */
   readonly feedback: FeedbackDriver;
@@ -2491,48 +2834,49 @@ export interface LxAppDriver extends LogicLxAppDriver {
   /**
    * Test-only Logic `fetch` routing, scoped to the host automation run.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`) — from app Logic,
-   * or in a host built without the automation runtime.
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`): from app Logic, or in a host built without the
+   * automation runtime.
    */
   readonly network: NetworkDriver;
   /**
    * The app's mocks in the host run: scenario states on top of the mock
    * selection, and a fresh handler state.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`).
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`).
    */
   readonly mock: MockDriver;
   /**
    * Isolated data profile rollback, scoped to the host automation run.
    *
-   * @remarks Reading the property always works; every call rejects with
-   * `E_PROFILE_NOT_ISOLATED` outside an isolated run.
+   * Reading the property always works; its calls reject outside an isolated
+   * run.
    */
   readonly profile: ProfileDriver;
   /**
    * Test clock for the selected lxapp's Logic, scoped to the host automation
    * run.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`).
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`).
    */
   readonly clock: ClockDriver;
   /**
    * The dialogs this lxapp's Logic opens while a test watches it.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`).
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`).
    */
   readonly dialogs: DialogDriver;
-  /** @internal Test-runner plumbing: resolves to the call-trace envelope. */
+  /** Logic-runtime eval resolving to the call-trace envelope, for the test runner. */
   eval<T = unknown>(options: LxAppEvalOptions & { captureCalls: true }): Promise<LxAppEvalTrace<T>>;
   /**
    * Logic-runtime eval; evaluating the calling Logic runtime itself rejects.
    * `T` describes the expected JSON result; it is not runtime validation.
    */
   eval<T = unknown>(options: LxAppEvalOptions & { captureCalls?: false }): Promise<T>;
+  /** Logic-runtime eval, resolving to the value or, with `captureCalls`, the call-trace envelope. */
   eval<T = unknown>(options: LxAppEvalOptions): Promise<T | LxAppEvalTrace<T>>;
 }
 
@@ -2540,31 +2884,49 @@ export interface LxAppDriver extends LogicLxAppDriver {
 
 /** One configured page in a runtime info payload. */
 export interface LxAppPageEntry {
+  /** Configured page name. */
   name: string;
+  /** Page path. */
   path: string;
 }
 
 /** Runtime snapshot of a running lxapp. */
 export interface LxAppRuntimeInfo {
+  /** Its id. */
   appId: string;
+  /** Its display name. */
   appName: string;
+  /** Its version, from `lxapp.json`. */
   version: string;
+  /** The channel it was installed from. */
   releaseType: string;
+  /** The session it runs in; a reopen starts a new one. */
   sessionId: number;
+  /** Its lifecycle state. */
   status: string;
   /** True while the lxapp holds a place in the host's page stack. */
   inStack: boolean;
   /** The host's home lxapp. */
   home: boolean;
+  /** Its current page path, or `null`. */
   currentPage: string | null;
+  /** The page it opens at. */
   initialRoute: string;
+  /** Pages `lxapp.json` declares. */
   pagesCount: number;
+  /** Those pages. */
   pageEntries: readonly LxAppPageEntry[];
+  /** The page stack, root first. */
   pageStack: readonly string[];
+  /** Its tab bar, or `null` without one. */
   tabBar: LxAppRuntimeTabBarInfo | null;
+  /** Its navigation bar, or `null` without one. */
   navigationBar: LxAppRuntimeNavigationBarInfo | null;
+  /** Where its package is unpacked. */
   lxappDir: string;
+  /** Its data directory. */
   dataDir: string;
+  /** Its cache directory. */
   cacheDir: string;
   /** Supported features keyed by Logic context id. */
   logicFeatures: Record<string, readonly string[]>;
@@ -2572,20 +2934,31 @@ export interface LxAppRuntimeInfo {
 
 /** Runtime NavigationBar state exposed for deterministic host-level assertions. */
 export interface LxAppRuntimeNavigationBarInfo {
+  /** The title shown. */
   title: string;
+  /** The home button preference. */
   homeButton: 'auto' | 'hidden';
+  /** Whether the home button shows. */
   homeButtonVisible: boolean;
 }
 
 /** Runtime TabBar state exposed for deterministic host-level assertions. */
 export interface LxAppRuntimeTabBarInfo {
+  /** How the bar is drawn. */
   presentation: 'standard' | 'immersive';
+  /** The visibility preference. */
   visibility: 'auto' | 'visible' | 'hidden';
+  /** Whether the bar shows. */
   effectiveVisible: boolean;
+  /** The selected tab. */
   selectedIndex: number;
+  /** Its tabs, in order. */
   items: ReadonlyArray<{
+    /** Its position. */
     index: number;
+    /** Its label. */
     label: string | null;
+    /** Its icon path. */
     icon: string | null;
     /** Text in a badge, `true` for a dot without text, or `null`. */
     badge: string | true | null;
@@ -2594,29 +2967,42 @@ export interface LxAppRuntimeTabBarInfo {
 
 /** Selects a running lxapp by id; defaults to the current app. */
 export interface LxAppRef {
-  /** LxApp id, or `"current"` (default). */
+  /**
+   * LxApp id, or `"current"`.
+   * @default 'current'
+   */
   app?: string;
 }
 
+/** Options of `open`. */
 export interface LxAppOpenOptions {
+  /** The lxapp to open. */
   appId: string;
   /** Initial page/path. */
   path?: string;
+  /** The channel to open it from. */
   channel?: 'release' | 'draft';
 }
 
+/** What `open` opened. */
 export interface LxAppOpenResult {
+  /** The lxapp. */
   appId: string;
+  /** The page it opened at. */
   path: string;
 }
 
+/** Options of `applink`. */
 export interface ApplinkOptions {
   /** `https://` AppLink URL. */
   url: string | URL;
 }
 
+/** What the host did with an App Link. */
 export interface ApplinkResult {
+  /** The host took it. */
   accepted: boolean;
+  /** The host's answer: 1 when accepted. */
   code: number;
 }
 
@@ -2628,22 +3014,59 @@ export interface ApplinkResult {
  * itself. Use `lx.control.exit()` to self-exit.
  */
 export interface LxAppManager {
+  /**
+   * Every running lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   list(): Promise<readonly LxAppRuntimeInfo[]>;
+  /**
+   * The lxapp in front.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   current(): Promise<LxAppSummary>;
+  /**
+   * Open an lxapp, installing nothing; resolves where it landed.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} It is not installed, or the host refused to open it.
+   */
   open(options: LxAppOpenOptions): Promise<LxAppOpenResult>;
   /**
    * Inject an App Link (`lxdev host applink`). Warm `onShow`, `scene === 8003`.
    * Host must match `appLinks.hosts`. Resolves when accepted, not when
    * navigation finishes.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} Not an `https` URL, a host outside `appLinks.hosts`, or a malformed `/lxapp/*` path.
    */
   applink(options: ApplinkOptions): Promise<ApplinkResult>;
+  /**
+   * Close an lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} It is the calling app, or it is not running.
+   */
   close(options?: LxAppRef): Promise<void>;
+  /**
+   * Close and reopen an lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} It is the calling app, or it is not running.
+   */
   restart(options?: LxAppRef): Promise<void>;
+  /**
+   * Uninstall an lxapp and its data.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} It is the calling app, or it is not installed.
+   */
   uninstall(options?: LxAppRef): Promise<void>;
-  /** Enumerate the host app's top-level windows (`lxdev host windows`). */
+  /**
+   * Enumerate the host app's top-level windows (`lxdev host windows`).
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The platform cannot enumerate its windows.
+   */
   windows(): Promise<readonly AppWindowInfo[]>;
-  /** PNG of a host app window (`lxdev host screenshot`); defaults to the
-   *  session's focused/main window. */
+  /** PNG of a host app window (`lxdev host screenshot`); the session's
+   *  focused or main window when `window` is absent.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} No such window, or the platform cannot capture it.
+   */
   screenshot(options?: WindowRef): Promise<Screenshot>;
 }
 
@@ -2651,7 +3074,9 @@ export interface LxAppManager {
 
 /** A device preset the runner can simulate (raw payload, snake_case-free). */
 export interface DeviceEntry {
+  /** Preset id. */
   id: string;
+  /** Display name. */
   name: string;
   /** Form-factor group: `phone` | `fold` | `tablet` | `desktop`. */
   group: string;
@@ -2664,16 +3089,29 @@ export interface DeviceEntry {
   /** True for the currently selected device. */
   current: boolean;
   /** A folding device's postures, each with its own screen size; absent on a flat one. */
-  postures?: readonly { id: string; label: string; width: number; height: number }[];
+  postures?: readonly {
+    /** Posture id, as `set({ posture })` takes it. */
+    id: string;
+    /** Display name. */
+    label: string;
+    /** Logical width in points. */
+    width: number;
+    /** Logical height in points. */
+    height: number;
+  }[];
 }
 
 /** The active device selection. */
 export interface DeviceState {
+  /** Preset id. */
   id: string;
+  /** Display name. */
   name: string;
+  /** Form-factor group. */
   group: string;
   /** Logical width in points (accounts for orientation). */
   width: number;
+  /** Logical height in points (accounts for orientation). */
   height: number;
   /** True when rotated to landscape. */
   landscape: boolean;
@@ -2689,6 +3127,7 @@ export interface DeviceState {
   posture?: string;
 }
 
+/** Options of `set`. */
 export interface DeviceSetOptions {
   /** Device preset id (see `list()`); omit to keep the current device. */
   id?: string;
@@ -2714,8 +3153,23 @@ export interface DeviceSetOptions {
  * runner that registered a device controller; otherwise every call rejects.
  */
 export interface DeviceDriver {
+  /**
+   * Device presets the runner offers.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host registered no device controller.
+   */
   list(): Promise<readonly DeviceEntry[]>;
+  /**
+   * The device selected now.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host registered no device controller.
+   */
   get(): Promise<DeviceState>;
+  /**
+   * Change the simulated device; resolves the new selection.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} No device controller, or a preset or posture the device lacks.
+   */
   set(options: DeviceSetOptions): Promise<DeviceState>;
 }
 
