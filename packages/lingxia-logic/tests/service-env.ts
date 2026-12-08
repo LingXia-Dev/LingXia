@@ -1,15 +1,15 @@
-import type { HostAppEnv, HostServiceEnvState } from '../src/index.js';
+import type { HostEnv, ServiceEnvState } from '../src/index.js';
 
 // What `import { lx } from '@lingxia/logic'` gives.
 declare const lx: import('../src/index.js').Lx;
 
-const state: HostServiceEnvState = lx.control.serviceEnv.get();
-const running: HostAppEnv = state.serviceEnv;
-const next: HostAppEnv = state.nextLaunchEnv;
+const state: ServiceEnvState = lx.control.serviceEnv.get();
+const running: HostEnv = state.serviceEnv;
+const next: HostEnv = state.nextLaunchEnv;
 if (state.canSwitch) {
   const result = lx.control.serviceEnv.set(state.serviceEnv === 'prod' ? 'dev' : 'prod');
-  const saved: HostAppEnv = result.state.nextLaunchEnv;
-  const current: HostAppEnv = result.state.serviceEnv;
+  const saved: HostEnv = result.state.nextLaunchEnv;
+  const current: HostEnv = result.state.serviceEnv;
   const requested: boolean = result.exitRequested;
   const error: string | undefined = result.exitError;
   // @ts-expect-error the target is exposed through the returned state

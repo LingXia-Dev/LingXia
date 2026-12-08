@@ -41,7 +41,7 @@ struct HostInfo {
     /// The host's build environment, fixed at launch. Not the lxapp's publish
     /// channel (`release` | `draft`).
     #[js_name = "buildEnv"]
-    #[ts_type = "HostAppEnv"]
+    #[ts_type = "HostEnv"]
     build_env: String,
 }
 

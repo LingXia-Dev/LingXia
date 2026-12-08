@@ -191,7 +191,7 @@ rong::js_api! {
     fn register_api(ctx) {
         namespace DeviceApi = crate::namespace::device(ctx)?;
         fn location(
-            ts_params = "options?: GetLocationOptions",
+            ts_params = "options?: LocationOptions",
             ts_return = "Promise<LocationInfo>"
         ) = get_location;
     }

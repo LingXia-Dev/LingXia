@@ -406,7 +406,7 @@ fn commit_generation(
     for (id, handler) in &next_handlers {
         let event = sidebar_action_event(next_generation, id);
         let registration =
-            crate::callback::reported(ctx, "ShellSidebarAction.onSelect", handler.clone())
+            crate::callback::reported(ctx, "SidebarAction.onSelect", handler.clone())
                 .and_then(|handler| register_app_handler(ctx, &event, handler));
         if let Err(error) = registration {
             for event in registered {
@@ -531,19 +531,19 @@ fn activate(ctx: JSContext) -> JSResult<()> {
 rong::js_api! {
     fn register_sidebar_actions_property(ctx) {
         namespace ControlApi = crate::namespace::control(ctx)?;
-        const sidebarActions: "ShellSidebarActionsApi" = sidebar_actions_namespace(ctx)?;
+        const sidebarActions: "SidebarActionsApi" = sidebar_actions_namespace(ctx)?;
     }
 }
 
 rong::js_api! {
     fn register_sidebar_actions_api(ctx) {
-        namespace ShellSidebarActionsApi = sidebar_actions_namespace(ctx)?;
+        namespace SidebarActionsApi = sidebar_actions_namespace(ctx)?;
         fn replace(
-            ts_params = "items: readonly ShellSidebarAction[]",
+            ts_params = "items: readonly SidebarAction[]",
             ts_return = "Promise<void>"
         ) = sidebar_actions_replace;
         fn update(
-            ts_params = "id: string, patch: ShellSidebarActionUpdate",
+            ts_params = "id: string, patch: SidebarActionUpdate",
             ts_return = "Promise<void>"
         ) = sidebar_actions_update;
         fn remove(ts_params = "id: string", ts_return = "Promise<void>") = sidebar_actions_remove;

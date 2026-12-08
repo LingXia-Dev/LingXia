@@ -517,7 +517,7 @@ declare global {
     readonly update: HostUpdateApi;
 
     /** The service environment the product talks to, now and after its next launch. */
-    readonly serviceEnv: HostServiceEnvApi;
+    readonly serviceEnv: ServiceEnvApi;
 
     /**
      * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares.
@@ -527,7 +527,7 @@ declare global {
     readonly tray: TrayApi;
 
     /** The action rows the desktop sidebar shows. */
-    readonly sidebarActions: ShellSidebarActionsApi;
+    readonly sidebarActions: SidebarActionsApi;
 
     /** The name and icon the host shows for the product. */
     readonly appDisplay: AppDisplayApi;
@@ -539,11 +539,11 @@ declare global {
    */
   interface ControlPreferencesApi {
     /** The product's language; an lxapp reads the language it renders in from `lx.app.language`. */
-    readonly language: HostLanguagePreferenceApi;
+    readonly language: LanguagePreferenceApi;
     /** The product's light/dark preference; an lxapp reads its scheme from `lx.app.appearance`. */
-    readonly appearance: HostAppearancePreferenceApi;
+    readonly appearance: AppearancePreferenceApi;
     /** The product's contrast preference; a page reads the contrast in effect from `env.highContrast`. */
-    readonly contrast: HostContrastPreferenceApi;
+    readonly contrast: ContrastPreferenceApi;
   }
 
   /** `lx.app`: this lxapp: its identity, tab bar, updates and More actions. */
@@ -601,7 +601,7 @@ declare global {
   /** `lx.device.permission`: read a device permission without prompting, or ask for it. */
   interface PermissionApi {}
   /** `lx.control.serviceEnv`: the service environment the product talks to. */
-  interface HostServiceEnvApi {}
+  interface ServiceEnvApi {}
   /** `lx.control.appDisplay`: the name and icon the host shows for the product. */
   interface AppDisplayApi {}
   /** `lx.ui`: the system's own dialogs, sheets and toasts. */

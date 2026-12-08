@@ -4,7 +4,7 @@ import {
   lx,
   type ActionSheetResult,
   type NavigationBarPatch,
-  type OverlaySurfaceSizeValue,
+  type SurfaceSizeValue,
   type PageSurface,
   type SurfaceEdge,
   type SurfaceFloatPosition,
@@ -26,8 +26,8 @@ export interface DemoSurfaceConfig {
   position: SurfaceFloatPosition;
   /** Window decoration; only a window reads it. */
   chrome: 'system' | 'full';
-  width?: OverlaySurfaceSizeValue;
-  height?: OverlaySurfaceSizeValue;
+  width?: SurfaceSizeValue;
+  height?: SurfaceSizeValue;
 }
 
 /** The status line under the surface demo, worded by the View. */

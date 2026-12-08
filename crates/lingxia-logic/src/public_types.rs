@@ -110,7 +110,7 @@ rong::js_api! {
      * Where the developer passed it, as written: an `lx` function's path
      * (`lx.app.language.watch`), a method of the handle a call returned
      * (`lx.nav.open({ page }).visible.watch`, `page.opener.onMessage`), or an options
-     * type's field (`ShellSidebarAction.onSelect`).
+     * type's field (`SidebarAction.onSelect`).
      */
     api: string;
 }"###;
@@ -573,7 +573,7 @@ rong::js_api! {
         /// `lx.control.preferences.appearance` — the product's scheme preference; only the Control
         /// app and control surfaces get past it. A system flip under `'auto'` moves
         /// `lx.app.appearance` and leaves this quiet.
-        type HostAppearancePreferenceApi = r###"Live<AppearancePreference> & {
+        type AppearancePreferenceApi = r###"Live<AppearancePreference> & {
     /**
      * Pin the product to `'light'` or `'dark'`, or follow the system with
      * `'auto'`. An lxapp that pinned a scheme in its manifest keeps it. Resolves
@@ -591,7 +591,7 @@ rong::js_api! {
         /// `lx.control.preferences.contrast` — the product's contrast preference; only the Control
         /// app and control surfaces get past it. Pages read the contrast in effect as
         /// `env.highContrast`.
-        type HostContrastPreferenceApi = r###"Live<ContrastPreference> & {
+        type ContrastPreferenceApi = r###"Live<ContrastPreference> & {
     /**
      * Raise every View page to high contrast with `'more'`, or follow the system with
      * `'auto'`. Web pages keep following the system.
@@ -618,7 +618,7 @@ rong::js_api! {
         /// or a canonical BCP-47 tag; only the Control app and control surfaces get
         /// past it. A system locale change under `'auto'` moves `lx.app.language` and
         /// leaves this quiet.
-        type HostLanguagePreferenceApi = r###"Live<LanguagePreference> & {
+        type LanguagePreferenceApi = r###"Live<LanguagePreference> & {
     /**
      * Persist the product's language.
      * @throws {E_INVALID_ARG} A tag that is not valid BCP-47.
@@ -1173,7 +1173,7 @@ rong::js_api! {
 }"###;
 
         /// Options for `lx.device.location`.
-        type GetLocationOptions = r###"{
+        type LocationOptions = r###"{
     /**
      * Coordinate system of the result.
      * @default 'wgs84'
@@ -1201,7 +1201,7 @@ rong::js_api! {
         /// `'release' | 'draft'`). Default channel is `release` and can be
         /// overridden when opening an lxapp.
         ///
-        type HostAppEnv = r###"'dev' | 'prod'"###;
+        type HostEnv = r###"'dev' | 'prod'"###;
 
         /// A step of applying a host app update: downloading or installing.
         type HostAppUpdateApplyStage = r###"'download' | 'install'"###;
@@ -1390,20 +1390,20 @@ rong::js_api! {
     modal?: boolean;
 }"###;
 
-        /// A float's size hint.
-        type OverlaySurfaceSize = r###"{
+        /// The size a float, aside or window asks for.
+        type SurfaceSize = r###"{
     /** Width hint. */
-    width?: OverlaySurfaceSizeValue;
+    width?: SurfaceSizeValue;
     /** Height hint. */
-    height?: OverlaySurfaceSizeValue;
+    height?: SurfaceSizeValue;
 }"###;
 
-        /// Size hint for an overlay surface (aside / float).
+        /// One side of a `SurfaceSize`.
         ///
         /// - number: absolute px, must be > 0
         /// - `${number}%`: percentage of the container, 0 < N ≤ 100
         ///
-        type OverlaySurfaceSizeValue = r###"number | `${number}%`"###;
+        type SurfaceSizeValue = r###"number | `${number}%`"###;
 
         /// What `onLoad` receives: each param with the type it was passed with.
         /// Validate a query from outside (an app link, a URL): it is usually
@@ -1998,7 +1998,7 @@ true
      * A float accepts a percentage; a window is in logical pixels and ignores
      * one.
      */
-    size?: OverlaySurfaceSize;
+    size?: SurfaceSize;
     /** Whether the content behind a float still takes input. */
     interaction?: SurfaceInteraction;
     /** Caller-owned identity, for `lx.nav.surface(key)` later. */
@@ -2039,7 +2039,7 @@ true
     /** Preferred docking side, with `placement: 'aside'`. */
     edge?: SurfaceEdge;
     /** Aside width. */
-    size?: OverlaySurfaceSize;
+    size?: SurfaceSize;
     /** Stable identity for `lx.nav.surface(key)`. */
     key?: string;
 }"###;
@@ -2559,26 +2559,16 @@ true
 
         /// Runtime actions in the desktop sidebar's header or footer. The shell
         /// lays them out and reports activation; the callbacks do the rest.
-        type ShellSidebarActionsApi = "globalThis.ShellSidebarActionsApi";
-
-        /// Where an action lives in the desktop sidebar.
-        ///
-        /// - `header`: the caption row beside the window controls. At most two
-        ///   icon-only actions; declaring a third rejects the whole `replace`.
-        /// - `footer`: always reachable. Icon buttons, plus a `value` drawn
-        ///   beside the icon when the action carries one. Scrolls after five
-        ///   rows.
-        ///
-        /// In the collapsed rail every action is an icon button. Apps cannot
-        /// configure cell size, row, weight, color, or selected state.
-        type ShellSidebarActionPlacement = r###"'header' | 'footer'"###;
+        type SidebarActionsApi = "globalThis.SidebarActionsApi";
 
         /// One app-declared shell sidebar action. It is a stateless command, not a
         /// selectable navigation item: the shell invokes `onSelect` once and
         /// does not infer a target or active state.
         ///
-        /// `value` is footer-only, so a header action with one does not type-check.
-        type ShellSidebarAction = r###"ShellSidebarActionBase & (
+        /// `value` is footer-only, so a header action with one does not type-check. In the
+        /// collapsed rail every action is an icon button; cell size, row, weight, color and
+        /// selected state are the shell's.
+        type SidebarAction = r###"SidebarActionBase & (
     | {
         /** Caption row: at most two, icon-only. */
         placement: 'header';
@@ -2598,7 +2588,7 @@ true
 )"###;
 
         /// Fields shared by both sidebar action placements.
-        type ShellSidebarActionBase = r###"{
+        type SidebarActionBase = r###"{
     /** Stable, non-empty id; unique across both header and footer actions. */
     id: string;
     /**
@@ -2636,7 +2626,7 @@ true
         /// must contain at least one field. A key that is present is set; a key
         /// that is absent is left unchanged. Use `replace` to change `placement`
         /// or `onSelect`.
-        type ShellSidebarActionUpdate = r###"{
+        type SidebarActionUpdate = r###"{
     /** Replacement local icon, with the same path rules as registration. */
     icon?: string;
     /** Replacement non-empty tooltip/accessibility name. */

@@ -44,9 +44,9 @@ import type {
   BadgeApi,
   BannerApi,
   CompressVideoTask,
-  HostAppearancePreferenceApi,
-  HostContrastPreferenceApi,
-  HostLanguagePreferenceApi,
+  AppearancePreferenceApi,
+  ContrastPreferenceApi,
+  LanguagePreferenceApi,
   DownloadTask,
   ClipboardApi,
   FileSystemApi,
@@ -961,9 +961,9 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<BannerApi, typeof BANNER_API>>,
   AssertTrue<Exact<NotificationApi, typeof NOTIFICATION_API>>,
   AssertTrue<Exact<CacheApi, typeof CACHE_API>>,
-  AssertTrue<Exact<HostLanguagePreferenceApi, typeof HOST_PREFERENCE_API>>,
-  AssertTrue<Exact<HostAppearancePreferenceApi, typeof HOST_PREFERENCE_API>>,
-  AssertTrue<Exact<HostContrastPreferenceApi, typeof HOST_PREFERENCE_API>>,
+  AssertTrue<Exact<LanguagePreferenceApi, typeof HOST_PREFERENCE_API>>,
+  AssertTrue<Exact<AppearancePreferenceApi, typeof HOST_PREFERENCE_API>>,
+  AssertTrue<Exact<ContrastPreferenceApi, typeof HOST_PREFERENCE_API>>,
   AssertTrue<Exact<AppLanguageApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<AppAppearanceApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<TabBarApi, typeof TAB_BAR_API>>,
@@ -1056,9 +1056,9 @@ type RuntimeSurfaceTypes = {
   'lx.control.autostart': AutostartApi;
   'lx.control.cache': CacheApi;
   'lx.control.preferences': ControlPreferencesApi;
-  'lx.control.preferences.language': HostLanguagePreferenceApi;
-  'lx.control.preferences.appearance': HostAppearancePreferenceApi;
-  'lx.control.preferences.contrast': HostContrastPreferenceApi;
+  'lx.control.preferences.language': LanguagePreferenceApi;
+  'lx.control.preferences.appearance': AppearancePreferenceApi;
+  'lx.control.preferences.contrast': ContrastPreferenceApi;
   'lx.app.language': AppLanguageApi;
   'lx.app.appearance': AppAppearanceApi;
   'lx.app.tabBar': TabBarApi;

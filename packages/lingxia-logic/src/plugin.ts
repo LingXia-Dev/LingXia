@@ -7,7 +7,7 @@ import type {
   NavCurrent,
   NavMessages,
   NavResult,
-  OverlaySurfaceSize,
+  SurfaceSize,
   PageHandle,
   PageTarget,
   SurfaceFloatPosition,
@@ -60,7 +60,7 @@ export type PluginOpenOptions =
       /** Where the float anchors (`'center' | 'bottom' | 'left' | 'right' | 'top'`). */
       readonly position?: SurfaceFloatPosition;
       /** Float size hint (logical px or percentage). */
-      readonly size?: OverlaySurfaceSize;
+      readonly size?: SurfaceSize;
       /** Backdrop / dismissal interaction rules. */
       readonly interaction?: SurfaceInteraction;
       readonly chrome?: never;
@@ -74,7 +74,7 @@ export type PluginOpenOptions =
       /** Window decoration (`'system'` or `'full'`). */
       readonly chrome?: WindowChrome;
       /** Window size in logical pixels. */
-      readonly size?: OverlaySurfaceSize;
+      readonly size?: SurfaceSize;
       /** Window interaction rules. */
       readonly interaction?: SurfaceInteraction;
       readonly position?: never;
@@ -86,7 +86,7 @@ export type PluginOpenOptions =
        */
       readonly placement: readonly PluginPlacement[];
       readonly position?: SurfaceFloatPosition;
-      readonly size?: OverlaySurfaceSize;
+      readonly size?: SurfaceSize;
       readonly interaction?: SurfaceInteraction;
       readonly chrome?: WindowChrome;
     };

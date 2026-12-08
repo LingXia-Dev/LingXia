@@ -1255,7 +1255,7 @@ Code uses these roots; only the case changes between languages (Rust
 | sidebar | `sidebar` | — | tabbar (the lxapp's), rail (the collapsed form) |
 | main switcher | `switcher` | — | — |
 | touch tab bar | `touch_tab_bar`; shapes `floating`, `tab_rail` (the tab column) | — | sidebar |
-| sidebar action | `sidebar_action` | `lx.control.sidebarActions`, `ShellSidebarAction` | activator, launcher |
+| sidebar action | `sidebar_action` | `lx.control.sidebarActions`, `SidebarAction` | activator, launcher |
 | pin | `pin` | — | favorite, shortcut |
 | size class | `size_class` | `sizeClass` (`compact` \| `regular`) | medium, expanded, breakpoint |
 | hinge | `hinge` | `env.hinge` | fold |

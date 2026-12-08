@@ -4,7 +4,7 @@ import {
   type AppLifecycleEventArgs,
   type NavTarget,
   type OpenLink,
-  type ShellSidebarAction,
+  type SidebarAction,
 } from '@lingxia/logic';
 import { appState, publicIp } from './logic/app';
 import { openFeedback } from './logic/feedback';
@@ -28,7 +28,7 @@ function targetOfLink(link: OpenLink): NavTarget | undefined {
 async function applyHostChrome(os: typeof lx.host.info.os) {
   const t = lx.app.t;
   const language = lx.app.language.get();
-  const sidebarActions: ShellSidebarAction[] = [
+  const sidebarActions: SidebarAction[] = [
     {
       id: 'downloads',
       placement: 'header',
