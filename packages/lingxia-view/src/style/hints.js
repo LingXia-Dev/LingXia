@@ -41,18 +41,36 @@ const layouts = new Set(['view', 'scroll', 'list', 'button', 'checkbox', 'page']
 const boxes = { column: '<view>', row: '<view className="flex-row">', grid: '<view className="grid">',
   stack: '<view className="grid *:col-start-1 *:row-start-1">', spacer: '<view>', iframe: '<webview>',
   details: '<button aria-expanded> and a body shown from useLocal state', summary: '<button aria-expanded> and a body shown from useLocal state',
-  progress: '<view role="progressbar" aria-valuenow>' };
+  progress: '<view role="progressbar" aria-valuenow>',
+  div: '<view>', section: '<view>', header: '<view>', footer: '<view>', nav: '<view>', main: '<view>', article: '<view>',
+  aside: '<view>', form: '<view>', li: '<view>', ul: '<view>, or <List> for a long list', ol: '<view>, or <List> for a long list',
+  table: '<view className="grid">', p: '<text>', label: '<text>', pre: '<text className="font-mono whitespace-pre">',
+  code: '<span className="font-mono"> inside <text>', strong: '<span className="font-bold"> inside <text>',
+  b: '<span className="font-bold"> inside <text>', em: '<span className="italic"> inside <text>', i: '<span className="italic"> inside <text>',
+  a: '<link>', img: '<image>', svg: '<vector>', hr: '<view className="h-px bg-line">',
+  br: '"\\n" inside <text className="whitespace-pre-line">', audio: 'lx.audio from Logic' };
+for (let level = 1; level <= 6; level++) boxes[`h${level}`] = `<text role="heading" headingLevel={${level}}>`;
 
 /** `; use …` for an HTML tag the View replaces, else nothing. */
 export function tagHint(tag) {
   return Object.hasOwn(boxes, tag) ? `; use ${boxes[tag]}` : '';
 }
 
-/** What a misspelt prop is written as: `testId` and friends, camel-case `data*` attributes. */
-export function propHint(prop) {
+// Props from HTML and other UI frameworks, and what the View calls them.
+const renamed = { class: 'className', onPress: 'onClick', onTap: 'onClick' };
+const spelling = name => name.toLowerCase().replace(/-/g, '');
+
+/**
+ * What a misspelt prop is written as: `testId` and friends, camel-case `data*` attributes, and a
+ * prop of `accepted` (what the element takes) under another name or case (`onclick`, `ariaLabel`).
+ */
+export function propHint(prop, accepted = []) {
   if (/^(data-?)?test-?id$/i.test(prop)) return '; a test id is data-testid (`id` names popover and aria targets)';
   if (/^data[A-Z]/.test(prop)) return `; data attributes are written ${prop.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`;
-  return '';
+  const names = [...accepted];
+  const named = Object.hasOwn(renamed, prop) && names.includes(renamed[prop]) ? renamed[prop]
+    : names.find(name => spelling(name) === spelling(prop));
+  return named ? `; write ${named}` : '';
 }
 
 // Flex-only properties a grid refuses, with the grid way to say it.
@@ -74,6 +92,7 @@ export function classElementProblem(name, prop, tag) {
   let hint = '';
   // Flex elements center with the flex pair; `place-items-*` and `justify-items-*` are grid-only.
   if (prop === 'justifyItems' && layouts.has(tag)) hint = '; on a flex element center with items-center justify-center';
+  else if (prop === 'flexDirection' && tag === 'scroll') hint = '; a <scroll> lays its children in a column: scroll sideways with overflow-x-auto and put a <view className="flex-row"> inside';
   else if (container.has(prop) && !layouts.has(tag)) hint = '; layout classes go on the element that holds it';
   else hint = appliesTo(prop);
   return `VIEW_CLASS_ELEMENT: ${name} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;

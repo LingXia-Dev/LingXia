@@ -85,6 +85,12 @@ export function acceptsProp(tag, key) {
     Boolean(element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || [element.binding.event, element.binding.end, element.binding.pair?.values, element.binding.pair?.labels].includes(key)));
 }
 
+// Every prop name `tag` takes, for a misspelling's hint.
+const acceptedProps = tag => {
+  const { props, binding } = elements[tag];
+  return [...common, ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : [])].filter(Boolean);
+};
+
 export function styleProblem(tag, name) {
   if (!has(styleTable, name) || styleTable[name].internal) return `VIEW_STYLE: unknown style property ${name}`;
   if (!kindOf(tag).style.includes(name)) return `VIEW_STYLE: ${name} is not supported on <${kindOf(tag).of ?? tag}>${appliesTo(name)}`;
@@ -243,12 +249,12 @@ export function audit(source, filename, { appColors } = {}) {
       else for (const prop of node.attributes.properties) {
         if (ts.isJsxSpreadAttribute(prop)) {
           for (const symbol of checker.getTypeAtLocation(prop.expression).getProperties())
-            if (!acceptsProp(tag, symbol.getName())) report(prop, `VIEW_PROP: ${symbol.getName()} is not a property of <${tag}> (spread)${propHint(symbol.getName())}`);
+            if (!acceptsProp(tag, symbol.getName())) report(prop, `VIEW_PROP: ${symbol.getName()} is not a property of <${tag}> (spread)${propHint(symbol.getName(), acceptedProps(tag))}`);
           continue;
         }
         const key = prop.name.getText(file);
         if (!acceptsProp(tag, key))
-          report(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key)}`);
+          report(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key, acceptedProps(tag))}`);
         // The build erases it, so only the literal it can see is meaningful.
         if (key === 'translate' && !(prop.initializer && ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'no'))
           report(prop, 'VIEW_PROP: translate is written translate="no"; the build reads it and the page never receives it');

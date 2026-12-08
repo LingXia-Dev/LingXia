@@ -2389,8 +2389,36 @@
     iframe: "<webview>",
     details: "<button aria-expanded> and a body shown from useLocal state",
     summary: "<button aria-expanded> and a body shown from useLocal state",
-    progress: '<view role="progressbar" aria-valuenow>'
+    progress: '<view role="progressbar" aria-valuenow>',
+    div: "<view>",
+    section: "<view>",
+    header: "<view>",
+    footer: "<view>",
+    nav: "<view>",
+    main: "<view>",
+    article: "<view>",
+    aside: "<view>",
+    form: "<view>",
+    li: "<view>",
+    ul: "<view>, or <List> for a long list",
+    ol: "<view>, or <List> for a long list",
+    table: '<view className="grid">',
+    p: "<text>",
+    label: "<text>",
+    pre: '<text className="font-mono whitespace-pre">',
+    code: '<span className="font-mono"> inside <text>',
+    strong: '<span className="font-bold"> inside <text>',
+    b: '<span className="font-bold"> inside <text>',
+    em: '<span className="italic"> inside <text>',
+    i: '<span className="italic"> inside <text>',
+    a: "<link>",
+    img: "<image>",
+    svg: "<vector>",
+    hr: '<view className="h-px bg-line">',
+    br: '"\\n" inside <text className="whitespace-pre-line">',
+    audio: "lx.audio from Logic"
   };
+  for (let level = 1; level <= 6; level++) {if(__lx_load(__lx_abort,0))throw __lx_abort;boxes[`h${level}`] = `<text role="heading" headingLevel={${level}}>`;}
   function tagHint(tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return Object.hasOwn(boxes, tag) ? `; use ${boxes[tag]}` : "";
   }
@@ -2405,6 +2433,7 @@
   function classElementProblem(name2, prop, tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let hint = "";
     if (prop === "justifyItems" && layouts.has(tag)) hint = "; on a flex element center with items-center justify-center";
+    else if (prop === "flexDirection" && tag === "scroll") hint = '; a <scroll> lays its children in a column: scroll sideways with overflow-x-auto and put a <view className="flex-row"> inside';
     else if (container.has(prop) && !layouts.has(tag)) hint = "; layout classes go on the element that holds it";
     else hint = appliesTo(prop);
     return `VIEW_CLASS_ELEMENT: ${name2} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;

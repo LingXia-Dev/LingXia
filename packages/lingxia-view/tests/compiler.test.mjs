@@ -8,6 +8,7 @@ import { audit, buildPages, identify, literalAliasHints } from '../compiler/inde
 import { build } from './support/build.mjs';
 import { viewScript } from '../compiler/compatibility.mjs';
 import { stabilizeClosures } from '../compiler/stable-closures.mjs';
+import { classElementProblem } from '../src/style/hints.js';
 import { runInNewContext } from 'node:vm';
 import { maxField, field } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
@@ -97,7 +98,7 @@ test('a field the host lacks fails the render that first writes it, naming the p
 test('audit collects every problem with its source position', () => {
   const problems = audit('const a = <div/>;\nconst b = <text onClick={x} style={{alignItems:"center", widthPercent:1}}/>;\ndocument.title;', 'page.tsx');
   assert.deepEqual(problems, [
-    'page.tsx:1:11: VIEW_TAG: unsupported tag <div>',
+    'page.tsx:1:11: VIEW_TAG: unsupported tag <div>; use <view>',
     'page.tsx:2:17: VIEW_PROP: onClick is not a property of <text>',
     'page.tsx:2:37: VIEW_STYLE: alignItems is not supported on <text>',
     'page.tsx:2:58: VIEW_STYLE: unknown style property widthPercent',
@@ -121,6 +122,19 @@ test('component member expressions are not intrinsic tags; fragments and DOM glo
   for (const name of ['testId', 'testID', 'dataTestId'])
     flags(`export function render(){return <text ${name}="t">x</text>}`, /; a test id is data-testid \(`id` names popover and aria targets\)/);
   clean('function Rows(){return <><text>a</text><text>b</text></>} export function render(){return <page><Rows/><>{[1].map(n => <text key={String(n)}>x</text>)}</></page>}');
+});
+
+test('HTML tags, other frameworks\' prop names and a row scroll get the View way to write them', () => {
+  flags('export function render(){return <div><p>x</p></div>}', /VIEW_TAG: unsupported tag <div>; use <view>/);
+  flags('export function render(){return <view><h2>x</h2></view>}', /VIEW_TAG: unsupported tag <h2>; use <text role="heading" headingLevel=\{2\}>/);
+  flags('export function render(){return <view><img/></view>}', /VIEW_TAG: unsupported tag <img>; use <image>/);
+  flags('export function render(){return <button onclick={() => {}}>Go</button>}', /VIEW_PROP: onclick is not a property of <button>; write onClick/);
+  flags('export function render(){return <button onPress={() => {}}>Go</button>}', /VIEW_PROP: onPress is not a property of <button>; write onClick/);
+  flags('export function render(){return <view class="p-4" />}', /VIEW_PROP: class is not a property of <view>; write className/);
+  flags('export function render(){return <view ariaLabel="Card" />}', /VIEW_PROP: ariaLabel is not a property of <view>; write aria-label/);
+  flags('export function render(){return <input bind={d} aria-label="x" maxlength={3} />}', /VIEW_PROP: maxlength is not a property of <input>; write maxLength/);
+  assert.equal(classElementProblem('flex-row', 'flexDirection', 'scroll'),
+    'VIEW_CLASS_ELEMENT: flex-row does not apply to <scroll>; a <scroll> lays its children in a column: scroll sideways with overflow-x-auto and put a <view className="flex-row"> inside');
 });
 
 test('spread and explicit props obey one element contract', () => {
