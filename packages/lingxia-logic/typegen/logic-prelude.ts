@@ -346,14 +346,19 @@ declare global {
      */
     go<T extends TabName>(target: TabTarget<T>): Promise<void>;
     /**
-     * Show another lxapp, or a URL in the in-app browser, in the main area; settles once it is
-     * shown. For a handle, or another lxapp as a sheet, use `lx.nav.open`.
+     * Show another lxapp, or a URL in the in-app browser, in the main area; or show a surface
+     * `lingxia.yaml` declares, where it declares it. Settles once it is shown. For a handle, or
+     * another lxapp as a sheet, use `lx.nav.open`.
+     * @example
+     * ```ts
+     * await lx.nav.go({ declared: 'terminal' });
+     * ```
      * @throws {E_INVALID_ARG} Any option, or a URL the in-app browser does not take.
-     * @throws {E_NOT_FOUND} An lxapp that cannot be installed.
-     * @throws {E_PERMISSION_DENIED} The lxapp is taken down: `reason` `'appUnderMaintenance'` or `'appSuspended'`.
+     * @throws {E_NOT_FOUND} An lxapp that cannot be installed, or a surface `lingxia.yaml` does not declare.
+     * @throws {E_PERMISSION_DENIED} A declared surface not marked `guests: true`, from an lxapp other than the Control app (`reason` `'notControlApp'`); or the lxapp is taken down (`'appUnderMaintenance'` or `'appSuspended'`).
      * @throws {E_INVALID_STATE} The lxapp is open as an aside or a sheet: `reason` `'appOpenInOtherRole'`.
      */
-    go(target: AppTarget | UrlTarget): Promise<void>;
+    go(target: AppTarget | UrlTarget | DeclaredTarget): Promise<void>;
     /**
      * Push a page onto the main stack and return its handle at once: `opened` settles when the
      * page is on screen, `result` when it leaves. Use `lx.nav.go` for plain navigation.

@@ -169,6 +169,7 @@
     "UploadResult",
     "UploadTask",
     "UrlTarget",
+    "DeclaredTarget",
     "VideoCompressQuality",
     "VideoStreamOptions",
     "VideoInfo",

@@ -1322,6 +1322,18 @@ rong::js_api! {
     params?: never;
 }"###;
 
+        /// A surface `lingxia.yaml` declares, by id, for `lx.nav.go`. Any lxapp may go to one
+        /// marked `guests: true`; the Control app to every one.
+        type DeclaredTarget = r###"{
+    /** The declaration's id: its `lxapp`, `url` or `native` value. */
+    declared: string;
+    page?: never;
+    tab?: never;
+    app?: never;
+    url?: never;
+    params?: never;
+}"###;
+
         /// Anywhere `lx.nav.go` and `lx.nav.open` take you: a page, a tab, another lxapp, or a URL.
         type NavTarget = r###"PageTarget | TabTarget | AppTarget | UrlTarget"###;
 

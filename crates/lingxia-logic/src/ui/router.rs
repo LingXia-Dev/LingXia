@@ -25,12 +25,15 @@ struct NavTargetInput {
     tab: Option<String>,
     app: Option<String>,
     url: Option<JSValue>,
+    declared: Option<String>,
     params: Option<JSObject>,
     channel: Option<String>,
     version: Option<String>,
 }
 
-const TARGET_KEYS: &[&str] = &["page", "tab", "app", "url", "params", "channel", "version"];
+const TARGET_KEYS: &[&str] = &[
+    "page", "tab", "app", "url", "declared", "params", "channel", "version",
+];
 
 #[derive(FromJSObject)]
 #[ts_skip]
@@ -138,6 +141,8 @@ enum NavTarget {
     },
     App(NavigateToAppOptions),
     Url(String),
+    /// A surface `lingxia.yaml` declares, by id.
+    Declared(String),
 }
 
 fn invalid(message: impl Into<String>) -> lingxia_error::Error {
@@ -150,7 +155,9 @@ fn js_invalid(message: impl Into<String>) -> rong::RongJSError {
 
 fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
     let Some(object) = value.clone().into_object() else {
-        return Err(invalid("a target is { page }, { tab }, { app } or { url }"));
+        return Err(invalid(
+            "a target is { page }, { tab }, { app }, { url } or { declared }",
+        ));
     };
     for key in object
         .keys_as::<String>()
@@ -180,13 +187,14 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
         input.tab.is_some(),
         input.app.is_some(),
         input.url.is_some(),
+        input.declared.is_some(),
     ]
     .into_iter()
     .filter(|named| *named)
     .count();
     if named != 1 {
         return Err(invalid(
-            "a target names exactly one of page, tab, app or url",
+            "a target names exactly one of page, tab, app, url or declared",
         ));
     }
     let non_empty = |key: &str, value: String| {
@@ -227,6 +235,9 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
         return Err(invalid(
             "params apply to a { page }, { tab } or { app } target",
         ));
+    }
+    if let Some(id) = input.declared {
+        return Ok(NavTarget::Declared(non_empty("declared", id)?));
     }
     let url = input.url.expect("exactly one key is named");
     let url = crate::url::text_of(&url).ok_or_else(|| invalid("url must be a string or a URL"))?;
@@ -770,7 +781,7 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
                 )));
             }
         }
-        NavTarget::Tab { .. } | NavTarget::App(_) | NavTarget::Url(_) => {
+        NavTarget::Tab { .. } | NavTarget::App(_) | NavTarget::Url(_) | NavTarget::Declared(_) => {
             if let Some(key) = given.first() {
                 let hint = match &target {
                     NavTarget::App(_) => {
@@ -837,6 +848,7 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
             navigator::navigate_to_app(task_ctx, options).await
         })?,
         NavTarget::Url(url) => crate::surface::go_url(&ctx, url)?,
+        NavTarget::Declared(id) => crate::surface::go_declared(&ctx, id)?,
     };
     Ok(promise.into_object())
 }
@@ -866,6 +878,11 @@ fn open(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSRe
         NavTarget::Tab { .. } => {
             return Err(js_invalid(
                 "a tab is switched to with lx.nav.go({ tab }); lx.nav.open takes { page }, { app } or { url }",
+            ));
+        }
+        NavTarget::Declared(_) => {
+            return Err(js_invalid(
+                "a declared surface is shown with lx.nav.go({ declared }); the Control app keeps a handle with lx.control.workspace.openDeclared",
             ));
         }
     };
@@ -983,7 +1000,7 @@ fn reset(ctx: JSContext, target: JSValue) -> JSResult<JSObject> {
     let target_url = match nav_target(&target).map_err(js_error)? {
         NavTarget::Page { name, params } => configured_page_url(&lxapp, &name, params.as_ref())?,
         NavTarget::Tab { name, params } => tab_url(&lxapp, &name, params.as_ref())?,
-        NavTarget::App(_) | NavTarget::Url(_) => {
+        NavTarget::App(_) | NavTarget::Url(_) | NavTarget::Declared(_) => {
             return Err(js_invalid("reset takes a { page } or { tab } target"));
         }
     };

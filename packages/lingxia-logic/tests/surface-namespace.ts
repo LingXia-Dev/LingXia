@@ -141,6 +141,16 @@ async function closedAndVisible(page: PageSurface, tab: TabSurface): Promise<str
   return reason;
 }
 
+// A guest goes to a declared surface and holds no handle to it.
+async function guestGoesToDeclared(): Promise<void> {
+  const went: void = await lx.nav.go({ declared: "terminal" });
+  void went;
+  // @ts-expect-error a declared surface's handle is the Control app's, by openDeclared
+  lx.nav.open({ declared: "terminal" });
+  // @ts-expect-error a declared surface takes no params
+  void lx.nav.go({ declared: "terminal", params: {} });
+}
+
 // lx.openFile picks a viewer, not a placement, and hands back no handle.
 async function openFileByViewer(): Promise<void> {
   await lx.openFile("lx://userdata/report.pdf");
@@ -184,6 +194,7 @@ export type SurfaceRefactorGate = [
   typeof workspaceAndTerminal,
   typeof identityReplacesCaching,
   typeof closedAndVisible,
+  typeof guestGoesToDeclared,
   typeof openFileByViewer,
   typeof placementIsExplicit,
 ];

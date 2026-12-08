@@ -508,6 +508,9 @@ pub struct SurfaceDecl {
     /// `macos`, `windows`, `ios`, `android`, `harmony`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platforms: Option<Vec<String>>,
+    /// Lets any lxapp open it with `lx.nav.go({ declared })`; otherwise only the Control app.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guests: bool,
 }
 
 /// A surface declaration's resolved content key.
@@ -745,6 +748,11 @@ fn surfaces_to_ui_for_target(
         if surface.size.is_some() && surface.role != SurfaceRole::Aside {
             return Err(anyhow!(
                 "surface '{name}': size is only valid on an aside surface (a float popover's size lives under tray.size)"
+            ));
+        }
+        if surface.guests && surface.role == SurfaceRole::Float {
+            return Err(anyhow!(
+                "surface '{name}': guests is only valid on a main or aside surface; a float opens from its tray"
             ));
         }
         if surface.role == SurfaceRole::Float && surface.tray.is_none() {
@@ -1073,6 +1081,9 @@ fn surfaces_to_ui_for_target(
                     )?,
                 );
             }
+        }
+        if surface.guests {
+            out.insert("guests".into(), json!(true));
         }
         out_surfaces.push(Value::Object(out));
 
@@ -4936,6 +4947,7 @@ surfaces:
             size: None,
             tray: None,
             platforms: None,
+            guests: false,
         }
     }
 
@@ -5004,6 +5016,43 @@ surfaces:
         config.surfaces = Some(surfaces);
         config.apply_surfaces().unwrap();
         config.validate().unwrap();
+    }
+
+    #[test]
+    fn guests_opt_in_reaches_ui_and_skips_floats() {
+        let surfaces = vec![
+            SurfaceDecl {
+                launch: true,
+                ..lxapp_decl("home", SurfaceRole::Main)
+            },
+            SurfaceDecl {
+                native: Some("terminal".into()),
+                guests: true,
+                ..surface_decl(SurfaceRole::Aside)
+            },
+            SurfaceDecl {
+                edge: Some("right".into()),
+                ..lxapp_decl("chat", SurfaceRole::Aside)
+            },
+        ];
+        let ui = surfaces_to_ui(&surfaces, true, false).unwrap();
+        let declared = ui["surfaces"].as_array().unwrap();
+        assert_eq!(declared[1]["guests"], serde_json::json!(true));
+        assert!(declared[2].get("guests").is_none());
+
+        let float = vec![SurfaceDecl {
+            guests: true,
+            tray: Some(SurfaceTray {
+                icon: Some("icons/tray.svg".into()),
+                label: None,
+                action: None,
+                exclusive: false,
+                size: None,
+            }),
+            ..lxapp_decl("home", SurfaceRole::Float)
+        }];
+        let err = surfaces_to_ui(&float, false, false).unwrap_err().to_string();
+        assert!(err.contains("guests is only valid on a main or aside"), "{err}");
     }
 
     #[test]

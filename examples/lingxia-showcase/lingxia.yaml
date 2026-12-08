@@ -95,6 +95,7 @@ surfaces:
   - native: terminal
     role: aside
     edge: bottom
+    guests: true # the web showcase's chat, a guest aside, opens it
     platforms: [macos, windows] # terminal is desktop-only
 
 appLinks:

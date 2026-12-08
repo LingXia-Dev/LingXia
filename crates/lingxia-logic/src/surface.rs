@@ -933,6 +933,32 @@ pub(crate) async fn open_declared_by_id(
     open_declared(ctx, id_val, options).await
 }
 
+/// A declaration `lingxia.yaml` marks `guests: true`.
+fn guests_may_open(id: &str) -> bool {
+    lingxia_host_config::app_config()
+        .is_some_and(|config| config.guest_surfaces.iter().any(|guest| guest == id))
+}
+
+/// `lx.nav.go({ declared })`: show a surface `lingxia.yaml` declares; settles once it shows.
+/// No handle comes back: a guest does not close or hide what the shell shares.
+pub(crate) fn go_declared(ctx: &JSContext, id: String) -> JSResult<Promise> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err(surface_error(
+            SurfaceErrorCode::InvalidArg,
+            "declared must be a non-empty surface id",
+        ));
+    }
+    let task_ctx = ctx.clone();
+    Promise::from_future(ctx, None, async move {
+        let spec = JSObject::new(&task_ctx);
+        spec.set("surface", id.as_str())?;
+        open_declared_surface_spec(&task_ctx, &spec, None)
+            .await
+            .map(|_| ())
+    })
+}
+
 /// This lxapp's live page or tab opened with `key`. Runtime ids are not keys.
 pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
     Ok(match surface_handle::keyed(&ctx, &key)? {
@@ -1748,6 +1774,20 @@ async fn open_declared_surface_spec(
             SurfaceErrorCode::NotDeclared,
             format!("lingxia.yaml declares no surface {id}"),
         ));
+    }
+    // The Control app opens any declaration; another lxapp only one marked `guests: true`.
+    if privileged_invocation.is_none()
+        && !guests_may_open(id)
+        && authorization::require(ctx, LogicRoute::SurfaceOpenDeclaredPlacement).is_err()
+    {
+        return Err(crate::i18n::host_error_from_business_code_with_detail(
+            3000,
+            format!(
+                "only the Control app opens surface '{id}'; lingxia.yaml marks a surface guests: true to let any lxapp go to it"
+            ),
+        )
+        .with_reason("notControlApp")
+        .into());
     }
     let has_orchestration_override = has_declared_surface_orchestration_override(
         key.as_deref(),

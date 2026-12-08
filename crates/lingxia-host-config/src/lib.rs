@@ -327,6 +327,11 @@ pub struct AppConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panels: Option<PanelsConfig>,
 
+    /// Declared surfaces `lingxia.yaml` lets any lxapp open (`guests: true`), by id; the
+    /// Control app opens every declared surface. Filled from `ui.json`.
+    #[serde(rename = "guestSurfaces", default, skip_serializing_if = "Vec::is_empty")]
+    pub guest_surfaces: Vec<String>,
+
     /// Ed25519 public keys that may verify in-app update envelopes.
     /// Embedded from host `lingxia.yaml` at build time; never from check-update.
     /// Empty: `dev` still checks without verifying; `prod` skips.
@@ -1324,6 +1329,7 @@ mod tests {
             browser: Default::default(),
             capabilities: None,
             panels: None,
+            guest_surfaces: Vec::new(),
             update_trusted_public_keys: Vec::new(),
             update_channel: None,
             update_channels: BTreeMap::new(),

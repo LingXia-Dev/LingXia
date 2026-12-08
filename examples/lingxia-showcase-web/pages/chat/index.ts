@@ -193,9 +193,10 @@ export default definePage({
         if (page.data.isStreaming) return;
         page.update(d => { d.messages = []; });
       },
-      // Desktop only (the View gates it): the host declares the terminal and its placement.
+      // Desktop only (the View gates it). This lxapp is a guest of the host, which declares the
+      // terminal `guests: true`; going there needs no handle, and the host keeps its placement.
       async onOpenTerminal() {
-        await lx.control.workspace.openDeclared('terminal');
+        await lx.nav.go({ declared: 'terminal' });
       },
       // The start host must be in the host's domain grant; a denial must not take the page down.
       async onOpenBrowser() {

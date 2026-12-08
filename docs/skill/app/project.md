@@ -313,6 +313,7 @@ Each entry starts with exactly one content key, which is also its identity:
 | `size` | object | Aside size hint, e.g. `{ width: 320 }`. |
 | `tray` | object | `{ icon?, label?, action?, exclusive?, size? }`; `action` is `toggle` or `activate`. |
 | `platforms` | string[] | Availability filter, a subset of `app.platforms`. Omitted = all; never empty. |
+| `guests` | bool | Any lxapp may show it with `lx.nav.go({ declared: id })`; default only the Control app. Not on `float`. |
 
 ### Rules
 
@@ -349,6 +350,7 @@ surfaces:
   - native: terminal     # built-in terminal (needs capabilities.terminal)
     role: aside
     edge: bottom
+    guests: true         # any lxapp may lx.nav.go({ declared: 'terminal' })
     platforms: [macos, windows]
 ```
 
