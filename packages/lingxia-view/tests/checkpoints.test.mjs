@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import { createContext, runInContext, runInNewContext } from 'node:vm';
 import { CHECKPOINT, countCheckpoints, insertCheckpoints } from '../compiler/checkpoints.mjs';
 import { moduleManifest, viewScript, wrapScript } from '../compiler/compatibility.mjs';
-import { viewAbi, maxField } from '../src/generated/wire.js';
+import { viewAbi, viewContract } from '../src/generated/wire.js';
 import { build } from './support/build.mjs';
 import { audit } from '../compiler/index.mjs';
 import { loadScripts, manifestOf } from './support/script.mjs';
 
 const C = CHECKPOINT;
-const host = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
+const host = { viewAbi, contract: viewContract };
 globalThis.__lingxiaViewHost = host;
 
 for (const [name, source, expected] of [
@@ -63,11 +63,11 @@ test('a script whose checkpoints differ from the manifest fails the build', () =
 });
 
 test('a View script is a manifest line and a wrapper function', () => {
-  const text = viewScript('1.2.3', { minField: 7 }, 'exports.answer = (() => 42)();\n');
+  const text = viewScript('1.2.3', {}, 'exports.answer = (() => 42)();\n');
   const lines = text.split('\n');
   const manifest = manifestOf(text);
   assert.deepEqual(manifest, {
-    viewAbi, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
+    viewAbi, contract: viewContract, compiler: '1.2.3', checkpoints: 1,
   });
   assert.match(lines[1], /^\(function \(require, module, exports, __lx_abort, __lx_load\) \{"use strict"; \{const host = globalThis\.__lingxiaViewHost/);
   assert.equal(lines[2], `exports.answer = (() => {${C}return 42})();`);
@@ -103,7 +103,7 @@ test('chunked pages require their chunk, and every file declares the checkpoints
     for (const file of files) {
       const text = await readFile(join(out, file), 'utf8');
       const manifest = manifestOf(text);
-      assert.ok(manifest.requiredFeatures.includes('script-modules'), file);
+      assert.equal(manifest.contract, viewContract, file);
       assert.ok(manifest.checkpoints > 0, file);
       assert.equal(countCheckpoints(text), manifest.checkpoints, file);
       assert.doesNotMatch(text, /^\s*(import|export)\b/m, file);

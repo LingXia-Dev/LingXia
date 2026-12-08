@@ -12,7 +12,7 @@ import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
 import { has, validInputText, isFrozen, utf8Bytes, hostFiles } from './data.js';
-import { fieldOptions, field as fieldIds, ignorableFields } from '../generated/wire.js';
+import { fieldOptions } from '../generated/wire.js';
 import * as check from './validate.js';
 import { dropValue, isolatesRefusals, resetDropped } from './dropped.js';
 import { keyPositions } from './keys.js';
@@ -38,18 +38,6 @@ const common = new Set(commonProps);
 const semanticStates = { pressed: 'ariaPressed', selected: 'ariaSelected', expanded: 'ariaExpanded', busy: 'ariaBusy', invalid: 'ariaInvalid', required: 'ariaRequired', checked: 'ariaChecked' };
 const accepts = (field, tag) => admission.fields[field].includes(kindOf(tag).wire);
 const acceptsState = (name, tag) => admission.states[name].includes(kindOf(tag).wire);
-// An older host would refuse a field it lacks; an accessibility-only (ignorable) one is left out instead.
-const ignorable = new Set(ignorableFields);
-const warned = new Set();
-function dropped(key) {
-  const host = globalThis.__lingxiaViewHost;
-  if (!ignorable.has(key) || !host || fieldIds[key] <= host.maxField) return false;
-  if (!warned.has(key) && typeof globalThis.__lingxiaWarn === 'function') {
-    warned.add(key);
-    globalThis.__lingxiaWarn(`VIEW_COMPAT: the native host predates ${key}; it is left out of this page's semantics`);
-  }
-  return true;
-}
 // Dev sessions: `showPicker()` on a cell whose editor opens no picker, once per editor.
 const warnedPicker = new Set();
 function warnNoPicker(identity, tag, keyboard) {
@@ -696,7 +684,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   const result = { tag: element.wire, element: tag, props, fields: style.fields, states: style.states, typography: style.typography,
     identity, text: leaf ? flat.join('') : '', wire: [], handlers: [], children: [] };
   if (leaf && overText(result.text)) throw textTooLong(tag);
-  const wire = (key, value) => { if (!dropped(key)) result.wire.push([key, value]); };
+  const wire = (key, value) => { result.wire.push([key, value]); };
   const on = (key, callback, kind, isolated) => result.handlers.push([key, handle(), callbackOf(callback, kind, isolated, undefined, [key, tag, props.testId])]);
   if (disabled) wire('enabled', 0);
   // Declarative `<page title>` sets the page's navigation bar title.

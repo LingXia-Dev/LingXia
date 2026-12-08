@@ -317,9 +317,8 @@ impl super::ViewSession {
         let quote = |text: &str| serde_json::Value::from(text).to_string();
         let opts = serde_json::json!({"language": language, "hourCycle": cycle});
         let call = format!(
-            "typeof __lingxiaFieldText === 'function' ? String(__lingxiaFieldText({}, {}, {opts})) : {}",
+            "String(__lingxiaFieldText({}, {}, {opts}))",
             quote(kind),
-            quote(iso),
             quote(iso),
         );
         self.execute(|| {

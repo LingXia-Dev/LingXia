@@ -174,9 +174,9 @@ fn run_dev_bridge(ws_url: String) {
                             capabilities::LOG_EVENTS.to_string(),
                         ],
                         build: Some(PeerBuild::current(lingxia::dev::view_wire().map(
-                            |(view_abi, max_field)| ViewWire {
+                            |(view_abi, contract)| ViewWire {
                                 view_abi,
-                                max_field,
+                                contract: contract.to_string(),
                             },
                         ))),
                     },

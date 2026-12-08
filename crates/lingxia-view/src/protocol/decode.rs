@@ -172,7 +172,7 @@ fn walk(
         }
         let tag = header[0]
             .as_u64()
-            .filter(|v| *v < TAGS.len() as u64 && !TAGS[*v as usize].starts_with("reserved-"))
+            .filter(|v| *v < TAGS.len() as u64)
             .ok_or("VIEW_TAG: unknown tag id")? as usize;
         let parent_offset = header[1]
             .as_i64()

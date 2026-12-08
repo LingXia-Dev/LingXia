@@ -51,8 +51,8 @@ children, content eligibility, required parent and fields, per-field tags) and
 page limits. The `contracts/view/` generator writes every consumer's copy (see
 [view-authoring.md](view-authoring.md#contract-package)); `--check` fails on
 drift and a Rust test compares every compiled table with the schema. Field and
-tag ids are append-only and dense, because shipped modules and hosts name them
-by number; reserved fields are rejected by the decoder.
+tag ids are dense; a bundle names them by number and runs only on a host of its
+exact contract, so removing or reordering ids is allowed and moves the contract.
 
 The schema `frame` section types what adapters receive (snapshot, semantics,
 automation); it generates the Android Java and Apple Swift frame bindings.
@@ -72,7 +72,7 @@ Never trust that a field reached native through the runtime: decode bounds
 strings, numbers, JSON payloads and tag applicability, so a bug or a
 hand-written buffer in the isolate cannot corrupt layout or paint.
 
-Module compatibility (the banner, `minField`, `maxField`) is specified in
+Module compatibility (the banner, `viewAbi`, `contract`) is specified in
 [view-authoring.md](view-authoring.md#module-compatibility). Release hardening
 must ship View scripts as built: a minifier would drop the unused wrapper
 expression and rewrite the counted checkpoints.

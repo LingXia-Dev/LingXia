@@ -1387,7 +1387,7 @@ export interface Style {
   positionArea?: "bottom span-inline-end" | "bottom span-inline-start" | "bottom" | "top span-inline-end" | "top span-inline-start" | "top" | "inline-end span-block-end" | "inline-end span-block-start" | "inline-end" | "inline-start span-block-end" | "inline-start span-block-start" | "inline-start";
   /** Comma-separated fallback position-area list tried in order when `positionArea` lacks room. */
   positionTry?: string;
-  /** The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it; an older host shows the arrow. */
+  /** The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it. */
   cursor?: "auto" | "default" | "pointer" | "text" | "grab" | "grabbing" | "crosshair" | "col-resize" | "row-resize";
   /** Whether pointer hit-testing reaches this box and its subtree (`none` passes taps through unless a descendant sets `auto`). */
   pointerEvents?: "auto" | "none";
@@ -1655,7 +1655,7 @@ export namespace StyleGroup {
     positionArea?: "bottom span-inline-end" | "bottom span-inline-start" | "bottom" | "top span-inline-end" | "top span-inline-start" | "top" | "inline-end span-block-end" | "inline-end span-block-start" | "inline-end" | "inline-start span-block-end" | "inline-start span-block-start" | "inline-start";
     /** Comma-separated fallback position-area list tried in order when `positionArea` lacks room. */
     positionTry?: string;
-    /** The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it; an older host shows the arrow. */
+    /** The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it. */
     cursor?: "auto" | "default" | "pointer" | "text" | "grab" | "grabbing" | "crosshair" | "col-resize" | "row-resize";
     /** Whether pointer hit-testing reaches this box and its subtree (`none` passes taps through unless a descendant sets `auto`). */
     pointerEvents?: "auto" | "none";

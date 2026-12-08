@@ -1,16 +1,14 @@
-import { viewAbi } from '../src/generated/wire.js';
+import { viewAbi, viewContract } from '../src/generated/wire.js';
 import { countCheckpoints, insertCheckpoints } from './checkpoints.mjs';
 
 /** Lines `wrapScript` puts before the body: the manifest and the wrapper's opening line. */
 export const PREFIX_LINES = 2;
 
-// `minField` is a lower bound from what the page's source names (`fieldFloor`); the runtime's encoder
-// refuses any later field the host lacks, so a page is never held to fields it does not write.
+// A bundle runs only on a host built from the same View contract: `viewAbi` and `contract` both equal.
 export function moduleManifest(compiler, extra = {}) {
   return {
     viewAbi,
-    minField: extra.minField ?? 0,
-    requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules', ...(extra.requiredFeatures ?? [])],
+    contract: viewContract,
     compiler,
     checkpoints: extra.checkpoints ?? 0,
     ...(extra.chunkBuildId ? { chunkBuildId: extra.chunkBuildId } : {}),
@@ -28,7 +26,7 @@ export function moduleManifest(compiler, extra = {}) {
 export function wrapScript(manifest, body) {
   const json = JSON.stringify(manifest);
   const text = `// LingXia View module; ${json}
-(function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {const host = globalThis.__lingxiaViewHost, required = ${json}; if (!host || host.viewAbi !== required.viewAbi || !Number.isInteger(host.maxField) || host.maxField < required.minField || !Array.isArray(host.features) || required.requiredFeatures.some(name => !host.features.includes(name))) throw Error('VIEW_COMPAT: this View bundle requires a compatible native host (ABI ' + required.viewAbi + ', field ' + required.minField + ', ' + required.requiredFeatures.join(', ') + ')');}
+(function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {const host = globalThis.__lingxiaViewHost; if (!host || host.viewAbi !== ${manifest.viewAbi} || host.contract !== ${JSON.stringify(manifest.contract)}) throw Error('VIEW_COMPAT: this View bundle needs View contract ${manifest.viewAbi}/${manifest.contract}, but the native host has ' + (host ? host.viewAbi + '/' + host.contract : 'none') + '; build the lxapp and the app with the same LingXia version');}
 ${body}${body.endsWith('\n') ? '' : '\n'}})
 `;
   const found = countCheckpoints(text);

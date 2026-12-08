@@ -925,7 +925,8 @@ impl DevServerState {
             return false;
         }
         if self.installed_host.load(Ordering::Acquire)
-            && let Some(refusal) = installed_refusal(build.and_then(|build| build.view), &needs)
+            && let Some(refusal) =
+                installed_refusal(build.and_then(|build| build.view.clone()), &needs)
         {
             eprintln!("  ✗ {refusal}");
             *self
@@ -937,12 +938,12 @@ impl DevServerState {
             self.stop_flag.store(true, Ordering::Release);
             return true;
         }
-        match build.and_then(|build| build.view) {
+        match build.and_then(|build| build.view.clone()) {
             Some(have) => {
                 let mut refused = self.lock_view_refused();
                 refused.clear();
-                for (app_id, need) in newly_refused(have, needs, &mut refused) {
-                    eprintln!("  ✗ {}", view_mismatch(&app_id, have, need));
+                for (app_id, need) in newly_refused(&have, needs, &mut refused) {
+                    eprintln!("  ✗ {}", view_mismatch(&app_id, &have, &need));
                 }
             }
             None => eprintln!(
@@ -960,8 +961,8 @@ impl DevServerState {
             return;
         };
         let needs = self.view_needs();
-        for (app_id, need) in newly_refused(have, needs, &mut self.lock_view_refused()) {
-            eprintln!("  ✗ {}", view_mismatch(&app_id, have, need));
+        for (app_id, need) in newly_refused(&have, needs, &mut self.lock_view_refused()) {
+            eprintln!("  ✗ {}", view_mismatch(&app_id, &have, &need));
         }
     }
 
@@ -2702,12 +2703,12 @@ fn handle_lxapp_attach(
     if let Err(err) = state.build_attached(&app_id) {
         return finish_attach_error(&mut websocket, id, format!("{err:#}"));
     }
-    // A View that predates the build's wire would refuse every page; a WebView lxapp needs none.
+    // A View of another contract would refuse every page; a WebView lxapp needs none.
     if let Some(need) = super::lxapp_manifest::view_requirement(&state.build_dir(&app_id))
         && let Some(have) = state.runtime_build().and_then(|build| build.view)
         && !have.renders(&need)
     {
-        return finish_attach_error(&mut websocket, id, view_mismatch(&app_id, have, need));
+        return finish_attach_error(&mut websocket, id, view_mismatch(&app_id, &have, &need));
     }
     // `open: false` builds and watches it only; nothing comes to the front.
     let open = params
@@ -2737,7 +2738,7 @@ fn handle_lxapp_attach(
 /// The served lxapps `have` cannot render whose requirement changed since last reported; one
 /// it renders again is forgotten, so a later refusal is reported anew.
 fn newly_refused(
-    have: ViewWire,
+    have: &ViewWire,
     needs: Vec<(String, ViewWire)>,
     reported: &mut std::collections::HashMap<String, ViewWire>,
 ) -> Vec<(String, ViewWire)> {
@@ -2746,7 +2747,7 @@ fn newly_refused(
         if have.renders(&need) {
             reported.remove(&app_id);
         } else if reported.get(&app_id) != Some(&need) {
-            reported.insert(app_id.clone(), need);
+            reported.insert(app_id.clone(), need.clone());
             fresh.push((app_id, need));
         }
     }
@@ -2754,7 +2755,7 @@ fn newly_refused(
 }
 
 /// Why an `--installed` app cannot serve this tree's GPU lxapps: it has no GPU View, or its View
-/// cannot render one. An installed app is never rebuilt, so the session ends.
+/// has another contract. An installed app is never rebuilt, so the session ends.
 fn installed_refusal(have: Option<ViewWire>, needs: &[(String, ViewWire)]) -> Option<String> {
     const REBUILD: &str = "Run `lingxia dev` without `--installed` (or `--no-launch`) to rebuild \
                            and reinstall it.";
@@ -2767,35 +2768,16 @@ fn installed_refusal(have: Option<ViewWire>, needs: &[(String, ViewWire)]) -> Op
         ));
     };
     let (app_id, need) = needs.iter().find(|(_, need)| !have.renders(need))?;
-    let why = if have.view_abi != need.view_abi {
-        format!(
-            "View ABI {}, but {app_id} needs View ABI {}",
-            have.view_abi, need.view_abi
-        )
-    } else {
-        format!(
-            "wire fields up to {}, but {app_id} needs field {}",
-            have.max_field, need.max_field
-        )
-    };
-    Some(format!("The installed app's View knows {why}. {REBUILD}"))
+    Some(format!(
+        "The installed app's View has contract {have}, but {app_id} was compiled for {need}. {REBUILD}"
+    ))
 }
 
 /// Why the app's View cannot render `app_id`'s compiled pages, and what to do.
-fn view_mismatch(app_id: &str, have: ViewWire, need: ViewWire) -> String {
-    let why = if have.view_abi != need.view_abi {
-        format!(
-            "The app's View speaks View ABI {}, but {app_id} was compiled for View ABI {}",
-            have.view_abi, need.view_abi
-        )
-    } else {
-        format!(
-            "The app's View knows wire fields up to {}, but {app_id} was compiled for field {}",
-            have.max_field, need.max_field
-        )
-    };
+fn view_mismatch(app_id: &str, have: &ViewWire, need: &ViewWire) -> String {
     format!(
-        "{why}, so its GPU pages would be refused. Rebuild and reinstall the app with `lingxia dev`."
+        "The app's View has contract {have}, but {app_id} was compiled for {need}, so its GPU \
+         pages would be refused. Rebuild and reinstall the app with `lingxia dev`."
     )
 }
 
@@ -3430,24 +3412,23 @@ mod tests {
 
     #[test]
     fn an_installed_app_is_refused_only_when_its_view_cannot_render_a_gpu_lxapp() {
-        let wire = |max_field| super::ViewWire {
+        let wire = |contract: &str| super::ViewWire {
             view_abi: 1,
-            max_field,
+            contract: contract.into(),
         };
-        let needs = vec![("demo".to_string(), wire(234))];
-        assert_eq!(super::installed_refusal(Some(wire(234)), &needs), None);
-        assert_eq!(super::installed_refusal(Some(wire(300)), &needs), None);
+        let needs = vec![("demo".to_string(), wire("a1"))];
+        assert_eq!(super::installed_refusal(Some(wire("a1")), &needs), None);
         assert_eq!(
             super::installed_refusal(None, &[]),
             None,
             "WebView-only lxapps need no View"
         );
-        let older = super::installed_refusal(Some(wire(233)), &needs).unwrap();
+        let other = super::installed_refusal(Some(wire("b2")), &needs).unwrap();
         assert!(
-            older.contains("up to 233, but demo needs field 234"),
-            "{older}"
+            other.contains("contract 1/b2, but demo was compiled for 1/a1"),
+            "{other}"
         );
-        assert!(older.contains("without `--installed`"), "{older}");
+        assert!(other.contains("without `--installed`"), "{other}");
         let unknown = super::installed_refusal(None, &needs).unwrap();
         assert!(unknown.contains("built without the GPU View"), "{unknown}");
     }
@@ -3480,51 +3461,49 @@ mod tests {
     }
 
     #[test]
-    fn a_rebuild_that_raises_an_lxapps_wire_is_reported_once_per_change() {
-        let wire = |max_field| super::ViewWire {
+    fn a_rebuild_that_changes_an_lxapps_contract_is_reported_once_per_change() {
+        let wire = |contract: &str| super::ViewWire {
             view_abi: 1,
-            max_field,
+            contract: contract.into(),
         };
-        let have = wire(231);
+        let have = wire("a1");
         let mut reported = std::collections::HashMap::new();
-        let needs = |max_field| vec![("demo".to_string(), wire(max_field))];
-        assert!(super::newly_refused(have, needs(231), &mut reported).is_empty());
-        let refused = super::newly_refused(have, needs(233), &mut reported);
-        assert_eq!(refused, [("demo".to_string(), wire(233))]);
+        let needs = |contract| vec![("demo".to_string(), wire(contract))];
+        assert!(super::newly_refused(&have, needs("a1"), &mut reported).is_empty());
+        let refused = super::newly_refused(&have, needs("b2"), &mut reported);
+        assert_eq!(refused, [("demo".to_string(), wire("b2"))]);
         assert!(
-            super::newly_refused(have, needs(233), &mut reported).is_empty(),
+            super::newly_refused(&have, needs("b2"), &mut reported).is_empty(),
             "the same requirement is not repeated on every save"
         );
         assert_eq!(
-            super::newly_refused(have, needs(234), &mut reported).len(),
+            super::newly_refused(&have, needs("c3"), &mut reported).len(),
             1
         );
-        assert!(super::newly_refused(have, needs(230), &mut reported).is_empty());
+        assert!(super::newly_refused(&have, needs("a1"), &mut reported).is_empty());
         assert_eq!(
-            super::newly_refused(have, needs(234), &mut reported).len(),
+            super::newly_refused(&have, needs("c3"), &mut reported).len(),
             1,
             "renderable again, then refused again: said again"
         );
     }
 
     #[test]
-    fn a_view_mismatch_names_the_wire_and_the_rebuild() {
-        let wire = |view_abi, max_field| super::ViewWire {
-            view_abi,
-            max_field,
+    fn a_view_mismatch_names_both_contracts_and_the_rebuild() {
+        let have = super::ViewWire {
+            view_abi: 6,
+            contract: "a1".into(),
         };
-        let message = super::view_mismatch("demo", wire(1, 223), wire(1, 230));
-        assert!(message.contains("fields up to 223"), "{message}");
+        let need = super::ViewWire {
+            view_abi: 6,
+            contract: "b2".into(),
+        };
+        let message = super::view_mismatch("demo", &have, &need);
         assert!(
-            message.contains("demo was compiled for field 230"),
+            message.contains("contract 6/a1, but demo was compiled for 6/b2"),
             "{message}"
         );
         assert!(message.ends_with("Rebuild and reinstall the app with `lingxia dev`."));
-        let message = super::view_mismatch("demo", wire(1, 300), wire(2, 10));
-        assert!(
-            message.contains("View ABI 1, but demo was compiled for View ABI 2"),
-            "{message}"
-        );
     }
 
     #[test]

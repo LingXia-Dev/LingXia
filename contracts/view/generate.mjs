@@ -1,6 +1,7 @@
 // Every artifact derived from schema.json. `--check` fails on drift instead of writing.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -56,7 +57,6 @@ function validate(schema) {
     keys.add(field.key);
     for (const tag of [field.tags ?? [], field.parent ?? []].flat())
       if (!schema.tags.includes(tag)) throw Error(`schema.json: field ${field.key} names unknown tag ${tag}`);
-    if (field.ignorable !== undefined && field.ignorable !== true) throw Error(`schema.json: field ${field.key} ignorable must be true or absent`);
   }
   validateScales(schema);
   for (const [name, value] of Object.entries(schema.limits ?? {}))
@@ -64,10 +64,6 @@ function validate(schema) {
   for (const [key, entry] of Object.entries(schema.environment ?? {}))
     if (!['none', 'external', ...Object.keys(environmentChecks)].includes(entry.check) || !['device', 'push', 'session'].includes(entry.origin) || typeof entry.type !== 'string')
       throw Error(`schema.json: environment ${key} needs a type, a known check and an origin`);
-  // A reserved tag id keeps its slot: nothing may name it, and native rejects it on the wire.
-  const reserved = tag => tag.startsWith('reserved-');
-  for (const field of schema.fields)
-    if ([field.tags ?? [], field.parent ?? []].flat().some(reserved)) throw Error(`schema.json: field ${field.key} names a reserved tag`);
   const stateIds = (schema.states ?? []).map(state => state.id);
   if (stateIds.some((id, index) => id !== index)) throw Error('schema.json: state ids must be dense and ordered');
   const stateKeys = new Set();
@@ -75,7 +71,7 @@ function validate(schema) {
     if (stateKeys.has(state.key)) throw Error(`schema.json: duplicate state key ${state.key}`);
     stateKeys.add(state.key);
     for (const tag of state.tags ?? []) {
-      if (!schema.tags.includes(tag) || reserved(tag)) throw Error(`schema.json: state ${state.key} names unknown or reserved tag ${tag}`);
+      if (!schema.tags.includes(tag)) throw Error(`schema.json: state ${state.key} names unknown tag ${tag}`);
     }
   }
   const admitted = Object.keys(schema.admission ?? {});
@@ -490,6 +486,9 @@ function rust(schema) {
 
 pub const VIEW_ABI: u32 = ${schema.viewAbi};
 
+/// The exact View contract: a bundle loads only on a host built from the same schema.
+pub const VIEW_CONTRACT: &str = ${JSON.stringify(contractHash(schema))};
+
 /// Wire tag ids.
 pub mod tag {
 ${tags}
@@ -648,12 +647,18 @@ function testingFields(schema) {
   return `${header}export const fieldFor = ${JSON.stringify(sorted)};\n`;
 }
 
+// Keys that only document the schema (and the diagnostics table); every other key shapes what a bundle and its host exchange.
+const DOC_KEYS = new Set(['doc', 'childrenDoc', 'fieldDocs']);
+const withoutDocs = value => Array.isArray(value) ? value.map(withoutDocs)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().filter(key => !DOC_KEYS.has(key)).map(key => [key, withoutDocs(value[key])]))
+  : value;
+/** The exact View contract a bundle and its host must share: a hash of the schema without its docs. */
+export const contractHash = ({ propDocs, errors, ...schema }) => createHash('sha256').update(JSON.stringify(withoutDocs(schema))).digest('hex').slice(0, 16);
+
 function wire(schema) {
   const options = schema.fields.filter(field => schema.options[field.kind]).map(field => [field.key, schema.options[field.kind]]);
   return `${header}export const viewAbi = ${schema.viewAbi};
-export const maxField = ${schema.fields.length - 1};
-// Accessibility-only fields a page drops, with one warning, on a host older than them.
-export const ignorableFields = ${JSON.stringify(schema.fields.filter(field => field.ignorable).map(field => field.key))};
+export const viewContract = ${JSON.stringify(contractHash(schema))};
 export const tags = ${object(schema.tags.map((name, id) => [name, id]))};
 export const field = ${object(schema.fields.map(field => [field.key, field.id]))};
 export const state = ${object((schema.states ?? []).map(state => [state.key, state.id]))};
@@ -670,7 +675,7 @@ function validateAuthor(schema) {
       if (!keys.has(target)) throw Error(`schema.json: style ${name} lowers to unknown field ${target}`);
   for (const [name, element] of Object.entries(schema.elements)) {
     for (const form of [element, element.block].filter(Boolean)) {
-      if (!schema.tags.includes(form.wire) || form.wire.startsWith('reserved-')) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
+      if (!schema.tags.includes(form.wire)) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
       elementStyle(schema, form);
     }
     // A callback takes the bare value if and only if the element has a prop it writes back (value, open,

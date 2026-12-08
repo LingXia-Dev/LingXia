@@ -54,7 +54,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
   }
   ```
 - In `lingxia dev`, saving View code swaps GPU pages in place, keeping `useLocal`, `useRef` values that are plain data (others restart, with a `VIEW_SWAP` warning), scroll and focus; Logic or config edits rebuild and reopen. `console.*` in View code goes to the app log (`lxdev logs`).
-- Build problems carry `file:line:col`. JSX evaluated at module scope fails (`VIEW_SCOPE`): build it inside the component. `VIEW_COMPAT` means the installed host is older than the bundle. `VIEW_PERF` warnings do not stop the build.
+- Build problems carry `file:line:col`. JSX evaluated at module scope fails (`VIEW_SCOPE`): build it inside the component. `VIEW_COMPAT` means the host app and the bundle were built by different LingXia versions. `VIEW_PERF` warnings do not stop the build.
 
 ## Layout
 

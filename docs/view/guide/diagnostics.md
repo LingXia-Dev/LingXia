@@ -171,12 +171,10 @@ export function render() {
 ## `VIEW_COMPAT`
 
 ```text
-VIEW_COMPAT: this View bundle requires a compatible native host (ABI <abi>, field <n>, candidate-transactions, bounded-jobs)
-VIEW_COMPAT: <prop> needs wire field <n> (<field>), but this app's native View (LingXia <version>) knows fields up to <m>; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave <prop> out
+VIEW_COMPAT: this View bundle needs View contract <abi>/<hash>, but the native host has <abi>/<hash>; build the lxapp and the app with the same LingXia version
 ```
 
-The page uses something newer than the installed host knows. The first form refuses the page before any
-of it runs; the second fails the render that first writes the field. The user sees "update the app",
-and a dev build shows the message under it. Update the host app (or the SDK it embeds); rebuilding the
-page does not help. See
+The page was built by another LingXia version than the host app. It is refused before any of it runs;
+the user sees "update the app", and a dev build shows the message under it. Build both with the same
+LingXia version. See
 [Limits and compatibility](limits-and-compatibility.md).

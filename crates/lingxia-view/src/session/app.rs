@@ -117,9 +117,6 @@ mod tests {
     fn runaway_action_microtasks_are_drained_before_a_sibling_runs() {
         crate::session::tests::hard_deadline(|| {
             crate::session::tests::short_limit();
-            if !crate::session::tests::bounded_jobs() {
-                return;
-            }
             let mut app = ViewApp::new(2).unwrap();
             let bad = app.create(&source("function render(){return h('button',{onClick:()=>{const loop=()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;Promise.resolve().then(loop)};loop()}},'run')}"), false).unwrap();
             let good = app
@@ -318,9 +315,6 @@ mod tests {
     #[test]
     fn a_page_that_swallows_its_abort_still_times_out() {
         crate::session::tests::hard_deadline(|| {
-            if !crate::session::tests::bounded_jobs() {
-                return;
-            }
             let mut app = flag_only_app();
             let good = healthy(&mut app);
             for render in [

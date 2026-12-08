@@ -217,7 +217,8 @@ for (const prop of api.props) {
   for (const value of new Set(prop.variants.flatMap(variant => literals(variant.type)))) find('literal-case', `prop ${prop.name}: "${value}"`);
 }
 for (const field of fields) {
-  if (standardTypes.test(field.owner) || standardProps.test(field.name)) continue;
+  // An error's `name` is the ECMAScript / DOMException one (`AbortError`, `TimeoutError`).
+  if (standardTypes.test(field.owner) || standardProps.test(field.name) || (field.name === 'name' && /Error$/.test(field.owner))) continue;
   for (const value of new Set(literals(field.type))) find('literal-case', `${field.owner}.${field.name}: "${value}"`);
 }
 

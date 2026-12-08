@@ -471,9 +471,7 @@ impl ViewSession {
             (ms, false)
         };
         let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-        let source = format!(
-            "typeof __lingxiaCanvasFrame === 'function' ? __lingxiaCanvasFrame({ms}, [{list}], {first_only}) : -1"
-        );
+        let source = format!("__lingxiaCanvasFrame({ms}, [{list}], {first_only})");
         let started = std::time::Instant::now();
         let due = self.execute(|| {
             self.context
@@ -795,9 +793,7 @@ impl ViewSession {
                 path.map_err(|e| e.to_string())?,
                 error.map_err(|e: serde_json::Error| e.to_string())?,
             );
-            let source = format!(
-                "typeof __lingxiaCanvasPicture === 'function' && __lingxiaCanvasPicture({token}, {path}, {error})"
-            );
+            let source = format!("__lingxiaCanvasPicture({token}, {path}, {error})");
             let ran = self.execute(|| {
                 self.context
                     .eval::<JSValue>(Source::from_bytes(source.as_bytes()))
@@ -891,9 +887,7 @@ impl ViewSession {
     /// Runs `paint` again for the canvases `ids` names (a JS array, or `null` for every one):
     /// what it measured has changed. The drawings it queues reach the next frame.
     pub(super) fn canvas_repaint(&self, ids: &str) -> Result<(), String> {
-        let source = format!(
-            "typeof __lingxiaCanvasRepaint === 'function' && __lingxiaCanvasRepaint({ids})"
-        );
+        let source = format!("__lingxiaCanvasRepaint({ids})");
         let ran = self.execute(|| {
             self.context
                 .eval::<JSValue>(Source::from_bytes(source.as_bytes()))
@@ -976,9 +970,7 @@ fn placed(record: &Record) -> String {
 fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let queue: JSArray = context
-        .eval(Source::from_bytes(
-            "typeof __lingxiaTakeCanvas === 'function' ? __lingxiaTakeCanvas() : []",
-        ))
+        .eval(Source::from_bytes("__lingxiaTakeCanvas()"))
         .map_err(fail)?;
     let len = queue.len().map_err(|e| e.to_string())?;
     if len as usize > limits::CANVAS_OPS {

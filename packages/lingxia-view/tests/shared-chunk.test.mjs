@@ -48,8 +48,6 @@ test('two pages share one View chunk and neither page bundles the runtime', asyn
     assert.doesNotMatch(a, /^\s*(import|export)\b/m, 'a classic script, not a module');
     assert.ok(!b.includes('__lingxiaPrepareWindows'), 'page B does not bundle runtime internals');
 
-    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia View module; ', ''));
-    assert.ok(headerA.requiredFeatures.includes('view-chunks'), 'page declares view-chunks feature');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -167,8 +165,6 @@ test('a build with chunks: false stays single-file', async () => {
     const a = await readFile(join(out, 'pages', 'a', 'index.js'), 'utf8');
     assert.ok(!a.includes('lx:view/'), 'no chunk imports');
     assert.ok(!existsSync(join(out, '_view')), 'no _view directory emitted');
-    const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia View module; ', ''));
-    assert.ok(!headerA.requiredFeatures.includes('view-chunks'));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -259,10 +255,10 @@ const RUN_CHUNKED = `
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import { viewAbi, maxField } from ${JSON.stringify(new URL('../src/generated/wire.js', import.meta.url).href)};
+import { viewAbi, viewContract } from ${JSON.stringify(new URL('../src/generated/wire.js', import.meta.url).href)};
 const [dist, page, language] = process.argv.slice(1);
 const context = vm.createContext({
-  __lingxiaViewHost: { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] },
+  __lingxiaViewHost: { viewAbi, contract: viewContract },
   console, setTimeout, clearTimeout, queueMicrotask,
 });
 const source = readFileSync(join(dist, page), 'utf8');

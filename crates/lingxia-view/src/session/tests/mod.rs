@@ -746,26 +746,6 @@ pub(crate) fn hard_deadline(spec: impl FnOnce() + Send + 'static) {
     }
 }
 
-pub(crate) fn bounded_jobs() -> bool {
-    crate::engine::supports(crate::engine::Feature::BoundedJobs)
-}
-
-#[test]
-fn engines_without_bounded_jobs_refuse_page_actions() {
-    if bounded_jobs() {
-        return;
-    }
-    let mut page =
-        ViewSession::new_with_logic(&source("function render(){return h('text',{},'x')}"), true)
-            .unwrap();
-    assert!(
-        page.configure_actions(&serde_json::json!({"__names":[],"__modes":{}}))
-            .is_err()
-    );
-    let error = page.begin_bridge().unwrap_err();
-    assert!(error.contains("VIEW_ACTION"), "{error}");
-}
-
 /// The bundled runtime the page compiler links, published with `render` as the page.
 pub(crate) fn source(render: &str) -> String {
     page(&format!(
@@ -780,24 +760,21 @@ pub(crate) const CHECK: &str = "if(__lx_load(__lx_abort,0))throw __lx_abort;";
 
 /// A page file as the compiler emits it, around the cjs `body`.
 pub(crate) fn page(body: &str) -> String {
-    script_module(
-        body,
-        serde_json::json!({
-            "viewAbi": crate::protocol::VIEW_ABI,
-            "minField": 0,
-            "requiredFeatures": ["script-modules"],
-            "compiler": "test",
-        }),
-    )
+    script_module(body, manifest())
 }
 
-/// `body` wrapped into a module function under `manifest`, which gains `script-modules` and
-/// the checkpoint count.
+/// The manifest the compiler writes for this crate's View contract, holding no checkpoints.
+pub(crate) fn manifest() -> serde_json::Value {
+    serde_json::json!({
+        "viewAbi": crate::protocol::VIEW_ABI,
+        "contract": crate::protocol::VIEW_CONTRACT,
+        "compiler": "test",
+        "checkpoints": 0,
+    })
+}
+
+/// `body` wrapped into a module function under `manifest`, which gains the checkpoint count.
 pub(crate) fn script_module(body: &str, mut manifest: serde_json::Value) -> String {
-    let features = manifest["requiredFeatures"].as_array_mut().unwrap();
-    if !features.iter().any(|f| f == "script-modules") {
-        features.push("script-modules".into());
-    }
     manifest["checkpoints"] = body.matches(CHECK).count().into();
     format!(
         "// LingXia View module; {manifest}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{body}\n}})"
@@ -806,9 +783,6 @@ pub(crate) fn script_module(body: &str, mut manifest: serde_json::Value) -> Stri
 
 #[test]
 fn committed_channel_resource_opens_without_input_and_quiesces_after_redraw() {
-    if !bounded_jobs() {
-        return;
-    }
     use serde_json::json;
     let module = source(
         &(String::from(
@@ -845,9 +819,6 @@ fn committed_channel_resource_opens_without_input_and_quiesces_after_redraw() {
 
 #[test]
 fn stream_bridge_events_render_and_cancel_through_the_page_endpoint() {
-    if !bounded_jobs() {
-        return;
-    }
     use serde_json::json;
     let module = source(
         &(String::from(
@@ -877,9 +848,6 @@ fn stream_bridge_events_render_and_cancel_through_the_page_endpoint() {
 
 #[test]
 fn channel_bridge_opens_delivers_and_sends_on_the_bound_endpoint() {
-    if !bounded_jobs() {
-        return;
-    }
     use serde_json::json;
     let module = source(
         &(String::from(
@@ -1715,9 +1683,6 @@ fn text_events_are_typed_generation_bound_and_safely_encoded() {
 
 #[test]
 fn bridge_needs_a_connection_and_state_then_roundtrips_actions() {
-    if !bounded_jobs() {
-        return;
-    }
     use serde_json::json;
     let source = source(
         &(String::from(
@@ -1818,9 +1783,6 @@ fn an_unbound_checkbox_owns_its_state_and_reports_each_change_once() {
 
 #[test]
 fn action_response_runs_async_continuation_on_view_worker() {
-    if !bounded_jobs() {
-        return;
-    }
     let source = source(
         "function render({actions}){const n=useLocal(0);return h('button',{onClick:async()=>{const result=await actions.increment({step:1});n.set(result.count)}},n.value)}",
     );
@@ -1848,9 +1810,6 @@ fn action_response_runs_async_continuation_on_view_worker() {
 
 #[test]
 fn leave_request_updates_view_and_waits_for_explicit_confirmation() {
-    if !bounded_jobs() {
-        return;
-    }
     use serde_json::{Value, json};
     let source = source(
         "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.answer(true)},guard.leaving??'editing')}",
@@ -2044,9 +2003,6 @@ fn the_eval_budget_scales_only_in_debug_builds() {
 fn a_render_that_runs_out_of_time_names_the_element_it_was_building() {
     hard_deadline(|| {
         short_limit();
-        if !bounded_jobs() {
-            return;
-        }
         let module = source(
             "function Spin(){if(__lx_load(__lx_abort,0))throw __lx_abort;for(;;){if(__lx_load(__lx_abort,0))throw __lx_abort;}}\nfunction render(){return h('view',{__loc:'page.tsx:2:10'},h(Spin,{__loc:'page.tsx:3:5'}))}",
         );
@@ -2140,9 +2096,6 @@ fn console_lines_from_module_code_and_handlers_reach_the_host() {
 fn a_handler_that_runs_out_of_time_names_no_element() {
     hard_deadline(|| {
         short_limit();
-        if !bounded_jobs() {
-            return;
-        }
         // List rows resolve while encoding, after the page's own elements: the last of them must
         // not be blamed for a handler that spins later.
         let module = source(
@@ -2471,9 +2424,6 @@ const BURNING: &str = "function render({data}){__burn(data.burn);if(data.hang)fo
 /// and loops forever on `{data.hang}`, where only the interrupt stops it.
 fn burning_page() -> Option<ViewSession> {
     crate::engine::thread_clock::ThreadClock::current()?;
-    if !bounded_jobs() {
-        return None;
-    }
     let session = ViewSession::new_with_logic(&source(BURNING), true).ok()?;
     let burn = crate::engine::JSFunc::new(&session.context, |ms: f64| {
         let clock = crate::engine::thread_clock::ThreadClock::current().unwrap();
@@ -2615,7 +2565,7 @@ fn microtasks_past_the_budget_finish_and_only_the_limit_stops_them() {
     ));
     let mut page = ViewSession::new(&module).unwrap();
     assert_eq!(page.layout(100, 100, 1.0).unwrap().nodes[0].text, "done");
-    if !bounded_jobs() || !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
+    if !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
         return;
     }
     hard_deadline(|| {
@@ -2681,9 +2631,6 @@ fn a_render_that_throws_and_then_passes_the_limit_fails_the_page() {
     let Some(clock) = crate::engine::thread_clock::ThreadClock::current() else {
         return;
     };
-    if !bounded_jobs() {
-        return;
-    }
     let module = source(
         "function render(){return h('view',{},h('text',{key:'a'},'x'),h('text',{key:'a'},'y'))}",
     );

@@ -3,17 +3,11 @@
 //! through the private execution-time-limit SPI.
 //! JavaScriptCore drains microtasks when the outermost call returns, inside that call's budget,
 //! and collects on its own schedule.
-use super::{Engine, Feature};
+use super::Engine;
 
 pub(crate) struct JavaScriptCore;
 
 impl Engine for JavaScriptCore {
-    const FEATURES: &'static [Feature] = &[
-        Feature::CandidateTransactions,
-        Feature::BoundedJobs,
-        Feature::ViewChunks,
-        Feature::ScriptModules,
-    ];
     const PREEMPTIBLE: bool = cfg!(any(
         target_os = "windows",
         all(target_os = "macos", feature = "jscore-interrupt")

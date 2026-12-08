@@ -152,17 +152,10 @@ mod tests {
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    fn manifest(features: &[&str]) -> serde_json::Value {
-        serde_json::json!({
-            "viewAbi": crate::protocol::VIEW_ABI,
-            "minField": 102,
-            "requiredFeatures": features,
-            "compiler": "0.30.0",
-        })
-    }
+    use crate::session::tests::manifest;
 
     fn chunk_with_runtime(extra: &str, build_id: Option<&str>) -> String {
-        let mut manifest = manifest(&["candidate-transactions", "bounded-jobs"]);
+        let mut manifest = manifest();
         if let Some(id) = build_id {
             manifest["chunkBuildId"] = serde_json::json!(id);
         }
@@ -181,7 +174,7 @@ mod tests {
         build_id: Option<&str>,
         catalogue_chunk: Option<&str>,
     ) -> String {
-        let mut manifest = manifest(&["candidate-transactions", "bounded-jobs", "view-chunks"]);
+        let mut manifest = manifest();
         if let Some(id) = build_id {
             manifest["chunkBuildId"] = serde_json::json!(id);
         }
@@ -199,7 +192,7 @@ mod tests {
     fn catalogue(tag: &str, messages: &str) -> String {
         script_module(
             &format!("globalThis.__lingxiaRegisterCatalogue('{tag}', {messages});"),
-            manifest(&["candidate-transactions", "bounded-jobs"]),
+            manifest(),
         )
     }
 
@@ -362,15 +355,10 @@ mod tests {
             "_view/i18ntest/zh-CN.js" => Ok(zh.clone()),
             _ => Err(ChunkLoadError::NotFound),
         });
-        let manifest = serde_json::json!({
-            "viewAbi": crate::protocol::VIEW_ABI,
-            "minField": 102,
-            "requiredFeatures": ["candidate-transactions", "bounded-jobs", "view-chunks"],
-            "compiler": "0.30.0",
-            "catalogueChunk": "lx:view/i18ntest",
-            "catalogueSource": "en-US",
-            "catalogueLanguages": ["en-US", "zh-CN"],
-        });
+        let mut manifest = manifest();
+        manifest["catalogueChunk"] = "lx:view/i18ntest".into();
+        manifest["catalogueSource"] = "en-US".into();
+        manifest["catalogueLanguages"] = serde_json::json!(["en-US", "zh-CN"]);
         let page = script_module(
             "const { runtimeReady } = require('lx:view/i18ntest');
 if (!runtimeReady) throw Error('missing');
@@ -413,15 +401,10 @@ globalThis.__lingxiaRender = ({ env }) => h('text', {}, (globalThis.__cat[env.la
             "_view/i18nbcp/zh-CN.js" => Ok(zh.clone()),
             _ => Err(ChunkLoadError::NotFound),
         });
-        let manifest = serde_json::json!({
-            "viewAbi": crate::protocol::VIEW_ABI,
-            "minField": 102,
-            "requiredFeatures": ["candidate-transactions", "bounded-jobs", "view-chunks"],
-            "compiler": "0.30.0",
-            "catalogueChunk": "lx:view/i18nbcp",
-            "catalogueSource": "en-US",
-            "catalogueLanguages": ["en-US", "zh-CN"],
-        });
+        let mut manifest = manifest();
+        manifest["catalogueChunk"] = "lx:view/i18nbcp".into();
+        manifest["catalogueSource"] = "en-US".into();
+        manifest["catalogueLanguages"] = serde_json::json!(["en-US", "zh-CN"]);
         let page = script_module(
             "const { runtimeReady } = require('lx:view/i18nbcp');
 if (!runtimeReady) throw Error('missing');
@@ -459,18 +442,13 @@ globalThis.__lingxiaRender = () => h('text', {}, (globalThis.__cat['zh-CN']?.gre
             "globalThis.__runs = (globalThis.__runs || 0) + 1; exports.same = {};",
             None,
         );
-        let cycle_a = script_module(
-            "exports.a = require('lx:view/cycleb');",
-            manifest(&["view-chunks"]),
-        );
-        let cycle_b = script_module(
-            "exports.b = require('lx:view/cyclea');",
-            manifest(&["view-chunks"]),
-        );
-        let esm = format!(
-            "// LingXia View module; {}\nexport const runtimeReady = true;",
-            manifest(&[])
-        );
+        let cycle_a = script_module("exports.a = require('lx:view/cycleb');", manifest());
+        let cycle_b = script_module("exports.b = require('lx:view/cyclea');", manifest());
+        // An older compiler's bundle: another contract, and an ES module.
+        let mut old_manifest = manifest();
+        old_manifest["contract"] = "0000000000000000".into();
+        let esm =
+            format!("// LingXia View module; {old_manifest}\nexport const runtimeReady = true;");
         let loader: ChunkLoader = Arc::new(move |path| match path {
             "_view/counted.js" => Ok(counted.clone()),
             "_view/cyclea.js" => Ok(cycle_a.clone()),

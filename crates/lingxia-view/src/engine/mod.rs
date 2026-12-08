@@ -44,33 +44,8 @@ pub(crate) use rong::quickjs::{
 #[cfg(view_engine = "quickjs")]
 pub(crate) type Active = quickjs::QuickJs;
 
-/// A module feature an engine adapter implements for compiled UI bundles.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Feature {
-    /// Candidate render/commit/discard of View output.
-    CandidateTransactions,
-    /// Microtasks drain inside the frame budget and a runaway job can be interrupted.
-    BoundedJobs,
-    /// Shared per-lxapp View chunks and per-language catalogues via `lx:view/*`.
-    ViewChunks,
-    /// Files are classic scripts completing to `function (require, module, exports, __lx_abort, __lx_load)`.
-    ScriptModules,
-}
-
-impl Feature {
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::CandidateTransactions => "candidate-transactions",
-            Self::BoundedJobs => "bounded-jobs",
-            Self::ViewChunks => "view-chunks",
-            Self::ScriptModules => "script-modules",
-        }
-    }
-}
-
 /// The per-engine half of a View isolate. Capabilities come from the impl, never from target lists.
 pub(crate) trait Engine {
-    const FEATURES: &'static [Feature];
     /// Whether the budget watchdog can interrupt running script natively; without it, only the
     /// page's checkpoints stop it.
     const PREEMPTIBLE: bool;
@@ -107,15 +82,6 @@ pub(crate) trait Engine {
     fn drain_jobs(context: &JSContext) -> Result<(), String>;
     /// Drain under interruption before dropping a failed context or running a sibling page.
     fn discard_jobs(context: &JSContext);
-}
-
-/// Features the linked engine provides.
-pub fn features() -> &'static [Feature] {
-    <Active as Engine>::FEATURES
-}
-
-pub(crate) fn supports(feature: Feature) -> bool {
-    features().contains(&feature)
 }
 
 #[cfg(test)]
@@ -289,9 +255,7 @@ pub(crate) fn decode_buffer(
         context,
         |held| {
             if held > 0 {
-                let invoke = format!(
-                    "(typeof __lingxiaWireAck === 'function' && __lingxiaWireAck({held}), {invoke})"
-                );
+                let invoke = format!("(__lingxiaWireAck({held}), {invoke})");
                 context.eval(Source::from_bytes(invoke.as_bytes()))
             } else {
                 context.eval(Source::from_bytes(invoke.as_bytes()))

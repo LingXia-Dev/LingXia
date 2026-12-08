@@ -1,17 +1,11 @@
 //! JSVM adapter. Nothing preempts script: the budget sets the page's flag and the page's
 //! checkpoints stop it. The host decides when microtasks run; JSVM collects on its own schedule.
 //! Not yet run on a device.
-use super::{Engine, Feature};
+use super::Engine;
 
 pub(crate) struct Jsvm;
 
 impl Engine for Jsvm {
-    const FEATURES: &'static [Feature] = &[
-        Feature::CandidateTransactions,
-        Feature::BoundedJobs,
-        Feature::ViewChunks,
-        Feature::ScriptModules,
-    ];
     const PREEMPTIBLE: bool = false;
     #[cfg(test)]
     const PAGE_INTL: bool = true;

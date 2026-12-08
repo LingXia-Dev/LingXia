@@ -17,7 +17,6 @@ impl ViewSession {
         self.reset()?;
         self.state = crate::session::state::StateReplica::default();
         self.connected = false;
-        require_bounded_jobs()?;
         self.eval("__lingxiaConfigureActions(globalThis.__lingxiaActionCatalog)")?;
         self.connected = true;
         Ok(())
@@ -64,9 +63,7 @@ impl ViewSession {
     pub fn take_overlay_timers(&self) -> Result<Vec<(u64, u64)>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaTakeOverlayTimers === 'function' ? __lingxiaTakeOverlayTimers() : '[]'",
-                ))
+                .eval(Source::from_bytes("__lingxiaTakeOverlayTimers()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         serde_json::from_str(&json).map_err(|e| e.to_string())
@@ -76,9 +73,7 @@ impl ViewSession {
     pub(crate) fn take_haptic(&self) -> Result<bool, String> {
         self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaTakeHaptic === 'function' && __lingxiaTakeHaptic()",
-                ))
+                .eval(Source::from_bytes("__lingxiaTakeHaptic()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
     }
@@ -87,9 +82,7 @@ impl ViewSession {
     pub(crate) fn take_key_commands(&self) -> Result<Option<Vec<String>>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaTakeKeyCommands === 'function' ? __lingxiaTakeKeyCommands() : 'null'",
-                ))
+                .eval(Source::from_bytes("__lingxiaTakeKeyCommands()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         serde_json::from_str(&json).map_err(|e| e.to_string())
@@ -98,10 +91,7 @@ impl ViewSession {
     /// A key the page's newest `useKeyCommand` for it runs, as a handler; true when one ran.
     pub fn key_command(&mut self, key: &str) -> Result<bool, String> {
         let key = serde_json::to_string(key).map_err(|e| e.to_string())?;
-        let call = format!(
-            "typeof __lingxiaKeyCommand === 'function' && __lingxiaKeyCommand({key},{})",
-            self.event_time()
-        );
+        let call = format!("__lingxiaKeyCommand({key},{})", self.event_time());
         self.send_loudness()?;
         let ran: bool = self.execute(|| {
             self.context
@@ -116,9 +106,7 @@ impl ViewSession {
     pub(crate) fn take_reveals(&self) -> Result<Vec<(String, bool)>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaTakeReveals === 'function' ? __lingxiaTakeReveals() : '[]'",
-                ))
+                .eval(Source::from_bytes("__lingxiaTakeReveals()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         let raw: Vec<serde_json::Value> = serde_json::from_str(&json).map_err(|e| e.to_string())?;
@@ -140,9 +128,7 @@ impl ViewSession {
     pub(crate) fn take_frame_measures(&self) -> Result<Vec<(u64, u64)>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaTakeFrameMeasures === 'function' ? __lingxiaTakeFrameMeasures() : '[]'",
-                ))
+                .eval(Source::from_bytes("__lingxiaTakeFrameMeasures()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         serde_json::from_str(&json).map_err(|e| e.to_string())
@@ -158,7 +144,7 @@ impl ViewSession {
         self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!("typeof __lingxiaFrameMeasured === 'function' && __lingxiaFrameMeasured({token}, JSON.parse({json}))").as_bytes(),
+                    format!("__lingxiaFrameMeasured({token}, JSON.parse({json}))").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
@@ -166,10 +152,7 @@ impl ViewSession {
 
     /// A close request for the innermost overlay that takes one; `reason` is a fixed name.
     pub fn escape(&self, reason: &'static str) -> Result<bool, String> {
-        let script = format!(
-            "typeof __lingxiaEscape === 'function' && __lingxiaEscape({})",
-            serde_json::Value::from(reason)
-        );
+        let script = format!("__lingxiaEscape({})", serde_json::Value::from(reason));
         self.execute(|| {
             self.context
                 .eval(Source::from_bytes(script.as_bytes()))
@@ -182,9 +165,7 @@ impl ViewSession {
     pub fn page_left(&self) -> Result<bool, String> {
         self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaPageLeft === 'function' && __lingxiaPageLeft()",
-                ))
+                .eval(Source::from_bytes("__lingxiaPageLeft()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
     }
@@ -195,7 +176,7 @@ impl ViewSession {
         self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!("typeof __lingxiaOpenPicker === 'function' && __lingxiaOpenPicker(JSON.parse({request}))").as_bytes(),
+                    format!("__lingxiaOpenPicker(JSON.parse({request}))").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
@@ -207,10 +188,7 @@ impl ViewSession {
         self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!(
-                        "typeof __lingxiaPickerKey === 'function' && __lingxiaPickerKey({key})"
-                    )
-                    .as_bytes(),
+                    format!("__lingxiaPickerKey({key})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
@@ -223,7 +201,7 @@ impl ViewSession {
             self.context
                 .eval(Source::from_bytes(
                     format!(
-                        "typeof __lingxiaPickerIdentity === 'function' && __lingxiaPickerIdentity() === {identity} && (__lingxiaClosePicker(), true)"
+                        "__lingxiaPickerIdentity() === {identity} && (__lingxiaClosePicker(), true)"
                     )
                     .as_bytes(),
                 ))
@@ -235,9 +213,7 @@ impl ViewSession {
     pub(crate) fn take_view_picker_results(&self) -> Result<Vec<PickerChoice>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaTakePickerResults === 'function' ? __lingxiaTakePickerResults() : '[]'",
-                ))
+                .eval(Source::from_bytes("__lingxiaTakePickerResults()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         serde_json::from_str(&json).map_err(|e| e.to_string())
@@ -249,10 +225,7 @@ impl ViewSession {
         self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!(
-                        "typeof __lingxiaInterest === 'function' && __lingxiaInterest({target}, {nth}, {show})"
-                    )
-                    .as_bytes(),
+                    format!("__lingxiaInterest({target}, {nth}, {show})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
@@ -264,10 +237,7 @@ impl ViewSession {
         self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!(
-                        "typeof __lingxiaDismissHints === 'function' && __lingxiaDismissHints({keep})"
-                    )
-                    .as_bytes(),
+                    format!("__lingxiaDismissHints({keep})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
@@ -279,10 +249,7 @@ impl ViewSession {
         self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!(
-                        "typeof __lingxiaCloseAfter === 'function' && __lingxiaCloseAfter({id})"
-                    )
-                    .as_bytes(),
+                    format!("__lingxiaCloseAfter({id})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
@@ -300,7 +267,6 @@ impl ViewSession {
     }
 
     pub fn configure_actions(&self, metadata: &serde_json::Value) -> Result<(), String> {
-        require_bounded_jobs()?;
         let json = serde_json::to_string(&metadata.to_string()).map_err(|e| e.to_string())?;
         self.eval(&format!("__lingxiaConfigureActions(JSON.parse({json}))"))
     }
@@ -316,9 +282,7 @@ impl ViewSession {
     pub fn has_local_updates(&self) -> Result<bool, String> {
         self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaHasLocalUpdates === 'function' && __lingxiaHasLocalUpdates()",
-                ))
+                .eval(Source::from_bytes("__lingxiaHasLocalUpdates()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
     }
@@ -406,9 +370,7 @@ impl ViewSession {
     pub fn take_automation_results(&self) -> Result<Vec<AutomationOutcome>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaTakeAutomationResults === 'function' ? __lingxiaTakeAutomationResults() : '[]'",
-                ))
+                .eval(Source::from_bytes("__lingxiaTakeAutomationResults()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         let entries: Vec<serde_json::Value> =
@@ -455,15 +417,6 @@ impl ViewSession {
 
 /// A settled automation call: its id and the action's value or `CODE: message`.
 pub type AutomationOutcome = (u64, Result<serde_json::Value, String>);
-
-// Page actions resolve through microtasks; an unbounded continuation would hang the worker.
-fn require_bounded_jobs() -> Result<(), String> {
-    if crate::engine::supports(crate::engine::Feature::BoundedJobs) {
-        Ok(())
-    } else {
-        Err("VIEW_ACTION: this engine cannot bound View microtasks".into())
-    }
-}
 
 /// One choice of the View's picker: the control's native identity and its value, `None` for a
 /// cancel; a select's choice carries its option index.

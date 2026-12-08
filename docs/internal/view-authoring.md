@@ -265,7 +265,7 @@ Every compiled file (page, shared chunk `_view/<id>.js`, catalogue
 JavaScriptCore's C API and JSVM cannot load modules:
 
 ```js
-// LingXia View module; {"viewAbi":4,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
+// LingXia View module; {"viewAbi":6,"contract":"3f2a…","compiler":"…","checkpoints":26,…}
 (function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {/* compatibility check */}
 /* esbuild format:'cjs' output; lx:view/* imports are require("lx:view/…") */
 })
@@ -273,10 +273,14 @@ JavaScriptCore's C API and JSVM cannot load modules:
 
 The host evaluates it, calls the function with `(require, module,
 module.exports, abort, Atomics.load)` and caches each `lx:view/*` chunk's `module.exports`
-per page context. The manifest line declares `viewAbi`, `minField`, the required
-engine features and the compiler version; the check inside the wrapper refuses
-an older host before author code runs, so an old host refuses a newer page up
-front instead of failing mid-render.
+per page context. The manifest line declares `viewAbi`, `contract` and the
+compiler version. `contract` is a hash of `schema.json` without its docs and
+diagnostics, generated into the runtime (`viewContract`) and the crate
+(`VIEW_CONTRACT`). A bundle runs only on a host of the identical `viewAbi` and
+`contract`: the host refuses any other before evaluating the file, and the check
+inside the wrapper refuses it again before author code runs. Unknown manifest
+keys are refused too. There is no skew between a toolchain and a host: an lxapp
+and the app that renders it are built from the same LingXia version.
 
 - `__lx_abort` is the page's abort flag (`Uint32Array(1)`), read through
   `__lx_load`, the host's `Atomics.load` captured before guest code runs, so a
@@ -291,19 +295,6 @@ front instead of failing mid-render.
 - Dev source maps are shifted for the inserted text, so runtime errors still
   name the author's column.
 
-- `minField` is a lower bound: the highest non-ignorable field the page's JSX
-  props, literal style keys and class rules name on an element that takes it,
-  never words in strings or comments.
-- The encoder is the exact check: a non-ignorable field past the host's
-  `maxField` fails that render with `VIEW_COMPAT`, which the host shows as
-  "update the app".
-- Mark a new field `"ignorable": true` in `schema.json` only when it is
-  accessibility-only, or a hint the runtime adds that the author never wrote
-  and whose absence keeps the older behaviour (`menuTrigger`, `interestDelay`):
-  on a host below it, the encoder leaves it out with one `VIEW_COMPAT` warning.
-  A field the author writes that changes layout, paint or behaviour (roles
-  included) is never ignorable, because dropping it would draw a different
-  page than the author wrote.
-
-Changing the ABI or features needs both JS banner tests and native rejection
-tests.
+Bump `viewAbi` for a runtime↔host change the schema does not describe (a hook's
+arguments, a payload shape); any schema change moves `contract` by itself. Either
+change needs both JS banner tests and native rejection tests.

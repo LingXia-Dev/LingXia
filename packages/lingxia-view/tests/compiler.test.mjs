@@ -10,11 +10,11 @@ import { viewScript } from '../compiler/compatibility.mjs';
 import { stabilizeClosures } from '../compiler/stable-closures.mjs';
 import { classElementProblem } from '../src/style/hints.js';
 import { runInNewContext } from 'node:vm';
-import { viewAbi, maxField, field } from '../src/generated/wire.js';
+import { viewAbi, viewContract } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi, contract: viewContract };
 const clean = source => assert.deepEqual(audit(source, 'page.tsx'), []);
 const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('\n'), pattern);
 
@@ -32,67 +32,20 @@ async function load(root, name = 'page') {
 }
 const describePage = (view = { data: {}, env: {} }) => globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, view);
 
-test('compiled entry refuses old native and missing capabilities before author code runs', () => {
-  const source = viewScript('0.25.1', { minField: 200 }, 'globalThis.didRender = true;');
+test('a compiled entry runs only on a host of its exact View contract, refusing before author code runs', () => {
+  const source = viewScript('0.25.1', {}, 'globalThis.didRender = true;');
   const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
-  const features = ['candidate-transactions', 'bounded-jobs', 'script-modules'];
-  for (const host of [undefined, { viewAbi, maxField, features: [] }, { viewAbi, features }, { viewAbi, maxField: 199, features },
-    { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
+  for (const host of [undefined, { viewAbi }, { contract: viewContract },
+    { viewAbi, contract: '0000000000000000' },
     // A host of the previous ABI refuses these bundles: the wire ids moved.
-    { viewAbi: 3, maxField, features }]) {
+    { viewAbi: viewAbi - 1, contract: viewContract }]) {
     const context = { __lingxiaViewHost: host };
     assert.throws(() => run(context), /VIEW_COMPAT/);
     assert.equal(context.didRender, undefined);
   }
-  for (const host of [globalThis.__lingxiaViewHost, { ...globalThis.__lingxiaViewHost, maxField: 200 }]) {
-    const context = { __lingxiaViewHost: host };
-    run(context);
-    assert.equal(context.didRender, true);
-  }
-});
-
-const floorOf = source => JSON.parse(source.slice(source.indexOf('{'), source.indexOf('\n'))).minField;
-
-test('a page asks the host only for the fields its JSX names, not for words in strings or comments', async () => {
-  await project({
-    'plain.tsx': 'export function render() { return <text>Hello</text>; }',
-    'mentions.tsx': `// aria-controls, hover:bg-accent and pickerRequest are only words here.
-export function render() { const note = 'aria-controls hover:bg-accent pickerRequest'; return <text>{note}</text>; }`,
-    'combobox.tsx': 'export function render() { return <input aria-label="City" role="combobox" aria-controls="cities"/>; }',
-    'hover.tsx': 'export function render() { return <button onClick={() => {}} className="hover:bg-accent">Go</button>; }',
-    'titled.tsx': 'export function render() { return <page title="Map"><view bleed /></page>; }',
-    'marked.tsx': 'export function render() { return <textarea aria-label="B" value="**"><span shorthand>**</span></textarea>; }',
-  }, async (root, build) => {
-    for (const page of ['plain.tsx', 'mentions.tsx', 'combobox.tsx', 'hover.tsx', 'titled.tsx', 'marked.tsx']) await build(page);
-    const floor = async name => floorOf(await readFile(join(root, `dist/${name}.js`), 'utf8'));
-    // A plain page runs on any host of this ABI.
-    assert.equal(await floor('plain'), 0);
-    assert.equal(await floor('mentions'), 0);
-    assert.equal(await floor('combobox'), field.ariaControls);
-    assert.equal(await floor('hover'), field.stateStyles);
-    // `<page title>` writes `pageTitle`, so an older host refuses the page at load.
-    assert.equal(await floor('titled'), field.pageTitle);
-    assert.equal(await floor('marked'), field.shorthand);
-  });
-});
-
-test('a field the host lacks fails the render that first writes it, naming the prop, the field and the host', async () => {
-  const current = globalThis.__lingxiaViewHost;
-  // The prop arrives through a spread, so the banner cannot see it; the encoder still does.
-  await project({ 'page.tsx': `export function render(view) {
-  const extra = view.data.open ? { 'aria-controls': 'cities' } : {};
-  return <input aria-label="City" role="combobox" {...extra}/>;
-}` }, async (root, build) => {
-    await build();
-    assert.equal(floorOf(await readFile(join(root, 'dist/page.js'), 'utf8')), field.role);
-    globalThis.__lingxiaViewHost = { ...current, maxField: field.ariaControls - 1, version: '0.30.1' };
-    try {
-      await load(root);
-      assert.equal(tree(describePage({ data: { open: false }, env: {} })).props.role, 'combobox');
-      assert.throws(() => describePage({ data: { open: true }, env: {} }),
-        new RegExp(`^Error: VIEW_COMPAT: aria-controls needs wire field ${field.ariaControls} \\(ariaControls\\), but this app's native View \\(LingXia 0\\.30\\.1\\) knows fields up to ${field.ariaControls - 1}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave aria-controls out$`));
-    } finally { globalThis.__lingxiaViewHost = current; }
-  });
+  const context = { __lingxiaViewHost: globalThis.__lingxiaViewHost };
+  run(context);
+  assert.equal(context.didRender, true);
 });
 
 test('audit collects every problem with its source position', () => {

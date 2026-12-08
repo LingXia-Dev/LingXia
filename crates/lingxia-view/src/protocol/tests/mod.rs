@@ -641,7 +641,7 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
     let source = serde_json::json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 0h24v24H0z"}]});
     assert!(
         decode_strict(
-            json!([19, -1, "", "", "", 1, 80, source])
+            json!([tag::VECTOR, -1, "", "", "", 1, 80, source])
                 .as_array()
                 .unwrap()
         )
@@ -655,12 +655,27 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
         )
         .is_err()
     );
-    assert!(decode_strict(json!([19, -1, "", "", "", 0]).as_array().unwrap()).is_err());
+    assert!(decode_strict(json!([tag::VECTOR, -1, "", "", "", 0]).as_array().unwrap()).is_err());
     assert!(
         decode_strict(
-            json!([19, -1, "", "", "", 1, 80, source, 2, 0, "", "", "child", 0])
-                .as_array()
-                .unwrap()
+            json!([
+                tag::VECTOR,
+                -1,
+                "",
+                "",
+                "",
+                1,
+                80,
+                source,
+                2,
+                0,
+                "",
+                "",
+                "child",
+                0
+            ])
+            .as_array()
+            .unwrap()
         )
         .is_err()
     );
@@ -669,7 +684,7 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
     let mut records = json!([0, -1, "", "", "", 0]).as_array().unwrap().clone();
     for _ in 0..33 {
         records.extend(
-            json!([19, 0, "", "", "", 1, 80, source])
+            json!([tag::VECTOR, 0, "", "", "", 1, 80, source])
                 .as_array()
                 .unwrap()
                 .iter()

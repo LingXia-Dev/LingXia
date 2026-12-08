@@ -392,9 +392,7 @@ impl ViewSession {
         if !pressed {
             return self.execute(|| {
                 self.context
-                    .eval(Source::from_bytes(
-                        "typeof __lingxiaReleasePress === 'function' && __lingxiaReleasePress()",
-                    ))
+                    .eval(Source::from_bytes("__lingxiaReleasePress()"))
                     .map_err(|e| crate::engine::js_error(&self.context, e))
             });
         }
@@ -423,9 +421,7 @@ impl ViewSession {
         if !held {
             return self.execute(|| {
                 self.context
-                    .eval(Source::from_bytes(
-                        "typeof __lingxiaEndRepeat === 'function' && (__lingxiaEndRepeat(), false)",
-                    ))
+                    .eval(Source::from_bytes("(__lingxiaEndRepeat(), false)"))
                     .map_err(|e| crate::engine::js_error(&self.context, e))
             });
         }
@@ -443,8 +439,7 @@ impl ViewSession {
         let repeating: bool = self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!("typeof __lingxiaRepeatPress === 'function' && __lingxiaRepeatPress({handle})")
-                        .as_bytes(),
+                    format!("__lingxiaRepeatPress({handle})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
@@ -798,7 +793,7 @@ impl ViewSession {
         let found: String = self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!("typeof __lingxiaProbeListRow === 'function' ? __lingxiaProbeListRow({encoded}) : 'null'").as_bytes(),
+                    format!("__lingxiaProbeListRow({encoded})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;

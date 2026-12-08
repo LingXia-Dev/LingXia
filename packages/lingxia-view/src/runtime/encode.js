@@ -1,5 +1,5 @@
-import { tags, field, state as stateIds, ignorableFields, maxField } from '../generated/wire.js';
-import { limits, elements, commonProps, style as styleTable } from '../generated/contract.js';
+import { tags, field, state as stateIds } from '../generated/wire.js';
+import { limits } from '../generated/contract.js';
 import { utf8Bytes } from './data.js';
 import { now, spent } from './profile.js';
 import { render } from './state.js';
@@ -8,28 +8,6 @@ import { keyPayload, settled } from './keys.js';
 
 import { resolveNode, handlesIssued, liftedFrom } from './elements.js';
 import { finishTopLayerRow } from './toplayer.js';
-
-// A host older than a field would refuse the frame: an ignorable (accessibility-only) field is left
-// out, and any other fails this render with VIEW_COMPAT, which the host shows as "update the app".
-const ignorable = new Set(ignorableFields);
-let authored;
-function authoredName(key) {
-  if (!authored) {
-    authored = new Map();
-    const camel = name => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
-    for (const name of [...commonProps, ...Object.values(elements).flatMap(element => Object.keys(element.props))]) authored.set(camel(name), name);
-  }
-  if (authored.has(key)) return authored.get(key);
-  if (Object.prototype.hasOwnProperty.call(styleTable, key)) return `style ${key}`;
-  if (key === 'stateStyles') return 'state classes';
-  return key.endsWith('Style') ? `${key.slice(0, -5)}: classes` : key;
-}
-function unknownToHost(key, host) {
-  if (field[key] <= host.maxField) return false;
-  if (ignorable.has(key)) return true;
-  const name = authoredName(key);
-  throw Error(`VIEW_COMPAT: ${name} needs wire field ${field[key]} (${key}), but this app's native View${typeof host.version === 'string' ? ` (LingXia ${host.version})` : ''} knows fields up to ${host.maxField}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave ${name} out`);
-}
 
 export function copyTree(node) {
   // Encoding mutates list windows/maps only; ordinary resolved nodes can be shared.
@@ -92,9 +70,7 @@ function keyChange(list, keys, serial) {
 /** The flat wire buffer of a resolved tree; list rows render for the requested windows. */
 export function encodeTree(tree, windows) {
   const { candidate } = render;
-  const host = globalThis.__lingxiaViewHost;
-  const older = host && Number.isInteger(host.maxField) && host.maxField < maxField ? key => unknownToHost(key, host) : () => false;
-  const put = (key, value) => { if (!older(key)) output.push(field[key], value); };
+  const put = (key, value) => { output.push(field[key], value); };
   const serial = ++wireSerial;
   const output = []; let count = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
   // Header offsets, registered callbacks, lists written and the deepest level, for cutting slices.
@@ -154,13 +130,12 @@ export function encodeTree(tree, windows) {
         animationBytes += utf8Bytes(JSON.stringify(value), 32768);
         if (animationBytes > limits.animationBytes) throw Error('VIEW_ANIMATION: page payload budget exceeded');
       }
-      if (older(key)) continue;
       output.push(field[key], value);
     }
     const stateEntries = [];
     for (const key in states) {
       const style = states[key], pairs = [];
-      for (const name in style) if (!older(name)) pairs.push(field[name], style[name]);
+      for (const name in style) pairs.push(field[name], style[name]);
       if (pairs.length) stateEntries.push(stateIds[key], pairs);
     }
     if (stateEntries.length) put('stateStyles', stateEntries);
@@ -174,7 +149,6 @@ export function encodeTree(tree, windows) {
     }
     for (let i = 0; i < handlers.length; i++) {
       const handler = handlers[i];
-      if (older(handler[0])) continue;
       candidate.callbacks.set(handler[1], handler[2]); handled.push([handler[1], handler[2]]); output.push(field[handler[0]], handler[1]);
     }
     if (node.rowIndex !== undefined) put('listRowIndex', node.rowIndex);

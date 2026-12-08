@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
-import { viewAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
+import { viewAbi, viewContract, tags, field, state as stateIds } from './generated/wire.js';
 import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
 import { fieldFor } from './generated/testing.js';
 
@@ -43,7 +43,7 @@ export function points(value) {
 /** Loads a compiled page module into its own context, announcing what a current native host does. */
 export function installHost(source) {
   const host = createContext({
-    __lingxiaViewHost: { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] },
+    __lingxiaViewHost: { viewAbi, contract: viewContract },
     console, setTimeout, clearTimeout, queueMicrotask,
   });
   const module = { exports: {} }, load = Atomics.load;
@@ -235,10 +235,10 @@ function screen(host, view, resolved) {
   current = { ...current, actions: bridge.actions, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
   const read = () => {
-    host.__lingxiaSetNow?.(clock);
+    host.__lingxiaSetNow(clock);
     let decoded = decode(describePage(host, current));
     // As the engine does: a popover whose invoker or named anchor is not on the page closes, in this frame.
-    const owned = JSON.parse(host.__lingxiaOwnedOverlays?.() ?? '{"popovers":[]}').popovers;
+    const owned = JSON.parse(host.__lingxiaOwnedOverlays()).popovers;
     const named = new Set(decoded.flatMap(node => node.props.anchorName?.split('\n') ?? []));
     const orphans = owned.filter(id => !named.has(`--lx-popover-${id}`));
     if (orphans.length) { host.__lingxiaCloseOrphans(false, orphans); decoded = decode(describePage(host, current)); }
@@ -376,7 +376,7 @@ function screen(host, view, resolved) {
       let runs = 0;
       for (let due; (due = host.__lingxiaTimerDue()) >= 0 && due <= end;) {
         clock = start + (due - from);
-        host.__lingxiaSetNow?.(clock);
+        host.__lingxiaSetNow(clock);
         runs += host.__lingxiaRunTimers(due);
         const failure = host.__lingxiaTakeHandlerFailure();
         if (failure) throw Error(failure);
@@ -386,7 +386,7 @@ function screen(host, view, resolved) {
       }
       clock = start + ms; shownTime = end;
       host.__lingxiaRunTimers(end);
-      if (host.__lingxiaSetNow?.(clock)) refresh();
+      if (host.__lingxiaSetNow(clock)) refresh();
     },
     get now() { return clock; },
     rerender(next = {}) {

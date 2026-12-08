@@ -51,7 +51,12 @@ fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
         protocol::FIELDS[protocol::field::DISPLAY],
         ("display", "display")
     );
-    for tag in [2, 5, 6, 17] {
+    for tag in [
+        protocol::tag::TEXT,
+        protocol::tag::SCROLL,
+        protocol::tag::LIST,
+        protocol::tag::SPAN,
+    ] {
         let wire = json!([
             tag,
             -1,

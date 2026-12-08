@@ -1,8 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, readsHostContext, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
+import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, envReads, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
 import { decode, rendered, byTestId } from './support/wire.mjs';
-import { viewAbi, field, ignorableFields } from '../src/generated/wire.js';
 
 // Uncompiled locals are keyed by call order, so each probe starts from an empty page.
 const throwsOn = (render, pattern) => { reset(); assert.throws(() => describe(render, {}), pattern); };
@@ -516,26 +515,6 @@ test('aria states wire each declared state; wire names and non-booleans are refu
     assert.throws(() => describe(() => h('view', { [name]: true }), {}), new RegExp(`VIEW_PROP: ${name} is not a property`));
 });
 
-test('a host older than an accessibility-only field gets the page without it, with one warning', () => {
-  // A host just below the first ignorable field; the banner decides separately whether it may run.
-  const below = Math.min(...ignorableFields.map(key => field[key])) - 1;
-  const warnings = [], current = globalThis.__lingxiaViewHost;
-  globalThis.__lingxiaViewHost = { viewAbi, maxField: below, features: [] };
-  globalThis.__lingxiaWarn = message => warnings.push(message);
-  try {
-    const zip = () => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-required': true, 'aria-describedby': 'hint' });
-    for (let i = 0; i < 2; i++) {
-      const { props } = rendered(zip);
-      assert.deepEqual([props.ariaInvalid, props.ariaRequired, props.ariaDescribedBy], [undefined, undefined, undefined]);
-      assert.equal(props.ariaLabel, 'ZIP');
-    }
-    assert.deepEqual(warnings.map(w => w.split(';')[0]), ['VIEW_COMPAT: the native host predates ariaInvalid',
-      'VIEW_COMPAT: the native host predates ariaRequired', 'VIEW_COMPAT: the native host predates ariaDescribedBy']);
-  } finally { globalThis.__lingxiaViewHost = current; delete globalThis.__lingxiaWarn; }
-  const { props } = rendered(() => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-describedby': 'hint' }));
-  assert.deepEqual([props.ariaInvalid, props.ariaDescribedBy], [1, 'hint']);
-});
-
 test('composite roles: items on buttons, containers on views, aria-checked and aria-level where they belong', () => {
   const tab = rendered(() => h('button', { role: 'tab', 'aria-selected': true, onClick() {} }, 'A'));
   assert.deepEqual([tab.props.role, tab.props.ariaSelected], ['tab', 1]);
@@ -732,13 +711,13 @@ test('a View reading env.sizeClass or env.canDock is marked as reading the host 
   const env = { appearance: 'light', viewport: { width: 400, height: 800 }, sizeClass: 'compact', canDock: false };
   const quiet = () => h('view', { style: { padding: 4 } }, h('text', {}, 'A'));
   prepare(quiet, createView({}, env));
-  assert.equal(readsHostContext(), false);
+  assert.equal(envReads() & 1, 0);
   discard();
   prepare(view => h('text', {}, view.env.sizeClass), createView({}, env));
-  assert.equal(readsHostContext(), true);
+  assert.equal(envReads() & 1, 1);
   discard();
   prepare(quiet, createView({}, env));
-  assert.equal(readsHostContext(), false, 'each view starts unread');
+  assert.equal(envReads() & 1, 0, 'each view starts unread');
   discard();
 });
 
