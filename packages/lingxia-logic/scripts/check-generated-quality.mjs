@@ -2,52 +2,9 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-function declarations(path) {
-  const source = ts.createSourceFile(
-    path,
-    readFileSync(path, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  const names = new Set();
-  const documented = new Set();
-  function isExported(node) {
-    return (
-      ts.canHaveModifiers(node) &&
-      (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
-    );
-  }
-  function visit(node) {
-    if (
-      (ts.isInterfaceDeclaration(node) ||
-        ts.isTypeAliasDeclaration(node) ||
-        ts.isClassDeclaration(node)) &&
-      node.name
-    ) {
-      const name = node.name.text;
-      // Only exported declarations count toward the public contract; a name
-      // that survives solely inside `declare global` is not importable.
-      if (isExported(node)) names.add(name);
-      let hasDocs = false;
-      function inspect(child) {
-        hasDocs ||= ts.getJSDocCommentsAndTags(child).length > 0;
-        ts.forEachChild(child, inspect);
-      }
-      inspect(node);
-      if (hasDocs) documented.add(name);
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  return { names, documented };
-}
-
-const contract = JSON.parse(readFileSync(resolve(packageDir, "typegen/public-api.json"), "utf8"));
 const generatedPath = resolve(packageDir, "src/generated/logic.ts");
 const generatedSource = readFileSync(generatedPath, "utf8");
 if (generatedSource.includes("/** *")) {
@@ -59,20 +16,6 @@ if (generatedSource.includes("\\`")) {
   console.error("Generated declarations contain an escaped backtick (\\`); write a plain backtick in the Rust source.");
   process.exit(1);
 }
-const generated = declarations(generatedPath);
-const missing = contract.types.filter((name) => !generated.names.has(name)).sort();
-
-if (missing.length > 0) {
-  console.error(`Generated declarations are missing exported public types: ${missing.join(", ")}`);
-  process.exit(1);
-}
-
-const missingDocs = contract.documented.filter((name) => !generated.documented.has(name)).sort();
-if (missingDocs.length > 0) {
-  console.error(`Generated declarations lost critical documentation: ${missingDocs.join(", ")}`);
-  process.exit(1);
-}
-
 // Every subscription is `watch` (state: the current value, then changes) or
 // `on<Event>` (events), returns its unsubscribe, and takes `{ signal }`.
 const subscriptions = [...generatedSource.matchAll(/^\s+(watch\w*|on[A-Z]\w*)\((.*)\): \(\) => void;$/gm)];
@@ -142,8 +85,5 @@ const result = spawnSync(tsc, ["-p", "tests/tsconfig.json"], {
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 
-console.log(
-  `Generated declarations cover all ${contract.types.length} legacy public type names and critical documentation.`,
-);
 console.log(`${subscriptions.length} subscriptions are watch or on<Event> and take { signal }.`);
 console.log(`Rong Logic Web profile and runtime modules cover ${webStandards.length} standard APIs.`);

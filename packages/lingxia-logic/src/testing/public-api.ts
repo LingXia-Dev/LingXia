@@ -142,7 +142,7 @@ const CACHE_API = ['clear', 'size'] as const;
 const LIVE_API = ['get', 'watch'] as const;
 // The lxapp follows what it renders in; only the Control app's `lx.control.preferences` sets it.
 const APP_FOLLOW_API = LIVE_API;
-const HOST_PREFERENCE_API = ['get', 'set', 'watch'] as const;
+const PREFERENCE_API = ['get', 'set', 'watch'] as const;
 const HOST_UPDATE_API = ['check', 'claim'] as const;
 const TAB_BAR_API = ['update'] as const;
 const UI_API = ['actionSheet', 'alert', 'confirm', 'toast'] as const;
@@ -168,9 +168,9 @@ const NAV_API = ['back', 'current', 'go', 'isPage', 'leaveApp', 'open', 'reset',
 const TERMINAL_API = ['open'] as const;
 const WORKSPACE_API = ['collapse', 'get', 'list', 'move', 'open', 'openDeclared', 'restore'] as const;
 const APP_DISPLAY_API = ['get', 'update'] as const;
-const HOST_SERVICE_ENV_API = ['get', 'set'] as const;
+const SERVICE_ENV_API = ['get', 'set'] as const;
 const PERMISSION_API = ['get', 'request'] as const;
-const SHELL_SIDEBAR_ACTIONS_API = ['remove', 'replace', 'update'] as const;
+const SIDEBAR_ACTIONS_API = ['remove', 'replace', 'update'] as const;
 const TRAY_API = ['menu', 'onClick', 'update'] as const;
 const TRAY_MENU_API = ['replace'] as const;
 const CLIPBOARD_API = ['clear', 'read', 'readText', 'types', 'write', 'writeText'] as const;
@@ -457,7 +457,7 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.control.serviceEnv',
     layer: 'logic',
     expression: 'lx.control.serviceEnv',
-    members: HOST_SERVICE_ENV_API,
+    members: SERVICE_ENV_API,
   },
   {
     name: 'lx.control.update',
@@ -494,19 +494,19 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.control.preferences.language',
     layer: 'logic',
     expression: 'lx.control.preferences.language',
-    members: HOST_PREFERENCE_API,
+    members: PREFERENCE_API,
   },
   {
     name: 'lx.control.preferences.appearance',
     layer: 'logic',
     expression: 'lx.control.preferences.appearance',
-    members: HOST_PREFERENCE_API,
+    members: PREFERENCE_API,
   },
   {
     name: 'lx.control.preferences.contrast',
     layer: 'logic',
     expression: 'lx.control.preferences.contrast',
-    members: HOST_PREFERENCE_API,
+    members: PREFERENCE_API,
   },
   {
     name: 'lx.app.language',
@@ -633,7 +633,7 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.control.sidebarActions',
     layer: 'logic',
     expression: 'lx.control.sidebarActions',
-    members: SHELL_SIDEBAR_ACTIONS_API,
+    members: SIDEBAR_ACTIONS_API,
   },
   {
     name: 'lx.control.appDisplay',
@@ -961,9 +961,9 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<BannerApi, typeof BANNER_API>>,
   AssertTrue<Exact<NotificationApi, typeof NOTIFICATION_API>>,
   AssertTrue<Exact<CacheApi, typeof CACHE_API>>,
-  AssertTrue<Exact<LanguagePreferenceApi, typeof HOST_PREFERENCE_API>>,
-  AssertTrue<Exact<AppearancePreferenceApi, typeof HOST_PREFERENCE_API>>,
-  AssertTrue<Exact<ContrastPreferenceApi, typeof HOST_PREFERENCE_API>>,
+  AssertTrue<Exact<LanguagePreferenceApi, typeof PREFERENCE_API>>,
+  AssertTrue<Exact<AppearancePreferenceApi, typeof PREFERENCE_API>>,
+  AssertTrue<Exact<ContrastPreferenceApi, typeof PREFERENCE_API>>,
   AssertTrue<Exact<AppLanguageApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<AppAppearanceApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<TabBarApi, typeof TAB_BAR_API>>,
@@ -976,9 +976,9 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<WifiApi, typeof WIFI_API>>,
   AssertTrue<Exact<NavApi, typeof NAV_API>>,
   AssertTrue<Exact<ControlApi['terminal'], typeof TERMINAL_API>>,
-  AssertTrue<Exact<ControlApi['sidebarActions'], typeof SHELL_SIDEBAR_ACTIONS_API>>,
+  AssertTrue<Exact<ControlApi['sidebarActions'], typeof SIDEBAR_ACTIONS_API>>,
   AssertTrue<Exact<ControlApi['appDisplay'], typeof APP_DISPLAY_API>>,
-  AssertTrue<Exact<ControlApi['serviceEnv'], typeof HOST_SERVICE_ENV_API>>,
+  AssertTrue<Exact<ControlApi['serviceEnv'], typeof SERVICE_ENV_API>>,
   AssertTrue<Exact<DeviceApi['permission'], typeof PERMISSION_API>>,
   AssertTrue<Exact<DeviceApi['timeZone'], typeof LIVE_API>>,
   AssertTrue<Exact<DeviceApi['hourCycle'], typeof LIVE_API>>,
