@@ -98,7 +98,7 @@ export function DetentsDemo() {
         <Button variant="primary" data-testid="lab-detents-open" onClick={() => open.set(true)} label={t(labels.openSheet)} />
         <Readout testId="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
       </view>
-      <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label={t(labels.places)}
+      <dialog open={open.value} onOpenChange={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label={t(labels.places)}
         drag="y" dragSnapPoints={[0, '45%', '100%']} snapBind={detent} data-testid="lab-detents-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full h-[85dvh] p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-spring starting:translate-y-full exit:translate-y-full">

@@ -672,14 +672,14 @@ function validateAuthor(schema) {
       if (!schema.tags.includes(form.wire) || form.wire.startsWith('reserved-')) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
       elementStyle(schema, form);
     }
-    // Every handler takes one event; a binding's change handler (the controlled form of `bind`) takes the value,
-    // and a canvas's `onFrame` draws rather than handles.
+    // A callback takes the bare value if and only if the element has a prop it writes back (value, open,
+    // snapIndex); every other handler takes one event, and a canvas's `onFrame` draws rather than handles.
     for (const [prop, { type }] of Object.entries({ ...element.props, ...element.component?.props }))
       if (/^on[A-Z]/.test(prop) && !valueHandlers.has(prop) && !/^\(event: [^,]+\) =>/.test(type))
         throw Error(`schema.json: ${name} ${prop} must take one event: (event: X) => ...`);
   }
 }
-const valueHandlers = new Set(['onSnapChange', 'onToggle', 'onFrame']);
+const valueHandlers = new Set(['onSnapChange', 'onOpenChange', 'onFrame']);
 
 const propName = prop => /^[A-Za-z_$][\w$]*$/.test(prop) ? prop : JSON.stringify(prop);
 // TypeScript reads a JSDoc comment only when it starts a line.
@@ -803,22 +803,17 @@ function authoring(source, api) {
     const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry))].join(' & ');
     const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; ${element.childrenDoc ? `\n  /** ${element.childrenDoc} */\n  ` : ''}children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
     const binding = element.binding;
+    // The open forms: a dialog takes `open` or `bind`; a popover may take neither.
+    const open = element.open === 'required' ? ' & OpenProps' : element.open === 'optional' ? ' & (OpenProps | { bind?: never; open?: boolean })' : '';
     if (binding) {
-      const payload = binding.type;
-      // `end` hears a change once it is finished; `pair` is the two-value form of the control.
-      const { end, pair } = binding;
-      const ended = end ? `; ${end}?: (value: ${payload}) => void` : '';
-      const single = pair ? `; ${pair.values}?: never; ${pair.labels}?: never` : '';
-      const both = `readonly [${binding.type}, ${binding.type}]`;
-      lines.push(`export type ${type}Props = ${base} & (`
-        + `{ bind: Local<${binding.type}>; value?: never; defaultValue?: never; ${binding.event}?: (value: ${payload}) => void${ended}${single} } | `
-        + `{ bind?: never; value?: ${binding.type}; defaultValue?: never; ${binding.event}?: (value: ${payload}) => void${ended}${single} } | `
-        + `{ bind?: never; value?: never; defaultValue: ${binding.type}; ${binding.event}?: (value: ${payload}) => void${ended}${single} }`
-        + (pair ? ` | { bind?: never; value?: never; defaultValue?: never; ${pair.values}: ${both}; ${pair.labels}: readonly [string, string]; `
-          + `${binding.event}?: (values: ${both}) => void${end ? `; ${end}?: (values: ${both}) => void` : ''} }`
-          + ` | { bind: Local<${both}>; value?: never; defaultValue?: never; ${pair.values}?: never; ${pair.labels}: readonly [string, string]; `
-          + `${binding.event}?: (values: ${both}) => void${end ? `; ${end}?: (values: ${both}) => void` : ''} }` : '') + ');');
-    } else lines.push(`export type ${type}Props = ${base};`);
+      // The binding forms are api.d.ts's `BindingProps` and `RangeBindingProps`, which name these props.
+      if (binding.event !== 'onChange' || (binding.end && binding.end !== 'onChangeEnd') || (binding.pair && (binding.pair.values !== 'values' || binding.pair.labels !== 'thumbLabels')))
+        throw Error(`schema.json: ${name}'s binding must be onChange (onChangeEnd, values, thumbLabels) as BindingProps names them`);
+      const single = `BindingProps<${binding.type}>`;
+      lines.push(`export type ${type}Props = ${base}${open} & ${binding.pair
+        ? `((${single} & { values?: never; thumbLabels?: never${binding.end ? `; onChangeEnd?: (value: ${binding.type}) => void` : ''} }) | RangeBindingProps)`
+        : binding.end ? `${single} & { onChangeEnd?: (value: ${binding.type}) => void }` : single};`);
+    } else lines.push(`export type ${type}Props = ${base}${open};`);
     // A component's props over the element's, generic in its item type.
     if (element.component) lines.push(`export interface Data${element.component.name}Props<T> extends Omit<${type}Props, ${element.component.replaces.map(prop => JSON.stringify(prop)).join(' | ')}> {`,
       ...Object.entries(element.component.props).map(([prop, entry]) => member(prop, entry).slice(1)), '}');
@@ -908,6 +903,7 @@ function contract(schema, common) {
     style: elementStyle(schema, element),
     props: Object.fromEntries(Object.entries(element.props).map(([prop, entry]) => [prop, Boolean(entry.required)])),
     ...(element.binding ? { binding: element.binding } : {}),
+    ...(element.open ? { open: element.open } : {}),
     ...(element.component ? { component: element.component.name } : {}),
   }]));
   // A block form is an element kind of its own, never written as JSX: `<link>` outside `<text>`.

@@ -1,7 +1,7 @@
 //! A fixed box inside an open popover belongs to that popover's layer: above its backdrop.
 use super::*;
 
-const PAGE: &str = "function render(){const open=useLocal(false),picked=useLocal('-');return h('page',{},h('button',{'data-testid':'show',onClick(){open.set(true)},style:{width:40,height:20}},'Show'),h('popover',{id:'menu',mode:'auto',open:open.value,onToggle(next){open.set(next)},'data-testid':'menu',style:{width:60,height:40}},h('button',{'data-testid':'pinned',onClick(){picked.set('pinned')},style:{position:'fixed',left:10,top:120,width:60,height:30}},'Pin')),h('text',{'data-testid':'picked'},picked.value))}";
+const PAGE: &str = "function render(){const open=useLocal(false),picked=useLocal('-');return h('page',{},h('button',{'data-testid':'show',onClick(){open.set(true)},style:{width:40,height:20}},'Show'),h('popover',{id:'menu',mode:'auto',open:open.value,onOpenChange(next){open.set(next)},'data-testid':'menu',style:{width:60,height:40}},h('button',{'data-testid':'pinned',onClick(){picked.set('pinned')},style:{position:'fixed',left:10,top:120,width:60,height:30}},'Pin')),h('text',{'data-testid':'picked'},picked.value))}";
 
 fn found(host: &ViewHost<Fake>, id: &str) -> serde_json::Value {
     host.automation_request(

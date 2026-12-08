@@ -26,14 +26,14 @@ function UrlField({
   value,
   placeholder,
   disabled,
-  onInput,
+  onChange,
 }: {
   testId: string;
   label: string;
   value: string;
   placeholder: string;
   disabled: boolean;
-  onInput: (value: string) => void;
+  onChange: (value: string) => void;
 }) {
   return (
     <view className="gap-1.5">
@@ -44,7 +44,7 @@ function UrlField({
         value={value}
         disabled={disabled}
         placeholder={placeholder}
-        onInput={onInput}
+        onChange={onChange}
         className="px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
       />
     </view>
@@ -118,7 +118,7 @@ export function render({ data, actions }: View) {
                   value={pdfUrl.value}
                   placeholder={t('file.enterPdfUrl')}
                   disabled={streaming}
-                  onInput={pdfUrl.set}
+                  onChange={pdfUrl.set}
                 />
                 <Button variant="primary"
                   data-testid="file-pdf-open"
@@ -163,7 +163,7 @@ export function render({ data, actions }: View) {
                   value={officeUrl.value}
                   placeholder={t('file.enterFileUrl')}
                   disabled={office.pending}
-                  onInput={setOfficeUrl}
+                  onChange={setOfficeUrl}
                 />
                 <UrlField
                   testId="file-office-type"
@@ -171,7 +171,7 @@ export function render({ data, actions }: View) {
                   value={officeType.value}
                   placeholder={t('file.eGDocxXlsx')}
                   disabled={office.pending}
-                  onInput={officeType.set}
+                  onChange={officeType.set}
                 />
                 <text className="text-xs text-muted">{t('file.autoDetectedFromUrl')}</text>
                 <Button variant="primary"

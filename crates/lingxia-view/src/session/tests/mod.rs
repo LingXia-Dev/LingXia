@@ -1062,7 +1062,7 @@ fn input_focus_tokens_survive_reorder_but_not_disable_removal_or_reset() {
 fn failed_frames_and_callback_errors_do_not_commit_candidate_editors() {
     use crate::text::input::Edit;
     let module = source(
-        "globalThis.show=false;function render(){return h('view',{},show?h('input',{key:'a',autoFocus:true,value:'old',onInput(){throw Error('handler failed')}}):null)}",
+        "globalThis.show=false;function render(){return h('view',{},show?h('input',{key:'a',autoFocus:true,value:'old',onChange(){throw Error('handler failed')}}):null)}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     // Loud, so a throwing handler fails the call rather than being reported quietly.
@@ -1531,7 +1531,7 @@ fn a_resent_fill_of_a_controlled_input_with_a_late_echo_never_duplicates() {
     use serde_json::{Value, json};
     // `value` stays '' for the whole test: the echo never arrives in time.
     let module =
-        source("function render(){return h('input',{value:'',onInput(){},autoFocus:true})}");
+        source("function render(){return h('input',{value:'',onChange(){},autoFocus:true})}");
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.layout(200, 100, 1.0).unwrap();
     let id = &frame.nodes[0].identity;

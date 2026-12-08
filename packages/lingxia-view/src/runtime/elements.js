@@ -132,6 +132,7 @@ function admit(tag, element, props) {
       continue;
     }
     if (element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || key === element.binding.event || key === element.binding.end)) continue;
+    if (element.open && key === 'bind') continue;
     throw Error(`VIEW_PROP: ${key} is not a property of <${tag}>${key === 'onPinch' || key === 'onWheel' ? '; wrap it in a <view>' : ''}`);
   }
   if (props.key !== undefined && typeof props.key !== 'string') throw Error('VIEW_PROP: a key is a string or a number');
@@ -1048,7 +1049,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (rows !== undefined) wire('rows', rows);
         if (maxRows !== undefined) wire('maxRows', maxRows);
       }
-      if (!disabled && props.onInput) on('onInput', props.onInput, 'text');
+      if (!disabled && props.onChange) on('onInput', props.onChange, 'text');
       if (!disabled && props.onSubmit) { const { onSubmit } = props; on('onSubmit', (value, timeStamp) => onSubmit(Object.freeze({ value, timeStamp })), 'text'); }
       // Keys the page takes from the editor: the map's keys are the capture set.
       if (props.keys !== undefined) {

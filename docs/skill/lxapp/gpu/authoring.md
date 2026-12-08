@@ -72,8 +72,8 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - View timers (`useTimer`, `useEvery`, `AbortSignal.timeout`) count shown time only; polling belongs in Logic.
 - Call Logic through `useAction(actions.x).run`, which never rejects and resolves `{ ok, value | error }`; a bare `await actions.x()` rejects and a handler that throws or rejects fails the page under `lingxia dev` and tests (a shipped app logs `VIEW_HANDLER`). A sync throw discards that turn's writes. `useRequest` loads after commit and again when `params` change. Resources are unions on `status`: narrow on `'done'`/`'failed'` before reading `value`/`error`.
 - Element handles (`useElement`, `useCanvas`, `useWebView`, `LocalText`) and `haptic()`, `reveal(id)`, `copy(text)` act from handlers, never in render (`VIEW_RENDER`). `haptic()` after an `await` plays nothing; a haptic for a result comes from Logic's `lx.device.haptics()`.
-- Every `on*` handler gets one event object with `timeStamp` (stamp observations with it, not `Date.now()`); only a binding's change handler (`onChange`, `onSnapChange`, `onToggle`) gets the new value itself.
-- An editor takes `bind={cell}` or `value` + `onInput` (checkbox, switch, select, slider: `value` + `onChange`), never both. Unbound, a control keeps its own state and still calls `onChange`.
+- Every `on*` handler gets one event object with `timeStamp` (stamp observations with it, not `Date.now()`). A callback takes the bare value if and only if the element has a prop it writes back (`value`, `open`, `snapIndex`): `onChange`, `onOpenChange`, `onSnapChange`.
+- A control takes `bind={cell}` or `value` + `onChange(value)`, never both. Unbound, it keeps its own state and still calls `onChange`. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
 - A format command edits through `replaceRange` on the `LocalText` (one undo step); `set()` while focused starts a new undo history.
 - Keyed lists keep the row the reader sees in place when items are inserted above. `onScrollEdge` returns the load's Promise; the edge is asked again once it settles.
 
@@ -96,7 +96,8 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 ## Dialogs, popovers and overlays
 
-- `<dialog open onClose aria-label>` is modal over the page and keeps focus inside; `mt-auto mb-0 w-full` makes a sheet, and a panel docked to an edge runs to the screen edge, padding itself by that inset.
+- `<dialog bind={local} aria-label>` (or `open` + `onOpenChange`; forward them as `OpenProps`) is modal over the page and keeps focus inside; `mt-auto mb-0 w-full` makes a sheet, and a panel docked to an edge runs to the screen edge, padding itself by that inset.
+- `onCloseRequest(event)` on a dialog or popover: call `event.preventDefault()` before any `await` to keep it open; `event.reason` says what asked. It returns nothing; `onPaste` takes the paste the same way.
 - `<popover id>` + `<button popoverTarget>` is a light-dismiss popover anchored to its invoker; `anchor="<id>"` anchors one opened from state, `anchor="<editor-id>:caret"` follows an editor's caret. `role="menu"` + `<button role="menuitem">` closes on click. It flips sides when it does not fit; `side-top:` etc. style by the side it took. `<popover mode="manual" closeAfter={ms}>` is a toast. `useId()` makes ids unique per row.
 - Leaving the page inside the app closes light-dismiss popovers, menus and pickers; dialogs and `manual` popovers stay.
 - `inert` takes a subtree out of input and accessibility (a panel behind a sheet); `pointer-events-none` only passes taps through.

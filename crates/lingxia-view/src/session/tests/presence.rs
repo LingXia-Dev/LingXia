@@ -291,7 +291,7 @@ fn a_sheet_holding_a_scroll_slides_in_by_composition() {
 
 #[test]
 fn a_sheet_dragged_off_reopens_on_its_resting_point() {
-    let sheet = "h('dialog',{open:open.value,onClose(){open.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],snapBind:at,className:'starting:down exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:100,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}},h('text',{},'Hi'))";
+    let sheet = "h('dialog',{open:open.value,onOpenChange(){open.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],snapBind:at,className:'starting:down exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:100,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}},h('text',{},'Hi'))";
     let module = super::source(&format!(
         "function render(){{const open=useLocal(false);const at=useLocal(1);return h('page',{{}},h('button',{{'data-testid':'toggle',onClick(){{at.set(1);open.set(true)}},style:{{width:40,height:20}}}},'T'),{sheet})}}"
     ))

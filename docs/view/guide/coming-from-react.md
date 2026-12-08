@@ -116,10 +116,10 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 
 ## Events
 
-- Only controls have handlers: `onClick` on `<button>` and `<link>`, `onChange`/`onInput` on
+- Only controls have handlers: `onClick` on `<button>` and `<link>`, `onChange` on
   controls. There are no `onClick` handlers on containers; wrap the content in a `<button>`.
-- Handlers receive values (`onInput(text)`, `onChange(checked)`), not event objects. There is no bubbling,
-  `preventDefault` or `stopPropagation`.
+- A handler takes the bare value if and only if the element has a prop it writes back: `onChange(text)` beside `value`, `onOpenChange(open)` beside `open`, `onSnapChange(index)` beside `snapIndex`. Every other handler takes an event object. There is no bubbling or
+  `stopPropagation`; `preventDefault()` exists only on `onPaste` and `onCloseRequest`.
 - Pointer Events map to `onPointer` (`pointerId` as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel`; `touch-action` is `pointerAxis` plus the props themselves. Swipe and long-press libraries map to Liuli's `useGesture` (`pointerHold` underneath), pinch-zoom libraries to `usePanZoom`. No scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `keys`, `onFocus`/`onBlur` (editors, buttons, links, selects; `relatedTarget` is `relatedId`), and `onScrollEdge`/`onVisibleChange`, anchors and state.
 
 ## Styling

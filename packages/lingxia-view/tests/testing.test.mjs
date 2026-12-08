@@ -205,7 +205,7 @@ export function render() {
     <select data-testid="size" value={size.value} onChange={(next: string) => size.set(next)} aria-label="Size"
       options={[{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }]} />
     <slider data-testid="seats" bind={seats} min={1} max={10} aria-label="Seats" />
-    <input data-testid="name" aria-label="Name" onInput={(text: string) => note('input ' + text)} onSubmit={({ value }) => note('submit ' + value)} />
+    <input data-testid="name" aria-label="Name" onChange={(text: string) => note('input ' + text)} onSubmit={({ value }) => note('submit ' + value)} />
     <scroll data-testid="feed" className="snap-x" snapBind={page} onScrollEdge={event => { if (event.at) note(event.edge); }}>
       <view className="snap-start w-10 h-10" /><view className="snap-start w-10 h-10" />
     </scroll>
@@ -213,7 +213,7 @@ export function render() {
     <view data-testid="card" drag="x" dragSnapPoints={[0, 120]} snapBind={at} aria-label="Card" />
     <video data-testid="clip" src="https://example.com/a.mp4" onPlay={() => note('play')} />
     <text data-testid="state">{[on.value, size.value, seats.value, page.value, at.value].join(' ')}</text>
-    <dialog open={open.value} onClose={() => open.set(false)} closedBy="any" aria-label="Hello"><text>Hi</text></dialog>
+    <dialog bind={open} closedBy="any" aria-label="Hello"><text>Hi</text></dialog>
   </page>;
 }
 `;

@@ -118,7 +118,7 @@ export function TypeaheadDemo() {
         <input data-testid="lab-type-input" value={query.value} aria-label={t(labels.fruit)} placeholder={t(labels.fruit)} className="px-3 py-2 text-sm"
           role="combobox" aria-expanded={shown} aria-controls="lab-type-list" aria-autocomplete="list"
           aria-activedescendant={shown ? `lab-type-option-${active.value}` : undefined}
-          onInput={text => { query.set(text); open.set(true); active.set(0); }}
+          onChange={text => { query.set(text); open.set(true); active.set(0); }}
           onFocus={() => { open.set(true); last.set('focus'); }}
           onBlur={() => { open.set(false); last.set('blur'); }}
           onSubmit={() => last.set('submit')}
@@ -129,7 +129,7 @@ export function TypeaheadDemo() {
             Escape: () => { open.set(false); last.set('escape'); },
           }} />
       </view>
-      <popover id="lab-type-list" mode="manual" anchor="lab-type-field" open={shown} onToggle={next => open.set(next)}
+      <popover id="lab-type-list" mode="manual" anchor="lab-type-field" open={shown} onOpenChange={next => open.set(next)}
         role="listbox" aria-label={t(labels.fruits)} data-testid="lab-type-list" className="w-40 rounded-lg border border-line-strong bg-surface p-1">
         {matches.map((name, index) => (
           <button key={name} id={`lab-type-option-${index}`} role="option" aria-selected={index === active.value}
@@ -163,7 +163,7 @@ export function FormSemanticsDemo() {
         <text role="tooltip" data-testid="lab-form-tip" className="text-xs text-muted">{t(labels.deliverCity)}</text>
       </view>
       <Button data-testid="lab-form-delete" variant="secondary" onClick={() => confirm.set(true)} label={t(labels.deleteAddress)} />
-      <dialog open={confirm.value} role="alertdialog" onClose={() => confirm.set(false)} aria-label={t(labels.deleteAddressAsk)} data-testid="lab-form-confirm"
+      <dialog bind={confirm} role="alertdialog" aria-label={t(labels.deleteAddressAsk)} data-testid="lab-form-confirm"
         className="w-72 p-4 gap-3 rounded-2xl bg-surface-raised">
         <text className="text-sm">{t(labels.cannotRestore)}</text>
         <Button variant="primary" data-testid="lab-form-keep" onClick={() => confirm.set(false)} label={t(labels.keepIt)} />

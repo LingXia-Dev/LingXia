@@ -19,7 +19,7 @@ fn environment() -> serde_json::Value {
 fn page(overlay: &str) -> ViewSession {
     let overlay = match overlay {
         "dialog" => {
-            "h('dialog',{open:shown.value,onClose(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',className:'exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:30,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}})"
+            "h('dialog',{open:shown.value,onOpenChange(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',className:'exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:30,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}})"
         }
         _ => {
             "h('popover',{id:'toast',mode:'manual',open:shown.value,'data-testid':'toast',style:{width:50,height:20}})"
@@ -118,7 +118,7 @@ fn a_shown_dialog_holds_the_top_layer_until_its_exit_ends() {
 #[test]
 fn a_dialog_without_exit_paint_leaves_at_once_with_its_backdrop_and_schedules_nothing() {
     let module = super::source(
-        "function render(){const shown=useLocal(true);return h('page',{},h('dialog',{open:shown.value,onClose(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',style:{width:100,height:30}}))}",
+        "function render(){const shown=useLocal(true);return h('page',{},h('dialog',{open:shown.value,onOpenChange(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',style:{width:100,height:30}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.set_environment(environment()).unwrap();

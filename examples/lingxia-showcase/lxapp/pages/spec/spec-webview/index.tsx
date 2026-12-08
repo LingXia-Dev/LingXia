@@ -119,9 +119,8 @@ export function render() {
             <text data-testid="wv-state-err">{`blocked=${blockedUrl.value}|err=${lastErr.value}`}</text>
 
             <dialog
-              open={sheetOpen.value}
+              bind={sheetOpen}
               closedBy="any"
-              onClose={() => sheetOpen.set(false)}
               aria-label="Expanded embedded sheet"
               data-testid="wv-sheet"
               className="mt-auto mb-0 mx-0 w-full h-[70%] rounded-t-2xl bg-surface overflow-hidden"
@@ -139,8 +138,7 @@ export function render() {
             </dialog>
 
             <dialog
-              open={dialogOpen.value}
-              onClose={() => dialogOpen.set(false)}
+              bind={dialogOpen}
               aria-label="Modal over WebView"
               data-testid="wv-modal"
               className="p-4 rounded-2xl bg-surface gap-3 w-64"

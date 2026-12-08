@@ -183,6 +183,28 @@ export interface Local<T> {
   set(update: (latest: ReadonlyData<T>) => ReadonlyData<LocalData<T>>): void;
 }
 /** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
+/**
+ * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
+ * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
+ * control writes that value back.
+ */
+export type BindingProps<T> =
+  | { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: T; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: never; defaultValue: T; onChange?: (value: T) => void };
+/** A two-thumb `<slider>`: `values` (or `bind` a pair) with a label per thumb. */
+export type RangeBindingProps =
+  | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void }
+  | { bind: Local<readonly [number, number]>; value?: never; defaultValue?: never; values?: never; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void };
+/**
+ * Whether an overlay shows: `bind` a boolean local it writes, or `open` with `onOpenChange` to follow
+ * it. A `<dialog>` takes one of the two; a `<popover>` with neither is opened and closed by its invokers.
+ */
+export type OpenProps =
+  | { bind: Local<boolean>; open?: never }
+  | { bind?: never; open: boolean };
 export interface LocalText<T extends string = string> extends Local<T> {
   /** Focus the editor this cell is bound to (`bind`), on the next frame. */
   focus(): void;
@@ -1912,15 +1934,15 @@ export type PopoverStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex
 export type PopoverRole = "dialog" | "alert" | "status" | "grid" | "listbox" | "menu" | "group" | "tooltip";
 export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?: PopoverRole; style?: PopoverStyle; children?: Child;
   /** Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ mode?: "auto" | "manual" | "hint";
-  /** Whether the popover is shown; with `onToggle` to follow its own closing. */ open?: boolean;
-  /** Called with the new state when the popover opens or closes. */ onToggle?: (open: boolean) => void;
+  /** Whether it is shown, with `onOpenChange` to follow it; or `bind` a boolean local. With neither, its invokers (`popoverTarget`, `interestFor`) open and close it. */ open?: boolean;
+  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
   /** On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows). */ closeAfter?: number;
   /** On a `<popover mode="hint">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set. */ openDelay?: number;
   /** On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */ closeDelay?: number;
   /** `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. */ autoFocus?: boolean;
   /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onToggle` hears it. */ anchor?: string;
   /** Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. */ spotlight?: number;
-  /** Called when Escape, back, a screen reader or a tap outside asks the popover to close; `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
+  /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
@@ -1956,7 +1978,7 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; }) & (OpenProps | { bind?: never; open?: boolean });
 export type PageStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<page>` takes; reference/elements.md says where the others go. */
 export type PageRole = never;
@@ -2122,7 +2144,7 @@ export type InputProps = Omit<Props, "style" | "children" | "role"> & { role?: I
   /** The highest value: a number for `type="number"`, a date or time string for a picker. */ max?: number | string;
   /** The interval a number snaps to. */ step?: number;
   /** On `type="date"`: days the picker greys and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. */ disabledDays?: DisabledDays;
-} & ({ bind: Local<string>; value?: never; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onInput?: (value: string) => void });
+} & BindingProps<string>;
 export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor;
 /** The roles a `<textarea>` takes; reference/elements.md says where the others go. */
 export type TextareaRole = never;
@@ -2150,7 +2172,7 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role"> & { role?
   /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
   /** Which letters the keyboard capitalises on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
-} & ({ bind: Local<string>; value?: never; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onInput?: (value: string) => void });
+} & BindingProps<string>;
 export type CheckboxStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text;
 /** The roles a `<checkbox>` takes; reference/elements.md says where the others go. */
 export type CheckboxRole = never;
@@ -2159,7 +2181,7 @@ export type CheckboxProps = Omit<Props, "style" | "children" | "role"> & { role?
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Shows its state and takes focus, but a press does not change it. */ readOnly?: boolean;
-} & ({ bind: Local<boolean>; value?: never; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: boolean; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: never; defaultValue: boolean; onChange?: (value: boolean) => void });
+} & BindingProps<boolean>;
 export type SwitchStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text;
 /** The roles a `<switch>` takes; reference/elements.md says where the others go. */
 export type SwitchRole = never;
@@ -2168,7 +2190,7 @@ export type SwitchProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Shows its state and takes focus, but a press does not change it. */ readOnly?: boolean;
   /** `start` puts the track before its label; by default it comes after. The whole row stays one target either way. `start` and `end` follow the reading direction: in a right-to-left layout the start is the right edge. */ trackPlacement?: "start" | "end";
-} & ({ bind: Local<boolean>; value?: never; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: boolean; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: never; defaultValue: boolean; onChange?: (value: boolean) => void });
+} & BindingProps<boolean>;
 export type SliderStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;
 /** The roles a `<slider>` takes; reference/elements.md says where the others go. */
 export type SliderRole = never;
@@ -2182,14 +2204,15 @@ export type SliderProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Called with `true` when a finger or pointer takes the thumb and `false` when it lets go. */ onPressChange?: (event: PressChangeEvent) => void;
   /** `vertical`: the track runs up the box, `min` at the bottom, and a vertical drag moves the thumb while a sideways one scrolls the page. Its parts are drawn as the horizontal slider turned a quarter: a line part's height is its thickness, and the thumb's width and x-scale run along the track. Unsized, it is 48 wide and at least 120 tall. With `values`, the lower (bottom) thumb comes first in focus and reading order. */ orientation?: "horizontal" | "vertical";
-} & ({ bind: Local<number>; value?: never; defaultValue?: never; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: number; defaultValue?: never; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: never; defaultValue: number; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string]; onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void } | { bind: Local<readonly [number, number]>; value?: never; defaultValue?: never; values?: never; thumbLabels: readonly [string, string]; onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void });
+} & ((BindingProps<number> & { values?: never; thumbLabels?: never; onChangeEnd?: (value: number) => void }) | RangeBindingProps);
 export type DialogStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<dialog>` takes; reference/elements.md says where the others go. */
 export type DialogRole = "alertdialog";
 export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: DialogRole; style?: DialogStyle; children?: Child;
   /** Always true for a `<dialog>`; `false` is refused. */ "aria-modal"?: boolean;
-  /** Whether the dialog is shown; with `onClose` to follow a close request. */ open?: boolean;
-  /** Called for a request to close: Escape, back, a backdrop tap or a sheet dragged off; it closes when you set `open` to false. */ onClose?: (event: TimeStamped) => void;
+  /** Whether the dialog is shown, with `onOpenChange` to follow a close request; or `bind` a boolean local. It needs one of the two. */ open?: boolean;
+  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
+  /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. */ closedBy?: "any" | "closerequest" | "none";
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 } & ({ 
@@ -2215,7 +2238,7 @@ export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; }) & OpenProps;
 export type VectorStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent & StyleGroup.Media;
 /** The roles a `<vector>` takes; reference/elements.md says where the others go. */
 export type VectorRole = never;
@@ -2264,7 +2287,7 @@ export type SelectProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
-} & ({ bind: Local<string>; value?: never; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onChange?: (value: string) => void });
+} & BindingProps<string>;
 export type VideoStyle = StyleGroup.Box & StyleGroup.Media & StyleGroup.ImagePlacement;
 /** The roles a `<video>` takes; reference/elements.md says where the others go. */
 export type VideoRole = never;

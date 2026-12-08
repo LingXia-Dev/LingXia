@@ -181,7 +181,7 @@ export function render() {
   useEvery(1000, () => ticks.set(n => n + 1), { enabled: ticks.value < 3 });
   return <view>
     <button data-testid="copy" onClick={() => copied.after(1500)}>{copied.running ? 'Copied' : 'Copy'}</button>
-    <input data-testid="q" aria-label="Search" bind={draft} onInput={() => settle.after(300, () => query.set(draft.value))} />
+    <input data-testid="q" aria-label="Search" bind={draft} onChange={() => settle.after(300, () => query.set(draft.value))} />
     <text data-testid="query">{query.value || '-'}</text>
     <text data-testid="ticks">{String(ticks.value)}</text>
   </view>;

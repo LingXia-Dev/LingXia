@@ -43,7 +43,7 @@ copy or the shared chunk, so every node comes from one arena.
 
 Each entry in the schema's `elements` table lists its children kind (`any`,
 `content`, `runs`, `none`), its props, an optional binding (`bind`, or `value`
-plus `onInput`/`onChange`) and the style groups it renders. Beside `bind`, the
+plus `onChange`, the `BindingProps` forms; the overlays' `open`/`bind` are `OpenProps`) and the style groups it renders. Beside `bind`, the
 event handler hears each change after the cell has taken it, and may rewrite the
 cell; an editor needs `bind` for its cell's `focus`, `setSelection` and
 `replaceRange` to reach it. `view` is a

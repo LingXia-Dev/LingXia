@@ -188,7 +188,7 @@ test('vectors encode bounded path data, fit and dash patterns, and decorate comp
 test('property admission stays local to each element and rejects prototype names', () => {
   for (const [tag, property] of [
     ['text', 'onClick'], ['button', 'onInput'], ['view', 'disabled'], ['view', 'row'], ['scroll', 'count'],
-    ['image', 'columns'], ['view', 'src'], ['input', 'onClick'], ['textarea', 'onChange'], ['input', 'options'],
+    ['image', 'columns'], ['view', 'src'], ['input', 'onClick'], ['textarea', 'onInput'], ['input', 'options'],
     ['checkbox', 'min'], ['switch', 'placeholder'], ['slider', 'type'], ['view', 'lines'], ['scroll', 'onReachStart'], ['select', 'endInset'],
     ['text', 'lines'], ['view', 'columns'], ['image', 'fit'], ['button', 'enabled'],
   ]) {

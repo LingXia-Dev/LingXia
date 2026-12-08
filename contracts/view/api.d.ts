@@ -186,6 +186,28 @@ export interface Local<T> {
   set(update: (latest: ReadonlyData<T>) => ReadonlyData<LocalData<T>>): void;
 }
 /** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
+/**
+ * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
+ * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
+ * control writes that value back.
+ */
+export type BindingProps<T> =
+  | { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: T; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: never; defaultValue: T; onChange?: (value: T) => void };
+/** A two-thumb `<slider>`: `values` (or `bind` a pair) with a label per thumb. */
+export type RangeBindingProps =
+  | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void }
+  | { bind: Local<readonly [number, number]>; value?: never; defaultValue?: never; values?: never; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void };
+/**
+ * Whether an overlay shows: `bind` a boolean local it writes, or `open` with `onOpenChange` to follow
+ * it. A `<dialog>` takes one of the two; a `<popover>` with neither is opened and closed by its invokers.
+ */
+export type OpenProps =
+  | { bind: Local<boolean>; open?: never }
+  | { bind?: never; open: boolean };
 export interface LocalText<T extends string = string> extends Local<T> {
   /** Focus the editor this cell is bound to (`bind`), on the next frame. */
   focus(): void;

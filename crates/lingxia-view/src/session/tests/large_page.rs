@@ -16,7 +16,7 @@ fn large_page_layout_cost() {
 #[test]
 fn a_render_that_changes_one_label_of_six_hundred_measures_only_that_label_again() {
     let module = source(
-        "function render(){return h('page',{},h('input',{'aria-label':'Search',value:'cats',onInput:()=>{}}),h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:200},(_,i)=>h('view',{key:String(i),style:{flexDirection:'row',height:40}},h('text',{},'Name '+i),h('text',{},'Kind '+i),h('text',{},String(i*7))))))}",
+        "function render(){return h('page',{},h('input',{'aria-label':'Search',value:'cats',onChange:()=>{}}),h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:200},(_,i)=>h('view',{key:String(i),style:{flexDirection:'row',height:40}},h('text',{},'Name '+i),h('text',{},'Kind '+i),h('text',{},String(i*7))))))}",
     );
     let mut page = crate::ViewSession::new(&module).unwrap();
     page.eval("globalThis.n=1").unwrap();
@@ -36,7 +36,7 @@ fn a_render_that_changes_one_label_of_six_hundred_measures_only_that_label_again
 #[ignore = "measurement: cargo test -p lingxia-view --lib distinct_texts -- --ignored --nocapture"]
 fn distinct_texts_relayout_cost() {
     let module = source(
-        "function render(){return h('page',{},h('input',{'aria-label':'Search',value:'cats',onInput:()=>{}}),h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:200},(_,i)=>h('view',{key:String(i),style:{flexDirection:'row',height:40}},h('text',{},'Name '+i),h('text',{},'Kind '+i),h('text',{},String(i*7))))))}",
+        "function render(){return h('page',{},h('input',{'aria-label':'Search',value:'cats',onChange:()=>{}}),h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:200},(_,i)=>h('view',{key:String(i),style:{flexDirection:'row',height:40}},h('text',{},'Name '+i),h('text',{},'Kind '+i),h('text',{},String(i*7))))))}",
     );
     let mut page = crate::ViewSession::new(&module).unwrap();
     page.eval("globalThis.n=0").unwrap();
@@ -112,7 +112,7 @@ fn spinner_frame_cost_on_a_large_page() {
 #[ignore = "measurement: cargo test -p lingxia-view --lib editor_scroll -- --ignored --nocapture"]
 fn editor_scroll_frame_cost() {
     let module = source(
-        "function render(){return h('page',{},h('scroll',{},...Array.from({length:12},(_,i)=>h('textarea',{key:String(i),'aria-label':'Notes '+i,value:('line '+i+' of a long note\\n').repeat(700),onInput:()=>{},style:{height:200}}))))}",
+        "function render(){return h('page',{},h('scroll',{},...Array.from({length:12},(_,i)=>h('textarea',{key:String(i),'aria-label':'Notes '+i,value:('line '+i+' of a long note\\n').repeat(700),onChange:()=>{},style:{height:200}}))))}",
     );
     let mut page = crate::ViewSession::new(&module).unwrap();
     let first = page.layout(400, 800, 1.0).unwrap();
@@ -197,7 +197,7 @@ fn many_runs_relayout_cost() {
 #[ignore = "measurement: cargo test -p lingxia-view --lib ch_fields -- --ignored --nocapture"]
 fn ch_fields_relayout_cost() {
     let module = source(
-        "function render(){return h('page',{},h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:300},(_,i)=>h('view',{key:'c'+i,style:{width:(4+i%8)+'ch',height:10}})),...Array.from({length:100},(_,i)=>h('input',{key:'d'+i,type:'date','aria-label':'Day '+i,value:'2026-12-04',onInput:()=>{}}))))}",
+        "function render(){return h('page',{},h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:300},(_,i)=>h('view',{key:'c'+i,style:{width:(4+i%8)+'ch',height:10}})),...Array.from({length:100},(_,i)=>h('input',{key:'d'+i,type:'date','aria-label':'Day '+i,value:'2026-12-04',onChange:()=>{}}))))}",
     );
     let mut page = crate::ViewSession::new(&module).unwrap();
     page.eval("globalThis.n=0").unwrap();

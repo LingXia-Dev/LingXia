@@ -77,18 +77,20 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 
 Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
 
+Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; with neither, its invokers open and close it and `onOpenChange` still follows.
+
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `mode` | `"auto" \| "manual" \| "hint"` |  | Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. |
-| `open` | `boolean` |  | Whether the popover is shown; with `onToggle` to follow its own closing. |
-| `onToggle` | `(open: boolean) => void` |  | Called with the new state when the popover opens or closes. |
+| `open` | `boolean` |  | Whether it is shown, with `onOpenChange` to follow it; or `bind` a boolean local. With neither, its invokers (`popoverTarget`, `interestFor`) open and close it. |
+| `onOpenChange` | `(open: boolean) => void` |  | Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. |
 | `closeAfter` | `number` |  | On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows). |
 | `openDelay` | `number` |  | On a `<popover mode="hint">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set. |
 | `closeDelay` | `number` |  | On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. |
 | `autoFocus` | `boolean` |  | `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. |
 | `anchor` | `string` |  | The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onToggle` hears it. |
 | `spotlight` | `number` |  | Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. |
-| `onCloseRequest` | `(event: CloseRequestEvent) => void` |  | Called when Escape, back, a screen reader or a tap outside asks the popover to close; `event.preventDefault()` keeps it open. |
+| `onCloseRequest` | `(event: CloseRequestEvent) => void` |  | Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. |
 | `aria-modal` | `boolean` |  | On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
@@ -231,7 +233,7 @@ Children: none.
 
 Children: text and `<span>` runs. As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it.
 
-Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onInput(value: string)`, not `value` with `bind`. Beside `bind`, `onInput` hears each change after the cell took it and may rewrite the cell. `onInput` runs on every value change, a composition included.
+Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChange(value: string)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -269,7 +271,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onInput
 
 Children: text and `<span>` runs. Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret.
 
-Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onInput(value: string)`, not `value` with `bind`. Beside `bind`, `onInput` hears each change after the cell took it and may rewrite the cell. `onInput` runs on every value change, a composition included.
+Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChange(value: string)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -353,11 +355,14 @@ Two values: `values={[lower, upper]}` with `thumbLabels={[name, name]}` makes a 
 
 Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
 
+Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; it needs one of the two.
+
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `aria-modal` | `boolean` |  | Always true for a `<dialog>`; `false` is refused. |
-| `open` | `boolean` |  | Whether the dialog is shown; with `onClose` to follow a close request. |
-| `onClose` | `(event: TimeStamped) => void` |  | Called for a request to close: Escape, back, a backdrop tap or a sheet dragged off; it closes when you set `open` to false. |
+| `open` | `boolean` |  | Whether the dialog is shown, with `onOpenChange` to follow a close request; or `bind` a boolean local. It needs one of the two. |
+| `onOpenChange` | `(open: boolean) => void` |  | Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. |
+| `onCloseRequest` | `(event: CloseRequestEvent) => void` |  | Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. |
 | `closedBy` | `"any" \| "closerequest" \| "none"` |  | The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |

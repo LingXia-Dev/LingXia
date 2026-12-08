@@ -163,9 +163,8 @@ export function WebViewDemo() {
         </Readout>
       </view>
       <dialog
-        open={sheet.value}
+        bind={sheet}
         closedBy="any"
-        onClose={() => sheet.set(false)}
         aria-label={t(labels.demoSheet)}
         data-testid="lab-webview-sheet"
         className="mt-auto mb-0 mx-0 w-full h-[70%] rounded-t-2xl bg-surface overflow-hidden"

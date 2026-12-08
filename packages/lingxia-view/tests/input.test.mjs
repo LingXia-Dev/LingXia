@@ -36,17 +36,18 @@ test('local string bindings receive only typed committed text events', () => {
   assert.equal(dispatch(handle, 'stale'), false);
 });
 
-test('beside bind, onInput hears each change after the cell took it, and may rewrite the cell', () => {
+test('beside bind, onChange hears each change after the cell took it, and may rewrite the cell', () => {
   reset(); const heard = [];
   const render = () => {
     const draft = useLocal('');
-    return h('textarea', { bind: draft, onInput: value => { heard.push([value, draft.value]); if (value.startsWith('# ')) draft.set(value.slice(2)); } });
+    return h('textarea', { bind: draft, onChange: value => { heard.push([value, draft.value]); if (value.startsWith('# ')) draft.set(value.slice(2)); } });
   };
   assert.equal(dispatch(rendered(render).props.onInput, 'Hi'), true);
   assert.deepEqual(heard, [['Hi', 'Hi']]);
   assert.equal(dispatch(rendered(render).props.onInput, '# Title'), true);
   assert.equal(rendered(render).props.inputValue, 'Title');
-  assert.throws(() => describe(() => h('input', { bind: useLocal(''), onInput: 'x' }), {}), /VIEW_INPUT/);
+  assert.throws(() => describe(() => h('input', { bind: useLocal(''), onChange: 'x' }), {}), /VIEW_INPUT/);
+  assert.throws(() => describe(() => h('input', { value: '', onInput() {} }), {}), /VIEW_PROP: onInput is not a property of <input>/);
 });
 
 test('input callbacks survive discarded candidates and disabled inputs register none', () => {
@@ -55,14 +56,14 @@ test('input callbacks survive discarded candidates and disabled inputs register 
   const old = rendered(render).props.onSubmit;
   const pending = decode(prepare(render, {}))[0].props.onSubmit; discard();
   assert.equal(dispatch(pending, 'bad'), false); assert.equal(dispatch(old, 'ok'), true); assert.equal(received, 'ok');
-  const disabled = rendered(() => h('input', { disabled: true, onInput() {}, onSubmit() {} }));
+  const disabled = rendered(() => h('input', { disabled: true, onChange() {}, onSubmit() {} }));
   assert.equal(disabled.props.onInput, undefined); assert.equal(disabled.props.onSubmit, undefined);
   assert.equal(disabled.props.enabled, 0);
 });
 
 test('input descriptions validate text, bindings, children and props', () => {
   for (const props of [{ value: null }, { value: 1 }, { value: '中'.repeat(22000) }, { value: '\uD800' }, { placeholder: false }, { type: 'url' },
-    { autoFocus: 1 }, { inputMode: 'url' }, { inputMode: 'search' }, { type: 'number', inputMode: 'tel' }, { onInput: 1 }, { bind: { value: 'x', set() {} } }])
+    { autoFocus: 1 }, { inputMode: 'url' }, { inputMode: 'search' }, { type: 'number', inputMode: 'tel' }, { onChange: 1 }, { bind: { value: 'x', set() {} } }])
     assert.throws(() => describe(() => h('input', props), {}), /VIEW_INPUT/);
   assert.throws(() => describe(() => h('textarea', {}, 'child'), {}), /VIEW_PROP: runs on <textarea> describe its value/);
   assert.throws(() => describe(() => h('input', { onClick() {} }), {}), /VIEW_PROP/);
@@ -72,7 +73,7 @@ test('input descriptions validate text, bindings, children and props', () => {
 
 test('text event validation rejects oversized and malformed UTF-16 payloads', () => {
   reset(); let count = 0;
-  const handle = rendered(() => h('input', { onInput() { count++; } })).props.onInput;
+  const handle = rendered(() => h('input', { onChange() { count++; } })).props.onInput;
   assert.equal(dispatch(handle, '中'.repeat(22000)), false);
   assert.equal(dispatch(handle, '\uDFFF'), false);
   assert.equal(count, 0);
@@ -88,7 +89,7 @@ test('bind rejects cells removed from the current candidate', () => {
 
 test('ASCII fast validation preserves the exact UTF-8 byte limit', () => {
   reset(); let received = '';
-  const handle = rendered(() => h('input', { onInput: value => received = value })).props.onInput;
+  const handle = rendered(() => h('input', { onChange: value => received = value })).props.onInput;
   assert.equal(dispatch(handle, 'x'.repeat(65536)), true); assert.equal(received.length, 65536);
   assert.equal(dispatch(handle, 'x'.repeat(65537)), false); assert.equal(received.length, 65536);
 });
@@ -104,7 +105,7 @@ test('search binds committed text and submits through a search keyboard', () => 
   assert.throws(() => describe(() => h('search', {}), {}), /VIEW_TAG/);
   assert.throws(() => describe(() => h('input', { type: 'search', inputMode: 'text' }), {}), /picks its own keyboard/);
   assert.throws(() => describe(() => h('input', { type: 'search' }, 'child'), {}), /VIEW_PROP: runs on <input> describe its value/);
-  const disabled = rendered(() => h('input', { type: 'search', disabled: true, onInput() {}, onSubmit() {} }));
+  const disabled = rendered(() => h('input', { type: 'search', disabled: true, onChange() {}, onSubmit() {} }));
   assert.equal(disabled.props.onInput, undefined); assert.equal(disabled.props.onSubmit, undefined);
 });
 

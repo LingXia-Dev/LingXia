@@ -309,7 +309,7 @@ fn offscreen_matches_are_visible_but_must_be_revealed_before_input() {
 #[test]
 fn fill_brings_an_off_screen_field_into_view_and_sets_its_text() {
     let mut i = interaction(
-        "h('scroll',{style:{height:100}},h('view',{style:{height:400}}),h('input',{'data-testid':'far','aria-label':'Far',onInput(){}}),h('view',{style:{height:200}}))",
+        "h('scroll',{style:{height:100}},h('view',{style:{height:400}}),h('input',{'data-testid':'far','aria-label':'Far',onChange(){}}),h('view',{style:{height:200}}))",
     );
     let page = PageTicket::new(1);
     let effects = i
@@ -340,7 +340,7 @@ fn fill_brings_an_off_screen_field_into_view_and_sets_its_text() {
 fn fill_scrolls_a_field_whose_edge_is_cut_off() {
     // The field's bottom 2 sit below the scroll: visible, but not clear of the edge.
     let mut i = interaction(
-        "h('scroll',{style:{height:100}},h('view',{style:{height:60}}),h('input',{'data-testid':'cut','aria-label':'Cut',style:{height:42},onInput(){}}),h('view',{style:{height:200}}))",
+        "h('scroll',{style:{height:100}},h('view',{style:{height:60}}),h('input',{'data-testid':'cut','aria-label':'Cut',style:{height:42},onChange(){}}),h('view',{style:{height:200}}))",
     );
     let effects = i
         .automate(
@@ -557,7 +557,7 @@ fn offscreen_selects_reveal_and_a_disabled_option_fails_at_once() {
 #[test]
 fn a_double_click_selects_the_word_in_text_and_editors() {
     let mut i = interaction(
-        "h('view',{},h('text',{'data-testid':'copy',style:{userSelect:'text'}},'select this word'),h('input',{'data-testid':'name',value:'Ada Lovelace',onInput(){}}),h('button',{'data-testid':'go',onClick(){}},'Go'))",
+        "h('view',{},h('text',{'data-testid':'copy',style:{userSelect:'text'}},'select this word'),h('input',{'data-testid':'name',value:'Ada Lovelace',onChange(){}}),h('button',{'data-testid':'go',onClick(){}},'Go'))",
     );
     let page = PageTicket::new(1);
     let text = i
@@ -875,7 +875,7 @@ fn any_drag_element_reads_its_point_as_its_value_whatever_its_role() {
         "h('view',{},h('view',{'data-testid':'panel',drag:'x',dragSnapPoints:[0,40,80],snapBind:useLocal(1),'aria-label':'Panel',style:{width:120,height:40}}))",
     );
     let i = interaction(
-        "h('view',{},h('dialog',{open:true,onClose(){},'aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',height:100}},h('text',{},'Hi')))",
+        "h('view',{},h('dialog',{open:true,onOpenChange(){},'aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',height:100}},h('text',{},'Hi')))",
     );
     let read = |i: &ViewInteraction, id: &str| {
         let m = i

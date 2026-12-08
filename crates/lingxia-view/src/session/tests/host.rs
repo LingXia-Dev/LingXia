@@ -6871,7 +6871,7 @@ fn a_close_request_closes_the_topmost_dialog_or_popover_and_is_refused_without_o
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const open=useLocal(true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'closed'),h('popover',{id:'toast',mode:'manual',open:true,'data-testid':'toast'}),h('dialog',{open:open.value,onClose(){open.set(false)},'aria-label':'Confirm','data-testid':'d'}))}",
+            "function render(){const open=useLocal(true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'closed'),h('popover',{id:'toast',mode:'manual',open:true,'data-testid':'toast'}),h('dialog',{open:open.value,onOpenChange(){open.set(false)},'aria-label':'Confirm','data-testid':'d'}))}",
         ),
         false,
     );
@@ -7724,7 +7724,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
                style:{width:120,height:80}\
              }),\
              h('button',{'data-testid':'open-sheet',onClick:()=>sheet.set(true)},'Sheet'),\
-             h('dialog',{open:sheet.value,closedBy:'closerequest',onClose:()=>sheet.set(false),'aria-label':'Sheet',style:{width:'100%',height:'70%',marginTop:'auto',marginBottom:0,marginLeft:0,marginRight:0}},\
+             h('dialog',{open:sheet.value,closedBy:'closerequest',onOpenChange:()=>sheet.set(false),'aria-label':'Sheet',style:{width:'100%',height:'70%',marginTop:'auto',marginBottom:0,marginLeft:0,marginRight:0}},\
                h('webview',{ref:web,'aria-label':'Embed',style:{width:'100%',height:'100%'}})\
              ),\
              h('text',{'data-testid':'log'},log.value||'-')\

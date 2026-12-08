@@ -8,7 +8,7 @@ builds on [presence](presence-and-layout-motion.md).
 Two primitives, spelled as HTML spells them. A sheet and a menu are not primitives.
 
 ```tsx
-<dialog open={open.value} onClose={() => open.set(false)} aria-label="Delete note?"
+<dialog bind={open} aria-label="Delete note?"
   className="m-auto rounded-2xl bg-surface-overlay p-4 backdrop:bg-scrim transition duration-200 starting:opacity-0 exit:opacity-0">…</dialog>
 
 <button popoverTarget="more" aria-label="More">⋯</button>
@@ -19,23 +19,23 @@ Two primitives, spelled as HTML spells them. A sheet and a menu are not primitiv
 
 | Web | Here |
 | --- | --- |
-| `<dialog open>`, `close` event, `closedby="any\|closerequest\|none"`, `::backdrop` | `<dialog open onClose closedby>`, `backdrop:` (paint only). Default `closerequest`, as a modal's is |
-| `popover` (`auto`, `manual`), `popovertarget`, `toggle` | `popover`, `popoverTarget`, `onToggle(open)`; `auto` behaves as `closedby="any"`, `manual` as `none` (no `closedby` on popovers, as in HTML); `id` is new, page-unique (`VIEW_ID`), read only by `popoverTarget` and `aria-actions` |
+| `<dialog open>`, `close` event, `closedby="any\|closerequest\|none"`, `::backdrop` | `<dialog bind\|open onOpenChange onCloseRequest closedBy>`, `backdrop:` (paint only); `close` is `onOpenChange(false)`, `cancel` is `onCloseRequest`. Default `closerequest`, as a modal's is |
+| `popover` (`auto`, `manual`), `popovertarget`, `toggle` | `popover`, `popoverTarget`, `onOpenChange(open)`; `auto` behaves as `closedby="any"`, `manual` as `none` (no `closedby` on popovers, as in HTML); `id` is new, page-unique (`VIEW_ID`), read only by `popoverTarget` and `aria-actions` |
 | `position-area`, `position-try-fallbacks`, `anchor-name` | `positionArea` (`top`/`bottom`, optionally `span-inline-start\|end`; style or `[position-area:…]`); flips and stays on screen always, 4 px from the anchor; the opening invoker carries the anchor name |
-| `showPopover()` | `open` + `onToggle`: controlled as a dialog's `open` is, uncontrolled without `open` |
+| `showPopover()` | `bind`, or `open` + `onOpenChange`: controlled as a dialog's is, its invokers' with neither |
 
 **Departures, all deliberate:**
 - `<dialog>` is always modal. HTML's non-modal form needs an imperative `showModal()` to tell them apart; a non-modal floating box is a `popover`. `popover` on `<dialog>` is `VIEW_PROP`.
 - A tap outside a `popover="auto"` closes it and is swallowed, on every platform: a mouse click on macOS too, so no button fires under a closing menu. The web lets it through. The picker already behaves this way.
 - A `role="menuitem"` closes its popover after `onClick`. The web has no shipped menu element; this is what the ARIA menu pattern prescribes, and otherwise every item repeats a close.
-- `onToggle` takes a boolean, not the `toggle` event's `newState: "open"|"closed"`.
+- `onOpenChange` takes a boolean, not the `toggle` event's `newState: "open"|"closed"`.
 - `role="dialog"` leaves the author's role list (`VIEW_PROP` names `<dialog>`). `role="menu"` and `menuitem` are added.
 
 **Departures made while building it:** placement is the `positionArea` style (or `[position-area:…]`), not new
 utilities; the popover sits a fixed 4 px from its anchor rather than taking the author's margin; `closedby` is
 dialog-only, as in HTML; the opening invoker carries a CSS anchor name the popover sits against.
 
-**Top layer.** An open dialog or popover lays out against the page's whole box, as an `absolute` child of `<page>` does (under the bars; `<page>`'s safe-area padding is not applied, so a sheet's background reaches the screen edge and the scrim covers everything), and paints above all page content in open order, ignoring ancestor clips and transforms. Its bottom edge rises with the keyboard, so a sheet holding an editor stays in view. On phones an open dialog also covers the host's navigation and tab bars (the page view spans the screen, the bars are chrome insets, and it rises above them while a dialog is open). On desktop the window's sidebar and title bar are not page chrome: a dialog covers the page's own box, as native macOS sheets leave the toolbar alone. This is native, not a JS hoist: `layout_parents` already sends `fixed` to the root; a top-layer flag does the same and `RetainedScene` appends those nodes to paint order. The tree stays intact, so identity, inherited typography and `<List>` rows work. A popover whose row is evicted, or whose anchor is gone, closes (`onToggle(false)`). Closed content does not exist, as in `<Details>`: `useLocal` inside it resets unless named above it.
+**Top layer.** An open dialog or popover lays out against the page's whole box, as an `absolute` child of `<page>` does (under the bars; `<page>`'s safe-area padding is not applied, so a sheet's background reaches the screen edge and the scrim covers everything), and paints above all page content in open order, ignoring ancestor clips and transforms. Its bottom edge rises with the keyboard, so a sheet holding an editor stays in view. On phones an open dialog also covers the host's navigation and tab bars (the page view spans the screen, the bars are chrome insets, and it rises above them while a dialog is open). On desktop the window's sidebar and title bar are not page chrome: a dialog covers the page's own box, as native macOS sheets leave the toolbar alone. This is native, not a JS hoist: `layout_parents` already sends `fixed` to the root; a top-layer flag does the same and `RetainedScene` appends those nodes to paint order. The tree stays intact, so identity, inherited typography and `<List>` rows work. A popover whose row is evicted, or whose anchor is gone, closes (`onOpenChange(false)`). Closed content does not exist, as in `<Details>`: `useLocal` inside it resets unless named above it.
 
 **Anchoring.** The invoker that opened a popover anchors it through the existing `anchorTo`; `scene/anchor.rs` gains `positionArea` and RTL and follows scrolling without a render. A popover opened with no invoker is placed by its classes, centred by default.
 
@@ -55,7 +55,7 @@ Three cases, and scroll already is one of them.
 
 ```tsx
 // Sheet: placed by margin, as a web dialog is. No <sheet>.
-<dialog open={open.value} onClose={close} closedby="any" aria-label="Filters"
+<dialog open={open.value} onOpenChange={close} closedBy="any" aria-label="Filters"
   drag="y" dragSnapPoints={['0%', '50%', '100%']} bind={detent}
   className="mt-auto w-full h-[90dvh] rounded-t-2xl bg-surface-overlay backdrop:bg-scrim
              transition-transform duration-300 ease-spring starting:translate-y-full exit:translate-y-full">…</dialog>
@@ -79,7 +79,7 @@ Three cases, and scroll already is one of them.
 | drag claimed (past slop, axis locked) | `onDragStart()`, e.g. to close another open row |
 | released | `onDragEnd({ index, velocity })`: the point it is heading for, px/s |
 | settled | `bind` takes the index. A full swipe is this, or `onDragEnd` for an earlier start |
-| dragged off | a `<dialog>` settling at an offset that hides it wholly calls `onClose`. By then it is off screen, so `exit:` has nothing left to play |
+| dragged off | a `<dialog>` settling at an offset that hides it wholly is a close request (`reason: "drag"`). By then it is off screen, so `exit:` has nothing left to play |
 | page changed | a snapping scroll's `bind` |
 
 A `bind` value from JS during a gesture waits for release: the finger wins, as scroll offsets' revisions do.
@@ -137,7 +137,7 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 
 **Schema, append-only, with a contract feature:** elements `dialog`; props `id`, `open`, `closedby`, `popover`, `popoverTarget`, `drag`, `dragSnapPoints`, `aria-actions`; styles `positionArea`, `snapStop`, the `backdrop` state style, a spring form of `Ease`; `bind` on `<scroll>` and on `drag` elements. Handlers stay JS-side.
 
-**Limits (schema, `VIEW_BUDGET` past them):** 16 open top-layer nodes, 8 snap points, 256 `drag` nodes laid out per page. A 17th open is refused with `VIEW_BUDGET` and stays closed; it never opened, so no `onToggle(false)` or `onClose` fires. `FrameMetrics` gains `drags` and `springs`.
+**Limits (schema, `VIEW_BUDGET` past them):** 16 open top-layer nodes, 8 snap points, 256 `drag` nodes laid out per page. A 17th open is refused with `VIEW_BUDGET` and stays closed; it never opened, so no `onOpenChange(false)` fires. `FrameMetrics` gains `drags` and `springs`.
 
 **Tests.**
 - Host (`session/tests`): the arbitration table as pointer sequences, handoff in one gesture, RTL, row eviction, value and velocity continuous across a retarget, reduced motion, close-request order, focus return, modal semantics.

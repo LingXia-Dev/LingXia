@@ -144,11 +144,11 @@ test('spread and explicit props obey one element contract', () => {
   flags('const view = <list count={keys.length} itemKeys={keys} row={renderRow}/>;', /VIEW_TAG: unsupported tag <list>; use <List> from @lingxia\/view/);
   flags('const view = <scroll itemKeys={keys}/>;', /VIEW_PROP: itemKeys is not a property of <scroll>/);
   clean('const x = <input bind={draft} aria-label="Note" placeholder="Write" type="text" inputMode="numeric" autoFocus onSubmit={save} disabled/>;');
-  clean('const x = <textarea aria-label="Note" value="" onInput={change} disabled={false}/>;');
+  clean('const x = <textarea aria-label="Note" value="" onChange={change} disabled={false}/>;');
   flags('const x = <textarea enabled={false}/>;', /VIEW_PROP: enabled/);
   clean('const x = <checkbox value={true}><view className="flex-row"><text>Task</text></view></checkbox>;');
   clean('const x = <switch aria-label="Task" bind={on}/>;');
-  for (const prop of ['secure', 'keyboard="text"', 'onChange={find}']) flags(`const x=<input type="search" ${prop}/>;`, /VIEW_PROP/);
+  for (const prop of ['secure', 'keyboard="text"', 'onInput={find}']) flags(`const x=<input type="search" ${prop}/>;`, /VIEW_PROP/);
   for (const name of ['onClick', 'onInput', 'onSubmit']) flags(`const x=<slider aria-label="Range" ${name}={update}/>;`, /VIEW_PROP/);
   flags('const x=<radio-option/>;', /VIEW_TAG/);
   flags('const x=<radio/>;', /VIEW_TAG/);
@@ -198,7 +198,7 @@ test('a prop its role or element cannot carry fails the build with what it needs
   clean('const a = <text role={level ? "heading" : undefined} aria-level={level}>Title</text>;');
   clean('const a = <view role={role} aria-level={2}/>;');
   clean('const a = <button role="menuitemcheckbox" aria-checked="mixed" keepOpen onClick={f}>All</button>;');
-  clean('const a = <popover id="p" mode="auto" open onToggle={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
+  clean('const a = <popover id="p" mode="auto" open onOpenChange={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
   clean('const a = <dialog aria-label="Done" aria-modal open/>;');
   clean('const a = <view role="grid" aria-label="Days" onPage={f}/>;');
   clean('const a = <popover id="p" mode={kind} onCloseRequest={g}/>;');

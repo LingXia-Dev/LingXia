@@ -82,13 +82,14 @@ export function acceptsProp(tag, key) {
   const element = elements[tag];
   // data-* props carry nothing but what `data-*` variants match.
   return common.has(key) || has(element.props, key) || /^data-[a-z][a-z0-9-]*$/.test(key) ||
-    Boolean(element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || [element.binding.event, element.binding.end, element.binding.pair?.values, element.binding.pair?.labels].includes(key)));
+    Boolean(element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || [element.binding.event, element.binding.end, element.binding.pair?.values, element.binding.pair?.labels].includes(key)))
+    || Boolean(element.open && key === 'bind');
 }
 
 // Every prop name `tag` takes, for a misspelling's hint.
 const acceptedProps = tag => {
-  const { props, binding } = elements[tag];
-  return [...common, ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : [])].filter(Boolean);
+  const { props, binding, open } = elements[tag];
+  return [...common, ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : []), ...(open ? ['bind'] : [])].filter(Boolean);
 };
 
 export function styleProblem(tag, name) {

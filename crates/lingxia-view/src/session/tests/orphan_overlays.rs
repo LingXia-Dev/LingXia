@@ -74,7 +74,7 @@ fn a_picker_closes_when_its_editor_unmounts() {
 fn popover_page(kind: &str, controlled: bool) -> String {
     let open = if controlled { "open:open.value," } else { "" };
     format!(
-        "function render(){{const shown=useLocal(true),open=useLocal(false),log=useLocal('');return h('page',{{}},shown.value?h('button',{{popoverTarget:'tip','data-testid':'trigger'}},'Info'):h('text',{{'data-testid':'other'}},'Other'),h('popover',{{id:'tip',mode:'{kind}',{open}onToggle(next){{open.set(next);log.set(log.value+(next?'o':'c'))}},'data-testid':'tip'}},h('button',{{'data-testid':'away',onClick(){{shown.set(false)}}}},'Away')),h('text',{{'data-testid':'log-'+log.value}},log.value))}}"
+        "function render(){{const shown=useLocal(true),open=useLocal(false),log=useLocal('');return h('page',{{}},shown.value?h('button',{{popoverTarget:'tip','data-testid':'trigger'}},'Info'):h('text',{{'data-testid':'other'}},'Other'),h('popover',{{id:'tip',mode:'{kind}',{open}onOpenChange(next){{open.set(next);log.set(log.value+(next?'o':'c'))}},'data-testid':'tip'}},h('button',{{'data-testid':'away',onClick(){{shown.set(false)}}}},'Away')),h('text',{{'data-testid':'log-'+log.value}},log.value))}}"
     )
 }
 

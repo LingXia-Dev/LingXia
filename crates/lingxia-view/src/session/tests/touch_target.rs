@@ -2,7 +2,7 @@
 //! mouse, automation and the accessibility tree keep to its real box.
 use super::*;
 
-const PAGE: &str = "function render(){const log=useLocal('');const open=useLocal(false);const v=useLocal(0);const add=s=>log.set(log.value+s);const gap=n=>h('view',{style:{height:n}});return h('page',{},gap(30),h('button',{'data-testid':'b',onClick:()=>add('b'),style:{width:20,height:20,marginLeft:40}}),gap(30),h('button',{'data-testid':'opt',onClick:()=>add('o'),style:{width:20,height:20,marginLeft:40,touchTarget:'none'}}),gap(30),h('slider',{'data-testid':'s',bind:v,max:100,'aria-label':'Level',style:{width:80,height:16,minHeight:0,marginLeft:10}}),gap(20),h('button',{'data-testid':'show',onClick:()=>open.set(true)},'Show'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'pop',mode:'auto',open:open.value,onToggle:o=>open.set(o),'data-testid':'pop',style:{width:60,height:30}},h('text',{},'Pop')))}";
+const PAGE: &str = "function render(){const log=useLocal('');const open=useLocal(false);const v=useLocal(0);const add=s=>log.set(log.value+s);const gap=n=>h('view',{style:{height:n}});return h('page',{},gap(30),h('button',{'data-testid':'b',onClick:()=>add('b'),style:{width:20,height:20,marginLeft:40}}),gap(30),h('button',{'data-testid':'opt',onClick:()=>add('o'),style:{width:20,height:20,marginLeft:40,touchTarget:'none'}}),gap(30),h('slider',{'data-testid':'s',bind:v,max:100,'aria-label':'Level',style:{width:80,height:16,minHeight:0,marginLeft:10}}),gap(20),h('button',{'data-testid':'show',onClick:()=>open.set(true)},'Show'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'pop',mode:'auto',open:open.value,onOpenChange:o=>open.set(o),'data-testid':'pop',style:{width:60,height:30}},h('text',{},'Pop')))}";
 
 fn page(platform: &Platform, worker: &Arc<ViewWorker>, os: &str, pointer: &str) -> ViewHost<Fake> {
     let host = platform.host(worker, &source(PAGE), false);
@@ -160,7 +160,7 @@ fn a_press_in_a_band_outside_an_open_popover_dismisses_it_and_presses_nothing() 
 fn a_press_on_a_dialog_panel_stays_in_it_and_one_outside_dismisses_it() {
     let worker = ViewWorker::spawn("test-touch-target-dialog").unwrap();
     let platform = Platform::new(&[&worker]);
-    let host = platform.host(&worker, &source("function render(){const open=useLocal(true);const hit=useLocal('');return h('page',{},h('text',{'data-testid':'state'},(open.value?'open':'shut')+hit.value),h('dialog',{open:open.value,closedBy:'any',onClose:()=>open.set(false),'aria-label':'D',style:{width:80,height:80}},h('text',{'data-testid':'body'},'Body'),h('button',{'data-testid':'x',onClick:()=>hit.set('x'),style:{width:20,height:20,marginLeft:50}})))}"), false);
+    let host = platform.host(&worker, &source("function render(){const open=useLocal(true);const hit=useLocal('');return h('page',{},h('text',{'data-testid':'state'},(open.value?'open':'shut')+hit.value),h('dialog',{open:open.value,closedBy:'any',onOpenChange:()=>open.set(false),'aria-label':'D',style:{width:80,height:80}},h('text',{'data-testid':'body'},'Body'),h('button',{'data-testid':'x',onClick:()=>hit.set('x'),style:{width:20,height:20,marginLeft:50}})))}"), false);
     if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
         environment.value.os = crate::protocol::env::Os::Ios;
     }

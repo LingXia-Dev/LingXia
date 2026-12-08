@@ -53,7 +53,7 @@ test('only a string cell has focus()', () => {
 test('every element with a binding takes a cell of its type from useLocal', () => {
   const initial = { string: "''", boolean: 'false', number: '0' };
   const extra = {
-    radio: ' options={[]}', select: ' options={[]}', slider: ' aria-label="x"', dialog: ' aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
+    radio: ' options={[]}', select: ' options={[]}', slider: ' aria-label="x"', dialog: ' open aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
     view: ' drag="y" dragSnapPoints={[0, 100]}', button: ' drag="y" dragSnapPoints={[0, 100]}',
     popover: ' id="p" aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
   };

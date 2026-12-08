@@ -80,11 +80,14 @@ export function elementFacts(schema, name) {
   const binding = [];
   if (element.binding) {
     const { type, event } = element.binding;
-    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, or \`value\` plus \`${event}(value: ${type})\`, not \`value\` with \`bind\`. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${event === 'onInput' ? ' `onInput` runs on every value change, a composition included.' : ''}`);
+    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, or \`value\` plus \`${event}(value: ${type})\`, not \`value\` with \`bind\`. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${element.wire === 'input' || element.wire === 'textarea' ? ' `onChange` runs on every value change, a composition included, as the web\'s `input` event.' : ''}`);
     const { end, pair } = element.binding;
     if (end) binding.push(`\`${end}(value)\` runs once a change is finished: when the press that made it lifts, or at once for a key or assistive step.`);
     if (pair) binding.push(`Two values: \`${pair.values}={[lower, upper]}\` with \`${pair.labels}={[name, name]}\` makes a control with two thumbs that cannot cross; \`${event}\`${end ? ` and \`${end}\`` : ''} then take \`[lower, upper]\`.`);
   }
+  if (element.open) binding.push(element.open === 'required'
+    ? 'Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; it needs one of the two.'
+    : 'Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; with neither, its invokers open and close it and `onOpenChange` still follows.');
   return { facts, binding, note: propNotes[name] };
 }
 
@@ -408,7 +411,7 @@ const limitNotes = {
   layoutMotions: 'Elements moving to a new layout position under `transition-layout` at once; past it further moves land at once.',
   blurLayers: 'Elements a frame draws with `blur-*`; past it further ones draw sharp.',
   dragSnapPoints: 'Snap points one `drag` element declares in `dragSnapPoints`.',
-  topLayer: 'Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onClose` or `onToggle`.',
+  topLayer: 'Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onOpenChange`.',
   dataAttributeBytes: '`data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them.',
   webMessageBytes: 'One `window.lingxia.postMessage` payload of a `<webview>` page, as UTF-8 JSON; past it the call throws in the web page.',
   lineHeightMultiplier: 'Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as points, so it fails (build and render) and names `"<n>px"` or a `leading-*` class.',

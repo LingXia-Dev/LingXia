@@ -295,7 +295,7 @@ function screen(host, view, resolved) {
       refresh();
     },
     type: (node, text) => fire(node, 'onInput', text),
-    /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onInput`, as the host inserts it. */
+    /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onChange`, as the host inserts it. */
     paste(node, { text, html, files = [], plain = false, selection } = {}) {
       if (typeof text !== 'string') throw Error('paste takes { text, html?, files?, plain?, selection? }');
       const value = node.props[wired(node, 'value')] ?? '';

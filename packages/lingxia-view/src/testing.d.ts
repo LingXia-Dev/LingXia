@@ -60,7 +60,7 @@ export interface Screen {
   haptic(): boolean;
   /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
   hold(node: WireNode, ms: number): void;
-  /** `onInput`. */
+  /** An editor's `onChange`. */
   type(node: WireNode, text: string): void;
   /** `onSubmit`, by default with the editor's current value. */
   submit(node: WireNode, text?: string): void;
@@ -85,7 +85,7 @@ export interface Screen {
   key(node: WireNode, key: string): void;
   /** The person moves the caret to `start`, or selects `start..end`, in an editor: its `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(node: WireNode, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
-  /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: the end) as `onInput`. */
+  /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: the end) as `onChange`. */
   paste(node: WireNode, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
   /** `onFocus` on an editor, button, link or select. An editor's `focusVisible` is always true; a control's is `visible` (a key moved it), false by default; `relatedId` is where focus came from. */
   focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
