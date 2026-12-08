@@ -28,12 +28,13 @@ export declare function cloneElement<P = Record<string, unknown>>(
   options?: { override?: readonly (keyof P & `on${string}`)[] },
 ): JSX.Element;
 
-/** Props every element accepts; `style` is narrowed per element. */
-/** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
 /** `data-*` props, which `data-[state=open]:` class variants read; `false` and nullish leave one out. Lower-case names only. */
 export type DataAttributes = { [key: `data-${Lowercase<string>}`]: string | number | boolean | null | undefined };
+/** Props every element accepts; `style` is narrowed per element. */
 export interface Props extends DataAttributes {
-  style?: Style; className?: string; key?: string | number; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
+  style?: Style; className?: string; key?: string | number; "data-testid"?: string;
+  /** The inline direction of a subtree; otherwise it follows `env.direction`. `"auto"` takes the first strong character. */
+  dir?: "ltr" | "rtl" | "auto"; children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
    * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
   translate?: "no";
@@ -193,7 +194,6 @@ export interface Local<T> {
   /** Derives the value from the latest one: `count.set(n => n + 1)`. */
   set(update: (latest: ReadonlyData<T>) => ReadonlyData<LocalData<T>>): void;
 }
-/** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
 /**
  * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
  * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
@@ -216,6 +216,7 @@ export type RangeBindingProps =
 export type OpenProps =
   | { bind: Local<boolean>; open?: never }
   | { bind?: never; open: boolean };
+/** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
 export interface LocalText<T extends string = string> extends Local<T> {
   /** Focus the editor this cell is bound to (`bind`), on the next frame. */
   focus(): void;
@@ -455,7 +456,7 @@ export interface WebViewLoadEvent extends TimeStamped { readonly url: string; re
 export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
 /** A navigation the host cancelled: an address outside trustedDomains, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
-/** A page's embedded web document: pass it as `ref` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
+/** A page's embedded web document: pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
 export interface WebView {
   readonly url: string;
   readonly title: string;
@@ -475,7 +476,7 @@ export type VideoSourceProps = { src: string; sources?: never } | { sources: rea
 /** `quality` is the label now on screen; `auto` while the player picks it. */
 export interface VideoQualityChangeEvent extends TimeStamped { readonly quality: string; readonly auto: boolean }
 export interface VideoPauseEvent extends TimeStamped { readonly reason: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
-/** A page's player: pass it as `ref` to each `<video>` that shows it. Reading a field re-renders on its change. */
+/** A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change. */
 export interface Video {
   readonly paused: boolean; readonly ended: boolean; readonly buffering: boolean; readonly seeking: boolean;
   readonly readyState: "empty" | "metadata" | "ready";
@@ -529,7 +530,7 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point on the page, as the web's `clientX`/`clientY`; the element's centre from the keyboard. */
+  /** The point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's `clientX`/`clientY`; the element's centre from the keyboard. */
   readonly pageX: number;
   readonly pageY: number;
   readonly pointer: "touch" | "mouse" | "keyboard";
@@ -553,8 +554,8 @@ export interface PointerInputEvent extends TimeStamped {
   readonly pointerId: number;
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   /**
-   * The point on the page, as the web's `clientX`/`clientY` (the page never scrolls; only a `<scroll>`
-   * does). It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
+   * The point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's
+   * `clientX`/`clientY`. It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
    * a keyboard step.
    */
   readonly pageX: number; readonly pageY: number;
@@ -696,12 +697,6 @@ export interface EditorSelection {
  */
 export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | "end"; readonly at: boolean; readonly reason: "scroll" | "layout" }
 /**
- * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
- * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
- * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
- * empty for now. A picture that comes with text is pasted as the text.
- */
-/**
  * An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,
  * before any `await`: a later call is too late (dev builds warn). The handler returns nothing.
  */
@@ -718,6 +713,12 @@ export interface CancelableEvent extends TimeStamped {
 export interface CloseRequestEvent extends CancelableEvent {
   readonly reason: "escape" | "back" | "dismiss" | "backdrop" | "outside" | "drag";
 }
+/**
+ * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
+ * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
+ * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
+ * empty for now. A picture that comes with text is pasted as the text.
+ */
 export interface PasteEvent extends CancelableEvent {
   readonly text: string;
   readonly html?: string;

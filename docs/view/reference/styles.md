@@ -80,7 +80,7 @@ Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:`
 | `rotate` | `number` |  | yes | all but `<span>` `<link>` | Rotation in degrees around `transformOrigin`, without changing layout. |
 | `scale` | `number \| readonly [number, number]` |  | yes | all but `<span>` `<link>` | Scale, uniform or `[x, y]`, around `transformOrigin`, without changing layout. |
 | `transformOrigin` | `readonly [number, number]` |  | yes | all but `<span>` `<link>` | The point `rotate` and `scale` turn around, as fractions `[x, y]` of its box. |
-| `filter` | `string` |  |  | all but `<span>` `<link>` | Filter applied to its own pixels, such as `blur(4px)` or `grayscale(1)`. |
+| `filter` | `string` |  |  | all but `<span>` `<link>` | `none`, or `blur(<px>)` up to 64px: blurs the element and its subtree. |
 | `padding` | `number` |  |  | all but `<image>` `<span>` `<link>` `<video>` `<webview>` | Space inside the border on every side. |
 | `paddingTop` | `number` | `padding-top`, `padding-block-start` |  | all but `<image>` `<span>` `<link>` `<video>` `<webview>` | Space inside the top border. |
 | `paddingRight` | `number` | `padding-right` |  | all but `<image>` `<span>` `<link>` `<video>` `<webview>` | Space inside the right border. |

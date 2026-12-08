@@ -847,6 +847,7 @@ pub mod env {
         /// Physical display hinge/crease intersecting this page canvas in local logical pixels; null when absent.
         #[serde(default)]
         pub hinge: Option<Hinge>,
+        /// The on-screen keyboard's height over the page, logical pixels; 0 while it is hidden. `<page>` already pads by it.
         pub keyboard: Keyboard,
         /// The host's capsule (the ··· and close control) where it floats over the page, in page coordinates, logical pixels; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`.
         #[serde(default)]

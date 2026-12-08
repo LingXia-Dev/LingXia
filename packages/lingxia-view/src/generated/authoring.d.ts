@@ -27,12 +27,13 @@ export declare function cloneElement<P = Record<string, unknown>>(
   options?: { override?: readonly (keyof P & `on${string}`)[] },
 ): JSX.Element;
 
-/** Props every element accepts; `style` is narrowed per element. */
-/** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
 /** `data-*` props, which `data-[state=open]:` class variants read; `false` and nullish leave one out. Lower-case names only. */
 export type DataAttributes = { [key: `data-${Lowercase<string>}`]: string | number | boolean | null | undefined };
+/** Props every element accepts; `style` is narrowed per element. */
 export interface Props extends DataAttributes {
-  style?: Style; className?: string; key?: string | number; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
+  style?: Style; className?: string; key?: string | number; "data-testid"?: string;
+  /** The inline direction of a subtree; otherwise it follows `env.direction`. `"auto"` takes the first strong character. */
+  dir?: "ltr" | "rtl" | "auto"; children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
    * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
   translate?: "no";
@@ -190,7 +191,6 @@ export interface Local<T> {
   /** Derives the value from the latest one: `count.set(n => n + 1)`. */
   set(update: (latest: ReadonlyData<T>) => ReadonlyData<LocalData<T>>): void;
 }
-/** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
 /**
  * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
  * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
@@ -213,6 +213,7 @@ export type RangeBindingProps =
 export type OpenProps =
   | { bind: Local<boolean>; open?: never }
   | { bind?: never; open: boolean };
+/** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
 export interface LocalText<T extends string = string> extends Local<T> {
   /** Focus the editor this cell is bound to (`bind`), on the next frame. */
   focus(): void;
@@ -452,7 +453,7 @@ export interface WebViewLoadEvent extends TimeStamped { readonly url: string; re
 export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
 /** A navigation the host cancelled: an address outside trustedDomains, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
-/** A page's embedded web document: pass it as `ref` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
+/** A page's embedded web document: pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
 export interface WebView {
   readonly url: string;
   readonly title: string;
@@ -472,7 +473,7 @@ export type VideoSourceProps = { src: string; sources?: never } | { sources: rea
 /** `quality` is the label now on screen; `auto` while the player picks it. */
 export interface VideoQualityChangeEvent extends TimeStamped { readonly quality: string; readonly auto: boolean }
 export interface VideoPauseEvent extends TimeStamped { readonly reason: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
-/** A page's player: pass it as `ref` to each `<video>` that shows it. Reading a field re-renders on its change. */
+/** A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change. */
 export interface Video {
   readonly paused: boolean; readonly ended: boolean; readonly buffering: boolean; readonly seeking: boolean;
   readonly readyState: "empty" | "metadata" | "ready";
@@ -526,7 +527,7 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point on the page, as the web's `clientX`/`clientY`; the element's centre from the keyboard. */
+  /** The point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's `clientX`/`clientY`; the element's centre from the keyboard. */
   readonly pageX: number;
   readonly pageY: number;
   readonly pointer: "touch" | "mouse" | "keyboard";
@@ -550,8 +551,8 @@ export interface PointerInputEvent extends TimeStamped {
   readonly pointerId: number;
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   /**
-   * The point on the page, as the web's `clientX`/`clientY` (the page never scrolls; only a `<scroll>`
-   * does). It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
+   * The point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's
+   * `clientX`/`clientY`. It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
    * a keyboard step.
    */
   readonly pageX: number; readonly pageY: number;
@@ -693,12 +694,6 @@ export interface EditorSelection {
  */
 export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | "end"; readonly at: boolean; readonly reason: "scroll" | "layout" }
 /**
- * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
- * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
- * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
- * empty for now. A picture that comes with text is pasted as the text.
- */
-/**
  * An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,
  * before any `await`: a later call is too late (dev builds warn). The handler returns nothing.
  */
@@ -715,6 +710,12 @@ export interface CancelableEvent extends TimeStamped {
 export interface CloseRequestEvent extends CancelableEvent {
   readonly reason: "escape" | "back" | "dismiss" | "backdrop" | "outside" | "drag";
 }
+/**
+ * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
+ * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
+ * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
+ * empty for now. A picture that comes with text is pasted as the text.
+ */
 export interface PasteEvent extends CancelableEvent {
   readonly text: string;
   readonly html?: string;
@@ -1204,6 +1205,7 @@ export interface Env {
   readonly safeArea: Readonly<Edges>;
   /** Physical display hinge/crease intersecting this page canvas in local logical pixels; null when absent. */
   readonly hinge: Readonly<HingeRect> | null;
+  /** The on-screen keyboard's height over the page, logical pixels; 0 while it is hidden. `<page>` already pads by it. */
   readonly keyboard: Readonly<{ height: number }>;
   /** The host's capsule (the ··· and close control) where it floats over the page, in page coordinates, logical pixels; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`. */
   readonly capsule: Rect | null;
@@ -1405,7 +1407,7 @@ export interface Style {
   scale?: number | readonly [number, number];
   /** The point `rotate` and `scale` turn around, as fractions `[x, y]` of its box. */
   transformOrigin?: readonly [number, number];
-  /** Filter applied to its own pixels, such as `blur(4px)` or `grayscale(1)`. */
+  /** `none`, or `blur(<px>)` up to 64px: blurs the element and its subtree. */
   filter?: string;
   /** Space inside the border on every side. */
   padding?: number;
@@ -1673,7 +1675,7 @@ export namespace StyleGroup {
     scale?: number | readonly [number, number];
     /** The point `rotate` and `scale` turn around, as fractions `[x, y]` of its box. */
     transformOrigin?: readonly [number, number];
-    /** Filter applied to its own pixels, such as `blur(4px)` or `grayscale(1)`. */
+    /** `none`, or `blur(<px>)` up to 64px: blurs the element and its subtree. */
     filter?: string;
     /** `flex` (the default) or `grid` lays out children; `none` removes it from layout; `contents` (on `<view>` only) lays its children out as its parent's, drawing no box of its own: it keeps its role and name, and its hit and focus area is its children's union. It takes only text styles, which its children inherit; `first:`/`last:`/`odd:` still count its siblings. */
     display?: "flex" | "grid" | "none" | "block" | "inline-flex" | "inline-block" | "contents";
@@ -1943,7 +1945,7 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** On a `<popover mode="hint">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set. */ openDelay?: number;
   /** On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */ closeDelay?: number;
   /** `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. */ autoFocus?: boolean;
-  /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onToggle` hears it. */ anchor?: string;
+  /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onOpenChange(false)` hears it. */ anchor?: string;
   /** Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. */ spotlight?: number;
   /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them. */ closedBy?: "closerequest" | "none";

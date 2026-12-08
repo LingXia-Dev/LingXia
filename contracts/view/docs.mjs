@@ -80,7 +80,7 @@ export function elementFacts(schema, name) {
   const binding = [];
   if (element.binding) {
     const { type, event } = element.binding;
-    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, or \`value\` plus \`${event}(value: ${type})\`, not \`value\` with \`bind\`. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${element.wire === 'input' || element.wire === 'textarea' ? ' `onChange` runs on every value change, a composition included, as the web\'s `input` event.' : ''}`);
+    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, \`value\` plus \`${event}(value: ${type})\`, or \`defaultValue\` to start it and let it keep its own value; never two of them. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${element.wire === 'input' || element.wire === 'textarea' ? ' `onChange` runs on every value change, a composition included, as the web\'s `input` event.' : ''}`);
     const { end, pair } = element.binding;
     if (end) binding.push(`\`${end}(value)\` runs once a change is finished: when the press that made it lifts, or at once for a key or assistive step.`);
     if (pair) binding.push(`Two values: \`${pair.values}={[lower, upper]}\` with \`${pair.labels}={[name, name]}\` makes a control with two thumbs that cannot cross; \`${event}\`${end ? ` and \`${end}\`` : ''} then take \`[lower, upper]\`.`);

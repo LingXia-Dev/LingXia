@@ -12,7 +12,7 @@ Styles each element accepts are in [styles.md](styles.md).
 | `className` | `string` |  |
 | `key` | `string \| number` |  |
 | `"data-testid"` | `string` |  |
-| `dir` | `"ltr" \| "rtl" \| "auto"` |  |
+| `dir` | `"ltr" \| "rtl" \| "auto"` | The inline direction of a subtree; otherwise it follows `env.direction`. `"auto"` takes the first strong character. |
 | `translate` | `"no"` | The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. |
 | `id` | `string` | Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. |
 | `role` | `"heading" \| "list" \| "listitem" \| "dialog" \| "alert" \| "status" \| "grid" \| "gridcell" \| "columnheader" \| "rowheader" \| "listbox" \| "option" \| "menu" \| "menuitem" \| "progressbar" \| "alertdialog" \| "group" \| "tooltip" \| "tablist" \| "tab" \| "tabpanel" \| "radiogroup" \| "radio" \| "toolbar" \| "tree" \| "treeitem" \| "row" \| "menuitemcheckbox" \| "menuitemradio" \| "img" \| "combobox" \| "spinbutton"` | Semantic role; controls keep their own. Headings take `aria-level` 1..6; `alertdialog` goes on a `<dialog>` that interrupts. Composites move focus among their items with the arrow keys and take one Tab stop: `tablist` › `tab`, `radiogroup` › `radio`, `toolbar` › any control, `listbox` › `option`, `menu` › `menuitem`/`menuitemcheckbox`/`menuitemradio`, `tree` › `treeitem`. Item roles go on a `<button>`. `img` on a `<view>` or `<text>` with an `aria-label` speaks that label in place of its content. `dialog` goes on a popover `<view>` (with `aria-modal` for a modal one); a `<dialog>` has it already. |
@@ -87,7 +87,7 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; w
 | `openDelay` | `number` |  | On a `<popover mode="hint">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set. |
 | `closeDelay` | `number` |  | On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. |
 | `autoFocus` | `boolean` |  | `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. |
-| `anchor` | `string` |  | The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onToggle` hears it. |
+| `anchor` | `string` |  | The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onOpenChange(false)` hears it. |
 | `spotlight` | `number` |  | Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. |
 | `onCloseRequest` | `(event: CloseRequestEvent) => void` |  | Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. |
 | `closedBy` | `"closerequest" \| "none"` |  | On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them. |
@@ -232,7 +232,7 @@ Children: none.
 
 Children: text and `<span>` runs. As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it.
 
-Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChange(value: string)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
+Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(value: string)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -271,7 +271,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChang
 
 Children: text and `<span>` runs. Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret.
 
-Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChange(value: string)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
+Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(value: string)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -302,7 +302,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChang
 
 Children: text, or noninteractive content elements (a composed control).
 
-Binding: `bind={local}` with a `useLocal<boolean>` cell, or `value` plus `onChange(value: boolean)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
+Binding: `bind={local}` with a `useLocal<boolean>` cell, `value` plus `onChange(value: boolean)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -318,7 +318,7 @@ Its box sits at the start of the line, before the label: the right edge in a rig
 
 Children: text, or noninteractive content elements (a composed control).
 
-Binding: `bind={local}` with a `useLocal<boolean>` cell, or `value` plus `onChange(value: boolean)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
+Binding: `bind={local}` with a `useLocal<boolean>` cell, `value` plus `onChange(value: boolean)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -334,7 +334,7 @@ On moves the thumb toward the end of the track in the reading direction: the lef
 
 Children: none.
 
-Binding: `bind={local}` with a `useLocal<number>` cell, or `value` plus `onChange(value: number)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
+Binding: `bind={local}` with a `useLocal<number>` cell, `value` plus `onChange(value: number)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
 
 `onChangeEnd(value)` runs once a change is finished: when the press that made it lifts, or at once for a key or assistive step.
 
@@ -427,7 +427,7 @@ Children: text and `<span>` runs; links do not nest. Only inside `<text>`. It ta
 
 Children: none.
 
-Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChange(value: string)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
+Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(value: string)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
