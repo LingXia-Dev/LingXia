@@ -75,9 +75,6 @@ pub(super) fn text(tag: usize, text: &str) -> Result<(), String> {
 
 /// Field `id` applies to a record of `tag` under a parent of `parent` tag.
 pub(super) fn field(tag: usize, parent: Option<usize>, id: usize) -> Result<(), String> {
-    if FIELDS[id].1 == "reserved" {
-        return Err(format!("VIEW_FIELD: {} is not accepted", FIELDS[id].0));
-    }
     let admission = FIELD_ADMISSION[id];
     if admission.tags.is_some_and(|tags| !tags.contains(&tag))
         || (!admission.parents.is_empty()
