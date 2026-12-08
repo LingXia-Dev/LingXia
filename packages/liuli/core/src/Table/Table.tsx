@@ -88,7 +88,7 @@ export interface TableBulkAction {
   /** `destructive` for an action that loses data. @default 'default' */
   variant?: 'default' | 'destructive';
   /** Runs with the keys checked, in the rows' order. */
-  onClick: (keys: string[]) => void;
+  onClick: (keys: readonly string[]) => void;
   /** @default false */
   isDisabled?: boolean;
 }
@@ -194,7 +194,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
    * Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys
    * of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`.
    */
-  onCheckedRowsChange?: (keys: string[]) => void;
+  onCheckedRowsChange?: (keys: readonly string[]) => void;
   /**
    * A row's actions, from a button at each row's end; a long press or secondary click on the row opens the same menu.
    * A row given no entries has none.
@@ -213,7 +213,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
   /** The rows open at first, when `openRows` is not given. @default [] */
   defaultOpenRows?: readonly string[];
   /** Runs with the keys open, in the rows' order, when a disclosure is pressed. */
-  onOpenRowsChange?: (keys: string[]) => void;
+  onOpenRowsChange?: (keys: readonly string[]) => void;
   /**
    * Puts the rows under group headings: the group a row is in, by its name. Groups keep the order of their first
    * row in `rows`; a sort orders the rows inside each. Not with `onReorder`.
@@ -222,7 +222,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
   /** The fields of the columns not shown. Leave it out to let the Columns menu own it, starting with every column shown. */
   hiddenColumns?: readonly NoInfer<TableField<Row>>[];
   /** Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. */
-  onHiddenColumnsChange?: (fields: NoInfer<TableField<Row>>[]) => void;
+  onHiddenColumnsChange?: (fields: readonly NoInfer<TableField<Row>>[]) => void;
   /** With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. */
   bulkActions?: readonly TableBulkAction[];
   /** Runs with a resizable column's width in points when a drag or an arrow key on its edge ends: to keep it for the next visit. */

@@ -880,7 +880,7 @@ export function BulkActions() {
   const shown = useLocal<readonly (typeof bills)[number][]>(bills);
   const picked = useLocal<string[]>([]);
   const said = useLocal('');
-  const discard = (keys: string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };
+  const discard = (keys: readonly string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };
   return (
     <view className="self-stretch gap-2">
       <Table
@@ -974,16 +974,16 @@ export function Resizable() {
 | `onSortChange` | `((sort: NoInfer<TableSort<Row>> \| null) => void)` |  | Runs when a heading asks for another order: ascending, descending, then `null`, as given. |
 | `isPresorted` | `boolean` | `false` | `rows` arrive already in `sort`'s order (a server sorted them): the headings show the order and the table keeps the rows as given. |
 | `checkedRows` | `readonly string[]` | `[]` | The rows checked, by key. |
-| `onCheckedRowsChange` | `((keys: string[]) => void)` |  | Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`. |
+| `onCheckedRowsChange` | `((keys: readonly string[]) => void)` |  | Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`. |
 | `rowMenu` | `((row: Row) => readonly MenuEntry[])` |  | A row's actions, from a button at each row's end; a long press or secondary click on the row opens the same menu. A row given no entries has none. |
 | `onReorder` | `((event: ReorderEvent) => void)` |  | Makes the rows reorderable by a grip at each row's end: a long press or a drag moves a row, and arrows on the grip move it a place. `from` and `to` are places in `rows`; apply the move and pass the rows in the new order. Only while nothing sorts the rows; with `maxHeight` a dragged row scrolls the rows on. |
 | `reorderLabel` | `((index: number) => string)` |  | Names each row's grip for assistive input. Defaults to "Reorder item 2" in the page's language. |
 | `openRows` | `readonly string[]` |  | The rows open, by key: their details or their own rows show. Leave it out to let the disclosures own it. |
 | `defaultOpenRows` | `readonly string[]` | `[]` | The rows open at first, when `openRows` is not given. |
-| `onOpenRowsChange` | `((keys: string[]) => void)` |  | Runs with the keys open, in the rows' order, when a disclosure is pressed. |
+| `onOpenRowsChange` | `((keys: readonly string[]) => void)` |  | Runs with the keys open, in the rows' order, when a disclosure is pressed. |
 | `groupBy` | `((row: Row) => string)` |  | Puts the rows under group headings: the group a row is in, by its name. Groups keep the order of their first row in `rows`; a sort orders the rows inside each. Not with `onReorder`. |
 | `hiddenColumns` | `readonly NoInfer<TableField<Row>>[]` |  | The fields of the columns not shown. Leave it out to let the Columns menu own it, starting with every column shown. |
-| `onHiddenColumnsChange` | `((fields: NoInfer<TableField<Row>>[]) => void)` |  | Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. |
+| `onHiddenColumnsChange` | `((fields: readonly NoInfer<TableField<Row>>[]) => void)` |  | Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. |
 | `bulkActions` | `readonly TableBulkAction[]` |  | With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. |
 | `onColumnWidthChange` | `((change: { field: string; width: number; }) => void)` |  | Runs with a resizable column's width in points when a drag or an arrow key on its edge ends: to keep it for the next visit. |
 | `className` | `string` |  |  |
@@ -1016,7 +1016,7 @@ export function Resizable() {
 | `label` (required) | `string` |  | The button's words and name: "Archive". |
 | `icon` | `IconRef` |  |  |
 | `variant` | `"default" \| "destructive"` | `'default'` | `destructive` for an action that loses data. |
-| `onClick` (required) | `(keys: string[]) => void` |  | Runs with the keys checked, in the rows' order. |
+| `onClick` (required) | `(keys: readonly string[]) => void` |  | Runs with the keys checked, in the rows' order. |
 | `isDisabled` | `boolean` | `false` |  |
 
 ## Anatomy

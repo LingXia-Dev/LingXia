@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
-import { described, renderExample } from '../testing/harness.mjs';
+import { described, renderExample, renderPage } from '../testing/harness.mjs';
 
 test('Sidebar: one named tree; rows are treeitems at their level, the current one selected', async () => {
   const screen = await renderExample('NavList/NavList', 'Sidebar');
@@ -118,4 +118,29 @@ test('Rail: the header and footer sit outside the rows, which scroll between the
   assert.ok(scroll, 'the rows are in a scroll');
   assert.equal(holds(scroll, screen.getByTestId('rail-toggle')), false, 'the header is not');
   assert.equal(holds(scroll, screen.getByText('Ada Park')), false, 'nor the footer');
+});
+
+test('a current row moved into a closed section opens it; held outside, the next press reports it open', async () => {
+  const reported = [];
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { NavList } from '@liulidesign/core/NavList';
+    const sections = [{ id: 'a', title: 'A', items: [{ value: 'a1', label: 'A1' }] }, { id: 'b', title: 'B', items: [{ value: 'b1', label: 'B1' }] }];
+    export function render({ actions }) {
+      const value = useLocal('a1');
+      const open = useLocal(['a']);
+      return <page>
+        <button data-testid="go" onClick={() => value.set('b1')}>Go</button>
+        <NavList label="Own" sections={sections} bind={value} defaultOpenSections={['a']} data-testid="own" />
+        <NavList label="Held" sections={sections} bind={value} openSections={open.value} onOpenSectionsChange={ids => { open.set(ids); actions.opened(ids); }} data-testid="held" />
+      </page>;
+    }`, { actions: { opened: ids => { reported.push(ids); } } });
+  assert.equal(screen.getByTestId('own-section-b').props.ariaExpanded, 0);
+  screen.press(screen.getByTestId('go'));
+  for (const id of ['own', 'held']) assert.ok(screen.getByTestId(`${id}-b1`), `${id}: the current row shows`);
+  screen.press(screen.getByTestId('held-section-a'));
+  await screen.settle();
+  assert.deepEqual(reported, [['b']]);
+  screen.press(screen.getByTestId('own-section-b'));
+  assert.throws(() => screen.getByTestId('own-b1'), undefined, 'the person can close it again');
 });

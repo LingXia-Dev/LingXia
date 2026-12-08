@@ -409,7 +409,7 @@ export function BulkActions() {
   const shown = useLocal<readonly (typeof bills)[number][]>(bills);
   const picked = useLocal<string[]>([]);
   const said = useLocal('');
-  const discard = (keys: string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };
+  const discard = (keys: readonly string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };
   return (
     <view className="self-stretch gap-2">
       <Table

@@ -15914,10 +15914,23 @@
           "description": "The rows, in sections."
         },
         {
+          "name": "openSections",
+          "type": "readonly string[]",
+          "required": false,
+          "description": "The ids of the open sections, to hold them outside; pass `onOpenSectionsChange` with it."
+        },
+        {
+          "name": "onOpenSectionsChange",
+          "type": "((ids: readonly string[]) => void)",
+          "required": false,
+          "description": "Runs with the open sections' ids after a heading is pressed; a section opened for the current row is among them."
+        },
+        {
           "name": "defaultOpenSections",
           "type": "readonly string[]",
           "required": false,
-          "description": "Sections open at first, by id; leave it out to open every section. After that each remembers its own state."
+          "description": "Sections open at first, by id, when `openSections` is not given.",
+          "default": "every section"
         },
         {
           "name": "isRail",
@@ -22811,7 +22824,7 @@
         },
         {
           "name": "onCheckedRowsChange",
-          "type": "((keys: string[]) => void)",
+          "type": "((keys: readonly string[]) => void)",
           "required": false,
           "description": "Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`."
         },
@@ -22848,7 +22861,7 @@
         },
         {
           "name": "onOpenRowsChange",
-          "type": "((keys: string[]) => void)",
+          "type": "((keys: readonly string[]) => void)",
           "required": false,
           "description": "Runs with the keys open, in the rows' order, when a disclosure is pressed."
         },
@@ -22866,7 +22879,7 @@
         },
         {
           "name": "onHiddenColumnsChange",
-          "type": "((fields: NoInfer<TableField<Row>>[]) => void)",
+          "type": "((fields: readonly NoInfer<TableField<Row>>[]) => void)",
           "required": false,
           "description": "Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one."
         },
@@ -23005,7 +23018,7 @@
           },
           {
             "name": "onClick",
-            "type": "(keys: string[]) => void",
+            "type": "(keys: readonly string[]) => void",
             "required": true,
             "description": "Runs with the keys checked, in the rows' order."
           },
@@ -23281,7 +23294,7 @@
         {
           "name": "BulkActions",
           "title": "Actions on the checked rows",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst bills = [\n  { id: 'INV-1042', customer: 'Northwind', dueOn: '2026-11-03', amount: 1280 },\n  { id: 'INV-1043', customer: 'Blue Harbor', dueOn: '2026-11-09', amount: 420.5 },\n  { id: 'INV-1044', customer: 'Kestrel & Co', dueOn: '2026-10-28', amount: 96 },\n  { id: 'INV-1045', customer: 'Lumen Studio', dueOn: '2026-11-20', amount: 3150 },\n  { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },\n];\nconst sortableColumns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },\n  { field: 'dueOn', header: 'Due', format: day, isSortable: true },\n  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },\n];\n\n/** Check rows, then act on them all: a bar over the headings counts them and holds the actions. */\nexport function BulkActions() {\n  const shown = useLocal<readonly (typeof bills)[number][]>(bills);\n  const picked = useLocal<string[]>([]);\n  const said = useLocal('');\n  const discard = (keys: string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };\n  return (\n    <view className=\"self-stretch gap-2\">\n      <Table\n        label=\"Invoices\"\n        columns={[sortableColumns[0], sortableColumns[2]]}\n        rows={shown.value}\n        keyField=\"id\"\n        checkedRows={picked.value}\n        onCheckedRowsChange={picked.set}\n        bulkActions={[\n          { label: 'Send reminders', icon: 'mail', onClick: keys => said.set(`Reminded ${keys.length}`) },\n          { label: 'Delete', icon: 'delete', variant: 'destructive', onClick: discard },\n        ]}\n        emptyLabel=\"No invoices\"\n        data-testid=\"bulk\"\n      />\n      {said.value !== '' && <text className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst bills = [\n  { id: 'INV-1042', customer: 'Northwind', dueOn: '2026-11-03', amount: 1280 },\n  { id: 'INV-1043', customer: 'Blue Harbor', dueOn: '2026-11-09', amount: 420.5 },\n  { id: 'INV-1044', customer: 'Kestrel & Co', dueOn: '2026-10-28', amount: 96 },\n  { id: 'INV-1045', customer: 'Lumen Studio', dueOn: '2026-11-20', amount: 3150 },\n  { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },\n];\nconst sortableColumns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },\n  { field: 'dueOn', header: 'Due', format: day, isSortable: true },\n  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },\n];\n\n/** Check rows, then act on them all: a bar over the headings counts them and holds the actions. */\nexport function BulkActions() {\n  const shown = useLocal<readonly (typeof bills)[number][]>(bills);\n  const picked = useLocal<string[]>([]);\n  const said = useLocal('');\n  const discard = (keys: readonly string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };\n  return (\n    <view className=\"self-stretch gap-2\">\n      <Table\n        label=\"Invoices\"\n        columns={[sortableColumns[0], sortableColumns[2]]}\n        rows={shown.value}\n        keyField=\"id\"\n        checkedRows={picked.value}\n        onCheckedRowsChange={picked.set}\n        bulkActions={[\n          { label: 'Send reminders', icon: 'mail', onClick: keys => said.set(`Reminded ${keys.length}`) },\n          { label: 'Delete', icon: 'delete', variant: 'destructive', onClick: discard },\n        ]}\n        emptyLabel=\"No invoices\"\n        data-testid=\"bulk\"\n      />\n      {said.value !== '' && <text className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
         },
         {
           "name": "Resizable",
