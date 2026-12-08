@@ -377,7 +377,7 @@ fn prepare_plugin_dev_host(plugin_root: &Path) -> Result<PathBuf> {
     fs::write(
         dev_host.join("pages/home/index.html"),
         format!(
-            "<!doctype html><html><head><meta charset=\"utf-8\"><title>{plugin_id}</title></head><body style=\"font-family:system-ui,sans-serif;padding:24px\"><h2>Plugin Dev Host</h2><p><code>{plugin_id}@{plugin_version}</code></p><p>Call <code>requirePlugin('plugin')</code> or <code>__devPlugin()</code> via <code>lxdev lxapp eval</code>.</p></body></html>\n"
+            "<!doctype html><html><head><meta charset=\"utf-8\"><title>{plugin_id}</title></head><body style=\"font-family:system-ui,sans-serif;padding:24px\"><h2>Plugin Dev Host</h2><p><code>{plugin_id}@{plugin_version}</code></p><p>Call <code>requirePlugin('plugin')</code> or <code>__devPlugin()</code> via <code>lxdev app eval</code>.</p></body></html>\n"
         ),
     )?;
     Ok(dev_host)

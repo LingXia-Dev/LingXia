@@ -924,7 +924,7 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
         eprintln!(
             "{} the app under test may be in the background (screen locked?) or not running; \
              unlock the device or bring it to the foreground, else restart it with \
-             `lxdev lxapp restart`",
+             `lxdev app restart`",
             "Recover:".yellow()
         );
     }

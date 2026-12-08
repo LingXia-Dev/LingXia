@@ -17,9 +17,11 @@ the tray or closing a mobile app does not.
 `lxdev` works from any directory. Inside a project it never falls back to
 another project's session; with several candidates it refuses to guess and
 prints them for `--session` (or `LXDEV_SESSION`). Only sessions of the same user
-on the same machine are reachable. `lxdev doctor` reports session, host and app
-readiness. In `lxdev sessions`, the host version ends with its View wire
-(`view 1/231`): GPU pages need its ABI and at most its newest field.
+on the same machine are reachable. `lxdev status` lists sessions and always
+exits 0 (`--json`: `{ "sessions": [...] }`); `lxdev status --check [SESSION]`
+probes the session, host and lxapp runtime and exits nonzero unless all are
+ready. The host version ends with its View wire (`view 1/231`): GPU pages need
+its ABI and at most its newest field.
 
 ## `lxdev app` and `lxdev page`
 
@@ -37,7 +39,7 @@ takes a name or an `instance_id` from `page list`).
 - On a Runner a GPU page's `page screenshot` is the simulated device's pixels,
   viewport × the preset's pixel ratio, on any Mac screen.
 
-## `lxdev device`
+## `lxdev simulate`
 
 The simulated device and display language, Runner sessions only.
 

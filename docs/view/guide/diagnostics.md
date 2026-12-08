@@ -139,12 +139,12 @@ wanted, the display refresh it showed on, View worker time, and how long the inp
 waited. A frame time is the gap between two frames shown back to back, so an idle page adds none.
 `dropped` counts skipped display refreshes; `jank` counts frame times over twice the refresh interval.
 
-- `lxdev lxapp page hud on` (or `t.app.hud(true)`) draws a HUD over the page: frame time p50/p95/p99,
+- `lxdev page hud on` (or `t.app.hud(true)`) draws a HUD over the page: frame time p50/p95/p99,
   FPS derived from them, dropped and jank, the last input-to-present time, the last reveal's
   first present, and a bar per recent frame (green within one refresh, amber, red past two). While a
   finger moves, red dots trail the finger and green dots the frames that showed it. The HUD is not
   page content: no semantics, no hit testing, not seen by locators.
-- `lxdev lxapp page frame --window-ms 5000` and `t.app.metrics({ windowMs })` read the numbers as
+- `lxdev page frame --window-ms 5000` and `t.app.metrics({ windowMs })` read the numbers as
   `pacing`, next to the page's presentation counters.
 - In View code, `measureFrames(ms)` resolves after `ms` with the same numbers for that window:
 

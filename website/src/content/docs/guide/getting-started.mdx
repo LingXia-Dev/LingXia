@@ -68,7 +68,7 @@ lingxia dev
 
 <Image src={runnerShot} alt="The LingXia Runner on macOS simulating iPhone 15 Pro, running the showcase lxapp" densities={[1, 2]} style="max-width:320px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 60px -20px rgba(0,0,0,0.35)" />
 
-*The LingXia Runner on macOS, simulating an iPhone. Switch the simulated device from the title-bar selector or with `lxdev device set`.*
+*The LingXia Runner on macOS, simulating an iPhone. Switch the simulated device from the title-bar selector or with `lxdev simulate set`.*
 
 The scaffold gives you one page, `pages/home/`: `index.tsx` (the View), `index.ts` (its Logic) and `index.json` (page config), plus a test under `tests/pages/`. Edit `index.tsx` and save — the page updates in place and keeps its state.
 
@@ -87,7 +87,7 @@ lingxia dev
 While `lingxia dev` owns the session, **`lxdev`** inspects and drives it — from any directory.
 
 ```bash
-lxdev sessions                          # what is running
+lxdev status                            # what is running
 lxdev page tree                         # the current page's accessibility tree
 lxdev page click '[data-testid="home-greet"]'
 lxdev logs -f                           # follow native, View and Logic logs

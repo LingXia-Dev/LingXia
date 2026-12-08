@@ -989,9 +989,13 @@ fn report_background_session(
         println!("  name:   {name}");
     }
     println!("  target: {}", session.target);
+    println!("{LXDEV_HINT}");
     println!("Stop it with `{stop}`.");
     Ok(())
 }
+
+/// What to run once a session is ready: the `lxdev` commands a developer reaches for first.
+const LXDEV_HINT: &str = "logs: lxdev logs · test: lxdev test · drive: lxdev page tree";
 
 /// `lingxia dev stop [SELECTOR]` for `session`, with a selector only when
 /// this project has several sessions — and never an id.
@@ -1749,9 +1753,9 @@ fn print_dev_banner(label: &str, stop_hint: &str, extra: &[(&str, &str)]) {
         println!("  {}  {}", format!("{key}:").bold(), value.cyan());
     }
     println!(
-        "  {}  {}   (run from the project root; --session to pick one)",
+        "  {}  {}   (--session to pick one)",
         "Control:".bold(),
-        "lxdev <logs | lxapp | host | browser | test>".cyan(),
+        LXDEV_HINT.cyan(),
     );
     println!("  {}  {}", "Stop:".bold(), stop_hint.cyan());
     println!();

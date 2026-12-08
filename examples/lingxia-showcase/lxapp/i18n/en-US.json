@@ -4288,7 +4288,7 @@
     "description": "Text on the perf-lab page."
   },
   "perfLab.dragTheBoxAcross": {
-    "defaultMessage": "Drag the box across. With the HUD on (lxdev lxapp page hud on), red dots trail the finger and green dots the frames that showed it.",
+    "defaultMessage": "Drag the box across. With the HUD on (lxdev page hud on), red dots trail the finger and green dots the frames that showed it.",
     "description": "Text on the perf-lab page."
   },
   "perfLab.knob.boxPx": {

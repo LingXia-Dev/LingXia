@@ -23,7 +23,7 @@ For scripts and agents, start in the background. The command returns once the se
 
 ```bash
 lingxia dev --background
-lxdev doctor                 # session, host and app readiness
+lxdev status --check         # session, host and app readiness
 lingxia dev stop
 ```
 
@@ -55,7 +55,7 @@ On a GPU page a selector matches test ids, roles, labels and `data-*` props. A G
 
 | Family | Target |
 |---|---|
-| `sessions` / `doctor` | the running sessions; readiness of session, host and app |
+| `status` | the running sessions; `--check`: readiness of session, host and app |
 | `logs` | combined native, View, Logic and automation logs (`-f` follows) |
 | `app` | lxapp lifecycle, navigation by page name, Logic `eval` |
 | `page` | the current page, GPU View or WebView: `tree`, `find`, `query`, `click`, `fill`, `type`, `press`, `scroll`, `wait`, `screenshot`; `frame` and `hud` for GPU frame pacing |
@@ -63,7 +63,7 @@ On a GPU page a selector matches test ids, roles, labels and `data-*` props. A G
 | `mock` / `network` | who answers the app's calls (mocks, real backend, a scenario); what Logic fetched and who answered |
 | `host` | the host's windows, chrome (tab bar, navigation bar), toasts and dialogs, real OS gestures, app links |
 | `browser` | the in-app browser's tabs |
-| `device` | the Runner's simulated device, fold posture, orientation, appearance, language and text size |
+| `simulate` | the Runner's simulated device, fold posture, orientation, appearance, language and text size |
 | `desktop` | the local desktop OS outside the app; needs no session |
 
 Use `lxdev <family> <command> --help` for exact flags.
@@ -73,11 +73,11 @@ Use `lxdev <family> <command> --help` for exact flags.
 Inside a project, `lxdev` uses that project's session; elsewhere, the only running one. With several candidates it refuses to guess:
 
 ```bash
-lxdev sessions
+lxdev status
 lxdev --session ios app current
 ```
 
-`--session` takes a name (`lingxia dev --name`), a platform, `platform@<project-dir>` or the number from `lxdev sessions`, and goes before the family name.
+`--session` takes a name (`lingxia dev --name`), a platform, `platform@<project-dir>` or the number from `lxdev status`, and goes before the family name.
 
 ## Mocks
 

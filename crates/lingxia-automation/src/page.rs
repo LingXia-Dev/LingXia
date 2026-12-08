@@ -1,6 +1,6 @@
 //! `PageDriver` — element-level automation of one selected lxapp's pages.
 //! All page/DOM semantics come from the shared `lxapp::automation` lower half,
-//! so results match the devtool (`lxdev lxapp page …`) exactly.
+//! so results match the devtool (`lxdev page …`) exactly.
 
 use crate::auto_err;
 use crate::error::{
@@ -545,8 +545,8 @@ struct WaitProbe {
     editable: bool,
 }
 
-/// Raw `waitFor` states, evaluated on the first match (the `lxdev lxapp page
-/// wait` contract). `visible` means rendered, wherever the match is scrolled.
+/// Raw `waitFor` states, evaluated on the first match (the `lxdev page wait`
+/// contract). `visible` means rendered, wherever the match is scrolled.
 /// `hidden` needs an existing, non-rendered match, so "no match"
 /// satisfies only `detached`. `@lingxia/test` locators layer stricter,
 /// uniqueness-aware states on top and treat "no match" as hidden.
@@ -757,7 +757,7 @@ impl JSPageDriver {
         .map_err(fail(&app, options.page.as_deref()))
     }
 
-    /// App-window pointer input at page coordinates (`lxdev lxapp page pointer`).
+    /// App-window pointer input at page coordinates (`lxdev host pointer`).
     #[js_method(getter, enumerable)]
     fn pointer(&self, ctx: JSContext) -> JSResult<JSObject> {
         Ok(Class::lookup::<crate::input::JSPagePointer>(&ctx)?
@@ -771,7 +771,7 @@ impl JSPageDriver {
             .instance(crate::gesture::JSPageGesture::new(self.lxapp.clone())))
     }
 
-    /// App-window keyboard input (`lxdev lxapp page key`); a GPU page takes presses in-process.
+    /// App-window keyboard input (`lxdev host key`); a GPU page takes presses in-process.
     #[js_method(getter, enumerable)]
     fn key(&self, ctx: JSContext) -> JSResult<JSObject> {
         Ok(Class::lookup::<crate::input::JSPageKey>(&ctx)?

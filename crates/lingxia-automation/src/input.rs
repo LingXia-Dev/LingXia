@@ -1,5 +1,5 @@
 //! `page.pointer` / `page.key` — app-window input at page coordinates, the JS
-//! mapping of `lxdev lxapp page pointer|key`. Both dispatch the same platform
+//! mapping of `lxdev host pointer|key`. Both dispatch the same platform
 //! requests as the devtool handlers (`app.mouse` / `app.keyboard` RPCs), so
 //! coordinates, buttons, and the modifier vocabulary can never drift.
 

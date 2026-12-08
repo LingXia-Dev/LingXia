@@ -86,7 +86,7 @@ pub fn canonical_project_root(project_root: &Path) -> String {
 
 /// On Windows `fs::canonicalize` returns extended-length paths (`\\?\C:\…`,
 /// `\\?\UNC\server\share\…`). The verbatim prefix is noise in an identity
-/// that is also shown to users (`lxdev session`'s CONTENT column) — strip
+/// that is also shown to users (`lxdev status`'s CONTENT column) — strip
 /// it back to the conventional form. Both sides of every comparison come from
 /// this function, so matching stays consistent.
 fn strip_verbatim_prefix(display: &str) -> String {

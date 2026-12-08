@@ -29,12 +29,6 @@ pub enum AppCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Report the selected session's lxapp automation capabilities
-    Doctor {
-        /// Print JSON output
-        #[arg(long)]
-        json: bool,
-    },
     /// Print lxapp runtime summary
     Info {
         #[arg(long, default_value = "current")]
@@ -544,7 +538,6 @@ pub fn execute_app(info: &SessionInfo, options: AppOptions) -> Result<()> {
                 .unwrap_or(Value::Null);
             print_json(&data, pretty)?;
         }
-        AppCommand::Doctor { json } => execute_doctor(info, json)?,
         AppCommand::Info { app, pretty } => {
             let data = client::execute_command(
                 ws_url,
@@ -627,54 +620,6 @@ pub fn execute_app(info: &SessionInfo, options: AppOptions) -> Result<()> {
         }
     }
 
-    Ok(())
-}
-
-fn execute_doctor(info: &SessionInfo, json: bool) -> Result<()> {
-    let mut data = client::execute_command(&info.ws_url, methods::lxapp::DOCTOR, None)?
-        .unwrap_or_else(|| json!({}));
-    // The runtime doesn't know the CLI's session id; graft it on so the doctor
-    // envelope is self-describing.
-    if let Value::Object(map) = &mut data {
-        map.insert("session_id".to_string(), json!(info.session_id));
-    }
-
-    if json {
-        print_json(&data, false)?;
-        return Ok(());
-    }
-
-    let get = |path: &[&str]| -> Option<&Value> {
-        let mut cur = &data;
-        for key in path {
-            cur = cur.get(*key)?;
-        }
-        Some(cur)
-    };
-    let cap = |name: &str| -> String {
-        match get(&["capabilities", name, "supported"]).and_then(Value::as_bool) {
-            Some(true) => {
-                let tier = get(&["capabilities", name, "tier"])
-                    .and_then(Value::as_str)
-                    .map(|t| format!(" ({t})"))
-                    .unwrap_or_default();
-                format!("yes{tier}")
-            }
-            _ => "no".to_string(),
-        }
-    };
-    println!("session      {}", info.session_id);
-    println!(
-        "platform     {}",
-        get(&["platform"]).and_then(Value::as_str).unwrap_or("-")
-    );
-    println!(
-        "backend      {}",
-        get(&["backend"]).and_then(Value::as_str).unwrap_or("-")
-    );
-    println!("page shot    {}", cap("page_screenshot"));
-    println!("page input   {}", cap("page_input"));
-    println!("runner       {}", cap("runner"));
     Ok(())
 }
 

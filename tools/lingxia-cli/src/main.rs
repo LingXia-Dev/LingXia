@@ -412,7 +412,7 @@ Examples:
 `lingxia dev` starts and stops the app session; `lxdev` works on the running
 app (logs, UI automation, tests, mocks) and never starts one. There is one
 session per project and target: starting another takes over the old one.
-`lxdev sessions` lists the running sessions.")]
+`lxdev status` lists the running sessions.")]
     Dev {
         #[command(flatten)]
         dev_options: DevOptions,

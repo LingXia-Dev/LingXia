@@ -72,7 +72,7 @@ web page in a hidden Runner.
 - **Background.** `--background` returns once the session is ready, reusing a ready one started
   with the same target and flags (`--fresh` starts another); on failure it prints the log tail and exits non-zero.
 - **Names.** `--name NAME` gives a stable alias for `lxdev --session` and
-  `lingxia dev stop`; `lxdev sessions` lists live ones.
+  `lingxia dev stop`; `lxdev status` lists live ones.
 - **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).
 - **Env.** `--env dev|prod` (default `dev`) selects the Runner cloud server
   saved by `lingxia account login lingxia --server` and reaches the template's
@@ -95,7 +95,7 @@ web page in a hidden Runner.
   the desktop; use `--background`.
 
 Saving, `lingxia dev listen`: [Auto-reload](./dev-reload.md). The Runner's
-device, appearance and language: [`lxdev device`](./lxdev.md#lxdev-device).
+device, appearance and language: [`lxdev simulate`](./lxdev.md#lxdev-simulate).
 
 ## `lingxia build`
 

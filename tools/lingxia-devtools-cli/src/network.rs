@@ -560,7 +560,7 @@ pub(crate) fn print_status(status: &Value) {
     if calls.is_empty() {
         if status["active"] == true {
             println!(
-                "no calls yet — the app may serve its own cache; reload the page or `lxdev lxapp restart`"
+                "no calls yet — the app may serve its own cache; reload the page or `lxdev app restart`"
             );
         }
         return;

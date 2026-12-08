@@ -5,7 +5,7 @@
 //!
 //! - an explicit selector (`--session`, `LXDEV_SESSION`) is, in order, a
 //!   session name (`lingxia dev --name`), a target (`macos`, `lxapp`, …),
-//!   `target@<project-dir>`, an ordinal from `lxdev session`, or a
+//!   `target@<project-dir>`, an ordinal from `lxdev status`, or a
 //!   session id prefix;
 //! - without one: the single live session of the working directory's
 //!   project; inside a project (a directory with `lingxia.yaml` or
@@ -113,7 +113,7 @@ pub fn validate_name(name: &str) -> Result<(), String> {
 
 const TARGETS: [&str; 6] = ["android", "ios", "macos", "harmony", "windows", "lxapp"];
 
-/// Resolve `query` against `sessions` (ordered as `lxdev session`
+/// Resolve `query` against `sessions` (ordered as `lxdev status`
 /// prints them) from the working directory `cwd`.
 pub fn select<'a>(
     sessions: &'a [SessionInfo],

@@ -88,7 +88,7 @@ function capture() {
     named = pages;
   }
   const appId = JSON.parse(readFileSync(join(gallery, 'lxapp.json'), 'utf8')).appId;
-  const before = run(['runner', 'get']).trim();
+  const before = run(['simulate', 'get']).trim();
   const [, previous] = /\(([\w-]+)\)/.exec(before) ?? [];
   const wasLandscape = /landscape/.test(before);
   rmSync(join(root, into), { recursive: true, force: true });
@@ -100,11 +100,11 @@ function capture() {
   };
   try {
     for (const preset of presets) {
-      run(['runner', 'set', '--id', preset, preset.startsWith('desktop') ? '--landscape' : '--portrait']);
+      run(['simulate', 'set', '--preset', preset, preset.startsWith('desktop') ? '--landscape' : '--portrait']);
       const out = join(root, into, preset);
       mkdirSync(out, { recursive: true });
       // Fresh pages: one left scrolled by an earlier run or by a person would be shot where it was left.
-      run(['lxapp', 'restart', '--app', appId]);
+      run(['app', 'restart', '--app', appId]);
       // A run that did not start or did not pass leaves the last run's pictures behind: copy nothing from it.
       const only = named ? ['--grep', `^baseline: (${named.join('|')})$`] : [];
       try { run(['test', 'zz-tests/baseline.test.ts', ...only], { stdio: 'inherit' }); } catch { onGpu(); throw Error(`${preset}: the capture spec did not run or did not pass; nothing was captured`); }
@@ -114,7 +114,7 @@ function capture() {
       console.log(`${preset}: ${readdirSync(out).length} pictures`);
     }
   } finally {
-    if (previous) run(['runner', 'set', '--id', previous, wasLandscape ? '--landscape' : '--portrait']);
+    if (previous) run(['simulate', 'set', '--preset', previous, wasLandscape ? '--landscape' : '--portrait']);
   }
 }
 

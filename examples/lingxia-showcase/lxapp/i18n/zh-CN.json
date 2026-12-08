@@ -3216,7 +3216,7 @@
     "defaultMessage": "方块"
   },
   "perfLab.dragTheBoxAcross": {
-    "defaultMessage": "拖动方块穿过。开启 HUD（lxdev lxapp page hud on）后，红点跟随手指，绿点标出显示它的帧。"
+    "defaultMessage": "拖动方块穿过。开启 HUD（lxdev page hud on）后，红点跟随手指，绿点标出显示它的帧。"
   },
   "perfLab.knob.boxPx": {
     "defaultMessage": "方块像素"

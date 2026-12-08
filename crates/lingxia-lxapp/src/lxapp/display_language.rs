@@ -788,7 +788,7 @@ pub fn set_display_language_preference_in(
     dispatch(transition);
     let state = service().state();
     if state.effective_source == DisplayLanguageEffectiveSource::SessionOverride {
-        // Otherwise a Settings screen looks broken under `lxdev runner set
+        // Otherwise a Settings screen looks broken under `lxdev simulate set
         // --language`: the write succeeds and nothing on screen moves.
         crate::warn!(
             "Display language preference saved as '{}', but a dev session override pins the \

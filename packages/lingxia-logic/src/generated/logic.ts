@@ -1808,7 +1808,7 @@ export type CompressVideoTask = CancelableTask<CompressVideoResult>;
  * Configured page name from `lxapp.json` / `lingxia.yaml`. JavaScript
  * navigation accepts only this name; full routes such as
  * `/pages/home/index` are internal runtime details. Discover names
- * with `lxdev lxapp pages`.
+ * with `lxdev page list`.
  * Narrows to the project's own names once `lingxia dev` or
  * `lingxia build` has generated them; plain `string` before that, so
  * a project that never ran a build still compiles.

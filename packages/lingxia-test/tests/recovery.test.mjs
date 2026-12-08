@@ -165,11 +165,11 @@ test("when recovery fails, the rest are not run and the reason names the stuck w
   assert.deepEqual(report.cases.map((c) => c.status), ["timeout", "skipped", "skipped"]);
   for (const skipped of report.cases.slice(1)) {
     assert.match(skipped.reason,
-      /^Not run: "stuck on fetch" left its timed-out body pending: fetch GET https:\/\/backend\.example\.test\/hang .*The run stopped: .*still running .*\. Recovering the app failed: home page never became ready\. .* Recover: lxdev lxapp restart$/);
+      /^Not run: "stuck on fetch" left its timed-out body pending: fetch GET https:\/\/backend\.example\.test\/hang .*The run stopped: .*still running .*\. Recovering the app failed: home page never became ready\. .* Recover: lxdev app restart$/);
   }
   const failed = events.filter((e) => e.type === "diagnostic" && e.phase === "recovery_failed");
   assert.equal(failed.length, 1);
-  assert.match(failed[0].message, /The remaining tests are not run\. Recover: lxdev lxapp restart/);
+  assert.match(failed[0].message, /The remaining tests are not run\. Recover: lxdev app restart/);
 });
 
 test("the runner's own timers are not reported as spec work", async () => {

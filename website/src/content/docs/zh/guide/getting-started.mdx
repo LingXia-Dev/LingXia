@@ -68,7 +68,7 @@ lingxia dev
 
 <Image src={runnerShot} alt="macOS 上的 LingXia Runner 模拟 iPhone 15 Pro，运行 showcase lxapp" densities={[1, 2]} style="max-width:320px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);box-shadow:0 24px 60px -20px rgba(0,0,0,0.35)" />
 
-*macOS 上的 LingXia Runner，正在模拟一台 iPhone。可从标题栏的选择器或用 `lxdev device set` 切换模拟设备。*
+*macOS 上的 LingXia Runner，正在模拟一台 iPhone。可从标题栏的选择器或用 `lxdev simulate set` 切换模拟设备。*
 
 脚手架会生成一个页面 `pages/home/`：`index.tsx`（视图）、`index.ts`（它的逻辑）和 `index.json`（页面配置），另外在 `tests/pages/` 下有一个测试。修改 `index.tsx` 并保存，页面会原地更新，状态保留。
 
@@ -87,7 +87,7 @@ lingxia dev
 `lingxia dev` 持有会话期间，用 **`lxdev`** 检查和驱动它——在任何目录下都可以。
 
 ```bash
-lxdev sessions                          # 正在运行的会话
+lxdev status                            # 正在运行的会话
 lxdev page tree                         # 当前页面的无障碍树
 lxdev page click '[data-testid="home-greet"]'
 lxdev logs -f                           # 跟随原生、视图与逻辑日志
