@@ -20,7 +20,7 @@ Change a page's layout by the room it has. Never infer a device from the user ag
 - What the machine offers is not layout. Logic decides it and puts a flag in `data`: `lx.supports(key)`
   for a feature, `lx.host.info.formFactor` (`mobile` or `desktop`, as tab-bar `showOn`; a tablet is
   `mobile`) for a product rule. The View has no device facts.
-- A page that declares no `pageOrientation` follows the host's orientation. A phone turned
+- A page whose `config` sets no `orientation` follows the host's orientation. A phone turned
   sideways is `regular` yet keeps the phone's bottom tab bar.
 - `canDock` is whether the window can dock a `placement: 'aside'` beside the main right now. Read it,
   never infer it from width.

@@ -48,7 +48,7 @@ impl Project {
             let framework = detect_project_framework(project_root)?;
             let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
             let page_names = resolve_page_names(&manifest);
-            validate_page_configs(project_root, &pages)?;
+            crate::lxapp::page_config::reject_hand_written(project_root, &pages)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let version = non_empty_str(manifest.get("version"), "version in lxapp.json")?;
             let package_name = read_package_name(project_root)?;
@@ -73,7 +73,7 @@ impl Project {
             let framework = detect_project_framework(project_root)?;
             let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
             let ordered_names = resolve_page_names(&manifest);
-            validate_page_configs(project_root, &pages)?;
+            crate::lxapp::page_config::reject_hand_written(project_root, &pages)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let plugin_id =
                 non_empty_str(manifest.get("lxPluginId"), "lxPluginId in lxplugin.json")?;
@@ -258,110 +258,6 @@ fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
             return Err(anyhow!(
                 "lxplugin.json languages: entries must be non-empty BCP-47 tags"
             ));
-        }
-    }
-    Ok(())
-}
-
-/// The keys a page's `index.json` may set: `PageConfig`'s fields in the runtime, which a test
-/// keeps in step since the CLI cannot depend on that crate.
-const PAGE_CONFIG_FIELDS: [&str; 6] = [
-    "navigationStyle",
-    "navigationBar",
-    "enablePullDownRefresh",
-    "pageOrientation",
-    "maxTextScale",
-    "appearance",
-];
-
-fn validate_page_configs(project_root: &Path, pages: &[String]) -> Result<()> {
-    for page in pages {
-        let relative = PathBuf::from(format!("{}.json", crate::lxapp::framework::page_base(page)));
-        let path = project_root.join(&relative);
-        if !path.exists() {
-            continue;
-        }
-        let value = read_json(&path)?;
-        let object = value
-            .as_object()
-            .ok_or_else(|| anyhow!("{}: page config must be an object", relative.display()))?;
-        if object.contains_key("navigationBarTitleText") {
-            return Err(anyhow!(
-                "{} navigationBarTitleText: removed; use navigationBar.title",
-                relative.display()
-            ));
-        }
-        for field in [
-            "navigationBarBackgroundColor",
-            "navigationBarTextStyle",
-            "backgroundColor",
-        ] {
-            if object.contains_key(field) {
-                return Err(anyhow!(
-                    "{} {field}: colours come from the theme (the lxapp's theme.json, else the host's)",
-                    relative.display()
-                ));
-            }
-        }
-        if object.contains_key("renderer") {
-            return Err(anyhow!(
-                "{} renderer: remove it; the renderer follows from the pages",
-                relative.display()
-            ));
-        }
-        for key in object.keys() {
-            if !PAGE_CONFIG_FIELDS.contains(&key.as_str()) {
-                return Err(anyhow!(
-                    "{} {key}: unknown page config field",
-                    relative.display()
-                ));
-            }
-        }
-        if object
-            .get("maxTextScale")
-            .is_some_and(|max| !max.as_f64().is_some_and(|max| (1.0..=3.0).contains(&max)))
-        {
-            return Err(anyhow!(
-                "{} maxTextScale: must be between 1.0 and 3.0",
-                relative.display()
-            ));
-        }
-        if let Some(appearance) = object.get("appearance")
-            && !matches!(appearance.as_str(), Some("light" | "dark"))
-        {
-            return Err(anyhow!(
-                "{} appearance: expected light or dark",
-                relative.display()
-            ));
-        }
-        if let Some(style) = object.get("navigationStyle")
-            && !matches!(style.as_str(), Some("default" | "custom"))
-        {
-            return Err(anyhow!(
-                "{} navigationStyle: expected default or custom",
-                relative.display()
-            ));
-        }
-        if let Some(navigation_bar) = object.get("navigationBar") {
-            let navigation_bar = navigation_bar.as_object().ok_or_else(|| {
-                anyhow!("{} navigationBar: expected an object", relative.display())
-            })?;
-            if navigation_bar.contains_key("style") {
-                return Err(anyhow!(
-                    "{} navigationBar.style: colours come from the theme (the lxapp's theme.json, else the host's)",
-                    relative.display()
-                ));
-            }
-            reject_unknown_fields(
-                navigation_bar,
-                &["title"],
-                &format!("{} navigationBar", relative.display()),
-            )?;
-            if let Some(title) = navigation_bar.get("title") {
-                validate_localized_text(title).map_err(|reason| {
-                    anyhow!("{} navigationBar.title: {reason}", relative.display())
-                })?;
-            }
         }
     }
     Ok(())
@@ -710,42 +606,6 @@ mod tests {
     }
 
     #[test]
-    fn the_page_config_keys_are_the_runtime_page_config_fields() {
-        let source = include_str!("../../../../crates/lingxia-lxapp/src/page/config.rs");
-        let start = source
-            .find("pub struct PageConfig {")
-            .expect("PageConfig in the runtime");
-        let body = &source[start..start + source[start..].find("\n}").unwrap()];
-        let camel = |name: &str| {
-            let mut out = String::new();
-            let mut upper = false;
-            for c in name.chars() {
-                if c == '_' {
-                    upper = true;
-                } else if upper {
-                    out.extend(c.to_uppercase());
-                    upper = false;
-                } else {
-                    out.push(c);
-                }
-            }
-            out
-        };
-        let mut runtime: Vec<String> = body
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':'))
-            .map(|(name, _)| camel(name.trim()))
-            .collect();
-        let mut cli: Vec<String> = PAGE_CONFIG_FIELDS.iter().map(|k| k.to_string()).collect();
-        runtime.sort();
-        cli.sort();
-        assert_eq!(
-            cli, runtime,
-            "a page config key the runtime reads needs the CLI's PAGE_CONFIG_FIELDS too"
-        );
-    }
-
-    #[test]
     fn discovers_lxapp_with_logic_disabled() {
         let temp = tempdir().unwrap();
         write_file(
@@ -1079,62 +939,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_removed_page_background_with_actionable_message() {
+    fn rejects_a_renderer_key_in_the_manifest() {
         let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "pages/home/index.json",
-            r##"{"backgroundColor":"#FFFFFF"}"##,
-        );
-
-        let error = validate_page_configs(temp.path(), &["pages/home/index".to_string()])
-            .unwrap_err()
-            .to_string();
-
-        assert!(error.contains("backgroundColor: colours come from the theme"));
-    }
-
-    #[test]
-    fn a_page_pins_light_or_dark_only() {
-        let temp = tempdir().unwrap();
-        let pages = ["pages/home/index".to_string()];
-        for ok in ["light", "dark"] {
-            write_file(
-                temp.path(),
-                "pages/home/index.json",
-                &format!(r#"{{"appearance":"{ok}"}}"#),
-            );
-            validate_page_configs(temp.path(), &pages).unwrap();
-        }
-        write_file(
-            temp.path(),
-            "pages/home/index.json",
-            r#"{"appearance":"auto"}"#,
-        );
-        let error = validate_page_configs(temp.path(), &pages)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains("appearance: expected light or dark"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn rejects_a_renderer_key_in_a_page_config_or_the_manifest() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "pages/home/index.json",
-            r#"{"renderer":"gpu"}"#,
-        );
-        let error = validate_page_configs(temp.path(), &["pages/home/index".to_string()])
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains("renderer: remove it; the renderer follows from the pages"),
-            "{error}"
-        );
         write_file(
             temp.path(),
             "lxapp.json",

@@ -563,8 +563,6 @@ test('wrapper components forward children; a page config naming a renderer is re
     await writeFile(join(root, 'page.tsx'), "import * as components from './components';export function render(){return <components.Card className='flex flex-col'><text>Member</text></components.Card>}");
     await build(); await load(root);
     assert.equal(tree(describePage()).props.flexDirection, 'column');
-    await writeFile(join(root, 'page.json'), '{"renderer":"gpu"}');
-    await assert.rejects(build(), /page.json: renderer: remove it; the renderer follows from the pages/);
     await assert.rejects(build('../outside.tsx'), /Invalid GPU page path/);
   });
 });
@@ -593,10 +591,10 @@ test('page builds reject invalid keyframes and inline animation before installin
   });
 });
 
-test('compiler emits an executable UI script, carries the action catalog and preserves page config', async () => {
+test('compiler emits an executable UI script and carries the action catalog; the page config stays the CLI\'s', async () => {
   await project({
-    'page.json': '{"title":"Hello"}',
-    'page.tsx': `export function render() { return <view>
+    'page.tsx': `export const config = { navigationBar: 'none', title: 'hidden' };
+    export function render() { return <view>
       <view className="grid *:col-start-1 *:row-start-1"><text>Back</text><text style={{position:"absolute",left:12,top:-4}}>Front</text></view>
       <view className="grid" style={{gridTemplateColumns:2}}><text style={{lineClamp:2}}>Hello, world!</text><text>Second card</text></view>
       <input type="search" aria-label="Search" placeholder="Find a moment"/><slider aria-label="Volume" value={40}/>
@@ -614,7 +612,9 @@ test('compiler emits an executable UI script, carries the action catalog and pre
     assert.equal(records.find(record => record.props.display === 'grid' && record.props.gridTemplateColumns).props.gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
     assert.equal(records.find(record => record.props.keyboard === 'search').props.placeholder, 'Find a moment');
     assert.equal(records.find(record => record.tag === 'slider').props.sliderValue, 40);
-    assert.equal(JSON.parse(await readFile(join(root, 'dist/page.json'), 'utf8')).title, 'Hello');
+    await assert.rejects(readFile(join(root, 'dist/page.json')), { code: 'ENOENT' });
+    // Config values are not class candidates: the title 'hidden' would otherwise compile as a utility.
+    assert.doesNotMatch(module, /"name":"hidden"/);
     await assert.rejects(build(root, ['page.tsx'], join(root, 'dist'), { 'page.tsx': { __names: ['watch'], __modes: { watch: 'channel' } } }), /action metadata/);
   });
 });

@@ -56,8 +56,9 @@ page instance. They advance independently.
 - **`page.signal` aborts before `onUnload`.**
 - **`onRefresh` holds the indicator until it settles.** A pull and
   `page.refresh()` both run it; return the fetch's promise. There is no stop call.
-  Both need `"enablePullDownRefresh": true` in the page's `index.json`;
-  without it `page.refresh()` throws (`reason: 'refreshNotEnabled'`).
+  Both need `pullToRefresh: true` in the View's `config`, and the two must agree:
+  `onRefresh` without it, or it without `onRefresh`, fails the page in a dev build;
+  without it `page.refresh()` throws `E_INVALID_STATE`.
 
 ## App hooks
 

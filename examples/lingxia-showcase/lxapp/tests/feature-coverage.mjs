@@ -33,13 +33,15 @@ function configFeatures(lxapp) {
     if (app.tabBar.style) ids.add('app:tabBar.style');
   }
   for (const page of lxappPages(lxapp)) {
-    const config = join(lxapp, dirname(page.path), 'index.json');
-    if (!existsSync(config)) continue;
-    const c = json(config);
-    if (c.enablePullDownRefresh) ids.add('page:enablePullDownRefresh');
-    if (c.navigationStyle) ids.add(`page:navigationStyle=${c.navigationStyle}`);
-    if (c.navigationBar?.style) ids.add('page:navigationBar.style');
-    if (c.pageOrientation) ids.add(`page:pageOrientation=${c.pageOrientation}`);
+    const view = join(lxapp, dirname(page.path), 'index.tsx');
+    if (!existsSync(view)) continue;
+    // The View's `export const config = { … }` literal, up to its closing brace.
+    const c = readFileSync(view, 'utf8').match(/^export const config = \{([\s\S]*?)\n?\}(?: satisfies PageConfig)?;/m)?.[1] ?? '';
+    if (/\bpullToRefresh: true\b/.test(c)) ids.add('page:pullToRefresh');
+    for (const key of ['navigationBar', 'orientation']) {
+      const value = c.match(new RegExp(`\\b${key}: '(\\w+)'`))?.[1];
+      if (value) ids.add(`page:${key}=${value}`);
+    }
   }
   return ids;
 }

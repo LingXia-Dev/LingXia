@@ -605,6 +605,10 @@ function cxMapKeys(node, names) {
       if ((ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && ts.isIdentifier(property.name)) names.add(property.name.text);
 }
 
+const pageConfig = node => ts.isVariableStatement(node) && ts.isSourceFile(node.parent) &&
+  node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword) &&
+  node.declarationList.declarations.some(declaration => ts.isIdentifier(declaration.name) && declaration.name.text === 'config');
+
 const analyses = new Map();
 let analysisHits = 0, analysisMisses = 0;
 // `label` names the file in source positions, `id` in component and closure ids.
@@ -618,6 +622,8 @@ function analyse(path, contents, label, id, loader, dev, appColors) {
   const names = new Set();
   const cx = cxCallee(file);
   const collect = node => {
+    // The page's `config` is chrome the CLI reads, never class names.
+    if (pageConfig(node)) return;
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node))
       for (const name of node.text.split(/\s+/)) if (name) names.add(name);
     if (ts.isCallExpression(node) && cx(node.expression)) for (const argument of node.arguments) cxMapKeys(argument, names);
@@ -808,9 +814,6 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     const rel = relative(root, source);
     const base = page.replace(/\.[jt]sx?$/, '');
     if (rel.startsWith('..') || isAbsolute(rel) || base === page) throw Error(`Invalid GPU page path: ${page}`);
-    const configPath = join(root, `${base}.json`);
-    const config = existsSync(configPath) ? JSON.parse(await readFile(configPath, 'utf8')) : null;
-    if (config && 'renderer' in config) throw Error(`${base}.json: renderer: remove it; the renderer follows from the pages`);
     const catalog = catalogs[page] ?? { __names: [], __modes: {} };
     if (!Array.isArray(catalog.__names) || catalog.__names.some(name => typeof name !== 'string' || !['call', 'stream'].includes(catalog.__modes?.[name])))
       throw Error(`${page}: invalid GPU action metadata`);
@@ -1035,7 +1038,6 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         .filter(path => !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
     }
-    if (config) await writeAtomic(join(output, `${base}.json`), await readFile(configPath));
   }
   // A value built at run time may name classes the table lacks; strictClasses also names each className not followed to literals.
   const classWarnings = [...untracedClasses.values()].filter(place => place.built || strictClasses)

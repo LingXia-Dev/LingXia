@@ -10,7 +10,7 @@ const wide = async (view: { viewport(): Promise<{ width: number; height: number 
 
 test('a page that follows the device turns with it', {
   id: 'ORIENT-AUTO-001',
-  covers: ['page:pageOrientation=auto'],
+  covers: ['page:orientation=auto'],
   app: SHOWCASE_APP_ID,
   requires: { input: ['touch', 'mouse'] },
 }, async (t) => {
@@ -33,7 +33,7 @@ test('a page that follows the device turns with it', {
 
 test('a landscape page lies down while the phone is upright, and the next page stands up again', {
   id: 'ORIENT-LANDSCAPE-001',
-  covers: ['page:pageOrientation=landscape'],
+  covers: ['page:orientation=landscape'],
   app: SHOWCASE_APP_ID,
   requires: { input: ['touch'] },
 }, async (t) => {

@@ -16,6 +16,7 @@ import type {
   SignalOptions,
   PagePlayer,
   DeviceOrientation,
+  PlainMessageKey,
 } from './generated/logic.js';
 import type { AppErrorCode, LxErrorCode } from './error.js';
 
@@ -194,22 +195,22 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   };
   /**
    * Show the refresh indicator and run `onRefresh`, as a pull would.
-   * Throws `E_INVALID_STATE` with `reason` `'refreshNotEnabled'` unless the page config sets
-   * `enablePullDownRefresh`, or `'pageUnloaded'` once the page has unloaded.
+   * Throws `E_INVALID_STATE` unless the page's `config` sets `pullToRefresh`,
+   * and with `reason` `'pageUnloaded'` once the page has unloaded.
    */
   refresh(): void;
   /** The player named `name` on this page: a `<video id>`, or an `<lx-video>` id. */
   video(name: string): PagePlayer;
   /**
    * Lock the window to `portrait` or `landscape` while this page is current.
-   * The lock beats `pageOrientation`; only a full-screen video beats it. It
+   * The lock beats `config.orientation`; only a full-screen video beats it. It
    * ends when the page unloads, so the next page gets its own orientation.
    * `lock` throws `E_INVALID_ARG` for any other value.
    */
   readonly orientation: {
     /** Place the lock; replaces one already placed. */
     lock(orientation: DeviceOrientation): void;
-    /** Remove the lock: `pageOrientation`, then the app's default, applies again. */
+    /** Remove the lock: `config.orientation`, then the app's default, applies again. */
     unlock(): void;
   };
   /**
@@ -508,3 +509,27 @@ type OnlyOne<S> = [S] extends [never] ? unknown
   : { 'LingXia type error': 'give setup or actions, not both; with setup, return actions from it' };
 
 export type { JsonValue };
+
+/**
+ * What the host draws before Logic runs, exported from the page's View:
+ * `export const config = { navigationBar: 'none' } satisfies PageConfig`. The build reads it as a
+ * literal, so every value is written out; an HTML page sets the same fields with
+ * `<meta name="lingxia:navigation-bar" content="none">` and the like.
+ */
+export interface PageConfig {
+  /** `'none'`: the page draws its own header and the host shows no bar. Default `'native'`. */
+  navigationBar?: 'native' | 'none';
+  /** The first frame's title: literal text, or a catalogue key. A GPU page's `<page title>` takes over once it renders. */
+  title?: string | {
+    /** The catalogue key whose text is the title. */
+    message: PlainMessageKey;
+  };
+  /** Overridden by `page.orientation.lock`; `'auto'` follows the device. Absent takes the app's. */
+  orientation?: 'portrait' | 'landscape' | 'auto';
+  /** Pins the page light or dark whatever the host's appearance. */
+  appearance?: 'light' | 'dark';
+  /** Lowers the lxapp's `maxTextScale` for this page, 1.0–3.0. */
+  maxTextScale?: number;
+  /** A pull, or `page.refresh()`, runs `onRefresh`; the page's `setup` must return one, and only then may this be set. */
+  pullToRefresh?: boolean;
+}

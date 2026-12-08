@@ -106,7 +106,7 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (4001, code::INVALID_STATE, Some("locationServicesDisabled")),
     (4002, code::INVALID_STATE, None),
     (4003, code::INVALID_STATE, None),
-    (4004, code::INVALID_STATE, Some("refreshNotEnabled")),
+    (4004, code::INVALID_STATE, None),
     (5000, code::NETWORK, None),
     (5001, code::NETWORK, Some("networkUnavailable")),
     (5002, code::TIMEOUT, None),

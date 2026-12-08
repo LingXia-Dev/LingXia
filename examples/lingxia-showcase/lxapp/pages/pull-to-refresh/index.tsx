@@ -4,6 +4,9 @@ import { Button } from '@liulidesign/core/Button';
 import { MetadataList } from '@liulidesign/core/MetadataList';
 import { Section } from '@liulidesign/core/Section';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { pullToRefresh: true } satisfies PageConfig;
 
 // Enough rows to scroll on a phone, so a pull below the top scrolls instead.
 const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);

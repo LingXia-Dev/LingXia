@@ -642,7 +642,7 @@ mod tests {
   "appId": "demo",
   "appName": "Demo",
   "version": "1.0.0",
-  "minRuntime": "0.25.0",
+  "minRuntime": "0.32.0",
   "tabBar": {
     "items": [
       { "page": "home", "text": "Home" }
@@ -671,7 +671,7 @@ mod tests {
             Some("home")
         );
         assert!(manifest["tabBar"]["items"][0].get("pagePath").is_none());
-        assert_eq!(manifest["minRuntime"].as_str(), Some("0.25.0"));
+        assert_eq!(manifest["minRuntime"].as_str(), Some("0.32.0"));
         assert!(manifest.get("renderer").is_none(), "WebView is the default");
     }
 
@@ -688,7 +688,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0" }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
@@ -713,7 +713,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.25.0" }"#,
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
@@ -739,7 +739,7 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "minRuntime": "0.25.0" }"#,
+            r#"{ "appId": "demo", "minRuntime": "0.32.0" }"#,
         );
         write_file(
             temp.path(),
@@ -749,7 +749,7 @@ mod tests {
         write_file(
             temp.path(),
             "node_modules/@lingxia/webview/package.json",
-            r#"{ "name": "@lingxia/webview", "version": "0.26.1" }"#,
+            r#"{ "name": "@lingxia/webview", "version": "0.33.1" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 

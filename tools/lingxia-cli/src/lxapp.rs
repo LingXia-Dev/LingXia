@@ -8,6 +8,7 @@ mod logic;
 mod native_client;
 mod options;
 mod package;
+pub(crate) mod page_config;
 mod page_types;
 mod project;
 mod regex_lowering;

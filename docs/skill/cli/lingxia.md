@@ -80,7 +80,7 @@ web page in a hidden Runner.
   `--env prod` Functions call the deployed `prod` Worker. `--mock all` needs
   `--env dev`.
 - **Compatibility.** `dev`, `build` and `lxdev test` build any project from
-  the oldest supported line (0.25) up to this CLI's line. Each lxapp's
+  the oldest supported line (0.32) up to this CLI's line. Each lxapp's
   `@lingxia/*` packages follow its `minRuntime`; a host's SDK pins must agree,
   and no embedded lxapp may be newer than the host. The message names the fix;
   `lingxia doctor --project` prints the window and the pins.

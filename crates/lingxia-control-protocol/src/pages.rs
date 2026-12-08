@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 const VIEW_FILES: [&str; 3] = ["index.tsx", "index.jsx", "index.html"];
-const PAGE_FILES: [&str; 2] = ["index.ts", "index.json"];
+const PAGE_FILES: [&str; 1] = ["index.ts"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {

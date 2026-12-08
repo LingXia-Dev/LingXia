@@ -5069,7 +5069,7 @@
   },
   "title.pullToRefresh": {
     "defaultMessage": "Pull Down Refresh",
-    "description": "Navigation bar title of the pullToRefresh page."
+    "description": "Navigation bar title of the pull-to-refresh page."
   },
   "title.share": {
     "defaultMessage": "Share",

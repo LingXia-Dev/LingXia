@@ -3,6 +3,9 @@ import type { JinshuDocument, JinshuProgress, Observation, OutlineItem } from '@
 import type { JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
 import { Workspace, type DocMode } from '../../components/workspace';
 import type { RunLog, ScenarioId, ShownFile } from '../../shared/agent';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none', title: '文档' } satisfies PageConfig;
 
 type Actions = {
   syncDoc: JinshuChannelAction;

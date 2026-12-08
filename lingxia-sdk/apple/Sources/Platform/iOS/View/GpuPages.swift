@@ -66,7 +66,7 @@ final class GpuPageView: UIView {
     /// Recovery chrome after a failure, and whether it hides the page entirely.
     var recoveryPanel: UIView?
     var recoveryCovers = false
-    /// Set while the page declares `enablePullDownRefresh`.
+    /// Set while the page declares `pullToRefresh`.
     var pullToRefresh: GpuPullToRefresh? {
         didSet { if oldValue !== pullToRefresh { oldValue?.detach() } }
     }

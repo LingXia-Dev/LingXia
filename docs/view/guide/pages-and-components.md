@@ -68,13 +68,15 @@ A page renders natively when its View exports a named `render`; every page of th
 ```
 
 A page is a directory under `pages/` with an `index.tsx`, named by the directory; `lxapp.json` does not list
-pages. Its optional `index.json` sets its chrome:
+pages. `index.tsx` can export the page's chrome as `config`, which the host applies before Logic runs:
 
-```json
-{ "navigationBar": { "title": "Groceries" } }
+```ts
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: 'Groceries' } satisfies PageConfig;
 ```
 
-`index.tsx` is the View and exports `render`. `index.ts` is the page's Logic (`export default definePage({ data, setup })`)
+The build reads it as a literal, so write each value out. `index.tsx` is the View and exports `render`. `index.ts` is the page's Logic (`export default definePage({ data, setup })`)
 and is optional. Add `@lingxia/view` to the lxapp's dependencies; `lingxia build` compiles every page.
 
 `render(view)` runs whenever `view.data`, `view.env` or local state changes. `view.data` is the Logic

@@ -1,6 +1,12 @@
 import { useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 import '../../tailwind.css';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  title: { message: 'title.pulltorefresh' },
+  pullToRefresh: true,
+} satisfies PageConfig;
 
 // Enough rows to scroll on a phone, so a pull below the top scrolls instead.
 const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);

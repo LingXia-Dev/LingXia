@@ -49,7 +49,7 @@ lingxia new hello -t native-app -p macos --package-id com.example.hello -y   # S
 
 The generated tree is the authoritative layout for your CLI version. In
 `pages/home/`, `index.ts` is Logic, `index.tsx` (or `.html`) is the
-View, `index.json` is page config. A GPU lxapp starts on Liuli, with
+View, which also exports the page config. A GPU lxapp starts on Liuli, with
 `theme.json` and an `i18n/en.json` source catalogue; add a whole page with
 `lingxia ui scaffold <pattern> <page>` (`lingxia ui patterns` lists them). More forms: [`lingxia new`](./cli/lingxia.md#lingxia-new).
 `lingxia doctor` checks toolchains.

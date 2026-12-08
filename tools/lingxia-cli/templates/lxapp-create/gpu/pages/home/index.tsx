@@ -3,6 +3,9 @@ import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { TextInput } from '@liulidesign/core/TextInput';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 // Pages are built from Liuli parts: `lingxia ui search <what the user sees>` finds one,
 // `lingxia ui patterns` lists whole pages `lingxia ui scaffold` writes.

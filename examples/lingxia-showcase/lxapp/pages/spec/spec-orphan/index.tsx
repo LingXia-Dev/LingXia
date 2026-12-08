@@ -1,6 +1,12 @@
 import { useLocal } from '@lingxia/view';
 import '../../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  title: { message: 'title.specOrphan' },
+  orientation: 'auto',
+} satisfies PageConfig;
 
 // For specs only: a date field that leaves the page while its picker is open; the picker goes with it.
 export function render() {

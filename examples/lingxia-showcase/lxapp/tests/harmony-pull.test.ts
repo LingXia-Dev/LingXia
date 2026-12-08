@@ -11,10 +11,10 @@ test('pull down from the screen to refresh, then refresh again', {
   covers: ['page.refresh', 'PageSetup.onRefresh'],
   requires: { args: ['harmonyDevice'] },
   reason: 'requires the Harmony device fixture',
-  start: { page: 'pullToRefresh' },
+  start: { page: 'pull-to-refresh' },
 }, async (t) => {
   const { app } = bindFixture(t, 'HARMONY-PULL-GESTURE-001');
-  const page = await app.page<PageDefinition<{ refreshCount: number; isRefreshing: boolean }>>({ name: 'pullToRefresh' });
+  const page = await app.page<PageDefinition<{ refreshCount: number; isRefreshing: boolean }>>({ name: 'pull-to-refresh' });
   const view = page.view;
   const device = harmonyDevice(t);
   const screen = (await device.nodes()).reduce((a, b) => (b.bounds[2] * b.bounds[3] > a.bounds[2] * a.bounds[3] ? b : a));

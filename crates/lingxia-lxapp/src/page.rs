@@ -536,7 +536,7 @@ impl PageInstance {
             renderer_recovery_pending: false,
             navbar_state: page_config.create_navbar_state(),
             config_load_error,
-            enable_pull_down_refresh: page_config.is_pull_down_refresh_enabled(),
+            enable_pull_down_refresh: page_config.pull_to_refresh,
             leave_guard: LeaveGuard::default(),
             leave_reason: None,
             presentation_orientation: None,
@@ -1246,8 +1246,8 @@ impl PageInstance {
         state.renderer_recovery_pending = true;
     }
 
-    /// Apply a re-read page JSON to a retained instance. Dev reload uses this
-    /// so `navigationStyle` and the rest of the native chrome follow the file.
+    /// Apply a re-read page config to a retained instance. Dev reload and hot swap use this
+    /// so the navigation bar and the rest of the native chrome follow the View's `config`.
     pub(crate) fn apply_reloaded_page_json(&self, lxapp: &LxApp) {
         let (page_config, config_load_error) = match PageConfig::from_json(lxapp, &self.path()) {
             Ok(config) => (config, None),
@@ -1264,7 +1264,7 @@ impl PageInstance {
             navbar.restore_patchable_from(&state.navbar_state);
             state.navbar_state = navbar;
             state.config_load_error = config_load_error;
-            state.enable_pull_down_refresh = page_config.is_pull_down_refresh_enabled();
+            state.enable_pull_down_refresh = page_config.pull_to_refresh;
             state.orientation_override = page_config.get_orientation_override();
             state.max_text_scale = page_config.max_text_scale;
             state.appearance = page_config.appearance;
@@ -3479,6 +3479,31 @@ pub fn show_dev_problems(appid: &str, report: Option<&str>) -> usize {
         });
     }
     pages.len()
+}
+
+/// Dev sessions: the live pages of `appid` at `path` re-read their config from the synced bundle,
+/// so a View edit to its `config` reaches the chrome without a restart.
+pub fn reapply_dev_page_config(appid: &str, path: &str) {
+    let key = |path: &str| {
+        let path = path.split('?').next().unwrap_or("").trim_start_matches('/');
+        match path.rsplit_once('.') {
+            Some((base, extension)) if !extension.contains('/') => base.to_owned(),
+            _ => path.to_owned(),
+        }
+    };
+    let Some(app) = crate::lxapp::try_get(appid) else {
+        return;
+    };
+    let mut applied = false;
+    for page in app.live_page_instances() {
+        if key(&page.path()) == key(path) {
+            page.apply_reloaded_page_json(&app);
+            applied = true;
+        }
+    }
+    if applied {
+        app.sync_host_ui();
+    }
 }
 
 /// Dev sessions: the live WebView pages of `appid` at `path` (`pages/x/index`, with or without

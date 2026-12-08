@@ -1,5 +1,11 @@
 import '../../../theme/index.css';
 import { useEvery, useLocal, useTimer } from '@lingxia/view';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  title: { message: 'title.specTimers' },
+  orientation: 'auto',
+} satisfies PageConfig;
 
 export function render() {
   const copied = useTimer();

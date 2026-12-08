@@ -2,6 +2,9 @@ import type { View } from '@lingxia/view';
 import { Content } from '../../content/home';
 import { GalleryPage } from '../../components/Layout';
 import { Workspace } from '../../components/Workspace';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none', title: 'Liuli' } satisfies PageConfig;
 
 type Actions = {
   select(target: { page: string }): Promise<void>;

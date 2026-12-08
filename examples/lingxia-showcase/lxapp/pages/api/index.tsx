@@ -47,7 +47,7 @@ export const groups: Group[] = [
       ui('tabbar', 'api.uiTabbar'),
       ui('appearance', 'api.uiAppearance'),
       ui('actionsheet', 'api.uiActionsheet'),
-      entry('api-refresh', 'api.refresh', { page: 'pullToRefresh' }),
+      entry('api-refresh', 'api.refresh', { page: 'pull-to-refresh' }),
     ],
   },
   {

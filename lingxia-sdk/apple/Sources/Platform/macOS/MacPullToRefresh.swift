@@ -88,7 +88,7 @@ final class MacPullToRefreshController {
     /// are at their top. Mirrored from the page: WebKit owns scrolling, so only
     /// the page can answer this.
     private var atTop = true
-    /// `enablePullDownRefresh` for the page currently loaded, cached: the check
+    /// `pullToRefresh` for the page currently loaded, cached: the check
     /// crosses the FFI and a scroll gesture would ask per event.
     private var enabled = false
     private var pull: CGFloat = 0
@@ -247,7 +247,7 @@ final class MacPullToRefreshController {
         container != nil && webView?.superview === container
     }
 
-    /// The page declared `enablePullDownRefresh` and is on screen, so a
+    /// The page declared `pullToRefresh` and is on screen, so a
     /// refresh command (⌘R) applies to it.
     var canRefresh: Bool {
         enabled && isMounted

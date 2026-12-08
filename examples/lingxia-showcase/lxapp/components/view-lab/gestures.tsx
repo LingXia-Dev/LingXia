@@ -230,7 +230,7 @@ export function PullDemo() {
   const t = useSay();
   return (
     <view className="flex-row">
-      <Button data-testid="lab-pull-open" size="sm" variant="secondary" to={{ page: 'pullToRefresh' }} label={t(labels.openPull)} />
+      <Button data-testid="lab-pull-open" size="sm" variant="secondary" to={{ page: 'pull-to-refresh' }} label={t(labels.openPull)} />
     </view>
   );
 }

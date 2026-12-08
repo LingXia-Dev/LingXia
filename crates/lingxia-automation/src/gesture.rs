@@ -395,7 +395,7 @@ impl JSPageGesture {
             .ok_or_else(|| {
                 coded(
                     E_UNSUPPORTED,
-                    "this page has no pull-to-refresh indicator (enablePullDownRefresh)",
+                    "this page has no pull-to-refresh indicator (its config sets no pullToRefresh)",
                 )
             })?;
         json_to_js(

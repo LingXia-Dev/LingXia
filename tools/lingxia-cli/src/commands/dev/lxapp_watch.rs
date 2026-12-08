@@ -1706,7 +1706,7 @@ mod tests {
         assert!(is_ignored_path(Path::new("tsconfig.tsbuildinfo")));
         assert!(!is_ignored_path(Path::new("pages/home/index.tsx")));
         assert!(!is_ignored_path(Path::new("lxapp.json")));
-        assert!(!is_ignored_path(Path::new("pages/home/index.json")));
+        assert!(!is_ignored_path(Path::new("pages/home/index.ts")));
     }
 
     #[test]

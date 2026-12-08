@@ -7,16 +7,23 @@ sidebar:
 
 An lxapp is a set of pages. Each page is a View that draws and a Logic that owns state; the bridge connects them.
 
-## One page, three files
+## One page, two files
 
 ```text
 pages/notes/
 ├── index.ts      # Logic: definePage({ data, actions })
-├── index.tsx     # View: export function render({ data, actions })
-└── index.json    # page config (optional)
+└── index.tsx     # View: export function render({ data, actions }), and the page config
 ```
 
-Every directory under `pages/` with an `index.tsx` is a page, named by its directory; nothing registers it. Modules only Logic uses go in `logic/`, View-only components in `components/`, and types or pure functions both sides import in `shared/`. `lingxia check` reports an import across them.
+Every directory under `pages/` with an `index.tsx` is a page, named by its directory; nothing registers it. The View can export the chrome the host draws before Logic runs, written as a literal:
+
+```tsx
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none', orientation: 'portrait' } satisfies PageConfig;
+```
+
+Modules only Logic uses go in `logic/`, View-only components in `components/`, and types or pure functions both sides import in `shared/`. `lingxia check` reports an import across them.
 
 ## Logic owns state and actions
 

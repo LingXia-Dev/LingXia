@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 // The same rule as the CLI's; both are tested against one case table.
 const VIEW_FILES = ['index.tsx', 'index.jsx', 'index.html'];
-const PAGE_FILES = ['index.ts', 'index.json'];
+const PAGE_FILES = ['index.ts'];
 const validName = name => /^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(name);
 const isDir = path => statSync(path).isDirectory();
 const listed = dir => readdirSync(dir).filter(name => !name.startsWith('.') && name !== 'node_modules' && isDir(join(dir, name))).sort();

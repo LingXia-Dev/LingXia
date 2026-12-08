@@ -1,5 +1,8 @@
 import { useAction, useLocal } from '@lingxia/view';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 export function render({ data, actions }: View) {
   const note = useLocal('');

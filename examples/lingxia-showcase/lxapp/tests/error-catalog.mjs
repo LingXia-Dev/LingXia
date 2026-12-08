@@ -15,7 +15,7 @@ export const families = [
     owner: 'crates/lingxia-logic/src/i18n.rs',
     codes: ['noAppForUrl', 'userCanceled', 'userDeclined', 'cameraPermissionDenied', 'locationPermissionDenied',
       'microphonePermissionDenied', 'photosPermissionDenied', 'storagePermissionDenied',
-      'clipboardPermissionDenied', 'locationServicesDisabled', 'refreshNotEnabled',
+      'clipboardPermissionDenied', 'locationServicesDisabled',
       'networkUnavailable', 'serverErrorStatus', 'connectionFailed', 'deviceUnsupported',
       'hostUpgradeRequired', 'wifiSystemError', 'wifiPasswordWrong', 'wifiTimedOut', 'wifiUnsupported',
       'wifiPermissionDenied', 'wifiPromptUnanswered', 'wifiConnectionDeclined', 'wifiDisabled',

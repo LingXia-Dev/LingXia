@@ -1,5 +1,8 @@
 import React from 'react';
 import '../../tailwind.css';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'title.video' } } satisfies PageConfig;
 
 // MDN's compact CC0 demo supports byte-range playback.
 const DEMO_VIDEO = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';

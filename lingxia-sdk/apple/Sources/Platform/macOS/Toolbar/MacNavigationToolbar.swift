@@ -5,7 +5,7 @@ import CLingXiaRustAPI
 
 /// Content-area top toolbar with back/home/refresh buttons and page title.
 /// Refresh follows Back (or Home), or takes the leading slot alone, on pages
-/// that declared `enablePullDownRefresh`: a desktop has no pull gesture to
+/// that declared `pullToRefresh`: a desktop has no pull gesture to
 /// discover.
 /// Subscribes to NavigationBarStateManager for live updates.
 /// Collapses to zero height when the Rust state says show_navbar == false.

@@ -8,7 +8,7 @@ A page's own header row: a way back, its title, a control at the middle, its act
 import { TopBar } from '@liulidesign/core/TopBar';
 ```
 
-TopBar is the header row a page draws itself, for a page that shows no host navigation bar (`navigationStyle: "custom"`). It holds a control at the start (a way back, a menu), the page's title as a heading, a control at the middle (a SearchField, a segmented control) and the page's actions at the end. The start and the end share the room left over, so the middle stays at the bar's middle while everything fits; past that the bar wraps. The page already keeps its content clear of system bars; a host capsule floats over the bar's row, so the bar pads that side by the capsule's width.
+TopBar is the header row a page draws itself, for a page that shows no host navigation bar (`navigationBar: "none"`). It holds a control at the start (a way back, a menu), the page's title as a heading, a control at the middle (a SearchField, a segmented control) and the page's actions at the end. The start and the end share the room left over, so the middle stays at the bar's middle while everything fits; past that the bar wraps. The page already keeps its content clear of system bars; a host capsule floats over the bar's row, so the bar pads that side by the capsule's width.
 
 ## Examples
 
@@ -143,7 +143,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: Draw either the host's navigation bar or a TopBar on a page, never both: set `navigationStyle: "custom"` on a page that draws its own.
+- Do: Draw either the host's navigation bar or a TopBar on a page, never both: set `navigationBar: "none"` in the config of a page that draws its own.
 - Do: Name every icon-only action with its `label`.
 - Don't: Put app-close or window controls in it; those belong to the host.
 - Don't: Stack a second bar under the host's navigation bar for the page's actions; give the page a TopBar instead.

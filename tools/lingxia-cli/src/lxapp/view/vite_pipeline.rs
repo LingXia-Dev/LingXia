@@ -372,17 +372,6 @@ fn finalize_component_page(
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("index");
-    let page_json = project
-        .root
-        .join(
-            Path::new(&page.page_path)
-                .parent()
-                .unwrap_or_else(|| Path::new("")),
-        )
-        .join(format!("{base}.json"));
-    if page_json.exists() {
-        fs::copy(&page_json, page_output_dir.join(format!("{base}.json")))?;
-    }
 
     let html_path = page_dist_dir.join("index.html");
     let mut html = fs::read_to_string(&html_path)

@@ -23,7 +23,7 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 
 `lingxia new` writes the layout ([Step 0](../SKILL.md#0c-scaffold-and-read-the-result)). Every directory
 under `pages/` with an `index.tsx` (`index.html` for an HTML page) is a page, named by the directory; nothing
-registers it. It holds `index.ts` (Logic) and an optional `index.json` (page config). A directory without
+registers it. It holds `index.ts` (Logic); the View exports the page config. A directory without
 one only groups pages (`pages/spec/flex/` is page `flex`), so names must be unique across groups. `lxapp.ts` holds [`defineApp`](#defineapp). Modules go in `logic/` (Logic only),
 `components/` (View only) or `shared/` (types and pure functions both sides import); `lingxia check` reports an
 import across them, since the imported code would ship in the wrong bundle.
@@ -128,7 +128,7 @@ Order across `App` and `Page`, and what each navigation fires: [Lifecycle](./lif
 | `onReady()` | The document finished rendering, after the first `onShow`. |
 | `onHide()` | Covered by another page, the lxapp went to the background, or the desktop aside it is docked in was collapsed. |
 | `onUnload()` | Left the stack (`lx.nav.back`, a replace, a tab switch that drops it, `lx.nav.reset`). |
-| `onRefresh()` | Pull to refresh or `refresh()`; needs `"enablePullDownRefresh": true` in `index.json` ([details](./lifecycle.md#two-layers)). |
+| `onRefresh()` | Pull to refresh or `refresh()`; needs `pullToRefresh: true` in the View's `config` ([details](./lifecycle.md#two-layers)). |
 
 - **Leaving unloads.** Entering again starts a fresh instance: `data` is back
   to its defaults and the View is a new document. Keep what must survive in
@@ -362,22 +362,29 @@ page makes itself (`lx.nav.go`, `back`, `reset`) are not guarded.
 ### Navigation bar
 
 A GPU page writes its own title in the View, `<page title={t('order.title')}>`; Logic changes it
-through page data ([Adaptive UI](./adaptive-ui.md#title-bleed-and-folds)). Each page's `index.json` holds the rest, and the
-title of a WebView page:
+through page data ([Adaptive UI](./adaptive-ui.md#title-bleed-and-folds)). The View's `config` export holds the rest,
+which the host applies before Logic runs, and the title of a WebView page:
 
-```json
-{
-  "navigationStyle": "default",
-  "navigationBar": { "title": "Profile" },
-  "enablePullDownRefresh": true,
-  "pageOrientation": "portrait"
-}
+```tsx
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  navigationBar: 'native',            // 'none': the page draws its own header
+  title: { message: 'profile.title' }, // or literal text
+  orientation: 'portrait',
+  pullToRefresh: true,                // setup must return onRefresh
+} satisfies PageConfig;
 ```
 
-On a GPU page an `index.json` title shows only until `<page title>` sets one, and again if it is removed.
-All keys are optional. `navigationStyle: "custom"` draws no native bar; on
-mobile the capsule stays over the page's header.
-`pageOrientation` (`portrait`, `landscape`, `auto`) applies unless the page
+An HTML page sets the same fields as `<meta name="lingxia:navigation-bar" content="none">`
+(`lingxia:title`, `lingxia:title-message`, `lingxia:orientation`, `lingxia:appearance`,
+`lingxia:max-text-scale`, `lingxia:pull-to-refresh`).
+The build reads `config` as a literal: write each value out, no variables or spreads. A View `config` edit
+applies to the open page in `lingxia dev`.
+On a GPU page the config title shows only until `<page title>` sets one, and again if it is removed.
+All fields are optional; `appearance` (`light`, `dark`) pins the page, `maxTextScale` lowers the lxapp's.
+`navigationBar: 'none'` draws no native bar; on mobile the capsule stays over the page's header.
+`orientation` (`portrait`, `landscape`, `auto`) applies unless the page
 calls `page.orientation.lock()`; the lock ends with `unlock()` or when that page
 unloads. Unset (or `auto`), the page follows the host app's orientation: leave it
 unset unless the page only works one way. `lx.device.orientation.get()` / `watch(cb)` report the orientation in effect.

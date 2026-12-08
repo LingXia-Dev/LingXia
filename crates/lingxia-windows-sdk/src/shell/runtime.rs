@@ -1744,7 +1744,7 @@ fn sync_app_shell_layout(appid: &str) {
         if is_active_content && let Some(window) = owner_window_handle(appid) {
             let navbar = app.get_navbar_state(&path);
             let band = layout.top_inset > 0 && status_band_in(&layout);
-            let immersive = !band && navbar.is_custom_navigation();
+            let immersive = !band && navbar.native_bar_hidden();
             let (foreground, background) = if band {
                 let sidebar = super::style::shell_palette().sidebar_background;
                 (contrasting_text_color(sidebar), sidebar)
@@ -1998,7 +1998,7 @@ fn build_window_layout_with_visible_main(
         && suppress_window_controls
         && resolved_shell_size_class(Some(shell_app)) == SizeClass::Compact;
     let immersive = address_bar.is_none()
-        && app.get_navbar_state(path).is_custom_navigation()
+        && app.get_navbar_state(path).native_bar_hidden()
         && !tab_bar.as_ref().is_some_and(status_band_beside)
         && !touch_tab_bar.as_ref().is_some_and(status_band_beside);
     let top_inset = if immersive { 0 } else { status_bar_height };

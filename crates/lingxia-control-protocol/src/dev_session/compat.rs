@@ -18,7 +18,7 @@ pub use project::*;
 /// Oldest host line this tool can still build. Raise it in the same change
 /// that stops emitting output that line can read, and say so in the release
 /// notes. Patch never matters.
-pub const BUILD_TARGET_FLOOR: (u64, u64) = (0, 25);
+pub const BUILD_TARGET_FLOOR: (u64, u64) = (0, 32);
 
 /// Oldest [`super::DEV_SESSION_PROTOCOL_VERSION`] this build still speaks.
 /// Raise it together with [`BUILD_TARGET_FLOOR`] when the dropped host line

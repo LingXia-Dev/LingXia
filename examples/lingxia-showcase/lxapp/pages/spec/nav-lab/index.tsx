@@ -1,5 +1,8 @@
 import '../../../theme/index.css';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { orientation: 'auto' } satisfies PageConfig;
 
 export function render({ data }: View) {
   return (

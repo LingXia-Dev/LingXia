@@ -7,6 +7,9 @@ import { MetadataList } from '@liulidesign/core/MetadataList';
 import { Section } from '@liulidesign/core/Section';
 import { TextInput } from '@liulidesign/core/TextInput';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { orientation: 'landscape' } satisfies PageConfig;
 
 type Wifi = { ssid?: string; bssid?: string; secure?: boolean; signalStrength?: number; frequency?: number; connected?: boolean; state?: string };
 type WifiEvent = Wifi & { id: string; time: string };

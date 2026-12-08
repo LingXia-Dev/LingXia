@@ -2,6 +2,9 @@ import React from 'react';
 import { useView } from '@lingxia/webview/react';
 import '../../app.css';
 import type page from './index.ts';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 export default function PluginPage() {
   const { data, actions } = useView<typeof page>();

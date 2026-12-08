@@ -546,7 +546,7 @@ it as `env.insets`. One rule on every page and platform:
   asked first; a handler takes the press there.
   Home is never intercepted. On the home app's first page only a back handler
   takes Back; a leave guard there does not, and Back backgrounds the app.
-- A page with no `pageOrientation` does not lock the orientation; the host's
+- A page whose config sets no `orientation` does not lock it; the host's
   declared orientation applies.
 
 ---

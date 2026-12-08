@@ -4,6 +4,9 @@ import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../components/perf-judge';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'title.perfLab' } } satisfies PageConfig;
 
 type PerfScene = Exclude<View['data']['running'], ''>;
 type PerfRow = View['data']['rows'][number];

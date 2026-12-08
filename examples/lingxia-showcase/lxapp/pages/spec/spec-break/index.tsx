@@ -1,6 +1,12 @@
 import '../../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  title: { message: 'title.specBreak' },
+  orientation: 'auto',
+} satisfies PageConfig;
 
 export function render({ data, actions }: View) {
   if (data.broken) throw new Error('spec-break: this update fails on purpose');
