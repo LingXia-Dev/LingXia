@@ -3,6 +3,7 @@ use crate::platform::doctor::command_version_line;
 use anyhow::{Context, Result, anyhow};
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Parse build profile from `--release` style flags.
 pub fn resolve_build_profile(release: bool) -> BuildProfile {
@@ -27,11 +28,55 @@ const DEBUG_OPTIMISED_CRATES: [&str; 9] = [
     "regalloc2",
 ];
 
+/// The View's per-frame crates (layout, text, scene encoding, image decoding), built at
+/// opt-level 3 in a release build when `features.fastView` asks for it.
+const FAST_VIEW_CRATES: [&str; 26] = [
+    "rong_quickjs_sys",
+    "rong_quickjs",
+    "rong_core",
+    "lingxia-view",
+    "lingxia-view-android",
+    "lingxia-view-harmony",
+    "lingxia-view-apple",
+    "vello_common",
+    "vello_gpu",
+    "glifo",
+    "taffy",
+    "parley",
+    "fontique",
+    "skrifa",
+    "read-fonts",
+    "harfrust",
+    "png",
+    "fdeflate",
+    "zune-inflate",
+    "zune-jpeg",
+    "kurbo",
+    "peniko",
+    "fearless_simd",
+    "hashbrown",
+    "serde_json",
+    "color",
+];
+
+static FAST_VIEW: AtomicBool = AtomicBool::new(false);
+
+/// `features.fastView` of the project this invocation builds.
+pub fn set_fast_view(enabled: bool) {
+    FAST_VIEW.store(enabled, Ordering::Relaxed);
+}
+
 /// Apply common cargo build switches for profile.
 pub fn apply_cargo_profile(cmd: &mut Command, profile: BuildProfile) {
     match profile {
         BuildProfile::Release => {
             cmd.arg("--release");
+            if FAST_VIEW.load(Ordering::Relaxed) {
+                for name in FAST_VIEW_CRATES {
+                    cmd.arg("--config")
+                        .arg(format!("profile.release.package.{name}.opt-level=3"));
+                }
+            }
         }
         BuildProfile::Debug => {
             for name in DEBUG_OPTIMISED_CRATES {

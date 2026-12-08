@@ -37,6 +37,7 @@ harmony:
 features:
   appService: true
   devtools: false
+  fastView: true
 
 capabilities:
   notifications: true

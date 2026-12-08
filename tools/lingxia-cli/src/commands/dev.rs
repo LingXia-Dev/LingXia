@@ -584,6 +584,12 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         eprintln!("Warning: {err:#}");
     }
     crate::native_features::sync_manifest(&project_root, &config)?;
+    crate::commands::rust::set_fast_view(
+        config
+            .features
+            .as_ref()
+            .is_some_and(|features| features.fast_view),
+    );
 
     // Parse build profile (cargo-like): debug unless explicitly set to release.
     let build_profile = resolve_build_profile(options.release);

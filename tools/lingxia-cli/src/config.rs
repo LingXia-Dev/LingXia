@@ -204,6 +204,10 @@ pub struct FeaturesConfig {
     pub app_service: bool,
     #[serde(default)]
     pub devtools: bool,
+    /// Release builds compile the View's per-frame crates for speed rather than size:
+    /// smoother GPU pages for about 1.6 MB more library.
+    #[serde(default)]
+    pub fast_view: bool,
 }
 
 impl Default for FeaturesConfig {
@@ -211,6 +215,7 @@ impl Default for FeaturesConfig {
         Self {
             app_service: true,
             devtools: false,
+            fast_view: false,
         }
     }
 }

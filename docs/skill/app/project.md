@@ -169,6 +169,9 @@ stay with the build env. Read the build env with `lx.host.env` (JS) or
   rejects it. JS-Logic lxapps need it `true`.
 - `devtools` (default `false`) — devtools hooks; `lingxia dev` enables it
   transiently. A `lingxia build --release` refuses it.
+- `fastView` (default `false`) — release builds compile the GPU View's per-frame
+  crates for speed: smoother pages for about 1.6 MB more library. Don't hand-write
+  `[profile.release.package.*]` lists.
 
 Browser, terminal, and proxy runtime features come from `capabilities`.
 
