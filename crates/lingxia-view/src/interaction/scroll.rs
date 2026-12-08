@@ -454,16 +454,20 @@ impl ScrollModel {
     }
 
     /// Whether a region or an ancestor on `axis` can still move in `direction`.
-    pub fn can_scroll<'a>(
+    pub fn can_scroll(&self, id: Option<&str>, direction: i32, axis: ScrollAxis) -> bool {
+        self.movable_toward(id, direction, axis).is_some()
+    }
+
+    /// The innermost of a region and its ancestors on `axis` that can still move in
+    /// `direction`; an `overscroll-contain` region at its edge ends the search.
+    pub fn movable_toward<'a>(
         &'a self,
         mut id: Option<&'a str>,
         direction: i32,
         axis: ScrollAxis,
-    ) -> bool {
+    ) -> Option<&'a str> {
         for _ in 0..MAX_DEPTH {
-            let Some(region) = id.and_then(|id| self.regions.get(id)) else {
-                return false;
-            };
+            let region = self.regions.get(id?)?;
             let value = self.offset(&region.id);
             if region.axis == axis
                 && (if direction < 0 {
@@ -472,14 +476,14 @@ impl ScrollModel {
                     value < region.max_offset - 0.001
                 })
             {
-                return true;
+                return Some(&region.id);
             }
             if region.axis == axis && region.contain {
-                return false;
+                return None;
             }
             id = Self::parent(region);
         }
-        false
+        None
     }
 
     /// Offsets that bring `target` into view through every scroll ancestor, or `None` if it cannot be.

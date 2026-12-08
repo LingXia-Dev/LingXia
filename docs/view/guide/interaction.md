@@ -299,6 +299,9 @@ export function render() {
   element closes, all in one gesture; the release flicks whichever moved last. `overscroll-contain`
   on the inner scroll keeps the gesture to the scroll. Distance past the element's points passes to a
   scroll around it on the same axis; a finger across the axis scrolls as if the element were not there.
+- On desktop a two-finger trackpad swipe on its axis drags it and the swipe's momentum is the flick;
+  a scroll inside that can still move that way, or an `onWheel` element inside, takes the swipe first.
+  A mouse wheel never drags it.
 - It needs `aria-label` (a `<button>` is named by its content). Screen readers announce it as an
   adjustable whose value is its point, 1 to the number of points; increment and decrement step it.
   Focused, the arrow keys on its axis, Home and End do the same. Automation reads the point as the

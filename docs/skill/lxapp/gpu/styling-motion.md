@@ -64,7 +64,7 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
 - `drag="x|y" dragSnapPoints={[0, 120, '50%']}` lets the finger move an element; it springs (its
   `transition-transform duration-* ease-spring`) to the nearest point, a flick one on. `snapBind={cell}` is the point's
   index (setting it springs there). Needs `aria-label`: screen readers and arrow keys step it. A same-axis scroll inside
-  it scrolls only once it is fully open.
+  it scrolls only once it is fully open. On desktop a two-finger trackpad swipe drags it too (momentum = flick); a mouse wheel never does.
 - Swipe row: `<button drag="x" dragSnapPoints={[0, -144, '-100%']} aria-actions="archive-1 delete-1">` over `<button id="archive-1">`s;
   screen readers get those as the row's actions; tests call `locator.performAction('Delete')`.
 - Sheet detents: `<dialog drag="y" dragSnapPoints={[0, '50%', '100%']} snapBind={detent}>`; resting wholly off screen is a close request (`reason: 'drag'`).
