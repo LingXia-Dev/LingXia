@@ -193,10 +193,10 @@ test('the opener keeps running under its sheet, and a reopen returns the same ha
   await closeAll(t);
   t.defer(() => closeAll(t));
   t.defer(() => forgetHandles(t));
-  const lifecycle = () => t.app.logic.eval(({ appInstance }) => {
-    const instance = appInstance() as unknown as { state: typeof appState } | null;
-    if (!instance) throw new Error('App instance missing');
-    return { shows: instance.state.lifecycle.shows, hides: instance.state.lifecycle.hides };
+  const lifecycle = () => t.app.logic.eval(() => {
+    const state = (globalThis as unknown as { showcaseAppState?: typeof appState }).showcaseAppState;
+    if (!state) throw new Error('App state missing');
+    return { shows: state.lifecycle.shows, hides: state.lifecycle.hides };
   });
   const before = await lifecycle();
 

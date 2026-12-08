@@ -428,7 +428,7 @@ export interface LogicPage<TData = Record<string, unknown>, TActions = {}> {
 /** A page whose actions are not typed: any action name may be called. */
 export type AnyLogicPage<TData = Record<string, unknown>> = LogicPage<TData, Readonly<Record<string, (...args: any[]) => unknown>>>;
 
-/** The object `defineApp({...})` registered, as `appInstance()` returns it. */
+/** The hooks `defineApp({...})` registered, as `appInstance()` returns them. */
 export interface LogicApp {
   readonly [member: string]: unknown;
 }

@@ -10,29 +10,6 @@ export type ManagedPath = string & { readonly [systemDownloadsPathBrand]?: never
 /** Lifecycle hook names a `defineApp({...})` config may declare. */
 export type AppLifecycleName = keyof AppConfig;
 
-/**
- * What a key that differs from a lifecycle hook only in case resolves to, so
- * the compiler names the mistake instead of silently accepting a new method.
- */
-export type MisspelledLifecycle<K extends string> = {
-  /** The compiler's message for the misspelled key. */
-  'LingXia type error': `'${K}' differs only in case from a lifecycle hook`;
-};
-
-/**
- * Applied to the custom half of an `App` config. `onload` and `onShow`
- * are one keystroke apart from real hooks and the runtime would simply never
- * call the misspelling, so the closest case-insensitive match is rejected.
- * Genuinely different names stay ordinary methods.
- */
-export type NoLifecycleTypos<TCustom, TNames extends string> = {
-  [K in keyof TCustom]: K extends TNames
-    ? TCustom[K]
-    : Lowercase<K & string> extends Lowercase<TNames>
-      ? MisspelledLifecycle<K & string>
-      : TCustom[K];
-};
-
 type PageReadonlyDepth = [never, 0, 1, 2, 3, 4, 5, 6];
 
 type PagePrimitive = string | number | boolean | bigint | symbol | null | undefined;

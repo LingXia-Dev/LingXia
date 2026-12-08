@@ -96,8 +96,6 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
 }
 
 export default defineApp({
-  // For `lxdev test`, which reads it through `appInstance().state`.
-  state: appState,
   onLaunch() {
     appState.lifecycle.launches++;
     appState.lifecycle.last = 'launch';

@@ -242,8 +242,8 @@ export default definePage({
   `viewHandler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be
   async, and its throw or rejection lands here, so it needs no `.catch`. A promise nothing awaited or caught reaches it (`kind: 'app'`,
   `hook: null`) only on an engine that tracks rejections: not on iOS or macOS.
-- There is no `getApp()` or `globalData`; `defineApp({ globalData })` throws. Plain module
-  state is not reactive; share what pages show through a store.
+- `defineApp` takes the hooks only: any other key throws, and hooks run with `this` undefined.
+  There is no `getApp()`. Plain module state is not reactive; share what pages show through a store.
 - Hook order across `App` and pages: [Lifecycle](./lifecycle.md).
 - There is no `getCurrentPages()`; a page reaches itself through `page`, and
   another page through the handle `lx.nav.open` returned.

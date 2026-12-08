@@ -84,10 +84,25 @@ __registerApp({
   ]);
 }
 
-// globalData is gone, App() is removed, and __registerDefinedApp checks the brand.
-assert.throws(() => world()(`__registerApp({ globalData: {} })`), /globalData is gone/);
-assert.throws(() => world()(`App({})`), /App\(\) was removed/);
+// An App takes hooks only, and __registerDefinedApp checks the brand.
+assert.throws(() => world()(`__registerApp({ globalData: {} })`), /'globalData' is not an App hook/);
+assert.throws(() => world()(`__registerApp({ state: {} })`), /'state' is not an App hook/);
 assert.throws(() => world()(`__registerDefinedApp({})`), /must default-export defineApp/);
+// Hooks run with no receiver: App state is not on `this`.
+{
+  const run = world();
+  run(`globalThis.receivers = [];
+__registerApp({
+  onLaunch() { 'use strict'; receivers.push(this === undefined); },
+  onShow() { 'use strict'; receivers.push(this === undefined); },
+  onHide() { 'use strict'; receivers.push(this === undefined); },
+});`);
+  run(`app.onLaunch('{}')`);
+  await settle();
+  run(`app.onShow('{}'); app.onHide('{}')`);
+  await settle();
+  assert.deepEqual(JSON.parse(run(`JSON.stringify(receivers)`)), [true, true, true]);
+}
 {
   const run = world();
   run(`const def = { onShow() { globalThis.ran = true; } };

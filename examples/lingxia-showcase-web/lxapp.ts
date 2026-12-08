@@ -35,8 +35,9 @@ function applyMoreActions(tag = lx.app.language.get()) {
   ]).catch((error) => console.warn('more actions update failed', error));
 }
 
-/** What a reopen delivered, for the showcase desktop specs. */
+/** What a reopen delivered, for the showcase desktop specs, which read `globalThis.showcaseAppState`. */
 const probe = { lastShow: undefined as AppLifecycleEventArgs | undefined };
+(globalThis as Record<string, unknown>).showcaseAppState = probe;
 
 export default defineApp({
   onLaunch() {
@@ -56,7 +57,4 @@ export default defineApp({
     probe.lastShow = options;
     applyMoreActions();
   },
-
-  // For `lxdev test`, which reads it through `appInstance().state`.
-  state: probe,
 });

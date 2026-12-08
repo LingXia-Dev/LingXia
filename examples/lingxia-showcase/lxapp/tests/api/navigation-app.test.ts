@@ -33,11 +33,11 @@ test('hop to the bundled chat lxapp and back', {
   const { app, namespace, defer } = bindFixture(t, 'NAV-APP-001');
   const manager = t.automation.lxapps;
   const rows = (): Promise<readonly LxAppRuntimeInfo[]> => manager.list();
-  const lifecycle = () => app.logic.eval(({ appInstance }) => {
-    const instance = appInstance() as unknown as { state: typeof appState } | null;
-    if (!instance) throw new Error('App instance missing');
+  const lifecycle = () => app.logic.eval(() => {
+    const state = (globalThis as unknown as { showcaseAppState?: typeof appState }).showcaseAppState;
+    if (!state) throw new Error('App state missing');
     // The counts only: the last launch options are not JSON.
-    const { lastShow: _lastShow, ...counts } = instance.state.lifecycle;
+    const { lastShow: _lastShow, ...counts } = state.lifecycle;
     return counts;
   });
 

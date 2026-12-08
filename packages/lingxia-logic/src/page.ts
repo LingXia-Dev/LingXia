@@ -6,7 +6,6 @@ import type {
   JsonData,
   JsonValue,
   NavigationBarPatch,
-  NoLifecycleTypos,
   UndeclaredParams,
   Live,
   PageEnvContext,
@@ -477,12 +476,20 @@ export function definePage(definition: { setup?: unknown; actions?: unknown }): 
   return definition;
 }
 
+/** An App config with every key checked: a hook keeps its type, any other key becomes a named type error. */
+type ExactApp<C> = {
+  [K in keyof C]: K extends AppLifecycleName
+    ? C[K]
+    : Lowercase<K & string> extends Lowercase<AppLifecycleName>
+      ? { 'LingXia type error': `'${K & string}' differs only in case from a lifecycle hook` }
+      : { 'LingXia type error': `'${K & string}' is not an App hook; keep app state in a module or defineStore` };
+};
+
+const APP_HOOKS: readonly string[] = ['onLaunch', 'onOpen', 'onShow', 'onHide', 'onScreenshot', 'onError'];
+
 /**
- * Define the lxapp's application entry (`lxapp.ts`).
- *
- * `TCustom` is inferred from the members written beside the lifecycle hooks, so
- * `this.myMethod()` resolves inside the config and a key that is only a case
- * away from a hook is rejected.
+ * Define the lxapp's application entry (`lxapp.ts`): its lifecycle hooks and nothing else.
+ * Hooks run with `this` undefined; state lives in a module or a store.
  *
  * @example
  * ```ts
@@ -491,22 +498,19 @@ export function definePage(definition: { setup?: unknown; actions?: unknown }): 
  * export default defineApp({
  *   onLaunch() {},
  *   onOpen(link) {
- *     if (link.query.id) return { page: 'detail', params: { id: link.query.id } };
+ *     return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;
  *   },
  * });
  * ```
  */
-export function defineApp<TCustom = {}>(
-  config: AppConfig &
-    TCustom &
-    NoLifecycleTypos<TCustom, AppLifecycleName> &
-    ThisType<AppConfig & TCustom>,
-): AppConfig & TCustom {
+export function defineApp<C extends AppConfig>(config: C & ExactApp<C> & ThisType<void>): AppConfig {
   if (config === null || typeof config !== 'object') {
     throw new TypeError('defineApp takes an app configuration object');
   }
-  if ('globalData' in config) {
-    throw new TypeError('defineApp: globalData is gone; keep app state in a module or defineStore');
+  for (const key of Object.keys(config)) {
+    if (!APP_HOOKS.includes(key)) {
+      throw new TypeError(`defineApp: '${key}' is not an App hook; keep app state in a module or defineStore`);
+    }
   }
   Object.defineProperty(config, Symbol.for('lingxia.app'), { value: true });
   return config;

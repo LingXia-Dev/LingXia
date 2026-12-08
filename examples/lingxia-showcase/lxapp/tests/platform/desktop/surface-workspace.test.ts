@@ -3884,11 +3884,10 @@ function windowContainsRect(
 }
 
 async function lifecycleCounts(app: TestApp): Promise<ShowcaseLifecycleCounts> {
-  return app.logic.eval(({ appInstance }) => {
-    const instance = appInstance() as unknown as {
-      state: { lifecycle: ShowcaseLifecycleCounts };
-    } | null;
-    const lifecycle = instance?.state.lifecycle;
+  return app.logic.eval(() => {
+    const lifecycle = (globalThis as unknown as {
+      showcaseAppState?: { lifecycle: ShowcaseLifecycleCounts };
+    }).showcaseAppState?.lifecycle;
     return {
       shows: lifecycle?.shows ?? 0,
       hides: lifecycle?.hides ?? 0,
@@ -4426,11 +4425,11 @@ interface MovedHandleState {
 async function chatLastShow(
   t: Fixture,
 ): Promise<{ reason?: string; path?: string; query?: Record<string, string> } | null> {
-  return t.automation.lxapp('lingxia-showcase-web').logic.eval(({ appInstance }) => {
-    const instance = appInstance() as unknown as {
-      state?: { lastShow?: { reason?: string; path?: string; query?: Record<string, string> } };
-    } | null;
-    return instance?.state?.lastShow ?? null;
+  return t.automation.lxapp('lingxia-showcase-web').logic.eval(() => {
+    const probe = (globalThis as unknown as {
+      showcaseAppState?: { lastShow?: { reason?: string; path?: string; query?: Record<string, string> } };
+    }).showcaseAppState;
+    return probe?.lastShow ?? null;
   });
 }
 
