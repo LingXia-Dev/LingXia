@@ -1,4 +1,4 @@
-import { cx } from '@lingxia/view';
+import { cx, useRef, type PointerInputEvent } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Slider } from '@liulidesign/core/Slider';
 import type { ChartCategoryField, ChartNumberField, ChartRecord, ChartRow } from '../Chart/Chart';
@@ -36,10 +36,21 @@ export function ChartOverview<Row extends ChartRecord<Row>>({ rows, x, y, label,
   const [from, to] = [Math.max(0, Math.min(value[0], last)), Math.max(0, Math.min(value[1], last))];
   // Each row sits at its share of the strip, the first at its start and the last at its end.
   const share = (index: number) => (last > 0 ? index / last : 0);
+  // A press on the strip and the window it found: dragging moves that window whole, keeping its span.
+  const grab = useRef<{ x: number; from: number; to: number } | null>(null);
+  const pan = (event: PointerInputEvent) => {
+    if (event.phase === 'down') grab.current = event.width > 0 && last > 0 ? { x: event.x, from, to } : null;
+    else if (event.phase === 'move' && grab.current) {
+      const start = grab.current;
+      const span = start.to - start.from;
+      const next = Math.max(0, Math.min(last - span, start.from + Math.round(((event.x - start.x) / event.width) * last)));
+      if (next !== from) onChange([next, next + span]);
+    } else if (event.phase === 'up' || event.phase === 'cancel') grab.current = null;
+  };
   const words = data.length ? liuliText('@liuli.chart.span', { from: textOf(data[from], x), to: textOf(data[to], x) }) : '';
   return (
     <view className={cx(r.root.base, className)}>
-      <view aria-hidden data-testid={testId === undefined ? undefined : `${testId}-strip`} className={r.strip.base}>
+      <view aria-hidden onPointer={pan} pointerAxis="x" data-testid={testId === undefined ? undefined : `${testId}-strip`} className={r.strip.base}>
         <Sparkline values={data.map(row => numberOf(row, y))} label={label} variant="area" size="lg" />
         <view className={r.outside.base} style={{ left: 0, width: percent(share(from)) }} />
         <view className={r.outside.base} style={{ left: percent(share(to)), right: 0 }} />
