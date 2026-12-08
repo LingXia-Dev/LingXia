@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { definePage, defineStore, derive, LxError, requirePlugin, type, type PageLike } from "@lingxia/logic";
-import { createLxMock, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
+import { createLxMock, liveValue, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
 import { lxNow } from "./fixtures/lx-now.mjs";
 import attachPage from "./fixtures/attach-page.ts";
 import kindsPage, { trace } from "./fixtures/kinds-page.ts";
@@ -577,4 +577,71 @@ test("a store watcher that throws or rejects, its first call included, reaches o
   } finally {
     global.__LX_REPORT_FAILURE__ = previous;
   }
+});
+
+test("liveValue starts a watcher at its value and calls it once per change", () => {
+  const zone = liveValue("Asia/Shanghai");
+  const lx = createLxMock({ device: { timeZone: zone } });
+  const seen: string[] = [];
+  const controller = new AbortController();
+  lx.device.timeZone.watch((value) => seen.push(value), { signal: controller.signal });
+  zone.set("Asia/Shanghai");
+  zone.set("Europe/Berlin");
+  assert.equal(lx.device.timeZone.get(), "Europe/Berlin");
+  controller.abort();
+  zone.set("UTC");
+  assert.deepEqual(seen, ["Asia/Shanghai", "Europe/Berlin"]);
+});
+
+test("refresh runs onRefresh as a pull does and rejects with its failure", async () => {
+  let pulls = 0;
+  const page = definePage({
+    data: {},
+    setup: () => ({
+      onRefresh() {
+        pulls += 1;
+        if (pulls === 2) throw new LxError("offline", { code: "E_NETWORK" });
+      },
+    }),
+  });
+  const mounted = await mount(page, { lx: createLxMock(), unhandled: "allow" });
+  try {
+    await mounted.refresh();
+    await assert.rejects(mounted.refresh(), (error: LxError) => error.code === "E_NETWORK");
+    assert.equal(pulls, 2);
+    // As in the runtime, nobody awaits a pull, so its failure also reaches onError.
+    assert.deepEqual(mounted.failures.map((f) => f.source.kind === "hook" && f.source.hook), ["onRefresh"]);
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+test("env starts as mount says and a set reaches page.env watchers", async () => {
+  const seen: string[] = [];
+  const page = definePage({
+    data: {},
+    setup(page) {
+      page.env.watch((env) => seen.push(`${env.sizeClass} ${env.canDock}`));
+      return {};
+    },
+  });
+  const mounted = await mount(page, { lx: createLxMock(), env: { canDock: true } });
+  try {
+    assert.deepEqual(mounted.page.env.get(), { sizeClass: "compact", canDock: true });
+    mounted.env.set({ ...mounted.env.get(), sizeClass: "regular" });
+    assert.deepEqual(mounted.page.env.get(), { sizeClass: "regular", canDock: true });
+    assert.deepEqual(seen, ["compact true", "regular true"]);
+  } finally {
+    await mounted.unmount();
+  }
+  mounted.env.set({ sizeClass: "compact", canDock: false });
+  assert.deepEqual(seen, ["compact true", "regular true"], "the page's watcher ends with it");
+});
+
+test("disposing a mounted page unmounts it", async () => {
+  trace.length = 0;
+  const mounted = await mount(kindsPage, { lx: createLxMock() });
+  await mounted[Symbol.asyncDispose]();
+  assert.equal(trace.includes("unload aborted=true"), true);
+  await mounted.unmount();
 });

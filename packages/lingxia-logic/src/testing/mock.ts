@@ -1,4 +1,4 @@
-import type { Lx } from '../index.js';
+import type { Live, Lx, SignalOptions } from '../index.js';
 import { LxError } from '../error.js';
 import { LX_MOCK_SHAPE } from './lx-mock-shape.js';
 
@@ -58,4 +58,48 @@ function stand(path: string, overrides: Record<string, unknown> | undefined): un
  */
 export function createLxMock(overrides: LxMockOverrides = {}): Lx {
   return stand('lx', overrides as Record<string, unknown>) as Lx;
+}
+
+/** A `Live` a test drives: `set` changes it and calls each watcher. */
+export interface LiveValue<T> extends Live<T> {
+  /** Change the value; watchers are called when it differs from the current one (`Object.is`). */
+  set(value: T): void;
+}
+
+/**
+ * A `Live<T>` to hand `createLxMock` for a member such as `lx.device.timeZone`; `set` plays
+ * the host reporting a change.
+ * @example
+ * ```ts
+ * const zone = liveValue('Asia/Shanghai');
+ * const lx = createLxMock({ device: { timeZone: zone } });
+ * zone.set('Europe/Berlin');
+ * ```
+ */
+export function liveValue<T>(initial: T): LiveValue<T> {
+  let value = initial;
+  const watchers = new Set<(value: T) => void>();
+  return Object.freeze({
+    get: () => value,
+    watch(callback: (value: T) => void, options?: SignalOptions) {
+      if (typeof callback !== 'function') throw new TypeError('watch takes a callback');
+      const signal = options?.signal;
+      if (signal?.aborted) return () => {};
+      // Its own entry, so one callback watching twice is two watchers.
+      const entry = (next: T) => callback(next);
+      const stop = () => {
+        watchers.delete(entry);
+        signal?.removeEventListener('abort', stop);
+      };
+      watchers.add(entry);
+      signal?.addEventListener('abort', stop, { once: true });
+      callback(value);
+      return stop;
+    },
+    set(next: T) {
+      if (Object.is(next, value)) return;
+      value = next;
+      for (const entry of [...watchers]) if (watchers.has(entry)) entry(value);
+    },
+  });
 }

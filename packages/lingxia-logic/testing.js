@@ -6,7 +6,9 @@ import { lx as importedLx } from "./node.js";
 // Read right after node.js ran, so they are this copy's even if another copy loads later.
 const { setLx, setPluginMock, clearPluginMocks } = globalThis[Symbol.for("lingxia.logic.testHooks")];
 export { setLx, setPluginMock, clearPluginMocks };
-export { createLxMock } from "./dist/testing/mock.js";
+import { liveValue } from "./dist/testing/mock.js";
+
+export { createLxMock, liveValue } from "./dist/testing/mock.js";
 
 // The page runtime the Logic worker runs, copied in by `npm run build`.
 let runtimeSource;
@@ -167,6 +169,11 @@ function manualClock() {
 export async function mount(definition, options = {}) {
   const { params = {}, lx = importedLx, plugins, name = "page", leakedTimers = "fail", unhandled = "fail" } = options;
   if (unhandled !== "fail" && unhandled !== "allow") throw new TypeError("mount: unhandled is 'fail' or 'allow'");
+  if (options.env !== undefined && (options.env === null || typeof options.env !== "object")) {
+    throw new TypeError("mount: env is an object of the fields to change");
+  }
+  // A phone: what a page sees unless the test says otherwise.
+  const env = liveValue(Object.freeze({ sizeClass: "compact", canDock: false, ...options.env }));
   const failures = [];
   // Page.js runs in this realm, so page data keeps the test's `Object.prototype`,
   // but its globals land on this scope, not on the test's `globalThis`.
@@ -198,8 +205,15 @@ export async function mount(definition, options = {}) {
     videoStream() {
       throw unsupported("page.videoStream");
     },
-    env: () => ({ sizeClass: "compact", canDock: false }),
-    envWatch: () => () => {},
+    env: () => env.get(),
+    // The host reports changes only; the page runtime hands a watcher the current value itself.
+    envWatch(callback) {
+      let first = true;
+      return env.watch((value) => {
+        if (first) first = false;
+        else callback(value);
+      });
+    },
   };
   const clock = manualClock();
   scope.__LX_PAGE_CLOCK__ = clock;
@@ -272,13 +286,15 @@ export async function mount(definition, options = {}) {
   for (const [key, fn] of Object.entries(svc.config.actions || {})) {
     actions[key] = (...args) => owned(token, owner.run(token, () => fn.apply(undefined, args)));
   }
-  return {
+  const mountedPage = {
     get data() {
       return svc.data;
     },
     actions,
     page: svc.page,
+    env,
     show: (options = {}) => hook("onShow", options),
+    refresh: () => hook("onRefresh"),
     advance: (ms) => clock.advance(ms),
     get failures() {
       return failures.slice();
@@ -299,4 +315,7 @@ export async function mount(definition, options = {}) {
       if (failures.length > 0 && unhandled !== "allow") throw unhandledError(path, failures);
     },
   };
+  // `await using` where the runtime has it (Node 20.4+).
+  if (Symbol.asyncDispose) mountedPage[Symbol.asyncDispose] = () => mountedPage.unmount();
+  return mountedPage;
 }
