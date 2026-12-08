@@ -26,6 +26,7 @@ mod lxapp_watch;
 mod mocks;
 mod server;
 mod session_output;
+mod source_stamps;
 mod webview_swap;
 
 mod android;
