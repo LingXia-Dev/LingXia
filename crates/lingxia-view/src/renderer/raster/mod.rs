@@ -31,7 +31,7 @@ const BACKGROUND: canvas::Px = [246, 247, 251, 255];
 
 /// A partial frame met a backdrop to filter whose source lies past its limit: it is drawn
 /// whole instead.
-const STALE_BACKDROP: &str = "VIEW_RASTER: a spared backdrop is no longer kept";
+const STALE_BACKDROP: &str = "VIEW_COMPOSITE: a spared backdrop is no longer kept";
 
 /// The fewest rows a band has: below it, a thread costs more than it draws.
 const MIN_BAND: usize = 32;

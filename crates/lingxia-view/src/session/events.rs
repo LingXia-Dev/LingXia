@@ -791,8 +791,9 @@ impl ViewSession {
 
 impl ViewSession {
     /// Automation: the off-screen list row that would hold `test_id`, as its list's scroll
-    /// id and the offset that brings it to the top. Off-screen rows are rendered only here.
-    pub fn probe_list_row(&mut self, test_id: &str) -> Result<Option<(String, f32)>, String> {
+    /// id and the offset that brings it to the top. Off-screen rows are rendered only here,
+    /// one slice per call.
+    pub(crate) fn probe_list_row(&mut self, test_id: &str) -> Result<Probed, String> {
         let encoded = serde_json::to_string(test_id).map_err(|e| e.to_string())?;
         let found: String = self.execute(|| {
             self.context
@@ -802,15 +803,23 @@ impl ViewSession {
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         #[derive(serde::Deserialize)]
-        struct Found {
-            list: String,
-            index: usize,
+        #[serde(untagged)]
+        enum Found {
+            Row {
+                list: String,
+                index: usize,
+            },
+            More {
+                #[serde(rename = "more")]
+                _more: bool,
+            },
         }
-        let Some(found) =
-            serde_json::from_str::<Option<Found>>(&found).map_err(|e| e.to_string())?
-        else {
-            return Ok(None);
-        };
+        let (list, index) =
+            match serde_json::from_str::<Option<Found>>(&found).map_err(|e| e.to_string())? {
+                None => return Ok(Probed::Done(None)),
+                Some(Found::More { .. }) => return Ok(Probed::More),
+                Some(Found::Row { list, index }) => (list, index),
+            };
         let viewport = self
             .retained
             .as_ref()
@@ -818,14 +827,22 @@ impl ViewSession {
                 retained
                     .nodes
                     .iter()
-                    .find(|node| node.scroll.as_ref().is_some_and(|s| s.id == found.list))
+                    .find(|node| node.scroll.as_ref().is_some_and(|s| s.id == list))
             })
             .map(|node| node.bounds[3]);
-        Ok(viewport.and_then(|viewport| {
-            crate::layout::list_layout::row_offset(&self.lists, &found.list, found.index, viewport)
-                .map(|offset| (found.list, offset))
-        }))
+        Ok(Probed::Done(viewport.and_then(|viewport| {
+            crate::layout::list_layout::row_offset(&self.lists, &list, index, viewport)
+                .map(|offset| (list, offset))
+        })))
     }
+}
+
+/// One slice of an off-screen row search.
+pub(crate) enum Probed {
+    /// The row's list scroll id and offset, or `None` when no off-screen row holds it.
+    Done(Option<(String, f32)>),
+    /// Rows remain unsearched; the next call resumes.
+    More,
 }
 
 /// Which handler an input report calls.

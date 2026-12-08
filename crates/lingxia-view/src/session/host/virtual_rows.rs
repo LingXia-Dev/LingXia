@@ -3,6 +3,7 @@
 //! virtual entry, and acting on it scrolls its list until the row materializes.
 use super::{Guard, Inner};
 use crate::platform::PlatformAdapter;
+use crate::session::events::Probed;
 use crate::session::lifecycle::CommitTicket;
 use std::sync::Arc;
 
@@ -50,14 +51,20 @@ impl<A: PlatformAdapter> Inner<A> {
             Guard::Page(page),
             move |_, session| session.probe_list_row(&probed),
             move |inner, result| {
-                let found = match result {
-                    Some(Ok(found)) => found,
-                    _ => None,
-                };
-                inner
-                    .main()
-                    .virtual_rows
-                    .insert(test_id, Probe::Done(commit, found));
+                let mut main = inner.main();
+                match result {
+                    // The next poll resumes the search.
+                    Some(Ok(Probed::More)) => {
+                        main.virtual_rows.remove(&test_id);
+                    }
+                    Some(Ok(Probed::Done(found))) => {
+                        main.virtual_rows
+                            .insert(test_id, Probe::Done(commit, found));
+                    }
+                    _ => {
+                        main.virtual_rows.insert(test_id, Probe::Done(commit, None));
+                    }
+                }
             },
         );
         None

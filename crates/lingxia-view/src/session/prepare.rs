@@ -49,7 +49,7 @@ fn frame_hook(
 
 impl ViewSession {
     /// Brings the isolate's data copy current: replays journal writes when possible, else stages
-    /// the whole tree on `VIEW_DATA` for `__lingxiaFrameInvoke` to take.
+    /// the whole tree on the `__lingxiaViewData` global for `__lingxiaFrameInvoke` to take.
     fn sync_view_data(&mut self, metrics: &mut crate::FrameMetrics) -> Result<(), String> {
         use crate::engine::{JSArray, JSFunc, JSObject};
         let revision = self.state.revision();

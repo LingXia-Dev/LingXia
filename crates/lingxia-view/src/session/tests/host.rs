@@ -6368,6 +6368,36 @@ fn an_off_screen_list_row_is_found_revealed_and_clicked_by_test_id() {
     assert_eq!(query("[data-testid=\"picked\"]")["text"], "picked=Row 31");
 }
 
+/// A search through slow rows runs in slices across polls, so it never reaches the render
+/// limit that would discard the page.
+#[test]
+fn a_slow_off_screen_row_search_resumes_across_polls() {
+    let worker = ViewWorker::spawn("test-virtual-rows-slices").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "const rows=Object.freeze(Array.from({length:400},(_,i)=>i));function render(){return h(List,{'data-testid':'list',style:{height:120},items:rows,getKey:i=>String(i),renderItem:i=>{const until=Date.now()+2;while(Date.now()<until);return h('text',{'data-testid':`row-${i}`,style:{height:40}},`Row ${i}`)}})}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let query = |css: &str| {
+        host.automation_request(&serde_json::json!({"op":"query","css":css}))
+            .unwrap()
+    };
+    let row = "[data-testid=\"row-390\"]";
+    let mut polls = 0;
+    while query(row)["virtual"] != true {
+        polls += 1;
+        assert!(polls < 100, "row 390 was never found");
+        platform.settle(&[&host]);
+    }
+    assert!(polls > 2, "the search ran in {polls} polls, not slices");
+    assert_eq!(query("[data-testid=\"row-0\"]")["exists"], true);
+}
+
 /// The act request/reply vectors the automation clients are written against.
 #[test]
 fn act_replies_match_the_automation_vectors() {

@@ -202,8 +202,13 @@ const pageTitleOf = candidate => candidate.tree?.wire?.find(([key]) => key === '
 // Native drops the candidate. A frame the target merely declined keeps pending updates
 // (the user's taps survive it); any other candidate failure reverts them.
 // Automation: which off-screen row of a committed list would hold `testId`. Rows outside the
-// window are rendered into a throwaway candidate and searched; nothing is committed.
+// window are rendered into a throwaway candidate and searched; nothing is committed. Each call
+// renders for one slice and answers `{ more: true }` if rows remain: on an interpreted engine a
+// whole search outlasts the page's render limit. The next call resumes while the lists hold the
+// same items.
 const probeRows = 2000;
+const probeSliceMs = 40;
+const probes = new Map();
 export function probeListRow(testId) {
   const base = page.committed;
   if (!base || render.active || typeof testId !== 'string') return 'null';
@@ -214,14 +219,27 @@ export function probeListRow(testId) {
     for (const child of node.children ?? []) walk(child, depth + 1);
   };
   walk(base.tree, 0);
+  const items = lists.map(([node]) => node.props.row.__lxRows?.items ?? node.props.row);
+  let cursor = probes.get(testId);
+  const same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => item === b[i]));
+  if (!cursor || cursor.items.length !== items.length || cursor.items.some((it, i) => !same(it, items[i]))) cursor = { items, list: 0, row: 0 };
+  probes.delete(testId);
   const holds = node => node?.props?.testId === testId || (node?.children ?? []).some(holds);
   const saved = render.candidate;
+  const until = Date.now() + probeSliceMs;
   try {
     return JSON.stringify(runCandidate(base.view, base.locals, () => {
-      for (const [node, depth] of lists) {
+      for (; cursor.list < lists.length; cursor.list++, cursor.row = 0) {
+        const [node, depth] = lists[cursor.list];
         const { window } = node.list;
-        for (let i = 0; i < Math.min(node.props.count, probeRows); i++) {
+        for (; cursor.row < Math.min(node.props.count, probeRows); cursor.row++) {
+          const i = cursor.row;
           if (window && i >= window.start && i < window.end) continue;
+          if (Date.now() >= until) {
+            if (probes.size >= 64) probes.delete(probes.keys().next().value);
+            probes.set(testId, cursor);
+            return { more: true };
+          }
           const cells = new Map(); render.collectors.push(cells);
           try { if (holds(renderRow(node, i, cells, depth).row)) return { list: node.identity, index: i }; }
           catch { /* a row that cannot render here is not the match */ }
@@ -247,7 +265,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands(); probes.clear();
   wireReset();
 }
 
