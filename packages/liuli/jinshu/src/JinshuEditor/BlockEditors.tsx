@@ -1,4 +1,4 @@
-import { cx, useLocal, useRef, useView } from '@lingxia/view';
+import { cx, useLocal, useRef, useView, type JSX } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Tooltip } from '@liulidesign/core/Tooltip';

@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, type Child, type Local } from '@lingxia/view';
+import { cx, useId, useLocal, type Child, type Local, type JSX } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { useDensity, type Density } from '../density';
 import { Glyph } from '../internal/Glyph';

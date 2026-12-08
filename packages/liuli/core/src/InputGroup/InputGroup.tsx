@@ -1,4 +1,4 @@
-import { cx, type Child } from '@lingxia/view';
+import { cx, type Child, type JSX } from '@lingxia/view';
 import { ButtonGroupContext } from '../Button/Button';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';

@@ -1,4 +1,4 @@
-import { createContext, cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type PressEvent } from '@lingxia/view';
+import { createContext, cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type PressEvent, type JSX } from '@lingxia/view';
 import type { Press } from '../internal/press';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph, glyphGrowth, useTextGrowth } from '../internal/Glyph';

@@ -1,4 +1,4 @@
-import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useRef, useView, type Child, type KeyCommandName } from '@lingxia/view';
+import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useRef, useView, type Child, type KeyCommandName, type JSX } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import type { IconDefinition, IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';

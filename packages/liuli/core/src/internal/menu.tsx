@@ -1,4 +1,4 @@
-import { createContext, cx, elementType, useBox, useContext, useId, useLocal, useRef, useView, type Child, type LinkTarget, type Local, type PressEvent } from '@lingxia/view';
+import { createContext, cx, elementType, useBox, useContext, useId, useLocal, useRef, useView, type Child, type LinkTarget, type Local, type PressEvent, type JSX } from '@lingxia/view';
 import type { ButtonSize } from '../Button/Button';
 import type { IconRef } from '../Icon/Icon';
 import type { MenuAlignment, MenuCheckboxData, MenuEntry, MenuItemData, MenuItemVariant, MenuPlacement, MenuRadioData } from '../Menu/Menu';

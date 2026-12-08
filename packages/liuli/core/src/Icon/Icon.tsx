@@ -1,4 +1,4 @@
-import { createContext, cx, useContext, type VectorPath } from '@lingxia/view';
+import { createContext, cx, useContext, type VectorPath, type JSX } from '@lingxia/view';
 import type { IconDefinition, IconSet } from './definition';
 import { iconRecipe as r } from './Icon.recipe';
 import type { IconName } from './names';

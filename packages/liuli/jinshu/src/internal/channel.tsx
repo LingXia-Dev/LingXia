@@ -1,4 +1,4 @@
-import { createContext, useContext, type ChannelEndpoint } from '@lingxia/view';
+import { createContext, useContext, type ChannelEndpoint, type JSX } from '@lingxia/view';
 import type { ChannelClientMsg, ChannelParams, ChannelServerMsg } from '../source/types';
 
 export type JinshuChannelAction = (
