@@ -9,7 +9,7 @@ import type { View } from './$types';
 const titles: Record<string, string> = {
   appBaseInfo: 'app.getBaseInfo',
   systemSetting: 'getSystemSetting',
-  autostart: 'host.autostart',
+  autostart: 'control.autostart',
   notification: 'host.notification',
   banner: 'host.banner',
   cache: 'app.cache',
@@ -72,7 +72,7 @@ export function render({ data, actions }: View) {
                   { id: 'os', label: "OS", value: shown(base.os) },
                   { id: 'productName', label: t('system.productName'), value: shown(base.productName) },
                   { id: 'version', label: t('system.productVersion'), value: shown(base.version) },
-                  { id: 'sdkVersion', label: t('system.sdkVersion'), value: shown(base.sdkVersion) },
+                  { id: 'runtimeVersion', label: t('system.sdkVersion'), value: shown(base.runtimeVersion) },
                 ]} />
               )}
             </Section>

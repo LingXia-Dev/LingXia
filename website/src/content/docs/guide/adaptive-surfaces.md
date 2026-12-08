@@ -14,7 +14,7 @@ Every entry has exactly one content key. Its value is also the surface identity;
 | Content key | What it opens | Roles |
 |---|---|---|
 | `lxapp` | An lxapp by `appId` (optionally a `page` and `query`) | `main`, `aside`, `float` |
-| `url` | An in-app browser page; requires `capabilities.browser` | `main` on macOS/Windows; `aside` on every platform except macOS, where you open a browser aside at runtime with `lx.nav.go({ url }, { placement: 'aside' })` |
+| `url` | An in-app browser page; requires `capabilities.browser` | `main` on macOS/Windows; `aside` on every platform except macOS, where you open a browser aside at runtime with `lx.nav.open({ url }, { placement: 'aside' })` |
 | `native` | `terminal` or `browser`, macOS/Windows | `terminal`: `main` or `aside`; `browser`: `main` |
 
 Roles describe relationships, not platform widgets:
@@ -52,7 +52,7 @@ surfaces:
 
 Each lxapp must also be listed in `resources.bundles`, unless it is provided at runtime. `lingxia build` validates this list and generates the runtime configuration; never edit the generated files.
 
-There is no `sidebar:` field. The [Control app](../control-app/) sets the desktop sidebar's action rows at runtime with `lx.shell.sidebarActions.replace([...])` on every launch, and its name and icon with `lx.shell.appDisplay.update(...)`. Pins belong to the user and are not writable by app code.
+There is no `sidebar:` field. The [Control app](../control-app/) sets the desktop sidebar's action rows at runtime with `lx.control.sidebarActions.replace([...])` on every launch, and its name and icon with `lx.control.appDisplay.update(...)`. Pins belong to the user and are not writable by app code.
 
 At the shell level the same declaration drives several realizations:
 
@@ -100,19 +100,19 @@ Pages, URLs and other lxapps open through `lx.nav`, with a `placement`:
 
 ```ts
 lx.nav.go({ url: 'https://example.com' })                         // a browser tab in the main area
-lx.nav.go({ url: 'https://example.com' }, { placement: 'aside' })  // docked beside the main
+lx.nav.open({ url: 'https://example.com' }, { placement: 'aside' })  // docked beside the main
 lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' })
 lx.nav.open({ page: 'editor' }, { placement: 'window', chrome: 'full' })
 lx.nav.surface('player')                                          // a live keyed page or tab, or undefined
 ```
 
 - `lx.nav.open({ page }, { placement })` opens one of **this** lxapp's pages as a `float` or a desktop `window`; an array lists fallbacks in order. A page cannot become an aside — declare an lxapp surface for your own side panel.
-- `chrome: 'full'` runs a window's page to the window edge; check `lx.supports('surface.window.fullChrome')` first.
-- Declared surfaces are the Control app's: `lx.host.workspace.openDeclared('assistant')`, `lx.host.workspace.get({ declared, key? })`, `collapse`, `restore` and `move`. `lx.host.terminal.open({ key, placement })` opens or reuses a named terminal.
+- `chrome: 'full'` runs a window's page to the window edge; check `lx.supports('nav.window.fullChrome')` first.
+- Declared surfaces are the Control app's: `lx.control.workspace.openDeclared('assistant')`, `lx.control.workspace.get({ declared, key? })`, `collapse`, `restore` and `move`. `lx.control.terminal.open({ key, placement })` opens or reuses a named terminal.
 
 ## Build-time rules worth remembering
 
-- Exactly one declared `main`, or one `role: float` tray popover and no main. Outside macOS and Windows the main must be the home lxapp.
+- Exactly one declared `main`, or one `role: float` tray popover and no main. Outside macOS and Windows the main must be the Control app.
 - `launch` is valid only on a `main`; `edge` and `size` only on an `aside`; `page` and `query` only with `lxapp`.
 - `url` and `native: browser` require `capabilities.browser`; `native: terminal` requires `capabilities.terminal`.
 - At most one surface declares a `tray:` per platform. Tray icons are project-relative square SVG source files.

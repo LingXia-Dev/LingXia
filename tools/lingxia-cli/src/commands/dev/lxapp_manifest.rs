@@ -654,7 +654,7 @@ mod tests {
         let project = temp.path();
         fs::write(
             project.join("lingxia.yaml"),
-            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  homeAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: home\n",
+            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  controlAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: home\n",
         )
         .unwrap();
         fs::create_dir_all(project.join("home")).unwrap();

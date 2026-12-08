@@ -2500,9 +2500,7 @@ impl PageInstance {
             use lingxia_transfer::store::FetchErrorKind;
             match error.kind {
                 FetchErrorKind::Status(404 | 410) => lingxia_error::Error::not_found(error.message),
-                FetchErrorKind::TooLarge => {
-                    lingxia_error::Error::new(lingxia_error::code::OUT_OF_RANGE, error.message)
-                }
+                FetchErrorKind::TooLarge => lingxia_error::Error::invalid_data(error.message),
                 FetchErrorKind::Timeout => lingxia_error::Error::timeout(error.message),
                 FetchErrorKind::StorageFull => {
                     lingxia_service::storage::StorageShort::unknown().into()

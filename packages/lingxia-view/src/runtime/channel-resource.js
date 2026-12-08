@@ -1,4 +1,4 @@
-import { resourceError } from './errors.js';
+import { bridgeError, resourceError } from './errors.js';
 
 // A committed local cell owns the connection; abandoned candidates never open it.
 export function channelResource(state, report) {
@@ -21,15 +21,12 @@ export function channelResource(state, report) {
       channel = opened;
       update({ status: 'connected' });
       // With `onData` the messages go there, and `value` never renders the page per message.
-      opened.on('data', value => {
+      opened.onData(value => {
         if (!mounted || current !== ticket) return;
         if (definition.onData) definition.onData(value);
         else update({ value: value ?? null });
       });
-      opened.on('error', error => {
-        if (mounted && current === ticket) update({ status: 'failed', error: resourceError(error, report) });
-      });
-      opened.on('close', ({ error }) => {
+      opened.closed.then(({ error }) => {
         if (mounted && current === ticket) {
           channel = undefined;
           if (error) update({ status: 'failed', error: resourceError(error, report) });
@@ -47,7 +44,7 @@ export function channelResource(state, report) {
     connect,
     close,
     send(value) {
-      if (!mounted || !channel) throw Error('VIEW_CHANNEL: resource is disconnected');
+      if (!mounted || !channel) throw bridgeError('BRIDGE_STREAM_CLOSED', 'Channel is closed');
       channel.send(value);
     },
     commit(next) {

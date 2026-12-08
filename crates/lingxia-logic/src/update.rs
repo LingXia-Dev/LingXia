@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Identifies one `onReady`/`onFailed` registration so an
+/// Identifies one `ready.watch`/`onFailed` registration so an
 /// unsubscribe handle clears only its own listener.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct UpdateSlotToken(u64);
@@ -27,18 +27,17 @@ struct UpdateManagerState {
     on_failed: Vec<UpdateListener>,
     next_token: u64,
     pending_ready: Option<JSObject>,
-    pending_failed: Option<JSObject>,
     handlers_registered: bool,
     /// The framework's own prompt is waiting or on screen.
     default_prompt: bool,
-    /// Ends the framework's prompt when an `onReady` listener registers: that listener asks.
+    /// Ends the framework's prompt when a `ready.watch` subscriber registers: that one asks.
     prompt_yield: Option<tokio::sync::oneshot::Sender<()>>,
     /// The version whose prompt the user answered; a periodic recheck does not ask again.
     prompted_version: Option<String>,
 }
 
 impl UpdateManagerState {
-    /// The framework asks the user itself only while no `onReady` listener does: one prompt at
+    /// The framework asks the user itself only while no `ready.watch` subscriber does: one prompt at
     /// a time, once per answered version. Returns what ends the prompt when a listener comes.
     fn begin_default_prompt(
         &mut self,
@@ -56,7 +55,7 @@ impl UpdateManagerState {
         Some(rx)
     }
 
-    /// An `onReady` listener registered: the framework's prompt, waiting or on screen, yields.
+    /// A `ready.watch` subscriber registered: the framework's prompt, waiting or on screen, yields.
     fn yield_default_prompt(&mut self) {
         if let Some(prompt) = self.prompt_yield.take() {
             let _ = prompt.send(());
@@ -136,14 +135,20 @@ fn pending_ready(ctx: &JSContext) -> Option<JSObject> {
     read_update_state(ctx, |state| state.pending_ready.clone())
 }
 
-fn pending_failed(ctx: &JSContext) -> Option<JSObject> {
-    read_update_state(ctx, |state| state.pending_failed.clone())
+fn same_update(held: &JSObject, next: &JSObject) -> bool {
+    let key = |payload: &JSObject| {
+        (
+            payload.get::<_, String>("version").ok(),
+            payload.get::<_, String>("channel").ok(),
+        )
+    };
+    key(held) == key(next)
 }
 
 fn deliver_update_listeners(listeners: &[JSFunc], payload: &JSObject) {
     for callback in listeners {
         if callback.call::<_, ()>(None, (payload.clone(),)).is_err() {
-            warn!("Update callback invocation failed; keeping the pending event");
+            warn!("Update callback invocation failed");
         }
     }
 }
@@ -157,21 +162,25 @@ fn ensure_update_handlers(ctx: &JSContext) -> JSResult<()> {
     }
 
     let ready_handler = JSFunc::new(ctx, |ctx: JSContext, payload: JSObject| -> JSResult<()> {
+        // A periodic check re-announces the same download; `ready` changes only on a new one.
+        let unchanged = pending_ready(&ctx).is_some_and(|held| same_update(&held, &payload));
         with_update_state(&ctx, |state| state.pending_ready = Some(payload.clone()));
         let (ready_cb, _) = callbacks_from_state(&ctx);
         if ready_cb.is_empty() {
             let version = payload.get::<_, String>("version").unwrap_or_default();
             offer_default_prompt(&ctx, &version);
         }
+        if unchanged {
+            return Ok(());
+        }
         deliver_update_listeners(&ready_cb, &payload);
         Ok(())
     })?;
     register_app_handler(ctx, "UpdateReady", ready_handler)?;
 
-    let failed_handler = JSFunc::new(ctx, |ctx: JSContext, _payload: JSObject| -> JSResult<()> {
-        with_update_state(&ctx, |state| state.pending_failed = Some(_payload.clone()));
+    let failed_handler = JSFunc::new(ctx, |ctx: JSContext, payload: JSObject| -> JSResult<()> {
         let (_, failed_cb) = callbacks_from_state(&ctx);
-        deliver_update_listeners(&failed_cb, &_payload);
+        deliver_update_listeners(&failed_cb, &payload);
         Ok(())
     })?;
     register_app_handler(ctx, "UpdateFailed", failed_handler)?;
@@ -181,7 +190,7 @@ fn ensure_update_handlers(ctx: &JSContext) -> JSResult<()> {
     Ok(())
 }
 
-/// Without an `onReady` listener once `App.onLaunch` settles, asks in the framework's words
+/// Without a `ready.watch` subscriber once `App.onLaunch` settles, asks in the framework's words
 /// whether to restart into the update.
 fn offer_default_prompt(ctx: &JSContext, version: &str) {
     let Ok(lxapp) = LxApp::from_ctx(ctx) else {
@@ -198,7 +207,7 @@ fn offer_default_prompt(ctx: &JSContext, version: &str) {
     let ctx = ctx.clone();
     let version = version.to_string();
     ctx.clone().spawn_task(async move {
-        // `onLaunch` is where an lxapp registers its own `onReady`.
+        // `onLaunch` is where an lxapp subscribes its own `ready.watch`.
         lxapp.wait_launch_settled().await;
         let mut answered = false;
         if read_update_state(&ctx, |state| state.on_ready.is_empty()) {
@@ -219,7 +228,7 @@ fn offer_default_prompt(ctx: &JSContext, version: &str) {
                 yielded,
             )
             .await;
-            // A listener that came while it showed now asks instead; this was no answer.
+            // A watcher that came while it showed now asks instead; this was no answer.
             let taken_over = read_update_state(&ctx, |state| !state.on_ready.is_empty());
             match restart {
                 Ok(true) => {
@@ -291,9 +300,10 @@ impl JSUpdateManager {
         lxapp.restart().map_err(js_error)
     }
 
-    /// Subscribes to a ready update and returns the unsubscribe fn.
-    #[js_method(rename = "onUpdateReady")]
-    fn on_update_ready(
+    /// Follows the ready update, starting with the current one (or null), and returns the
+    /// unsubscribe fn.
+    #[js_method(rename = "watchReady")]
+    fn watch_ready(
         &self,
         ctx: JSContext,
         cb: JSFunc,
@@ -309,10 +319,8 @@ impl JSUpdateManager {
                 });
                 state.yield_default_prompt();
             });
-            if let Some(payload) = pending_ready(&ctx)
-                && cb.call::<_, ()>(None, (payload,)).is_err()
-            {
-                warn!("Flushing pending UpdateReady failed; keeping event pending");
+            if cb.call::<_, ()>(None, (ready_value(&ctx),)).is_err() {
+                warn!("Delivering the current ready update failed");
             }
             let slot = update_registry(&ctx).state.clone();
             JSFunc::new(&ctx, move || {
@@ -339,11 +347,6 @@ impl JSUpdateManager {
                     callback: cb.clone(),
                 });
             });
-            if let Some(payload) = pending_failed(&ctx)
-                && cb.call::<_, ()>(None, (payload,)).is_err()
-            {
-                warn!("Flushing pending UpdateFailed failed; keeping event pending");
-            }
             let slot = update_registry(&ctx).state.clone();
             JSFunc::new(&ctx, move || {
                 let mut state = slot.borrow_mut();
@@ -367,7 +370,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 /// Return the callback-based update manager for this lxapp's bundle. This is
 /// available to every lxapp and is distinct from the Control-app-only
-/// `lx.host.update.check()`, which updates the native host app.
+/// `lx.control.update.check()`, which updates the native host app.
 fn get_update_manager(ctx: JSContext) -> JSResult<JSObject> {
     ensure_update_handlers(&ctx)?;
 
@@ -395,13 +398,26 @@ fn get_update_manager(ctx: JSContext) -> JSResult<JSObject> {
         state.on_ready.clear();
         state.on_failed.clear();
         state.pending_ready = None;
-        state.pending_failed = None;
     });
     Ok(instance)
 }
 
 fn update_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     crate::namespace::child(ctx, &crate::namespace::app(ctx)?, "update")
+}
+
+/// `lx.app.update.ready` — the downloaded update waiting for `apply()`.
+fn ready_namespace(ctx: &JSContext) -> JSResult<JSObject> {
+    let ns = JSObject::new(ctx);
+    ns.set("get", JSFunc::new(ctx, get_ready)?.name("get")?)?;
+    ns.set("watch", JSFunc::new(ctx, watch_ready)?.name("watch")?)?;
+    Ok(ns)
+}
+
+fn ready_value(ctx: &JSContext) -> JSValue {
+    pending_ready(ctx)
+        .map(|payload| payload.into_js_value())
+        .unwrap_or_else(|| JSValue::null(ctx))
 }
 
 rong::js_api! {
@@ -415,10 +431,7 @@ rong::js_api! {
     fn register_update_api(ctx) {
         namespace LxAppUpdateApi = update_namespace(ctx)?;
         fn apply(ts_return = "void") = apply_update;
-        fn onReady(
-            ts_params = "callback: (info: UpdateReadyInfo) => unknown, options?: SignalOptions",
-            ts_return = "() => void"
-        ) = on_update_ready;
+        const ready: "Live<UpdateReadyInfo | null>" = ready_namespace(ctx)?;
         fn onFailed(
             ts_params = "callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions",
             ts_return = "() => void"
@@ -426,30 +439,33 @@ rong::js_api! {
     }
 }
 
-/// Restarts this lxapp on the update `onReady` announced.
+/// Restarts this lxapp on the update `ready` holds.
 fn apply_update(ctx: JSContext) -> JSResult<()> {
     let manager = get_update_manager(ctx.clone())?;
     manager.borrow::<JSUpdateManager>()?.apply_update(ctx)
 }
 
-/// Calls `callback` when a newer bundle is downloaded and ready; each subscription adds
-/// a listener and gets the last earlier event at once. Without one once `onLaunch`
-/// settles, LingXia asks the user whether to restart, once per version, unless lxapp.json
-/// sets `update.prompt: false`; a listener registered while that question waits or shows
-/// replaces it. Returns the unsubscribe fn.
-fn on_update_ready(
-    ctx: JSContext,
-    callback: JSFunc,
-    options: Optional<JSValue>,
-) -> JSResult<JSFunc> {
-    let callback = crate::callback::reported(&ctx, "lx.app.update.onReady", callback)?;
+/// The downloaded update waiting for `apply()`, or null when there is none.
+fn get_ready(ctx: JSContext) -> JSResult<JSValue> {
+    get_update_manager(ctx.clone())?;
+    Ok(ready_value(&ctx))
+}
+
+/// Follow the ready update, starting with the current one (null when none); the
+/// callback runs again when a newer bundle finishes downloading. Without a watcher once
+/// `onLaunch` settles, LingXia asks the user whether to restart, once per version, unless
+/// lxapp.json sets `update.prompt: false`; a watcher subscribed while that question waits
+/// or shows replaces it. Returns the unsubscribe fn.
+fn watch_ready(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.app.update.ready.watch", callback)?;
     let manager = get_update_manager(ctx.clone())?;
     manager
         .borrow::<JSUpdateManager>()?
-        .on_update_ready(ctx, callback, options)
+        .watch_ready(ctx, callback, options)
 }
 
-/// Calls `callback` when downloading an update fails. Returns the unsubscribe fn.
+/// Calls `callback` each time downloading an update fails from now on. Returns the
+/// unsubscribe fn.
 fn on_update_failed(
     ctx: JSContext,
     callback: JSFunc,
@@ -481,7 +497,7 @@ mod tests {
     use rong::{JSEngine, JSFunc, RongJS};
 
     #[test]
-    fn an_on_ready_listener_suppresses_the_framework_prompt() {
+    fn a_ready_watcher_suppresses_the_framework_prompt() {
         let runtime = RongJS::runtime();
         let ctx = runtime.context();
         let mut state = UpdateManagerState::default();
@@ -491,7 +507,7 @@ mod tests {
         });
         assert!(
             state.begin_default_prompt("1.1.0").is_none(),
-            "the lxapp's own onReady asks instead"
+            "the lxapp's own ready.watch asks instead"
         );
     }
 

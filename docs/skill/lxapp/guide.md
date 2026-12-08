@@ -93,7 +93,7 @@ export default definePage({
 ```
 
 - `params`, `result`, `messages`, `data`, [`follow`](#defineapp), and `setup` or `actions` are all optional; `definePage({ data })` is a static page.
-- Navigation checks `params` against the declaration; a page that declares none is opened without any. A page opened from outside (an App Link, a notification) declares `type<PageQuery>()` or all-optional strings and parses them in `onLoad`.
+- Navigation checks `params` against the declaration; a page that declares none is opened without any. A page opened from outside (an App Link, a notification) declares `type<PageParams>()` or all-optional strings and parses them in `onLoad`.
 - `messages: type<{ in: A; out: B }>()` types the line to the opener: the
   opener's handle sends `A` and receives `B`, `page.opener` the reverse.
   Messages sent before the other side's first `onMessage` wait for it.
@@ -123,7 +123,7 @@ Order across `App` and `Page`, and what each navigation fires: [Lifecycle](./lif
 
 | Hook | When it fires |
 | --- | --- |
-| `onLoad(options)` | Entering the page, with its query: each value keeps the JSON type it was passed with (`{ count: 3 }` arrives as `3`); validate what arrives from outside (an app link): it is usually strings. Non-string values are limited to 8 KB. |
+| `onLoad(params)` | Entering the page, with its params: each value keeps the JSON type it was passed with (`{ count: 3 }` arrives as `3`); validate what arrives from outside (an app link): it is usually strings. Non-string values are limited to 8 KB. |
 | `onShow({ params? })` | Becoming visible, on entry and every return. `params` only on the show a `go` with `params` caused: an open, a tab switch, a `reuse`. |
 | `onReady()` | The document finished rendering, after the first `onShow`. |
 | `onHide()` | Covered by another page, the lxapp went to the background, or the desktop aside it is docked in was collapsed. |
@@ -176,7 +176,7 @@ export default definePage({
   data: { online: true },
   setup: page => ({
     onLoad() {
-      lx.network.status.watch(info => page.update(d => { d.online = info.isConnected; }), { signal: page.signal });
+      lx.network.status.watch(info => page.update(d => { d.online = info.connected; }), { signal: page.signal });
     },
   }),
 });
@@ -239,11 +239,11 @@ export default definePage({
   a change made before the load wins, `saved` reports the last save and `reload()` reads storage again.
 - `onError(failure)` in `defineApp({})` sees each failure nothing handled (View handlers, page hooks and timers,
   App hooks, store callbacks, module code), one call at a time; it only observes. `failure.source.kind` is
-  `view_handler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be
+  `viewHandler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be
   async, and its throw or rejection lands here, so it needs no `.catch`. A promise nothing awaited or caught reaches it (`kind: 'app'`,
   `hook: null`) only on an engine that tracks rejections: not on iOS or macOS.
-- There is no `getApp()` or `globalData`; `defineApp({ globalData })` throws. Plain module
-  state is not reactive; share what pages show through a store.
+- `defineApp` takes the hooks only: any other key throws, and hooks run with `this` undefined.
+  There is no `getApp()`. Plain module state is not reactive; share what pages show through a store.
 - Hook order across `App` and pages: [Lifecycle](./lifecycle.md).
 - There is no `getCurrentPages()`; a page reaches itself through `page`, and
   another page through the handle `lx.nav.open` returned.
@@ -308,9 +308,10 @@ arrived); `lx.nav.open` always returns a handle synchronously (when you want
 the page's `.result`, messages, or a float/window placement).
 
 `lx.nav.go` takes a target naming one destination: `{ page, params? }`,
-`{ tab, params? }`, `{ app, page?, params? }` or `{ url }`. Names come from
-`lxapp.json`; `params` is checked against what the page declares. A name from
-outside (an App Link) narrows with `lx.nav.isPage(name)`, not a cast.
+`{ tab, params? }`, `{ app, page?, params? }`, `{ url }` or `{ declared }` (a surface
+`lingxia.yaml` marks `guests: true`). Names come from `lxapp.json`; `params` is checked
+against what the page declares. A name from outside (an App Link) narrows with
+`lx.nav.isPage(name)`, not a cast. Only `{ page }` takes options; a placement is `lx.nav.open`'s.
 
 ```ts
 await lx.nav.go({ page: 'order', params: { id } }); // plain navigation (Promise)
@@ -324,14 +325,15 @@ await lx.nav.go({ page: 'cart' }, { reuse: true }); // back to the open cart, or
 await lx.nav.go({ tab: 'profile' });
 await lx.nav.reset({ page: 'home' });        // new stack; discarded pages' results settle canceled
 await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' });
-const sheet = await lx.nav.go({ app: 'shop' }, { placement: 'sheet' }); // bottom sheet handle
+const sheet = lx.nav.open({ app: 'shop' }, { placement: 'sheet' }); // bottom sheet handle
+const tab = lx.nav.open({ url }, { placement: 'aside' }); // browser tab handle
 await lx.nav.leaveApp();                     // back to the lxapp that opened this one
 ```
 
 A sheet rises over this app (`size: { height }` `'40%'`–`'90%'`, default `'70%'`; `expandable`,
 `dismissible`); the opener keeps running underneath and gets no `onHide`. One sheet at a time:
-`sheet.onClose` reports `user`, `programmatic` (`close()`), `replaced` (another lxapp opened)
-or `owner_closed`. Phones and the Runner only: on
+`(await sheet.closed).reason` is `user`, `api` (`close()`), `replaced` (another lxapp opened)
+or `opener`. A sheet has no `show`/`hide`/`focus` (`E_NOT_SUPPORTED`). Phones and the Runner only: on
 desktop the app opens as usual and `sheet.placement` is `'main'`.
 
 `reuse` goes to the topmost open instance, closing the pages above it as `back(n)` would; already
@@ -346,7 +348,8 @@ does not join the stack; `await lx.openExternal(url)` hands a URL to the system 
 `E_NOT_FOUND` (`reason: 'noAppForUrl'`) when no app on the device opens it.
 
 `lx.nav.open({ page: 'detail', params }, { placement: 'float' })` returns a `PageSurface`
-handle, with `show`/`hide`, `visible`, `alive` and `onClose`; the floated page reaches its opener
+handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` (a promise of
+`{ reason }`); the floated page reaches its opener
 through `page.opener` and its surface through `surface`.
 A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
 so pass `['window', 'float']` to fall back and read `handle.placement`. Surface options (`key`,

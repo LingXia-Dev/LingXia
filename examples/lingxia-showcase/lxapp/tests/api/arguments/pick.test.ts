@@ -27,7 +27,7 @@ argumentContracts({
       ['options not object', ['x'], 'E_INVALID_ARG'],
       ['empty sources', [{ sources: [] }], 'E_INVALID_ARG'],
       ['unknown source', [{ sources: ['moon'] }], 'E_INVALID_ARG'],
-      ['unknown type', [{ types: ['moon'] }], 'E_INVALID_ARG'],
+      ['unknown kind', [{ kinds: ['moon'] }], 'E_INVALID_ARG'],
       ['string limit', [{ limit: 'x' }], 'E_INVALID_ARG'],
       ['zero limit', [{ limit: 0 }], 'E_INVALID_ARG'],
       ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
@@ -39,9 +39,9 @@ argumentContracts({
     rows: [
       ['no options', [], 'E_INVALID_ARG'],
       ['options not object', ['x'], 'E_INVALID_ARG'],
-      ['no type', [{}], 'E_INVALID_ARG'],
-      ['unknown type', [{ type: 'audio' }], 'E_INVALID_ARG'],
-      ['aborted signal', [{ type: 'image', signal: ABORTED }], 'E_ABORT'],
+      ['no kind', [{}], 'E_INVALID_ARG'],
+      ['unknown kind', [{ kind: 'audio' }], 'E_INVALID_ARG'],
+      ['aborted signal', [{ kind: 'image', signal: ABORTED }], 'E_ABORT'],
     ],
   },
   'pick.code': {

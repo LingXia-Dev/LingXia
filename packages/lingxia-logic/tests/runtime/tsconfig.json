@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
-    "strict": true, "noEmit": true, "skipLibCheck": true, "lib": ["ES2022"],
+    "strict": true, "noEmit": true, "skipLibCheck": true, "lib": ["ES2022", "esnext.disposable"],
     "types": ["@lingxia/logic/globals"],
     "allowImportingTsExtensions": true
   },

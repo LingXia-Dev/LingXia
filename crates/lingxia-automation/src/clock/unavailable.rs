@@ -3,7 +3,6 @@
 //! Such a host cannot run test programs, so no clock could ever be owned.
 //! Reading `lxapp().clock` still works; every call rejects.
 
-use crate::auto_err;
 use lxapp::LxApp;
 use rong::{HostError, JSResult, JSValue, function::Optional, js_class, js_method};
 use std::sync::Weak;
@@ -35,26 +34,26 @@ impl JSClockDriver {
 
     #[js_method]
     async fn install(&self, _options: Optional<JSValue>) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     async fn tick(&self, _ms: JSValue) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method(rename = "runAll")]
     async fn run_all(&self, _options: Optional<JSValue>) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method(rename = "setSystemTime")]
     async fn set_system_time(&self, _time: JSValue) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     async fn uninstall(&self) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 }

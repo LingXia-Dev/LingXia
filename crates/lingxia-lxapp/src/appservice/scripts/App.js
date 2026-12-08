@@ -29,7 +29,7 @@ const failures = (() => {
       return;
     }
     chain = chain.then(() => Promise.resolve()
-      .then(() => onError.call(__APP_INSTANCE__, failure))
+      .then(() => onError(failure))
       .catch((error) => console.error("App.onError threw; its own failure is not reported again:", error)));
   }
 
@@ -92,7 +92,7 @@ function reportingHook(appInstance, name) {
     const failed = (error) => failures({ error, source: { kind: "app", hook: name } }, null);
     let result;
     try {
-      result = hook.apply(this, args);
+      result = hook(...args);
     } catch (error) {
       failed(error);
       throw error;
@@ -107,13 +107,17 @@ function reportingHook(appInstance, name) {
   };
 }
 
+const APP_HOOKS = ["onLaunch", "onOpen", "onShow", "onHide", "onScreenshot", "onError"];
+
 function registerApp(appConfig) {
   if (!appConfig || typeof appConfig !== "object") {
     throw new Error("App registration requires a configuration object");
   }
 
-  if ("globalData" in appConfig) {
-    throw new TypeError("App: globalData is gone; keep app state in a module the pages import");
+  for (const key of Object.keys(appConfig)) {
+    if (!APP_HOOKS.includes(key)) {
+      throw new TypeError(`App: '${key}' is not an App hook; keep app state in a module the pages import`);
+    }
   }
   const appInstance = {};
   for (const [key, value] of Object.entries(appConfig)) {
@@ -144,7 +148,7 @@ function appLink(options) {
 // `onOpen(link)`, run now so it precedes the `onShow` that follows; a throw or rejection is
 // reported. Resolves to its target or nothing.
 function callOnOpen(appInstance, appConfig, link) {
-  return new Promise((resolve) => resolve(appConfig.onOpen.call(appInstance, link)))
+  return new Promise((resolve) => resolve(appConfig.onOpen(link)))
     .catch((error) => {
       failures({ error, source: { kind: "app", hook: "onOpen" } }, null);
       return undefined;
@@ -162,7 +166,7 @@ function onFirstShow(appInstance) {
   const onShow = appInstance.onShow;
   appInstance.onShow = function (...args) {
     shown();
-    return onShow ? onShow.apply(appInstance, args) : undefined;
+    return onShow ? onShow(...args) : undefined;
   };
   return firstShown;
 }
@@ -189,7 +193,7 @@ function decideLaunchDestination(appInstance, appConfig, firstShown) {
     };
     const openLink = () => callOnOpen(appInstance, appConfig, link);
     return Promise.resolve()
-      .then(() => (onLaunch ? onLaunch.call(appInstance, Object.freeze({ link })) : undefined))
+      .then(() => (onLaunch ? onLaunch(Object.freeze({ link })) : undefined))
       .then(
         (target) => {
           if (target || !fallback) return settle(target, "onLaunch");
@@ -217,7 +221,7 @@ function routeWarmLinksThroughOnOpen(appInstance, appConfig) {
       });
     }
     if (link && options.repeat) return undefined;
-    return onShow ? onShow.call(appInstance, options) : undefined;
+    return onShow ? onShow(options) : undefined;
   };
 }
 
@@ -229,10 +233,11 @@ function hideLinkFields(appInstance) {
     appInstance.onShow = function (options) {
       if (typeof options === "string") options = JSON.parse(options);
       if (options && typeof options === "object") {
-        const { scene: _scene, url: _url, repeat: _repeat, ...shown } = options;
-        options = shown;
+        // The wire's `path`/`query` stay for warm links; the hook gets the page's name and params.
+        const { scene: _scene, url: _url, repeat: _repeat, path: _path, query, ...shown } = options;
+        options = query && Object.keys(query).length > 0 ? { ...shown, params: query } : shown;
       }
-      return onShow.call(appInstance, options);
+      return onShow(options);
     };
   }
 }

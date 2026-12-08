@@ -31,15 +31,16 @@ function rng(seed) {
 
 function fakeChannel() {
   const sent = [];
-  const handlers = { data: [], close: [] };
+  const handlers = { data: [] };
   return {
     sent,
     channel: {
       send: msg => sent.push(msg),
-      on(event, fn) {
-        handlers[event].push(fn);
+      onData(fn) {
+        handlers.data.push(fn);
         return () => {};
       },
+      closed: new Promise(() => {}),
     },
     deliver: msg => handlers.data.forEach(fn => fn(msg)),
   };

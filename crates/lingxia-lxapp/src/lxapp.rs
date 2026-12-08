@@ -1932,7 +1932,7 @@ impl LxApp {
     }
 
     /// lxapp.json `update.prompt`: whether LingXia asks the user to restart into a ready
-    /// update when the lxapp registers no `onReady`.
+    /// update when the lxapp subscribes no `lx.app.update.ready.watch`.
     pub fn update_prompt_enabled(&self) -> bool {
         self.config().update_prompt()
     }
@@ -3117,10 +3117,9 @@ impl LxApp {
     pub(crate) fn read_gpu_module(&self, path: &str) -> Result<String, lingxia_error::Error> {
         if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(path) {
             if !self.is_plugin_id_declared(&plugin_id) {
-                return Err(lingxia_error::Error::new(
-                    lingxia_error::code::CAPABILITY_MISSING,
-                    plugin_id,
-                ));
+                return Err(lingxia_error::Error::not_found(format!(
+                    "plugin '{plugin_id}' is not declared in lxapp.json"
+                )));
             }
             let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
                 lingxia_error::Error::not_found(format!("GPU plugin not loaded: {plugin_id}"))
@@ -3312,10 +3311,9 @@ impl LxApp {
         }
         if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(relative_path) {
             if !self.is_plugin_id_declared(&plugin_id) {
-                return Err(lingxia_error::Error::new(
-                    lingxia_error::code::CAPABILITY_MISSING,
-                    plugin_id,
-                ));
+                return Err(lingxia_error::Error::not_found(format!(
+                    "plugin '{plugin_id}' is not declared in lxapp.json"
+                )));
             }
             let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
                 lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
@@ -4908,10 +4906,10 @@ impl LxApp {
 
     /// Hand an lxapp that is already open the page and query it was opened
     /// with again, without presenting it again: App `onShow` fires with
-    /// `reason: 'switch_back'` and the new `path` / `query`, as a link that
+    /// `reason: 'switchBack'` and the new `path` / `query`, as a link that
     /// re-enters it does. The page stack is kept; Logic routes from the
     /// query. For a surface the caller reused and revealed itself — an aside
-    /// that `lx.nav.go({ app }, { placement })` or a notification tap brings back — where
+    /// that `lx.control.workspace.open({ app }, { placement })` or a notification tap brings back — where
     /// `open` would present it a second time (or refuse the other region).
     ///
     /// `options.page` names the page asked for; without it, `options.path`,
@@ -4953,6 +4951,24 @@ impl LxApp {
         Ok(())
     }
 
+    /// Adds `page`, the configured name of the shown `path`, to App `onShow` args;
+    /// App.js hands the hook `page` and `params` in place of `path` and `query`.
+    pub(crate) fn name_shown_page(&self, map: &mut serde_json::Map<String, serde_json::Value>) {
+        let Some(path) = map.get("path").and_then(serde_json::Value::as_str) else {
+            return;
+        };
+        let name = self
+            .runtime_info()
+            .page_entries
+            .into_iter()
+            .find(|entry| crate::startup::page_paths_match(&entry.path, path))
+            .map(|entry| entry.name)
+            .filter(|name| !name.is_empty());
+        if let Some(name) = name {
+            map.insert("page".to_string(), serde_json::Value::String(name));
+        }
+    }
+
     fn emit_app_show(&self, already_open: bool) {
         let options = self
             .state
@@ -4962,6 +4978,7 @@ impl LxApp {
             .clone();
         let mut args = options.launch_options_value();
         if let serde_json::Value::Object(map) = &mut args {
+            self.name_shown_page(map);
             map.insert(
                 "source".to_string(),
                 serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
@@ -5160,15 +5177,13 @@ impl LxApp {
                 Ok(true)
             }
             Some(current) if current == requested => Ok(false),
-            Some(current) => Err(lingxia_error::Error::new(
-                lingxia_error::code::SURFACE_CONFLICT,
-                format!(
-                    "lxapp '{}' is already open as {}; close it before opening as {}",
-                    self.appid,
-                    current.as_str(),
-                    requested.as_str()
-                ),
-            )),
+            Some(current) => Err(lingxia_error::Error::invalid_state(format!(
+                "lxapp '{}' is already open as {}; close it before opening as {}",
+                self.appid,
+                current.as_str(),
+                requested.as_str()
+            ))
+            .with_reason("appOpenInOtherRole")),
         }
     }
 
@@ -5934,7 +5949,7 @@ mod delayed_destroy_tests {
             let _open = app.presentation_open_lock.lock().unwrap();
             assert!(matches!(
                 app.demote_main_to_aside(""),
-                Err(error) if error.is(lingxia_error::code::SURFACE_CONFLICT)
+                Err(error) if error.is(lingxia_error::code::INVALID_STATE)
             ));
         }
         assert_eq!(app.current_open_region(), Some(LxAppOpenRegion::Main));

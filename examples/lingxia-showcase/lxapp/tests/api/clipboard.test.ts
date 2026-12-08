@@ -12,7 +12,7 @@ test('round-trip text, empty clipboard, and typed image items', {
     'lx.clipboard.write',
     'lx.clipboard.read',
     'lx.clipboard.clear',
-    'lx.clipboard.types',
+    'lx.clipboard.kinds',
   ],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
@@ -32,25 +32,25 @@ test('round-trip text, empty clipboard, and typed image items', {
     try {
       await lx.clipboard.writeText(marker);
       const written = await lx.clipboard.readText();
-      const afterWrite = await lx.clipboard.types();
-      const typed = await lx.clipboard.read({ type: 'text' });
+      const afterWrite = await lx.clipboard.kinds();
+      const typed = await lx.clipboard.read({ kind: 'text' });
 
-      await lx.clipboard.write({ type: 'text', text: '' });
+      await lx.clipboard.write({ kind: 'text', text: '' });
       const emptyString = await lx.clipboard.readText();
 
-      await files.write(fixture, { data: png, encoding: 'base64' });
-      await lx.clipboard.write({ type: 'image', path: fixture });
-      const imageTypes = await lx.clipboard.types();
-      const imageRead = await lx.clipboard.read({ type: 'image' });
-      const imageItem = imageRead.status === 'ok' ? imageRead.items.find((item) => item.type === 'image') : null;
-      const imageInfo = imageItem?.type === 'image'
+      await files.write(fixture, png, { encoding: 'base64' });
+      await lx.clipboard.write({ kind: 'image', path: fixture });
+      const imageTypes = await lx.clipboard.kinds();
+      const imageRead = await lx.clipboard.read({ kind: 'image' });
+      const imageItem = imageRead.status === 'ok' ? imageRead.items.find((item) => item.kind === 'image') : null;
+      const imageInfo = imageItem?.kind === 'image'
         ? await lx.media.imageInfo(imageItem.path)
         : null;
 
       await lx.clipboard.clear();
       const afterClear = await lx.clipboard.readText();
       const emptyRead = await lx.clipboard.read();
-      const emptyTypes = await lx.clipboard.types();
+      const emptyTypes = await lx.clipboard.kinds();
 
       return {
         writtenCanceled: (written.status === 'canceled'),
@@ -59,7 +59,7 @@ test('round-trip text, empty clipboard, and typed image items', {
         afterWriteTypes: afterWrite,
         typedEmpty: (typed.status === 'canceled') ? true : typed.items.length === 0,
         typedText: typed.status !== 'canceled'
-          ? typed.items.find((item) => item.type === 'text')?.text ?? null
+          ? typed.items.find((item) => item.kind === 'text')?.text ?? null
           : null,
         emptyStringEmpty: (emptyString.status === 'canceled') ? null : emptyString.text === undefined,
         emptyStringText: emptyString.status !== 'canceled' ? emptyString.text ?? null : null,
@@ -121,18 +121,18 @@ async function expectHarmonyReadsDenied(
     await files.mkdir(root, { recursive: true });
     try {
       await lx.clipboard.writeText(marker);
-      const textTypes = await lx.clipboard.types();
+      const textTypes = await lx.clipboard.kinds();
       const readText = await rejection(() => lx.clipboard.readText());
-      const read = await rejection(() => lx.clipboard.read({ type: 'text' }));
+      const read = await rejection(() => lx.clipboard.read({ kind: 'text' }));
 
-      await files.write(fixture, { data: png, encoding: 'base64' });
-      await lx.clipboard.write({ type: 'image', path: fixture });
-      const imageTypes = await lx.clipboard.types();
-      const readImage = await rejection(() => lx.clipboard.read({ type: 'image' }));
+      await files.write(fixture, png, { encoding: 'base64' });
+      await lx.clipboard.write({ kind: 'image', path: fixture });
+      const imageTypes = await lx.clipboard.kinds();
+      const readImage = await rejection(() => lx.clipboard.read({ kind: 'image' }));
 
       await lx.clipboard.clear();
       const afterClear = await lx.clipboard.readText();
-      const emptyTypes = await lx.clipboard.types();
+      const emptyTypes = await lx.clipboard.kinds();
       return {
         textTypes,
         readText,

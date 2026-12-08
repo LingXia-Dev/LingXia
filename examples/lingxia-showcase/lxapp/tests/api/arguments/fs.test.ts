@@ -5,8 +5,8 @@ const file = `${dir}/a.txt`;
 const other = `${dir}/b.txt`;
 const missing = `${dir}/missing.txt`;
 const reset = [['fs.remove', [dir, { recursive: true }]]] as const;
-const seed = ['seed', [file, { data: 'a' }], 'ok', { via: 'fs.write' }] as const;
-const seedOther = ['seed other', [other, { data: 'b' }], 'ok', { via: 'fs.write' }] as const;
+const seed = ['seed', [file, 'a'], 'ok', { via: 'fs.write' }] as const;
+const seedOther = ['seed other', [other, 'b'], 'ok', { via: 'fs.write' }] as const;
 
 argumentContracts({
   'fs.exists': [
@@ -52,16 +52,16 @@ argumentContracts({
   },
   'fs.write': {
     rows: [
-      ['no options', [file], 'E_INVALID_ARG'],
-      ['no data', [file, {}], 'E_INVALID_ARG'],
-      ['number data', [file, { data: 1 }], 'E_INVALID_ARG'],
-      ['unknown encoding', [file, { data: 'x', encoding: 'hex' }], 'E_INVALID_ARG'],
-      ['bad base64', [file, { data: '%%%', encoding: 'base64' }], 'E_INVALID_ARG'],
-      ['overwrite not boolean', [file, { data: 'x', overwrite: 'no' }], 'E_INVALID_ARG'],
-      ['native absolute', ['/tmp/lingxia-args.txt', { data: 'x' }], 'E_INVALID_ARG'],
-      ['utf8 text', [file, { data: 'x' }], 'ok'],
-      ['base64 over existing', [file, { data: 'eA==', encoding: 'base64' }], 'ok'],
-      ['existing with overwrite false', [file, { data: 'x', overwrite: false }], 'E_ALREADY_EXISTS'],
+      ['no data', [file], 'E_INVALID_ARG'],
+      ['number data', [file, 1], 'E_INVALID_ARG'],
+      ['options not object', [file, 'x', 'utf8'], 'E_INVALID_ARG'],
+      ['unknown encoding', [file, 'x', { encoding: 'hex' }], 'E_INVALID_ARG'],
+      ['bad base64', [file, '%%%', { encoding: 'base64' }], 'E_INVALID_ARG'],
+      ['overwrite not boolean', [file, 'x', { overwrite: 'no' }], 'E_INVALID_ARG'],
+      ['native absolute', ['/tmp/lingxia-args.txt', 'x'], 'E_INVALID_ARG'],
+      ['utf8 text', [file, 'x'], 'ok'],
+      ['base64 over existing', [file, 'eA==', { encoding: 'base64' }], 'ok'],
+      ['existing with overwrite false', [file, 'x', { overwrite: false }], 'E_ALREADY_EXISTS'],
     ],
     cleanup: reset,
   },

@@ -13,7 +13,7 @@ fn resolve(target: &WindowTarget) -> Result<Window> {
     match target {
         WindowTarget::Id(id) => {
             let wid = parse_window_id(id)?;
-            super::window_record(wid)
+            super::window_record(wid)?
                 .ok_or_else(|| Error::Stale(format!("window {id} no longer exists")))
         }
         WindowTarget::Match(query) => {
@@ -33,7 +33,7 @@ fn resolve(target: &WindowTarget) -> Result<Window> {
 /// within the owning application.
 pub(super) fn ax_window_for_id(window_id: &str) -> Result<AxEl> {
     let wid = parse_window_id(window_id)?;
-    let target = super::window_record(wid)
+    let target = super::window_record(wid)?
         .ok_or_else(|| Error::Stale(format!("window {window_id} no longer exists")))?;
     require_trusted()?;
     let app = AxEl::for_app(target.pid as i32)?;

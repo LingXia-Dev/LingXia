@@ -6,6 +6,7 @@ import {
   type CameraOptions,
   type CompressVideoOptions,
   type CompressVideoTask,
+  type MediaKind,
   type PickMediaSource,
   type PreviewMediaAdvance,
   type PreviewMediaSource,
@@ -26,12 +27,12 @@ const MODES: Record<string, Mode> = {
 };
 
 /** One picked item; a video also carries its display size. */
-interface Picked { path: string; type: 'image' | 'video'; width?: number; height?: number }
+interface Picked { path: string; kind: MediaKind; width?: number; height?: number }
 
 const fileSize = (path: string) => lx.fs.file(path).stat().then(stat => stat.size);
 
-async function pickOne(type: 'image' | 'video') {
-  const picked = await lx.pick.media({ limit: 1, types: [type] });
+async function pickOne(kind: MediaKind) {
+  const picked = await lx.pick.media({ limit: 1, kinds: [kind] });
   return picked.status === 'canceled' ? null : picked.files[0].path;
 }
 
@@ -60,17 +61,17 @@ export default definePage({
           return result.status === 'canceled' ? null : Number(result.id);
         },
 
-        async pick({ type, sources, limit, camera }: { type: 'image' | 'video'; sources: PickMediaSource[]; limit: number; camera?: CameraOptions }) {
+        async pick({ kind, sources, limit, camera }: { kind: MediaKind; sources: PickMediaSource[]; limit: number; camera?: CameraOptions }) {
           // One kind from the camera alone is a capture.
           const picked = sources.length === 1 && sources[0] === 'camera'
-            ? await lx.pick.capture({ ...camera, type })
-            : await lx.pick.media({ sources, types: [type], limit, camera });
+            ? await lx.pick.capture({ ...camera, kind })
+            : await lx.pick.media({ sources, kinds: [kind], limit, camera });
           if (picked.status === 'canceled') return null;
           const files = 'file' in picked ? [picked.file] : picked.files;
           return Promise.all(files.map(async ({ path, type }): Promise<Picked> => {
-            if (!type.startsWith('video/')) return { path, type: 'image' };
+            if (!type.startsWith('video/')) return { path, kind: 'image' };
             const { width, height } = await lx.media.videoInfo(path);
-            return { path, type: 'video', width, height };
+            return { path, kind: 'video', width, height };
           }));
         },
 
@@ -78,8 +79,7 @@ export default definePage({
           preview?.abort();
           const controller = (preview = new AbortController());
           try {
-            const options = { advance, showIndexIndicator, signal: controller.signal };
-            return await lx.media.preview(sources.length === 1 ? { ...sources[0], ...options } : { sources, ...options }).completed;
+            return await lx.media.preview(sources, { advance, showIndexIndicator, signal: controller.signal }).result;
           } finally {
             if (preview === controller) preview = undefined;
           }
@@ -128,11 +128,11 @@ export default definePage({
           compression?.cancel();
         },
 
-        async saveCapture(type: 'image' | 'video') {
-          const result = await lx.pick.capture(type === 'video' ? { type, maxDurationMs: 60_000 } : { type });
+        async saveCapture(kind: MediaKind) {
+          const result = await lx.pick.capture(kind === 'video' ? { kind, maxDurationMs: 60_000 } : { kind });
           if (result.status === 'canceled') return;
           await lx.media.saveToLibrary(result.file.path);
-          lx.ui.toast(lx.app.t(type === 'video' ? 'media.videoSaved' : 'media.imageSaved'), { tone: 'success' });
+          lx.ui.toast(lx.app.t(kind === 'video' ? 'media.videoSaved' : 'media.imageSaved'), { tone: 'success' });
         },
       },
     };

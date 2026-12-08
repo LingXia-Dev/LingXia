@@ -115,9 +115,8 @@ async fn get_image_info_api(ctx: JSContext, path: String) -> JSResult<ImageInfo>
 /// @throws {E_NOT_FOUND} No file at the path.
 /// @throws {E_INVALID_ARG} A path the lxapp may not read.
 /// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+/// @throws {E_IO} The image could not be re-encoded, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_INVALID_DATA} The file is not an image the platform can decode.
-/// @throws {E_INTERNAL} The image could not be re-encoded.
 async fn compress_image_api(
     ctx: JSContext,
     path: String,
@@ -143,7 +142,8 @@ async fn compress_image_api(
     let output = match runtime.compress_image(&request).await {
         Ok(output) => output,
         Err(error) => {
-            return Err(js_error(
+            return Err(crate::i18n::js_refused_error(
+                lingxia_error::code::IO,
                 super::input_failure(error, runtime.image_info(&request.source_uri)).await,
             ));
         }

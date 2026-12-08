@@ -176,8 +176,8 @@ missing one warns at build time.
   trigger: it makes the first check as soon as the device is online, and is
   the only trigger without an interval.
 - The Control app takes update ownership for the rest of the process with
-  `lx.host.update.claim()` or the `apply()` of a checked result;
-  `lx.host.update.check()` alone claims nothing, nor does a failed check.
+  `lx.control.update.claim()` or the `apply()` of a checked result;
+  `lx.control.update.check()` alone claims nothing, nor does a failed check.
   After a claim, automatic prompting and downloading stop; an already running
   download is not canceled.
 - Automatic flow may prompt, but **opening a store requires user confirmation
@@ -186,7 +186,7 @@ missing one warns at build time.
 - Direct updates download silently, then prompt once. Check that the candidate
   is newer both before download and before installation: another mechanism
   may update the app in between. Reuse cached bytes only on checksum match.
-- The terminal states `install_requested` and `store_opened` mean handoff to
+- The terminal states `installRequested` and `storeOpened` mean handoff to
   the OS, not successful installation. Keep the task result, progress termination,
   and public event union consistent.
 
@@ -223,10 +223,10 @@ failure directly; package visibility makes availability preflight unreliable.
   when no live instance exists: initial process startup, after a real close,
   or on restart. Reopening a still-running session must preserve its bundle
   and WebView. `lx.app.update.apply()` restarts the lxapp.
-- An lxapp with no `lx.app.update.onReady` listener once `onLaunch` settles gets
+- An lxapp with no `lx.app.update.ready.watch` subscriber once `onLaunch` settles gets
   the framework's restart prompt, worded from the Logic SDK strings
   (`i18n/logic/`) in the page language, once per version per Logic start.
-  Registering `onReady` suppresses it; the lxapp then owns the prompt.
+  Subscribing `ready.watch` suppresses it; the lxapp then owns the prompt.
 - If applying a pending update fails, the same open/restart must rebuild from
   the previous installed or bundled package. Do not leave a retired session
   without a replacement. With no usable package, the open still fails.

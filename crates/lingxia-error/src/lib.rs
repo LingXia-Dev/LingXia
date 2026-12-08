@@ -13,7 +13,6 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub mod code {
     pub const ABORT: &str = "E_ABORT";
     pub const ALREADY_EXISTS: &str = "E_ALREADY_EXISTS";
-    pub const CAPABILITY_MISSING: &str = "E_CAPABILITY_MISSING";
     pub const INTERNAL: &str = "E_INTERNAL";
     pub const INVALID_ARG: &str = "E_INVALID_ARG";
     pub const INVALID_DATA: &str = "E_INVALID_DATA";
@@ -22,21 +21,14 @@ pub mod code {
     pub const NETWORK: &str = "E_NETWORK";
     pub const NOT_FOUND: &str = "E_NOT_FOUND";
     pub const NOT_SUPPORTED: &str = "E_NOT_SUPPORTED";
-    pub const OUT_OF_RANGE: &str = "E_OUT_OF_RANGE";
     pub const PERMISSION_DENIED: &str = "E_PERMISSION_DENIED";
     pub const QUOTA: &str = "E_QUOTA";
-    pub const STREAM: &str = "E_STREAM";
-    pub const SURFACE_CLOSED: &str = "E_SURFACE_CLOSED";
-    pub const SURFACE_CONFLICT: &str = "E_SURFACE_CONFLICT";
-    pub const SURFACE_ROLE_LOCKED: &str = "E_SURFACE_ROLE_LOCKED";
     pub const TIMEOUT: &str = "E_TIMEOUT";
-    pub const TYPE: &str = "E_TYPE";
 
     /// Every framework code; `LX_ERROR_CODES` in `@lingxia/logic` is the same list.
-    pub const ALL: [&str; 20] = [
+    pub const ALL: [&str; 13] = [
         ABORT,
         ALREADY_EXISTS,
-        CAPABILITY_MISSING,
         INTERNAL,
         INVALID_ARG,
         INVALID_DATA,
@@ -45,20 +37,91 @@ pub mod code {
         NETWORK,
         NOT_FOUND,
         NOT_SUPPORTED,
-        OUT_OF_RANGE,
         PERMISSION_DENIED,
         QUOTA,
-        STREAM,
-        SURFACE_CLOSED,
-        SURFACE_CONFLICT,
-        SURFACE_ROLE_LOCKED,
         TIMEOUT,
-        TYPE,
     ];
 }
 
+/// Every `reason` an error may carry, each with the one code it comes with. A new failure
+/// mode is a row here, not a new code. `LxErrorReason` lists these in this order.
+pub const REASONS: &[(&str, &str)] = &[
+    ("noAppForUrl", code::NOT_FOUND),
+    ("cameraPermissionDenied", code::PERMISSION_DENIED),
+    ("locationPermissionDenied", code::PERMISSION_DENIED),
+    ("microphonePermissionDenied", code::PERMISSION_DENIED),
+    ("photosPermissionDenied", code::PERMISSION_DENIED),
+    ("storagePermissionDenied", code::PERMISSION_DENIED),
+    ("clipboardPermissionDenied", code::PERMISSION_DENIED),
+    ("locationServicesDisabled", code::INVALID_STATE),
+    ("networkUnavailable", code::NETWORK),
+    ("serverErrorStatus", code::NETWORK),
+    ("connectionFailed", code::NETWORK),
+    ("deviceUnsupported", code::NOT_SUPPORTED),
+    ("hostUpgradeRequired", code::NOT_SUPPORTED),
+    ("wifiSystemError", code::NETWORK),
+    ("wifiPasswordWrong", code::NETWORK),
+    ("wifiTimedOut", code::TIMEOUT),
+    ("wifiUnsupported", code::NOT_SUPPORTED),
+    ("wifiPermissionDenied", code::PERMISSION_DENIED),
+    ("wifiDisabled", code::INVALID_STATE),
+    ("wifiNetworkNotFound", code::NOT_FOUND),
+    ("placementUnsupported", code::NOT_SUPPORTED),
+    ("appOpenInOtherRole", code::INVALID_STATE),
+    ("rootSurfaceLocked", code::INVALID_STATE),
+    ("surfaceClosed", code::INVALID_STATE),
+    ("appUnderMaintenance", code::PERMISSION_DENIED),
+    ("appSuspended", code::PERMISSION_DENIED),
+    ("notControlApp", code::PERMISSION_DENIED),
+    ("tabAlreadyOpen", code::INVALID_STATE),
+    ("stackFull", code::INVALID_STATE),
+    ("revisionOutdated", code::INVALID_STATE),
+    ("appClosed", code::INVALID_STATE),
+    ("pageUnloaded", code::INVALID_STATE),
+    ("tabBarNotDeclared", code::INVALID_STATE),
+    ("directoryNotEmpty", code::INVALID_STATE),
+    ("appIncompatible", code::NOT_SUPPORTED),
+    ("audioFormatUnsupported", code::NOT_SUPPORTED),
+    ("audioOutputUnsupported", code::NOT_SUPPORTED),
+    ("audioDisposed", code::INVALID_STATE),
+    ("audioInterrupted", code::INVALID_STATE),
+    ("audioNotLoaded", code::INVALID_STATE),
+    ("sourceInvalid", code::INVALID_ARG),
+    ("sourceNotGranted", code::PERMISSION_DENIED),
+    ("videoFormatUnsupported", code::NOT_SUPPORTED),
+    ("videoDecodeFailed", code::INVALID_DATA),
+    ("videoDecoderMissing", code::NOT_SUPPORTED),
+    ("videoPlayerMissing", code::NOT_SUPPORTED),
+    ("videoSessionLimit", code::QUOTA),
+    ("messageBacklogFull", code::QUOTA),
+    ("storageQuotaExceeded", code::QUOTA),
+    ("storageFull", code::IO),
+    ("elementNotFound", code::NOT_FOUND),
+    ("automationWaitTimedOut", code::TIMEOUT),
+    ("evalTimedOut", code::TIMEOUT),
+    ("webviewNotReady", code::INVALID_STATE),
+    ("ambiguousTarget", code::INVALID_ARG),
+    ("staleTarget", code::NOT_FOUND),
+    ("desktopUnavailable", code::INVALID_STATE),
+    ("pageNotFound", code::NOT_FOUND),
+    ("hostRunRequired", code::INVALID_STATE),
+];
+
+/// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it
+/// into a `{ status: 'canceled' }` result before the call settles.
+pub const USER_DISMISSED: &str = "userDismissed";
+
+/// The code a registered `reason` comes with; `None` for a reason not in [`REASONS`].
+pub fn reason_code(reason: &str) -> Option<&'static str> {
+    REASONS
+        .iter()
+        .find(|(known, _)| *known == reason)
+        .map(|(_, code)| *code)
+}
+
 /// The numeric codes platforms and older paths raise, each with the code and `reason` it
-/// becomes. A number is input only: it never reaches the wire. `i18n/error` has one entry per row.
+/// becomes; a reason here is a row of [`REASONS`] with the same code, or [`USER_DISMISSED`].
+/// A number is input only: it never reaches the wire. `i18n/error` has one entry per row.
 pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (1000, code::INTERNAL, None),
     (1001, code::INTERNAL, None),
@@ -67,8 +130,8 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (1004, code::INTERNAL, None),
     (1005, code::INTERNAL, None),
     (1006, code::NOT_FOUND, Some("noAppForUrl")),
-    (2000, code::ABORT, Some("userCanceled")),
-    (2001, code::ABORT, Some("userDeclined")),
+    (2000, code::ABORT, Some(USER_DISMISSED)),
+    (2001, code::INTERNAL, None),
     (3000, code::PERMISSION_DENIED, None),
     (
         3001,
@@ -121,9 +184,10 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (12003, code::TIMEOUT, Some("wifiTimedOut")),
     (12004, code::NETWORK, None),
     (12005, code::NOT_SUPPORTED, Some("wifiUnsupported")),
-    (12006, code::NETWORK, Some("wifiPermissionDenied")),
-    (12007, code::NETWORK, Some("wifiPromptUnanswered")),
-    (12008, code::NETWORK, Some("wifiConnectionDeclined")),
+    (12006, code::PERMISSION_DENIED, Some("wifiPermissionDenied")),
+    // The person declining the join prompt: `wifi.connect` resolves canceled before this row.
+    (12007, code::NETWORK, None),
+    (12008, code::NETWORK, None),
     (12009, code::INVALID_STATE, Some("wifiDisabled")),
     (12010, code::NOT_FOUND, Some("wifiNetworkNotFound")),
 ];
@@ -480,6 +544,27 @@ mod tests {
         for (_, code, _) in BUSINESS_CODES {
             assert!(code::ALL.contains(code), "{code}");
         }
+    }
+
+    #[test]
+    fn every_reason_is_registered_once_with_a_framework_code() {
+        for (at, (reason, code)) in REASONS.iter().enumerate() {
+            assert!(code::ALL.contains(code), "{reason}: {code}");
+            assert!(
+                !REASONS[..at].iter().any(|(earlier, _)| earlier == reason),
+                "{reason} is registered twice"
+            );
+        }
+        for (number, code, reason) in BUSINESS_CODES {
+            let Some(reason) = reason else { continue };
+            let registered = if *reason == USER_DISMISSED {
+                Some(code::ABORT)
+            } else {
+                reason_code(reason)
+            };
+            assert_eq!(registered, Some(*code), "{number} {reason}");
+        }
+        assert_eq!(reason_code(USER_DISMISSED), None);
     }
 
     #[test]

@@ -19,7 +19,7 @@ const ERROR_WORDS = {
   E_NETWORK: 'network', WEBVIEW_NETWORK: 'network', IMAGE_NETWORK: 'network',
   E_TIMEOUT: 'timeout',
   E_PERMISSION_DENIED: 'permission', WEBVIEW_NOT_GRANTED: 'permission',
-  E_NOT_SUPPORTED: 'unsupported', E_CAPABILITY_MISSING: 'unsupported',
+  E_NOT_SUPPORTED: 'unsupported',
   WEBVIEW_UNSUPPORTED: 'unsupported', IMAGE_FORMAT: 'unsupported',
   E_NOT_FOUND: 'notFound', IMAGE_NOT_FOUND: 'notFound',
   E_QUOTA: 'limit', IMAGE_TOO_LARGE: 'limit',

@@ -122,7 +122,7 @@ test('a programmatic back is never held', {
 
 test('tab labels and titles named by catalogue key follow the display language', {
   id: 'UI-LOCALIZED-CHROME-001',
-  covers: ['lx.host.languagePreference.set'],
+  covers: ['lx.control.preferences.language.set'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
@@ -135,14 +135,14 @@ test('tab labels and titles named by catalogue key follow the display language',
   const title = async () => (await app.info()).navigationBar?.title ?? null;
 
   await openLeaveGuard(app);
-  const preference = await app.logic.eval(({ lx }) => lx.host.languagePreference.get());
+  const preference = await app.logic.eval(({ lx }) => lx.control.preferences.language.get());
   try {
     for (const [language, todo, heading] of [
       ['zh-CN', '待办', '离开确认'],
       ['en-US', 'ToDo', 'Leave guard'],
     ] as const) {
       await app.logic.eval(async ({ lx }, language) => {
-        await lx.host.languagePreference.set(language);
+        await lx.control.preferences.language.set(language);
       }, language);
       await eventually(todoLabel, (text) => text === todo, {
         describe: `the ToDo tab label in ${language}`,
@@ -155,7 +155,7 @@ test('tab labels and titles named by catalogue key follow the display language',
     }
   } finally {
     await app.logic.eval(async ({ lx }, preference) => {
-      await lx.host.languagePreference.set(preference);
+      await lx.control.preferences.language.set(preference);
     }, preference);
   }
 });

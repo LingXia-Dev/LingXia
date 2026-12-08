@@ -1,42 +1,45 @@
 export function createChannel(id, send, close, report, error) {
-  let closed = false, failure, iterator = false, bytes = 0;
-  const queue = [], reads = [];
-  const listeners = { data: new Set(), close: new Set(), error: new Set() };
+  let closed = false, failure, iterator = false, bytes = 0, settle;
+  const queue = [], reads = [], listeners = new Set(), offs = new Set();
+  const ended = new Promise(resolve => { settle = resolve; });
   const invoke = (fn, ...values) => { try { fn(...values); } catch (cause) { report(cause); } };
-  // The close event is `{ error? }`; `error` is set when the channel ended in failure.
-  const finish = (cause, failed, discard = false) => {
+  // `failed` rejects the iterator, sticky, once the messages already accepted are read;
+  // `event` is the `error` that `closed` carries.
+  const finish = (event, failed, discard) => {
     if (closed) return;
-    closed = true; failure = cause;
-    if (cause || discard) { queue.length = 0; bytes = 0; }
+    closed = true; failure = failed;
+    if (discard) { queue.length = 0; bytes = 0; }
     for (const read of reads.splice(0)) {
-      if (cause) read.reject(cause); else read.resolve({ done: true, value: undefined });
+      if (failed) read.reject(failed); else read.resolve({ done: true, value: undefined });
     }
-    if (cause) for (const fn of [...listeners.error]) invoke(fn, cause);
-    const event = Object.freeze(failed === undefined ? {} : { error: failed });
-    for (const fn of [...listeners.close]) invoke(fn, event);
-    for (const bucket of Object.values(listeners)) bucket.clear();
+    for (const off of [...offs]) off();
+    settle(Object.freeze(event === undefined ? {} : { error: event }));
+  };
+  // `onData` returns its unsubscribe, which `options.signal` aborting and the close also run.
+  const subscribe = (fn, options) => {
+    if (typeof fn !== 'function') throw Error('VIEW_CHANNEL: invalid listener');
+    const signal = options?.signal;
+    if (closed || signal?.aborted) return () => {};
+    if (listeners.size >= 256) throw Error('VIEW_LIMIT: too many channel listeners');
+    const off = () => { listeners.delete(fn); offs.delete(off); signal?.removeEventListener('abort', off); };
+    listeners.add(fn); offs.add(off);
+    signal?.addEventListener('abort', off, { once: true });
+    // Logic may push its initial message before the open promise's consumer attaches.
+    if (!iterator && queue.length) {
+      const buffered = queue.splice(0); bytes = 0;
+      for (const item of buffered) { if (closed) break; invoke(fn, item.value); }
+    }
+    return off;
   };
   const handle = Object.freeze({
     id,
+    closed: ended,
     send(payload) {
       if (closed) throw error('BRIDGE_STREAM_CLOSED', 'Channel is closed');
       send(payload);
     },
     close(failed) { if (!closed) close(failed); },
-    on(kind, fn) {
-      if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== 'function')
-        throw Error('VIEW_CHANNEL: invalid listener');
-      if (!closed) {
-        if (listeners[kind].size >= 256) throw Error('VIEW_LIMIT: too many channel listeners');
-        listeners[kind].add(fn);
-        // Logic may push its initial message before the open promise's consumer attaches.
-        if (kind === 'data' && !iterator && queue.length) {
-          const buffered = queue.splice(0); bytes = 0;
-          for (const item of buffered) { if (closed) break; invoke(fn, item.value); }
-        }
-      }
-      return () => { listeners[kind].delete(fn); };
-    },
+    onData(fn, options) { return subscribe(fn, options); },
     [Symbol.asyncIterator]() {
       if (iterator) throw Error('VIEW_CHANNEL: only one iterator is allowed');
       iterator = true;
@@ -56,12 +59,16 @@ export function createChannel(id, send, close, report, error) {
   });
   return {
     handle,
-    finish: (failed, discard) => finish(undefined, failed, discard),
-    reject: cause => finish(cause, cause),
+    /** This end closed it: the iterator ends, and `closed` carries `failed`. */
+    closedHere: failed => finish(failed, undefined, true),
+    /** Logic closed it; a failure rejects the iterator after the messages already received. */
+    finish: failed => finish(failed, failed, false),
+    /** The transport failed: what is queued is dropped. */
+    reject: cause => finish(cause, cause, true),
     push(value) {
       if (closed) return;
       if (reads.length) reads.shift().resolve({ done: false, value });
-      else if (iterator || !listeners.data.size) {
+      else if (iterator || !listeners.size) {
         const size = JSON.stringify(value).length * 2;
         if (queue.length >= 256 || bytes + size > 1048576) {
           const limit = error('E_QUOTA', 'The page read the channel too slowly: 256 messages or 1 MiB were waiting', undefined, 'messageBacklogFull');
@@ -70,7 +77,7 @@ export function createChannel(id, send, close, report, error) {
         }
         queue.push({ value, bytes: size }); bytes += size;
       }
-      for (const fn of [...listeners.data]) { if (closed) break; invoke(fn, value); }
+      for (const fn of [...listeners]) { if (closed) break; invoke(fn, value); }
     },
   };
 }

@@ -8,12 +8,12 @@ payload, or app id can claim one.
 
 | Class | Which session | How it is designated |
 |---|---|---|
-| **Control app** | The product's own home lxapp (at most one). | `app.homeAppId` in `lingxia.yaml`. |
+| **Control app** | The product's own lxapp (at most one); it opens at launch when the main surface is an lxapp, and it alone may call `lx.control`. | `app.controlAppId` in `lingxia.yaml`. |
 | **Control surface** | A Settings screen the host bundles (Terminal Settings). | Opened by the Control app; must be host-bundled. |
 | **Standard app** | Guests, downloaded lxapps, anything the user opens. | Default. |
 
 The classes are disjoint: a control surface reaches none of the Control app's
-calls, and vice versa. The home lxapp opened as a guest elsewhere is a Standard
+calls, and vice versa. The Control app opened as a guest elsewhere is a Standard
 app, with the same id and code.
 
 Network and privilege grants (`downloads`, `automation`, `host`) are
@@ -23,28 +23,31 @@ separate from class: see [Permissions](../native/permissions.md).
 
 ```ts
 if (lx.app.info.role !== 'control') return; // offer nothing that needs it
-await lx.host.appearancePreference.set('dark');
+await lx.control.preferences.appearance.set('dark');
 ```
 
-`role` is `'control'`, `'control_surface'` or `'guest'`. Control-only members
-are present for every lxapp and refuse a guest at the call.
+`role` is `'control'`, `'controlSurface'` or `'guest'`. `lx.control` is present
+for every lxapp and refuses a guest at the call.
 
 ## Control-app-only calls
 
-Calls that act on the product rather than the calling lxapp are the Control app's: most of
-`lx.host`, `lx.shell`, and opening or finding other apps' surfaces. Each member's declaration
-says `Control app only` (`lingxia api <member>`). `lx.host.update` is the host app's update; your
-bundle's is `lx.app.update.onReady`.
+Everything under `lx.control`: exit, activate, screenshot, update, autostart,
+serviceEnv, cache, badge, tray, appDisplay, sidebarActions, `terminal.open`, and
+`workspace` (open another lxapp or a declared surface into main or an aside, find,
+list, collapse, restore, move). `lx.control.update` is the product's update; your
+bundle's is `lx.app.update.ready`.
 
-Open to every lxapp: reading the resolved settings (`lx.app.language.get()`,
-`lx.app.appearance.get()`), and `lx.host.notification` / `lx.host.banner`, scoped to the caller
-for guests.
+`lx.control.preferences` (language, appearance, contrast) also admits control
+surfaces. `lingxia api <member>` shows who may call it (`Callers`).
 
-## Control-surface-only calls
+Open to every lxapp: everything outside `lx.control`, including the resolved
+settings (`lx.app.language`, `lx.app.appearance`), `lx.host.info`, and
+`lx.host.notification` / `lx.host.banner`, scoped to the caller for guests.
 
-`lx.host.terminal.settings`, `lx.host.terminal.colorSchemes`, `lx.host.terminal.fonts`, and
-the Windows terminal controls. The Control app cannot call them; it opens the
-Settings screen instead.
+## Control surfaces
+
+A host-bundled Settings screen (Terminal Settings) gets members of its own that no
+other lxapp sees. The Control app opens the screen instead of calling them.
 
 ## Refusal
 
@@ -52,7 +55,7 @@ A call from the wrong class rejects with `E_PERMISSION_DENIED`, naming the
 admitted class:
 
 ```
-lx.host.exit is only available in the Control app
+lx.control.exit is only available in the Control app
 ```
 
 Do not retry or impersonate; ask the Control app to act. It is never the user

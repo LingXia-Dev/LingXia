@@ -67,8 +67,8 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 | What happened | Hook | `source` | `reason` |
 | --- | --- | --- | --- |
 | First open of this session | `onLaunch()`, then `onShow` | `lxapp` | `open` |
-| Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with path/query | `lxapp` | `switch_back` |
-| Another lxapp opened as the main | `onHide` | `lxapp` | `switch_away` |
+| Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with `page`/`params` | `lxapp` | `switchBack` |
+| Another lxapp opened as the main | `onHide` | `lxapp` | `switchAway` |
 | Closed | `onHide` | `lxapp` | `close` |
 | Host app went to background / came back | `onHide` / `onShow` | `host` | `background` / `foreground` |
 | Screenshot, where the platform reports it | `onScreenshot` | — | — |
@@ -77,23 +77,23 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   then a single `onShow`; with `onOpen` defined, a link arriving just after another show
   brought the app forward reaches `onOpen` alone.
 
-- **An aside does not hide the main.** `lx.nav.go({ app: id }, { placement: 'aside' })`
-  (Control app only) opens beside the main, which gets no `onHide`. Collapsing a docked aside is
+- **An aside does not hide the main.** `lx.control.workspace.open({ app: id }, { placement: 'aside' })`
+  opens beside the main, which gets no `onHide`. Collapsing a docked aside is
   a page event, not an App event: the aside lxapp's App hooks stay quiet (see
   Navigation below). Reopening it while docked brings it back in place; route
-  from the `path` / `query` in App `onShow`.
+  from the `page` / `params` in App `onShow`.
 - **Moving between aside and main does not restart.** Dragging an aside's tab
-  onto the sidebar, clicking its Pin, or `lx.nav.go({ app: id }, { placement })` naming
+  onto the sidebar, clicking its Pin, or `lx.control.workspace.open({ app: id }, { placement })` naming
   the other role moves the live lxapp: no `onLaunch`, page stack and state
-  kept; the previous main gets `onHide` (`switch_away`). Desktop only: mobile
-  hosts reject with `E_NOT_SUPPORTED`, the root main with `E_SURFACE_ROLE_LOCKED`,
-  and an app already open in the other role with `E_SURFACE_CONFLICT`.
+  kept; the previous main gets `onHide` (`switchAway`). Desktop only: mobile
+  hosts reject with `E_NOT_SUPPORTED`; the root main and an app already open in
+  the other role with `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
 - **`onLaunch` may pick the first page.** Return a page or tab target (local
   decisions only); with a cold link's `onOpen` it holds the launch screen at
   most 1.5 s, then the start page opens and a late target is navigated to.
 - **AppLink arrives once.** Route it in `App.onOpen(link)` and return a
   target: cold, before the first page when `onLaunch` returned none (its
-  target is the first page); warm, before `onShow` (`reason: 'switch_back'`).
+  target is the first page); warm, before `onShow` (`reason: 'switchBack'`).
   `onLaunch` sees it as `{ link }`; `onShow` does not.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
@@ -106,10 +106,10 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 
 ## Cold open
 
-1. The previous main, if any: `App.onHide` (`switch_away`).
+1. The previous main, if any: `App.onHide` (`switchAway`).
 2. `App.onLaunch()`.
 3. `App.onShow` (`open`).
-4. Landing page: `onLoad(query)` → `onShow` → `onReady`.
+4. Landing page: `onLoad(params)` → `onShow` → `onReady`.
 
 Step 4's `onLoad` waits for `onLaunch` to settle; step 3 does not. Other tab pages may be preloaded
 but get no hook until first selected.
@@ -125,8 +125,8 @@ but get no hook until first selected.
 | `go({ tab })`, first visit | `onLoad` → `onShow` → `onReady` | Left tab: `onHide`; pushed pages: `onUnload` |
 | `go({ tab })`, later visits | `onShow` only, `data` kept | Same |
 | `lx.nav.reset` | New instance: `onLoad` → `onShow` → `onReady` | Every loaded page, tabs included: `onUnload` |
-| Reopen at a named page (link, notification) in main, not the current page | `onLoad` with the new query | — |
-| Reopen at the current page, or on a live aside | App `onShow` (`switch_back`) carries `path` and `query`; the page stack is kept | — |
+| Reopen at a named page (link, notification) in main, not the current page | `onLoad` with the new params | — |
+| Reopen at the current page, or on a live aside | App `onShow` (`switchBack`) carries `page` and `params`; the page stack is kept | — |
 | Host background / foreground | `onShow` | `onHide` |
 | Desktop aside collapsed / restored (the lxapp is docked as an aside) | `onShow`, `data` kept | `onHide` |
 

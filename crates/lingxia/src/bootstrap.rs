@@ -49,7 +49,11 @@ pub(crate) fn load_bundled_app_config(
     }
     match lingxia_host_config::AppConfig::parse_and_validate(&content) {
         Ok(mut config) => {
-            if let Some(mut generated) = load_panels_from_ui_config(runtime) {
+            let ui = load_ui_config(runtime);
+            if let Some(ui) = ui.as_ref() {
+                config.guest_surfaces = guest_surfaces_from_ui_config(ui);
+            }
+            if let Some(mut generated) = ui.as_ref().and_then(panels_from_ui_config) {
                 if let Some(existing) = config.panels.as_mut() {
                     let mut ids = existing
                         .items
@@ -75,17 +79,30 @@ pub(crate) fn load_bundled_app_config(
     }
 }
 
-fn load_panels_from_ui_config(
+fn load_ui_config(
     runtime: &std::sync::Arc<lingxia_platform::Platform>,
-) -> Option<lingxia_host_config::PanelsConfig> {
+) -> Option<serde_json::Value> {
     use lingxia_platform::traits::prelude::*;
     use std::io::Read;
 
     let mut reader = runtime.read_asset("ui.json").ok()?;
     let mut content = String::new();
     reader.read_to_string(&mut content).ok()?;
-    let ui = serde_json::from_str::<serde_json::Value>(&content).ok()?;
-    panels_from_ui_config(&ui)
+    serde_json::from_str::<serde_json::Value>(&content).ok()
+}
+
+/// The ids of the declared surfaces marked `guests: true`.
+fn guest_surfaces_from_ui_config(ui: &serde_json::Value) -> Vec<String> {
+    ui.get("surfaces")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|surface| surface.get("guests").and_then(serde_json::Value::as_bool) == Some(true))
+        .filter_map(|surface| surface.get("id")?.as_str())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
 }
 
 fn panels_from_ui_config(ui: &serde_json::Value) -> Option<lingxia_host_config::PanelsConfig> {
@@ -522,7 +539,7 @@ pub(crate) fn init_with_platform(
 
 #[cfg(test)]
 mod tests {
-    use super::{panels_from_ui_config, seed_display_language};
+    use super::{guest_surfaces_from_ui_config, panels_from_ui_config, seed_display_language};
     use lingxia_host_config::PanelPosition;
 
     #[test]
@@ -558,6 +575,24 @@ mod tests {
             lxapp::DisplayLanguageEffectiveSource::SessionOverride
         );
         lxapp::clear_display_language_session_override(owner);
+    }
+
+    #[test]
+    fn guest_surfaces_are_the_ones_marked_guests() {
+        let ui = serde_json::json!({
+            "surfaces": [
+                { "id": "main", "role": "main", "content": { "kind": "lxapp", "appId": "home" } },
+                { "id": "terminal", "role": "aside", "guests": true,
+                  "content": { "kind": "native", "name": "terminal" } },
+                { "id": "chat", "role": "aside", "guests": false,
+                  "content": { "kind": "lxapp", "appId": "chat" } }
+            ]
+        });
+        assert_eq!(
+            guest_surfaces_from_ui_config(&ui),
+            vec!["terminal".to_string()]
+        );
+        assert!(guest_surfaces_from_ui_config(&serde_json::json!({})).is_empty());
     }
 
     #[test]

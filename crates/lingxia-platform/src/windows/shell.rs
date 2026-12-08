@@ -54,7 +54,7 @@ pub trait WindowsShell: Send + Sync + 'static {
 
 /// The notify icon.
 pub trait WindowsTray: Send + Sync {
-    /// `items_json` is the array `lx.host.tray.menu.replace` produced.
+    /// `items_json` is the array `lx.control.tray.menu.replace` produced.
     fn set_menu(&self, items_json: &str);
     fn apply_change(&self, change: WindowsTrayChange) -> Result<(), Error>;
     /// Deliver a left click to JS instead of the tray's configured action.

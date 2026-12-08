@@ -65,8 +65,8 @@ test('greets through real page input and the Logic bridge', async (t) => {
 });
 
 // Labels both showcases' tab sets share; their order and other tabs differ.
-function hasTabLabels(state: { items: { text?: string | null }[] }, labels: string[]): boolean {
-  const shown = state.items.map((item) => item.text);
+function hasTabLabels(state: { items: readonly { label: string | null }[] }, labels: string[]): boolean {
+  const shown = state.items.map((item) => item.label);
   return labels.every((label) => shown.includes(label));
 }
 
@@ -75,10 +75,10 @@ test('switches display language from the home control', {
   covers: [
     'lx.app.language.watch',
     'lx.app.t',
-    'lx.host.languagePreference.watch',
-    'lx.host.languagePreference.get',
-    'lx.host.languagePreference.set',
-    'lx.host.languagePreference.watch',
+    'lx.control.preferences.language.watch',
+    'lx.control.preferences.language.get',
+    'lx.control.preferences.language.set',
+    'lx.control.preferences.language.watch',
   ],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
@@ -87,12 +87,12 @@ test('switches display language from the home control', {
   await app.nav.reset({ page: 'home' });
   await waitForCurrentPageVisible(app, 'home', '[data-testid="home-language"]');
   await eventually(
-    () => app.logic.eval({ timeout: 20_000 }, ({ lx }) => typeof lx.host.languagePreference.set),
+    () => app.logic.eval({ timeout: 20_000 }, ({ lx }) => typeof lx.control.preferences.language.set),
     (kind) => kind === 'function',
     { describe: 'home Logic displayLanguage control', timeoutMs: 20_000, retryIf: () => true },
   );
 
-  const original = await app.logic.eval(({ lx }) => lx.host.languagePreference.get());
+  const original = await app.logic.eval(({ lx }) => lx.control.preferences.language.get());
 
   // Switching the language re-renders home in place; it does not remount it.
   const home = await app.page({ name: 'home' });
@@ -100,7 +100,7 @@ test('switches display language from the home control', {
     await waitForElementEnabled(home.view, '[data-testid="home-language-zh-CN"]');
     await home.view.testId('home-language-zh-CN').click();
     await eventually(
-      () => app.logic.eval({ timeout: 15_000 }, ({ lx }) => lx.host.languagePreference.get()),
+      () => app.logic.eval({ timeout: 15_000 }, ({ lx }) => lx.control.preferences.language.get()),
       (preference) => preference === 'zh-CN',
       {
         describe: 'home language control to set zh-CN',
@@ -127,7 +127,7 @@ test('switches display language from the home control', {
     await waitForElementEnabled(home.view, '[data-testid="home-language-en-US"]');
     await home.view.testId('home-language-en-US').click();
     await eventually(
-      () => app.logic.eval({ timeout: 15_000 }, ({ lx }) => lx.host.languagePreference.get()),
+      () => app.logic.eval({ timeout: 15_000 }, ({ lx }) => lx.control.preferences.language.get()),
       (preference) => preference === 'en-US',
       {
         describe: 'home language control to set en-US',
@@ -150,7 +150,7 @@ test('switches display language from the home control', {
     );
   } finally {
     await app.logic.eval(async ({ lx }, original) => {
-      await lx.host.languagePreference.set(original);
+      await lx.control.preferences.language.set(original);
     }, original);
   }
 });

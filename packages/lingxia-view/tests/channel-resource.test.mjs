@@ -34,7 +34,7 @@ test('resource opens only after commit and survives redraw/window refinement wit
   assert.deepEqual(requests(), []); assert.equal(hasLocalUpdates(), false);
   describe(() => h('text', {}, 'gone'), view);
   assert.equal(requests()[0].kind, 'ch.close');
-  assert.throws(() => session.send('stale'), /disconnected/);
+  assert.throws(() => session.send('stale'), { code: 'BRIDGE_STREAM_CLOSED' });
 });
 
 test('late acknowledgement after removal closes instead of invoking old callbacks', async () => {
@@ -53,7 +53,7 @@ test('rejected automatic open reports state, manual reconnect works and close st
   const render = () => { session = useChannel(useView().actions.ticker, { params: undefined, onData() {} }); return h('text'); };
   describe(render, view); const [open] = requests();
   ack(open.id, { ok: false, error: { code: 'FAILED', message: 'offline' } }); await flush();
-  assert.deepEqual(session.error, { code: 'FAILED', message: 'offline' }); assert.notEqual(session.status, 'connecting');
+  assert.deepEqual(session.error, { name: 'LxError', code: 'FAILED', message: 'offline' }); assert.notEqual(session.status, 'connecting');
   const connected = session.connect(); const [retry] = requests(); ack(retry.id); await connected;
   assert.equal(session.status, 'connected'); assert.equal(session.error, null);
   session.close(); assert.equal(requests().length, 1);
@@ -73,7 +73,7 @@ test('parameter replacement only takes effect on commit and old close cannot dis
   assert.deepEqual(frames.map(x => x.kind), ['ch.close', 'ch.open']);
   ack(frames[1].id); await flush(); assert.equal(session.status, 'connected');
   reset(); await flush();
-  assert.throws(() => session.send('stale'), /disconnected/);
+  assert.throws(() => session.send('stale'), { code: 'BRIDGE_STREAM_CLOSED' });
 });
 
 test('channels are scoped per component and render-time connection mutation is forbidden', () => {

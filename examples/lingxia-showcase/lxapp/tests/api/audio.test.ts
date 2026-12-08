@@ -52,9 +52,9 @@ test('player lifecycle, queue, Live state, and LxError codes through lx.audio', 
     for (let i = 0; i < samples; i++) {
       view.setInt16(44 + i * 2, Math.round(Math.sin((i / rate) * 2 * Math.PI * 440) * 3000), true);
     }
-    await lx.fs.write(tone, { data: wav, overwrite: true });
+    await lx.fs.write(tone, wav, { overwrite: true });
     const garbage = `${root}/garbage.mp3`;
-    await lx.fs.write(garbage, { data: 'not audio at all', overwrite: true });
+    await lx.fs.write(garbage, 'not audio at all', { overwrite: true });
 
     const failure = (error: unknown) => {
       const e = error as { code?: string; reason?: string };
@@ -252,7 +252,7 @@ test('exclusive focus, mix participants, and polyphonic sounds', {
       view.setInt16(44 + i * 2, Math.round(Math.sin((i / rate) * 2 * Math.PI * 330) * 2000), true);
     }
     const tone = `${root}/long.wav`;
-    await lx.fs.write(tone, { data: wav, overwrite: true });
+    await lx.fs.write(tone, wav, { overwrite: true });
 
     const failure = (error: unknown) => {
       const e = error as { code?: string; reason?: string };

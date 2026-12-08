@@ -97,7 +97,7 @@ test("routes are traced, scoped to their spec, and removed when it ends", async 
   lxTest("second", async (t) => {
     seenAfterFirst = network.routes.size;
     await t.app.network.route("/v1/clients", { abort: "failed" });
-    await t.app.network.route("/v1/slow", { status: 202, delay: 300 });
+    await t.app.network.route("/v1/slow", { status: 202, delayMs: 300 });
     await t.app.network.route("/v1/list", { continue: true, patchJson: { items: [] } });
     await t.app.network.route("/v1/stall", { hang: true });
     network.hit("https://h/v1/clients", { action: "abort", status: null });

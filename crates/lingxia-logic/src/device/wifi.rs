@@ -28,11 +28,6 @@ fn normalize_wifi_connected_payload(report: &WifiReport) -> String {
         .signal_strength
         .map(|v| v.min(100) as u8)
         .unwrap_or(if connected { 100 } else { 0 });
-    let state = report.state.as_deref().unwrap_or(if connected {
-        "connected"
-    } else {
-        "disconnected"
-    });
     let frequency = report.frequency.map(|v| v as u32);
 
     // Build normalized payload
@@ -41,7 +36,6 @@ fn normalize_wifi_connected_payload(report: &WifiReport) -> String {
         "secure": secure,
         "signalStrength": signal_strength,
         "connected": connected,
-        "state": state,
     });
 
     if let Some(bssid) = bssid {
@@ -84,18 +78,18 @@ fn clear_wifi_connected_callback(ctx: &JSContext) {
 /// A Wi-Fi network: one a scan found, or the one the device is joined to.
 #[derive(Debug, Clone, IntoJSObject)]
 pub struct WifiInfo {
-    /// Service Set Identifier (network name)
+    /// The network's name.
     #[js_name = "ssid"]
     ssid: String,
-    /// Basic Service Set Identifier (MAC address)
+    /// The access point's hardware address, when the platform gives it.
     #[js_name = "bssid"]
     bssid: Option<String>,
-    /// Whether the network is secure (requires password)
+    /// The network needs a password.
     secure: bool,
-    /// Signal strength (0-100, higher is better)
+    /// Signal strength, 0 to 100; higher is stronger.
     #[js_name = "signalStrength"]
     signal_strength: u8,
-    /// Center frequency in MHz (if available)
+    /// The channel's center frequency in MHz, when the platform gives it.
     #[js_name = "frequency"]
     frequency: Option<u32>,
 }
@@ -143,15 +137,17 @@ async fn ensure_wifi_started(ctx: &JSContext) -> JSResult<()> {
     Ok(())
 }
 
-/// Asks the system to join a network. Resolves once the request is submitted,
-/// not when the device has joined: `onConnected` reports that. Rejects when Wi-Fi is off.
+/// Asks the system to join a network. Resolves `{ status: 'ok' }` once the request is
+/// submitted, not when the device has joined: `onChange` reports that. Resolves
+/// `{ status: 'canceled' }` when the person declines or leaves the system prompt unanswered.
 ///
 /// @throws {E_ABORT} `signal` was aborted.
 /// @throws {E_INVALID_STATE} Wi-Fi is off.
 /// @throws {E_NOT_FOUND} No network in range has that `ssid`.
-/// @throws {E_NETWORK} The system refused the request, or the person declined it.
-/// @throws {E_TIMEOUT} The system did not answer.
-async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult<()> {
+/// @throws {E_PERMISSION_DENIED} The lxapp may not manage Wi-Fi: `reason` `'wifiPermissionDenied'`.
+/// @throws {E_NETWORK} The system refused the request.
+/// @throws {E_TIMEOUT} The system did not answer, or `signal` came from `AbortSignal.timeout` and its time ran out.
+async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let JSConnectWifiOptions {
         ssid,
@@ -160,11 +156,17 @@ async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult
     } = options;
     let work = async {
         ensure_wifi_started(&ctx).await?;
-        lxapp
+        match lxapp
             .platform
             .connect_wifi(&ssid, password.as_deref())
             .await
-            .map_err(js_error)
+        {
+            Ok(()) => crate::dismissal::completed(&ctx),
+            Err(error) if lingxia_platform::error::is_user_dismissed(&error) => {
+                crate::dismissal::canceled(&ctx)
+            }
+            Err(error) => Err(js_error(error)),
+        }
     };
     crate::task_object::abortable(&ctx, signal, work).await
 }
@@ -172,6 +174,7 @@ async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult
 /// Scans and resolves the networks in range. Rejects when Wi-Fi is off.
 ///
 /// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_STATE} Wi-Fi is off.
 /// @throws {E_NETWORK} The scan failed.
 async fn get_wifi_list(
@@ -202,16 +205,17 @@ async fn get_connected_wifi(ctx: JSContext) -> JSResult<WifiInfo> {
     Ok(wifi_info(report, 100, true))
 }
 
-/// Subscribes to WiFi connection events and returns the unsubscribe fn.
-fn on_wifi_connected(
+/// Calls `callback` each time the device joins or leaves a Wi-Fi network from now on.
+/// Returns the unsubscribe fn.
+fn on_wifi_change(
     ctx: JSContext,
     callback: JSFunc,
     options: Optional<JSValue>,
 ) -> JSResult<JSFunc> {
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
-        info!("wifi.onConnected called");
-        let callback = crate::callback::reported(&ctx, "lx.network.wifi.onConnected", callback)?;
+        info!("wifi.onChange called");
+        let callback = crate::callback::reported(&ctx, "lx.network.wifi.onChange", callback)?;
         let token = register_app_handler(&ctx, WIFI_CONNECTED_EVENT, callback)?;
         if let Err(err) = ensure_wifi_connected_callback(&ctx) {
             let _ = unregister_app_handler_token(&ctx, WIFI_CONNECTED_EVENT, token);
@@ -223,7 +227,7 @@ fn on_wifi_connected(
             if unsubscribed.get() {
                 return;
             }
-            info!("wifi.onConnected unsubscribe called");
+            info!("wifi.onChange unsubscribe called");
             let remaining = unregister_app_handler_token(&off_ctx, WIFI_CONNECTED_EVENT, token);
             if remaining == 0 {
                 clear_wifi_connected_callback(&off_ctx);
@@ -241,12 +245,15 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 rong::js_api! {
     fn register_api(ctx) {
         namespace WifiApi = crate::namespace::wifi(ctx)?;
-        fn connect(ts_params = "options: ConnectWifiOptions") = connect_wifi;
+        fn connect(
+            ts_params = "options: ConnectWifiOptions",
+            ts_return = "Promise<ConnectWifiResult>"
+        ) = connect_wifi;
         fn list(ts_params = "options?: SignalOptions", ts_return = "Promise<readonly WifiInfo[]>") = get_wifi_list;
         fn current(ts_return = "Promise<WifiInfo>") = get_connected_wifi;
-        fn onConnected(
-            ts_params = "callback: WifiConnectedCallback, options?: SignalOptions",
+        fn onChange(
+            ts_params = "callback: (change: WifiChange) => unknown, options?: SignalOptions",
             ts_return = "() => void"
-        ) = on_wifi_connected;
+        ) = on_wifi_change;
     }
 }

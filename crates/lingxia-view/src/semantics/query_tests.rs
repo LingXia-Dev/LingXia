@@ -389,7 +389,7 @@ fn press_submits_editors_and_drives_keyboard_focus() {
     assert!(
         i.automate("", None, AutomationAct::Press("F13".into()), false, page)
             .unwrap_err()
-            .starts_with("E_UNSUPPORTED")
+            .starts_with("E_NOT_SUPPORTED")
     );
 }
 

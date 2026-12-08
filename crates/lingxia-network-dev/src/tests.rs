@@ -65,16 +65,16 @@ fn handler_binary_body_replaces_the_json_view() {
 
 #[test]
 fn handler_delay_is_bounded() {
-    assert_eq!(fulfilled(json!({ "delay": 250 })).delay_ms, 250);
+    assert_eq!(fulfilled(json!({ "delayMs": 250 })).delay_ms, 250);
     assert_eq!(
-        fulfilled(json!({ "delay": MAX_DELAY_MS })).delay_ms,
+        fulfilled(json!({ "delayMs": MAX_DELAY_MS })).delay_ms,
         MAX_DELAY_MS
     );
     for bad in [
-        json!({ "delay": MAX_DELAY_MS + 1 }),
-        json!({ "delay": -1 }),
-        json!({ "delay": 1.5 }),
-        json!({ "delay": "10" }),
+        json!({ "delayMs": MAX_DELAY_MS + 1 }),
+        json!({ "delayMs": -1 }),
+        json!({ "delayMs": 1.5 }),
+        json!({ "delayMs": "10" }),
     ] {
         assert!(handler(bad.clone()).is_err(), "{bad} should be rejected");
     }
@@ -106,7 +106,7 @@ fn handler_patch_and_hang() {
         json!({ "patchJson": {} }),
         json!({ "continue": true, "patchJson": {}, "status": 200 }),
         json!({ "hang": true, "continue": true }),
-        json!({ "hang": true, "delay": 10 }),
+        json!({ "hang": true, "delayMs": 10 }),
         json!({ "hang": true, "abort": "failed" }),
         json!({ "hang": false }),
         json!({ "hang": 1 }),
@@ -135,8 +135,11 @@ fn patch_applies_to_json_bodies_only() {
 fn handler_kinds_are_exclusive() {
     let err = handler(json!({ "status": 500, "abort": "failed" })).unwrap_err();
     assert!(err.contains("abort") && err.contains("'status'"), "{err}");
-    let err = handler(json!({ "continue": true, "delay": 5 })).unwrap_err();
-    assert!(err.contains("continue") && err.contains("'delay'"), "{err}");
+    let err = handler(json!({ "continue": true, "delayMs": 5 })).unwrap_err();
+    assert!(
+        err.contains("continue") && err.contains("'delayMs'"),
+        "{err}"
+    );
     let err = handler(json!({ "abort": "failed", "continue": true })).unwrap_err();
     assert!(err.contains("choose one"), "{err}");
 }
@@ -343,6 +346,7 @@ mod interceptor {
 
     #[test]
     fn routes_fulfill_abort_and_expire_in_logic_fetch() {
+        let _serial = serial();
         install(
             "https://api.test/v1/devices/*",
             Some("PATCH"),
@@ -452,6 +456,7 @@ mod interceptor {
 
     #[test]
     fn patches_the_real_response_and_holds_a_hang_until_released() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-patch";
         const OWNER: &str = "network-interceptor-patch-run";
         let base = json_server(r#"{"devices":[{"id":"d1"}],"total":1,"cursor":"x"}"#, 2);
@@ -519,6 +524,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn records_request_and_serves_binary_and_delayed_responses() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-record";
         const OWNER: &str = "network-interceptor-record-run";
         let out = eval_with_interceptor(
@@ -526,10 +532,10 @@ ${{error && error.stack}}` }});
             OWNER,
             r#"(async () => { try {
               const out = {};
-              __route('https://api.test/echo', { status: 201, delay: 60 });
+              __route('https://api.test/echo', { status: 201, delayMs: 60 });
               __route('https://api.test/bytes', { body: new Uint8Array([0, 1, 255]) });
               __route('https://api.test/buffer', { body: new Uint8Array([7, 8]).buffer });
-              __route('https://api.test/slow', { delay: 5000 });
+              __route('https://api.test/slow', { delayMs: 5000 });
               try {
                 __route('https://api.test/x', { status: 500, abort: 'failed' });
                 out.mixed = 'accepted';
@@ -638,6 +644,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn sse_routes_stream_to_fetch_and_hold_open_without_drop() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-sse-fetch";
         const OWNER: &str = "network-interceptor-sse-fetch-run";
         let out = eval_with_interceptor(
@@ -747,6 +754,9 @@ ${{error && error.stack}}` }});
             assert!(routes.mocks.set(APP).unwrap().errors.is_empty());
         });
         clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+        });
     }
 
     #[test]
@@ -924,6 +934,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn rong_sse_is_routed_and_reconnects_with_last_event_id() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-rong-sse";
         const OWNER: &str = "network-interceptor-rong-sse-run";
         let real = sse_server("id: r1\ndata: from the server\n\n");
@@ -1031,6 +1042,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn a_routed_sse_sees_method_and_body_and_fails_as_the_native_client() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-sse-post";
         const OWNER: &str = "network-interceptor-sse-post-run";
         let out = eval_with_interceptor(
@@ -1333,6 +1345,8 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn unwatched_calls_reach_the_natives_and_wrapping_is_idempotent() {
+        // Another test's run turns interception on process-wide.
+        let _serial = serial();
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

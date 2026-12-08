@@ -110,7 +110,7 @@ const task = lx.network.upload(presignedUrl, {
   type: contentType,
 });
 for await (const { fraction } of task) updateProgress(fraction ?? 0);
-const response = await task.result; // { status, ok, headers, text, json() }
+const response = await task.result; // { status, ok, headers, text(), json() }: bodies read as on LxFile
 ```
 
 - Any HTTP status resolves: check `ok` before reporting success.
@@ -124,7 +124,7 @@ const response = await task.result; // { status, ok, headers, text, json() }
 from `name`'s extension, so branch on `type`, never on `path`.
 
 ```ts
-const r = await lx.pick.media({ types: ['image', 'video'] })
+const r = await lx.pick.media({ kinds: ['image', 'video'] })
 if (r.status === 'canceled') return
 const videos = r.files.filter(f => f.type.startsWith('video/'))
 ```
@@ -154,7 +154,8 @@ per lxapp, 16 GiB for userdata plus usercache across the host.
 
 Over a limit, a write, copy, move or download rejects `E_QUOTA` with `reason`
 `'storageQuotaExceeded'` and `data: StorageQuotaErrorData` (`quota`: `temp`,
-`usercache`, `userdata` or `host`; `limitBytes`; `usedBytes` except for `host`;
+`usercache`, `userdata`, `host`, or `storage` for `lx.storage` past 20 MiB; `limitBytes`;
+`usedBytes` except for `host`;
 `requestedBytes`, the file's size, when known): the lxapp deletes its
 own files; for `host` it can only trim its own share. A full device rejects `E_IO`
 with `reason` `'storageFull'` and `data: StorageFullErrorData` (`bytesToFree` when
@@ -173,13 +174,13 @@ known): ask the person to free space on the device.
 
 ## Host cache
 
-`lx.host.cache` works only in the [Control app](../app/control-app.md); elsewhere
+`lx.control.cache` works only in the [Control app](../app/control-app.md); elsewhere
 its calls fail `E_PERMISSION_DENIED`. For a product-wide "clear cache" setting:
 
 ```ts
 if (lx.app.info.role !== 'control') return;
-const reclaimableBytes = await lx.host.cache.size();
-const result = await lx.host.cache.clear();
+const reclaimableBytes = await lx.control.cache.size();
+const result = await lx.control.cache.clear();
 // result: { freedBytes, skippedActivePaths, webview, failures }
 ```
 

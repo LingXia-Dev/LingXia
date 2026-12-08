@@ -12,7 +12,7 @@ export default definePage({
   setup(page) {
     const share = async (options: ShareOptions) => {
       const { outcome } = await lx.share(options);
-      page.set({ status: outcome === 'dismissed' ? 'canceled' : outcome === 'completed' ? 'shared' : 'opened' });
+      page.set({ status: outcome === 'user' ? 'canceled' : outcome === 'completed' ? 'shared' : 'opened' });
     };
 
     return {
@@ -21,10 +21,10 @@ export default definePage({
           return share({ title: lx.app.t('share.title'), text: lx.app.t('share.plainText') });
         },
         shareCurrentPage() {
-          return share({ title: lx.app.t('share.title'), page: { query: { from: 'share-demo' } } });
+          return share({ title: lx.app.t('share.title'), page: { params: { from: 'share-demo' } } });
         },
         async chooseImage() {
-          const result = await lx.pick.media({ limit: 1, types: ['image'] });
+          const result = await lx.pick.media({ limit: 1, kinds: ['image'] });
           page.set(result.status === 'canceled' ? { status: 'noImage' } : { status: 'image', selectedImagePath: result.files[0].path });
         },
         async shareSelectedImage() {

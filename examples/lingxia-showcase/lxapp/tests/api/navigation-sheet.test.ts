@@ -4,7 +4,7 @@ import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { eventually } from '@lingxia/test/showcase/helpers/poll.js';
 import type { appState } from '../../logic/app.js';
 
-// `lx.nav.go({ app }, { placement: 'sheet' })`: another lxapp rises as a bottom sheet over this
+// `lx.nav.open({ app }, { placement: 'sheet' })`: another lxapp rises as a bottom sheet over this
 // one. Hosts with `nav.appSheet` run the sheet contract; hosts without it (desktop) open the app
 // as usual, so a new platform's implementation is checked by the same file.
 
@@ -18,23 +18,24 @@ type Refused = { code: string; reason: string | null; message: string };
 const pick = (opened: Opened, ...keys: (keyof Opened)[]) =>
   Object.fromEntries(keys.map((key) => [key, opened[key]]));
 
-const isOpen = (list: LxAppRuntimeInfo[], appid: string): boolean =>
+const isOpen = (list: readonly LxAppRuntimeInfo[], appid: string): boolean =>
   list.some((row) => row.appId === appid && row.status === 'opened');
 
 async function supportsSheets(t: Fixture): Promise<boolean> {
   return t.app.logic.eval(({ lx }) => lx.supports('nav.appSheet'));
 }
 
-/** Open `app` from the showcase's Logic and keep its handle; `onClose` reasons land in a log. */
+/** Open `app` from the showcase's Logic and keep its handle; the reasons it closed with land in a log. */
 function open(t: Fixture, app: string, options: Record<string, unknown>, page?: string): Promise<Opened> {
   return t.app.logic.eval(async ({ lx }, app, options, page, log) => {
     const g = globalThis as Record<string, unknown>;
     const reasons = (g[log] ??= {}) as Record<string, string[]>;
     const started = Date.now();
     const target = page ? { app, page } : { app };
-    const sheet = await lx.nav.go(target, options as Parameters<typeof lx.nav.go>[1] & { placement: 'sheet' });
+    const sheet = lx.nav.open(target, options as { placement: 'sheet' });
+    await sheet.opened;
     const ms = Date.now() - started;
-    sheet.onClose((event) => { (reasons[app] ??= []).push(event.reason); });
+    void sheet.closed.then((event) => { (reasons[app] ??= []).push(event.reason); });
     (g[`${log}:${app}`] as unknown) = sheet;
     return { kind: sheet.kind, placement: sheet.placement, alive: sheet.alive, ms };
   }, app, options, page ?? '', LOG);
@@ -60,7 +61,7 @@ function closeHandle(t: Fixture, app: string): Promise<boolean> {
 function refusal(t: Fixture, options: unknown, target: Record<string, unknown> = { app: CHAT }): Promise<Refused | null> {
   return t.app.logic.eval(async ({ lx }, options, target) => {
     try {
-      await lx.nav.go(target as { app: string }, options as { placement: 'sheet' });
+      await lx.nav.open(target as { app: string }, options as { placement: 'sheet' }).opened;
       return null;
     } catch (error) {
       const e = error as { code?: string; reason?: string; message?: string };
@@ -112,7 +113,7 @@ async function windowShowsContent(t: Fixture, what: string): Promise<void> {
 
 test('a sheet rises over its opener, reports how it closed, and keeps one at a time', {
   id: 'NAV-SHEET-001',
-  covers: ['lx.nav.go', 'SheetSurface.onClose', 'SheetSurface.close'],
+  covers: ['lx.nav.open', 'AppSurface.opened', 'AppSurface.closed', 'AppSurface.close'],
   app: SHOWCASE_APP_ID,
   timeout: 120_000,
 }, async (t) => {
@@ -125,7 +126,7 @@ test('a sheet rises over its opener, reports how it closed, and keeps one at a t
   await t.step('opens over the opener: a sheet handle, the opener stays current', async () => {
     const opened = await open(t, CHAT, { placement: 'sheet' }, 'chat');
     expect(pick(opened, 'kind', 'placement', 'alive')).toEqual({ kind: 'app', placement: 'sheet', alive: true });
-    // A host may still be presenting it when `go` resolves.
+    // A host may still be presenting it when `opened` settles.
     await eventually(() => manager.list(), (list) => isOpen(list, CHAT), { describe: 'the sheet to open' });
     // Off the lxapp stack: the opener is still the current lxapp under it.
     expect((await manager.current()).appId).toBe(SHOWCASE_APP_ID);
@@ -142,9 +143,9 @@ test('a sheet rises over its opener, reports how it closed, and keeps one at a t
     await eventually(() => manager.list(), (list) => !isOpen(list, CHAT), { describe: 'the replaced sheet to close' });
   });
 
-  await t.step('close() closes it: programmatic', async () => {
+  await t.step('close() closes it: api', async () => {
     expect(await closeHandle(t, GALLERY)).toBe(false);
-    await expect.poll(() => reasons(t, GALLERY)).toEqual(['programmatic']);
+    await expect.poll(() => reasons(t, GALLERY)).toEqual(['api']);
     await eventually(() => manager.list(), (list) => !isOpen(list, GALLERY), { describe: 'the sheet to close' });
   });
 
@@ -159,7 +160,7 @@ test('a sheet rises over its opener, reports how it closed, and keeps one at a t
       void lx.nav.go({ app });
       return 'scheduled';
     }, CHAT);
-    await expect.poll(() => reasons(t, GALLERY)).toEqual(['programmatic', 'replaced']);
+    await expect.poll(() => reasons(t, GALLERY)).toEqual(['api', 'replaced']);
     await eventually(async () => (await manager.current()).appId, (appid) => appid === CHAT, {
       describe: 'chat to be current full screen',
     });
@@ -169,7 +170,11 @@ test('a sheet rises over its opener, reports how it closed, and keeps one at a t
   await t.step('the sheet closes with the lxapp it was opened over', async () => {
     const chat = t.automation.lxapp(CHAT);
     await eventually(() => chat.logic.eval(() => true), (ready) => ready, { describe: 'chat Logic', retryIf: () => true });
-    const placement = await chat.logic.eval(async ({ lx }, app) => (await lx.nav.go({ app }, { placement: 'sheet' })).placement, GALLERY);
+    const placement = await chat.logic.eval(async ({ lx }, app) => {
+      const sheet = lx.nav.open({ app }, { placement: 'sheet' });
+      await sheet.opened;
+      return sheet.placement;
+    }, GALLERY);
     expect(placement).toBe('sheet');
     await manager.close({ app: CHAT });
     await eventually(() => manager.list(), (list) => !isOpen(list, CHAT) && !isOpen(list, GALLERY), {
@@ -180,7 +185,7 @@ test('a sheet rises over its opener, reports how it closed, and keeps one at a t
 
 test('the opener keeps running under its sheet, and a reopen returns the same handle', {
   id: 'NAV-SHEET-006',
-  covers: ['lx.nav.go', 'SheetSurface.onClose'],
+  covers: ['lx.nav.open', 'AppSurface.closed'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
@@ -188,35 +193,56 @@ test('the opener keeps running under its sheet, and a reopen returns the same ha
   await closeAll(t);
   t.defer(() => closeAll(t));
   t.defer(() => forgetHandles(t));
-  const lifecycle = () => t.app.logic.eval(({ appInstance }) => {
-    const instance = appInstance() as unknown as { state: typeof appState } | null;
-    if (!instance) throw new Error('App instance missing');
-    return { shows: instance.state.lifecycle.shows, hides: instance.state.lifecycle.hides };
+  const lifecycle = () => t.app.logic.eval(() => {
+    const state = (globalThis as unknown as { showcaseAppState?: typeof appState }).showcaseAppState;
+    if (!state) throw new Error('App state missing');
+    return { shows: state.lifecycle.shows, hides: state.lifecycle.hides };
   });
   const before = await lifecycle();
 
   await t.step('the opener gets no onHide or onShow around a sheet', async () => {
     await open(t, GALLERY, { placement: 'sheet' });
     await closeHandle(t, GALLERY);
-    await expect.poll(() => reasons(t, GALLERY)).toEqual(['programmatic']);
+    await expect.poll(() => reasons(t, GALLERY)).toEqual(['api']);
     expect(await lifecycle()).toEqual(before);
   });
 
   await t.step('opening the shown sheet again returns the same handle', async () => {
     const same = await t.app.logic.eval(async ({ lx }, app) => {
-      const first = await lx.nav.go({ app }, { placement: 'sheet' });
-      const second = await lx.nav.go({ app }, { placement: 'sheet', size: { height: '50%' } });
+      const first = lx.nav.open({ app }, { placement: 'sheet' });
+      await first.opened;
+      const second = lx.nav.open({ app }, { placement: 'sheet', size: { height: '50%' } });
+      await second.opened;
       const same = first === second && second.alive;
       await second.close();
       return same;
     }, CHAT);
     expect(same).toBe(true);
   });
+
+  await t.step('a sheet has no show, hide or focus: it is shown until it closes', async () => {
+    const codes = await t.app.logic.eval(async ({ lx }, app) => {
+      const sheet = lx.nav.open({ app }, { placement: 'sheet' });
+      await sheet.opened;
+      const codes: string[] = [];
+      for (const method of ['show', 'hide', 'focus']) {
+        try {
+          await (sheet as unknown as Record<string, () => Promise<void>>)[method]();
+          codes.push('resolved');
+        } catch (error) {
+          codes.push((error as { code?: string }).code ?? '');
+        }
+      }
+      await sheet.close();
+      return codes;
+    }, GALLERY);
+    expect(codes).toEqual(['E_NOT_SUPPORTED', 'E_NOT_SUPPORTED', 'E_NOT_SUPPORTED']);
+  });
 });
 
 test('the same lxapp moves between sheet and full screen and shows its page each time', {
   id: 'NAV-SHEET-002',
-  covers: ['lx.nav.go'],
+  covers: ['lx.nav.go', 'lx.nav.open'],
   app: SHOWCASE_APP_ID,
   timeout: 120_000,
 }, async (t) => {
@@ -253,7 +279,7 @@ async function tapOutside(t: Fixture, at: [number, number]): Promise<void> {
       await t.app.gesture.tap(at);
       return;
     } catch (error) {
-      if ((error as { code?: string }).code === 'E_UNSUPPORTED' || Date.now() > deadline) throw error;
+      if ((error as { code?: string }).code === 'E_NOT_SUPPORTED' || Date.now() > deadline) throw error;
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
     }
   }
@@ -261,7 +287,7 @@ async function tapOutside(t: Fixture, at: [number, number]): Promise<void> {
 
 test('a user dismisses a sheet by tapping outside it, unless it is not dismissible', {
   id: 'NAV-SHEET-004',
-  covers: ['lx.nav.go', 'SheetSurface.onClose'],
+  covers: ['lx.nav.open', 'AppSurface.closed'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
@@ -277,7 +303,7 @@ test('a user dismisses a sheet by tapping outside it, unless it is not dismissib
   try {
     await tapOutside(t, outside);
   } catch (error) {
-    if ((error as { code?: string }).code !== 'E_UNSUPPORTED') throw error;
+    if ((error as { code?: string }).code !== 'E_NOT_SUPPORTED') throw error;
     return t.skip(`the host cannot tap its window: ${String((error as Error).message)}`);
   }
 
@@ -317,7 +343,7 @@ test('a user dismisses a sheet by tapping outside it, unless it is not dismissib
 
 test('a host without sheets opens the app as usual', {
   id: 'NAV-SHEET-003',
-  covers: ['lx.nav.go'],
+  covers: ['lx.nav.open'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
@@ -330,7 +356,7 @@ test('a host without sheets opens the app as usual', {
 
 test('sheet options are checked before anything opens', {
   id: 'NAV-SHEET-005',
-  covers: ['lx.nav.go'],
+  covers: ['lx.nav.open'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const cases: [string, unknown][] = [

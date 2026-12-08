@@ -32,8 +32,13 @@ const BINDING_CLASS_BLOCK =
 
 function featureDeclaration() {
   const entries = JSON.parse(readFileSync(join(workspaceDir, "crates/lingxia-logic/src/features.json"), "utf8"));
-  const keys = entries.map((entry) => entry.key).sort();
-  return `/** Feature contracts generated from the runtime registry. */\nexport type LxFeature = ${keys.map(key => `'${key}'`).join(" | ")};\n`;
+  const sorted = [...entries].sort((a, b) => a.key.localeCompare(b.key));
+  for (const entry of sorted) {
+    if (!entry.description) throw new Error(`features.json: ${entry.key} has no description`);
+  }
+  // A map, not a bare union, so each key carries its description into the editor.
+  const members = sorted.map((entry) => `  /** ${entry.description} */\n  '${entry.key}': true;`).join("\n");
+  return `/** What \`lx.supports\` answers, one key per capability, rooted at the member it guards. */\nexport interface LxFeatureMap {\n${members}\n}\n\n/** A key \`lx.supports\` answers. */\nexport type LxFeature = keyof LxFeatureMap;\n`;
 }
 
 function dropBindingClasses(source) {

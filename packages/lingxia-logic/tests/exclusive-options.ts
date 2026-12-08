@@ -10,8 +10,8 @@ import type {
   TransferProgress,
   UploadResult,
   CompressVideoResult,
-  HostAppUpdateTask,
-  HostAppUpdateResult,
+  ControlUpdateTask,
+  ControlUpdateResult,
   DownloadTask,
   DownloadsDownloadResult,
 } from "../src/index.js";
@@ -133,7 +133,7 @@ async function pickFileShapes(): Promise<void> {
   // Library or camera in one call; the camera route takes `capture`'s camera options.
   await lx.pick.media({ sources: ["library", "camera"], camera: { facing: "front", maxDurationMs: 30_000 } });
   const camera: CameraOptions = { facing: "back" };
-  await lx.pick.capture({ ...camera, type: "video" });
+  await lx.pick.capture({ ...camera, kind: "video" });
   // @ts-expect-error a source is the library or the camera
   await lx.pick.media({ sources: ["album"] });
   // @ts-expect-error the old name is gone
@@ -141,7 +141,7 @@ async function pickFileShapes(): Promise<void> {
   // @ts-expect-error `facing` is the camera's, not the call's
   await lx.pick.media({ facing: "front" });
   // @ts-expect-error capture records one kind
-  await lx.pick.capture({ type: "both" });
+  await lx.pick.capture({ kind: "both" });
 }
 
 // Every task is its result plus one stream of `TransferProgress` that returns the result.
@@ -171,23 +171,23 @@ async function uploadAnswers(options: UploadOptions): Promise<void> {
   const answer: UploadResult = await lx.network.upload("https://example.com/upload", options).result;
   if (!answer.ok) {
     const status: number = answer.status;
-    const body: string = answer.text;
+    const body: string = await answer.text();
     void status;
     void body;
   }
-  const parsed: { id: string } = answer.json<{ id: string }>();
+  const parsed: { id: string } = await answer.json<{ id: string }>();
   void parsed;
   // @ts-expect-error the status is `status`
   void answer.statusCode;
 }
 
-async function otherTasks(clip: string, update: HostAppUpdateTask): Promise<void> {
+async function otherTasks(clip: string, update: ControlUpdateTask): Promise<void> {
   const compress = lx.media.compressVideo(clip);
   for await (const { fraction } of compress) void fraction;
   const compressed: CompressVideoResult = await compress.result;
   void compressed;
   for await (const { loaded } of update) void loaded;
-  const applied: HostAppUpdateResult = await update.result;
+  const applied: ControlUpdateResult = await update.result;
   void applied;
   // @ts-expect-error an update cannot be paused
   void update.pause;

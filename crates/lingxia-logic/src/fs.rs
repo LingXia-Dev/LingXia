@@ -134,7 +134,7 @@ async fn open_file_with_viewer(
 }
 
 /// Open a local file for the person to read; its type comes from the path's
-/// extension, or `mimeType`. Resolves once it is shown.
+/// extension, or `type`. Resolves once it is shown.
 ///
 /// @example
 /// ```ts
@@ -168,12 +168,12 @@ async fn open_file_scoped(
                 })?;
             match key.as_str() {
                 "viewer" => viewer = value,
-                "mimeType" => mime_type = value,
+                "type" => mime_type = value,
                 // `placement` is the name a surface API would use; a file has a viewer instead.
                 _ => {
                     return Err(js_error_from_business_code_with_detail(
                         1002,
-                        format!("openFile has no option '{key}'; it accepts 'viewer', 'mimeType'"),
+                        format!("openFile has no option '{key}'; it accepts 'viewer', 'type'"),
                     ));
                 }
             }
@@ -221,10 +221,9 @@ struct JSFsMkdirOptions {
     recursive: Option<bool>,
 }
 
-#[derive(FromJSObject)]
+#[derive(Default, FromJSObject)]
 #[ts_skip]
 struct JSFsWriteOptions {
-    data: JSValue,
     encoding: Option<String>,
     overwrite: Option<bool>,
 }
@@ -389,7 +388,12 @@ fn selected_file(
 
     if is_platform_file_reference(path) {
         let uri = lxapp.grant_transient_file_reference(path).map_err(|err| {
-            js_internal_error(format!("pick.file failed to grant file access: {err}"))
+            crate::i18n::js_refused_error(
+                lingxia_error::code::IO,
+                lingxia_error::Error::internal(format!(
+                    "pick.file failed to grant file access: {err}"
+                )),
+            )
         })?;
         return Ok((uri, None));
     }
@@ -492,7 +496,8 @@ fn selected_directory_path_to_uri(
 ///
 /// @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
 /// @throws {E_ABORT} `signal` aborted.
-/// @throws {E_INTERNAL} The picker failed or returned a file the lxapp cannot read.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+/// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
 async fn pick_file(ctx: JSContext, options: Optional<JSPickFileOptions>) -> JSResult<JSObject> {
     pick_file_scoped(ctx, None, options).await
 }
@@ -520,7 +525,8 @@ async fn pick_file_scoped(
 ///
 /// @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
 /// @throws {E_ABORT} `signal` aborted.
-/// @throws {E_INTERNAL} The picker failed or returned a file the lxapp cannot read.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+/// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
 async fn pick_files(ctx: JSContext, options: Optional<JSPickFileOptions>) -> JSResult<JSObject> {
     pick_files_scoped(ctx, None, options).await
 }
@@ -587,7 +593,7 @@ async fn run_file_picker(
     let work = async move {
         lingxia_service::file::pick_files(&*app.platform, request)
             .await
-            .map_err(js_error)
+            .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
     };
     let temp_dir = lxapp.temp_dir.clone();
     let owner = crate::ui::owner_end(&lxapp);
@@ -646,6 +652,7 @@ async fn run_file_picker(
 /// @supports pick.directory
 /// @throws {E_NOT_SUPPORTED} No system folder picker and `defaultPath` is not in lxapp storage.
 /// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 async fn pick_directory(
     ctx: JSContext,
     options: Optional<JSPickDirectoryOptions>,
@@ -677,7 +684,7 @@ async fn pick_directory_scoped(
     let work = async move {
         lingxia_service::file::pick_directory(&*app.platform, request)
             .await
-            .map_err(js_error)
+            .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
     };
     let owner = crate::ui::owner_end(&lxapp);
     let result = crate::pick::abortable(
@@ -1093,7 +1100,9 @@ fn filesystem_error(err: std::io::Error, api_name: &'static str) -> rong::RongJS
         std::io::ErrorKind::PermissionDenied => {
             js_error_from_business_code_with_detail(3000, format!("{api_name}: permission denied"))
         }
-        _ => js_internal_error(format!("{api_name} failed: {err}")),
+        _ => js_error(lingxia_error::Error::io(format!(
+            "{api_name} failed: {err}"
+        ))),
     }
 }
 
@@ -1300,31 +1309,39 @@ impl JSLxFile {
     }
 
     /// Read the complete file as strict UTF-8 text.
+    ///
+    /// @throws {E_INVALID_DATA} The file is not UTF-8.
     #[js_method]
     async fn text(&self) -> JSResult<String> {
         let lxapp = self.lxapp()?;
         let bytes =
             read_managed_file(&lxapp, self.plugin_id.as_deref(), &self.path, "LxFile.text")?;
         String::from_utf8(bytes).map_err(|err| {
-            js_invalid_parameter_error(format!("LxFile.text invalid utf8 data: {err}"))
+            js_error(lingxia_error::Error::invalid_data(format!(
+                "LxFile.text invalid utf8 data: {err}"
+            )))
         })
     }
 
     /// Read and parse the complete file as JSON; `json<T>()` names the
     /// parsed shape, unchecked.
     ///
-    /// @throws {E_INVALID_ARG} The file is not UTF-8 or not valid JSON.
+    /// @throws {E_INVALID_DATA} The file is not UTF-8 or not valid JSON.
     #[js_method(ts_return = "Promise<unknown>")]
     async fn json(&self, ctx: JSContext) -> JSResult<JSValue> {
         let lxapp = self.lxapp()?;
         let bytes =
             read_managed_file(&lxapp, self.plugin_id.as_deref(), &self.path, "LxFile.json")?;
         let text = String::from_utf8(bytes).map_err(|err| {
-            js_invalid_parameter_error(format!("LxFile.json invalid utf8 data: {err}"))
+            js_error(lingxia_error::Error::invalid_data(format!(
+                "LxFile.json invalid utf8 data: {err}"
+            )))
         })?;
-        text.as_str()
-            .json_to_js_value(&ctx)
-            .map_err(|err| js_invalid_parameter_error(format!("LxFile.json invalid JSON: {err}")))
+        text.as_str().json_to_js_value(&ctx).map_err(|err| {
+            js_error(lingxia_error::Error::invalid_data(format!(
+                "LxFile.json invalid JSON: {err}"
+            )))
+        })
     }
 
     /// Read the complete file as a Base64 string.
@@ -1558,7 +1575,8 @@ async fn fs_read_dir_scoped(
 ///
 /// @throws {E_INVALID_ARG} A read-only or outside path, or one through a symlink.
 /// @throws {E_NOT_FOUND} The parent is missing without `recursive`.
-/// @throws {E_INTERNAL} The OS refused.
+/// @throws {E_PERMISSION_DENIED} The OS refused access.
+/// @throws {E_IO} The OS failed the write.
 async fn fs_mkdir(
     ctx: JSContext,
     path: String,
@@ -1600,23 +1618,30 @@ async fn fs_mkdir_scoped(
 ///
 /// @example
 /// ```ts
-/// await lx.fs.write('notes/today.md', { data: '# Today' });
+/// await lx.fs.write('notes/today.md', '# Today');
 /// ```
 ///
 /// @throws {E_INVALID_ARG} A read-only path, or data that does not encode.
 /// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
 /// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_ALREADY_EXISTS} A file already there with `overwrite: false`.
-async fn fs_write(ctx: JSContext, path: String, options: JSFsWriteOptions) -> JSResult<()> {
-    fs_write_scoped(ctx, None, path, options).await
+async fn fs_write(
+    ctx: JSContext,
+    path: String,
+    data: JSValue,
+    options: Optional<JSFsWriteOptions>,
+) -> JSResult<()> {
+    fs_write_scoped(ctx, None, path, data, options).await
 }
 
 async fn fs_write_scoped(
     ctx: JSContext,
     plugin_id: Option<String>,
     path: String,
-    options: JSFsWriteOptions,
+    data: JSValue,
+    options: Optional<JSFsWriteOptions>,
 ) -> JSResult<()> {
+    let options = options.0.unwrap_or_default();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let path = resolve_writable_path(&lxapp, plugin_id.as_deref(), &path, "fs.write", "path")?;
     ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.write", "path")?;
@@ -1624,7 +1649,7 @@ async fn fs_write_scoped(
     if !overwrite {
         ensure_not_exists(&path.path, "fs.write")?;
     }
-    let bytes = js_value_to_bytes(options.data, options.encoding.as_deref(), "fs.write")?;
+    let bytes = js_value_to_bytes(data, options.encoding.as_deref(), "fs.write")?;
     ensure_write_quota(&lxapp, &path, bytes.len() as u64, None, false)?;
     storage::with_disk_pressure_recovery(
         &path.path,
@@ -1808,7 +1833,8 @@ async fn fs_rename_scoped(
 /// @throws {E_NOT_FOUND} Nothing at the path.
 /// @throws {E_INVALID_ARG} A read-only path, or one through a symlink.
 /// @throws {E_INVALID_STATE} A non-empty directory without `recursive`; `reason` is `'directoryNotEmpty'`.
-/// @throws {E_INTERNAL} The OS refused.
+/// @throws {E_PERMISSION_DENIED} The OS refused access.
+/// @throws {E_IO} The OS failed the removal.
 async fn fs_remove(
     ctx: JSContext,
     path: String,
@@ -1828,8 +1854,7 @@ async fn fs_remove_scoped(
     ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.remove", "path")?;
     let metadata = symlink_metadata(&path, "fs.remove")?;
     if metadata.is_file() || metadata.file_type().is_symlink() {
-        std::fs::remove_file(&path.path)
-            .map_err(|err| js_internal_error(format!("fs.remove file failed: {err}")))?;
+        std::fs::remove_file(&path.path).map_err(|err| filesystem_error(err, "fs.remove"))?;
     } else if metadata.is_dir() {
         if options.0.unwrap_or_default().recursive.unwrap_or(false) {
             std::fs::remove_dir_all(&path.path)
@@ -1841,7 +1866,7 @@ async fn fs_remove_scoped(
                 "directoryNotEmpty",
                 "fs.remove directory is not empty; pass recursive: true",
             ),
-            _ => js_internal_error(format!("fs.remove directory failed: {err}")),
+            _ => filesystem_error(err, "fs.remove"),
         })?;
     } else {
         return Err(js_invalid_parameter_error(
@@ -1939,8 +1964,8 @@ pub(crate) fn plugin_fs_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSR
     let p = pid.clone();
     ns.set(
         "write",
-        JSFunc::new(ctx, move |ctx, path, options| {
-            fs_write_scoped(ctx, Some(p.clone()), path, options)
+        JSFunc::new(ctx, move |ctx, path, data, options| {
+            fs_write_scoped(ctx, Some(p.clone()), path, data, options)
         })?
         .name("write")?,
     )?;
@@ -2001,7 +2026,7 @@ rong::js_api! {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
         fn openFile(
             ts_params = "path: ManagedPath, options?: OpenFileOptions",
-            ts_return = "void"
+            ts_return = "Promise<void>"
         ) = open_file;
     }
 }
@@ -2038,7 +2063,9 @@ rong::js_api! {
             ts_return = "Promise<readonly DirEntry[]>"
         ) = fs_read_dir;
         fn mkdir(ts_params = "path: ManagedPath, options?: FsMkdirOptions") = fs_mkdir;
-        fn write(ts_params = "path: ManagedPath, options: FsWriteOptions") = fs_write;
+        fn write(
+            ts_params = "path: ManagedPath, data: string | BinaryFileData, options?: FsWriteOptions"
+        ) = fs_write;
         fn copy(ts_params = "source: ManagedPath, options: FsCopyOptions") = fs_copy;
         fn rename(ts_params = "source: ManagedPath, options: FsRenameOptions") = fs_rename;
         fn remove(ts_params = "path: ManagedPath, options?: FsRemoveOptions") = fs_remove;

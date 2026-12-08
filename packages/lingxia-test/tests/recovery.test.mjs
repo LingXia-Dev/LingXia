@@ -116,10 +116,10 @@ test("a hung raw-driver eval cannot be taken back: it is named and the run stops
 // The host times an eval out natively, outside the spec's tracked timers.
 const hostSetTimeout = globalThis.setTimeout;
 
-/** A Logic eval the host answers only when its budget runs out, as `E_EVAL_TIMEOUT`. */
+/** A Logic eval the host answers only when its budget runs out, as `E_TIMEOUT` `evalTimedOut`. */
 function evalAnsweredAtItsDeadline(world, script) {
   world.setEval(script, ({ timeoutMs }) => new Promise((_, reject) => {
-    hostSetTimeout(() => reject(Object.assign(new Error("lxapp eval timed out"), { code: "E_EVAL_TIMEOUT" })), timeoutMs);
+    hostSetTimeout(() => reject(Object.assign(new Error("lxapp eval timed out"), { code: "E_TIMEOUT", reason: "evalTimedOut" })), timeoutMs);
   }));
 }
 

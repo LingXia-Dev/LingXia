@@ -42,14 +42,14 @@ rong::js_api! {
 /// dismisses the sheet, picker or camera, otherwise `{ status: 'ok', files }`.
 ///
 /// @supports pick.camera
-/// @throws {E_INVALID_ARG} A `sources` or `types` entry outside its union, an empty `sources`,
+/// @throws {E_INVALID_ARG} A `sources` or `kinds` entry outside its union, an empty `sources`,
 /// or a `limit` of 0.
 /// @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
 /// such a host opens the library without asking.
 /// @throws {E_ABORT} `signal` aborted; the source sheet is closed.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-/// @throws {E_INTERNAL} The picker failed or returned an invalid payload.
+/// @throws {E_IO} The picker failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JSResult<JSObject> {
     let opts = options.0.unwrap_or_default();
     if opts.count == Some(0) {
@@ -58,7 +58,7 @@ async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JS
         ));
     }
     let sources = parse_sources(opts.sources)?;
-    let mode = parse_pick_mode(opts.types)?;
+    let mode = parse_pick_mode(opts.kinds)?;
     let camera = CameraSettings::from_media_option(opts.camera)?;
     let routes = media_routes(&sources, mode, camera_available(&ctx))?;
     let signal = opts.signal.clone();
@@ -166,16 +166,17 @@ fn route_label(route: Route, split: bool) -> I18nKey {
 /// with `sources: ['library', 'camera']`.
 ///
 /// @supports pick.camera
-/// @throws {E_INVALID_ARG} A `type` other than `'image'` or `'video'`.
+/// @throws {E_INVALID_ARG} A `kind` other than `'image'` or `'video'`.
 /// @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
 /// @throws {E_ABORT} `signal` aborted.
-/// @throws {E_INTERNAL} The camera failed or returned an invalid payload.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+/// @throws {E_IO} The camera failed.
 async fn pick_capture(ctx: JSContext, options: JSCaptureOptions) -> JSResult<JSObject> {
     let mode = parse_capture_kind(&options.kind)?;
     if let Some(signal) = options.signal.as_ref() {
         crate::task_object::validate_abort_signal(Some(signal))?;
         if signal.get::<_, bool>("aborted")? {
-            return Err(crate::task_object::abort_error());
+            return Err(crate::task_object::signal_abort_error(&ctx, signal));
         }
     }
     if !camera_available(&ctx) {
@@ -235,7 +236,9 @@ async fn run_pick(
         match lingxia_service::media::pick_media(&*lxapp.platform, request).await {
             Ok(UserChoice::Chosen(picked)) => picked.into_iter().map(MediaKey::from).collect(),
             Ok(UserChoice::Dismissed) => return Ok(None),
-            Err(err) => return Err(js_error(err)),
+            Err(err) => {
+                return Err(crate::i18n::js_refused_error(lingxia_error::code::IO, err));
+            }
         };
 
     let mut out: Vec<crate::pick::PickedFile> = Vec::new();

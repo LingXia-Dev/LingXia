@@ -81,7 +81,7 @@ pub(super) fn build_app_json_from_config(
 
     if let Some(home_bundle) = home_bundle {
         let home_app_id = app.home_app_id.as_deref().ok_or_else(|| {
-            anyhow!("prepared a home lxapp bundle but app.homeAppId is not configured")
+            anyhow!("prepared a control lxapp bundle but app.controlAppId is not configured")
         })?;
         obj.insert("homeAppId".to_string(), serde_json::json!(home_app_id));
         obj.insert(

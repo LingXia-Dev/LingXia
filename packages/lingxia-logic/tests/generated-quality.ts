@@ -4,22 +4,23 @@ import type {
   AppDownloadOptions,
   AppDownloadResult,
   AppLifecycleEventArgs,
-  AppScreenshotResult,
+  ScreenshotResult,
   AppearancePreference,
   ResolvedAppearance,
   DownloadTask,
   DownloadsDownloadOptions,
   DownloadsDownloadResult,
   ClipboardTextResult,
-  ClipboardType,
+  ClipboardKind,
   FileSystemApi,
-  HostAppApi,
+  ControlApi,
   HostOs,
   Lx,
   LxFile,
   PermissionState,
   PreviewMediaHandle,
   PreviewMediaOptions,
+  PreviewMediaSource,
   SystemDownloadsPath,
   VideoInfo,
 } from "../src/index.js";
@@ -33,16 +34,17 @@ declare const page: PageApi<{}, {}, never>;
 declare const appDownload: AppDownloadOptions;
 declare const downloadsDownload: DownloadsDownloadOptions;
 declare const previewOptions: PreviewMediaOptions;
+declare const previewSources: readonly PreviewMediaSource[];
 declare const files: FileSystemApi;
-declare const app: HostAppApi;
+declare const control: ControlApi;
 declare const videoInfo: VideoInfo;
 
 const resolvedAppearance: ResolvedAppearance = lx.app.appearance.get();
 const appearanceUnwatch: () => void = lx.app.appearance.watch(() => {});
 const appearanceSetResult: Promise<void> =
-  lx.host.appearancePreference.set("dark");
+  lx.control.preferences.appearance.set("dark");
 const appearancePreference: AppearancePreference =
-  lx.host.appearancePreference.get();
+  lx.control.preferences.appearance.get();
 const navigationUpdateResult: Promise<void> = page.navigationBar.update({ title: null });
 const tabBarUpdateResult: Promise<void> = lx.app.tabBar.update({ visibility: "auto" });
 const forcedTabBarUpdateResult: Promise<void> = lx.app.tabBar.update({ visibility: "visible" });
@@ -59,8 +61,12 @@ const tabbed: Promise<void> = lx.nav.go({ tab: "home" });
 const otherApp: Promise<void> = lx.nav.go({ app: "lingxia-chat", params: { room: "a" } });
 // @ts-expect-error go({ page }) returns a Promise, not a PageHandle
 const wrongHandle: PageHandle = lx.nav.go({ page: "detail" });
-// @ts-expect-error open only takes a page target
+// @ts-expect-error a tab is switched to with go
 lx.nav.open({ tab: "home" });
+const reusedOrReplaced: Promise<void> = lx.nav.go({ page: "detail" }, { reuse: true, replace: true });
+const reusedOnly: Promise<void> = lx.nav.go({ page: "detail" }, { reuse: true });
+void reusedOrReplaced;
+void reusedOnly;
 // @ts-expect-error open does not take replace/reuse
 lx.nav.open({ page: "detail" }, { replace: true });
 void went;
@@ -80,24 +86,27 @@ lx.nav.go({ page: "detail", query: {} });
 lx.nav.go(-1);
 const appDownloadResult: DownloadTask<AppDownloadResult> = lx.network.download("https://example.com/a.bin", appDownload);
 const downloadsResult: DownloadTask<DownloadsDownloadResult> = lx.network.download("https://example.com/a.bin", downloadsDownload);
-const previewResult: PreviewMediaHandle = lx.media.preview(previewOptions);
+const previewResult: PreviewMediaHandle = lx.media.preview(previewSources, previewOptions);
 const managedFile: LxFile = files.file("lx://userdata/notes.txt");
 const textResult: Promise<string> = managedFile.text();
 const bytesResult: Promise<Uint8Array> = managedFile.bytes();
 const binaryResult: Promise<ArrayBuffer> = managedFile.arrayBuffer();
 const jsonResult: Promise<unknown> = managedFile.json();
-const screenshotResult: Promise<AppScreenshotResult> = app.screenshot();
+const screenshotResult: Promise<ScreenshotResult> = control.screenshot();
 const clipboardWrite: Promise<void> = lx.clipboard.writeText("copied");
 const clipboardText: Promise<ClipboardTextResult> = lx.clipboard.readText();
-const clipboardTypes: Promise<readonly ClipboardType[]> = lx.clipboard.types();
+const clipboardKinds: Promise<readonly ClipboardKind[]> = lx.clipboard.kinds();
 // Control-only is a run-time refusal, not an absent member (rule 2).
-const cacheSize: Promise<number> = lx.host.cache.size();
+const cacheSize: Promise<number> = lx.control.cache.size();
+const buildEnv: 'dev' | 'prod' = lx.host.info.buildEnv;
+// @ts-expect-error the build environment is lx.host.info.buildEnv
+void lx.host.env;
 const notifyPermission: Promise<PermissionState> = lx.device.permission.get('notifications');
 // @ts-expect-error only the four named permissions
 void lx.device.permission.get('microphone');
 const hostOs: HostOs = lx.host.info.os;
-const deviceOs: HostOs = lx.device.info.osName;
-const showArgs: AppLifecycleEventArgs = { source: "lxapp", reason: "switch_back", path: "pages/home/index" };
+const deviceOs: HostOs = lx.device.info.os;
+const showArgs: AppLifecycleEventArgs = { source: "lxapp", reason: "switchBack", page: "home", params: { id: 7 } };
 // @ts-expect-error an App Link reaches `onOpen`; `onShow` carries no scene
 const sceneArgs: AppLifecycleEventArgs = { source: "host", reason: "foreground", scene: 8003 };
 // @ts-expect-error binding-layer class names are not part of the public contract
@@ -135,7 +144,7 @@ export type GeneratedQualityGate = [
   typeof screenshotResult,
   typeof clipboardWrite,
   typeof clipboardText,
-  typeof clipboardTypes,
+  typeof clipboardKinds,
   typeof cacheSize,
   typeof hostOs,
   typeof deviceOs,

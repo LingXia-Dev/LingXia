@@ -160,7 +160,7 @@ public final class GpuPage extends FrameLayout {
             org.json.JSONObject parsed = new org.json.JSONObject(request);
             op = parsed.optString("op");
             allowNotReady = parsed.optBoolean("allowNotReady", false);
-        } catch (org.json.JSONException error) { automationReply(replyId, "{\"error\":\"E_UNSUPPORTED: malformed automation request\"}"); return; }
+        } catch (org.json.JSONException error) { automationReply(replyId, "{\"error\":\"E_NOT_SUPPORTED: malformed automation request\"}"); return; }
         if (!"screenshot".equals(op)) { automationReply(replyId, content.automate(request)); return; }
         // Web views draw into the frame live: one that has not drawn yet fails the capture,
         // which the automation side retries, unless the caller takes its blank box.

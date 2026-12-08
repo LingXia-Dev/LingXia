@@ -59,7 +59,7 @@ test('the Actions page calls page Logic: values, state, pending, errors and a st
 
     await view.testId('actions-find-missing').click();
     await waitForElementAttribute(view, '[data-testid="actions-find-result"]', 'data-status', 'failed');
-    await expect(view.testId('actions-error-code')).toHaveText('E_ORDER_NOT_FOUND');
+    await expect(view.testId('actions-error-code')).toHaveText('ORDER_NOT_FOUND');
     await expect(view.testId('actions-error-message')).toContainText('no order 404');
     await expect(view.testId('actions-error-order')).toHaveText('order #404');
 

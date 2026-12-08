@@ -52,6 +52,9 @@ async fn perform_app_keyboard_macos(
         _ => None,
     };
     let action = request.action;
+    if let AppKeyboardAction::Press { key, .. } = &action {
+        resolve_key(key).map_err(Error::invalid_arg)?;
+    }
 
     let (tx, rx) = oneshot::channel::<Result<String, String>>();
 

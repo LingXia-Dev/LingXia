@@ -192,7 +192,7 @@ pub(super) fn create_lxplugin_from_template(
         } else {
             let first_page_name = "home";
             let lxplugin_ts = format!(
-                "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({first_page_name:?});\n  }},\n}});\n"
+                "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({{ page: {first_page_name:?} }});\n  }},\n}});\n"
             );
             fs::write(target_dir.join("lxplugin.ts"), lxplugin_ts)?;
         }
@@ -358,7 +358,7 @@ pub(super) fn create_lxapp_project(
 ) -> Result<LxAppInfo> {
     let lxapp_dir_name = lxapp_dir_name.trim();
     let lxapp_dir = config.target_dir.join(lxapp_dir_name);
-    // Namespaced by host and lxapp, and must match the host's homeAppId /
+    // Namespaced by host and lxapp, and must match the host's controlAppId /
     // bundle appId -- both read this value. Only the directory name stays
     // simple.
     let app_id = super::types::embedded_lxapp_app_id(&config.name, &slugify(lxapp_dir_name));

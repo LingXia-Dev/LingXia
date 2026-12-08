@@ -40,13 +40,13 @@ async function screenBox(t: Fixture, surface: AndroidNode, testId: string) {
 // Around a GPU page the nav bar takes the page palette's surface colour, which a card on the page
 // also uses, in either scheme; the page config names no colour, so its defaults would differ in dark.
 test('the nav bar takes the GPU page palette in light and in dark on Android', {
-  id: 'CHROME-NAV-PALETTE-ANDROID-001', covers: ['lx.host.appearancePreference.set'],
+  id: 'CHROME-NAV-PALETTE-ANDROID-001', covers: ['lx.control.preferences.appearance.set'],
   reason: 'reads the composited screen through the Android device fixture',
   start: openUnderTabs('dialog'),
 }, async (t) => {
   const app = t.app;
   const device = androidDevice(t);
-  const previous = await app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  const previous = await app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (previous === null) t.skip('only the Control app sets the appearance');
   const colours = async () => {
     const { title, width, surface } = await bars(t, device);
@@ -60,7 +60,7 @@ test('the nav bar takes the GPU page palette in light and in dark on Android', {
   };
   try {
     for (const scheme of ['dark', 'light'] as const) {
-      await app.logic.eval(async ({ lx }, scheme) => { await lx.host.appearancePreference.set(scheme); }, scheme);
+      await app.logic.eval(async ({ lx }, scheme) => { await lx.control.preferences.appearance.set(scheme); }, scheme);
       let last = { nav: [0, 0, 0], surface: [0, 0, 0] };
       await expect.poll(async () => {
         last = await colours();
@@ -69,7 +69,7 @@ test('the nav bar takes the GPU page palette in light and in dark on Android', {
       }, { timeout: 10_000, message: `in ${scheme} the nav bar is the page's surface colour` }).toBe('match');
     }
   } finally {
-    if (previous !== null) await app.logic.eval(async ({ lx }, previous) => { await lx.host.appearancePreference.set(previous); }, previous);
+    if (previous !== null) await app.logic.eval(async ({ lx }, previous) => { await lx.control.preferences.appearance.set(previous); }, previous);
   }
 });
 
@@ -83,11 +83,11 @@ test('a page dialog dims the nav and tab bars as it dims the page on Android', {
   const view = t.app.view;
   const device = androidDevice(t);
   // The dimming is measured on lit bars: a phone in dark mode runs the page light for the check.
-  const previous = await t.app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  const previous = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (previous !== null && previous !== 'light') {
-    await t.app.logic.eval(async ({ lx }) => { await lx.host.appearancePreference.set('light'); });
+    await t.app.logic.eval(async ({ lx }) => { await lx.control.preferences.appearance.set('light'); });
     t.defer(async () => {
-      await t.app.logic.eval(async ({ lx }, previous) => { await lx.host.appearancePreference.set(previous); }, previous);
+      await t.app.logic.eval(async ({ lx }, previous) => { await lx.control.preferences.appearance.set(previous); }, previous);
     });
   }
   const { title, tab, surface } = await bars(t, device);

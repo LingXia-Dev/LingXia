@@ -249,7 +249,7 @@ handler starts, or combine it with your own controller's: `AbortSignal.any([unmo
 
 `useRequest`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
 on it narrows the rest: under `status === 'done'` the `value` is not `null` (on a stream, `result`); under `'failed'`,
-`error` is an `LxError` (`{ code, message }`, with `reason` and `data` when Logic gave them): the
+`error` is an `LxError` (`{ name, code, message }`, with `reason` and `data` when Logic gave them): the
 `code` and `data` a Logic handler's `throw new LxError(message, { code, data })` gave; any other throw,
 and a failure in the View itself, is `E_INTERNAL`.
 `pending` is the shortcut for "in flight".
@@ -257,10 +257,11 @@ and a failure in the View itself, is `E_INTERNAL`.
 An awaited action call rejects with the same `LxError`; narrow it with `isLxError(e, 'E_NOT_FOUND')`,
 never `instanceof`.
 
-A page's own codes (`E_` plus upper snake case) are declared with their `data` in its Logic,
-`definePage({ errors: type<{ E_OUT_OF_STOCK: { sku: string } }>(), … })`, and thrown as
-`new LxError(message, { code: 'E_OUT_OF_STOCK', data: { sku } })`. Through `View<typeof page>`, a
-resource's `error` then holds those codes and the framework's: `isLxError(buy.error, 'E_OUT_OF_STOCK')`
+A page's own codes (upper snake case, never starting `E_`, `BRIDGE_` or `VIEW_`) are declared with
+their `data` in its Logic, `definePage({ errors: type<{ OUT_OF_STOCK: { sku: string } }>(), … })`, and
+thrown as `new LxError(message, { code: 'OUT_OF_STOCK', data: { sku } })`; in a dev build a code
+outside that grammar throws `E_INVALID_ARG` at the `new`. Through `View<typeof page>`, a
+resource's `error` then holds those codes and the framework's: `isLxError(buy.error, 'OUT_OF_STOCK')`
 types `buy.error.data` as `{ sku: string }`, and a code the page cannot fail with does not compile. A
 caught rejection stays untyped.
 
@@ -340,9 +341,10 @@ On a streaming action, `useRequest` starts the stream from render: `value` is th
 
 A two-way channel to a Logic method `method(params, channel)`. It opens after commit and reopens when
 `params` changes. `status` is `closed`, `connecting`, `connected` or `failed`; `value` is the latest
-message, or `onData` receives each one (and there is then no `value`). `send(payload)` sends to Logic.
-`close()` closes it and keeps it closed across re-renders; `connect()` opens it again. Unmounting
-closes it.
+message, or `onData` receives each one (and there is then no `value`). `send(payload)` sends to Logic,
+and throws `BRIDGE_STREAM_CLOSED` while it is not connected. When Logic ends it with an error, `status`
+is `failed` and `error` holds it. `close()` closes it and keeps it closed across re-renders;
+`connect()` opens it again. Unmounting closes it.
 
 ```tsx
 import { useChannel } from '@lingxia/view';
@@ -371,12 +373,15 @@ export default definePage({
   actions: {
     ticker(params: { symbol: string }, channel: PageChannel<Tick, { symbol: string }>) {
       let symbol = params.symbol;
-      channel.on('data', next => { symbol = next.symbol; });
+      channel.onData(next => { symbol = next.symbol; });
       channel.send({ symbol, price: 100 });
     },
   },
 });
 ```
+
+`channel.onData` hands Logic each message the View sends. `closed` settles once, when either side ends
+the channel, with `{ error? }`; it never rejects. `channel.close({ code, message })` ends it in failure.
 
 ## `useConfirmLeave({ enabled? })`
 

@@ -22,7 +22,7 @@ test("route Logic fetch to a faked error and a transport failure", {
   );
   await app.network.route(`${BASE}/clients`, { abort: 'failed' });
   await app.network.route(`${BASE}/icon`, { body: new Uint8Array([137, 80, 78, 71]), contentType: 'image/png' });
-  await app.network.route(`${BASE}/slow`, { status: 202, delay: 200 });
+  await app.network.route(`${BASE}/slow`, { status: 202, delayMs: 200 });
 
   const result = await app.logic.eval(async (_scope, base) => {
     const patched = await fetch(`${base}/devices/d1`, {
@@ -35,11 +35,12 @@ test("route Logic fetch to a faked error and a transport failure", {
     const slowStarted = Date.now();
     const slow = await fetch(`${base}/slow`);
     const slowElapsed = Date.now() - slowStarted;
-    let failure: { name: string; message: string } | null = null;
+    let failure: { name: string; message: string; cause?: string } | null = null;
     try {
       await fetch(`${base}/clients`);
     } catch (error) {
-      failure = { name: (error as Error).name, message: (error as Error).message };
+      const { name, message, cause } = error as Error & { cause?: { code?: string } };
+      failure = { name, message, cause: cause?.code };
     }
     return {
       status: patched.status,
@@ -55,7 +56,7 @@ test("route Logic fetch to a faked error and a transport failure", {
   expect(result.status).toBe(501);
   expect(result.contentType).toBe('application/json');
   expect(result.body.error).toBe('not_implemented');
-  expect(result.failure).toEqual({ name: 'TypeError', message: 'fetch failed' });
+  expect(result.failure).toEqual({ name: 'TypeError', message: 'fetch failed', cause: 'E_IO' });
   expect(result.iconBytes).toEqual([137, 80, 78, 71]);
   expect(result.slowStatus).toBe(202);
   expect(result.slowElapsed >= 150).toBeTruthy();
@@ -117,6 +118,7 @@ test("reject network routes from inside app Logic", {
         readable: typeof network.route === 'function',
         rejected: true,
         code: String(failure?.code || ''),
+        reason: String((error as { reason?: string } | null)?.reason || ''),
         message: String(failure?.message || error),
       };
     }
@@ -124,7 +126,8 @@ test("reject network routes from inside app Logic", {
 
   expect(rejection.readable).toBe(true);
   expect(rejection.rejected).toBeTruthy();
-  expect(rejection.code).toBe('E_AUTOMATION');
+  expect(rejection.code).toBe('E_INVALID_STATE');
+  expect(rejection.reason).toBe('hostRunRequired');
   expect(rejection.message).toContain('host automation run');
 });
 
@@ -194,11 +197,6 @@ test("reject a scenario the host cannot install, naming the rule", {
   await t.reject(
     () => t.scenario.use({ rules: [{ http: `GET ${BASE}/x`, stauts: 200 }] }),
     { message: "rules[0]: unknown route handler option 'stauts'" },
-  );
-  await t.reject(
-    // The old `routes` form, as an older file would still have it.
-    () => t.scenario.use({ routes: [{ url: `${BASE}/x`, status: 200 }] } as object as ScenarioInput),
-    { message: "'routes' is the old scenario format" },
   );
   await t.reject(
     () => t.scenario.use(status, { variant: 'degraded' }),
@@ -312,7 +310,7 @@ test("stream SSE answers to fetch and to lx.network.sse, which reconnects with L
     const feedText = await feed.text();
     const feedMs = Date.now() - started;
 
-    const stream = lx.network.sse(base + '/live', { reconnect: { baseDelay: 10, maxDelay: 100 } });
+    const stream = lx.network.sse(base + '/live', { reconnect: { baseDelayMs: 10, maxDelayMs: 100 } });
     const events: (string | null)[][] = [];
     for await (const message of stream) {
       events.push([message.event, message.data, message.id ?? null]);

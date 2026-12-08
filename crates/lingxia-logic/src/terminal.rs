@@ -123,7 +123,7 @@ fn require_access(ctx: &JSContext, route: LogicRoute) -> JSResult<Arc<LxApp>> {
     {
         return Err(HostError::new(
             rong::error::E_PERMISSION_DENIED,
-            "lx.host.terminal requires native host terminal support",
+            "lx.control.terminal requires native host terminal support",
         )
         .into());
     }
@@ -131,7 +131,7 @@ fn require_access(ctx: &JSContext, route: LogicRoute) -> JSResult<Arc<LxApp>> {
 }
 
 fn terminal_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &crate::app::app_namespace(ctx)?, "terminal")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "terminal")
 }
 
 fn child_namespace(parent: &JSObject, ctx: &JSContext, name: &str) -> JSResult<JSObject> {
@@ -218,13 +218,13 @@ fn snapshot_value(data_dir: &Path, system_is_dark: bool) -> serde_json::Value {
             ConfigError::Io(error) => format!("User terminal settings could not be read: {error}"),
         };
         warnings.push(serde_json::json!({
-            "code": "invalid_user_file",
+            "code": "invalidUserFile",
             "message": message,
         }));
     }
     if !scheme_exists {
         warnings.push(serde_json::json!({
-            "code": "missing_color_scheme",
+            "code": "missingColorScheme",
             "message": format!("Color scheme '{selected}' is not installed"),
         }));
     }
@@ -547,7 +547,7 @@ fn create_preview(ctx: JSContext) -> JSResult<JSObject> {
     let lease = lingxia_terminal_config::runtime::create_theme_preview_lease();
     let service = ctx
         .get_service::<TerminalContextService>()
-        .expect("terminal context service is installed with lx.host.terminal");
+        .expect("terminal context service is installed with lx.control.terminal");
     service.previews.borrow_mut().insert(lease);
     let leases = service.previews.clone();
     let closed = Rc::new(Cell::new(false));
@@ -651,7 +651,7 @@ fn install_on_change(
                     .map_err(|error| error.at_argument(1))?;
                 let listener = crate::callback::reported(
                     &ctx,
-                    "lx.host.terminal.settings.onChange",
+                    "lx.control.terminal.settings.onChange",
                     listener,
                 )?;
                 let slot = {
@@ -677,7 +677,7 @@ fn install_on_change(
 fn install_change_pump(ctx: &JSContext) -> JSResult<()> {
     let service = ctx
         .get_service::<TerminalContextService>()
-        .expect("terminal context service is installed with lx.host.terminal");
+        .expect("terminal context service is installed with lx.control.terminal");
     let active = service.active.clone();
     let listeners = service.listeners.clone();
     let ctx_for_pump = ctx.clone();
@@ -711,12 +711,10 @@ fn install_change_pump(ctx: &JSContext) -> JSResult<()> {
     Ok(())
 }
 
+/// The whole `lx.control.terminal`, for the Terminal Settings lxapp's own runtime only.
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let invocation = authorization::invocation_from_context(ctx)?;
     let app = invocation.lxapp();
-    if !crate::capability::exposes(ctx, "host.terminal") {
-        return crate::app::unsupported_terminal(ctx);
-    }
 
     let active = Rc::new(Cell::new(true));
     let listeners = Rc::new(RefCell::new(Vec::new()));
@@ -759,8 +757,8 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     crate::capability::unsupported_namespace(
         ctx,
         &terminal,
-        "lx.host.terminal.conpty",
-        "host.terminal.conpty",
+        "lx.control.terminal.conpty",
+        "control.terminal.conpty",
     )?;
     #[cfg(target_os = "windows")]
     {
@@ -786,9 +784,9 @@ mod tests {
     fn every_terminal_api_is_in_the_central_control_inventory() {
         for route in LogicRoute::ALL
             .iter()
-            .filter(|route| route.name().starts_with("lx.host.terminal."))
+            .filter(|route| route.name().starts_with("lx.control.terminal."))
         {
-            let expected = if route.name() == "lx.host.terminal.open" {
+            let expected = if route.name() == "lx.control.terminal.open" {
                 lxapp::host::RouteAudience::ControlAppOnly
             } else {
                 lxapp::host::RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")

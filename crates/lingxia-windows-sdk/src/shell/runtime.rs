@@ -1204,7 +1204,7 @@ pub(crate) fn apply_windows_host_color_mode() {
         }
     };
     lingxia_webview::platform::windows::set_windows_preferred_color_scheme_for_new_webviews(scheme);
-    // Posted, not awaited. This runs inside `lx.host.appearancePreference.set`,
+    // Posted, not awaited. This runs inside `lx.control.preferences.appearance.set`,
     // and a hidden WebView can hold the reply for the whole command timeout
     // after the preference is already on disk. The settings page then reports
     // a failed save for a choice that did take effect.
@@ -3905,7 +3905,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         log::warn!("failed to reconcile Windows lxapp main from layout: {app_id}");
         return;
     }
-    // `lx.nav.go({ app }, { placement })` has no sidebar click to activate the host or repaint
+    // `lx.control.workspace.open({ app }, { placement })` has no sidebar click to activate the host or repaint
     // the switcher. A matching physical webtag used to return before either.
     if explicitly_requested {
         if let Some(owner_appid) = shell_owner_appid() {
@@ -4650,7 +4650,7 @@ pub(crate) fn demote_lxapp_main(appid: &str) -> bool {
     demote_lxapp_main_at(appid, "")
 }
 
-/// `lx.nav.go({ app }, { placement })` asking a live app to change role: the same moves as a
+/// `lx.control.workspace.open({ app }, { placement })` asking a live app to change role: the same moves as a
 /// sidebar drag.
 pub(crate) fn move_lxapp_region_for_api(appid: &str, to_main: bool, edge: &str) -> bool {
     if to_main {

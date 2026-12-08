@@ -37,7 +37,7 @@ let signedIn = true; // module state
 export default {
   'POST **/auth/sessions': async (req) => {
     const { email } = await req.json<{ email: string }>();
-    if (!email.includes('@')) return { status: 401, json: { reason: 'Check your email.' }, delay: 600 };
+    if (!email.includes('@')) return { status: 401, json: { reason: 'Check your email.' }, delayMs: 600 };
     signedIn = true;
     return { json: ME };
   },
@@ -161,7 +161,7 @@ answers, and a call none matches goes to the selection.
 |---|---|---|---|
 | Target | `"http": "METHOD url-glob"` | `"native": "notes.*"` | `"function": "orders.submit"` |
 | Narrow | `match.json`: the request's JSON body | `match.input`: the route's input | `match.args`: the call's arguments |
-| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delay`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delay` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delay` |
+| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delay` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delay` |
 
 Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
 `times: n` and `note`; an `http` answer's strings expand `{{now}}` / `{{now-2h}}` / `{{nowMs}}`.

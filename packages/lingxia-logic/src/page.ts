@@ -6,7 +6,6 @@ import type {
   JsonData,
   JsonValue,
   NavigationBarPatch,
-  NoLifecycleTypos,
   UndeclaredParams,
   Live,
   PageEnvContext,
@@ -18,15 +17,15 @@ import type {
   DeviceOrientation,
   PlainMessageKey,
 } from './generated/logic.js';
-import type { AppErrorCode, LxErrorCode } from './error.js';
+import type { AppErrorCode, ErrorCode, LxError, LxErrorCode, LxFailure } from './error.js';
 
 export type { JsonData } from './generated/logic.js';
-export { definePlugin, isPluginCanceled } from './plugin.js';
+export { definePlugin } from './plugin.js';
 export type {
   PluginAlias,
   PluginAppApi,
-  PluginCanceledResult,
   PluginFlowApi,
+  PluginFlowResult,
   PluginLx,
   PluginNavApi,
   PluginNavTarget,
@@ -151,8 +150,8 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   /** Replace whole keys: `page.set({ loading: false })`. Same timing and rules as `update`. */
   set(patch: SetPatch<Data>): void;
   /**
-   * Resolves when the View has everything updated so far. Rejects on unload.
-   * Throws while `setup` runs; call it from a hook or an action.
+   * Resolves when the View has everything updated so far. Call it from a hook or an action.
+   * @throws {E_INVALID_STATE} While `setup` runs; or the page unloaded first: `reason` `'pageUnloaded'`.
    */
   flush(): Promise<void>;
   /** This instance's params: what it opened with, replaced by each showing that carries params. */
@@ -163,8 +162,8 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   readonly signal: AbortSignal;
   /**
    * Leave, with `value` as the opener's result. A pushed page goes back; a
-   * surface page closes its surface. Throws for a root or tab page, or a
-   * pushed page that is not on top, and while `setup` runs.
+   * surface page closes its surface.
+   * @throws {E_INVALID_STATE} A root or tab page, a pushed page that is not on top, or while `setup` runs.
    */
   close(value?: Result): Promise<void>;
   /**
@@ -173,7 +172,7 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    */
   setResult(value: Result): void;
   /**
-   * The page that opened this one, by `lx.nav.go`;
+   * The page that opened this one, by `lx.nav.open`;
    * absent for a root, a tab, after a restart, and while `setup` runs (read
    * it in a hook or an action).
    */
@@ -183,22 +182,23 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
     /** Receives what the opener sends. Returns a function that removes the handler. */
     onMessage(handler: (message: MessageIn<Messages>) => void, options?: SignalOptions): () => void;
   };
-  /** This page's surface when it was opened with `lx.nav.go({ page }, { placement })`; absent while `setup` runs. */
+  /** This page's surface when it was opened with `lx.nav.open({ page }, { placement })`; absent while `setup` runs. */
   readonly surface?: Omit<PageSurface, 'opened' | 'result' | 'send' | 'onMessage'>;
   /** This page's navigation bar, reached even while another page is on top. */
   readonly navigationBar: {
     /**
-     * Patch it; unset fields stay as they are. Rejects `E_INVALID_STATE` (`'pageUnloaded'`) once the page has unloaded.
-     * On a GPU page the title belongs to the View's `<page title>`, so a `title` here rejects `E_INVALID_ARG`.
+     * Patch it; unset fields stay as they are. On a GPU page the title belongs to the View's `<page title>`.
+     * @throws {E_INVALID_STATE} The page has unloaded: `reason` `'pageUnloaded'`.
+     * @throws {E_INVALID_ARG} A `title` on a GPU page.
      */
     update(patch: NavigationBarPatch): Promise<void>;
   };
   /**
-   * Show the refresh indicator and run `onRefresh`, as a pull would.
-   * Throws `E_INVALID_STATE` unless the page's `config` sets `pullToRefresh`,
-   * and with `reason` `'pageUnloaded'` once the page has unloaded.
+   * Show the refresh indicator and run `onRefresh`, as a pull would. Resolves when that
+   * `onRefresh` settles, and rejects with its failure.
+   * @throws {E_INVALID_STATE} The page's `config` does not set `pullToRefresh`, or the page has unloaded (`reason` `'pageUnloaded'`).
    */
-  refresh(): void;
+  refresh(): Promise<void>;
   /**
    * Registers (or rotates credentials for) a page-scoped pushed stream source and returns an
    * opaque `"lx-stream://<id>"` URL that `<video src>` / `<video sources>` can play.
@@ -208,10 +208,12 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    * Lock the window to `portrait` or `landscape` while this page is current.
    * The lock beats `config.orientation`; only a full-screen video beats it. It
    * ends when the page unloads, so the next page gets its own orientation.
-   * `lock` throws `E_INVALID_ARG` for any other value.
    */
   readonly orientation: {
-    /** Place the lock; replaces one already placed. */
+    /**
+     * Place the lock; replaces one already placed.
+     * @throws {E_INVALID_ARG} Anything but `'portrait'` or `'landscape'`.
+     */
     lock(orientation: DeviceOrientation): void;
     /** Remove the lock: `config.orientation`, then the app's default, applies again. */
     unlock(): void;
@@ -293,22 +295,24 @@ export interface PageDefinition<Data = unknown, Actions = unknown, Params = unkn
  * with its `data`, and every framework code. Narrow it with `isLxError(error, code)`.
  */
 export type PageError<Errors = {}> =
-  | { [C in keyof Errors & string]: DeclaredFailure<C, Errors[C]> }[keyof Errors & string]
-  | { [C in Exclude<LxErrorCode, keyof Errors>]: FailureShape<C> & { readonly data?: unknown } }[Exclude<LxErrorCode, keyof Errors>];
+  | { [C in keyof Errors & string]: Received<DeclaredFailure<C, Errors[C]>> }[keyof Errors & string]
+  | { [C in LxErrorCode]: Received<LxFailure<C>> }[LxErrorCode];
 
-interface FailureShape<C extends string> {
-  readonly code: C;
-  readonly message: string;
-  readonly reason?: string;
-}
-
-type DeclaredFailure<C extends string, D> = FailureShape<C> &
+type DeclaredFailure<C extends string, D> = Omit<LxFailure<C>, 'data'> &
   ([D] extends [undefined | void] ? { readonly data?: undefined } : { readonly data: D });
 
+/** The View receives a failure as an error object, named as `LxError` names it. */
+type Received<F> = F & { readonly name: LxError['name'] };
+
+/** The keys of a page's error map that are not app codes. */
+type NotAppCode<Errors> =
+  | Exclude<keyof Errors, string>
+  | { [K in keyof Errors & string]: [AppErrorCode<K>] extends [never] ? K : never }[keyof Errors & string];
+
 /** The page's error map, as a type error when a key is not an app code. */
-type ErrorCodesOnly<Errors> = [Exclude<keyof Errors, AppErrorCode>] extends [never]
+type ErrorCodesOnly<Errors> = [NotAppCode<Errors>] extends [never]
   ? unknown
-  : { 'LingXia type error': `'${Exclude<keyof Errors, AppErrorCode> & string}' is not an error code: write E_ and upper snake case` };
+  : { 'LingXia type error': `'${NotAppCode<Errors> & string}' is not an app error code: write upper snake case without E_, BRIDGE_ or VIEW_` };
 
 /**
  * The Logic end of a channel a View opens with `useChannel`: an action
@@ -316,26 +320,33 @@ type ErrorCodesOnly<Errors> = [Exclude<keyof Errors, AppErrorCode>] extends [nev
  * receives `Command`s.
  */
 export interface PageChannel<Send = unknown, Receive = unknown> {
-  /** Send one payload to the View. */
+  /** Send one payload to the View; throws `BRIDGE_STREAM_CLOSED` once the channel is closed. */
   send(payload: Send): void;
-  /** End the channel; pass `error` when it ends in failure, and the View's close event carries it. */
-  close(error?: ChannelError): void;
-  /** Returns a function that removes the handler. `error` is set when the View closed it in failure. */
-  on(event: 'data', handler: (payload: Receive) => void): () => void;
-  on(event: 'close', handler: (event: { error?: ChannelError }) => void): () => void;
+  /**
+   * End the channel; pass `error` when it ends in failure, and the View's `closed` carries it.
+   * @throws {E_INVALID_ARG} Under `lingxia dev` or the Runner, `error.code` is not an error code.
+   */
+  close<C extends string>(error?: LxFailure<C> & FailureCode<NoInfer<C>>): void;
+  /**
+   * Each payload the View sends, to every handler. Returns a function that removes the handler, as
+   * `signal` aborting and the close do.
+   */
+  onData(handler: (payload: Receive) => void, options?: SignalOptions): () => void;
+  /** Settles once, when either side ends the channel. Never rejects. */
+  readonly closed: Promise<{
+    /** The failure it ended in; absent when it ended cleanly. */
+    readonly error?: LxError<ErrorCode>;
+  }>;
 }
 
-/** A channel that ended in failure: an `E_*` or app code, English `message`, and the business `reason`. */
-export interface ChannelError {
-  /** The `E_*` or app code to branch on. */
-  code: string;
-  /** English for a log line. */
-  message: string;
-  /** The business case, when the code alone does not say it. */
-  reason?: string;
-  /** Structured facts about the failure. */
-  data?: unknown;
-}
+/** A type error unless `C` is a framework code or an app's own; a code typed `string` passes. */
+type FailureCode<C extends string> = string extends C
+  ? unknown
+  : C extends LxErrorCode
+    ? unknown
+    : [AppErrorCode<C>] extends [never]
+      ? { 'LingXia type error': `'${C}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_` }
+      : unknown;
 
 /** The params a page definition declares. */
 export type ParamsOf<P> = P extends { readonly __lxPage: { readonly params: infer T } } ? T : never;
@@ -355,8 +366,8 @@ interface PageDeclarations<Data, Params, Result, Messages, Follow, Errors> {
   /** What the page sends its opener. */
   messages?: Declared<Messages>;
   /**
-   * The app codes its actions throw, each with its `data`: `type<{ E_OUT_OF_STOCK: { sku: string } }>()`.
-   * The View's `isLxError(error, 'E_OUT_OF_STOCK')` then types `data`; throw them as `new LxError(…)`.
+   * The app codes its actions throw, each with its `data`: `type<{ OUT_OF_STOCK: { sku: string } }>()`.
+   * The View's `isLxError(error, 'OUT_OF_STOCK')` then types `data`; throw them as `new LxError(…)`.
    */
   errors?: Declared<Errors> & ErrorCodesOnly<NoInfer<Errors>>;
   /** The initial data, JSON only. */
@@ -465,12 +476,20 @@ export function definePage(definition: { setup?: unknown; actions?: unknown }): 
   return definition;
 }
 
+/** An App config with every key checked: a hook keeps its type, any other key becomes a named type error. */
+type ExactApp<C> = {
+  [K in keyof C]: K extends AppLifecycleName
+    ? C[K]
+    : Lowercase<K & string> extends Lowercase<AppLifecycleName>
+      ? { 'LingXia type error': `'${K & string}' differs only in case from a lifecycle hook` }
+      : { 'LingXia type error': `'${K & string}' is not an App hook; keep app state in a module or defineStore` };
+};
+
+const APP_HOOKS: readonly string[] = ['onLaunch', 'onOpen', 'onShow', 'onHide', 'onScreenshot', 'onError'];
+
 /**
- * Define the lxapp's application entry (`lxapp.ts`).
- *
- * `TCustom` is inferred from the members written beside the lifecycle hooks, so
- * `this.myMethod()` resolves inside the config and a key that is only a case
- * away from a hook is rejected.
+ * Define the lxapp's application entry (`lxapp.ts`): its lifecycle hooks and nothing else.
+ * Hooks run with `this` undefined; state lives in a module or a store.
  *
  * @example
  * ```ts
@@ -479,22 +498,19 @@ export function definePage(definition: { setup?: unknown; actions?: unknown }): 
  * export default defineApp({
  *   onLaunch() {},
  *   onOpen(link) {
- *     if (link.query.id) return { page: 'detail', params: { id: link.query.id } };
+ *     return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;
  *   },
  * });
  * ```
  */
-export function defineApp<TCustom = {}>(
-  config: AppConfig &
-    TCustom &
-    NoLifecycleTypos<TCustom, AppLifecycleName> &
-    ThisType<AppConfig & TCustom>,
-): AppConfig & TCustom {
+export function defineApp<C extends AppConfig>(config: C & ExactApp<C> & ThisType<void>): AppConfig {
   if (config === null || typeof config !== 'object') {
     throw new TypeError('defineApp takes an app configuration object');
   }
-  if ('globalData' in config) {
-    throw new TypeError('defineApp: globalData is gone; keep app state in a module or defineStore');
+  for (const key of Object.keys(config)) {
+    if (!APP_HOOKS.includes(key)) {
+      throw new TypeError(`defineApp: '${key}' is not an App hook; keep app state in a module or defineStore`);
+    }
   }
   Object.defineProperty(config, Symbol.for('lingxia.app'), { value: true });
   return config;
@@ -520,7 +536,10 @@ export type { JsonValue };
  * `<meta name="lingxia:navigation-bar" content="none">` and the like.
  */
 export interface PageConfig {
-  /** `'none'`: the page draws its own header and the host shows no bar. Default `'native'`. */
+  /**
+   * `'none'`: the page draws its own header and the host shows no bar.
+   * @default 'native'
+   */
   navigationBar?: 'native' | 'none';
   /** The first frame's title: literal text, or a catalogue key. A GPU page's `<page title>` takes over once it renders. */
   title?: string | {

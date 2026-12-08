@@ -64,7 +64,7 @@ __registerApp({ onShow() { shows += 1; }, onOpen(link) { return link.query.id ==
   assert.equal(run('shows'), 3, 'the app hook still runs');
 }
 
-// onLaunch gets only `{ link }`; onShow keeps where it lands, without the link fields.
+// onLaunch gets only `{ link }`; onShow gets the landing page's params, without the link fields.
 {
   const run = world();
   const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
@@ -80,14 +80,29 @@ __registerApp({
   await settle();
   assert.deepEqual(json('seen'), [
     ['launch', 1, ['link'], '7'],
-    ['show', { path: 'pages/home/index', query: { id: '7' } }],
+    ['show', { params: { id: '7' } }],
   ]);
 }
 
-// globalData is gone, App() is removed, and __registerDefinedApp checks the brand.
-assert.throws(() => world()(`__registerApp({ globalData: {} })`), /globalData is gone/);
-assert.throws(() => world()(`App({})`), /App\(\) was removed/);
+// An App takes hooks only, and __registerDefinedApp checks the brand.
+assert.throws(() => world()(`__registerApp({ globalData: {} })`), /'globalData' is not an App hook/);
+assert.throws(() => world()(`__registerApp({ state: {} })`), /'state' is not an App hook/);
 assert.throws(() => world()(`__registerDefinedApp({})`), /must default-export defineApp/);
+// Hooks run with no receiver: App state is not on `this`.
+{
+  const run = world();
+  run(`globalThis.receivers = [];
+__registerApp({
+  onLaunch() { 'use strict'; receivers.push(this === undefined); },
+  onShow() { 'use strict'; receivers.push(this === undefined); },
+  onHide() { 'use strict'; receivers.push(this === undefined); },
+});`);
+  run(`app.onLaunch('{}')`);
+  await settle();
+  run(`app.onShow('{}'); app.onHide('{}')`);
+  await settle();
+  assert.deepEqual(JSON.parse(run(`JSON.stringify(receivers)`)), [true, true, true]);
+}
 {
   const run = world();
   run(`const def = { onShow() { globalThis.ran = true; } };

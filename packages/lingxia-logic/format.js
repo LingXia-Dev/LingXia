@@ -3,11 +3,22 @@ import { formatter } from "@lingxia/logic/format";
 
 const cache = new Map();
 
+// Until the host reports the user's clock, follow the language's convention, as the View does.
+function languageHourCycle(language) {
+  try {
+    const cycle = new Intl.DateTimeFormat(language, { hour: "numeric" }).resolvedOptions().hourCycle;
+    return cycle === "h11" || cycle === "h12" ? "h12" : "h23";
+  } catch {
+    return "h23";
+  }
+}
+
 function bound() {
   const lx = globalThis.lx;
-  const language = lx?.app?.language || "en-US";
+  const language = lx?.app?.language?.get?.() || "en-US";
   const timeZone = lx?.device?.timeZone?.get?.() || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const hourCycle = "h23";
+  const reported = lx?.device?.hourCycle?.get?.();
+  const hourCycle = reported === "h12" || reported === "h23" ? reported : languageHourCycle(language);
   const key = `${language}\u0000${timeZone}\u0000${hourCycle}`;
   let f = cache.get(key);
   if (!f) {

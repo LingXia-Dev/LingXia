@@ -7,7 +7,7 @@ import { apart, fillOf, sameHue } from './pixels';
 type Shot = Awaited<ReturnType<typeof decodePng>>;
 
 /** The pixels in a tab that differ from its own background: its icon and label, as drawn. */
-function inkOf(shot: Shot, scale: number, origin: { left: number; top: number }, [x, y, w, h]: number[]) {
+function inkOf(shot: Shot, scale: number, origin: { left: number; top: number }, [x, y, w, h]: readonly number[]) {
   const samples: number[][] = [];
   for (let row = 1; row < 16; row++) {
     for (let col = 1; col < 16; col++) {

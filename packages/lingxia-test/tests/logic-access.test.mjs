@@ -268,7 +268,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
   world.setAction("refresh", (payload) => ({ refreshed: payload === undefined }));
   world.setAction("broken", () => { throw new ReferenceError("helper is not defined"); });
   world.setAction("quota", () => { throw Object.assign(new Error("over quota"), { code: "E_QUOTA" }); });
-  world.setAction("slow", () => { throw Object.assign(new Error("action did not settle"), { code: "E_AUTOMATION_TIMEOUT" }); });
+  world.setAction("slow", () => { throw Object.assign(new Error("action did not settle"), { code: "E_TIMEOUT", reason: "automationWaitTimedOut" }); });
   installFakeHost(world);
   const seen = {};
   const result = await runOne(async (t) => {
@@ -307,7 +307,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
   // The app's own code reaches the spec; a driver timeout is E_TIMEOUT with the driver's code as its cause.
   assert.equal(seen.quota.message, "over quota");
   assert.equal(seen.slow.name, "TimeoutError");
-  assert.equal(seen.slow.cause.code, "E_AUTOMATION_TIMEOUT");
+  assert.equal(seen.slow.cause.code, "E_TIMEOUT");
   // A failure inside the app's action is the app's: no "closes over the spec" advice.
   assert.equal(seen.broken.message, "page action broken rejected: ReferenceError: helper is not defined");
   assert.equal(seen.broken.name, "Error");
@@ -329,7 +329,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
 test("a caught View eval driver timeout fails its case and relaunches the next", async () => {
   const world = createWorld();
   world.app.page.eval = async () => {
-    throw Object.assign(new Error("page eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("page eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   installFakeHost(world);
   lxTest("catches eval", { forensics: false }, async (t) => {
@@ -345,7 +345,7 @@ test("a caught View eval driver timeout fails its case and relaunches the next",
 test("a caught page.data Logic timeout fails its case and relaunches the next", async () => {
   const world = createWorld();
   world.app.eval = async () => {
-    throw Object.assign(new Error("Logic eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("Logic eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   installFakeHost(world);
   lxTest("catches page data", { forensics: false }, async (t) => {

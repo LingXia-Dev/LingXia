@@ -1,5 +1,7 @@
 //! Apple platform device implementation
 use super::Platform;
+#[cfg(target_os = "ios")]
+use crate::HapticKind;
 use crate::traits::device::{NativeDevice, NativeHardware};
 #[cfg(target_os = "ios")]
 use crate::traits::host::HandheldDevice;
@@ -302,11 +304,13 @@ fn get_os_version() -> String {
 
 #[cfg(target_os = "ios")]
 impl Platform {
-    fn execute_vibration(long: bool) {
-        log::info!("iOS vibration called with long: {}", long);
-
+    fn execute_haptics(kind: HapticKind) {
+        if kind == HapticKind::Selection {
+            Self::play_selection_tap();
+            return;
+        }
         unsafe {
-            if long {
+            if kind == HapticKind::Long {
                 // Long vibration: loop the default vibration sound to emulate continuous buzz
                 let vibration_data = Box::new(ContinuousVibrationData {
                     remaining_pulses: Self::CONTINUOUS_VIBRATION_PULSES,
@@ -333,6 +337,19 @@ impl Platform {
         }
     }
 
+    /// The impact a View's `haptic()` plays, so a selection feels the same from either side.
+    fn play_selection_tap() {
+        use objc2::runtime::AnyClass;
+
+        let Some(class) = AnyClass::get(c"UIImpactFeedbackGenerator") else {
+            return;
+        };
+        let generator: Option<Retained<NSObject>> = unsafe { msg_send![class, new] };
+        if let Some(generator) = generator {
+            let _: () = unsafe { msg_send![&*generator, impactOccurred] };
+        }
+    }
+
     const SHORT_VIBRATION_SOUND_ID: u32 = 1519; // Peek (short, ~15ms)
     const CONTINUOUS_VIBRATION_PULSES: usize = 8; // Loop ~400ms total
     const CONTINUOUS_VIBRATION_INTERVAL_NS: i64 = 50_000_000; // 50ms between pulses
@@ -340,7 +357,7 @@ impl Platform {
 
 #[cfg(target_os = "ios")]
 struct MainThreadVibrationRequest {
-    long: bool,
+    kind: HapticKind,
 }
 
 #[cfg(target_os = "ios")]
@@ -357,7 +374,7 @@ unsafe extern "C" fn vibration_main_thread_callback(context: *mut std::ffi::c_vo
     }
 
     let request = unsafe { Box::from_raw(context as *mut MainThreadVibrationRequest) };
-    Platform::execute_vibration(request.long);
+    Platform::execute_haptics(request.kind);
 }
 
 #[cfg(target_os = "ios")]
@@ -695,16 +712,16 @@ fn get_total_storage_bytes() -> Result<u64, Error> {
 
 #[cfg(target_os = "ios")]
 impl HandheldDevice for Platform {
-    fn vibrate(&self, long: bool) -> Result<(), Error> {
+    fn haptics(&self, kind: HapticKind) -> Result<(), Error> {
         use objc2_foundation::MainThreadMarker;
 
         if MainThreadMarker::new().is_some() {
             // On main thread - execute directly
-            Self::execute_vibration(long);
+            Self::execute_haptics(kind);
         } else {
             // Off main thread - dispatch to main thread
             unsafe {
-                let request = Box::new(MainThreadVibrationRequest { long });
+                let request = Box::new(MainThreadVibrationRequest { kind });
                 let context = Box::into_raw(request) as *mut std::ffi::c_void;
                 dispatch_async_f(
                     main_dispatch_queue(),

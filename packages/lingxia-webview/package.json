@@ -49,6 +49,7 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
+    "@lingxia/logic": "~0.32.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

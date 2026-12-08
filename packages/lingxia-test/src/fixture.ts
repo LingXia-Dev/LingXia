@@ -18,7 +18,7 @@ import { ClockScope, wrapClock } from "./clock.js";
 import { Gestures, type GestureScope } from "./gesture.js";
 import { watchDialogs, wrapDialogs, type DialogWatch } from "./dialogs.js";
 import { activeOpenApi } from "./openapi.js";
-import { ActionDeadline, TimeoutError, asFixtureTimeout } from "./deadline.js";
+import { ActionDeadline, TimeoutError, asFixtureTimeout, isDriverTimeout } from "./deadline.js";
 import { errorCode, isTransientTransportError, matchesErrorCode } from "./deadline.js";
 import { checkJsonArgs, explainRemoteError, isRetryableRemoteError, functionDetail, logicScript, pageScript, type RemoteTarget } from "./remote.js";
 import { callerLocation, displayLocation, isFrameworkFrame, parseFrames, resolveOrigin } from "./ids.js";
@@ -757,7 +757,7 @@ export class LiveFixture implements Fixture {
       device: await this.app.logic.eval(() => {
         const lx = (globalThis as unknown as { lx: { device: { info: Record<string, string> }; app: { language: { get(): string } } } }).lx;
         const info = lx.device.info;
-        return { brand: info.brand, model: info.model, marketName: info.marketName ?? null, osName: info.osName, osVersion: info.osVersion, language: lx.app.language.get() };
+        return { brand: info.brand, model: info.model, marketName: info.marketName ?? null, osName: info.os, osVersion: info.osVersion, language: lx.app.language.get() };
       }).catch(() => null),
     }))();
     const subject = await this.visualSubject;
@@ -856,10 +856,10 @@ export class LiveFixture implements Fixture {
       try {
         return await op();
       } catch (error) {
-        const code = error && typeof error === "object" ? (error as { code?: unknown }).code : undefined;
-        if (code === "E_EVAL_TIMEOUT" && (name === "logic.eval" || name === "page.data" || name === "view.eval")) {
+        const reason = error && typeof error === "object" ? (error as { reason?: unknown }).reason : undefined;
+        if (isDriverTimeout(error) && reason === "evalTimedOut" && (name === "logic.eval" || name === "page.data" || name === "view.eval")) {
           this.remoteTimeoutKind ??= name === "view.eval" ? "View eval" : "Logic eval";
-        } else if (code === "E_AUTOMATION_TIMEOUT" && name === "page.action") {
+        } else if (name === "page.action" && isDriverTimeout(error)) {
           this.remoteTimeoutKind ??= "page action";
         }
         throw asFixtureTimeout(error);
@@ -1224,7 +1224,7 @@ export class LiveFixture implements Fixture {
         return {
           answer: (kind, answer) => this.act("system.answer", kind, async () => {
             const sys = driver().system;
-            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
             if (!registeredCleanup) {
               registeredCleanup = true;
               this.defer(async () => { await driver().system?.clear(); });
@@ -1233,12 +1233,12 @@ export class LiveFixture implements Fixture {
           }),
           requests: (kind, options) => this.act("system.requests", kind ?? "", () => {
             const sys = driver().system;
-            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
             return sys.requests(kind, options);
           }),
           clear: () => this.act("system.clear", "", async () => {
             const sys = driver().system;
-            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
             await sys.clear();
           }),
         };
@@ -1309,11 +1309,11 @@ export class LiveFixture implements Fixture {
       aside: {
         collapse: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
-          return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, true));
+          return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, { collapsed: true }));
         },
         restore: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
-          return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, false));
+          return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, { collapsed: false }));
         },
       },
       metrics: (options?: { page?: string; windowMs?: number }) => this.act("app.metrics", summarise(options), async () => {
@@ -1335,7 +1335,7 @@ export class LiveFixture implements Fixture {
           backdropCache: frame.backdropCache,
           stagesMs: frame.stagesMs,
           transition: frame.transition,
-          content: frame.content,
+          contentArea: frame.contentArea,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean, options?: { page?: string }) => this.act("app.hud", String(on), async () => {
@@ -1674,9 +1674,6 @@ export class LiveFixture implements Fixture {
           throw new TypeError("view.advanceMotion() takes a non-negative finite number of milliseconds, or null");
         }
         const driver = page();
-        if (!driver.advanceMotion) {
-          throw new Error("This page driver does not support advanceMotion");
-        }
         await driver.advanceMotion(ms === null ? { clear: true, ...target } : { ms, ...target });
       }),
       advanceFrames: (count: number, deltaMs: number) => this.act("page.advanceFrames", `${count} × ${deltaMs}ms`, async () => {
@@ -1687,19 +1684,13 @@ export class LiveFixture implements Fixture {
           throw new TypeError("view.advanceFrames() takes deltaMs of 0 to 1000");
         }
         const driver = page();
-        if (!driver.advanceFrames) {
-          throw new Error("This page driver does not support advanceFrames");
-        }
-        await driver.advanceFrames({ count, deltaMs, ...target });
+        await driver.advanceFrames({ frames: count, deltaMs, ...target });
       }),
       advanceTime: (ms: number) => this.act("page.advanceTime", `${ms}ms`, async () => {
         if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0 || ms > 600_000) {
           throw new TypeError("view.advanceTime() takes ms of 0 to 600000");
         }
         const driver = page();
-        if (!driver.advanceTime) {
-          throw new Error("This page driver does not support advanceTime");
-        }
         await driver.advanceTime({ ms, ...target });
       }),
       scroll: (options) => {
@@ -1727,7 +1718,7 @@ export class LiveFixture implements Fixture {
           backdropCache: frame.backdropCache,
           stagesMs: frame.stagesMs,
           transition: frame.transition,
-          content: frame.content,
+          contentArea: frame.contentArea,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
@@ -2510,7 +2501,7 @@ function safeJson(data: unknown): string {
   }
 }
 
-const unsupported = (message: string) => Object.assign(new Error(`E_UNSUPPORTED: ${message}`), { code: "E_UNSUPPORTED" });
+const unsupported = (message: string) => Object.assign(new Error(`E_NOT_SUPPORTED: ${message}`), { code: "E_NOT_SUPPORTED" });
 
 /** Rests the app-window pointer on the match's visible center. The host injects the move into
  *  the app's window, so the system cursor and window order stay as the user left them. */
@@ -2522,7 +2513,7 @@ async function hoverPointer(driver: PageDriver, options: { css: string; page?: s
     await driver.pointer.move({ at: [rect.left + rect.width / 2, rect.top + rect.height / 2] });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (errorCode(error) === "E_UNSUPPORTED" || /not (implemented|supported)/i.test(message)) {
+    if (errorCode(error) === "E_NOT_SUPPORTED" || /not (implemented|supported)/i.test(message)) {
       throw unsupported("hover() needs a mouse (macOS, Windows); hold the state with pin({ hover: true }) instead");
     }
     throw error;

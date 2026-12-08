@@ -7,6 +7,7 @@ import type {
   LingXiaBridgeInterface,
   LxChannel,
   LxError,
+  LxFailure,
   LxMethod,
   LxMethodParams,
   LxMethodResult,
@@ -17,11 +18,15 @@ import type {
   NativeStream,
   NotifyOptions,
   InvokeOptions,
+  SignalOptions,
   StreamCallOptions,
   StreamOptions,
 } from "./types";
 import { BRIDGE_ERROR } from "./types";
 import { toLxError } from "./invocation";
+
+/** An error as the wire and a caller's `close(error)` carry it; `toLxError` names it. */
+type WireError = LxFailure;
 import { getHost, subscribeHost } from "./host";
 import { holdLeaveGuard } from "./leave-guard";
 import {
@@ -306,7 +311,7 @@ function disposeAppleDownstream(reason: string): void {
 function closeActiveChannelsFromTransport(reason: string): void {
   for (const [id, channel] of Array.from(activeChannels.entries())) {
     activeChannels.delete(id);
-    channel._emitClose({ error: { code: BRIDGE_ERROR.STREAM_CLOSED, message: reason } });
+    channel._emitClose(toLxError({ code: BRIDGE_ERROR.STREAM_CLOSED, message: reason }));
   }
 }
 
@@ -606,7 +611,7 @@ function getMessagePort(): Promise<MessagePort> {
   return portInitState.promise;
 }
 
-function postToNative(message: unknown): LxError | null {
+function postToNative(message: unknown): WireError | null {
   if (!message) return null;
   const kind = (message as { kind?: string }).kind;
   if (kind === "req" || kind === "notify")
@@ -686,7 +691,7 @@ type Res = {
   id: string;
   ok: boolean;
   result?: unknown;
-  error?: LxError;
+  error?: WireError;
   trace?: Trace;
 };
 type Notify = {
@@ -741,7 +746,7 @@ type ChAck = {
   kind: "ch.ack";
   id: string;
   ok: boolean;
-  error?: LxError;
+  error?: WireError;
   trace?: Trace;
 };
 type ChData = {
@@ -756,7 +761,7 @@ type ChClose = {
   v: 2;
   kind: "ch.close";
   id: string;
-  error?: LxError;
+  error?: WireError;
   trace?: Trace;
 };
 type Incoming =
@@ -780,36 +785,33 @@ let handshakeTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Request tracking
 let requestCounter = 0;
-type BridgeListenerBuckets = {
-  data: Set<(payload: unknown) => void>;
-  end: Set<(result: unknown) => void>;
-  error: Set<(error: LxError) => void>;
-  close: Set<(event: ChannelCloseEvent) => void>;
-};
-
-function createListenerBuckets(): BridgeListenerBuckets {
-  return {
-    data: new Set(),
-    end: new Set(),
-    error: new Set(),
-    close: new Set(),
-  };
-}
-
 type InternalStreamHandle = LxStream & {
   _emitData: (payload: unknown) => void;
   _resolve: (result: unknown) => void;
   _reject: (err: LxError) => void;
 };
 
+// A page reads a stream with `for await` and `result`; the runtime's own
+// resources follow its items without taking the one iterator. Keyed by a
+// registered symbol: the page's bundle and the injected bridge may be copies.
+const STREAM_TAP = Symbol.for("lingxia.streamTap");
+type StreamTap = (listener: (payload: unknown) => void) => () => void;
+
+/** Follow a stream's items without taking its iterator; returns the unsubscribe. */
+export function onStreamData<TData>(stream: LxStream<TData, unknown>, listener: (payload: TData) => void): () => void {
+  const tap = (stream as unknown as { [STREAM_TAP]?: StreamTap })[STREAM_TAP];
+  if (typeof tap !== "function") throw new TypeError("not a bridge stream");
+  return tap(listener as (payload: unknown) => void);
+}
+
 function createStreamHandle(
   id: string,
   cancelFn: () => void,
 ): InternalStreamHandle {
-  const listeners = createListenerBuckets();
+  const listeners = new Set<(payload: unknown) => void>();
   let done = false;
-  // Only buffer for the async iterator; long-lived streams consumed via
-  // .on("data") would otherwise accumulate payloads forever.
+  // Only buffer for the async iterator; a stream followed through a tap
+  // would otherwise accumulate payloads forever.
   let iteratorRequested = false;
   let resolveResult: (value: unknown) => void = () => {};
   let rejectResult: (reason: unknown) => void = () => {};
@@ -826,21 +828,6 @@ function createStreamHandle(
   const handle: InternalStreamHandle = {
     id,
     result,
-    on(
-      event: "data" | "end" | "error",
-      listener:
-        | ((payload: unknown) => void)
-        | ((result: unknown) => void)
-        | ((error: LxError) => void),
-    ) {
-      if (event === "data")
-        listeners.data.add(listener as (payload: unknown) => void);
-      if (event === "end")
-        listeners.end.add(listener as (result: unknown) => void);
-      if (event === "error")
-        listeners.error.add(listener as (error: LxError) => void);
-      return this;
-    },
     [Symbol.asyncIterator](): AsyncIterator<unknown, unknown, void> {
       iteratorRequested = true;
       return {
@@ -884,7 +871,7 @@ function createStreamHandle(
       } else if (iteratorRequested) {
         pendingData.push(payload);
       }
-      for (const listener of listeners.data) {
+      for (const listener of [...listeners]) {
         try {
           listener(payload);
         } catch (e) {
@@ -895,41 +882,38 @@ function createStreamHandle(
     _resolve(resultValue: unknown): void {
       if (done) return;
       done = true;
+      listeners.clear();
       resolveResult(resultValue);
       while (pendingReads.length > 0) {
         pendingReads.shift()!.resolve({ done: true, value: resultValue });
-      }
-      for (const listener of listeners.end) {
-        try {
-          listener(resultValue);
-        } catch (e) {
-          warn("Stream end listener failed:", e);
-        }
       }
     },
     _reject(err: LxError): void {
       if (done) return;
       done = true;
+      listeners.clear();
       rejectResult(err);
       while (pendingReads.length > 0) {
         pendingReads.shift()!.reject(err);
       }
-      for (const listener of listeners.error) {
-        try {
-          listener(err);
-        } catch (e) {
-          warn("Stream error listener failed:", e);
-        }
-      }
     },
   };
+  const tap: StreamTap = (listener) => {
+    if (!done) listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  Object.defineProperty(handle, STREAM_TAP, { value: tap });
 
   return handle;
 }
 
 type InternalChannel = LxChannel & {
   _emitData: (payload: unknown) => void;
-  _emitClose: (event: ChannelCloseEvent) => void;
+  /** The other side closed it; a failure rejects the iterator after what already arrived. */
+  _emitClose: (error?: LxError) => void;
+  /** The transport failed: what is queued is dropped. */
   _reject: (err: LxError) => void;
   _markOpen: () => void;
   _isOpen: () => boolean;
@@ -939,13 +923,18 @@ type InternalChannel = LxChannel & {
 function createChannel(
   id: string,
   sendFn: (payload: unknown, seq: number) => void,
-  closeFn: (error?: LxError) => void,
+  closeFn: (error?: WireError) => void,
 ): InternalChannel {
-  const listeners = createListenerBuckets();
+  const listeners = new Set<(payload: unknown) => void>();
+  const offs = new Set<() => void>();
   let open = false;
   let outboundSeq = 0;
-  let closed = false;
-  let closeEmitted = false;
+  let ended = false;
+  let failure: LxError | undefined;
+  let settle: (event: ChannelCloseEvent) => void = () => {};
+  const closed = new Promise<ChannelCloseEvent>((resolve) => {
+    settle = resolve;
+  });
   // Only buffer for the async iterator or pre-first-listener replay;
   // otherwise a listener-driven channel would accumulate payloads forever.
   let iteratorRequested = false;
@@ -954,47 +943,59 @@ function createChannel(
     resolve: (value: IteratorResult<unknown, void>) => void;
     reject: (reason: unknown) => void;
   }> = [];
+  // One end, whichever side closed first; `failed` rejects the iterator, sticky.
+  const finish = (error: LxError | undefined, failed: LxError | undefined, discard: boolean): void => {
+    open = false;
+    if (ended) return;
+    ended = true;
+    failure = failed;
+    if (discard) pendingData.length = 0;
+    while (pendingReads.length > 0) {
+      const read = pendingReads.shift()!;
+      if (failed) read.reject(failed);
+      else read.resolve({ done: true, value: undefined });
+    }
+    for (const off of [...offs]) off();
+    settle(Object.freeze(error === undefined ? {} : { error }));
+  };
   const channel: InternalChannel = {
     id,
+    closed,
     send(payload: unknown): void {
       if (!open) {
-        channel._reject({
+        throw toLxError({
           code: BRIDGE_ERROR.STREAM_CLOSED,
           message: `Channel '${id}' is closed`,
         });
-        return;
       }
       sendFn(payload, outboundSeq++);
     },
-    on(
-      event: "data" | "close" | "error",
-      listener:
-        | ((payload: unknown) => void)
-        | ((event: ChannelCloseEvent) => void)
-        | ((error: LxError) => void),
-    ) {
-      if (event === "data") {
-        listeners.data.add(listener as (payload: unknown) => void);
-        // Flush data buffered before this listener attached. The host can send
-        // ch.data immediately after the open ack, before the consumer (e.g. a
-        // wrapped channel's onMessage) attaches its listener; without this those
-        // early events would sit in pendingData and never reach the listener.
-        if (pendingData.length > 0) {
-          const buffered = pendingData.splice(0);
-          for (const payload of buffered) {
-            try {
-              (listener as (payload: unknown) => void)(payload);
-            } catch (e) {
-              warn("Channel listener failed:", e);
-            }
+    onData(listener: (payload: unknown) => void, options?: SignalOptions): () => void {
+      const signal = options?.signal;
+      if (ended || signal?.aborted) return () => {};
+      const off = (): void => {
+        listeners.delete(listener);
+        offs.delete(off);
+        signal?.removeEventListener("abort", off);
+      };
+      listeners.add(listener);
+      offs.add(off);
+      signal?.addEventListener("abort", off, { once: true });
+      // Flush data buffered before this listener attached. The host can send
+      // ch.data immediately after the open ack, before the consumer (e.g. a
+      // wrapped native channel's onData) attaches its listener; without this those
+      // early events would sit in pendingData and never reach the listener.
+      if (pendingData.length > 0 && !iteratorRequested) {
+        const buffered = pendingData.splice(0);
+        for (const payload of buffered) {
+          try {
+            listener(payload);
+          } catch (e) {
+            warn("Channel listener failed:", e);
           }
         }
       }
-      if (event === "close")
-        listeners.close.add(listener as (event: ChannelCloseEvent) => void);
-      if (event === "error")
-        listeners.error.add(listener as (error: LxError) => void);
-      return this;
+      return off;
     },
     [Symbol.asyncIterator](): AsyncIterator<unknown, void, void> {
       iteratorRequested = true;
@@ -1006,8 +1007,8 @@ function createChannel(
               value: pendingData.shift(),
             });
           }
-          if (closed) {
-            return Promise.resolve({ done: true, value: undefined });
+          if (ended) {
+            return failure ? Promise.reject(failure) : Promise.resolve({ done: true, value: undefined });
           }
           return new Promise<IteratorResult<unknown, void>>((resolve, reject) => {
             pendingReads.push({ resolve, reject });
@@ -1023,20 +1024,26 @@ function createChannel(
         },
       };
     },
-    close(error?: LxError): void {
+    close(error?: WireError): void {
       if (!open) return;
+      // The grammar Logic's `LxError` holds codes to, which the type states only in part.
+      if (error !== undefined && (isDevSession() || isRunner()) && !throwableCode(error.code)) {
+        throw new TypeError(
+          `'${String(error.code)}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_`,
+        );
+      }
       open = false;
       closeFn(error);
-      channel._emitClose(error === undefined ? {} : { error });
+      finish(error === undefined ? undefined : Object.freeze(toLxError(error)), undefined, true);
     },
     _emitData(payload: unknown): void {
       if (!open) return;
       if (pendingReads.length > 0) {
         pendingReads.shift()!.resolve({ done: false, value: payload });
-      } else if (iteratorRequested || listeners.data.size === 0) {
+      } else if (iteratorRequested || listeners.size === 0) {
         pendingData.push(payload);
       }
-      for (const listener of listeners.data) {
+      for (const listener of [...listeners]) {
         try {
           listener(payload);
         } catch (e) {
@@ -1044,40 +1051,15 @@ function createChannel(
         }
       }
     },
-    _emitClose(event: ChannelCloseEvent): void {
-      // One close notification, whichever side closed first.
-      open = false;
-      closed = true;
-      if (closeEmitted) return;
-      closeEmitted = true;
-      while (pendingReads.length > 0) {
-        pendingReads.shift()!.resolve({ done: true, value: undefined });
-      }
-      for (const listener of listeners.close) {
-        try {
-          listener(event);
-        } catch (e) {
-          warn("Channel close listener failed:", e);
-        }
-      }
+    _emitClose(error?: LxError): void {
+      const frozen = error === undefined ? undefined : Object.freeze(error);
+      finish(frozen, frozen, false);
     },
     _reject(err: LxError): void {
-      open = false;
-      closed = true;
-      while (pendingReads.length > 0) {
-        pendingReads.shift()!.reject(err);
-      }
-      for (const listener of listeners.error) {
-        try {
-          listener(err);
-        } catch (e) {
-          warn("Channel error listener failed:", e);
-        }
-      }
+      finish(err, err, true);
     },
     _markOpen(): void {
       open = true;
-      closed = false;
     },
     _isOpen(): boolean {
       return open;
@@ -1087,6 +1069,11 @@ function createChannel(
     },
   };
   return channel;
+}
+
+/** A code a page may close a channel with: an `E_` code, or its own outside `BRIDGE_` and `VIEW_`. */
+function throwableCode(code: unknown): boolean {
+  return typeof code === "string" && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(code) && !/^(BRIDGE|VIEW)_/.test(code);
 }
 
 interface PendingRequest {
@@ -1155,7 +1142,7 @@ function canSendAppMessages(): boolean {
   return isTransportReady();
 }
 
-function rejectPendingRequest(reqId: string, err: LxError): void {
+function rejectPendingRequest(reqId: string, err: WireError): void {
   const info = pendingReq.get(reqId);
   if (info) {
     pendingReq.delete(reqId);
@@ -1169,7 +1156,7 @@ function rejectPendingRequest(reqId: string, err: LxError): void {
   }
 }
 
-function rejectPendingChannel(id: string, err: LxError): void {
+function rejectPendingChannel(id: string, err: WireError): void {
   const pending = pendingChannels.get(id);
   if (!pending) return;
   pendingChannels.delete(id);
@@ -1179,7 +1166,7 @@ function rejectPendingChannel(id: string, err: LxError): void {
   pending.reject(normalized);
 }
 
-function rejectPendingOperation(id: string, err: LxError): void {
+function rejectPendingOperation(id: string, err: WireError): void {
   if (pendingReq.has(id)) {
     rejectPendingRequest(id, err);
     return;
@@ -1282,7 +1269,7 @@ function send(msg: unknown, reqId?: string): void {
 
 // An oversized frame is dropped by native without a reply, so the caller would
 // otherwise learn about it only when its request timed out.
-function reportPostFailure(failure: LxError | null, reqId?: string): void {
+function reportPostFailure(failure: WireError | null, reqId?: string): void {
   if (!failure) return;
   error(failure.message);
   if (reqId) rejectPendingOperation(reqId, failure);
@@ -1702,9 +1689,7 @@ function handleIncomingMessage(msg: unknown): void {
       const channel = activeChannels.get(message.id);
       if (!channel) return;
       activeChannels.delete(message.id);
-      channel._emitClose(
-        message.error === undefined ? {} : { error: toLxError(message.error) },
-      );
+      channel._emitClose(message.error === undefined ? undefined : toLxError(message.error));
       return;
     }
   }
@@ -1787,6 +1772,13 @@ function nextMessageId(prefix: "c" | "s" | "ch"): string {
   return `${prefix}_${Date.now()}_${requestCounter++}`;
 }
 
+/** `AbortSignal.timeout` firing reads as a timeout, as it does in Logic; any other abort is `E_ABORT`. */
+function signalAbortError(signal: AbortSignal | undefined): WireError {
+  return signal?.reason?.name === "TimeoutError"
+    ? { code: "E_TIMEOUT", message: "Bridge request timed out" }
+    : { code: "E_ABORT", message: "Bridge request aborted" };
+}
+
 function attachAbortSignal(
   id: string,
   signal: AbortSignal | undefined,
@@ -1816,10 +1808,10 @@ const rawBridge = {
   ): Promise<LxMethodResult<M> | unknown> {
     return new Promise((resolve, reject) => {
       if (!method || typeof method !== "string") {
-        reject({
+        reject(toLxError({
           code: BRIDGE_ERROR.MALFORMED_MESSAGE,
           message: "Method name must be a non-empty string",
-        });
+        }));
         return;
       }
       if (!helloSent) startHandshake();
@@ -1848,10 +1840,7 @@ const rawBridge = {
 
       attachAbortSignal(id, options?.signal, () => {
         const removed = removeOutboxByReqId(id);
-        rejectPendingRequest(id, {
-          code: "E_ABORT",
-          message: "Bridge request aborted",
-        });
+        rejectPendingRequest(id, signalAbortError(options?.signal));
         if (!removed && handshakeDone)
           send({ v: 2, kind: "cancel", id } as Cancel);
       });
@@ -1865,25 +1854,28 @@ const rawBridge = {
   ): LxStream<LxMethodStreamData<M>, LxMethodResult<M>> | LxStream {
     if (!method || typeof method !== "string") {
       const invalid = createStreamHandle("invalid", () => {});
-      invalid._reject({
+      invalid._reject(toLxError({
         code: BRIDGE_ERROR.MALFORMED_MESSAGE,
         message: "Method name must be a non-empty string",
-      });
+      }));
       return invalid as LxStream<LxMethodStreamData<M>, LxMethodResult<M>>;
     }
     if (!helloSent) startHandshake();
 
     const id = nextMessageId("c");
-    const handle = createStreamHandle(id, () => {
+    // Unsent, it is dropped; sent, Logic is told to stop.
+    const stop = (): boolean => {
       const removed = removeOutboxByReqId(id);
-      if (removed) {
+      if (!removed && handshakeDone) send({ v: 2, kind: "cancel", id } as Cancel);
+      return removed;
+    };
+    const handle = createStreamHandle(id, () => {
+      if (stop()) {
         rejectPendingRequest(id, {
           code: "E_ABORT",
           message: "Bridge request aborted",
         });
-        return;
       }
-      if (handshakeDone) send({ v: 2, kind: "cancel", id } as Cancel);
     });
     const cap = options?.cap || inferCap(method);
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -1906,7 +1898,11 @@ const rawBridge = {
       } as Req,
       id,
     );
-    attachAbortSignal(id, options?.signal, () => handle.cancel());
+    // Settled here, not by Logic's E_ABORT reply, so a deadline reads as E_TIMEOUT.
+    attachAbortSignal(id, options?.signal, () => {
+      stop();
+      rejectPendingRequest(id, signalAbortError(options?.signal));
+    });
     return handle as LxStream<LxMethodStreamData<M>, LxMethodResult<M>>;
   },
 
@@ -1934,10 +1930,10 @@ const rawBridge = {
     ): Promise<LxChannel<TIn, TOut>> {
       if (!topic || typeof topic !== "string") {
         return Promise.reject(
-          {
+          toLxError({
             code: BRIDGE_ERROR.MALFORMED_MESSAGE,
             message: "Topic name must be a non-empty string",
-          },
+          }),
         );
       }
       if (!helloSent) startHandshake();
@@ -2143,10 +2139,10 @@ function wrapNativeStream<TEvent, TResult>(
 ): NativeStream<TEvent, TResult> {
   const eventListeners = new Set<(event: TEvent) => void>();
   const errorListeners = new Set<(error: LxError) => void>();
-  handle.on("data", (event) => {
+  onStreamData(handle, (event) => {
     for (const listener of eventListeners) listener(event);
   });
-  handle.on("error", (error) => {
+  handle.result.catch((error: unknown) => {
     const lxError = toLxError(error);
     for (const listener of errorListeners) listener(lxError);
   });
@@ -2173,46 +2169,42 @@ function wrapNativeStream<TEvent, TResult>(
 function wrapNativeChannel<TIn, TOut>(
   channel: LxChannel<TOut, TIn>,
 ): NativeChannel<TIn, TOut> {
-  const messageListeners = new Set<(message: TOut) => void>();
-  const closeListeners = new Set<(event: ChannelCloseEvent) => void>();
+  const listeners = new Set<(message: TOut) => void>();
   // Messages that arrive with the open ack, before the caller could call
-  // `onMessage`, wait for it until the next task; a channel nobody listens
+  // `onData`, wait for it until the next task; a channel nobody listens
   // to buffers nothing after that.
   let early: TOut[] | null = [];
   setTimeout(() => {
     early = null;
   }, 0);
-  channel.on("data", (message) => {
-    if (messageListeners.size === 0) {
+  channel.onData((message) => {
+    if (listeners.size === 0) {
       early?.push(message);
       return;
     }
-    for (const listener of messageListeners) listener(message);
-  });
-  channel.on("close", (event) => {
-    const closed = event.error === undefined ? {} : { error: toLxError(event.error) };
-    for (const listener of closeListeners) listener(closed);
+    for (const listener of [...listeners]) listener(message);
   });
   return {
+    closed: channel.closed,
     send(message: TIn): void {
       channel.send(message);
     },
-    onMessage(listener: (message: TOut) => void): () => void {
-      messageListeners.add(listener);
+    onData(listener: (message: TOut) => void, options?: SignalOptions): () => void {
+      const signal = options?.signal;
+      if (signal?.aborted) return () => {};
+      const off = (): void => {
+        listeners.delete(listener);
+        signal?.removeEventListener("abort", off);
+      };
+      listeners.add(listener);
+      signal?.addEventListener("abort", off, { once: true });
+      void channel.closed.then(off);
       const replay = early;
       early = null;
       for (const message of replay ?? []) listener(message);
-      return () => {
-        messageListeners.delete(listener);
-      };
+      return off;
     },
-    onClose(listener: (event: ChannelCloseEvent) => void): () => void {
-      closeListeners.add(listener);
-      return () => {
-        closeListeners.delete(listener);
-      };
-    },
-    close(error?: LxError): void {
+    close(error?: WireError): void {
       channel.close(error);
     },
   };

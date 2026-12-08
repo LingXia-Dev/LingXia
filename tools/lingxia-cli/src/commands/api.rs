@@ -30,6 +30,9 @@ struct Member {
     #[serde(default)]
     examples: Vec<String>,
     source: Option<String>,
+    /// Who may call it: `any`, `controlApp` or `controlAppOrSurface`.
+    #[serde(default)]
+    audience: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1536,6 +1539,13 @@ fn render_member(catalogue: &Catalogue, member: &Member) -> String {
             "Supports    lx.supports('{}')",
             tags.supports.join("') · lx.supports('")
         ));
+    }
+    match member.audience.as_deref() {
+        Some("controlApp") => lines.push("Callers     the Control app only".to_string()),
+        Some("controlAppOrSurface") => {
+            lines.push("Callers     the Control app and control surfaces".to_string())
+        }
+        _ => {}
     }
     if let Some(default) = &tags.default {
         lines.push(format!("Default     {default}"));

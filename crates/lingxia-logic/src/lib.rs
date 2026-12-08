@@ -32,6 +32,7 @@ mod share;
 mod sse;
 mod storage;
 mod surface;
+mod surface_handle;
 mod system;
 mod task_object;
 #[cfg(feature = "terminal")]
@@ -88,10 +89,7 @@ impl LxLogicExtension for LxLogicRuntime {
         fs::init(ctx)?;
         sse::init(ctx)?;
         storage::init(ctx)?;
-        #[cfg(feature = "terminal")]
-        terminal::init(ctx)?;
-        #[cfg(not(feature = "terminal"))]
-        app::unsupported_terminal(ctx)?;
+        app::terminal_open_only(ctx)?;
         capability::unsupported_automation(ctx)?;
         Ok(())
     }
@@ -120,9 +118,9 @@ impl LxLogicExtension for LxLogicRuntime {
             plugin_lx.set("network", plugin_network)?;
         }
 
-        // Shadow host-only / control-only namespaces on `plugin_lx` so prototype
-        // lookup onto `hostLx` does not expose them.
-        for hidden in ["surface", "shell", "host", "automation", "terminal"] {
+        // Shadow the product's and the Control app's namespaces on `plugin_lx` so
+        // prototype lookup onto `hostLx` does not expose them.
+        for hidden in ["host", "control", "automation"] {
             plugin_lx.set(hidden, rong::JSValue::undefined(ctx))?;
         }
         Ok(())

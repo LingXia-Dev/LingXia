@@ -1,15 +1,12 @@
-import type { FsWriteOptions, SystemDownloadsPath, LxFile, DirEntry } from '../src/index.js';
+import type { SystemDownloadsPath, LxFile, DirEntry } from '../src/index.js';
 import type { LxAppDriver, PageDriver, PageQueryOptions, DesktopWindowSel, DesktopAppQuitOptions } from '../src/automation/index.js';
 
 // What `import { lx } from '@lingxia/logic'` gives.
 declare const lx: import('../src/index.js').Lx;
 
-const binaryOptions: Pick<FsWriteOptions, 'encoding'> = { encoding: 'base64' };
-// @ts-expect-error named options cannot give binary input a string encoding
-lx.fs.write('test.bin', { data: new Uint8Array([1]), ...binaryOptions });
 declare const downloadsPath: SystemDownloadsPath;
 // @ts-expect-error system Downloads is outside the managed filesystem
-lx.fs.write(downloadsPath, { data: 'x' });
+lx.fs.write(downloadsPath, 'x');
 // @ts-expect-error plain object is not a toast message or error
 lx.ui.toast({ title: 'Saved' });
 // @ts-expect-error number is not a toast message or error
@@ -60,9 +57,27 @@ async function taskBoundary() {
   const result = await task.result;
   result.path.toUpperCase();
   const preview = lx.media.preview(result.path);
-  const presented: boolean = await preview.presented;
-  void presented;
+  const shown: void = await preview.opened;
+  void shown;
+  const { reason } = await preview.result;
+  const closedBy: 'user' | 'completed' | 'interrupted' | 'failed' = reason;
+  void closedBy;
+  // @ts-expect-error opened settles with nothing; a preview that never showed rejects
+  const wasShown: boolean = await preview.opened;
+  void wasShown;
 }
 void tracedEval;
 void reader;
 void taskBoundary;
+
+// A plugin flow opens like lx.nav.open and settles like a page result.
+async function pluginFlow(plugin: import('../src/index.js').PluginFlowApi) {
+  const outcome = await plugin.open({ page: 'confirm', params: { amount: 12 } }, { placement: ['window', 'float'] });
+  if (outcome.status === 'ok') void outcome.value;
+  await plugin.open({ page: 'confirm' }, { placement: 'main' });
+  // @ts-expect-error a pushed flow page is placement 'main'
+  await plugin.open({ page: 'confirm' }, { placement: 'push' });
+  // @ts-expect-error params go in the target
+  await plugin.open({ page: 'confirm' }, { params: {} });
+}
+void pluginFlow;

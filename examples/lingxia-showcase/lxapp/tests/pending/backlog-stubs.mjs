@@ -7,9 +7,9 @@ export default [
     title: "Windows terminal integration runtime status, install, and setEnabled",
     mode: "external-fixture",
     covers: [
-      "lx.host.terminal.conpty.status",
-      "lx.host.terminal.conpty.install",
-      "lx.host.terminal.conpty.setEnabled",
+      "lx.control.terminal.conpty.status",
+      "lx.control.terminal.conpty.install",
+      "lx.control.terminal.conpty.setEnabled",
     ],
     reason: "TERMINAL-API-001 covers the rest inside the bundled settings lxapp; the Windows-only integration needs a Windows run with an installable runtime",
   },
@@ -24,8 +24,8 @@ export default [
     id: "PEND-DESTRUCTIVE-001",
     title: "exit and update.apply end the host process under test",
     mode: "planned",
-    covers: ["lx.host.exit", "lx.app.update.apply"],
-    reason: "lx.host.exit exits the whole host (proven: calling it inside the bundled chat lxapp killed the dev session), so it needs an outer lane that owns the process, not an in-suite spec",
+    covers: ["lx.control.exit", "lx.app.update.apply"],
+    reason: "lx.control.exit exits the whole host (proven: calling it inside the bundled chat lxapp killed the dev session), so it needs an outer lane that owns the process, not an in-suite spec",
   },
   {
     id: "PEND-LOCATION-001",
@@ -111,7 +111,7 @@ export default [
     id: "PEND-PREVIEW-DISMISS-001",
     title: "dismissing the native preview settles completed",
     mode: "external-ui",
-    covers: ["PreviewMediaHandle.completed"],
+    covers: ["PreviewMediaHandle.result"],
     reason: "the panel closes on a real gesture only: it outlives the page that opened it, an in-process AX invoke does not reach the host's own window, and a synthetic key lands wherever desktop focus is — DESKTOP-PREVIEW-MEDIA-001 proves presentation and the close control",
   },
   {

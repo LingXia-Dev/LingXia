@@ -75,25 +75,22 @@ struct JSLocationOptions {
     signal: Option<JSObject>,
 }
 
-/// Location information
+/// Where the device is, from one location fix.
 #[derive(Debug, Clone, IntoJSObject)]
 pub struct LocationInfo {
-    /// Latitude, range -90~90, negative for south
+    /// Latitude in degrees, -90 to 90; negative is south.
     latitude: f64,
-    /// Longitude, range -180~180, negative for west
+    /// Longitude in degrees, -180 to 180; negative is west.
     longitude: f64,
-    /// Speed in m/s
+    /// Speed in meters per second, when the fix has one.
     speed: Option<f64>,
-    /// Position accuracy in meters (smaller = more accurate)
+    /// How far off the position may be, in meters; smaller is more precise.
     accuracy: Option<f64>,
-    /// Altitude in meters
+    /// Altitude in meters, when the fix has one.
     altitude: Option<f64>,
-    /// Vertical accuracy in meters
+    /// How far off the altitude may be, in meters.
     #[js_name = "verticalAccuracy"]
     vertical_accuracy: Option<f64>,
-    /// Horizontal accuracy in meters
-    #[js_name = "horizontalAccuracy"]
-    horizontal_accuracy: Option<f64>,
 }
 
 impl From<Position> for LocationInfo {
@@ -102,10 +99,10 @@ impl From<Position> for LocationInfo {
             latitude: position.latitude,
             longitude: position.longitude,
             speed: position.speed,
-            accuracy: position.accuracy,
+            // A host that reports only the horizontal figure reports it as the accuracy.
+            accuracy: position.accuracy.or(position.horizontal_accuracy),
             altitude: position.altitude,
             vertical_accuracy: position.vertical_accuracy,
-            horizontal_accuracy: position.horizontal_accuracy,
         }
     }
 }
@@ -122,6 +119,7 @@ impl From<Position> for LocationInfo {
 /// ```
 ///
 /// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_ARG} An unknown `coordinates` value.
 /// @throws {E_PERMISSION_DENIED} The person refused location access.
 /// @throws {E_INVALID_STATE} Location services are off.
@@ -190,7 +188,7 @@ rong::js_api! {
     fn register_api(ctx) {
         namespace DeviceApi = crate::namespace::device(ctx)?;
         fn location(
-            ts_params = "options?: GetLocationOptions",
+            ts_params = "options?: LocationOptions",
             ts_return = "Promise<LocationInfo>"
         ) = get_location;
     }

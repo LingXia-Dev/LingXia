@@ -1,46 +1,28 @@
 {
   "no-get-read": [],
   "subscription-shape": [],
-  "field-name": [
-    "OpenFileOptions.mimeType",
-    "SseOptions.body",
-    "SseOptions.timeout"
-  ],
+  "field-name": [],
   "status-values": [],
   "readonly-array-param": [],
   "required-member": [],
-  "summary": [
-    "NetworkInfo.wifi.ipv4"
-  ],
+  "summary": [],
   "error-code": [],
-  "tags": [
-    "LoadSoundOptions.signal",
-    "lx.device.timeZone",
-    "lx.host.terminal.open"
-  ],
-  "doc-length": [
-    "lx.nav.go",
-    "lx.nav.open"
-  ],
+  "tags": [],
+  "doc-length": [],
   "jargon": [],
-  "argument-shape": [
-    "lx.host.workspace.move"
-  ],
-  "literal-case": [
-    "logic.ts:'../error.js'",
-    "logic.ts:'appHidden'",
-    "logic.ts:'focusTaken'",
-    "logic.ts:'otherApp'",
-    "logic.ts:'tapOutside'"
-  ],
+  "argument-shape": [],
+  "literal-case": [],
   "readonly-array-field": [],
-  "url-type": [
-    "lx.network.sse().url"
-  ],
+  "url-type": [],
   "supports-key": [],
   "throws": [],
   "type-summary": [],
   "namespace-example": [],
   "spelling": [],
-  "tag-vocabulary": []
+  "tag-vocabulary": [],
+  "readonly-array-return": [],
+  "supports-root": [],
+  "live-shape": [],
+  "handle-return": [],
+  "sync-void": []
 }

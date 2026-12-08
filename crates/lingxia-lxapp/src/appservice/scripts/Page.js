@@ -1,5 +1,13 @@
 (function () {
   const pageDefinitions = new Map();
+  // A page used at the wrong time fails as any `lx` call does: an LxError a caller branches on.
+  function invalidState(message, reason) {
+    const LxError = globalThis[Symbol.for("lingxia.LxError")] || Error;
+    const error = new LxError(message);
+    error.code = "E_INVALID_STATE";
+    if (reason) error.reason = reason;
+    return error;
+  }
   // setData batching keeps real time. The timer globals are installed after
   // this script runs, so the Logic worker calls the hidden capture hook right
   // after the timer module is initialised — before app code, and so before a
@@ -131,7 +139,7 @@
 
     pageSvc._cancelPendingSetData = function () {
       disposed = true;
-      rejectFlushes(new Error("Page unloaded before its state was flushed"));
+      rejectFlushes(invalidState("Page unloaded before its state was flushed", "pageUnloaded"));
       clearTimer(updateTimer);
       updateTimer = null;
       pendingBaseState.clear();
@@ -200,7 +208,7 @@
     }
 
     pageSvc.flush = function () {
-      if (disposed) return Promise.reject(new Error("Cannot flush an unloaded page"));
+      if (disposed) return Promise.reject(invalidState("Cannot flush an unloaded page", "pageUnloaded"));
       return new Promise((resolve, reject) => {
         const waiter = { reject };
         flushWaiters.add(waiter);
@@ -209,7 +217,7 @@
           // "deferred" still reaches the View, through the bridge-ready
           // snapshot rather than this patch. "dropped" never does.
           if (status === "dropped") {
-            reject(new Error("Page state was discarded before the View received it"));
+            reject(invalidState("Page state was discarded before the View received it", "pageUnloaded"));
             return;
           }
           resolve();
@@ -332,9 +340,24 @@
     let updating = false;
     let warnedUnloaded = false;
     let pageNative = null;
+    // `page.refresh()` callers, settled by the next `onRefresh` to finish.
+    let refreshWaiters = [];
+    const settleRefresh = (error) => {
+      const waiters = refreshWaiters;
+      refreshWaiters = [];
+      for (const waiter of waiters) {
+        if (error === undefined) waiter.resolve();
+        else waiter.reject(error);
+      }
+    };
+    lifetime.signal.addEventListener("abort", () => {
+      if (refreshWaiters.length > 0) {
+        settleRefresh(invalidState("Page unloaded before its refresh finished", "pageUnloaded"));
+      }
+    }, { once: true });
 
     function live() {
-      if (!svc) throw new Error("page: not available until setup has returned");
+      if (!svc) throw invalidState("page: not available until setup has returned");
       return svc;
     }
 
@@ -597,7 +620,17 @@
       },
       navigationBar,
       refresh() {
-        native().startRefresh(pageInstanceId);
+        return new Promise((resolve, reject) => {
+          const waiter = { resolve, reject };
+          // Queued first: a host may run onRefresh before startRefresh returns.
+          refreshWaiters.push(waiter);
+          try {
+            native().startRefresh(pageInstanceId);
+          } catch (error) {
+            refreshWaiters = refreshWaiters.filter((entry) => entry !== waiter);
+            reject(error);
+          }
+        });
       },
       videoStream(options) {
         if (!options || typeof options !== "object" || Array.isArray(options)) {
@@ -726,9 +759,13 @@
         result = userRefresh ? userRefresh() : undefined;
       } catch (error) {
         stop();
+        settleRefresh(error);
         throw error;
       }
-      Promise.resolve(result).then(stop, stop);
+      Promise.resolve(result).then(
+        () => { stop(); settleRefresh(); },
+        (error) => { stop(); settleRefresh(error); },
+      );
       return result;
     };
     const userOnLoad = config.onLoad;
@@ -808,7 +845,7 @@
         const error = new Error(String(failure && failure.message));
         if (failure && typeof failure.name === "string" && failure.name) error.name = failure.name;
         const source = {
-          kind: "view_handler",
+          kind: "viewHandler",
           prop: String((failure && failure.prop) || ""),
           testId: failure && typeof failure.testId === "string" ? failure.testId : null,
           action: failure && typeof failure.action === "string" ? failure.action : null,

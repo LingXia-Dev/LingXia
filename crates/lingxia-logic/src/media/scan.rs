@@ -1,5 +1,5 @@
 use crate::dismissal::{canceled, completed};
-use crate::i18n::{js_error, js_invalid_parameter_error};
+use crate::i18n::js_invalid_parameter_error;
 use lingxia_service::media::{ScanCodeRequest, ScanType, UserChoice};
 use lxapp::LxApp;
 use rong::{FromJSObject, JSContext, JSObject, JSResult, function::Optional};
@@ -35,7 +35,8 @@ rong::js_api! {
 ///
 /// @throws {E_INVALID_ARG} An unknown entry in `formats`.
 /// @throws {E_ABORT} `signal` aborted.
-/// @throws {E_INTERNAL} The scanner failed or returned an invalid payload.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+/// @throws {E_IO} The scanner failed.
 async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let opts = options.as_ref().cloned().unwrap_or_default();
@@ -62,7 +63,9 @@ async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSOb
     let code = match scanned {
         Ok(UserChoice::Chosen(code)) => code,
         Ok(UserChoice::Dismissed) => return canceled(&ctx),
-        Err(err) => return Err(js_error(err)),
+        Err(err) => {
+            return Err(crate::i18n::js_refused_error(lingxia_error::code::IO, err));
+        }
     };
     let scan_result = code.value;
     let normalized_format = normalize_result_format(&code.format);

@@ -59,13 +59,13 @@ export default definePage({
         ch.send({ type: 'init', symbols: Object.keys(SYMBOLS), active: activeSymbol });
         startTicking();
 
-        ch.on('data', (msg) => {
+        ch.onData((msg) => {
           if (msg.type === 'subscribe' && SYMBOLS[msg.symbol]) {
             activeSymbol = msg.symbol;
             startTicking();
           }
         });
-        ch.on('close', () => {
+        ch.closed.then(() => {
           if (timer) clearInterval(timer);
           timer = null;
         });

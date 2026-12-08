@@ -13,8 +13,9 @@ function fixture({ choice = null, confirm = false, fail } = {}) {
   };
   const lx = {
     app: { t: key => key },
-    host: { info: { formFactor: 'phone' }, exit: record('exit') },
-    nav: { go: record('go') },
+    host: { info: { formFactor: 'phone' } },
+    control: { exit: record('exit') },
+    nav: { go: record('go'), open: (...args) => ({ opened: record('open')(...args) }) },
     openExternal: record('external'),
     ui: {
       actionSheet: async () => (choice ? { status: 'selected', id: choice } : { status: 'canceled' }),
@@ -27,7 +28,7 @@ function fixture({ choice = null, confirm = false, fail } = {}) {
 test('each website destination opens the page there, and a cancel opens nothing', async () => {
   const expected = {
     self: [['go', { url: WEBSITE }]],
-    aside: [['go', { url: WEBSITE }, { placement: 'aside' }]],
+    aside: [['open', { url: WEBSITE }, { placement: 'aside' }]],
     external: [['external', WEBSITE]],
   };
   for (const choice of ['self', 'aside', 'external', null]) {

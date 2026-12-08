@@ -4,31 +4,31 @@ import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
 
-test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.env'], app: SHOWCASE_APP_ID }, async (t) => {
+test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.os', 'lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-001");
 
   const result = await app.logic.eval(async ({ lx }) => {
     const app = lx.app.info;
     const device = lx.device.info;
-    const screen = lx.device.screen();
+    const screen = lx.device.screen.get();
     const network = lx.network.status.get();
     const system = lx.device.systemSettings();
     const host = lx.host.info;
     return {
       appId: app.appId,
       role: app.role,
-      device: !!device.osName,
+      device: !!device.os,
       screen: screen.width > 0 && screen.height > 0 && screen.scale > 0,
-      network: typeof network.isConnected === 'boolean' && !!network.networkType,
+      network: typeof network.connected === 'boolean' && !!network.networkType,
       system: typeof system.wifiEnabled === 'boolean',
       host: !!host.os && !!host.productName,
       formFactor: host.formFactor,
-      env: lx.host.env,
+      env: lx.host.info.buildEnv,
     };
   });
 
   expect(result.appId).toBe(SHOWCASE_APP_ID);
-  expect(['control', 'control_surface', 'guest']).toContain(result.role);
+  expect(['control', 'controlSurface', 'guest']).toContain(result.role);
   expect(result.device).toBeTruthy();
   expect(result.screen).toBeTruthy();
   expect(result.network).toBeTruthy();
@@ -38,7 +38,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
   expect(['dev', 'prod']).toContain(result.env);
 });
 
-test("register and remove portable runtime listeners", { id: "LOGIC-002", covers: ['lx.network.status.watch', 'lx.device.orientation.watch', 'lx.device.onKeyDown', 'lx.device.onKeyUp', 'lx.network.wifi.onConnected'], app: SHOWCASE_APP_ID }, async (t) => {
+test("register and remove portable runtime listeners", { id: "LOGIC-002", covers: ['lx.network.status.watch', 'lx.device.orientation.watch', 'lx.device.onKeyDown', 'lx.device.onKeyUp', 'lx.network.wifi.onChange'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-002");
 
   const result = await app.logic.eval(async ({ lx }) => {
@@ -48,7 +48,7 @@ test("register and remove portable runtime listeners", { id: "LOGIC-002", covers
       lx.device.orientation.watch(callback),
       lx.device.onKeyDown(callback),
       lx.device.onKeyUp(callback),
-      lx.network.wifi.onConnected(callback),
+      lx.network.wifi.onChange(callback),
     ];
     if (unsubscribes.some((off) => typeof off !== 'function')) return false;
     unsubscribes.forEach((off) => off());
@@ -73,44 +73,42 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
       call().then(() => 'ok', (error: { code?: string }) => error?.code ?? String(error));
     // Keys and values outside `LxFeature` on purpose: the contract is how it answers them.
     const supports = (value: unknown) => (lx.supports as (value: unknown) => boolean)(value);
-    // A refusal is an LxError named TypeError, never a bare TypeError.
+    // A refusal is an LxError, never a bare TypeError.
     const LxError = (globalThis as Record<symbol, unknown>)[Symbol.for('lingxia.LxError')] as new () => Error;
     const rejects = (value: unknown) => {
       try { supports(value); return false; }
       catch (error) {
         const e = error as { code?: string; name?: string; data?: { argument?: unknown } };
         return error instanceof LxError && !(error instanceof TypeError) && e.code === 'E_INVALID_ARG'
-          && e.name === 'TypeError' && e.data?.argument === 1;
+          && e.name === 'LxError' && e.data?.argument === 1;
       }
     };
     return {
       os: lx.host.info.os,
       role: lx.app.info.role,
       supported: {
-        terminal: lx.supports('host.terminal'),
-        autostart: lx.supports('host.autostart'),
+        autostart: lx.supports('control.autostart'),
         notification: lx.supports('host.notification'),
         banner: lx.supports('host.banner'),
       },
       calls: {
-        terminal: await outcome(() => lx.host.terminal.settings.get()),
-        autostart: await outcome(() => lx.host.autostart.isEnabled()),
+        autostart: await outcome(() => lx.control.autostart.isEnabled()),
         notification: await outcome(() => lx.device.permission.get('notifications')),
         banner: await outcome(() => lx.host.banner.dismiss('lx-capability-probe')),
       },
-      cache: await outcome(() => lx.host.cache.size()),
+      cache: await outcome(() => lx.control.cache.size()),
       unknownFalse: ['', 'future.feature', 'not a key', 'surface.aside', 'control',
         'app.cache', 'surface.main', 'surface.float']
         .every(key => supports(key) === false),
       typeErrors: [{}, null, 42, undefined, { capability: 'terminal' }].every(rejects),
-      dependency: !lx.supports('surface.window.fullChrome') || lx.supports('surface.window'),
+      dependency: !lx.supports('nav.window.fullChrome') || lx.supports('nav.window'),
     };
   });
 
   const desktop = result.os === 'macos' || result.os === 'windows';
   // The showcase host declares notifications and autostart; autostart and
-  // banners are desktop-only; the terminal belongs to the terminal app's context.
-  expect(result.supported).toEqual({ terminal: false, autostart: desktop, notification: true, banner: desktop });
+  // banners are desktop-only.
+  expect(result.supported).toEqual({ autostart: desktop, notification: true, banner: desktop });
   for (const [feature, supported] of Object.entries(result.supported)) {
     expect({ feature, outcome: result.calls[feature as keyof typeof result.calls] })
       .toEqual({ feature, outcome: supported ? 'ok' : 'E_NOT_SUPPORTED' });
@@ -123,11 +121,11 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
 
 // What each OS answers for the platform-backed features. A change here is a product change.
 const PLATFORM_FEATURES = {
-  macos: { 'host.banner': true, 'host.badge': true, 'device.haptics': false, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': false, 'host.tray': true },
-  windows: { 'host.banner': true, 'host.badge': true, 'device.haptics': false, 'permission.location': true, 'permission.camera': false, 'permission.photos': false, 'pick.directory': true, 'pick.camera': false, 'media.saveToLibrary': false },
-  ios: { 'host.banner': false, 'host.badge': true, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
-  android: { 'host.banner': false, 'host.badge': false, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
-  harmony: { 'host.banner': false, 'host.badge': true, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
+  macos: { 'host.banner': true, 'control.badge': true, 'device.haptics': false, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': false, 'control.tray': true },
+  windows: { 'host.banner': true, 'control.badge': true, 'device.haptics': false, 'device.permission.location': true, 'device.permission.camera': false, 'device.permission.photos': false, 'pick.directory': true, 'pick.camera': false, 'media.saveToLibrary': false },
+  ios: { 'host.banner': false, 'control.badge': true, 'device.haptics': true, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': true, 'control.tray': false },
+  android: { 'host.banner': false, 'control.badge': false, 'device.haptics': true, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'control.tray': false },
+  harmony: { 'host.banner': false, 'control.badge': true, 'device.haptics': true, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'control.tray': false },
 } as const;
 
 test("answer platform features per OS and refuse the absent ones", { id: "LOGIC-009", covers: ['lx.supports'], app: SHOWCASE_APP_ID }, async (t) => {
@@ -140,10 +138,10 @@ test("answer platform features per OS and refuse the absent ones", { id: "LOGIC-
     return {
       os: lx.host.info.os,
       supported: Object.fromEntries(keys.map(key => [key, supports(key)])),
-      tray: supports('host.tray'),
-      trayUpdate: await outcome(async () => lx.host.tray.update({})),
-      badge: supports('host.badge'),
-      badgeClear: await outcome(() => lx.host.badge.clear()),
+      tray: supports('control.tray'),
+      trayUpdate: await outcome(async () => lx.control.tray.update({})),
+      badge: supports('control.badge'),
+      badgeClear: await outcome(() => lx.control.badge.clear()),
     };
   }, [...new Set(Object.values(PLATFORM_FEATURES).flatMap(Object.keys))]);
 
@@ -214,7 +212,7 @@ test("round-trip files under lx user cache", { id: "LOGIC-004", covers: ['lx.fs'
     await files.mkdir(root, { recursive: true });
     try {
       const payload = JSON.stringify({ hello: 'automation' });
-      await files.write(source, { data: payload });
+      await files.write(source, payload);
       const file = files.file(source);
       const text = await file.text();
       const json = await file.json();
@@ -311,7 +309,7 @@ test("clear, prefix-list, missing vs null, and persist storage across reLaunch",
     }
   }, namespace);
   expect(oversized.ok).toBeFalsy();
-  expect(oversized.code).toBe('E_OUT_OF_RANGE');
+  expect(oversized.code).toBe('E_INVALID_ARG');
   const leftover = await app.logic.eval(async ({ lx }, namespace) => await lx.storage.get(namespace + '-big'), namespace);
   expect(leftover == null).toBeTruthy();
 });
@@ -329,11 +327,11 @@ test("replace on write, read directories, LxFile.exists/path, and deny escaped p
     const child = root + '/child.txt';
     await files.mkdir(root, { recursive: true });
     try {
-      await files.write(child, { data: 'hi' });
-      await files.write(child, { data: 'overwritten' });
+      await files.write(child, 'hi');
+      await files.write(child, 'overwritten');
       let overwriteRejected = false;
       try {
-        await files.write(child, { data: 'nope', overwrite: false });
+        await files.write(child, 'nope', { overwrite: false });
       } catch {
         overwriteRejected = true;
       }

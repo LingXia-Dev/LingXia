@@ -194,7 +194,7 @@ test("pullToRefresh holds one finger, samples the indicator, and reports a refre
 test("pullToRefresh on a page without an indicator rejects before any input", async () => {
   const world = createWorld();
   lxTest("no indicator", async (t) => {
-    await t.reject(() => t.app.view.pullToRefresh(), { code: "E_UNSUPPORTED" });
+    await t.reject(() => t.app.view.pullToRefresh(), { code: "E_NOT_SUPPORTED" });
   });
   installFakeHost(world);
   const report = await run();
@@ -306,10 +306,10 @@ test("chrome.tap waits for a sliding control to stand still and taps where it re
   assert.deepEqual(world.gestureCalls.map((c) => c.shape.from), [[356, 348]]);
 });
 
-test("edge back reports E_UNSUPPORTED with the host's reason", async () => {
+test("edge back reports E_NOT_SUPPORTED with the host's reason", async () => {
   const world = createWorld();
   lxTest("edge", async (t) => {
-    await t.reject(() => t.app.gesture.edgeBack(), { code: "E_UNSUPPORTED", message: /system gesture/ });
+    await t.reject(() => t.app.gesture.edgeBack(), { code: "E_NOT_SUPPORTED", message: /system gesture/ });
   });
   installFakeHost(world);
   const report = await run();

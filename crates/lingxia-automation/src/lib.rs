@@ -84,7 +84,11 @@ fn require_privilege(app: &LxApp, id: &str) -> JSResult<()> {
     let grant = match id {
         PRIV_AUTOMATION => AppResourceGrant::Automation,
         PRIV_HOST => AppResourceGrant::AutomationHost,
-        _ => return Err(auto_err(format!("unknown automation privilege: {id}"))),
+        _ => {
+            return Err(crate::error::internal(format!(
+                "unknown automation privilege: {id}"
+            )));
+        }
     };
     if app.has_resource_grant(grant) {
         Ok(())
@@ -198,7 +202,9 @@ impl JSAutomation {
 
     fn owner(&self) -> JSResult<Arc<LxApp>> {
         if self.host_runtime {
-            return Err(auto_err("a host automation run has no calling lxapp"));
+            return Err(crate::error::invalid_state(
+                "a host automation run has no calling lxapp",
+            ));
         }
         resolve::upgrade(&self.lxapp)
     }
@@ -260,7 +266,7 @@ impl JSAutomation {
         #[cfg(not(feature = "webview"))]
         {
             let _ = ctx;
-            Err(auto_err("E_UNSUPPORTED: host was built without WebView"))
+            Err(auto_err("E_NOT_SUPPORTED: host was built without WebView"))
         }
     }
 
@@ -284,7 +290,9 @@ impl JSAutomation {
         #[cfg(not(feature = "desktop"))]
         {
             let _ = ctx;
-            Err(auto_err("desktop automation is not built into this host"))
+            Err(crate::error::not_supported(
+                "desktop automation is not built into this host",
+            ))
         }
     }
 
@@ -314,7 +322,9 @@ impl JSAutomation {
 /// factory itself grants nothing; selectors enforce their own privileges.
 fn make_automation(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObject> {
     if options.0.is_some() {
-        return Err(auto_err("lx.automation() takes no options"));
+        return Err(crate::error::invalid_arg(
+            "lx.automation() takes no options",
+        ));
     }
 
     if let Ok(lxapp) = LxApp::from_ctx(&ctx) {
@@ -326,7 +336,7 @@ fn make_automation(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObj
         return Ok(Class::lookup::<JSAutomation>(&ctx)?.instance(JSAutomation::host_runtime()));
     }
 
-    Err(auto_err(
+    Err(crate::error::invalid_state(
         "lx.automation() requires an lxapp logic context or trusted host automation context",
     ))
 }

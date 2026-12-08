@@ -22,7 +22,7 @@ impl JSBrowserDriver {
 
 #[derive(FromJSObject)]
 struct BrowserOpenOpt {
-    url: String,
+    url: JSValue,
     tab: Option<String>,
 }
 
@@ -128,7 +128,7 @@ fn browser_wait_condition(o: &BrowserWaitOpt) -> JSResult<lingxia_browser::Brows
     }
     match conditions.len() {
         1 => Ok(conditions.remove(0)),
-        _ => Err(auto_err(
+        _ => Err(crate::error::invalid_arg(
             "wait: pass exactly one condition (loaded | exists | visible | hidden | editable | js | url | urlContains | navigation)",
         )),
     }
@@ -175,7 +175,7 @@ async fn browser_wait_after_action(
     .map_err(|err| auto_err(err.to_string()))?;
     serde_json::to_value(&result)
         .map(Some)
-        .map_err(|err| auto_err(err.to_string()))
+        .map_err(|err| crate::error::internal(err.to_string()))
 }
 
 #[js_class(rename = "BrowserDriver")]
@@ -188,7 +188,8 @@ impl JSBrowserDriver {
     #[js_method]
     async fn open(&self, ctx: JSContext, options: BrowserOpenOpt) -> JSResult<JSTabResult> {
         require_host_context(&ctx)?;
-        let tab = lingxia_browser::open_and_present(&options.url, options.tab.as_deref())
+        let url = crate::resolve::url_text(options.url, "url")?;
+        let tab = lingxia_browser::open_and_present(&url, options.tab.as_deref())
             .await
             .map_err(|err| auto_err(err.to_string()))?;
         Ok(JSTabResult { tab })
@@ -261,7 +262,7 @@ impl JSBrowserDriver {
             lingxia_browser::evaluate_javascript(&tab, &options.js),
         )
         .await
-        .map_err(|_| crate::error::coded(crate::error::E_EVAL_TIMEOUT, "browser eval timed out"))?
+        .map_err(|_| crate::error::coded(crate::error::E_TIMEOUT, "browser eval timed out"))?
         .map_err(|err| {
             let message = err.to_string();
             crate::error::coded(crate::error::eval_code_for(&message), message)
@@ -270,8 +271,8 @@ impl JSBrowserDriver {
             .await?
         {
             Some(navigation) => {
-                let nav_json =
-                    serde_json::to_value(&navigation).map_err(|err| auto_err(err.to_string()))?;
+                let nav_json = serde_json::to_value(&navigation)
+                    .map_err(|err| crate::error::internal(err.to_string()))?;
                 json_to_js(
                     &ctx,
                     &json!({ "value": value, "navigation": camel_keys(nav_json) }),
@@ -295,7 +296,8 @@ impl JSBrowserDriver {
         let info = lingxia_browser::query_with_max_text(&tab, &options.css, max_text)
             .await
             .map_err(|err| auto_err(err.to_string()))?;
-        let value = serde_json::to_value(info).map_err(|err| auto_err(err.to_string()))?;
+        let value =
+            serde_json::to_value(info).map_err(|err| crate::error::internal(err.to_string()))?;
         json_to_js(&ctx, &crate::js_payload::page_query(value))
     }
 
@@ -317,7 +319,8 @@ impl JSBrowserDriver {
         let result = lingxia_browser::wait(&tab, condition, timeout)
             .await
             .map_err(|err| auto_err(err.to_string()))?;
-        let mut value = serde_json::to_value(result).map_err(|err| auto_err(err.to_string()))?;
+        let mut value =
+            serde_json::to_value(result).map_err(|err| crate::error::internal(err.to_string()))?;
         if let Some(obj) = value.as_object_mut() {
             if let Some(elapsed) = obj.remove("elapsed_ms") {
                 obj.insert("elapsedMs".into(), elapsed);
@@ -491,7 +494,7 @@ struct CookiesListOpt {
 struct CookieSetOpt {
     name: String,
     value: String,
-    url: Option<String>,
+    url: Option<JSValue>,
     domain: Option<String>,
     path: Option<String>,
     secure: Option<bool>,
@@ -543,11 +546,15 @@ impl JSBrowserCookies {
             .as_deref()
             .map(|raw| {
                 serde_json::from_value::<WebViewCookieSameSite>(json!(raw))
-                    .map_err(|_| auto_err(format!("unknown sameSite '{raw}'")))
+                    .map_err(|_| crate::error::invalid_arg(format!("unknown sameSite '{raw}'")))
             })
             .transpose()?;
         let request = WebViewCookieSetRequest {
-            url: options.url.unwrap_or_default(),
+            url: options
+                .url
+                .map(|url| crate::resolve::url_text(url, "url"))
+                .transpose()?
+                .unwrap_or_default(),
             name: options.name,
             value: options.value,
             domain: options.domain,

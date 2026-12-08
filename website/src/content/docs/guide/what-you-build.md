@@ -35,7 +35,7 @@ On macOS and Windows the main screen can be a built-in native surface instead of
 lingxia new my-terminal -t native-app --main terminal --control native -y
 ```
 
-`--main terminal` (or `--main browser`) makes that surface the main screen and defaults to native control. `--control native` leaves out the embedded control lxapp (`homeAppId`, its bundle and `lxapp/`). `--control lxapp` keeps an embedded lxapp as the trusted [Control app](../control-app/) even when the visible main is the browser. It is still a native host app — it can open bundled or downloaded lxapps later.
+`--main terminal` (or `--main browser`) makes that surface the main screen and defaults to native control. `--control native` leaves out the embedded control lxapp (`controlAppId`, its bundle and `lxapp/`). `--control lxapp` keeps an embedded lxapp as the trusted [Control app](../control-app/) even when the visible main is the browser. It is still a native host app — it can open bundled or downloaded lxapps later.
 
 ## Extend a host with Rust
 
@@ -50,4 +50,4 @@ The build generates a typed `@lingxia/native` client. Logic calls it from an act
 
 ## How they combine
 
-A real product is usually a native host app that embeds one home lxapp and may open more bundled or downloaded lxapps. Rust extensions back the parts that need native power. The View / bridge / Logic split stays the same — see [Architecture](../architecture/) and [LxApp pages](../lxapp-pages/).
+A real product is usually a native host app that embeds one Control app (an lxapp) and may open more bundled or downloaded lxapps. Rust extensions back the parts that need native power. The View / bridge / Logic split stays the same — see [Architecture](../architecture/) and [LxApp pages](../lxapp-pages/).

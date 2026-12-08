@@ -2,6 +2,7 @@
 
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
+use lingxia_error::Error;
 use lingxia_platform::traits::permissions::{PermissionKind, PermissionState, Permissions};
 use lxapp::LxApp;
 use rong::{HostError, JSContext, JSObject, JSResult};
@@ -22,9 +23,9 @@ fn checked(name: &str) -> JSResult<&str> {
 
 fn feature_key(name: &str) -> &'static str {
     match name {
-        "location" => "permission.location",
-        "camera" => "permission.camera",
-        "photos" => "permission.photos",
+        "location" => "device.permission.location",
+        "camera" => "device.permission.camera",
+        "photos" => "device.permission.photos",
         _ => "host.notification",
     }
 }
@@ -32,6 +33,18 @@ fn feature_key(name: &str) -> &'static str {
 /// `checked` admits only the three device names besides notifications.
 fn kind(name: &str) -> PermissionKind {
     PermissionKind::parse(name).expect("a checked device permission name")
+}
+
+/// A prompt the person left unanswered leaves the permission where it was: `'prompt'`.
+pub(crate) fn unanswered_is_default(
+    answer: Result<PermissionState, Error>,
+) -> Result<PermissionState, Error> {
+    match answer {
+        Err(error) if lingxia_platform::error::is_user_dismissed(&error) => {
+            Ok(PermissionState::NotAsked)
+        }
+        answer => answer,
+    }
 }
 
 fn require_feature(ctx: &JSContext, member: &str, name: &str) -> JSResult<()> {
@@ -88,9 +101,9 @@ mod guest_prompt {
 /// ```ts
 /// if (await lx.device.permission.get('notifications') === 'prompt') showEnableButton();
 /// ```
-/// @supports permission.location
-/// @supports permission.camera
-/// @supports permission.photos
+/// @supports device.permission.location
+/// @supports device.permission.camera
+/// @supports device.permission.photos
 /// @supports host.notification
 /// @throws {E_INVALID_ARG} A name outside `PermissionName`.
 /// @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
@@ -108,13 +121,13 @@ async fn permission(ctx: JSContext, name: String) -> JSResult<String> {
 }
 
 /// Ask for a permission. Prompts where the OS has a prompt and the person has
-/// not answered; otherwise resolves the current setting. Rejects when the
-/// prompt is left unanswered.
+/// not answered; otherwise resolves the current setting. A prompt left
+/// unanswered resolves `'prompt'`.
 ///
 /// @permission notifications
-/// @supports permission.location
-/// @supports permission.camera
-/// @supports permission.photos
+/// @supports device.permission.location
+/// @supports device.permission.camera
+/// @supports device.permission.photos
 /// @supports host.notification
 /// @throws {E_INVALID_ARG} A name outside `PermissionName`.
 /// @throws {E_PERMISSION_DENIED} A guest lxapp asks while it is not on screen, or a second time this launch.
@@ -134,9 +147,7 @@ async fn request_permission(ctx: JSContext, name: String) -> JSResult<String> {
                 }
                 guest_prompt::claim(&app, "lx.device.permission.request", other)?;
             }
-            let state = runtime
-                .request_permission(kind(other))
-                .await
+            let state = unanswered_is_default(runtime.request_permission(kind(other)).await)
                 .map_err(js_error)?;
             Ok(state.as_str().to_string())
         }
@@ -169,7 +180,7 @@ rong::js_api! {
         ) = permission;
         fn request(
             ts_params = "name: PermissionName",
-            ts_return = "Promise<'granted' | 'denied'>"
+            ts_return = "Promise<PermissionState>"
         ) = request_permission;
     }
 }

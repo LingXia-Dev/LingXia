@@ -426,4 +426,4 @@ in the View itself. The toast is a polite live region and a dark HUD in every th
 the modal and the action sheet take the theme's roles and are dialogs that hold keyboard focus, and each answers Logic as a WebView page would (the modal
 with `confirm`/`cancel`, the sheet with `tapIndex`, `-1` for cancel). Button colours follow the roles
 (`accent`, `text-muted`), not `confirmColor`/`cancelColor`. Any other call Logic makes into the View is
-refused at once with `E_UNSUPPORTED`. On phones these APIs stay native.
+refused at once with `E_NOT_SUPPORTED`. On phones these APIs stay native.

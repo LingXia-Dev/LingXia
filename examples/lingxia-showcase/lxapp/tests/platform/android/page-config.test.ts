@@ -37,7 +37,7 @@ test('the View config controls native navigation chrome and refresh eligibility'
   await app.nav.reset({ page: 'home' });
 
   const disabled = await app.logic.eval(async ({ currentPage }) => {
-    try { currentPage()!.refresh(); return { code: '', reason: '' }; }
+    try { await currentPage()!.refresh(); return { code: '', reason: '' }; }
     catch (error) {
       const value = error as { code: string; reason?: string };
       return { code: value.code, reason: value.reason ?? '' };
@@ -49,7 +49,7 @@ test('the View config controls native navigation chrome and refresh eligibility'
   await expect.poll(async () => (await app.info()).navigationBar?.title).toBe(title('title.pullToRefresh'));
   await expect.poll(async () => (await device.nodes()).some((node) => node.text === title('title.pullToRefresh'))).toBe(true);
   const page = await app.page({ name: 'pull-to-refresh' });
-  await app.logic.eval(({ currentPage }) => currentPage()!.refresh());
+  await app.logic.eval(({ currentPage }) => { void currentPage()!.refresh(); });
   try {
     await expect(page.view.testId('pull-refresh-count')).toHaveText('1');
     await expect(page.view.testId('pull-refresh-status')).toContainText('Refreshing');

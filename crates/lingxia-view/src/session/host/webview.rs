@@ -157,14 +157,14 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// Main thread, before an automation capture: `Ok` once every shown `<webview>` has a
     /// picture newer than this capture's request and a frame holding it has presented, so the
-    /// capture draws them in place. An `E_WEBVIEW_NOT_READY` error names the web views that
+    /// capture draws them in place. A `webview not drawn:` error names the web views that
     /// have not drawn yet; `allow_not_ready` captures those as their box's background.
     pub fn prepare_web_capture(&self, allow_not_ready: bool) -> Result<(), String> {
         self.web_capture(allow_not_ready, true)
     }
 
     /// Before a capture that shows web views as the screen does (Android's web textures,
-    /// Harmony's composited snapshot): `E_WEBVIEW_NOT_READY` while a shown `<webview>` has
+    /// Harmony's composited snapshot): `webview not drawn:` while a shown `<webview>` has
     /// not drawn, unless `allow_not_ready` takes its box's background, as the screen shows it.
     pub fn web_capture_ready(&self, allow_not_ready: bool) -> Result<(), String> {
         self.web_capture(allow_not_ready, false)
@@ -190,7 +190,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             });
         let not_ready = |ids: Vec<&str>| {
             format!(
-                "E_WEBVIEW_NOT_READY: <webview> {} has not drawn its content yet; wait for it, or capture with allowNotReady",
+                "webview not drawn: <webview> {} has not drawn its content yet; wait for it, or capture with allowNotReady",
                 ids.join(", ")
             )
         };
@@ -212,7 +212,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 drop(main);
                 inner.adapter.picture_webviews(&ids, scale);
                 return Err(format!(
-                    "E_WEBVIEW_NOT_READY: picturing <webview> {}",
+                    "webview not drawn: picturing <webview> {}",
                     ids.join(", ")
                 ));
             }
@@ -233,7 +233,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         }
         if now.duration_since(asked) < PICTURE_WAIT {
             return Err(format!(
-                "E_WEBVIEW_NOT_READY: picturing <webview> {}",
+                "webview not drawn: picturing <webview> {}",
                 missing.join(", ")
             ));
         }

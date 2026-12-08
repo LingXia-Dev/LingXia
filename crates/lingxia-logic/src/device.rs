@@ -2,9 +2,10 @@ mod actions;
 mod info;
 mod network;
 mod permission;
-mod timezone;
+mod region;
 mod wifi;
 
+pub(crate) use permission::unanswered_is_default;
 use rong::{JSContext, JSResult};
 
 pub fn init(ctx: &JSContext) -> JSResult<()> {

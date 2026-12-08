@@ -129,7 +129,7 @@ mod tests {
         assert_eq!(numeric.code(), "E_NOT_SUPPORTED");
         assert!(is_requires_runtime_upgrade(&numeric));
         let coded = host_error(
-            "E_INVALID_ARG".to_string(),
+            "E_INVALID_STATE".to_string(),
             "localized".to_string(),
             Some(serde_json::json!({
                 "detail": "duplicate route",
@@ -137,7 +137,7 @@ mod tests {
                 "target": "pages/home",
             })),
         );
-        assert_eq!(coded.code(), "E_INVALID_ARG");
+        assert_eq!(coded.code(), "E_INVALID_STATE");
         assert_eq!(coded.message(), "duplicate route");
         assert_eq!(coded.reason(), Some("tabAlreadyOpen"));
         assert_eq!(

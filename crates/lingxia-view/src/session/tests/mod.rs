@@ -851,7 +851,7 @@ fn stream_bridge_events_render_and_cancel_through_the_page_endpoint() {
     use serde_json::json;
     let module = source(
         &(String::from(
-            "let stream;function render({actions}){const value=useLocal('');return h('view',{},h('button',{onClick:()=>{stream=actions.watch();stream.on('data',v=>value.set(v));}},'Start'),h('text',{},value.value),h('button',{onClick:()=>stream.cancel()},'Stop'))}",
+            "let stream;function render({actions}){const value=useLocal('');return h('view',{},h('button',{onClick:()=>{stream=actions.watch();(async()=>{for await(const v of stream)value.set(v)})().catch(()=>{});}},'Start'),h('text',{},value.value),h('button',{onClick:()=>stream.cancel()},'Stop'))}",
         ) + "\nglobalThis.__lingxiaActionCatalog={__names:['watch'],__modes:{watch:'stream'}};"),
     );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
@@ -883,7 +883,7 @@ fn channel_bridge_opens_delivers_and_sends_on_the_bound_endpoint() {
     use serde_json::json;
     let module = source(
         &(String::from(
-            "let channel;function render({channels}){const value=useLocal('');return h('view',{},h('button',{onClick:async()=>{channel=await channels.open('ticker');channel.on('data',v=>{value.set(v);channel.send({symbol:'MSFT'})})}},'Connect'),h('text',{},value.value),h('button',{onClick:()=>channel.close()},'Close'))}",
+            "let channel;function render({channels}){const value=useLocal('');return h('view',{},h('button',{onClick:async()=>{channel=await channels.open('ticker');channel.onData(v=>{value.set(v);channel.send({symbol:'MSFT'})})}},'Connect'),h('text',{},value.value),h('button',{onClick:()=>channel.close()},'Close'))}",
         ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"),
     );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();

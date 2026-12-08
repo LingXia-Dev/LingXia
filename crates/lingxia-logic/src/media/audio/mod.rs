@@ -109,7 +109,7 @@ pub(super) fn audio_error_meta(error: &AudioError) -> (&'static str, Option<&'st
         AudioErrorCode::InvalidSource | AudioErrorCode::InvalidOptions => {
             (rong::error::E_INVALID_ARG, None)
         }
-        AudioErrorCode::SourceTooLarge => (rong::error::E_OUT_OF_RANGE, None),
+        AudioErrorCode::SourceTooLarge => (rong::error::E_INVALID_ARG, None),
         AudioErrorCode::StorageQuota { .. } => ("E_QUOTA", Some("storageQuotaExceeded")),
         AudioErrorCode::StorageFull => (rong::error::E_IO, Some("storageFull")),
         AudioErrorCode::SourceNotFound => (rong::error::E_NOT_FOUND, None),
@@ -135,7 +135,7 @@ pub(super) fn audio_js_error(error: &AudioError) -> RongJSError {
             crate::i18n::js_invalid_parameter_error(&error.message)
         }
         AudioErrorCode::SourceTooLarge => {
-            HostError::new(rong::error::E_OUT_OF_RANGE, &error.message)
+            HostError::new(rong::error::E_INVALID_ARG, &error.message)
                 .with_detail(&error.message)
                 .into()
         }

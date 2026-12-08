@@ -102,13 +102,16 @@ actions: {
     const session = openSession(params.sessionId);
     ch.send({ type: 'init', state: session.state });
     session.onUpdate((update) => ch.send({ type: 'update', update }));
-    ch.on('data', (msg) => {
+    ch.onData((msg) => {
       if (msg.type === 'op') ch.send({ type: 'ack', rev: session.apply(msg.op) });
     });
-    ch.on('close', () => session.release());
+    ch.closed.then(() => session.release());
   },
 },
 ```
+
+`ch.closed` settles once, when either side closes, with `{ error? }`; it never rejects.
+`send` after the close throws `BRIDGE_STREAM_CLOSED`.
 
 Carry several message types over one channel as a discriminated union.
 
@@ -126,7 +129,7 @@ const session = useChannel(actions.syncSession, {
 ```
 
 It opens on mount and reopens when `params` change; `connect()` opens it again
-after `close()` or a failure. `send` throws while disconnected. A handler whose
+after `close()` or a failure. `send` throws `BRIDGE_STREAM_CLOSED` while disconnected. A handler whose
 payload is required needs `params` (a type error otherwise).
 
 ## Errors
@@ -136,27 +139,29 @@ with one shape, `LxError` (`{ code, message, reason?, data? }`), in a GPU or a W
 `code` and `reason`, never on `message` (English, for a log).
 
 In an action, stream or channel handler, `throw new LxError(message, { code: 'E_NOT_FOUND', data })`
-reaches the View with that `code` and `data`; any other throw arrives as `E_INTERNAL`.
+reaches the View with that `code` and `data`; a rethrown `AbortError`/`TimeoutError` (a `fetch` with a
+`signal`) arrives as `E_ABORT`/`E_TIMEOUT`; any other throw arrives as `E_INTERNAL`.
 A page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` (from `@lingxia/view`, or
 `@lingxia/webview/react`), never `instanceof`.
 
-An app's own code is `E_` plus upper snake case. Declare it, with its `data`, in `definePage`, and the
-hooks' `error` (and `run()`'s outcome) carry it: `isLxError(error, code)` then types `data`, and a code
-the page cannot fail with is a type error. A caught rejection stays untyped.
+An app's own code is upper snake case without an `E_`, `BRIDGE_` or `VIEW_` prefix (those are
+LingXia's). Declare it, with its `data`, in `definePage`, and the hooks' `error` (and `run()`'s outcome)
+carry it: `isLxError(error, code)` then types `data`, and a code the page cannot fail with is a type
+error. A caught rejection stays untyped.
 
 ```ts
 // index.ts
 export default definePage({
-  errors: type<{ E_OUT_OF_STOCK: { sku: string } }>(),
+  errors: type<{ OUT_OF_STOCK: { sku: string } }>(),
   actions: {
     async buy(sku: string) {
-      throw new LxError('out of stock', { code: 'E_OUT_OF_STOCK', data: { sku } });
+      throw new LxError('out of stock', { code: 'OUT_OF_STOCK', data: { sku } });
     },
   },
 });
 // View: useView<typeof page>() (WebView) or View<typeof page> (GPU)
 const buy = useAction(actions.buy);
-if (buy.status === 'failed' && isLxError(buy.error, 'E_OUT_OF_STOCK')) buy.error.data.sku; // string
+if (buy.status === 'failed' && isLxError(buy.error, 'OUT_OF_STOCK')) buy.error.data.sku; // string
 ```
 
 | Code | Meaning |
@@ -167,7 +172,7 @@ if (buy.status === 'failed' && isLxError(buy.error, 'E_OUT_OF_STOCK')) buy.error
 | `E_TIMEOUT` | request timed out |
 | `BRIDGE_MESSAGE_TOO_LARGE` | WebView pages: a message over 64 KiB — split it, or move the bulk through a file or a stream |
 | `E_INTERNAL` | unexpected error in Logic or Bridge |
-| any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` or a declared app code |
+| any other code | the Logic handler's own failure, e.g. `E_NOT_FOUND` or a declared app code |
 
 The hooks report the same shape in `error`: check `chat.error` once
 `status` is `'failed'`, and `session.error` once its `status` is `'failed'`. In a GPU page, a hook

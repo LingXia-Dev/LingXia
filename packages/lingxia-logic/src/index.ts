@@ -6,7 +6,6 @@
 
 export * from './generated/logic.js';
 export * from './plugin.js';
-export type { Automation } from './automation/index.js';
 export type {
   MockAnswer,
   MockContext,
@@ -22,28 +21,6 @@ export * from './error.js';
 
 import './generated/logic.js';
 
-import type { Automation } from './automation/index.js';
-
 export type Lx = globalThis.Lx;
-
-declare global {
-  interface Lx {
-    /**
-     * In-process UI/runtime automation, as app Logic may use it.
-     *
-     * Select the calling app with `.lxapp()` (requires the `automation`
-     * privilege) or another running app with `.lxapp(appid)`; the host tiers
-     * (`lxapps`, `browser`, `shell`, `device`, `desktop`, `terminal`) require
-     * `host`, checked when the property is read. A privilege holds only when
-     * it is allowed for the app and the native host sealed a session grant
-     * for it; `lingxia dev` and the Runner do not widen that. Test-run-only
-     * members (`network`, nav `waitUntil: 'ready'`) belong to
-     * `HostRunAutomation`, the root of an `lxdev test` program.
-     * @supports automation
-     * @throws {E_NOT_SUPPORTED} This build carries no automation.
-     */
-    automation(): Automation;
-  }
-}
 
 export {};

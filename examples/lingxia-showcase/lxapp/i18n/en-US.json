@@ -5700,7 +5700,7 @@
     "description": "Surface demo status when the surface closes."
   },
   "ui.surface.hidden": {
-    "defaultMessage": "Hidden (source={source})",
+    "defaultMessage": "Hidden",
     "description": "Surface demo status when the surface hides."
   },
   "ui.surface.message": {
@@ -5716,7 +5716,7 @@
     "description": "Surface demo status after an open."
   },
   "ui.surface.shown": {
-    "defaultMessage": "Shown (source={source})",
+    "defaultMessage": "Shown",
     "description": "Surface demo status when the surface shows."
   },
   "ui.surfaceOpen": {

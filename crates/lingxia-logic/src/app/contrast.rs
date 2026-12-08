@@ -15,14 +15,14 @@ struct PreferenceEvent {
     preference: String,
 }
 
-/// `lx.host.contrastPreference` — the product's contrast preference. Every context gets it; each
-/// call authorizes, so only the Control app and control surfaces get past it.
-pub(super) fn init_host(ctx: &JSContext, host: &JSObject) -> JSResult<()> {
+/// `lx.control.preferences.contrast` — the product's contrast preference. Every context gets it;
+/// each call authorizes, so only the Control app and control surfaces get past it.
+pub(super) fn init_host(ctx: &JSContext, preferences: &JSObject) -> JSResult<()> {
     let namespace = JSObject::new(ctx);
     namespace.set("get", JSFunc::new(ctx, get)?.name("get")?)?;
     namespace.set("set", JSFunc::new(ctx, set)?.name("set")?)?;
     namespace.set("watch", JSFunc::new(ctx, watch)?.name("watch")?)?;
-    host.set("contrastPreference", namespace)?;
+    preferences.set("contrast", namespace)?;
     Ok(())
 }
 
@@ -63,7 +63,7 @@ fn watch(ctx: JSContext, callback: JSValue, options: Optional<JSValue>) -> JSRes
             },
         )?;
         let callback =
-            crate::callback::reported(&ctx, "lx.host.contrastPreference.watch", callback)?;
+            crate::callback::reported(&ctx, "lx.control.preferences.contrast.watch", callback)?;
         let last_revision = Rc::new(Cell::new(0));
         let last: Rc<RefCell<Option<String>>> = Rc::default();
         let event_revision = last_revision.clone();

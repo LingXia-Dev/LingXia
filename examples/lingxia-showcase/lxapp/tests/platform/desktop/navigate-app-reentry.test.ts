@@ -9,7 +9,7 @@ const CHAT_APP_ID = 'lingxia-showcase-web';
 const platform = globalThis.__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLowerCase();
 test.configure({ skip: platform === 'windows' || platform === 'macos' ? undefined : 'macOS and Windows only' });
 
-const isOpen = (list: LxAppRuntimeInfo[], appid: string): boolean => (
+const isOpen = (list: readonly LxAppRuntimeInfo[], appid: string): boolean => (
   list.some((row) => row.appId === appid && row.status === 'opened')
 );
 
@@ -31,7 +31,7 @@ test('lx.nav.go({ app }) presents an open lxapp again after the caller came back
   const closeChat = async (): Promise<void> => {
     if (await inAsideSlot()) {
       await app.logic.eval({ timeout: 20_000 }, async ({ lx }, id) => {
-        await (await lx.host.workspace.openDeclared(id)).close();
+        await (await lx.control.workspace.openDeclared(id)).close();
       }, CHAT_APP_ID);
     }
     if (isOpen(await manager.list(), CHAT_APP_ID)) {
@@ -71,10 +71,10 @@ test('lx.nav.go({ app }) presents an open lxapp again after the caller came back
   // Home's App onShow/onHide counts: each hop must reach the app it leaves
   // or enters, not only change what is on screen.
   const homeLifecycle = (): Promise<{ shows: number; hides: number }> => (
-    app.logic.eval(({ appInstance }) => {
-      const lifecycle = (appInstance() as unknown as {
-        state?: { lifecycle?: { shows?: number; hides?: number } };
-      } | null)?.state?.lifecycle;
+    app.logic.eval(() => {
+      const lifecycle = (globalThis as unknown as {
+        showcaseAppState?: { lifecycle?: { shows?: number; hides?: number } };
+      }).showcaseAppState?.lifecycle;
       return { shows: lifecycle?.shows ?? 0, hides: lifecycle?.hides ?? 0 };
     })
   );

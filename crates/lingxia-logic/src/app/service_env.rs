@@ -6,32 +6,32 @@ use rong::{IntoJSObject, JSContext, JSObject, JSResult};
 
 /// The service environment the app runs against now and after its next launch.
 #[derive(Debug, Clone, IntoJSObject)]
-struct HostServiceEnvState {
+struct ServiceEnvState {
     /// The environment the app was built for.
     #[js_name = "buildEnv"]
-    #[ts_type = "HostAppEnv"]
+    #[ts_type = "HostEnv"]
     build_env: String,
     /// Environment this process is running; unchanged until the app restarts.
     #[js_name = "serviceEnv"]
-    #[ts_type = "HostAppEnv"]
+    #[ts_type = "HostEnv"]
     service_env: String,
     /// Environment that will be used after closing and reopening the app.
     #[js_name = "nextLaunchEnv"]
-    #[ts_type = "HostAppEnv"]
+    #[ts_type = "HostEnv"]
     next_launch_env: String,
     /// Environments it may switch to.
-    #[ts_type = "readonly HostAppEnv[]"]
+    #[ts_type = "readonly HostEnv[]"]
     available: Vec<String>,
     /// Switching is allowed in this build.
     #[js_name = "canSwitch"]
     can_switch: bool,
 }
 
-/// What `lx.host.serviceEnv.set` saved, and whether the app is exiting to apply it.
+/// What `lx.control.serviceEnv.set` saved, and whether the app is exiting to apply it.
 #[derive(Debug, Clone, IntoJSObject)]
-struct HostServiceEnvSwitchResult {
+struct ServiceEnvSwitchResult {
     /// The environments after the switch.
-    state: HostServiceEnvState,
+    state: ServiceEnvState,
     /// The app asked the OS to close it so the next launch uses the new environment;
     /// `false` with no `exitError` when `env` was already running.
     #[js_name = "exitRequested"]
@@ -41,8 +41,8 @@ struct HostServiceEnvSwitchResult {
     exit_error: Option<String>,
 }
 
-/// The running and next-launch service environments. Control app only.
-fn service_env(ctx: JSContext) -> JSResult<HostServiceEnvState> {
+/// The running and next-launch service environments.
+fn service_env(ctx: JSContext) -> JSResult<ServiceEnvState> {
     authorization::require(&ctx, LogicRoute::AppServiceEnv)?;
     Ok(state_from_snapshot(
         lingxia_host_config::service_env_snapshot(),
@@ -50,17 +50,17 @@ fn service_env(ctx: JSContext) -> JSResult<HostServiceEnvState> {
 }
 
 /// Save `env` for next launch and request exit; nothing to do when it is
-/// already running. A dev build cannot switch. Control app only. Save failures
+/// already running. A dev build cannot switch. Save failures
 /// throw before exit. If `exitRequested` is false and `exitError` is set, ask
 /// the user to close and reopen the app.
-fn set_service_env(ctx: JSContext, env: String) -> JSResult<HostServiceEnvSwitchResult> {
+fn set_service_env(ctx: JSContext, env: String) -> JSResult<ServiceEnvSwitchResult> {
     let invocation = authorization::require(&ctx, LogicRoute::AppSetServiceEnv)?;
     let target = AppEnv::parse(&env).ok_or_else(|| {
         js_invalid_parameter_error(format!("service env must be 'dev' or 'prod', got '{env}'"))
     })?;
     let snapshot = match lingxia_host_config::prepare_switch(target).map_err(switch_error)? {
         ServiceEnvSwitch::Unchanged(snapshot) => {
-            return Ok(HostServiceEnvSwitchResult {
+            return Ok(ServiceEnvSwitchResult {
                 state: state_from_snapshot(snapshot),
                 exit_requested: false,
                 exit_error: None,
@@ -74,7 +74,7 @@ fn set_service_env(ctx: JSContext, env: String) -> JSResult<HostServiceEnvSwitch
         .exit()
         .err()
         .map(|err| err.to_string());
-    Ok(HostServiceEnvSwitchResult {
+    Ok(ServiceEnvSwitchResult {
         state: state_from_snapshot(snapshot),
         exit_requested: exit_error.is_none(),
         exit_error,
@@ -91,8 +91,8 @@ fn switch_error(error: lingxia_host_config::ServiceEnvError) -> rong::RongJSErro
     }
 }
 
-fn state_from_snapshot(snapshot: ServiceEnvSnapshot) -> HostServiceEnvState {
-    HostServiceEnvState {
+fn state_from_snapshot(snapshot: ServiceEnvSnapshot) -> ServiceEnvState {
+    ServiceEnvState {
         can_switch: snapshot.can_toggle(),
         build_env: snapshot.build_env.as_str().to_string(),
         service_env: snapshot.service_env.as_str().to_string(),
@@ -105,9 +105,9 @@ fn state_from_snapshot(snapshot: ServiceEnvSnapshot) -> HostServiceEnvState {
     }
 }
 
-/// The service environment (`dev` or `prod`) the host app talks to. Control app only.
+/// The service environment (`dev` or `prod`) the host app talks to.
 fn namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &super::app_namespace(ctx)?, "serviceEnv")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "serviceEnv")
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
@@ -117,18 +117,18 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_property(ctx) {
-        namespace HostAppApi = super::app_namespace(ctx)?;
-        const serviceEnv: "HostServiceEnvApi" = namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
+        const serviceEnv: "ServiceEnvApi" = namespace(ctx)?;
     }
 }
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace HostServiceEnvApi = namespace(ctx)?;
+        namespace ServiceEnvApi = namespace(ctx)?;
         fn get = service_env;
         fn set(
-            ts_params = "env: HostAppEnv",
-            ts_return = "HostServiceEnvSwitchResult"
+            ts_params = "env: HostEnv",
+            ts_return = "ServiceEnvSwitchResult"
         ) = set_service_env;
     }
 }

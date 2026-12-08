@@ -19,7 +19,7 @@ interface SidebarActionCounts {
   footer: number;
 }
 
-function desktopShowcaseHost(windows: DesktopWindowInfo[]): DesktopWindowInfo | undefined {
+function desktopShowcaseHost(windows: readonly DesktopWindowInfo[]): DesktopWindowInfo | undefined {
   return windows
     .filter((window) => {
       const title = window.title.toLocaleLowerCase();
@@ -44,7 +44,7 @@ function windowContains(outer: DesktopWindowInfo, inner: DesktopWindowInfo): boo
 
 function windowsSidebarUsesRail(
   host: DesktopWindowInfo,
-  windows: DesktopWindowInfo[],
+  windows: readonly DesktopWindowInfo[],
 ): boolean {
   const main = windows
     .filter((window) => (
@@ -154,22 +154,22 @@ async function openHostSettings(
 
 async function restoreShowcaseSidebarActions(app: TestApp): Promise<void> {
   await app.logic.eval(async ({ lx }) => {
-    await lx.shell.sidebarActions.replace([
+    await lx.control.sidebarActions.replace([
       {
         id: 'downloads', placement: 'header', icon: 'public/sidebar-downloads.svg', label: 'Downloads',
-        onSelect() { void lx.nav.go({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' }); },
+        onSelect() { void lx.control.workspace.open({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' }); },
       },
       {
         id: 'chat', placement: 'footer', icon: 'public/sidebar-chat.svg', label: 'chat',
-        onSelect() { void lx.host.workspace.openDeclared('lingxia-showcase-web'); },
+        onSelect() { void lx.control.workspace.openDeclared('lingxia-showcase-web'); },
       },
       {
         id: 'terminal-settings', placement: 'footer', icon: 'public/sidebar-terminal-settings.svg', label: 'Terminal Settings',
-        onSelect() { void lx.nav.go({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' }); },
+        onSelect() { void lx.control.workspace.open({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' }); },
       },
       {
         id: 'terminal', placement: 'footer', icon: 'public/sidebar-terminal.svg', label: 'Terminal',
-        onSelect() { void lx.host.terminal.open(); },
+        onSelect() { void lx.control.terminal.open(); },
       },
       {
         id: 'ping', placement: 'footer', icon: 'public/activator.svg', label: 'Ping',
@@ -211,14 +211,7 @@ async function waitForBrowserSystemPage(
   return opened;
 }
 
-test("restore rendered home content after closing covering web tabs", { id: "DESKTOP-BROWSER-001", covers: [
-      'BrowserDriver.tabs',
-      'BrowserDriver.close',
-      'DesktopDriver.pointer',
-      'DesktopAx.invoke',
-      'LxAppDriver.surfaceLayout',
-      'lx.nav.go',
-    ], app: SHOWCASE_APP_ID }, async (t) => {
+test("restore rendered home content after closing covering web tabs", { id: "DESKTOP-BROWSER-001", covers: ['BrowserDriver.tabs', 'BrowserDriver.close', 'DesktopDriver.pointer', 'DesktopAx.invoke', 'LxAppDriver.surfaceLayout', 'lx.control.workspace.open'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app, defer } = bindFixture(t, "DESKTOP-BROWSER-001");
 
     const browser = t.automation.browser;
@@ -251,7 +244,7 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
       const probe = globalThis as SpoofGlobals;
       probe.__staticSettingsSpoofCalls = 0;
       const spoof = () => { probe.__staticSettingsSpoofCalls = (probe.__staticSettingsSpoofCalls ?? 0) + 1; };
-      await lx.shell.sidebarActions.replace([
+      await lx.control.sidebarActions.replace([
         { id: 'settings', placement: 'footer', icon: 'public/showcase-icon.svg', label: 'ID spoof', onSelect: spoof },
         { id: 'label-spoof', placement: 'footer', icon: 'public/showcase-icon.svg', label: 'Settings', onSelect: spoof },
         { id: 'icon-spoof', placement: 'footer', icon: 'public/sidebar-settings.svg', label: 'Icon spoof', onSelect: spoof },
@@ -271,7 +264,7 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
     expect(again.sessionId).toBe(settings.sessionId);
 
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }, appId) => {
-      await lx.nav.go({ app: appId, page: 'downloads' }, { placement: 'main' });
+      await lx.control.workspace.open({ app: appId, page: 'downloads' }, { placement: 'main' }).opened;
     }, BROWSER_APP_ID);
     const downloads = await waitForBrowserSystemPage(t, app, 'downloads', 'Downloads page to open');
     expect(downloads.sessionId).toBe(settings.sessionId);

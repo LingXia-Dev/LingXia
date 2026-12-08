@@ -5,7 +5,7 @@ import ts from 'typescript';
 import {
   LX_RETURNED_OBJECT_SURFACES,
   LX_RUNTIME_SURFACES,
-} from '@lingxia/logic/catalogue';
+} from '@lingxia/logic/internal/catalogue';
 import manifest from '../logic-api-coverage.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -328,7 +328,7 @@ function scanReturnedObjects() {
             const callback = node.arguments[0];
             if ((ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && callback.parameters[0]) {
               aliases.set(callback.parameters[0].name.getText(ast), [
-                objectSurfaces.find(({ name }) => name === 'HostAppUpdateInfo'),
+                objectSurfaces.find(({ name }) => name === 'ControlUpdateInfo'),
               ].filter(Boolean));
             }
           }

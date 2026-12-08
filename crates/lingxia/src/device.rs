@@ -13,6 +13,7 @@
 //! log::info!("running on {} {}", info.brand, info.model);
 //! ```
 
+pub use lingxia_platform::HapticKind;
 use lingxia_platform::ScreenInfo;
 use lingxia_platform::traits::connectivity::Connectivity;
 use lingxia_platform::traits::location::Location;
@@ -65,13 +66,11 @@ pub fn screen() -> crate::Result<ScreenInfo> {
     Ok(crate::runtime::platform()?.screen_info())
 }
 
-/// Triggers device haptics.
-///
-/// `long` requests a sustained vibration where the host supports it.
-pub fn vibrate(long: bool) -> crate::Result<()> {
+/// Plays a haptic pulse of `kind`.
+pub fn haptics(kind: HapticKind) -> crate::Result<()> {
     crate::runtime::platform()?
-        .require_handheld("vibration")?
-        .vibrate(long)
+        .require_handheld("haptics")?
+        .haptics(kind)
 }
 
 /// Places a phone call to `number` via the host platform.

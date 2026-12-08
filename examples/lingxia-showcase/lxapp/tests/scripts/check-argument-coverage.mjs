@@ -4,16 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import ts from 'typescript';
-import { LX_CATALOGUE_KINDS } from '@lingxia/logic/catalogue';
+import { LX_CATALOGUE_KINDS } from '@lingxia/logic/internal/catalogue';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const tablesDir = path.join(root, 'tests/api/arguments');
 
 /** Functions that take arguments but have no table, and why. */
-const EXEMPT = {
-  'lx.host.terminal.conpty.install': 'Windows only, and installs a runtime',
-  'lx.host.terminal.conpty.setEnabled': 'Windows only, and changes the shell for every terminal',
-};
+const EXEMPT = {};
 
 // The `lx` type as an lxapp sees it, from a file the Logic project would hold.
 const configPath = path.join(root, '.lingxia/tsconfig.logic.json');

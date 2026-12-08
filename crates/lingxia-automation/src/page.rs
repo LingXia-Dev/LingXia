@@ -4,8 +4,8 @@
 
 use crate::auto_err;
 use crate::error::{
-    E_AUTOMATION_TIMEOUT, E_EVAL_TIMEOUT, E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, code_for,
-    eval_code_for, page_action_code, page_error, page_error_with,
+    E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, E_TIMEOUT, code_for, eval_code_for, page_action_code,
+    page_error, page_error_with,
 };
 use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use base64::{Engine as _, engine::general_purpose};
@@ -234,7 +234,7 @@ fn action_script(
 fn gpu_action_error(app: &Arc<LxApp>, page: Option<&str>, name: &str, error: &str) -> RongJSError {
     let (code, message) = split_action_error(error);
     match code {
-        "E_TIMEOUT" => page_error(app, page, E_AUTOMATION_TIMEOUT, message.to_owned()),
+        "E_TIMEOUT" => page_error(app, page, E_TIMEOUT, message.to_owned()),
         "E_PAGE_NOT_READY" => page_error(
             app,
             page,
@@ -329,7 +329,7 @@ async fn pin_state(
     options: &JSPinStateOptions,
 ) -> Result<serde_json::Value, String> {
     let (instance, page) = auto::page_gpu(app, options.page.as_deref())
-        .map_err(|_| "E_UNSUPPORTED: pinState holds a GPU page's pointer state".to_owned())?;
+        .map_err(|_| "E_NOT_SUPPORTED: pinState holds a GPU page's pointer state".to_owned())?;
     let index = options.index.map(|index| index.max(0.0) as usize);
     crate::view_env::pin_hover_in_run(ctx, &instance, page, &options.css, index, options.hover)
         .await
@@ -342,7 +342,7 @@ async fn pin_state(
     _: &JSPinStateOptions,
 ) -> Result<serde_json::Value, String> {
     Err(
-        "E_UNSUPPORTED: a page's hover is pinned only inside a host automation run \
+        "E_NOT_SUPPORTED: a page's hover is pinned only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -352,6 +352,7 @@ async fn pin_state(
 struct JSAdvanceFramesOptions {
     page: Option<String>,
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[js_name = "frames"]
     count: Option<f64>,
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
     #[js_name = "deltaMs"]
@@ -365,11 +366,11 @@ async fn advance_frames(
     options: &JSAdvanceFramesOptions,
 ) -> Result<(), String> {
     let (_, page) = auto::page_gpu(app, options.page.as_deref())
-        .map_err(|_| "E_UNSUPPORTED: advanceFrames steps a GPU page's canvases".to_owned())?;
+        .map_err(|_| "E_NOT_SUPPORTED: advanceFrames steps a GPU page's canvases".to_owned())?;
     let count = options
         .count
         .filter(|n| n.fract() == 0.0 && (1.0..=600.0).contains(n))
-        .ok_or("E_INVALID_ARG: advanceFrames takes a count of 1 to 600")?;
+        .ok_or("E_INVALID_ARG: advanceFrames takes frames of 1 to 600")?;
     let delta = options
         .delta_ms
         .filter(|ms| ms.is_finite() && (0.0..=1000.0).contains(ms))
@@ -385,7 +386,7 @@ async fn advance_frames(
     _: &JSAdvanceFramesOptions,
 ) -> Result<(), String> {
     Err(
-        "E_UNSUPPORTED: canvas frames are stepped only inside a host automation run \
+        "E_NOT_SUPPORTED: canvas frames are stepped only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -405,7 +406,7 @@ async fn advance_time(
     options: &JSAdvanceTimeOptions,
 ) -> Result<(), String> {
     let (_, page) = auto::page_gpu(app, options.page.as_deref())
-        .map_err(|_| "E_UNSUPPORTED: advanceTime steps a GPU page's timers".to_owned())?;
+        .map_err(|_| "E_NOT_SUPPORTED: advanceTime steps a GPU page's timers".to_owned())?;
     let ms = options
         .ms
         .filter(|ms| ms.is_finite() && (0.0..=600_000.0).contains(ms))
@@ -421,7 +422,7 @@ async fn advance_time(
     _: &JSAdvanceTimeOptions,
 ) -> Result<(), String> {
     Err(
-        "E_UNSUPPORTED: page time is stepped only inside a host automation run \
+        "E_NOT_SUPPORTED: page time is stepped only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -443,7 +444,7 @@ async fn advance_motion(
     options: &JSAdvanceMotionOptions,
 ) -> Result<serde_json::Value, String> {
     let (instance, page) = auto::page_gpu(app, options.page.as_deref()).map_err(|_| {
-        "E_UNSUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned()
+        "E_NOT_SUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned()
     })?;
     let ms = if options.clear == Some(true) {
         None
@@ -468,7 +469,7 @@ async fn advance_motion(
     _: &JSAdvanceMotionOptions,
 ) -> Result<serde_json::Value, String> {
     Err(
-        "E_UNSUPPORTED: a page's motion clock is controlled only inside a host automation run \
+        "E_NOT_SUPPORTED: a page's motion clock is controlled only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -527,7 +528,7 @@ async fn set_environment(
     _: &JSEnvironmentOptions,
 ) -> Result<serde_json::Value, String> {
     Err(
-        "E_UNSUPPORTED: a page's environment is pinned only inside a host automation run \
+        "E_NOT_SUPPORTED: a page's environment is pinned only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -591,7 +592,7 @@ impl JSPageDriver {
             page_error(
                 &app,
                 options.page.as_deref(),
-                E_EVAL_TIMEOUT,
+                E_TIMEOUT,
                 "page eval timed out",
             )
         })?
@@ -605,7 +606,9 @@ impl JSPageDriver {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let all = options.all.unwrap_or(false);
         if all && options.index.is_some() {
-            return Err(auto_err("pass either all or index, not both"));
+            return Err(crate::error::invalid_arg(
+                "pass either all or index, not both",
+            ));
         }
         let max_text = if options.full.unwrap_or(false) {
             None
@@ -786,7 +789,9 @@ impl JSPageDriver {
             state,
             "attached" | "detached" | "visible" | "hidden" | "enabled" | "editable"
         ) {
-            return Err(auto_err(format!("waitFor: unknown state '{state}'")));
+            return Err(crate::error::invalid_arg(format!(
+                "waitFor: unknown state '{state}'"
+            )));
         }
         // Reject a page name that isn't in the config up front, so a typo'd
         // `page` can't satisfy `detached` below.
@@ -818,7 +823,7 @@ impl JSPageDriver {
             .await
             {
                 Ok(value) => serde_json::from_value::<WaitProbe>(value)
-                    .map_err(|err| auto_err(format!("waitFor decode: {err}")))?,
+                    .map_err(|err| crate::error::internal(format!("waitFor decode: {err}")))?,
                 Err(err) if is_transient_page_error(&err) => {
                     if state == "detached" {
                         return Ok(());
@@ -854,11 +859,13 @@ impl JSPageDriver {
     async fn action(&self, ctx: JSContext, options: JSObject) -> JSResult<JSValue> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let options: ActionOptions = serde_json::from_value(js_object_to_json(&options)?)
-            .map_err(|err| auto_err(format!("action: invalid options: {err}")))?;
+            .map_err(|err| crate::error::invalid_arg(format!("action: invalid options: {err}")))?;
         let page = options.page.as_deref();
         let name = options.name.as_str();
         if name.trim().is_empty() {
-            return Err(auto_err("action: name must be a non-empty string"));
+            return Err(crate::error::invalid_arg(
+                "action: name must be a non-empty string",
+            ));
         }
         let timeout = Duration::from_millis(options.timeout_ms.unwrap_or(EVAL_DEFAULT_MS));
         match auto::page_gpu_action(&app, page, name, options.payload.clone(), timeout).await {
@@ -930,7 +937,7 @@ impl JSPageDriver {
                         return Err(page_error(
                             &app,
                             page,
-                            E_AUTOMATION_TIMEOUT,
+                            E_TIMEOUT,
                             format!(
                                 "page action '{name}' did not settle within {}ms",
                                 timeout.as_millis()
@@ -978,7 +985,7 @@ impl JSPageDriver {
                     ));
                 }
                 _ => {
-                    return Err(auto_err(format!(
+                    return Err(crate::error::internal(format!(
                         "page action '{name}': unexpected page answer {answer}"
                     )));
                 }
@@ -1014,7 +1021,7 @@ impl JSPageDriver {
         let value = auto::page_frame(&app, options.page.as_deref(), options.window_ms)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
-        json_to_js(&ctx, &value)
+        json_to_js(&ctx, &crate::js_payload::ui_frame(value))
     }
 
     /// Draw the renderer's frame-statistics HUD over a GPU page, or stop.
@@ -1062,7 +1069,7 @@ impl JSPageDriver {
         Ok(())
     }
 
-    /// On a still GPU page, run `count` canvas frames `deltaMs` apart.
+    /// On a still GPU page, run `frames` canvas frames `deltaMs` apart.
     #[js_method(rename = "advanceFrames")]
     async fn advance_frames(
         &self,
@@ -1138,7 +1145,7 @@ impl JSFeedbackDriver {
 
     fn app(&self, ctx: &JSContext, page: &Option<String>) -> JSResult<Arc<LxApp>> {
         if page.is_some() {
-            return Err(auto_err(
+            return Err(crate::error::invalid_arg(
                 "the feedback layer is not a page: drop the page option",
             ));
         }
@@ -1185,7 +1192,9 @@ impl JSFeedbackDriver {
         let app = self.app(&ctx, &options.page)?;
         let all = options.all.unwrap_or(false);
         if all && options.index.is_some() {
-            return Err(auto_err("pass either all or index, not both"));
+            return Err(crate::error::invalid_arg(
+                "pass either all or index, not both",
+            ));
         }
         let max_text = if options.full.unwrap_or(false) {
             None
@@ -1321,7 +1330,7 @@ impl JSFeedbackDriver {
         let options = options.0.unwrap_or_default();
         let layer = self.layer(&ctx, &options.page)?;
         let value = layer.metrics(options.window_ms).await.map_err(auto_err)?;
-        json_to_js(&ctx, &value)
+        json_to_js(&ctx, &crate::js_payload::ui_frame(value))
     }
 
     #[js_method]

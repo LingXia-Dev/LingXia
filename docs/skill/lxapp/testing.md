@@ -71,13 +71,14 @@ everything once before pushing.
   holds the session like a run; without one it reads the source.
 - `--retries N` needs `test.reset`; `--shard 1/3` needs separate sessions.
 - The app runs in `en-US` unless `--language TAG|auto`; a test's
-  `lx.host.languagePreference.set` lasts for that run only.
+  `lx.control.preferences.language.set` lasts for that run only.
 - `--forbid-only` fails a run that still has a `test.only`; use it in CI.
 - A run pauses [auto-reload](../cli/dev-reload.md): keep files setup generates
   outside the watched project.
-- Rejections carry stable `TestErrorCode`s (`E_TIMEOUT`, `E_ELEMENT_NOT_FOUND`,
-  `E_EVAL_SCRIPT`, …). Declare the app's own codes to expect them:
-  `declare module '@lingxia/test' { interface AppErrorCodes { E_QUOTA: true } }`.
+- Rejections carry stable `TestErrorCode`s (`E_TIMEOUT`, `E_NOT_FOUND` with
+  `reason` `'elementNotFound'`, `E_EVAL_SCRIPT`, …). Declare the app's own
+  codes to expect them:
+  `declare module '@lingxia/test' { interface AppErrorCodes { OVER_QUOTA: true } }`.
 - Unattended: `lingxia dev --background`, run, always `lingxia dev stop`; name
   sessions (`--name`) when several share a checkout.
 
@@ -175,7 +176,7 @@ app's [network grant](../native/permissions.md) are never faked.
 test('rename shows the not-implemented error', async (t) => {
   const patch = await t.app.network.route(
     { url: '**/v1/devices/*', method: 'PATCH', times: 1 },
-    { status: 501, json: { error: 'not_implemented' }, delay: 300 },
+    { status: 501, json: { error: 'not_implemented' }, delayMs: 300 },
   );
   await t.app.network.route('**/v1/clients', { abort: 'failed' });
   await t.app.view.testId('rename-input').fill('Office');
@@ -187,7 +188,7 @@ test('rename shows the not-implemented error', async (t) => {
 
 - Pattern: a glob over the whole URL (`**` any, `*` no `/`, `{a,b}`), a
   `RegExp`, or `{ url, method?, times? }`. The newest matching route wins.
-- Handler: fulfill (`status`, `headers`, `body` or `json`, `delay`),
+- Handler: fulfill (`status`, `headers`, `body` or `json`, `delayMs`),
   `{ abort: 'failed' }`, `{ continue: true, patchJson? }` (the real response,
   merge-patched), `{ hang: true }`, `{ sequence: [a, b, c] }` (call order, the
   last repeats), or `{ sse: [...] }`.

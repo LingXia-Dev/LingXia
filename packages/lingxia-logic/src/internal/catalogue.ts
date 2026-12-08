@@ -1,3 +1,5 @@
+// The runtime inventory the showcase and `@lingxia/test` walk (`@lingxia/logic/internal/catalogue`).
+// Internal and unstable: it changes with any release, without notice.
 import type {
   Automation,
   BrowserConsole,
@@ -36,21 +38,23 @@ import type {
   AudioApi,
   AudioPlayer,
   AudioRouteApi,
-  AppCacheApi,
   AppLanguageApi,
   AutostartApi,
+  CacheApi,
+  ControlApi,
+  ControlPreferencesApi,
   BadgeApi,
   BannerApi,
   CompressVideoTask,
-  HostAppearancePreferenceApi,
-  HostContrastPreferenceApi,
-  HostLanguagePreferenceApi,
+  AppearancePreferenceApi,
+  ContrastPreferenceApi,
+  LanguagePreferenceApi,
   DownloadTask,
   ClipboardApi,
   FileSystemApi,
-  HostAppApi,
-  HostAppUpdateInfo,
-  HostAppUpdateTask,
+  HostApi,
+  ControlUpdateInfo,
+  ControlUpdateTask,
   LxFile,
   UiApi,
   NavApi,
@@ -65,20 +69,14 @@ import type {
   PreviewMediaHandle,
   TabSurface,
   PageSurface,
-  ShellApi,
   Sound,
   SoundVoice,
   Storage,
   WorkspaceApi,
   TabBarApi,
-  TerminalApi,
-  TerminalColorSchemesApi,
-  TerminalFontsApi,
-  TerminalPreviewController,
-  TerminalSettingsApi,
   TrayApi,
   TrayMenuApi,
-  HostUpdateApi,
+  ControlUpdateApi,
   LxAppUpdateApi,
   MoreActionsApi,
   LxAppApi,
@@ -87,6 +85,7 @@ import type {
 
 export const LX_API_NAMES = [
   'host',
+  'control',
   'app',
   'audio',
   'automation',
@@ -101,57 +100,58 @@ export const LX_API_NAMES = [
   'pick',
   'share',
   'storage',
-  'shell',
   'supports',
   'ui',
 ] as const;
 
-const HOST_APP_API = [
-  'appearancePreference',
+const HOST_API = ['banner', 'info', 'notification'] as const;
+// `banner` and `notification` are injected only where they apply, so a runtime
+// walk of `lx.host` must not require them.
+const HOST_RUNTIME_API = HOST_API.filter(
+  (name): name is Exclude<(typeof HOST_API)[number], 'banner' | 'notification'> =>
+    name !== 'banner' && name !== 'notification',
+);
+const CONTROL_API = [
+  'activate',
+  'appDisplay',
   'autostart',
   'badge',
-  'banner',
   'cache',
-  'contrastPreference',
-  'env',
   'exit',
-  'info',
-  'languagePreference',
-  'notification',
+  'preferences',
   'screenshot',
   'serviceEnv',
+  'sidebarActions',
   'terminal',
   'tray',
   'update',
   'workspace',
 ] as const;
-// `autostart`, `banner`, `cache`, `notification`, and `terminal` are injected
-// only where they apply, so a runtime walk of `lx.host` must not require them.
-type HostAppOptionalMember = 'autostart' | 'banner' | 'cache' | 'notification' | 'terminal';
-const HOST_APP_RUNTIME_API = HOST_APP_API.filter(
-  (name): name is Exclude<(typeof HOST_APP_API)[number], HostAppOptionalMember> =>
-    name !== 'autostart' &&
-    name !== 'banner' &&
-    name !== 'cache' &&
-    name !== 'notification' &&
-    name !== 'terminal',
+// `autostart`, `cache` and `terminal` are injected only where they apply, so a
+// runtime walk of `lx.control` must not require them.
+type ControlOptionalMember = 'autostart' | 'cache' | 'terminal';
+const CONTROL_RUNTIME_API = CONTROL_API.filter(
+  (name): name is Exclude<(typeof CONTROL_API)[number], ControlOptionalMember> =>
+    name !== 'autostart' && name !== 'cache' && name !== 'terminal',
 );
+const CONTROL_PREFERENCES_API = ['appearance', 'contrast', 'language'] as const;
 const AUTOSTART_API = ['disable', 'enable', 'isEnabled'] as const;
 const BADGE_API = ['clear', 'set'] as const;
 const BANNER_API = ['dismiss', 'show'] as const;
 const NOTIFICATION_API = ['cancel', 'cancelAll', 'show'] as const;
-const APP_CACHE_API = ['clear', 'size'] as const;
+const CACHE_API = ['clear', 'size'] as const;
 /** `Live<T>`: every value that changes. */
 const LIVE_API = ['get', 'watch'] as const;
-// The lxapp follows what it renders in; only the Control app's `lx.host` sets the preference.
+// The lxapp follows what it renders in; only the Control app's `lx.control.preferences` sets it.
 const APP_FOLLOW_API = LIVE_API;
-const HOST_PREFERENCE_API = ['get', 'set', 'watch'] as const;
-const HOST_UPDATE_API = ['check', 'claim'] as const;
+const PREFERENCE_API = ['get', 'set', 'watch'] as const;
+const CONTROL_UPDATE_API = ['check', 'claim'] as const;
 const TAB_BAR_API = ['update'] as const;
 const UI_API = ['actionSheet', 'alert', 'confirm', 'toast'] as const;
 const PICK_API = ['capture', 'code', 'directory', 'file', 'files', 'media'] as const;
 const DEVICE_API = [
   'haptics',
+  'hourCycle',
   'info',
   'location',
   'onKeyDown',
@@ -164,24 +164,18 @@ const DEVICE_API = [
 ] as const;
 const ORIENTATION_API = LIVE_API;
 const NETWORK_API = ['download', 'sse', 'status', 'upload', 'wifi'] as const;
-const WIFI_API = ['connect', 'current', 'list', 'onConnected'] as const;
+const WIFI_API = ['connect', 'current', 'list', 'onChange'] as const;
 const MEDIA_API = ['compressImage', 'compressVideo', 'imageInfo', 'preview', 'saveToLibrary', 'videoInfo', 'videoThumbnail'] as const;
 const NAV_API = ['back', 'current', 'go', 'isPage', 'leaveApp', 'open', 'reset', 'surface'] as const;
-const TERMINAL_API = ['colorSchemes', 'conpty', 'fonts', 'open', 'settings'] as const;
-const TERMINAL_SETTINGS_API = ['get', 'onChange', 'reset', 'update'] as const;
-const TERMINAL_COLOR_SCHEMES_API = ['createPreview', 'import', 'importFile', 'list'] as const;
-const TERMINAL_FONTS_API = ['list'] as const;
-const TERMINAL_PREVIEW_API = ['clear', 'close', 'show'] as const;
-const CONPTY_API = ['install', 'setEnabled', 'status'] as const;
-const WORKSPACE_API = ['collapse', 'get', 'list', 'move', 'openDeclared', 'restore'] as const;
-const SHELL_API = ['activate', 'appDisplay', 'sidebarActions'] as const;
+const TERMINAL_API = ['open'] as const;
+const WORKSPACE_API = ['collapse', 'get', 'list', 'move', 'open', 'openDeclared', 'restore'] as const;
 const APP_DISPLAY_API = ['get', 'update'] as const;
-const HOST_SERVICE_ENV_API = ['get', 'set'] as const;
+const SERVICE_ENV_API = ['get', 'set'] as const;
 const PERMISSION_API = ['get', 'request'] as const;
-const SHELL_SIDEBAR_ACTIONS_API = ['remove', 'replace', 'update'] as const;
+const SIDEBAR_ACTIONS_API = ['remove', 'replace', 'update'] as const;
 const TRAY_API = ['menu', 'onClick', 'update'] as const;
 const TRAY_MENU_API = ['replace'] as const;
-const CLIPBOARD_API = ['clear', 'read', 'readText', 'types', 'write', 'writeText'] as const;
+const CLIPBOARD_API = ['clear', 'kinds', 'read', 'readText', 'write', 'writeText'] as const;
 const FILE_SYSTEM_API = [
   'copy',
   'exists',
@@ -207,7 +201,7 @@ const LX_FILE_API = [
 ] as const;
 const STORAGE_API = ['clear', 'delete', 'get', 'has', 'info', 'list', 'set'] as const;
 const APP_API = ['appearance', 'info', 'language', 'moreActions', 't', 'tabBar', 'update'] as const;
-const APP_UPDATE_API = ['apply', 'onFailed', 'onReady'] as const;
+const APP_UPDATE_API = ['apply', 'onFailed', 'ready'] as const;
 const MORE_ACTIONS_API = ['replace'] as const;
 const AUDIO_API = ['createPlayer', 'loadSound', 'route'] as const;
 const AUDIO_ROUTE_API = LIVE_API;
@@ -423,6 +417,7 @@ export const LX_RUNTIME_SURFACES = [
       'app',
       'audio',
       'clipboard',
+      'control',
       'fs',
       'device',
       'host',
@@ -430,7 +425,6 @@ export const LX_RUNTIME_SURFACES = [
       'nav',
       'network',
       'pick',
-      'shell',
       'storage',
       'ui',
     ],
@@ -439,32 +433,8 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.host',
     layer: 'logic',
     expression: 'lx.host',
-    members: HOST_APP_RUNTIME_API,
-    properties: ['appearancePreference', 'badge', 'contrastPreference', 'env', 'info', 'languagePreference', 'serviceEnv', 'tray', 'update', 'workspace'],
-  },
-  {
-    name: 'lx.host.serviceEnv',
-    layer: 'logic',
-    expression: 'lx.host.serviceEnv',
-    members: HOST_SERVICE_ENV_API,
-  },
-  {
-    name: 'lx.host.update',
-    layer: 'logic',
-    expression: 'lx.host.update',
-    members: HOST_UPDATE_API,
-  },
-  {
-    name: 'lx.host.autostart',
-    layer: 'logic',
-    expression: 'lx.host.autostart',
-    members: AUTOSTART_API,
-  },
-  {
-    name: 'lx.host.badge',
-    layer: 'logic',
-    expression: 'lx.host.badge',
-    members: BADGE_API,
+    members: HOST_RUNTIME_API,
+    properties: ['info'],
   },
   {
     name: 'lx.host.banner',
@@ -479,29 +449,66 @@ export const LX_RUNTIME_SURFACES = [
     members: NOTIFICATION_API,
   },
   {
-    name: 'lx.host.cache',
+    name: 'lx.control',
     layer: 'logic',
-    expression: 'lx.host.cache',
-    members: APP_CACHE_API,
+    expression: 'lx.control',
+    members: CONTROL_RUNTIME_API,
+    properties: ['appDisplay', 'badge', 'preferences', 'serviceEnv', 'sidebarActions', 'tray', 'update', 'workspace'],
   },
   {
-    name: 'lx.host.languagePreference',
+    name: 'lx.control.serviceEnv',
     layer: 'logic',
-    expression: 'lx.host.languagePreference',
-    members: HOST_PREFERENCE_API,
-  },
-
-  {
-    name: 'lx.host.appearancePreference',
-    layer: 'logic',
-    expression: 'lx.host.appearancePreference',
-    members: HOST_PREFERENCE_API,
+    expression: 'lx.control.serviceEnv',
+    members: SERVICE_ENV_API,
   },
   {
-    name: 'lx.host.contrastPreference',
+    name: 'lx.control.update',
     layer: 'logic',
-    expression: 'lx.host.contrastPreference',
-    members: HOST_PREFERENCE_API,
+    expression: 'lx.control.update',
+    members: CONTROL_UPDATE_API,
+  },
+  {
+    name: 'lx.control.autostart',
+    layer: 'logic',
+    expression: 'lx.control.autostart',
+    members: AUTOSTART_API,
+  },
+  {
+    name: 'lx.control.badge',
+    layer: 'logic',
+    expression: 'lx.control.badge',
+    members: BADGE_API,
+  },
+  {
+    name: 'lx.control.cache',
+    layer: 'logic',
+    expression: 'lx.control.cache',
+    members: CACHE_API,
+  },
+  {
+    name: 'lx.control.preferences',
+    layer: 'logic',
+    expression: 'lx.control.preferences',
+    members: CONTROL_PREFERENCES_API,
+    properties: CONTROL_PREFERENCES_API,
+  },
+  {
+    name: 'lx.control.preferences.language',
+    layer: 'logic',
+    expression: 'lx.control.preferences.language',
+    members: PREFERENCE_API,
+  },
+  {
+    name: 'lx.control.preferences.appearance',
+    layer: 'logic',
+    expression: 'lx.control.preferences.appearance',
+    members: PREFERENCE_API,
+  },
+  {
+    name: 'lx.control.preferences.contrast',
+    layer: 'logic',
+    expression: 'lx.control.preferences.contrast',
+    members: PREFERENCE_API,
   },
   {
     name: 'lx.app.language',
@@ -540,7 +547,7 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.device',
     members: DEVICE_API,
-    properties: ['info', 'orientation', 'permission', 'timeZone'],
+    properties: ['hourCycle', 'info', 'orientation', 'permission', 'screen', 'timeZone'],
   },
   {
     name: 'lx.device.permission',
@@ -558,6 +565,18 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.device.timeZone',
     layer: 'logic',
     expression: 'lx.device.timeZone',
+    members: LIVE_API,
+  },
+  {
+    name: 'lx.device.hourCycle',
+    layer: 'logic',
+    expression: 'lx.device.hourCycle',
+    members: LIVE_API,
+  },
+  {
+    name: 'lx.device.screen',
+    layer: 'logic',
+    expression: 'lx.device.screen',
     members: LIVE_API,
   },
   {
@@ -593,36 +612,10 @@ export const LX_RUNTIME_SURFACES = [
     properties: ['current'],
   },
   {
-    name: 'lx.host.terminal',
+    name: 'lx.control.terminal',
     layer: 'logic',
-    expression: 'lx.host.terminal',
+    expression: 'lx.control.terminal',
     members: TERMINAL_API,
-    properties: ['colorSchemes', 'conpty', 'fonts', 'settings'],
-    optionalMembers: ['windows'],
-  },
-  {
-    name: 'lx.host.terminal.settings',
-    layer: 'logic',
-    expression: 'lx.host.terminal.settings',
-    members: TERMINAL_SETTINGS_API,
-  },
-  {
-    name: 'lx.host.terminal.colorSchemes',
-    layer: 'logic',
-    expression: 'lx.host.terminal.colorSchemes',
-    members: TERMINAL_COLOR_SCHEMES_API,
-  },
-  {
-    name: 'lx.host.terminal.fonts',
-    layer: 'logic',
-    expression: 'lx.host.terminal.fonts',
-    members: TERMINAL_FONTS_API,
-  },
-  {
-    name: 'lx.host.terminal.conpty',
-    layer: 'logic',
-    expression: 'lx.host.terminal.conpty',
-    members: CONPTY_API,
   },
   {
     name: 'lx.audio',
@@ -639,32 +632,25 @@ export const LX_RUNTIME_SURFACES = [
   },
 
   {
-    name: 'lx.host.workspace',
+    name: 'lx.control.workspace',
     layer: 'logic',
-    expression: 'lx.host.workspace',
+    expression: 'lx.control.workspace',
     members: WORKSPACE_API,
   },
   {
-    name: 'lx.shell',
+    name: 'lx.control.sidebarActions',
     layer: 'logic',
-    expression: 'lx.shell',
-    members: SHELL_API,
-    properties: SHELL_API,
+    expression: 'lx.control.sidebarActions',
+    members: SIDEBAR_ACTIONS_API,
   },
   {
-    name: 'lx.shell.sidebarActions',
+    name: 'lx.control.appDisplay',
     layer: 'logic',
-    expression: 'lx.shell.sidebarActions',
-    members: SHELL_SIDEBAR_ACTIONS_API,
-  },
-  {
-    name: 'lx.shell.appDisplay',
-    layer: 'logic',
-    expression: 'lx.shell.appDisplay',
+    expression: 'lx.control.appDisplay',
     members: APP_DISPLAY_API,
   },
-  { name: 'lx.host.tray', layer: 'logic', expression: 'lx.host.tray', members: TRAY_API, properties: ['menu'] },
-  { name: 'lx.host.tray.menu', layer: 'logic', expression: 'lx.host.tray.menu', members: TRAY_MENU_API },
+  { name: 'lx.control.tray', layer: 'logic', expression: 'lx.control.tray', members: TRAY_API, properties: ['menu'] },
+  { name: 'lx.control.tray.menu', layer: 'logic', expression: 'lx.control.tray.menu', members: TRAY_MENU_API },
   {
     name: 'lx.fs',
     layer: 'logic',
@@ -675,7 +661,8 @@ export const LX_RUNTIME_SURFACES = [
   { name: 'lx.clipboard', layer: 'logic', expression: 'lx.clipboard', members: CLIPBOARD_API },
   { name: 'lx.storage', layer: 'logic', expression: 'lx.storage', members: STORAGE_API },
   { name: 'lx.app', layer: 'logic', expression: 'lx.app', members: APP_API, properties: ['appearance', 'info', 'language', 'moreActions', 'tabBar', 'update'] },
-  { name: 'lx.app.update', layer: 'logic', expression: 'lx.app.update', members: APP_UPDATE_API },
+  { name: 'lx.app.update', layer: 'logic', expression: 'lx.app.update', members: APP_UPDATE_API, properties: ['ready'] },
+  { name: 'lx.app.update.ready', layer: 'logic', expression: 'lx.app.update.ready', members: LIVE_API },
   { name: 'lx.app.moreActions', layer: 'logic', expression: 'lx.app.moreActions', members: MORE_ACTIONS_API },
   {
     name: 'Automation',
@@ -792,20 +779,18 @@ export const LX_RUNTIME_SHAPE_NAMES = LX_RUNTIME_CAPABILITY_NAMES.map((name) => 
 const DOWNLOAD_TASK_API = ["result", "pause", "resume", "cancel"] as const;
 const UPLOAD_TASK_API = ["result", "cancel"] as const;
 const COMPRESS_VIDEO_TASK_API = ["result", "cancel"] as const;
-const HOST_UPDATE_INFO_API = ['apply', 'releaseNotes', 'size', 'version', 'via'] as const;
-const HOST_UPDATE_TASK_API = ["result"] as const;
-const PREVIEW_MEDIA_API = ['completed', 'current', 'onChange', 'presented'] as const;
+const CONTROL_UPDATE_INFO_API = ['apply', 'releaseNotes', 'size', 'version', 'via'] as const;
+const CONTROL_UPDATE_TASK_API = ["result"] as const;
+const PREVIEW_MEDIA_API = ['current', 'opened', 'result'] as const;
 const PAGE_SURFACE_API = [
   'alive',
   'close',
+  'closed',
   'focus',
   'hide',
   'key',
   'kind',
-  'onClose',
-  'onHide',
   'onMessage',
-  'onShow',
   'opened',
   'placement',
   'result',
@@ -817,9 +802,10 @@ const TAB_SURFACE_API = [
   'activate',
   'alive',
   'close',
+  'closed',
   'key',
   'kind',
-  'onClose',
+  'opened',
   'placement',
   'scope',
   'visible',
@@ -887,25 +873,25 @@ export const LX_RETURNED_OBJECT_SURFACES = [
     factory: 'lx.media.compressVideo',
   },
   {
-    name: 'HostAppUpdateInfo',
-    members: HOST_UPDATE_INFO_API,
+    name: 'ControlUpdateInfo',
+    members: CONTROL_UPDATE_INFO_API,
     properties: ['via', 'releaseNotes', 'size', 'version'],
     optionalProperties: ['releaseNotes', 'size'],
     fixture: 'external-service',
-    factory: 'lx.host.update.check()',
+    factory: 'lx.control.update.check()',
   },
   {
-    name: 'HostAppUpdateTask',
-    members: HOST_UPDATE_TASK_API,
+    name: 'ControlUpdateTask',
+    members: CONTROL_UPDATE_TASK_API,
     properties: ['result'],
     optionalProperties: [],
     fixture: 'external-service',
-    factory: 'HostAppUpdateInfo.apply',
+    factory: 'ControlUpdateInfo.apply',
   },
   {
     name: 'PreviewMediaHandle',
     members: PREVIEW_MEDIA_API,
-    properties: ['completed', 'current', 'presented'],
+    properties: ['current', 'opened', 'result'],
     optionalProperties: [],
     fixture: 'external-ui',
     factory: 'lx.media.preview',
@@ -913,7 +899,7 @@ export const LX_RETURNED_OBJECT_SURFACES = [
   {
     name: 'PageSurface',
     members: PAGE_SURFACE_API,
-    properties: ['alive', 'key', 'kind', 'opened', 'placement', 'result', 'visible'],
+    properties: ['alive', 'closed', 'key', 'kind', 'opened', 'placement', 'result', 'visible'],
     optionalProperties: ['key'],
     fixture: 'surface',
     factory: 'lx.nav.open',
@@ -921,10 +907,10 @@ export const LX_RETURNED_OBJECT_SURFACES = [
   {
     name: 'TabSurface',
     members: TAB_SURFACE_API,
-    properties: ['alive', 'key', 'kind', 'placement', 'scope', 'visible'],
+    properties: ['alive', 'closed', 'key', 'kind', 'opened', 'placement', 'scope', 'visible'],
     optionalProperties: ['key'],
     fixture: 'surface',
-    factory: 'lx.nav.go',
+    factory: 'lx.nav.open',
   },
   {
     name: 'PageHandle',
@@ -945,8 +931,7 @@ export const LX_RETURNED_OBJECT_SHAPE_NAMES = LX_RETURNED_OBJECT_CAPABILITY_NAME
 /**
  * Shape coverage a run on any host must prove. A surface marked `optional`, or
  * a member listed in `optionalMembers`, is absent on hosts that do not build
- * it — `lx.host.terminal` ships only inside the bundled Terminal Settings lxapp —
- * so a suite that skips it has not covered it. Requiring it here would let the
+ * it, so a suite that skips it has not covered it. Requiring it here would let the
  * covers gate report a surface nobody touched as proven.
  */
 export const LX_REQUIRED_RUNTIME_SHAPE_NAMES = [
@@ -977,15 +962,17 @@ type PublishedLx = Lx & { automation(): Automation };
 
 export type LxApiManifestGate = [
   AssertTrue<Exact<PublishedLx, typeof LX_API_NAMES>>,
-  AssertTrue<Exact<HostAppApi, typeof HOST_APP_API>>,
+  AssertTrue<Exact<HostApi, typeof HOST_API>>,
+  AssertTrue<Exact<ControlApi, typeof CONTROL_API>>,
+  AssertTrue<Exact<ControlPreferencesApi, typeof CONTROL_PREFERENCES_API>>,
   AssertTrue<Exact<AutostartApi, typeof AUTOSTART_API>>,
   AssertTrue<Exact<BadgeApi, typeof BADGE_API>>,
   AssertTrue<Exact<BannerApi, typeof BANNER_API>>,
   AssertTrue<Exact<NotificationApi, typeof NOTIFICATION_API>>,
-  AssertTrue<Exact<AppCacheApi, typeof APP_CACHE_API>>,
-  AssertTrue<Exact<HostLanguagePreferenceApi, typeof HOST_PREFERENCE_API>>,
-  AssertTrue<Exact<HostAppearancePreferenceApi, typeof HOST_PREFERENCE_API>>,
-  AssertTrue<Exact<HostContrastPreferenceApi, typeof HOST_PREFERENCE_API>>,
+  AssertTrue<Exact<CacheApi, typeof CACHE_API>>,
+  AssertTrue<Exact<LanguagePreferenceApi, typeof PREFERENCE_API>>,
+  AssertTrue<Exact<AppearancePreferenceApi, typeof PREFERENCE_API>>,
+  AssertTrue<Exact<ContrastPreferenceApi, typeof PREFERENCE_API>>,
   AssertTrue<Exact<AppLanguageApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<AppAppearanceApi, typeof APP_FOLLOW_API>>,
   AssertTrue<Exact<TabBarApi, typeof TAB_BAR_API>>,
@@ -997,20 +984,18 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<OrientationApi, typeof ORIENTATION_API>>,
   AssertTrue<Exact<WifiApi, typeof WIFI_API>>,
   AssertTrue<Exact<NavApi, typeof NAV_API>>,
-  AssertTrue<Exact<HostAppApi['terminal'], typeof TERMINAL_API>>,
-  AssertTrue<Exact<TerminalSettingsApi, typeof TERMINAL_SETTINGS_API>>,
-  AssertTrue<Exact<TerminalColorSchemesApi, typeof TERMINAL_COLOR_SCHEMES_API>>,
-  AssertTrue<Exact<TerminalFontsApi, typeof TERMINAL_FONTS_API>>,
-  AssertTrue<Exact<TerminalPreviewController, typeof TERMINAL_PREVIEW_API>>,
-  AssertTrue<Exact<ShellApi, typeof SHELL_API>>,
-  AssertTrue<Exact<ShellApi['sidebarActions'], typeof SHELL_SIDEBAR_ACTIONS_API>>,
-  AssertTrue<Exact<ShellApi['appDisplay'], typeof APP_DISPLAY_API>>,
-  AssertTrue<Exact<HostAppApi['serviceEnv'], typeof HOST_SERVICE_ENV_API>>,
+  AssertTrue<Exact<ControlApi['terminal'], typeof TERMINAL_API>>,
+  AssertTrue<Exact<ControlApi['sidebarActions'], typeof SIDEBAR_ACTIONS_API>>,
+  AssertTrue<Exact<ControlApi['appDisplay'], typeof APP_DISPLAY_API>>,
+  AssertTrue<Exact<ControlApi['serviceEnv'], typeof SERVICE_ENV_API>>,
   AssertTrue<Exact<DeviceApi['permission'], typeof PERMISSION_API>>,
   AssertTrue<Exact<DeviceApi['timeZone'], typeof LIVE_API>>,
+  AssertTrue<Exact<DeviceApi['hourCycle'], typeof LIVE_API>>,
+  AssertTrue<Exact<DeviceApi['screen'], typeof LIVE_API>>,
+  AssertTrue<Exact<LxAppUpdateApi['ready'], typeof LIVE_API>>,
   AssertTrue<Exact<TrayApi, typeof TRAY_API>>,
   AssertTrue<Exact<TrayMenuApi, typeof TRAY_MENU_API>>,
-  AssertTrue<Exact<HostUpdateApi, typeof HOST_UPDATE_API>>,
+  AssertTrue<Exact<ControlUpdateApi, typeof CONTROL_UPDATE_API>>,
   AssertTrue<Exact<LxAppUpdateApi, typeof APP_UPDATE_API>>,
   AssertTrue<Exact<MoreActionsApi, typeof MORE_ACTIONS_API>>,
   AssertTrue<Exact<NetworkApi['status'], typeof LIVE_API>>,
@@ -1058,8 +1043,8 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<DownloadTask, typeof DOWNLOAD_TASK_API>>,
   AssertTrue<Exact<UploadTask, typeof UPLOAD_TASK_API>>,
   AssertTrue<Exact<CompressVideoTask, typeof COMPRESS_VIDEO_TASK_API>>,
-  AssertTrue<Exact<HostAppUpdateInfo, typeof HOST_UPDATE_INFO_API>>,
-  AssertTrue<Exact<HostAppUpdateTask, typeof HOST_UPDATE_TASK_API>>,
+  AssertTrue<Exact<ControlUpdateInfo, typeof CONTROL_UPDATE_INFO_API>>,
+  AssertTrue<Exact<ControlUpdateTask, typeof CONTROL_UPDATE_TASK_API>>,
   AssertTrue<Exact<PreviewMediaHandle, typeof PREVIEW_MEDIA_API>>,
   AssertTrue<Exact<WorkspaceApi, typeof WORKSPACE_API>>,
   AssertTrue<Exact<PageSurface, typeof PAGE_SURFACE_API>>,
@@ -1074,15 +1059,17 @@ type FunctionKeys<T> = {
 /** The declared type each Logic runtime surface walks. */
 type RuntimeSurfaceTypes = {
   lx: PublishedLx;
-  'lx.host': HostAppApi;
-  'lx.host.update': HostUpdateApi;
-  'lx.host.autostart': AutostartApi;
+  'lx.host': HostApi;
   'lx.host.banner': BannerApi;
   'lx.host.notification': NotificationApi;
-  'lx.host.cache': AppCacheApi;
-  'lx.host.languagePreference': HostLanguagePreferenceApi;
-  'lx.host.appearancePreference': HostAppearancePreferenceApi;
-  'lx.host.contrastPreference': HostContrastPreferenceApi;
+  'lx.control': ControlApi;
+  'lx.control.update': ControlUpdateApi;
+  'lx.control.autostart': AutostartApi;
+  'lx.control.cache': CacheApi;
+  'lx.control.preferences': ControlPreferencesApi;
+  'lx.control.preferences.language': LanguagePreferenceApi;
+  'lx.control.preferences.appearance': AppearancePreferenceApi;
+  'lx.control.preferences.contrast': ContrastPreferenceApi;
   'lx.app.language': AppLanguageApi;
   'lx.app.appearance': AppAppearanceApi;
   'lx.app.tabBar': TabBarApi;
@@ -1091,30 +1078,28 @@ type RuntimeSurfaceTypes = {
   'lx.device': DeviceApi;
   'lx.device.orientation': OrientationApi;
   'lx.device.timeZone': DeviceApi['timeZone'];
+  'lx.device.hourCycle': DeviceApi['hourCycle'];
+  'lx.device.screen': DeviceApi['screen'];
   'lx.network': NetworkApi;
   'lx.network.status': NetworkApi['status'];
   'lx.network.wifi': WifiApi;
   'lx.media': MediaApi;
   'lx.nav': NavApi;
-  'lx.host.terminal': HostAppApi['terminal'];
-  'lx.host.terminal.settings': TerminalSettingsApi;
-  'lx.host.terminal.colorSchemes': TerminalColorSchemesApi;
-  'lx.host.terminal.fonts': TerminalFontsApi;
-  'lx.host.terminal.conpty': NonNullable<TerminalApi['conpty']>;
-  'lx.host.workspace': WorkspaceApi;
-  'lx.shell': ShellApi;
-  'lx.shell.sidebarActions': ShellApi['sidebarActions'];
-  'lx.shell.appDisplay': ShellApi['appDisplay'];
-  'lx.host.serviceEnv': HostAppApi['serviceEnv'];
+  'lx.control.terminal': ControlApi['terminal'];
+  'lx.control.workspace': WorkspaceApi;
+  'lx.control.sidebarActions': ControlApi['sidebarActions'];
+  'lx.control.appDisplay': ControlApi['appDisplay'];
+  'lx.control.serviceEnv': ControlApi['serviceEnv'];
   'lx.device.permission': DeviceApi['permission'];
-  'lx.host.badge': BadgeApi;
-  'lx.host.tray': TrayApi;
-  'lx.host.tray.menu': TrayMenuApi;
+  'lx.control.badge': BadgeApi;
+  'lx.control.tray': TrayApi;
+  'lx.control.tray.menu': TrayMenuApi;
   'lx.fs': FileSystemApi;
   'lx.clipboard': ClipboardApi;
   'lx.storage': Storage;
   'lx.app': LxAppApi;
   'lx.app.update': LxAppUpdateApi;
+  'lx.app.update.ready': LxAppUpdateApi['ready'];
   'lx.app.moreActions': MoreActionsApi;
   'lx.audio': AudioApi;
   'lx.audio.route': AudioRouteApi;
@@ -1144,7 +1129,5 @@ export type LxRuntimeKindGate = [
   AssertNever<Exclude<keyof RuntimeSurfaceTypes, RuntimeSurfaceName>>,
 ];
 
-export { createLxMock } from './mock.js';
 /** Every published `lx` member path and its kind, from the catalogue. */
-export { LX_MOCK_SHAPE as LX_CATALOGUE_KINDS } from './lx-mock-shape.js';
-export type { LxMockOverrides } from './mock.js';
+export { LX_MOCK_SHAPE as LX_CATALOGUE_KINDS } from '../testing/lx-mock-shape.js';

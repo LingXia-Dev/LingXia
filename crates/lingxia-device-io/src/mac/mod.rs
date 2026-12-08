@@ -338,22 +338,20 @@ pub fn windows(query: &WindowQuery) -> Result<Vec<Window>> {
 
 /// Locate a single window by `CGWindowID`, including minimized/off-screen ones
 /// (`OptionAll`). Used by window operations, which must still reach a window a
-/// user has minimized — those drop out of the on-screen list.
+/// user has minimized — those drop out of the on-screen list. `Ok(None)` is a
+/// window that is gone; a list the system would not give is an error.
 #[cfg(feature = "window")]
-pub(crate) fn window_record(wid: u32) -> Option<Window> {
-    enumerate(&WindowQuery::default(), false)
-        .ok()?
+pub(crate) fn window_record(wid: u32) -> Result<Option<Window>> {
+    Ok(enumerate(&WindowQuery::default(), false)?
         .into_iter()
-        .find(|w| w.id == wid.to_string())
+        .find(|w| w.id == wid.to_string()))
 }
 
 /// Enumerate windows. `only_onscreen` picks `OptionOnScreenOnly` (visible
 /// windows, front-to-back) vs `OptionAll` (also minimized/off-screen).
 #[cfg(feature = "window")]
 fn enumerate(query: &WindowQuery, only_onscreen: bool) -> Result<Vec<Window>> {
-    if query.is_malformed() {
-        return Ok(Vec::new());
-    }
+    query.validate()?;
     let option = if only_onscreen {
         CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements
     } else {

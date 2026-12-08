@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { audienceOf } from "./audience.mjs";
 import { catalogue } from "./catalogue.mjs";
 
 const SCHEMA = 1;
@@ -147,6 +148,7 @@ export function apiCatalogue() {
       path: member.path,
       kind: kindOf(member),
       entry: member.entry ?? "global",
+      audience: audienceOf(member.path),
       summary: member.summary,
       description: member.doc,
       // `(url: never): never` overloads exist only to reject a call; they are not a way to call it.

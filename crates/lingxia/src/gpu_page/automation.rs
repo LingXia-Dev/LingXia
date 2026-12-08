@@ -19,7 +19,7 @@ const FRAME_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 /// How long a screenshot waits for a `<webview>` to draw before it fails, inside the 5 s
 /// action budget.
 const WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
-const WEB_NOT_READY: &str = "E_WEBVIEW_NOT_READY";
+const WEB_NOT_READY: &str = "webview not drawn:";
 
 /// What answers automation requests: a GPU page's native shell, or a window overlay.
 pub(crate) trait Automated: Send + Sync + 'static {
@@ -144,7 +144,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         Box::pin(async move {
             reply.await?["call"]
                 .as_u64()
-                .ok_or_else(|| "E_UNSUPPORTED: page action answered no call".to_owned())
+                .ok_or_else(|| "E_NOT_SUPPORTED: page action answered no call".to_owned())
         })
     }
 
@@ -206,7 +206,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         Box::pin(async move {
             let call = reply.await?["call"]
                 .as_u64()
-                .ok_or_else(|| "E_UNSUPPORTED: advanceFrames answered no call".to_owned())?;
+                .ok_or_else(|| "E_NOT_SUPPORTED: advanceFrames answered no call".to_owned())?;
             let poll = GpuAutomation { native };
             // Each step is one presented frame; allow a slow device a frame budget per step.
             let deadline = std::time::Instant::now()
@@ -240,7 +240,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         Box::pin(async move {
             let call = reply.await?["call"]
                 .as_u64()
-                .ok_or_else(|| "E_UNSUPPORTED: advanceTime answered no call".to_owned())?;
+                .ok_or_else(|| "E_NOT_SUPPORTED: advanceTime answered no call".to_owned())?;
             let poll = GpuAutomation { native };
             // Each due time that changes the page waits for its frame; at most 1000 run.
             let deadline = std::time::Instant::now()

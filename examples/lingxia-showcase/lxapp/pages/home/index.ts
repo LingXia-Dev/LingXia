@@ -14,8 +14,8 @@ export default definePage({
   // the scheme and language it renders in arrive as `env.appearance` and `env.language`.
   follow: {
     publicIp,
-    appearancePreference: lx.host.appearancePreference,
-    languagePreference: lx.host.languagePreference,
+    appearancePreference: lx.control.preferences.appearance,
+    languagePreference: lx.control.preferences.language,
   },
   setup: page => ({
     onLoad() {
@@ -30,10 +30,10 @@ export default definePage({
     },
     actions: {
       setAppearance(preference: AppearancePreference) {
-        return lx.host.appearancePreference.set(preference);
+        return lx.control.preferences.appearance.set(preference);
       },
       setDisplayLanguage(preference: string) {
-        return lx.host.languagePreference.set(preference);
+        return lx.control.preferences.language.set(preference);
       },
       async greet({ name }: { name: string }) {
         page.update(d => {

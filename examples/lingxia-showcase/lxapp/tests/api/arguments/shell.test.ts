@@ -2,7 +2,7 @@ import { argumentContracts } from './contract.js';
 
 // The shell chrome is shared with the rest of the suite, so these only refuse.
 argumentContracts({
-  'shell.appDisplay.update': {
+  'control.appDisplay.update': {
     refuseOnly: true,
     rows: [
       ['no patch', [], 'E_INVALID_ARG'],
@@ -11,7 +11,7 @@ argumentContracts({
       ['unknown field', [{ bogus: 1 }], 'E_INVALID_ARG'],
     ],
   },
-  'shell.sidebarActions.replace': {
+  'control.sidebarActions.replace': {
     refuseOnly: true,
     rows: [
       ['no items', [], 'E_INVALID_ARG'],
@@ -20,7 +20,7 @@ argumentContracts({
       ['empty id', [[{ id: '' }]], 'E_INVALID_ARG'],
     ],
   },
-  'shell.sidebarActions.update': {
+  'control.sidebarActions.update': {
     refuseOnly: true,
     rows: [
       ['no arguments', [], 'E_INVALID_ARG'],
@@ -31,7 +31,7 @@ argumentContracts({
       ['unknown id', ['nosuch', { label: 'x' }], 'E_NOT_FOUND'],
     ],
   },
-  'shell.sidebarActions.remove': {
+  'control.sidebarActions.remove': {
     refuseOnly: true,
     rows: [
       ['no id', [], 'E_INVALID_ARG'],

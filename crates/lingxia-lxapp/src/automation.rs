@@ -212,7 +212,7 @@ fn resolve_current_page(app: &Arc<LxApp>) -> Result<PageInstance, String> {
 #[cfg(not(feature = "webview"))]
 fn no_webview_page<T>(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<T, String> {
     resolve_page(app, page_name)?;
-    Err("E_UNSUPPORTED: this needs a WebView page; this build has no WebView support".into())
+    Err("E_NOT_SUPPORTED: this needs a WebView page; this build has no WebView support".into())
 }
 
 /// Evaluates `script` in the page's WebView; `None` when it has none (a GPU page, or a build
@@ -250,7 +250,7 @@ pub fn resolve_webview(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<Arc<
 fn attached_webview<W>(renderer: crate::PageRenderer, webview: Option<W>) -> Result<W, String> {
     if renderer == crate::PageRenderer::Gpu {
         return Err(
-            "E_UNSUPPORTED: this needs a WebView page; this page renders on the GPU".into(),
+            "E_NOT_SUPPORTED: this needs a WebView page; this page renders on the GPU".into(),
         );
     }
     webview.ok_or_else(|| "page WebView is not ready".to_string())
@@ -331,15 +331,7 @@ fn active_runtime_page_by_path<'a>(
         })
 }
 
-fn page_path_key(path: &str) -> String {
-    let (path, _) = split_path_query(path);
-    path.trim_start_matches('/').to_string()
-}
-
-/// Whether two page paths refer to the same page, ignoring query and leading `/`.
-pub fn page_paths_match(left: &str, right: &str) -> bool {
-    page_path_key(left) == page_path_key(right)
-}
+pub use crate::startup::page_paths_match;
 
 /// The configured page name for a runtime path, when one exists.
 pub fn page_name_for_path(app: &Arc<LxApp>, path: &str) -> Option<String> {
@@ -902,7 +894,7 @@ pub fn gpu_key_name(
             lingxia_platform::traits::keyboard::AppKeyboardModifier::Shift => shift = true,
             other => {
                 return Err(format!(
-                    "E_UNSUPPORTED: modifier {other:?} on a GPU page; press the control's key directly"
+                    "E_NOT_SUPPORTED: modifier {other:?} on a GPU page; press the control's key directly"
                 ));
             }
         }
@@ -922,7 +914,7 @@ pub fn gpu_key_name(
         "pageup" => "PageUp",
         "pagedown" => "PageDown",
         _ if key.chars().count() == 1 => key,
-        _ => return Err(format!("E_UNSUPPORTED: key {key:?} on a GPU page")),
+        _ => return Err(format!("E_NOT_SUPPORTED: key {key:?} on a GPU page")),
     };
     Ok(if shift {
         format!("Shift+{name}")
@@ -940,7 +932,7 @@ mod gpu_key_tests {
     #[test]
     fn a_webview_only_call_on_a_gpu_page_is_unsupported_not_unready() {
         let gpu = super::attached_webview::<()>(crate::PageRenderer::Gpu, None).unwrap_err();
-        assert!(gpu.starts_with("E_UNSUPPORTED:"), "{gpu}");
+        assert!(gpu.starts_with("E_NOT_SUPPORTED:"), "{gpu}");
         let web = super::attached_webview::<()>(crate::PageRenderer::Webview, None).unwrap_err();
         assert_eq!(web, "page WebView is not ready");
         assert_eq!(
@@ -965,9 +957,9 @@ mod gpu_key_tests {
     #[test]
     fn a_chord_a_gpu_page_cannot_take_is_refused_not_sent_to_the_window() {
         let err = gpu_key_name("a", &[AppKeyboardModifier::Command]).unwrap_err();
-        assert!(err.starts_with("E_UNSUPPORTED"), "{err}");
+        assert!(err.starts_with("E_NOT_SUPPORTED"), "{err}");
         let err = gpu_key_name("backspace", &[]).unwrap_err();
-        assert!(err.starts_with("E_UNSUPPORTED"), "{err}");
+        assert!(err.starts_with("E_NOT_SUPPORTED"), "{err}");
     }
 }
 
@@ -1014,7 +1006,7 @@ pub async fn page_frame(
 ) -> Result<Value, String> {
     match gpu::backend(app, page_name)? {
         Some(page) => page.metrics(window_ms).await,
-        None => Err("E_UNSUPPORTED: frame counters are for GPU pages".into()),
+        None => Err("E_NOT_SUPPORTED: frame counters are for GPU pages".into()),
     }
 }
 
@@ -1026,7 +1018,7 @@ pub async fn page_hud(
 ) -> Result<Value, String> {
     match gpu::backend(app, page_name)? {
         Some(page) => page.hud(on).await,
-        None => Err("E_UNSUPPORTED: the frame HUD is for GPU pages".into()),
+        None => Err("E_NOT_SUPPORTED: the frame HUD is for GPU pages".into()),
     }
 }
 
@@ -1037,7 +1029,7 @@ pub fn page_gpu(
     page_name: Option<&str>,
 ) -> Result<(String, Arc<dyn gpu::GpuPageAutomation>), String> {
     gpu::instance_backend(app, page_name)?
-        .ok_or_else(|| "E_UNSUPPORTED: a test environment is for GPU pages".into())
+        .ok_or_else(|| "E_NOT_SUPPORTED: a test environment is for GPU pages".into())
 }
 
 /// Roles and names a WebView page exposes, nested like the GPU projection.
@@ -1095,7 +1087,7 @@ pub async fn page_semantic_action(
             )
             .await
         }
-        None => Err("E_UNSUPPORTED: semantic actions run on GPU pages".into()),
+        None => Err("E_NOT_SUPPORTED: semantic actions run on GPU pages".into()),
     }
 }
 
@@ -1215,7 +1207,7 @@ pub async fn page_scroll(
     dy: f64,
 ) -> Result<(), String> {
     if page_is_gpu(app, page_name) {
-        return Err("E_UNSUPPORTED: scroll by an amount is for WebView pages; on a GPU page use \
+        return Err("E_NOT_SUPPORTED: scroll by an amount is for WebView pages; on a GPU page use \
                     locator.scrollIntoView(), or view.swipe() / view.fling() to scroll as a person does"
             .into());
     }
@@ -1250,7 +1242,9 @@ pub async fn page_scroll_to_index(
         return gpu_reveal(page.as_ref(), selector, index).await;
     }
     if index.is_some_and(|index| index > 0) {
-        return Err("page scrollTo: a WebView page reveals only the first match".into());
+        return Err(
+            "E_NOT_SUPPORTED: page scrollTo: a WebView page reveals only the first match".into(),
+        );
     }
     #[cfg(feature = "webview")]
     let result = resolve_webview(app, page_name)?

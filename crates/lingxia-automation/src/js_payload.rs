@@ -19,7 +19,7 @@ pub(crate) fn runtime_info(mut value: Value) -> Value {
             ("release_type", "releaseType"),
             ("session_id", "sessionId"),
             ("in_stack", "inStack"),
-            ("is_home", "isHome"),
+            ("is_home", "home"),
             ("current_page", "currentPage"),
             ("initial_route", "initialRoute"),
             ("pages_count", "pagesCount"),
@@ -53,9 +53,41 @@ pub(crate) fn runtime_info(mut value: Value) -> Value {
         .and_then(Value::as_array_mut)
     {
         for item in items {
-            rename(item, &[("icon_path", "iconPath"), ("red_dot", "redDot")]);
+            tab_bar_item(item);
         }
     }
+    value
+}
+
+/// A tab as `lx.app.tabBar.update` names it: `label`, `icon`, and `badge` as
+/// text, `true` for a dot, or `null`.
+fn tab_bar_item(item: &mut Value) {
+    rename(item, &[("text", "label"), ("icon_path", "icon")]);
+    let Some(fields) = item.as_object_mut() else {
+        return;
+    };
+    let dot = fields.remove("red_dot").and_then(|dot| dot.as_bool()) == Some(true);
+    if dot && fields.get("badge").is_none_or(Value::is_null) {
+        fields.insert("badge".into(), Value::Bool(true));
+    }
+}
+
+/// The main switcher names what each item shows as its `target`.
+pub(crate) fn surface_layout(layout: &mut Value) {
+    if let Some(items) = layout
+        .get_mut("mainSwitcher")
+        .and_then(|switcher| switcher.get_mut("items"))
+        .and_then(Value::as_array_mut)
+    {
+        for item in items {
+            rename(item, &[("content", "target")]);
+        }
+    }
+}
+
+/// A frame report names the page area clear of the bars `contentArea`.
+pub(crate) fn ui_frame(mut value: Value) -> Value {
+    rename(&mut value, &[("content", "contentArea")]);
     value
 }
 
@@ -82,9 +114,11 @@ fn element(value: &mut Value) {
 }
 
 pub(crate) fn page_query(mut value: Value) -> Value {
+    rename(&mut value, &[("count", "total")]);
     if let Some(items) = value.get_mut("items").and_then(Value::as_array_mut) {
         for item in items {
             element(item);
+            rename(item, &[("count", "total")]);
         }
     } else {
         element(&mut value);
@@ -130,7 +164,7 @@ mod tests {
             js,
             json!({
                 "appId": "demo", "appName": "Demo", "version": "1", "releaseType": "draft",
-                "sessionId": 1, "status": "opened", "inStack": true, "isHome": true,
+                "sessionId": 1, "status": "opened", "inStack": true, "home": true,
                 "currentPage": null, "initialRoute": "pages/home/index", "pagesCount": 0,
                 "pageEntries": [], "pageStack": [], "tabBar": null, "navigationBar": null,
                 "lxappDir": "lxapp", "dataDir": "data", "cacheDir": "cache",
@@ -155,7 +189,7 @@ mod tests {
             json!({
                 "tabBar": {"presentation": "standard", "visibility": "auto",
                     "effectiveVisible": true, "selectedIndex": 0,
-                    "items": [{"index": 0, "text": "home_button", "iconPath": "my_icon.png", "badge": null, "redDot": false}]},
+                    "items": [{"index": 0, "label": "home_button", "icon": "my_icon.png", "badge": null}]},
                 "navigationBar": {"title": "Home", "homeButton": "auto", "homeButtonVisible": true}
             })
         );
@@ -172,13 +206,44 @@ mod tests {
         assert_eq!(page_query(wire.clone()), js);
         assert_eq!(
             page_query(json!({"count": 1, "items": [wire]})),
-            json!({"count": 1, "items": [js]})
+            json!({"total": 1, "items": [js]})
         );
-        for miss in [
-            json!({"exists": false, "count": 0, "index": 0, "visible": false}),
-            json!({"count": 0, "items": []}),
-        ] {
-            assert_eq!(page_query(miss.clone()), miss);
-        }
+        assert_eq!(
+            page_query(json!({"exists": false, "count": 0, "index": 0, "visible": false})),
+            json!({"exists": false, "total": 0, "index": 0, "visible": false})
+        );
+        assert_eq!(
+            page_query(json!({"count": 0, "items": []})),
+            json!({"total": 0, "items": []})
+        );
+    }
+
+    #[test]
+    fn a_tab_reads_as_tab_bar_update_names_it() {
+        let tab = |badge: Value, dot: bool| {
+            let js = runtime_info(json!({"tab_bar": {"items": [
+                {"index": 1, "text": "Inbox", "icon_path": "inbox.svg", "badge": badge, "red_dot": dot}
+            ]}}));
+            js["tabBar"]["items"][0].clone()
+        };
+        assert_eq!(
+            tab(Value::Null, true),
+            json!({"index": 1, "label": "Inbox", "icon": "inbox.svg", "badge": true})
+        );
+        assert_eq!(tab(json!("3"), false)["badge"], "3");
+        assert_eq!(tab(Value::Null, false)["badge"], Value::Null);
+    }
+
+    #[test]
+    fn layout_and_frame_records_take_house_names() {
+        let mut layout = json!({"mainSwitcher": {"items": [{"surfaceId": "a", "content": {"kind": "browser"}}]}});
+        surface_layout(&mut layout);
+        assert_eq!(
+            layout["mainSwitcher"]["items"][0]["target"],
+            json!({"kind": "browser"})
+        );
+        let frame = ui_frame(json!({"content": {"canvas": "#ffffff"}}));
+        assert_eq!(frame["contentArea"]["canvas"], "#ffffff");
+        assert!(frame.get("content").is_none());
     }
 }

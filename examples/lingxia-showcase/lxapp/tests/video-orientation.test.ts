@@ -149,7 +149,7 @@ const windowMismatch = async (t: Fixture) => {
   const hostShot = await t.automation.lxapps.screenshot();
   const host = await decodePng(hostShot.base64);
   const own = await decodePng(ownShot.base64);
-  const { content } = await t.app.metrics();
+  const { contentArea: content } = await t.app.metrics();
   const scale = own.width / viewport.width;
   // The page sits at the window's bottom right, below any bar the host keeps out of its frame.
   const [dx, dy] = [host.width - own.width, host.height - own.height];
@@ -198,12 +198,12 @@ test('the window shows the page through full screen and back, light and dark', {
   } catch (error) {
     return t.skip(`the host has no window screenshot: ${String(error)}`);
   }
-  const preference = await t.app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
-  if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference));
+  const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
+  if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
   const view = t.app.view;
   for (const look of preference === null ? ['as set'] : ['light', 'dark']) {
     // The page goes while the scheme is still changing over it.
-    if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look as 'light' | 'dark'), look);
+    if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look as 'light' | 'dark'), look);
     await t.app.nav.reset({ page: 'video' });
     await expectWindowShowsPage(t, `${look}-page`);
     for (const clip of ['video-portrait', 'video-hero']) {

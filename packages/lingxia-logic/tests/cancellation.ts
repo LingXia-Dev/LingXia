@@ -10,7 +10,7 @@ async function payloadNeedsTheCheck(): Promise<void> {
   // @ts-expect-error pick.file may have been dismissed
   (await lx.pick.file()).file;
   // @ts-expect-error pick.capture may have been dismissed
-  (await lx.pick.capture({ type: "image" })).file;
+  (await lx.pick.capture({ kind: "image" })).file;
   // @ts-expect-error pick.directory may have been dismissed
   (await lx.pick.directory()).directory;
   // @ts-expect-error pick.media may have been dismissed
@@ -26,7 +26,7 @@ async function checkedResultsNarrow(): Promise<string> {
 
   const file = await lx.pick.file();
   const only: PickedFile | null = (file.status === 'canceled') ? null : file.file;
-  const shot = await lx.pick.capture({ type: "video", facing: "front", maxDurationMs: 10_000 });
+  const shot = await lx.pick.capture({ kind: "video", facing: "front", maxDurationMs: 10_000 });
   const shotPath: string = (shot.status === 'canceled') ? "" : shot.file.path;
   const files = await lx.pick.files();
   const paths: string[] = (files.status === 'canceled') ? [] : files.files.map(f => f.path);
@@ -72,10 +72,10 @@ export type CancellationGate = [
 
 // Dialogs take a `signal`; a bare-string dialog has nowhere to put one.
 async function dialogsTakeASignal(signal: AbortSignal): Promise<void> {
-  await lx.ui.alert({ title: "Saved", signal });
-  const confirmed: boolean = await lx.ui.confirm({ title: "Delete?", tone: "danger", signal });
+  await lx.ui.alert("Saved", { signal });
+  const confirmed: boolean = await lx.ui.confirm("Delete?", { tone: "danger", signal });
   await lx.ui.actionSheet({ items: [{ id: "a", label: "A" }], signal });
   // @ts-expect-error a signal is an AbortSignal, not a boolean
-  await lx.ui.confirm({ title: "Delete?", signal: true });
+  await lx.ui.confirm("Delete?", { signal: true });
   void confirmed;
 }

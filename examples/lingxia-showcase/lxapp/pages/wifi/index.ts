@@ -1,6 +1,6 @@
-import { definePage, lx, type ConnectWifiOptions, type WifiConnectedInfo, type WifiInfo } from '@lingxia/logic';
+import { definePage, lx, type ConnectWifiOptions, type WifiChange, type WifiInfo } from '@lingxia/logic';
 
-type WifiEvent = WifiConnectedInfo & { id: string; time: string };
+type WifiEvent = WifiChange & { id: string; time: string };
 
 export default definePage({
   data: {
@@ -33,13 +33,14 @@ export default definePage({
           page.set({ connectedWifi, status: 'connected' });
         },
         async connectWifi(options: ConnectWifiOptions) {
-          await lx.network.wifi.connect({ ...options, signal: page.signal });
+          const joined = await lx.network.wifi.connect({ ...options, signal: page.signal });
+          if (joined.status === 'canceled') return;
           page.set({ status: 'requested' });
         },
         onWifiConnected() {
           if (listener) return;
           const controller = new AbortController();
-          lx.network.wifi.onConnected(payload => {
+          lx.network.wifi.onChange(payload => {
             const event = { id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, time: new Date().toLocaleTimeString(), ...payload };
             page.update(d => { d.wifiConnectedEvents = [event, ...d.wifiConnectedEvents].slice(0, 5); });
           }, { signal: controller.signal });

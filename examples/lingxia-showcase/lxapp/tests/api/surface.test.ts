@@ -3,7 +3,7 @@ import { rawAutomation } from '@lingxia/test/runner';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { waitForCurrentPageVisible } from '@lingxia/test/showcase/helpers/page.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
-import { LX_CATALOGUE_KINDS } from '@lingxia/logic/catalogue';
+import { LX_CATALOGUE_KINDS } from '@lingxia/logic/internal/catalogue';
 import { LX_RETURNED_OBJECT_SURFACES, LX_RUNTIME_SURFACES } from './manifest.js';
 
 /** A host that did not build a driver throws on the getter rather than
@@ -147,7 +147,7 @@ test('publish every public runtime and returned-object member', {
           propertyNames,
         )
         : await app.logic.eval(({ lx }, expression, members, optionalMembers, properties) => {
-          // `expression` is a member path such as `lx.host.languagePreference`
+          // `expression` is a member path such as `lx.control.preferences.language`
           // or `lx.storage`; walk it on this runtime's `lx`.
           let target: unknown = lx;
           for (const part of expression.replace(/\?\./g, '.').split('.').slice(1)) {

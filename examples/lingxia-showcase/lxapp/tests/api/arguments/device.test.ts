@@ -41,6 +41,6 @@ argumentContracts({
     ['no feature', [], 'E_INVALID_ARG'],
     ['number feature', [1], 'E_INVALID_ARG'],
     ['unknown feature', ['no.such'], 'ok'],
-    ['known feature', ['host.tray'], 'ok'],
+    ['known feature', ['control.tray'], 'ok'],
   ],
 });

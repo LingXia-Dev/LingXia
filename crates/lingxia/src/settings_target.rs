@@ -570,6 +570,7 @@ mod tests {
                 ..CapabilitiesConfig::default()
             }),
             panels: None,
+            guest_surfaces: Vec::new(),
             update_trusted_public_keys: Vec::new(),
             update_channel: None,
             update_channels: Default::default(),

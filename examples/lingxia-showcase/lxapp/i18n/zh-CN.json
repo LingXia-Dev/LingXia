@@ -4275,7 +4275,7 @@
     "defaultMessage": "已关闭：{reason}"
   },
   "ui.surface.hidden": {
-    "defaultMessage": "已隐藏（来源={source}）"
+    "defaultMessage": "已隐藏"
   },
   "ui.surface.message": {
     "defaultMessage": "消息：{text}"
@@ -4287,7 +4287,7 @@
     "defaultMessage": "已以 {placement} 打开 {surface}"
   },
   "ui.surface.shown": {
-    "defaultMessage": "已显示（来源={source}）"
+    "defaultMessage": "已显示"
   },
   "ui.surfaceOpen": {
     "defaultMessage": "已打开"

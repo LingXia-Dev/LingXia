@@ -114,7 +114,8 @@ fn logic_eval_error(error: lxapp::EvalError) -> HostError {
             crate::error::with_json_data(error, &serde_json::json!({ "cause": thrown }))
         }
         lxapp::EvalError::Unavailable(error) => {
-            crate::error::coded(crate::error::code_for(error.message()), error.message())
+            let shown = error.to_string();
+            crate::error::coded(crate::error::code_for(&shown), shown)
         }
     }
 }
@@ -129,6 +130,11 @@ struct JSEvalOptions {
     /// only the test runner has a use for it.
     #[js_name = "captureCalls"]
     capture_calls: Option<bool>,
+}
+
+#[derive(FromJSObject)]
+struct JSAsideCollapseOptions {
+    collapsed: bool,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -258,10 +264,11 @@ impl JSLxAppDriver {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let layout = app
             .surface_derived_layout()
-            .ok_or_else(|| crate::auto_err("surface layout is unavailable"))?;
+            .ok_or_else(|| crate::error::not_supported("surface layout is unavailable"))?;
         let mut layout = serde_json::to_value(layout)
-            .map_err(|err| crate::auto_err(format!("serialize surface layout: {err}")))?;
+            .map_err(|err| crate::error::internal(format!("serialize surface layout: {err}")))?;
         normalize_surface_layout_keys(&mut layout);
+        crate::js_payload::surface_layout(&mut layout);
         attach_surface_identities(&app, &mut layout);
         json_to_js(&ctx, &layout)
     }
@@ -272,10 +279,10 @@ impl JSLxAppDriver {
         &self,
         ctx: JSContext,
         slot: String,
-        collapsed: bool,
+        options: JSAsideCollapseOptions,
     ) -> JSResult<bool> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
-        Ok(app.set_shell_slot_collapsed(&slot, collapsed))
+        Ok(app.set_shell_slot_collapsed(&slot, options.collapsed))
     }
 
     /// Evaluate in the selected lxapp's Logic runtime. A driver created by a
@@ -297,7 +304,7 @@ impl JSLxAppDriver {
         };
         let value = tokio::time::timeout(timeout, evaluation)
             .await
-            .map_err(|_| crate::error::coded(crate::error::E_EVAL_TIMEOUT, "lxapp eval timed out"))?
+            .map_err(|_| crate::error::coded(crate::error::E_TIMEOUT, "lxapp eval timed out"))?
             .map_err(logic_eval_error)?;
         json_to_js(&ctx, &value)
     }

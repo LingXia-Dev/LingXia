@@ -4,7 +4,7 @@ import {
   type AppLifecycleEventArgs,
   type NavTarget,
   type OpenLink,
-  type ShellSidebarAction,
+  type SidebarAction,
 } from '@lingxia/logic';
 import { appState, publicIp } from './logic/app';
 import { openFeedback } from './logic/feedback';
@@ -28,14 +28,14 @@ function targetOfLink(link: OpenLink): NavTarget | undefined {
 async function applyHostChrome(os: typeof lx.host.info.os) {
   const t = lx.app.t;
   const language = lx.app.language.get();
-  const sidebarActions: ShellSidebarAction[] = [
+  const sidebarActions: SidebarAction[] = [
     {
       id: 'downloads',
       placement: 'header',
       icon: 'public/sidebar-downloads.svg',
       label: t('app.sidebar.downloads'),
       onSelect: async () => {
-        await lx.nav.go({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' });
+        await lx.control.workspace.open({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' }).opened;
       },
     },
     {
@@ -44,7 +44,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       icon: 'public/sidebar-chat.svg',
       label: t('app.sidebar.chat'),
       onSelect: async () => {
-        await lx.host.workspace.openDeclared('lingxia-showcase-web');
+        await lx.control.workspace.openDeclared('lingxia-showcase-web');
       },
     },
   ];
@@ -55,7 +55,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       icon: 'public/sidebar-terminal-settings.svg',
       label: t('app.sidebar.terminalSettings'),
       onSelect: async () => {
-        await lx.nav.go({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' });
+        await lx.control.workspace.open({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' }).opened;
       },
     });
     sidebarActions.push({
@@ -64,7 +64,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       icon: 'public/sidebar-terminal.svg',
       label: t('app.sidebar.terminal'),
       onSelect: async () => {
-        await lx.host.terminal.open();
+        await lx.control.terminal.open();
       },
     });
   }
@@ -85,10 +85,10 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
     icon: 'public/sidebar-language.svg',
     label: t('app.sidebar.language'),
     value: t('app.sidebar.languageName'),
-    onSelect: () => lx.host.languagePreference.set(language.startsWith('zh') ? 'en-US' : 'zh-CN'),
+    onSelect: () => lx.control.preferences.language.set(language.startsWith('zh') ? 'en-US' : 'zh-CN'),
   });
-  await lx.shell.sidebarActions.replace(sidebarActions);
-  lx.app.moreActions.replace([{
+  await lx.control.sidebarActions.replace(sidebarActions);
+  await lx.app.moreActions.replace([{
     icon: 'public/showcase-icon.png',
     label: t('app.moreFeedback'),
     onSelect: openFeedback,
@@ -96,8 +96,6 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
 }
 
 export default defineApp({
-  // For `lxdev test`, which reads it through `appInstance().state`.
-  state: appState,
   onLaunch() {
     appState.lifecycle.launches++;
     appState.lifecycle.last = 'launch';

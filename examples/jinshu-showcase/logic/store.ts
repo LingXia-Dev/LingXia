@@ -92,7 +92,7 @@ const media: JinshuMediaAdapter = {
     });
     if (choice.status !== 'ok') return null;
     if (choice.id === 'library') return ASSET_LIBRARY[kind];
-    const picked = kind === 'image' || kind === 'video' ? await lx.pick.media({ types: [kind], limit: 1 }) : await lx.pick.file();
+    const picked = kind === 'image' || kind === 'video' ? await lx.pick.media({ kinds: [kind], limit: 1 }) : await lx.pick.file();
     if (picked.status !== 'ok') return null;
     return { file: 'files' in picked ? picked.files[0] : picked.file };
   },
@@ -403,7 +403,7 @@ async function hostCall(name: string, args: Record<string, unknown>): Promise<Ag
   const call: AgentCall = { ...CALL_BASE, approved: false, signal: new AbortController().signal };
   const assessed = typeof tool.effect === 'function' ? await tool.effect(args, call) : { effect: tool.effect, summary: tool.summary };
   if (assessed.effect !== 'read') {
-    const yes = await lx.ui.confirm({ title: '允许模拟 Agent 修改文档？', message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
+    const yes = await lx.ui.confirm('允许模拟 Agent 修改文档？', { message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
     if (!yes) return { status: 'error', code: 'DENIED', message: 'The person declined this change.' };
   }
   return tool.run(args, { ...call, approved: true });

@@ -20,9 +20,8 @@ interface OpenedTab {
 
 /** What the spec keeps on Logic's `globalThis` between evals. */
 interface HeldTab {
-  tab: { alive: boolean; visible: boolean; activate?(): Promise<void>; close?(): Promise<void> };
+  tab: { alive: boolean; visible: { get(): boolean }; activate?(): Promise<void>; close?(): Promise<void> };
   closed: number;
-  off: (() => void) | null;
 }
 
 interface TabState {
@@ -42,7 +41,7 @@ function fileUrl(nativeDir: string, relative: string): string {
 test('open a browser tab from Logic and control it through TabSurface', {
   id: 'DESKTOP-SURFACE-TAB-001',
   covers: [
-    'lx.nav.go',
+    'lx.nav.open',
     'lx.nav.surface',
     'TabSurface.kind',
     'TabSurface.placement',
@@ -52,7 +51,8 @@ test('open a browser tab from Logic and control it through TabSurface', {
     'TabSurface.visible',
     'TabSurface.activate',
     'TabSurface.close',
-    'TabSurface.onClose',
+    'TabSurface.opened',
+    'TabSurface.closed',
     'BrowserDriver.tabs',
     'LxAppDriver.info',
   ],
@@ -63,7 +63,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
   if (!['macos', 'windows'].includes(platform)) {
     throw new Error(`browser tab surfaces require macOS or Windows; got ${platform || 'unknown'}`);
   }
-  const browserOffered = await app.logic.eval(({ lx }) => !!lx.supports('surface.tab'));
+  const browserOffered = await app.logic.eval(({ lx }) => !!lx.supports('nav.tab'));
   expect(browserOffered).toBeTruthy();
 
   const browser = t.automation.browser;
@@ -78,7 +78,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
     const state = (globalThis as unknown as Record<string, HeldTab | undefined>)[stateKey];
     return {
       alive: !!state?.tab.alive,
-      visible: !!state?.tab.visible,
+      visible: !!state?.tab.visible.get(),
       closed: state?.closed ?? 0,
       registered: lx.nav.surface(key) != null,
     };
@@ -88,8 +88,6 @@ test('open a browser tab from Logic and control it through TabSurface', {
   defer(async () => {
     await app.logic.eval(async ({ lx }, stateKey, namespace) => {
       const held = globalThis as unknown as Record<string, HeldTab | undefined>;
-      const state = held[stateKey];
-      if (state?.off) state.off();
       delete held[stateKey];
       await lx.fs.remove('lx://userdata/' + namespace, { recursive: true }).catch(() => undefined);
     }, stateKey, namespace).catch(() => undefined);
@@ -100,18 +98,16 @@ test('open a browser tab from Logic and control it through TabSurface', {
 
   await app.logic.eval(async ({ lx }, namespace, relative, title, key) => {
     await lx.fs.mkdir('lx://userdata/' + namespace, { recursive: true });
-    await lx.fs.write('lx://userdata/' + relative,
-      { data: '<!doctype html><html><head><meta charset="utf-8"><title>' + title + '</title></head>'
-      + '<body><h1 data-fixture-page="' + key + '">' + key + '</h1></body></html>', overwrite: true });
+    await lx.fs.write('lx://userdata/' + relative, '<!doctype html><html><head><meta charset="utf-8"><title>' + title + '</title></head>'
+      + '<body><h1 data-fixture-page="' + key + '">' + key + '</h1></body></html>', { overwrite: true });
   }, namespace, relative, title, key);
 
   const opened: OpenedTab = await app.logic.eval({ timeout: 20_000 }, async ({ lx }, url, key, stateKey) => {
-    const tab = await lx.nav.go({ url }, { placement: 'main', key });
-    const state: HeldTab = { tab, closed: 0, off: null };
-    // A group-scoped tab's type omits `onClose`, but a close by the browser
-    // chrome still reaches it; this spec checks that it does.
-    state.off = (tab as unknown as { onClose(handler: () => void): () => void })
-      .onClose(() => { state.closed += 1; });
+    const tab = lx.nav.open({ url }, { placement: 'main', key });
+    await tab.opened;
+    const state: HeldTab = { tab, closed: 0 };
+    // Only a tab the handle owns hears its close; the browser owns a group.
+    if (tab.scope === 'tab') void tab.closed.then(() => { state.closed += 1; });
     (globalThis as unknown as Record<string, HeldTab>)[stateKey] = state;
     const registered = lx.nav.surface(key);
     return {
@@ -120,7 +116,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
       scope: tab.scope,
       key: tab.key ?? null,
       alive: tab.alive,
-      visible: tab.visible,
+      visible: tab.visible.get(),
       registered: registered === tab,
     };
   }, url, key, stateKey);
@@ -152,7 +148,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
         await (globalThis as unknown as Record<string, HeldTab>)[stateKey].tab.close?.();
       }, stateKey);
       const state = await eventually(readState, (value) => !value.alive && value.closed >= 1 && !value.registered, {
-        describe: 'closed tab surface to report dead, fire onClose, and leave the registry',
+        describe: 'closed tab surface to report dead, settle closed, and leave the registry',
         timeoutMs: 10_000,
       });
       expect(state.closed).toBe(1);
@@ -175,31 +171,19 @@ test('open a browser tab from Logic and control it through TabSurface', {
       expect(again.ok).toBeTruthy();
     });
   } else {
-    await t.step('group scope rejects activate() and close() with unsupported_placement', async () => {
-      for (const method of ['activate', 'close']) {
-        // A group-scoped tab has no `activate`/`close` in its type: calling
-        // them anyway is the contract under test.
-        const rejected: Caught = await app.logic.eval(async (_, stateKey, method) => {
-          const tab = (globalThis as unknown as Record<string, HeldTab>)[stateKey].tab as unknown as
-            Record<string, () => Promise<void>>;
-          try {
-            await tab[method]();
-            return { ok: true };
-          } catch (error) {
-            const { code, message, reason } = error as { code?: string; message?: string; reason?: string };
-            return { ok: false, code: code ?? '', message: String(message ?? error), reason: reason ?? null };
-          }
-        }, stateKey, method);
-        expect(rejected.ok).toBeFalsy();
-        expect(rejected.reason).toBe('placementUnsupported');
-      }
+    await t.step('a group-scoped handle has no activate(), close() or closed', async () => {
+      const members = await app.logic.eval((_, stateKey) => {
+        const tab = (globalThis as unknown as Record<string, HeldTab>)[stateKey].tab as unknown as
+          Record<string, unknown>;
+        return ['activate', 'close', 'closed'].filter((member) => member in tab);
+      }, stateKey);
+      expect(members).toEqual([]);
       expect((await readState()).alive).toBeTruthy();
       await browser.close({ tab: tab.tabId });
-      const state = await eventually(readState, (value) => !value.alive && value.closed >= 1, {
+      await eventually(readState, (value) => !value.alive, {
         describe: 'chrome-owned tab close to reach the surface handle',
         timeoutMs: 10_000,
       });
-      expect(state.closed).toBe(1);
     });
   }
 });

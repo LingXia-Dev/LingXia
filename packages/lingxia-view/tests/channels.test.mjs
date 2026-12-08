@@ -15,15 +15,27 @@ test('channel establishment replays initial data and preserves independent seque
   assert.deepEqual(request,{v:2,kind:'ch.open',id:request.id,topic:'ticker',cap:'page',params:{symbol:'AAPL'}});
   frame('ch.ack',{ok:true});frame('ch.data',{seq:0,payload:{type:'init'}});
   const channel=await promise,seen=[];
-  channel.on('data',v=>seen.push(v));
+  channel.onData(v=>seen.push(v));
   assert.deepEqual(seen,[{type:'init'}]);assert.equal(Object.isFrozen(seen[0]),true);
   channel.send({symbol:'MSFT'});channel.send({symbol:'TSLA'});
   assert.deepEqual(takeActionRequests().map(JSON.parse).map(x=>[x.kind,x.seq,x.payload.symbol]),[['ch.data',0,'MSFT'],['ch.data',1,'TSLA']]);
   frame('ch.data',{seq:2,payload:{type:'tick'}});
-  assert.equal(seen.length,2);channel.close({code:'E_ABORT',message:'finished',reason:'userCanceled'});
-  assert.deepEqual(takeActionRequests().map(JSON.parse)[0],{v:2,kind:'ch.close',id:request.id,error:{code:'E_ABORT',message:'finished',reason:'userCanceled'}});
+  assert.equal(seen.length,2);channel.close({code:'E_ABORT',message:'finished',reason:'doneReading'});
+  assert.deepEqual(takeActionRequests().map(JSON.parse)[0],{v:2,kind:'ch.close',id:request.id,error:{code:'E_ABORT',message:'finished',reason:'doneReading'}});
   assert.equal(frame('ch.data',{seq:3,payload:'late'}),false);
   assert.throws(()=>channel.send({}),{code:'BRIDGE_STREAM_CLOSED'});
+  // Its own close reaches `closed` as the error Logic receives, named and frozen.
+  const {error}=await channel.closed;
+  assert.deepEqual([error.name,error.code,error.message,error.reason,Object.isFrozen(error)],['AbortError','E_ABORT','finished','doneReading',true]);
+});
+test('a close by this end ends the iterator, and a code outside the grammar is refused',async()=>{
+  const {promise,frame}=start();frame('ch.ack',{ok:true});const channel=await promise;
+  assert.throws(()=>channel.close({code:'oops'}),/'oops' is not an error code/);
+  assert.throws(()=>channel.close({code:'VIEW_LIMIT'}),/is not an error code/);
+  const reader=channel[Symbol.asyncIterator](),next=reader.next();
+  channel.close({code:'OUT_OF_STOCK',message:'sold'});
+  assert.deepEqual(await next,{done:true,value:undefined});
+  assert.equal((await channel.closed).error.code,'OUT_OF_STOCK');
 });
 test('malformed frames and duplicate ack leave the valid channel usable',async()=>{
   const {promise,frame}=start();
@@ -35,11 +47,21 @@ test('malformed frames and duplicate ack leave the valid channel usable',async()
   assert.throws(()=>frame('ch.data',{seq:0,payload:NaN}),/JSON/);
   const reader=channel[Symbol.asyncIterator](),next=reader.next();
   frame('ch.data',{seq:0,payload:'valid'});assert.deepEqual(await next,{done:false,value:'valid'});
-  let closes=0,closed;channel.on('close',event=>{closes++;closed=event;});
-  frame('ch.close',{error:{code:'E_NOT_FOUND',message:'gone',reason:'tabAlreadyOpen'}});assert.equal(closes,1);channel.close();assert.equal(closes,1);
-  assert.deepEqual([closed.error.code,closed.error.message,closed.error.reason],['E_NOT_FOUND','gone','tabAlreadyOpen']);
+  frame('ch.close',{error:{code:'E_NOT_FOUND',message:'gone',reason:'tabAlreadyOpen'}});channel.close();
+  const {error}=await channel.closed;
+  assert.deepEqual([error.code,error.message,error.reason],['E_NOT_FOUND','gone','tabAlreadyOpen']);
   assert.throws(()=>frame('ch.close',{error:'gone'}),/VIEW_CHANNEL: frame takes/);
-  assert.deepEqual(await reader.next(),{done:true,value:undefined});
+  // A close in failure rejects the loop, and keeps rejecting.
+  await assert.rejects(reader.next(),{code:'E_NOT_FOUND'});
+  await assert.rejects(reader.next(),{code:'E_NOT_FOUND'});
+});
+test('a failure Logic closes with reaches the loop after the messages before it',async()=>{
+  const {promise,frame}=start();frame('ch.ack',{ok:true});const channel=await promise;
+  const reader=channel[Symbol.asyncIterator]();
+  frame('ch.data',{seq:0,payload:'last'});frame('ch.close',{error:{code:'lowercase',message:'odd'}});
+  assert.deepEqual(await reader.next(),{done:false,value:'last'});
+  // A code outside the grammar arrives as E_INTERNAL, with what was sent in `data`.
+  await assert.rejects(reader.next(),{code:'E_INTERNAL',data:{code:'lowercase',message:'odd'}});
 });
 test('rejected opens and resets settle pending promises and invalidate old handles',async()=>{
   let {promise,frame,view}=start();
@@ -66,11 +88,12 @@ test('channel creation/send/close are forbidden during render and topics stay pa
 test('initial-message and iterator backlogs are bounded and close the producer',async()=>{
   for(const iterate of [false,true]){
     const {promise,frame}=start();frame('ch.ack',{ok:true});const channel=await promise;
-    const reader=iterate?channel[Symbol.asyncIterator]():null;let cause;
-    channel.on('error',e=>cause=e);
+    const reader=iterate?channel[Symbol.asyncIterator]():null;
     for(let i=0;i<257;i++)frame('ch.data',{seq:i,payload:i});
-    assert.equal(cause.code,'E_QUOTA');assert.equal(cause.reason,'messageBacklogFull');
-    assert.equal(takeActionRequests().map(JSON.parse)[0].kind,'ch.close');
+    const {error}=await channel.closed;
+    assert.equal(error.code,'E_QUOTA');assert.equal(error.reason,'messageBacklogFull');
+    // A framework code reaches Logic as it is.
+    assert.deepEqual(takeActionRequests().map(JSON.parse)[0].error,{code:'E_QUOTA',message:'The page read the channel too slowly: 256 messages or 1 MiB were waiting',reason:'messageBacklogFull'});
     if(reader)await assert.rejects(reader.next(),{code:'E_QUOTA'});
   }
 });
@@ -109,8 +132,8 @@ test('admission reserves enough close frames even when the data outbox is full',
 test('byte limits close a slow consumer and listener failures do not stop delivery',async()=>{
   let {promise,frame}=start();frame('ch.ack',{ok:true});
   let channel=await promise,seen=[];
-  channel.on('data',()=>{throw Error('listener failed')});
-  channel.on('data',value=>seen.push(value));
+  channel.onData(()=>{throw Error('listener failed')});
+  channel.onData(value=>seen.push(value));
   frame('ch.data',{seq:0,payload:'first'});
   assert.deepEqual(seen,['first']);assert.match(takeActionErrors()[0],/listener failed/);
   channel.close();takeActionRequests();
@@ -119,4 +142,19 @@ test('byte limits close a slow consumer and listener failures do not stop delive
   for(let i=0;i<9;i++)frame('ch.data',{seq:i,payload:'x'.repeat(65530)});
   await assert.rejects(reader.next(),{code:'E_QUOTA'});
   assert.equal(JSON.parse(takeActionRequests()[0]).kind,'ch.close');
+});
+test('a signal removes a channel handler, and one already aborted adds none',async()=>{
+  const {promise,frame}=start();frame('ch.ack',{ok:true});const channel=await promise;
+  const seen=[],controller=new AbortController();
+  channel.onData(v=>seen.push(v),{signal:controller.signal});
+  frame('ch.data',{seq:0,payload:'kept'});controller.abort();frame('ch.data',{seq:1,payload:'dropped'});
+  channel.onData(v=>seen.push(v),{signal:AbortSignal.abort()});frame('ch.data',{seq:2,payload:'unheard'});
+  assert.deepEqual(seen,['kept']);
+  assert.throws(()=>channel.onData(1),/VIEW_CHANNEL: invalid listener/);
+  // The close removes what a signal would have.
+  const added=[],removed=[];
+  const signal={aborted:false,addEventListener:(_,fn)=>added.push(fn),removeEventListener:(_,fn)=>removed.push(fn)};
+  channel.onData(()=>{},{signal});
+  channel.close();
+  assert.deepEqual(removed,added);
 });

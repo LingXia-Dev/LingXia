@@ -50,32 +50,42 @@ export type ChannelOut<TMethod> =
     : never;
 
 class BridgeLxError extends Error implements LxError {
+  override name: LxError["name"];
   code: string;
   reason?: string;
   data?: unknown;
 
   constructor(code: string, message: string, reason?: string, data?: unknown) {
     super(message);
-    this.name = "LxError";
+    this.name = code === "E_ABORT" ? "AbortError" : code === "E_TIMEOUT" ? "TimeoutError" : "LxError";
     this.code = code;
     if (reason !== undefined) this.reason = reason;
     if (data !== undefined) this.data = data;
   }
 }
 
-/** Normalizes any rejection to an `LxError`; a value without a code becomes `E_INTERNAL`. */
+const CODE_GRAMMAR = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+
+/**
+ * Normalizes any rejection to an `LxError`. A value without a code is `E_INTERNAL`, and so is one
+ * whose code is outside the grammar, with that code and its message in `data`.
+ */
 export function toLxError(err: unknown): LxError {
   if (err instanceof BridgeLxError) return err;
   if (err && typeof err === "object") {
     const source = err as { code?: unknown; message?: unknown; reason?: unknown; data?: unknown };
-    const code =
-      typeof source.code === "string" && source.code.trim() !== "" ? source.code : "E_INTERNAL";
     const message =
       typeof source.message === "string" && source.message.trim() !== ""
         ? source.message
         : "Unknown error";
+    if (typeof source.code !== "string" || source.code.trim() === "") {
+      return new BridgeLxError("E_INTERNAL", message);
+    }
+    if (!CODE_GRAMMAR.test(source.code)) {
+      return new BridgeLxError("E_INTERNAL", message, undefined, { code: source.code, message });
+    }
     return new BridgeLxError(
-      code,
+      source.code,
       message,
       typeof source.reason === "string" ? source.reason : undefined,
       "data" in source ? source.data : undefined,
@@ -95,7 +105,9 @@ type CodeOf<E> = unknown extends E ? string : E extends { readonly code: infer K
 export function isLxError<E = unknown, C extends CodeOf<E> = CodeOf<E>>(error: E, code?: C): error is E & LxError<C> {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };
-  if (typeof candidate.code !== "string" || candidate.code.trim() === "") return false;
+  // `@lingxia/logic/error`'s structural test. The bridge runtime is bundled from source at
+  // `cargo build`, before any package is built, so it cannot import Logic's; a test keeps them equal.
+  if (typeof candidate.code !== "string" || !CODE_GRAMMAR.test(candidate.code)) return false;
   if (typeof candidate.message !== "string") return false;
   return code === undefined || candidate.code === code;
 }

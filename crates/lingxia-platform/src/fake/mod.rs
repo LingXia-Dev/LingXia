@@ -1254,8 +1254,8 @@ impl crate::traits::host::DesktopChrome for FakePlatform {
 }
 
 impl crate::traits::host::HandheldDevice for FakePlatform {
-    fn vibrate(&self, _long: bool) -> Result<(), Error> {
-        self.other("vibrate")
+    fn haptics(&self, _kind: crate::HapticKind) -> Result<(), Error> {
+        self.other("haptics")
     }
 
     fn make_phone_call(&self, _phone_number: &str) -> Result<(), Error> {

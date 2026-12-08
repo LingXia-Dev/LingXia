@@ -4,7 +4,7 @@ import {
   lx,
   type ActionSheetResult,
   type NavigationBarPatch,
-  type OverlaySurfaceSizeValue,
+  type SurfaceSizeValue,
   type PageSurface,
   type SurfaceEdge,
   type SurfaceFloatPosition,
@@ -26,15 +26,15 @@ export interface DemoSurfaceConfig {
   position: SurfaceFloatPosition;
   /** Window decoration; only a window reads it. */
   chrome: 'system' | 'full';
-  width?: OverlaySurfaceSizeValue;
-  height?: OverlaySurfaceSizeValue;
+  width?: SurfaceSizeValue;
+  height?: SurfaceSizeValue;
 }
 
 /** The status line under the surface demo, worded by the View. */
 type SurfaceStatus =
   | { kind: 'idle' | 'notSupported' }
   | { kind: 'opened'; surface: string; placement: string }
-  | { kind: 'shown' | 'hidden'; source: string }
+  | { kind: 'shown' | 'hidden' }
   | { kind: 'closed'; reason: string }
   | { kind: 'message'; text: string; closed?: string };
 
@@ -91,7 +91,7 @@ export default definePage({
       page.update(d => { d.events = [...d.events, `${stamp}  ${event}`].slice(-MAX_EVENTS); });
     }
     function syncAppearance() {
-      page.set({ appearance: { preference: lx.host.appearancePreference.get() ?? 'auto', resolved: lx.app.appearance.get() } });
+      page.set({ appearance: { preference: lx.control.preferences.appearance.get() ?? 'auto', resolved: lx.app.appearance.get() } });
     }
     function setSurface(patch: Partial<typeof page.data.surfaceDemo>) {
       page.update(d => { d.surfaceDemo = { ...d.surfaceDemo, ...patch }; });
@@ -105,16 +105,21 @@ export default definePage({
         setSurface({ status: { kind: 'message', text: typeof message === 'string' ? message : JSON.stringify(message) } });
       }, { signal });
       // Opener-side and page-side toggles both arrive here, so the controls follow a surface that hides itself.
-      surface.onShow(event => setSurface({ visible: true, status: { kind: 'shown', source: event.source } }), { signal });
-      surface.onHide(event => setSurface({ visible: false, status: { kind: 'hidden', source: event.source } }), { signal });
-      surface.onClose(event => {
+      let first = true;
+      surface.visible.watch(visible => {
+        // The current value comes first; only a change is news.
+        if (first) return void (first = false);
+        setSurface({ visible, status: { kind: visible ? 'shown' : 'hidden' } });
+      }, { signal });
+      void surface.closed.then(event => {
+        if (signal.aborted) return;
         const status = page.data.surfaceDemo.status;
         setSurface({
           active: false,
           visible: false,
           status: status.kind === 'message' ? { ...status, closed: event.reason } : { kind: 'closed', reason: event.reason },
         });
-      }, { signal });
+      });
     }
     // A key is an identity, not a slot: reopening under a live key would orphan the old surface.
     async function releaseDemoSurface() {
@@ -126,12 +131,20 @@ export default definePage({
     const demo = {
       async open(cfg: DemoSurfaceConfig) {
         const size = { width: cfg.width, height: cfg.height };
-        if (cfg.verb === 'lxapp') return lx.nav.go({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: cfg.edge });
+        if (cfg.verb === 'lxapp') {
+          const app = lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: cfg.edge });
+          await app.opened;
+          return app;
+        }
         // Each click opens the next url as another tab of the one browser aside.
-        if (cfg.verb === 'aside') return lx.nav.go({ url: ASIDE_URLS[asideTab++ % ASIDE_URLS.length] }, { placement: 'aside', edge: cfg.edge, size });
+        if (cfg.verb === 'aside') {
+          const tab = lx.nav.open({ url: ASIDE_URLS[asideTab++ % ASIDE_URLS.length] }, { placement: 'aside', edge: cfg.edge, size });
+          await tab.opened;
+          return tab;
+        }
         await releaseDemoSurface();
         if (cfg.verb === 'window') {
-          const chrome = cfg.chrome === 'full' && lx.supports('surface.window.fullChrome') ? 'full' : 'system';
+          const chrome = cfg.chrome === 'full' && lx.supports('nav.window.fullChrome') ? 'full' : 'system';
           const window = lx.nav.open({ page: 'surface' }, { placement: 'window', chrome, key: DEMO_PAGE_SURFACE_KEY, size });
           await window.opened;
           return window;
@@ -178,7 +191,7 @@ export default definePage({
           page.set({ moduleCounter });
         },
         async setAppearance(preference: Preference) {
-          await lx.host.appearancePreference.set(preference);
+          await lx.control.preferences.appearance.set(preference);
           syncAppearance();
         },
         // Push this page again: each entry is its own instance, up to the stack cap.
@@ -218,8 +231,8 @@ export default definePage({
           const message = content || lx.app.t('ui.modalContent');
           const confirm = confirmText || lx.app.t('common.ok');
           const confirmed = showCancel
-            ? await lx.ui.confirm({ title, message, confirmText: confirm, cancelText: cancelText || lx.app.t('common.cancel') })
-            : (await lx.ui.alert({ title, message, confirmText: confirm }), true);
+            ? await lx.ui.confirm(title, { message, confirmText: confirm, cancelText: cancelText || lx.app.t('common.cancel') })
+            : (await lx.ui.alert(title, { message, confirmText: confirm }), true);
           page.set({ modalResult: { status: confirmed ? 'ok' : 'canceled' } });
         },
         clearModalResult() {
@@ -227,7 +240,7 @@ export default definePage({
         },
         async openSurfaceDemo(cfg: DemoSurfaceConfig) {
           // A window is a property of the host build, so ask before trying.
-          if (cfg.verb === 'window' && !lx.supports('surface.window')) {
+          if (cfg.verb === 'window' && !lx.supports('nav.window')) {
             setSurface({ status: { kind: 'notSupported' }, active: false, visible: false });
             lx.ui.toast(lx.app.t('ui.notSupported'));
             return;

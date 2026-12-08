@@ -1,7 +1,8 @@
 use crate::PageLifecycleEvent;
 use crate::bridge::{
-    BRIDGE_MALFORMED_MESSAGE, BRIDGE_METHOD_NOT_FOUND, BRIDGE_TOPIC_NOT_FOUND, OutboundContext,
-    PageBridge, Payload, RpcError, SessionWorkId, ViewTransport,
+    BRIDGE_MALFORMED_MESSAGE, BRIDGE_METHOD_NOT_FOUND, BRIDGE_STREAM_CLOSED,
+    BRIDGE_TOPIC_NOT_FOUND, OutboundContext, PageBridge, Payload, RpcError, SessionWorkId,
+    ViewTransport,
 };
 use crate::error;
 use crate::lxapp::LxApp;
@@ -196,8 +197,7 @@ struct ChannelState {
     token: u64,
     cancel_tx: watch::Sender<bool>,
     tail: Option<oneshot::Receiver<()>>,
-    /// Shared with the `ch.on()` JS closure so that listeners registered at
-    /// *any* point during the channel's lifetime take effect immediately.
+    /// The channel object's own dispatchers, which it installs as it is made.
     listeners: Rc<RefCell<ChannelListeners>>,
     outbound_seq: u64,
     /// Captured at channel creation. A channel must never consult a later
@@ -205,12 +205,10 @@ struct ChannelState {
     outbound: Option<OutboundContext>,
 }
 
+#[derive(Default)]
 struct ChannelListeners {
     on_data: Option<JSFunc>,
-    on_data_token: u64,
     on_close: Option<JSFunc>,
-    on_close_token: u64,
-    next_token: u64,
 }
 
 struct ChannelTurn {
@@ -246,6 +244,78 @@ impl Drop for ChannelTurn {
         }
     }
 }
+
+/// A page channel over the raw one `create_channel_context` builds: every `onData` handler hears
+/// each payload, `closed` settles once, and `send` after the close throws synchronously.
+const PAGE_CHANNEL_JS: &str = r#"((raw) => {
+  const LxError = globalThis[Symbol.for('lingxia.LxError')] || Error;
+  // Built as the host builds its errors: the fields are set after, so no code check runs.
+  const lxError = (failure) => {
+    const error = new LxError(String(failure.message ?? failure.code));
+    error.code = failure.code;
+    if (failure.code === 'E_ABORT') error.name = 'AbortError';
+    else if (failure.code === 'E_TIMEOUT') error.name = 'TimeoutError';
+    if (failure.reason !== undefined) error.reason = failure.reason;
+    if (failure.data !== undefined) error.data = failure.data;
+    return Object.freeze(error);
+  };
+  const handlers = new Set(), offs = new Set();
+  let ended = false, settle;
+  const closed = new Promise((resolve) => { settle = resolve; });
+  const finish = (failure) => {
+    if (ended) return;
+    ended = true;
+    for (const off of [...offs]) off();
+    settle(Object.freeze(failure == null ? {} : { error: lxError(failure) }));
+  };
+  // Every handler hears each payload; the next payload waits for what they return.
+  raw.listen((payload) => Promise.all([...handlers].map((handler) => {
+    try { return handler(payload); } catch (error) { return Promise.reject(error); }
+  })), (event) => finish(event?.error));
+  return Object.freeze({
+    id: raw.id,
+    closed,
+    send(payload) {
+      if (ended) throw lxError({ code: 'BRIDGE_STREAM_CLOSED', message: `Channel '${raw.id}' is closed` });
+      // A close the View sent that this side has not heard yet: `closed` reports it.
+      raw.send(payload).catch((error) => { if (error?.code !== 'BRIDGE_STREAM_CLOSED') throw error; });
+    },
+    close(error) {
+      if (ended) return;
+      let wire;
+      if (error != null) {
+        // Under `lingxia dev` the class refuses a code outside the grammar, as `new LxError` does.
+        try { new LxError('', { code: error.code }); } catch (refusal) {
+          if (refusal?.data) refusal.data = { ...refusal.data, argument: 1 };
+          throw refusal;
+        }
+        const code = typeof error.code === 'string' ? error.code : 'E_INTERNAL';
+        // Read field by field: an `Error`'s own `message` is not enumerable.
+        wire = { code, message: String(error.message ?? code) };
+        if (error.reason !== undefined) wire.reason = error.reason;
+        if (error.data !== undefined) wire.data = error.data;
+      }
+      finish(wire);
+      void raw.close(wire);
+    },
+    onData(handler, options) {
+      if (typeof handler !== 'function') {
+        const refusal = new LxError('onData takes a function');
+        refusal.code = 'E_INVALID_ARG';
+        refusal.data = { argument: 1, expected: 'function', got: typeof handler };
+        throw refusal;
+      }
+      if (ended) return () => {};
+      let off;
+      off = raw.subscribe(() => {
+        handlers.add(handler);
+        return () => { handlers.delete(handler); offs.delete(off); };
+      }, options);
+      offs.add(off);
+      return off;
+    },
+  });
+})"#;
 
 /// The `{ error? }` a channel's close listener receives; `error` is set when it ended in failure.
 fn close_info(ctx: &JSContext, error: Option<&RpcError>) -> JSObject {
@@ -781,13 +851,7 @@ impl PageSvc {
             .ok_or_else(|| RpcError::new(code::ABORT, None))?;
         let call_arg = payload_arg(&ctx, params);
 
-        let listeners = Rc::new(RefCell::new(ChannelListeners {
-            on_data: None,
-            on_data_token: 0,
-            on_close: None,
-            on_close_token: 0,
-            next_token: 0,
-        }));
+        let listeners = Rc::new(RefCell::new(ChannelListeners::default()));
         let key = ChannelKey {
             work_id,
             id: id.to_string(),
@@ -1570,13 +1634,13 @@ impl PageSvc {
                     let mut state = page_svc.state.lock().await;
                     let channel = state.channels.get_mut(&channel_key).ok_or_else(|| {
                         RongJSError::from(HostError::new(
-                            rong::error::E_INTERNAL,
+                            BRIDGE_STREAM_CLOSED,
                             format!("Channel closed: {}", channel_key.id),
                         ))
                     })?;
                     if channel.token != token {
                         return Err(RongJSError::from(HostError::new(
-                            rong::error::E_INTERNAL,
+                            BRIDGE_STREAM_CLOSED,
                             format!("Channel closed: {}", channel_key.id),
                         )));
                     }
@@ -1665,47 +1729,37 @@ impl PageSvc {
             .set("close", close_fn)
             .map_err(rpc_error_from_rong)?;
 
-        // ch.on(event, handler) — returns unsubscribe.
-        let ctx_on = ctx.clone();
-        let on_fn = JSFunc::new(&ctx, move |event: String, handler: JSFunc| {
-            let token = {
-                let mut ls = listeners.borrow_mut();
-                ls.next_token += 1;
-                let token = ls.next_token;
-                match event.as_str() {
-                    "data" => {
-                        ls.on_data = Some(handler);
-                        ls.on_data_token = token;
-                    }
-                    "close" => {
-                        ls.on_close = Some(handler);
-                        ls.on_close_token = token;
-                    }
-                    _ => {}
-                }
-                token
-            };
-            let listeners = listeners.clone();
-            JSFunc::new(&ctx_on, move || {
-                let mut ls = listeners.borrow_mut();
-                match event.as_str() {
-                    "data" if ls.on_data_token == token => {
-                        ls.on_data = None;
-                        ls.on_data_token = 0;
-                    }
-                    "close" if ls.on_close_token == token => {
-                        ls.on_close = None;
-                        ls.on_close_token = 0;
-                    }
-                    _ => {}
-                }
-                Ok(())
-            })
+        // The channel object installs its data and close dispatchers once, as it is made.
+        let listen = JSFunc::new(&ctx, move |on_data: JSFunc, on_close: JSFunc| {
+            let mut ls = listeners.borrow_mut();
+            ls.on_data = Some(on_data);
+            ls.on_close = Some(on_close);
         })
         .map_err(rpc_error_from_rong)?;
-        channel_ctx.set("on", on_fn).map_err(rpc_error_from_rong)?;
+        channel_ctx
+            .set("listen", listen)
+            .map_err(rpc_error_from_rong)?;
+        // `subscribe(add, options?)`: `add()` subscribes and returns its unsubscribe, which
+        // `options.signal` aborting also runs.
+        let ctx_subscribe = ctx.clone();
+        let subscribe = JSFunc::new(
+            &ctx,
+            move |add: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+                crate::lx::subscribe(&ctx_subscribe, options.0, || {
+                    add.call::<_, JSFunc>(None, ())
+                })
+            },
+        )
+        .map_err(rpc_error_from_rong)?;
+        channel_ctx
+            .set("subscribe", subscribe)
+            .map_err(rpc_error_from_rong)?;
 
-        Ok(channel_ctx)
+        let wrap: JSFunc = ctx
+            .eval(Source::from_bytes(PAGE_CHANNEL_JS))
+            .map_err(rpc_error_from_rong)?;
+        wrap.call::<_, JSObject>(None, (channel_ctx,))
+            .map_err(rpc_error_from_rong)
     }
 
     pub(crate) async fn call_or_event_from_native(
@@ -1883,11 +1937,12 @@ impl PageSvc {
     pub(crate) fn settle_result(&self, ctx: &JSContext) {
         use crate::page::runtime::CloseReason;
         let reason = match self.page.take_leave_reason() {
+            Some(CloseReason::Programmatic) => "api",
             Some(CloseReason::OwnerClosed) => "opener",
             Some(CloseReason::Reclaimed) => "reclaimed",
-            Some(CloseReason::AppClosed) => "app_closed",
+            Some(CloseReason::AppClosed) => "appClosed",
             Some(_) => "user",
-            None if LxApp::from_ctx(ctx).is_ok_and(|app| !app.is_opened()) => "app_closed",
+            None if LxApp::from_ctx(ctx).is_ok_and(|app| !app.is_opened()) => "appClosed",
             None => "user",
         };
         self.settle_result_with(reason);
@@ -2389,6 +2444,73 @@ mod tests {
         Ok(())
     }
 
+    /// Every `onData` handler hears each payload, `closed` settles once with what either side
+    /// closed with, `close(error)` keeps an `Error`'s message, and `send` after the close throws.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_page_channel_fans_out_settles_closed_once_and_refuses_a_late_send() -> JSResult<()> {
+        tokio::task::LocalSet::new()
+            .run_until(page_channel_contract())
+            .await
+    }
+
+    async fn page_channel_contract() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        ctx.eval::<()>(Source::from_bytes(
+            "globalThis[Symbol.for('lingxia.LxError')] = class LxError extends Error {};",
+        ))?;
+        let wrap: JSFunc = ctx.eval(Source::from_bytes(PAGE_CHANNEL_JS))?;
+        ctx.global().set("wrap", wrap)?;
+        let result: String = ctx
+            .eval_async(Source::from_bytes(
+                r#"
+            (async () => { try {
+              const sent = [], wires = [];
+              let deliver, hangUp;
+              const raw = (id) => ({
+                id,
+                listen(onData, onClose) { deliver = onData; hangUp = onClose; },
+                subscribe(add) { return add(); },
+                send(payload) { sent.push(payload); return Promise.resolve(); },
+                close(wire) { wires.push(wire); return Promise.resolve(); },
+              });
+              const ch = wrap(raw('a'));
+              const heard = [];
+              ch.onData((v) => heard.push(`one:${v}`));
+              const off = ch.onData((v) => heard.push(`two:${v}`));
+              await deliver('x');
+              off();
+              await deliver('y');
+              ch.send('out');
+              const LxError = globalThis[Symbol.for('lingxia.LxError')];
+              const failure = new LxError('sold out');
+              failure.code = 'OUT_OF_STOCK';
+              ch.close(failure);
+              ch.close();
+              let late = '';
+              try { ch.send('late'); } catch (e) { late = e.code; }
+              const own = await ch.closed;
+
+              const peer = wrap(raw('b'));
+              hangUp({ error: { code: 'E_ABORT', message: 'gone' } });
+              const { error } = await peer.closed;
+              return JSON.stringify({
+                heard, sent, wires, late,
+                own: [own.error.code, own.error.message, Object.isFrozen(own)],
+                peer: [error.code, error.name, error instanceof LxError],
+              });
+            } catch (error) { return `threw: ${error}`; } })()
+            "#,
+            ))
+            .await?;
+        assert_eq!(
+            result,
+            r#"{"heard":["one:x","two:x","one:y"],"sent":["out"],"wires":[{"code":"OUT_OF_STOCK","message":"sold out"}],"late":"BRIDGE_STREAM_CLOSED","own":["OUT_OF_STOCK","sold out",true],"peer":["E_ABORT","AbortError",true]}"#
+        );
+        Ok(())
+    }
+
     /// A close settles the opener's result at once; `setResult` from `onUnload` (after the close)
     /// no longer changes it and, in a dev build, warns naming the page.
     #[tokio::test(flavor = "current_thread")]
@@ -2694,8 +2816,9 @@ mod tests {
         assert_eq!(result.unwrap_err().code, code::ABORT);
     }
 
-    /// An action's coded throw reaches the View with its code, message, reason and data, whether
-    /// the handler throws, rejects, or fails inside a stream; any other throw is `E_INTERNAL`.
+    /// An action's `LxError` reaches the View with its code, message, reason and data, whether
+    /// the handler throws, rejects, or fails inside a stream; any other throw is `E_INTERNAL`,
+    /// a plain error with a `code` field included.
     #[tokio::test(flavor = "current_thread")]
     async fn a_coded_throw_keeps_its_fields_on_the_way_to_the_view() -> JSResult<()> {
         tokio::task::LocalSet::new()
@@ -2709,8 +2832,11 @@ mod tests {
         let ctx = runtime.context();
         ctx.eval::<()>(Source::from_bytes(
             r#"
-            const missing = () => Object.assign(new Error("no order 404"),
+            const LxError = class LxError extends Error {};
+            globalThis[Symbol.for("lingxia.LxError")] = LxError;
+            const missing = () => Object.assign(new LxError("no order 404"),
               { code: "E_NOT_FOUND", reason: "orderGone", data: { id: 404 } });
+            globalThis.spoofs = async () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
             globalThis.throws = () => { throw missing(); };
             globalThis.rejects = async () => { throw missing(); };
             globalThis.streams = async function* () { yield 1; throw missing(); };
@@ -2746,15 +2872,17 @@ mod tests {
             .await
             .unwrap_err();
         expect_missing(rpc_error_thrown(&ctx, failed));
-        let (_tx, mut cancel_rx) = oneshot::channel();
-        let crashed = await_js_call_or_cancel(
-            &ctx,
-            &mut cancel_rx,
-            call("crashes").call_async::<_, JSValue>(None, ()),
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(crashed.code, code::INTERNAL);
+        for name in ["crashes", "spoofs"] {
+            let (_tx, mut cancel_rx) = oneshot::channel();
+            let crashed = await_js_call_or_cancel(
+                &ctx,
+                &mut cancel_rx,
+                call(name).call_async::<_, JSValue>(None, ()),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(crashed.code, code::INTERNAL, "{name}");
+        }
         Ok(())
     }
 

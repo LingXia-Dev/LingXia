@@ -93,7 +93,7 @@ fn render_host_config(
         lxapp
             .map(|lxapp| {
                 format!(
-                    "  homeAppId: {}   # bundled control lxapp; source is resources.bundles",
+                    "  controlAppId: {}   # bundled control lxapp; source is resources.bundles",
                     yaml_string(&lxapp.app_id)
                 )
             })
@@ -185,7 +185,7 @@ fn render_resources_section(lxapp: Option<&LxAppInfo>) -> String {
         return String::new();
     };
     format!(
-        "# Bundled lxapps. homeAppId and lxapp surfaces reference appId.\nresources:\n  bundles:\n    - type: lxapp\n      appId: {}\n      path: {}",
+        "# Bundled lxapps. controlAppId and lxapp surfaces reference appId.\nresources:\n  bundles:\n    - type: lxapp\n      appId: {}\n      path: {}",
         yaml_string(&lxapp.app_id),
         yaml_string(&lxapp.dir_name)
     )

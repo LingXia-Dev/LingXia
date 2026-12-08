@@ -1,5 +1,5 @@
 //! Process-wide host region settings (`timeZone`, `hourCycle`, `firstWeekday`), sampled once
-//! per host and pushed to Logic (`lx.device.timeZone`, `Intl` defaults) and every live View.
+//! per host and pushed to Logic (`lx.device.timeZone` / `hourCycle`, `Intl` defaults) and every live View.
 use crate::lxapp::get_lxapps_manager;
 use std::sync::{LazyLock, Mutex};
 

@@ -13,29 +13,29 @@ use std::sync::{LazyLock, Mutex};
 static MENU_COUNTS: LazyLock<Mutex<HashMap<String, usize>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// Live `lx.host.tray.onClick` subscriptions (the tray is host-global). While any
+/// Live `lx.control.tray.onClick` subscriptions (the tray is host-global). While any
 /// exist, the native tray intercepts left-clicks for JS instead of running the
 /// configured surface action.
 static CLICK_HANDLERS: AtomicUsize = AtomicUsize::new(0);
 
 /// The desktop tray item this product publishes.
 fn tray_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &crate::app::app_namespace(ctx)?, "tray")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "tray")
 }
 
 /// Off the desktop a well-formed call fails here, after its arguments were checked.
 fn require_tray(ctx: &JSContext) -> JSResult<()> {
-    if crate::capability::exposes(ctx, "host.tray") {
+    if crate::capability::exposes(ctx, "control.tray") {
         return Ok(());
     }
     Err(rong::HostError::new(
         rong::error::E_NOT_SUPPORTED,
-        "this host has no tray item; check lx.supports('host.tray') first",
+        "this host has no tray item; check lx.supports('control.tray') first",
     )
     .into())
 }
 
-/// `lx.host.tray.update` patch; an absent key leaves that part unchanged.
+/// `lx.control.tray.update` patch; an absent key leaves that part unchanged.
 #[derive(FromJSObject)]
 #[ts_skip]
 struct JSTrayPatch {
@@ -45,11 +45,13 @@ struct JSTrayPatch {
 }
 
 /// Change the tray item: its icon (a bundled resource), the text beside it
-/// (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
+/// (the tooltip on Windows; `null` or `''` clears it), and whether it shows. Resolves once
+/// the host has applied it.
 ///
-/// @supports host.tray
+/// @supports control.tray
+/// @throws {E_INVALID_ARG} A `title` that is not a string or `null`.
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
-fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
+async fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayUpdate)?.lxapp();
     let title = match patch.title {
         None => None,
@@ -76,7 +78,7 @@ fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
 /// Run `callback` on a left-click of the tray icon. While any handler is
 /// registered, the tray's declared action does not run. Returns an unsubscribe function.
 ///
-/// @supports host.tray
+/// @supports control.tray
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
 fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayOnClick)?.lxapp();
@@ -86,7 +88,7 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
         options.0,
         || require_tray(&scope),
         move || {
-            let handler = crate::callback::reported(&ctx, "lx.host.tray.onClick", handler)?;
+            let handler = crate::callback::reported(&ctx, "lx.control.tray.onClick", handler)?;
             let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
             if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0
                 && let Some(desktop) = lxapp.platform.desktop()
@@ -114,11 +116,12 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
 }
 
 /// Replace the tray's dropdown menu. A picked item runs its `onSelect`.
+/// Resolves once the host has applied it; a refused item leaves the menu as it was.
 ///
-/// @supports host.tray
+/// @supports control.tray
 /// @throws {E_INVALID_ARG} An item without a non-empty `label`, or a field of the wrong type.
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
-fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
+async fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayMenuReplace)?.lxapp();
     let appid = lxapp.appid.clone();
 
@@ -142,7 +145,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
             .filter(|label| !label.trim().is_empty())
             .ok_or_else(|| {
                 js_invalid_parameter_error(format!(
-                    "lx.host.tray.menu.replace item {i} needs a non-empty label"
+                    "lx.control.tray.menu.replace item {i} needs a non-empty label"
                 ))
             })?;
         let disabled = item
@@ -197,7 +200,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_tray_property(ctx) {
-        namespace HostAppApi = crate::app::app_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         const tray: "TrayApi" = tray_namespace(ctx)?;
     }
 }
@@ -210,7 +213,7 @@ rong::js_api! {
     fn register_tray_api(ctx) {
         namespace TrayApi = tray_namespace(ctx)?;
         const menu: "TrayMenuApi" = menu_namespace(ctx)?;
-        fn update(ts_params = "patch: TrayPatch") = update;
+        fn update(ts_params = "patch: TrayPatch", ts_return = "Promise<void>") = update;
         fn onClick(
             ts_params = "callback: () => unknown, options?: SignalOptions",
             ts_return = "() => void"
@@ -221,6 +224,9 @@ rong::js_api! {
 rong::js_api! {
     fn register_menu_api(ctx) {
         namespace TrayMenuApi = menu_namespace(ctx)?;
-        fn replace(ts_params = "items: readonly (TrayMenuItem | TrayMenuSeparator)[]") = replace_menu;
+        fn replace(
+            ts_params = "items: readonly (TrayMenuItem | TrayMenuSeparator)[]",
+            ts_return = "Promise<void>"
+        ) = replace_menu;
     }
 }

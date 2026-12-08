@@ -68,8 +68,9 @@ since on a small device the disk's own `storageFull` is the truthful bound for
 them. `E_QUOTA` data carries `usedBytes`, what counted toward the limit when
 the write was refused (staging promised to other downloads included), for
 every limit but `host`, and `requestedBytes`, the size of the file being
-written, when known. The KV store's 20 MiB cap stays `E_OUT_OF_RANGE`: it
-bounds a value range of the engine store, not a LingXia storage quota.
+written, when known. The KV store's 20 MiB cap is `E_QUOTA`
+(`storageQuotaExceeded`) without `data`: it is none of these four limits. A key
+or value past its own cap is `E_INVALID_ARG`.
 
 Usercache cleanup runs at host startup, on usercache writes, and app-wide when
 total storage nears the app-wide limit (`APP_STORAGE_MAX_BYTES` in `lingxia-service`). A freshly written file is never
@@ -160,7 +161,7 @@ names no directory, so bytecode stays in memory for the process.
 
 ## Host cache maintenance
 
-`lx.host.cache.clear()` removes unprotected lxapp usercache, idle session temp,
+`lx.control.cache.clear()` removes unprotected lxapp usercache, idle session temp,
 shared runtime artwork, the HTTP store, and WebView HTTP cache where supported.
 The startup pass trims the HTTP store to its budget. Package maintenance also
 reclaims orphaned installs and staged archives, preserving referenced paths,

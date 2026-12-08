@@ -34,7 +34,7 @@ test('__PAGE__: a change is saved and read back on the next visit', async () => 
 });
 
 test('__PAGE__: a change the store refuses is not shown as taken', async () => {
-  const storage = { get: async () => undefined, set: async () => { throw Object.assign(new Error('full'), { code: 'E_OUT_OF_RANGE' }); } };
+  const storage = { get: async () => undefined, set: async () => { throw Object.assign(new Error('full'), { code: 'E_QUOTA' }); } };
   const mounted = await mount(page, { lx: createLxMock({ storage }) });
   try {
     await assert.rejects(mounted.actions.setDigest({ digest: 'daily' }));

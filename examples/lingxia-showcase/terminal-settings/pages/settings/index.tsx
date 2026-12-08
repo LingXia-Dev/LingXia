@@ -99,7 +99,7 @@ function Settings({ data, actions }: View) {
 
 function sourceOf(scheme: Scheme): string {
   if (scheme.source === 'packaged') return scheme.spdx ? `${scheme.author} · ${scheme.spdx}` : scheme.author ?? '';
-  return t(scheme.source === 'built_in' ? 'appearance.builtIn' : 'appearance.importedSource');
+  return t(scheme.source === 'builtIn' ? 'appearance.builtIn' : 'appearance.importedSource');
 }
 
 function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; schemes: Data['schemes']; actions: View['actions'] }) {

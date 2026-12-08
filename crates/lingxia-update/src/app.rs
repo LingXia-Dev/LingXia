@@ -409,6 +409,7 @@ mod tests {
             browser: Default::default(),
             capabilities: None,
             panels: None,
+            guest_surfaces: Vec::new(),
             update_trusted_public_keys: vec![public_key_base64url(&SEED)],
             update_channel: None,
             update_channels: Default::default(),

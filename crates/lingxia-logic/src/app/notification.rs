@@ -90,10 +90,9 @@ pub(crate) async fn request_notification_permission(ctx: JSContext) -> JSResult<
         }
         guest_prompt::claim(&app, "lx.device.permission.request")?;
     }
-    let state = runtime
-        .request_notification_permission()
-        .await
-        .map_err(js_error)?;
+    let state =
+        crate::device::unanswered_is_default(runtime.request_notification_permission().await)
+            .map_err(js_error)?;
     Ok(state.as_str().to_string())
 }
 

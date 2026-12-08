@@ -111,7 +111,6 @@ function offsetAt(ms: number, format: Intl.DateTimeFormat): number {
  * const late = dateParts(Date.now(), { timeZone: home }).minuteOfDay >= bedtime;
  * ```
  * @throws {E_INVALID_ARG} `at` is not a valid time, or `timeZone` names no zone.
- * @throws {E_NOT_SUPPORTED} The engine has no zone-aware `Intl.DateTimeFormat`.
  */
 export function dateParts(at: Date | number, options: TimeZoneOptions): DateParts {
   const format = zone(options);
@@ -132,7 +131,6 @@ export function dateParts(at: Date | number, options: TimeZoneOptions): DatePart
  * fromDateParts({ ...p, hour: 0, minute: 1290 }, { timeZone: home });                // 21:30 today
  * ```
  * @throws {E_INVALID_ARG} A field is not an integer, or `timeZone` names no zone.
- * @throws {E_NOT_SUPPORTED} The engine has no zone-aware `Intl.DateTimeFormat`.
  */
 export function fromDateParts(parts: WallTime, options: TimeZoneOptions): number {
   const format = zone(options);
@@ -151,7 +149,6 @@ export function fromDateParts(parts: WallTime, options: TimeZoneOptions): number
 
 /**
  * Whether `name` is a time zone `dateParts` and `fromDateParts` accept. Check a zone from a server once, where it enters the app.
- * @throws {E_NOT_SUPPORTED} The engine has no zone-aware `Intl.DateTimeFormat`.
  */
 export function isTimeZone(name: string): boolean {
   return typeof name === 'string' && formatter(name) !== null;

@@ -85,7 +85,7 @@ web page in a hidden Runner.
   and no embedded lxapp may be newer than the host. The message names the fix;
   `lingxia doctor --project` prints the window and the pins.
   `LINGXIA_SKIP_COMPAT=1` turns a misread check into a warning.
-- **Home lxapp.** The Runner draws no capsule on a host's `homeAppId` lxapp, as
+- **Control app.** The Runner draws no capsule on a host's `controlAppId` lxapp, as
   the host does.
 - **Devices.** Android and Harmony get reverse port forwarding. iOS devices
   connect over the LAN, so the device must reach the Mac; set

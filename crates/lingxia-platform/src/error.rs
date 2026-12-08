@@ -17,9 +17,14 @@ pub fn is_presenter_unavailable(error: &Error) -> bool {
     error.reason() == Some(PRESENTER_UNAVAILABLE)
 }
 
-/// The user dismissed the platform UI (business code 2000): an outcome, not a failure.
+/// The person dismissed the platform UI: an outcome, not a failure. Business code 2000 is the
+/// same error.
+pub fn user_dismissed(message: impl Into<String>) -> Error {
+    Error::new(code::ABORT, message).with_reason(lingxia_error::USER_DISMISSED)
+}
+
 pub fn is_user_dismissed(error: &Error) -> bool {
-    error.is(code::ABORT) && error.reason() == Some("userCanceled")
+    error.is(code::ABORT) && error.reason() == Some(lingxia_error::USER_DISMISSED)
 }
 
 /// A native callback's numeric code, as its code and `reason`.

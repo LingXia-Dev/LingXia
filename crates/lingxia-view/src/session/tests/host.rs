@@ -3742,7 +3742,7 @@ fn automation_requests_query_and_act_through_the_core_driver() {
     ] {
         let failed = host.automation_request(&request).unwrap_err();
         assert!(
-            failed.starts_with("E_UNSUPPORTED") && failed.contains(error),
+            failed.starts_with("E_NOT_SUPPORTED") && failed.contains(error),
             "{failed}"
         );
     }
@@ -3982,7 +3982,7 @@ fn abandoned_automation_calls_expire_instead_of_exhausting_the_slots() {
         .automation_request(&serde_json::json!({"op": "result", "call": first}))
         .unwrap_err();
     assert!(
-        expired.starts_with("E_UNSUPPORTED") && expired.contains("expired"),
+        expired.starts_with("E_NOT_SUPPORTED") && expired.contains("expired"),
         "{expired}"
     );
     let data = host

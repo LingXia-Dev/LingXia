@@ -556,7 +556,7 @@ mod tests {
             root,
             HOST_CONFIG_FILE,
             concat!(
-                "app:\n  projectName: demo\n  homeAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
+                "app:\n  projectName: demo\n  controlAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
                 "  productName: Demo\n  productVersion: 0.0.1\n  platforms: [android]\n",
                 "resources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: app\n",
             ),
@@ -594,7 +594,7 @@ mod tests {
             root,
             HOST_CONFIG_FILE,
             concat!(
-                "app:\n  projectName: demo\n  homeAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
+                "app:\n  projectName: demo\n  controlAppId: demo\n  rustLibDir: native\n  packageId: com.example.demo\n",
                 "  productName: Demo\n  productVersion: 0.0.1\n  platforms: [android, ios]\n",
                 "browser:\n  webui:\n    path: browser\n",
                 "resources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: app\n",

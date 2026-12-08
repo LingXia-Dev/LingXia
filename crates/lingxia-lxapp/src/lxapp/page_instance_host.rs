@@ -21,7 +21,7 @@ fn navigation_entry_error(
     target: &str,
     detail: String,
 ) -> lingxia_error::Error {
-    lingxia_error::Error::invalid_arg(detail)
+    lingxia_error::Error::invalid_state(detail)
         .with_reason(reason)
         .with_data(serde_json::json!({
             "operation": navigation_operation(nav_type),
@@ -476,14 +476,14 @@ impl LxApp {
                     )
                 })
         {
-            return Err(lingxia_error::Error::not_supported(
+            return Err(lingxia_error::Error::invalid_state(
                 "the plugin flow entry page cannot close itself with page.close(); call lx.plugin.close(result) instead",
             ));
         }
         match leave_outcome(position, depth, pinned, closed) {
             Leave::Back => self.current_page()?.navigate_back(1),
             Leave::AlreadyClosed => Ok(()),
-            Leave::Refused(detail) => Err(lingxia_error::Error::not_supported(detail.to_string())),
+            Leave::Refused(detail) => Err(lingxia_error::Error::invalid_state(detail.to_string())),
         }
     }
 
@@ -1607,7 +1607,7 @@ impl LxApp {
         let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
             (Some("host"), _) if shown || !opened => ForegroundShow::Drop,
             (_, Some("open")) if opened => ForegroundShow::Drop,
-            (_, Some("switch_back")) if shown && self.foreground_age() < SAME_FOREGROUND => {
+            (_, Some("switchBack")) if shown && self.foreground_age() < SAME_FOREGROUND => {
                 ForegroundShow::Repeat
             }
             _ => ForegroundShow::New,

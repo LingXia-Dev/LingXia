@@ -2065,7 +2065,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [android]
-  homeAppId: demo.home
+  controlAppId: demo.home
 android: {}
 resources:
   bundles:

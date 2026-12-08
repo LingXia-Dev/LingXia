@@ -357,10 +357,10 @@ test("a driver timeout reaches the spec as E_TIMEOUT, the driver's code as its c
   const world = createWorld();
   const { events } = installFakeHost(world);
   world.app.nav.go = async () => {
-    throw Object.assign(new Error("page did not become ready within 50ms"), { code: "E_AUTOMATION_TIMEOUT", data: { page: "slow" } });
+    throw Object.assign(new Error("page did not become ready within 50ms"), { code: "E_TIMEOUT", reason: "automationWaitTimedOut", data: { page: "slow" } });
   };
   world.app.eval = async () => {
-    throw Object.assign(new Error("eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   const seen = {};
 
@@ -376,11 +376,11 @@ test("a driver timeout reaches the spec as E_TIMEOUT, the driver's code as its c
   assert.ok(events.some((e) => e.type === "diagnostic" && e.phase === "recovery" &&
     /timed-out Logic eval may still run in the app; the next test starts from a relaunched app/.test(e.message)));
   assert.equal(seen.nav.name, "TimeoutError");
-  assert.equal(seen.nav.cause.code, "E_AUTOMATION_TIMEOUT");
-  assert.deepEqual(seen.nav.data, { page: "slow", driverCode: "E_AUTOMATION_TIMEOUT" });
+  assert.equal(seen.nav.cause.code, "E_TIMEOUT");
+  assert.deepEqual(seen.nav.data, { page: "slow", driverCode: "E_TIMEOUT", driverReason: "automationWaitTimedOut" });
   assert.match(seen.nav.message, /did not become ready/);
-  assert.equal(seen.eval.cause.code, "E_EVAL_TIMEOUT");
-  assert.deepEqual(seen.eval.data, { driverCode: "E_EVAL_TIMEOUT" });
+  assert.equal(seen.eval.cause.reason, "evalTimedOut");
+  assert.deepEqual(seen.eval.data, { driverCode: "E_TIMEOUT", driverReason: "evalTimedOut" });
 });
 
 test("a `start` spec relaunches on that page, with its query, before beforeEach, and waits for it to be ready", async () => {
@@ -677,7 +677,7 @@ test("hover rests the app pointer on the visible center, even of a disabled cont
   assert.deepEqual(world.pointerMoves, [[60, 35]]);
 });
 
-test("hover on a host without a mouse refuses with E_UNSUPPORTED and names the pin", async () => {
+test("hover on a host without a mouse refuses with E_NOT_SUPPORTED and names the pin", async () => {
   const world = createWorld({ mouse: false });
   world.add({ testId: "save", renderer: "gpu" });
   installFakeHost(world);
@@ -686,7 +686,7 @@ test("hover on a host without a mouse refuses with E_UNSUPPORTED and names the p
     try { await t.app.view.testId("save").hover(); } catch (caught) { error = caught; }
   });
   await run();
-  assert.equal(error?.code, "E_UNSUPPORTED");
+  assert.equal(error?.code, "E_NOT_SUPPORTED");
   assert.match(error.message, /hover\(\) needs a mouse .*pin\(\{ hover: true \}\)/);
   assert.deepEqual(world.pointerMoves, []);
 });

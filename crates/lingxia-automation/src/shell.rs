@@ -1,8 +1,8 @@
 //! Host-shell state used to set up and assert end-to-end automation flows.
 
+use crate::require_host_context;
 use crate::resolve::json_to_js;
-use crate::{auto_err, require_host_context};
-use lingxia_shell::ShellPinTarget;
+use lingxia_shell::{ShellError, ShellPinTarget};
 use rong::{FromJSObject, HostError, JSContext, JSResult, JSValue, js_class, js_method};
 
 #[js_class(clone)]
@@ -31,15 +31,39 @@ fn pin_target(kind: &str, key: String) -> JSResult<ShellPinTarget> {
     match kind.trim().to_ascii_lowercase().as_str() {
         "lxapp" => Ok(ShellPinTarget::Lxapp { key }),
         "bookmark" => Ok(ShellPinTarget::Bookmark { key }),
-        other => Err(auto_err(format!(
+        other => Err(crate::error::invalid_arg(format!(
             "unknown shell Pin kind '{other}' (expected lxapp | bookmark)"
         ))),
     }
 }
 
+/// A shell failure as the framework code a test branches on.
+fn shell_err(error: ShellError) -> rong::RongJSError {
+    let message = error.to_string();
+    match error {
+        ShellError::NotInitialized => {
+            crate::error::not_supported(format!("the host has no shell: {message}"))
+        }
+        ShellError::LimitReached { .. }
+        | ShellError::ConcurrentMutation { .. }
+        | ShellError::ConcurrentPinMutation
+        | ShellError::StaleSidebarActionIntent { .. }
+        | ShellError::SidebarActionDisabled { .. } => crate::error::invalid_state(message),
+        ShellError::SidebarActionNotFound { .. } => {
+            crate::error::coded(crate::error::E_NOT_FOUND, message).into()
+        }
+        ShellError::Io(_) => crate::error::coded(lingxia_error::code::IO, message).into(),
+        ShellError::Host(_) | ShellError::UnsupportedVersion { .. } => {
+            crate::error::internal(message)
+        }
+        _ => crate::error::invalid_arg(message),
+    }
+}
+
 fn pins_to_js(ctx: &JSContext) -> JSResult<JSValue> {
-    let pins = lingxia_shell::pins().map_err(|error| auto_err(error.to_string()))?;
-    let value = serde_json::to_value(pins).map_err(|error| auto_err(error.to_string()))?;
+    let pins = lingxia_shell::pins().map_err(shell_err)?;
+    let value =
+        serde_json::to_value(pins).map_err(|error| crate::error::internal(error.to_string()))?;
     json_to_js(ctx, &value)
 }
 
@@ -69,7 +93,7 @@ impl JSShellDriver {
             .into_iter()
             .map(|item| pin_target(&item.kind, item.key).map(lingxia_shell::ShellPin))
             .collect::<JSResult<Vec<_>>>()?;
-        lingxia_shell::reorder_pins(items).map_err(|error| auto_err(error.to_string()))?;
+        lingxia_shell::reorder_pins(items).map_err(shell_err)?;
         pins_to_js(&ctx)
     }
 
@@ -80,8 +104,7 @@ impl JSShellDriver {
     async fn set_pin(&self, ctx: JSContext, options: SetPinOptions) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
         let target = pin_target(&options.kind, options.key)?;
-        lingxia_shell::set_pinned(target, options.pinned)
-            .map_err(|error| auto_err(error.to_string()))?;
+        lingxia_shell::set_pinned(target, options.pinned).map_err(shell_err)?;
         pins_to_js(&ctx)
     }
 }

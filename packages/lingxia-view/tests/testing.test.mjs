@@ -84,7 +84,7 @@ export function render() {
     let logic;
     const screen = await render(join(root, 'page.tsx'), { channels: { feed(channel, params) {
       logic = channel; opened.push(params);
-      channel.on('data', payload => { heard.push(payload); channel.send(`echo ${payload}`); });
+      channel.onData(payload => { heard.push(payload); channel.send(`echo ${payload}`); });
       channel.send('welcome');
     } } });
     await screen.settle();
@@ -124,7 +124,7 @@ export function render() {
     const saved = [];
     const screen = await render(join(root, 'page.tsx'), { actions: {
       load: async ({ id }) => ({ name: `item ${id}` }),
-      save: params => { saved.push(params); throw Object.assign(Error('full'), { code: 'E_STORAGE_FULL' }); },
+      save: params => { saved.push(params); throw Object.assign(Error('full'), { code: 'STORAGE_FULL' }); },
       async *ticks() { yield 1; yield 2; return 'end'; },
     } });
     await screen.settle();
@@ -133,7 +133,7 @@ export function render() {
     screen.press(screen.getByTestId('go'));
     await screen.settle();
     assert.deepEqual(saved, [{ text: 'x' }], 'called as the request is taken, with a copy of the params');
-    assert.equal(textOf(screen.getByTestId('save')), 'E_STORAGE_FULL');
+    assert.equal(textOf(screen.getByTestId('save')), 'STORAGE_FULL');
     assert.throws(() => screen.rerender({ actions: {} }), /served from the first render/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

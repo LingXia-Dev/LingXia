@@ -1,11 +1,15 @@
 import * as React from "react";
+import type { PageChannel } from "@lingxia/logic/page";
 import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
+import { BRIDGE_ERROR } from "../bridge/types.js";
+import { onStreamData } from "../bridge/bridge.js";
 import { getMethodKey, stableParamKey, toLxError } from "../bridge/invocation.js";
 import type { DeepReadonly } from "../runtime/index.js";
 
 function resourceError(error: unknown): LxError {
   const lx = toLxError(error);
   return Object.freeze({
+    name: lx.name,
     code: lx.code,
     message: lx.message,
     ...(lx.reason === undefined ? {} : { reason: lx.reason }),
@@ -13,7 +17,7 @@ function resourceError(error: unknown): LxError {
   });
 }
 
-const ABORTED: LxError = Object.freeze({ code: "E_ABORT", message: "canceled" });
+const ABORTED: LxError = Object.freeze({ name: "AbortError", code: "E_ABORT", message: "canceled" });
 
 /** Keeps a resource's state and whether its component is still mounted. */
 function useResourceState<S>(initial: S) {
@@ -40,11 +44,11 @@ function useLatest<T>(value: T) {
 }
 
 function isStream(value: unknown): value is LxStream<unknown, unknown> {
-  const candidate = value as { on?: unknown; cancel?: unknown; result?: unknown } | null;
+  const candidate = value as { [Symbol.asyncIterator]?: unknown; cancel?: unknown; result?: unknown } | null;
   return (
     typeof candidate === "object" &&
     candidate !== null &&
-    typeof candidate.on === "function" &&
+    typeof candidate[Symbol.asyncIterator] === "function" &&
     typeof candidate.cancel === "function" &&
     candidate.result instanceof Promise
   );
@@ -147,7 +151,7 @@ export function useRequest(
       }
       running.current = pending;
       update({ stream: true });
-      pending.on("data", (item) => {
+      onStreamData(pending, (item) => {
         if (!live()) return;
         fresh = true;
         update({ status: "streaming", value: item ?? null, stale: false });
@@ -310,7 +314,7 @@ export function useAction(
         };
         running.current = { stream, settle };
         let streaming = false;
-        stream.on("data", (item) => {
+        onStreamData(stream, (item) => {
           if (!live()) return;
           const onData = latest.current.onData;
           if (!onData) {
@@ -373,20 +377,9 @@ export type ChannelResource<T = unknown, S = unknown, E = LxError> = (
   connect(): Promise<void>;
   /** Closes the channel and keeps it closed across renders until `connect()`. */
   close(): void;
-  /** Throws while not connected. */
+  /** Throws `BRIDGE_STREAM_CLOSED` while not connected. */
   send(payload: S): void;
 };
-
-/** The Logic end of a page channel, shaped as `PageChannel<Send, Receive>`. */
-interface PageChannelEnd<Send, Receive> {
-  send(payload: Send): void;
-  close(error?: { code: string; message: string; reason?: string; data?: unknown }): void;
-  on(event: "data", handler: (payload: Receive) => void): () => void;
-  on(
-    event: "close",
-    handler: (event: { error?: { code: string; message: string; reason?: string; data?: unknown } }) => void,
-  ): () => void;
-}
 
 type ChannelOptions<P> = undefined extends P ? [options?: { params?: P }] : [options: { params: P }];
 type ChannelDataOptions<P, T> = undefined extends P
@@ -418,11 +411,11 @@ export function useChannel<P, T, S>(
  * in Logic after commit, and again when `params` change; unmounting closes it.
  */
 export function useChannel<P, T, S, E = LxError>(
-  action: ((params: P, channel: PageChannelEnd<T, S>) => unknown) & ActionFailure<E>,
+  action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>,
   ...options: ChannelDataOptions<P, T>
 ): WithoutValue<ChannelResource<T, S, E>>;
 export function useChannel<P, T, S, E = LxError>(
-  action: ((params: P, channel: PageChannelEnd<T, S>) => unknown) & ActionFailure<E>,
+  action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>,
   ...options: ChannelOptions<P>
 ): ChannelResource<T, S, E>;
 export function useChannel(
@@ -464,25 +457,18 @@ export function useChannel(
       busy.current = false;
       channel.current = opened;
       update({ status: "connected" });
-      opened.on("data", (message) => {
+      opened.onData((message) => {
         if (!live()) return;
         const onData = latest.current.onData;
         if (onData) onData(message);
         else update({ value: message ?? null });
       });
-      opened.on("close", ({ error }) => {
+      // A failed channel is done: `connect()` opens a fresh one.
+      void opened.closed.then(({ error }) => {
         if (!live()) return;
         channel.current = undefined;
         if (error) fail(error);
         else update({ status: "closed" });
-      });
-      opened.on("error", (error) => {
-        if (!live()) return;
-        // A failed channel is done: drop it so `connect()` opens a fresh one.
-        ticket.current++;
-        channel.current = undefined;
-        fail(error);
-        opened.close();
       });
     } catch (error) {
       if (!live()) return;
@@ -492,7 +478,7 @@ export function useChannel(
   }, [latest, mounted, update]);
 
   const send = React.useCallback((payload: unknown) => {
-    if (!channel.current) throw new Error("useChannel: the channel is not connected");
+    if (!channel.current) throw toLxError({ code: BRIDGE_ERROR.STREAM_CLOSED, message: "Channel is closed" });
     channel.current.send(payload);
   }, []);
 

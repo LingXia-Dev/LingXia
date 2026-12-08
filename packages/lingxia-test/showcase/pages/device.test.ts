@@ -5,10 +5,10 @@ import { bindFixture, eventually, specNamespace } from '../helpers/poll.js';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 
 interface DevicePageState {
-  deviceInfo: { osName?: string } | null;
+  deviceInfo: { os?: string } | null;
   screenInfo: { width?: number; height?: number; scale?: number } | null;
   networkInfo: {
-    isConnected?: boolean;
+    connected?: boolean;
     networkType?: string;
     ipv4?: string[];
     ipv6?: string[];
@@ -39,15 +39,15 @@ async function waitForState(
   });
 }
 
-test("render device and screen API results after real UI actions", { id: "DEVICE-001", covers: ['lx.device.info', 'lx.device.screen'], app: SHOWCASE_APP_ID }, async (t) => {
+test("render device and screen API results after real UI actions", { id: "DEVICE-001", covers: ['lx.device.info', 'lx.device.screen.get'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "DEVICE-001");
 
   await app.nav.reset({ page: 'device', params: { type: 'device' } });
   let page = (await app.page({ name: 'device' }, { timeout: 30_000 })).view;
   await page.testId('device-get-info').waitFor({ timeout: 30_000 });
   await page.testId("device-get-info").click();
-  const device = await waitForState(app, (state) => !!state.deviceInfo?.osName);
-  await expect(page.testId('device-info')).toContainText(device.deviceInfo!.osName!, { timeout: 30_000 });
+  const device = await waitForState(app, (state) => !!state.deviceInfo?.os);
+  await expect(page.testId('device-info')).toContainText(device.deviceInfo!.os!, { timeout: 30_000 });
 
   // A relaunch replaces the page instance: bind the new one.
   await app.nav.reset({ page: 'device', params: { type: 'screen' } });
@@ -75,11 +75,12 @@ test("keep network query and listener behavior equivalent across renderers", { i
     await network.testId("device-network-get-info").click();
     const state = await waitForState(
       app,
-      (candidate) => typeof candidate.networkInfo?.isConnected === 'boolean'
+      (candidate) => typeof candidate.networkInfo?.connected === 'boolean'
         && !!candidate.networkInfo?.networkType,
     );
-    expect(Array.isArray(state.networkInfo?.ipv4)).toBeTruthy();
-    expect(Array.isArray(state.networkInfo?.ipv6)).toBeTruthy();
+    for (const address of [state.networkInfo?.ipv4, state.networkInfo?.ipv6]) {
+      expect(address === null || typeof address === 'string').toBeTruthy();
+    }
     expect(await network.testId('device-network').textContent()).not.toBe('');
   }
 

@@ -14,7 +14,7 @@ sidebar:
 | 内容键 | 打开什么 | 角色 |
 |---|---|---|
 | `lxapp` | 按 `appId` 打开一个 lxapp（可指定 `page` 和 `query`） | `main`、`aside`、`float` |
-| `url` | 应用内浏览器页面；需要 `capabilities.browser` | macOS/Windows 上可为 `main`；除 macOS 外的平台可为 `aside`；macOS 上在运行时用 `lx.nav.go({ url }, { placement: 'aside' })` 打开浏览器侧栏 |
+| `url` | 应用内浏览器页面；需要 `capabilities.browser` | macOS/Windows 上可为 `main`；除 macOS 外的平台可为 `aside`；macOS 上在运行时用 `lx.nav.open({ url }, { placement: 'aside' })` 打开浏览器侧栏 |
 | `native` | `terminal` 或 `browser`，仅 macOS/Windows | `terminal`：`main` 或 `aside`；`browser`：`main` |
 
 角色描述的是关系，而不是某个平台控件：
@@ -52,7 +52,7 @@ surfaces:
 
 每个 lxapp 还必须列在 `resources.bundles` 中，除非它在运行时提供。`lingxia build` 会校验这份列表并生成运行时配置；不要修改生成的文件。
 
-没有 `sidebar:` 字段。桌面侧栏的操作项由 [Control app](../control-app/) 在每次启动时用 `lx.shell.sidebarActions.replace([...])` 设置，应用名称和图标用 `lx.shell.appDisplay.update(...)` 设置。固定项（Pins）归用户所有，应用代码不能写入。
+没有 `sidebar:` 字段。桌面侧栏的操作项由 [Control app](../control-app/) 在每次启动时用 `lx.control.sidebarActions.replace([...])` 设置，应用名称和图标用 `lx.control.appDisplay.update(...)` 设置。固定项（Pins）归用户所有，应用代码不能写入。
 
 在外壳层面，同一份声明会有几种呈现：
 
@@ -100,19 +100,19 @@ export function render({ data, env }: View) {
 
 ```ts
 lx.nav.go({ url: 'https://example.com' })                         // 主区域中的浏览器标签页
-lx.nav.go({ url: 'https://example.com' }, { placement: 'aside' })  // 停靠在 main 旁边
+lx.nav.open({ url: 'https://example.com' }, { placement: 'aside' })  // 停靠在 main 旁边
 lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' })
 lx.nav.open({ page: 'editor' }, { placement: 'window', chrome: 'full' })
 lx.nav.surface('player')                                          // 带 key 的页面或标签页，不存在时为 undefined
 ```
 
 - `lx.nav.open({ page }, { placement })` 把**本** lxapp 的一个页面以 `float` 或桌面 `window` 打开；传数组表示按顺序回退。页面不能成为 aside——自己的侧边面板要声明为一个 lxapp 界面区域。
-- `chrome: 'full'` 让窗口中的页面铺到窗口边缘；先用 `lx.supports('surface.window.fullChrome')` 检查。
-- 声明的界面区域归 Control app 管理：`lx.host.workspace.openDeclared('assistant')`、`lx.host.workspace.get({ declared, key? })`，以及 `collapse`、`restore`、`move`。`lx.host.terminal.open({ key, placement })` 打开或复用一个具名终端。
+- `chrome: 'full'` 让窗口中的页面铺到窗口边缘；先用 `lx.supports('nav.window.fullChrome')` 检查。
+- 声明的界面区域归 Control app 管理：`lx.control.workspace.openDeclared('assistant')`、`lx.control.workspace.get({ declared, key? })`，以及 `collapse`、`restore`、`move`。`lx.control.terminal.open({ key, placement })` 打开或复用一个具名终端。
 
 ## 值得记住的构建规则
 
-- 恰好一个声明的 `main`，或者一个 `role: float` 托盘弹出框且没有 main。macOS 和 Windows 以外，main 必须是主 lxapp。
+- 恰好一个声明的 `main`，或者一个 `role: float` 托盘弹出框且没有 main。macOS 和 Windows 以外，main 必须是 Control app。
 - `launch` 只能用在 `main` 上；`edge` 和 `size` 只能用在 `aside` 上；`page` 和 `query` 只能配合 `lxapp`。
 - `url` 和 `native: browser` 需要 `capabilities.browser`；`native: terminal` 需要 `capabilities.terminal`。
 - 每个平台最多一个界面区域声明 `tray:`。托盘图标是相对项目路径的正方形 SVG 源文件。

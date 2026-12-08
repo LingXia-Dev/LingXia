@@ -231,15 +231,19 @@ in Logic for all writes up to that revision.
 - **Handler failures**: a View event handler that throws or rejects also sends `HandlerFailure`
   (`prop`, `testId`, `action`, error `name` and `message`). It is fire-and-forget, admitted like
   any View → Logic message, and Logic hands it to the page, which reports it to `App.onError` as a
-  `view_handler` source. WebView documents have no equivalent.
+  `viewHandler` source. WebView documents have no equivalent.
 
 ---
 
 ## 10. Error Codes
 
 A call's own failure carries an `E_*` code from `lingxia-error` (`E_TIMEOUT` when it timed out,
-`E_ABORT` when canceled, `E_INTERNAL` for an unexpected failure). The `BRIDGE_*` codes are
-transport-only and MUST NOT be removed or redefined:
+`E_ABORT` when canceled, `E_INTERNAL` for an unexpected failure). A Logic handler's throw keeps
+its `code`, `reason` and `data` only when it is an instance of the runtime's `LxError` class. A
+rethrown Web abort (an error named `AbortError` or `TimeoutError`, as `fetch` rejects with) crosses
+as `E_ABORT` or `E_TIMEOUT`. Any other value, an object with its own `code` field included, crosses
+as `E_INTERNAL`. The `BRIDGE_*`
+codes are transport-only and MUST NOT be removed or redefined:
 
 | Code | Meaning |
 | --- | --- |

@@ -8,7 +8,7 @@ macOS/Windows terminal/browser with native control. UI is a flat, adaptive
 
 `lingxia new -t native-app` ([forms](../cli/lingxia.md#lingxia-new)). The default uses one lxapp
 for the main UI and host control. `--main terminal|browser` defaults to native control: no
-`lxapp/`, `homeAppId`, or `resources`; the matching capability is enabled and
+`lxapp/`, `controlAppId`, or `resources`; the matching capability is enabled and
 `appService: false`.
 
 The scaffold is the layout. `lingxia.yaml` is the source of truth: `lingxia build`
@@ -71,13 +71,15 @@ The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for c
   version fields in platform projects.
 - `platforms` — `macos`, `windows`, `ios`, `android`, `harmony`.
 - `lingxiaServer`, `lingxiaId` — see [Environment](#environment).
-- `homeAppVersion` is not configured; the CLI derives it from the bundle.
+- `controlAppId` — the Control app: the product's own lxapp; it opens at launch
+  when the main surface is an lxapp, and it alone may call `lx.control`. Its
+  version is not configured; the CLI derives it from the bundle.
 
-With a control lxapp, `app.homeAppId` = a
+`app.controlAppId` = a
 `resources.bundles[].appId` = that bundle's `lxapp.json.appId`. A launch `main`
 lxapp uses the same id; the build rejects mismatches.
 
-`homeAppId` may be omitted only by a macOS/Windows native-main host with
+`controlAppId` may be omitted only by a macOS/Windows native-main host with
 `features.appService: false`.
 
 ## `settingsDestination`
@@ -120,20 +122,20 @@ for platforms not listed), `platforms.<p>: direct|store`, and `checkInterval` (`
 at least 15m).
 
 - `direct` downloads the LingXia feed and self-installs. `store` never
-  self-installs: `lx.host.update.check()` reports the version, the built-in
+  self-installs: `lx.control.update.check()` reports the version, the built-in
   prompt (at most once per 3 days per version) or the result's `apply()` opens
-  the store listing, and `lx.supports('host.selfUpdate')` is false.
+  the store listing, and `lx.supports('control.update')` is false.
 - Store updates need no keys and reuse the existing `ios.store` / `macos.store`
   / `harmony.store` / `windows.store` identity. Publish the feed entry only
   after the listing is live.
 - Defaults: iOS and Harmony `store`; Android, macOS, Windows `direct`. The value
   is baked into the build; a store-installed process is always `store`.
-- Without `checkInterval` the host app and the home lxapp are checked once per
+- Without `checkInterval` the host app and the Control app are checked once per
   process; with it (for always-on devices), after each interval too. A
-  downloaded home lxapp update still applies only on `lx.app.update.apply()` or
-  the next cold start, and `lx.app.update.onReady` fires again each interval
-  until it does, so don't show a dialog per event. Without an `onReady`
-  listener, LingXia asks once per version whether to restart; lxapp.json
+  downloaded Control app update still applies only on `lx.app.update.apply()` or
+  the next cold start; until then `lx.app.update.ready` holds it, and a re-check
+  of the same download does not change it. Without a `ready.watch` subscriber,
+  LingXia asks once per version whether to restart; lxapp.json
   `"update": { "prompt": false }` turns that off.
 - Minting keys and publishing: [Distribution](../cli/distribution.md#update-signing-keys).
 
@@ -158,9 +160,9 @@ env.
 `app.lingxiaServer` is optional: one URL, or a map per env, which may omit an
 env (that build has no service server). A prod build can switch
 service servers at runtime; package id, icon, and signed App Link entitlements
-stay with the build env. Read the build env with `lx.host.env` (JS) or
+stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
 `lingxia::app::env()` (Rust), and the running service env with
-`lx.host.serviceEnv.get()` (JS, Control app) or `lingxia::app::service_env()` (Rust).
+`lx.control.serviceEnv.get()` (JS, Control app) or `lingxia::app::service_env()` (Rust).
 
 ## `features`
 
@@ -188,7 +190,7 @@ permission when called and need no entry here.
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
   [`terminal`](#terminal).
 - `proxy` — the in-app browser's HTTP proxy (desktop); requires `browser`.
-- `autostart` — `lx.host.autostart` (macOS/Windows, Control app). Declaring
+- `autostart` — `lx.control.autostart` (macOS/Windows, Control app). Declaring
   never registers the app.
 - `appUse`, `computerUse`, `browserUse` — agent control; see
   [Driving a shipped product](./agent-control.md).
@@ -214,13 +216,15 @@ browser:
     path: browser
 ```
 
-`homeAppId` is the product control app, never the browser UI.
+`controlAppId` is the Control app, never the browser UI.
 
 ## `terminal`
 
 Optional, with `capabilities.terminal: true`. `settings` is the terminal's settings
-lxapp, appId `app.lingxia.terminal-settings`, the only lxapp that may call
-`lx.host.terminal`. The host supplies it as a `path:` or a `package:` (optional
+lxapp, appId `app.lingxia.terminal-settings`. Its runtime alone mounts
+`lx.control.terminal.{settings,colorSchemes,fonts,conpty}`, typed by
+`ControlSurfaceTerminalApi` from `@lingxia/logic/internal/terminal-settings`
+(cast `lx.control.terminal` to it). The host supplies it as a `path:` or a `package:` (optional
 `version:`), as `browser.webui`; LingXia ships none, and without it the terminal
 has no settings screen.
 
@@ -237,7 +241,7 @@ terminal:
 - `appId` must equal the bundle's `lxapp.json.appId` and be unique.
 - Use `path:` or `package:` (optional `version:`), never both. With neither,
   `type` and `appId` declare an id supplied by the update provider.
-- Bundles do not decide what opens; `homeAppId` and `surfaces` do.
+- Bundles do not decide what opens; `controlAppId` and `surfaces` do.
 
 ## `splash`
 
@@ -309,11 +313,12 @@ Each entry starts with exactly one content key, which is also its identity:
 | `size` | object | Aside size hint, e.g. `{ width: 320 }`. |
 | `tray` | object | `{ icon?, label?, action?, exclusive?, size? }`; `action` is `toggle` or `activate`. |
 | `platforms` | string[] | Availability filter, a subset of `app.platforms`. Omitted = all; never empty. |
+| `guests` | bool | Any lxapp may show it with `lx.nav.go({ declared: id })`; default only the Control app. Not on `float`. |
 
 ### Rules
 
 - Exactly one declared `main` (or one `role: float` tray popover and no main).
-  On other targets than macOS/Windows it must be the home lxapp.
+  On other targets than macOS/Windows it must be the Control app.
 - At most one `main` sets `launch: true`; `launch` is invalid elsewhere.
 - `edge` and `size` only on `aside`; `page` and `query` only with `lxapp`.
 - `url` and `native: browser` need `capabilities.browser`; `native: terminal`
@@ -345,18 +350,19 @@ surfaces:
   - native: terminal     # built-in terminal (needs capabilities.terminal)
     role: aside
     edge: bottom
+    guests: true         # any lxapp may lx.nav.go({ declared: 'terminal' })
     platforms: [macos, windows]
 ```
 
 ### Sidebar actions and app name
 
 The Control app declares desktop sidebar entries with
-`lx.shell.sidebarActions.replace([...])` on every Logic launch (`lingxia api lx.shell.sidebarActions`);
+`lx.control.sidebarActions.replace([...])` on every Logic launch (`lingxia api lx.control.sidebarActions`);
 icons follow tab-bar [`iconPath`](../lxapp/guide.md#icons) rules, and pins are the user's.
-`lx.shell.appDisplay.update({ name, icon })` sets the name and icon the sidebar, switcher and pins
+`lx.control.appDisplay.update({ name, icon })` sets the name and icon the sidebar, switcher and pins
 show; call it on every launch. A live lxapp has one handle, its `AppSurface`:
-`lx.nav.go({ app }, { placement })`, `lx.host.workspace.get({ app })` and
-`lx.host.workspace.openDeclared(id)` return the same object.
+`lx.control.workspace.open({ app }, { placement })`, `lx.control.workspace.get({ app })` and
+`lx.control.workspace.openDeclared(id)` return the same object.
 
 ### Tray apps
 
@@ -367,14 +373,14 @@ A `tray:` entry adds a menu-bar (macOS) or system-tray (Windows) item:
 - **Tray popover** — `role: float` with `tray:`; `tray.size` sets the popover
   (default 360×420). No `main`.
 
-The runtime tray content (`lx.host.tray.*`) and badge (`lx.host.badge.*`) are
+The runtime tray content (`lx.control.tray.*`) and badge (`lx.control.badge.*`) are
 Control-app APIs ([Control app](./control-app.md)).
 
 ### Terminal and browser mains
 
 A terminal main is the default workspace; open or reuse a named one with
-`lx.host.terminal.open({ key: 'project-a', placement: 'main' })`. Equal
-keys reuse one workspace; `lx.host.workspace.get({ declared: 'terminal', key: 'project-a' })`
+`lx.control.terminal.open({ key: 'project-a', placement: 'main' })`. Equal
+keys reuse one workspace; `lx.control.workspace.get({ declared: 'terminal', key: 'project-a' })`
 returns its live handle. `native: browser`
 opens an empty tab in the managed browser; use a `url:` main for a fixed target.
 

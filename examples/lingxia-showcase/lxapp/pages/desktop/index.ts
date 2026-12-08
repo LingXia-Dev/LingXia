@@ -21,7 +21,7 @@ export default definePage({
       const surface: PageSurface = placement === 'window'
         ? lx.nav.open({ page: 'surface', params }, {
             placement: 'window',
-            chrome: lx.supports('surface.window.fullChrome') ? 'full' : 'system',
+            chrome: lx.supports('nav.window.fullChrome') ? 'full' : 'system',
             key,
             size: { width: 480, height: 640 },
           })
@@ -34,18 +34,18 @@ export default definePage({
     };
     return {
       onLoad() {
-        page.set({ canWindow: lx.supports('surface.window'), canTab: lx.supports('surface.tab') });
+        page.set({ canWindow: lx.supports('nav.window'), canTab: lx.supports('nav.tab') });
       },
       actions: {
         openWindow: () => openPage(WINDOW_KEY, 'window'),
         openFloat: () => openPage(FLOAT_KEY, 'float'),
-        openAside: () => lx.nav.go({ url: WEB_URL }, { placement: 'aside', edge: 'right' }),
-        openShowcaseWeb: () => lx.nav.go({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }),
-        openTab: () => lx.nav.go({ url: WEB_URL }, { placement: 'main' }),
+        openAside: () => lx.nav.open({ url: WEB_URL }, { placement: 'aside', edge: 'right' }).opened,
+        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }).opened,
+        openTab: () => lx.nav.go({ url: WEB_URL }),
         // The host declares the terminal for macOS and Windows, where this tab shows.
-        openTerminal: () => lx.host.terminal.open(),
+        openTerminal: () => lx.control.terminal.open(),
         // The product's scheme: every window, panel and aside follows it.
-        switchAppearance: () => lx.host.appearancePreference.set(lx.app.appearance.get() === 'dark' ? 'light' : 'dark'),
+        switchAppearance: () => lx.control.preferences.appearance.set(lx.app.appearance.get() === 'dark' ? 'light' : 'dark'),
       },
     };
   },

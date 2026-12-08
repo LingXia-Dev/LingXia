@@ -39,7 +39,7 @@ app:
 # theme: ocean          # or { id: ocean, defaultAppearance: dark }
 {{ANDROID_SECTION}}{{IOS_SECTION}}{{MACOS_SECTION}}{{HARMONY_SECTION}}{{WINDOWS_SECTION}}{{UI_SECTION}}
 features:
-  # false → native-only host; bundled/home lxapps must use logic: false.
+  # false → native-only host; bundled/control lxapps must use logic: false.
   appService: {{APP_SERVICE}}
   # `lingxia dev` may enable this without editing the file.
   devtools: false
@@ -54,7 +54,7 @@ capabilities:
   browser: {{BROWSER_CAPABILITY}}  # requires webview
   terminal: {{TERMINAL_CAPABILITY}}
   proxy: false          # desktop; requires browser
-  autostart: false      # unlocks lx.host.autostart; does not register by itself
+  autostart: false      # unlocks lx.control.autostart; does not register by itself
   # appUse: true
   # computerUse: true   # implies appUse
   # browserUse: true    # requires browser

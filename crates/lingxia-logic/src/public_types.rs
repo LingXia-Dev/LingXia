@@ -86,7 +86,7 @@ rong::js_api! {
         /// Where an unhandled failure happened.
         type UnhandledFailureSource = r###"{
     /** A View event handler threw or its promise rejected. */
-    kind: 'view_handler';
+    kind: 'viewHandler';
     /** The handler's prop, such as `onPress`. */
     prop: string;
     /** The element's test id, if it has one. */
@@ -109,8 +109,8 @@ rong::js_api! {
     /**
      * Where the developer passed it, as written: an `lx` function's path
      * (`lx.app.language.watch`), a method of the handle a call returned
-     * (`lx.nav.open({ page }).onClose`, `page.opener.onMessage`), or an options
-     * type's field (`ShellSidebarAction.onSelect`).
+     * (`lx.nav.open({ page }).visible.watch`, `page.opener.onMessage`), or an options
+     * type's field (`SidebarAction.onSelect`).
      */
     api: string;
 }"###;
@@ -153,7 +153,7 @@ rong::js_api! {
 }"###;
 
         /// Canonical platform-family label shared by `lx.host.info.os`
-        /// and `lx.device.info.osName`. `"unknown"` is a non-product build.
+        /// and `lx.device.info.os`. `"unknown"` is a non-product build.
         type HostOs = r###"'ios' | 'macos' | 'android' | 'windows' | 'harmony' | 'unknown'"###;
 
         /// Which kind of machine the host is, the value tab-bar `showOn` matches. A tablet is
@@ -196,15 +196,15 @@ rong::js_api! {
     /** `host` when the whole app moved; `lxapp` when only this lxapp did. */
     source: 'host' | 'lxapp';
     /** What moved it: the app going to the foreground or background, a screenshot, this lxapp opening or closing, or another lxapp taking or giving back the front. */
-    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switch_back' | 'switch_away';
-    /** The page a link or switch-back lands on. */
-    path?: string;
-    /** That page's query. */
-    query?: Record<string, string>;
+    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switchBack' | 'switchAway';
+    /** The name of the page a link or switch-back lands on. */
+    page?: string;
+    /** That page's params. */
+    params?: PageParams;
 }"###;
 
-        /// Options for `lx.host.screenshot`.
-        type AppScreenshotOptions = r###"{
+        /// Options for `lx.control.screenshot`.
+        type ScreenshotOptions = r###"{
     /**
      * Platform-specific window id to capture (desktop only). Omit to let the
      * platform pick: the key/main window on desktop, the sole window on mobile.
@@ -212,8 +212,8 @@ rong::js_api! {
     windowId?: string;
 }"###;
 
-        /// The PNG `lx.host.screenshot` wrote.
-        type AppScreenshotResult = r###"{
+        /// The PNG `lx.control.screenshot` wrote.
+        type ScreenshotResult = r###"{
     /** `lx://` path of the captured PNG in the lxapp temp directory. */
     path: string;
     /** Image width in pixels, when the runtime could read it from the PNG. */
@@ -237,7 +237,7 @@ rong::js_api! {
         /// lxapp as `lx.nav.go` takes it, or `{ activate }`, `{ route }`,
         /// `{ appLink }`. One destination per target; a mix is a parameter error.
         /// An lxapp already open, such as docked as an aside, comes back where it
-        /// is, and `page` and `params` reach its App `onShow` (`reason: 'switch_back'`).
+        /// is, and `page` and `params` reach its App `onShow` (`reason: 'switchBack'`).
         type HostTarget = r###"PageTarget | (TabTarget & { params?: never }) | Omit<AppTarget, 'channel' | 'version'> | ActivateTarget | RouteTarget | AppLinkTarget"###;
 
         /// A target that only brings the product forward.
@@ -425,8 +425,8 @@ rong::js_api! {
     status: 'canceled';
     /** The banner's replace key. */
     id: string;
-    /** Closed by the person, by `durationMs`, or by a banner with the same `id`. */
-    reason: 'dismissed' | 'timeout' | 'replaced';
+    /** Closed by the person, by `dismiss(id)`, by `durationMs`, or by a banner with the same `id`. */
+    reason: Extract<CloseReason, 'user' | 'api' | 'timeout' | 'replaced'>;
 }"###;
 
         /// Product-drawn desktop banner, top-right. Not an OS notification and
@@ -459,7 +459,7 @@ rong::js_api! {
      */
     show(options: BannerOptions): Promise<BannerResult>;
     /**
-     * Close the banner under `id`; it resolves `dismissed`. Unknown ids are fine.
+     * Close the banner under `id`; its `show` resolves `canceled` with reason `api`. Unknown ids are fine.
      * @throws {E_INVALID_ARG} An empty `id`.
      * @supports host.banner
      * @throws {E_NOT_SUPPORTED} Off the desktop.
@@ -467,26 +467,11 @@ rong::js_api! {
     dismiss(id: string): Promise<void>;
 }"###;
 
-        /// Launch-at-startup control for the host app.
-        ///
-        /// Wherever the host cannot register a startup item every call fails
-        /// `E_NOT_SUPPORTED`; ask first:
-        ///
-        /// ```ts
-        /// if (lx.supports('host.autostart')) {
-        ///   // render the "Launch at startup" toggle
-        /// }
-        /// ```
-        ///
-        /// Requires `capabilities.autostart: true` in `lingxia.yaml`; without it
-        /// `lx.supports` says no on all platforms. Declaring the capability never enables
-        /// autostart by itself — the SDK registers the app only when `enable()`
-        /// is called, so the decision stays with the user (typically a settings-page
-        /// toggle, default off).
-        ///
-        /// Host-app-level capability: like `update.check` and `screenshot`, the methods
-        /// are available only to the native-assigned Control app; other lxapps receive
-        /// a permission error.
+        /// Whether the host app launches when the user signs in. Only the Control app may call
+        /// it. It needs `capabilities.autostart: true` in `lingxia.yaml`, and
+        /// `lx.supports('control.autostart')` says whether this host can do it. Declaring the
+        /// capability registers nothing: only `enable()` does, so offer it as a toggle that is
+        /// off by default.
         type AutostartApi = r###"{
     /**
      * Whether the app is registered to launch at startup, read from the OS
@@ -495,7 +480,7 @@ rong::js_api! {
      * @platform macOS: login items.
      * @platform Windows: the `Run` registry key.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @supports host.autostart
+     * @supports control.autostart
      * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
      */
     isEnabled(): Promise<boolean>;
@@ -504,21 +489,21 @@ rong::js_api! {
      * Idempotent. Call it only from the person's own action.
      * @platform macOS: the system may tell the user a login item was added.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @supports host.autostart
+     * @supports control.autostart
      * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
      */
     enable(): Promise<void>;
     /**
      * Unregister the app as a startup item for the current user. Idempotent.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @supports host.autostart
+     * @supports control.autostart
      * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
      */
     disable(): Promise<void>;
 }"###;
 
-        /// Outcome of `lx.host.cache.clear`.
-        type AppCacheClearResult = r###"{
+        /// Outcome of `lx.control.cache.clear`.
+        type CacheClearResult = r###"{
     /** Estimated file bytes successfully removed; excludes WebView cache. */
     freedBytes: number;
     /** Protected usercache/session paths skipped, not a count of apps. */
@@ -532,331 +517,31 @@ rong::js_api! {
         /// The product-wide cache a settings screen reports and clears.
         ///
         /// App-scoped, not lxapp-scoped: the figure covers every lxapp the host
-        /// has run. Control app only; a guest's call fails `E_PERMISSION_DENIED`.
-        type AppCacheApi = r###"{
+        /// has run.
+        type CacheApi = r###"{
     /**
      * Bytes `clear()` would free, estimated; open lxapps' caches and the WebView cache are not counted.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
      */
     size(): Promise<number>;
     /**
-     * Clear reclaimable host caches. Control app only. Live session usercache and
+     * Clear reclaimable host caches. Live session usercache and
      * temp are preserved, including the caller's. Does not restart any lxapp.
      * Userdata, KV, Downloads, cookies, valid installs and host components survive.
      * Per-category failures are reported in `failures`.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @throws {E_INTERNAL} The clear could not start.
+     * @throws {E_IO} The clear could not start.
      */
-    clear(): Promise<AppCacheClearResult>;
+    clear(): Promise<CacheClearResult>;
 }"###;
-        /// The terminal's font: family candidates, size, line height and ligatures.
-        type TerminalFontSettings = r###"{
-    /** Ordered candidates; the first installed monospaced family wins. */
-    family: readonly string[];
-    /**
-     * Font size in points.
-     * @default 13
-     */
-    size: number;
-    /**
-     * Line height as a multiple of the font size.
-     * @default 1
-     */
-    lineHeight: number;
-    /** Draw the font's ligatures. */
-    ligatures: boolean;
-}"###;
-
-        /// A light scheme and a dark one. Which is in use follows the
-        /// product's light/dark setting; the terminal has no switch of its own.
-        type TerminalThemeSettings = r###"{
-    /** Color scheme name used in light appearance. */
-    light: string;
-    /** Color scheme name used in dark appearance. */
-    dark: string;
-}"###;
-
-        /// A complete set of terminal settings: font and theme.
-        type TerminalSettingsValue = r###"{
-    /** Font settings. */
-    font: TerminalFontSettings;
-    /** Color scheme per appearance. */
-    theme: TerminalThemeSettings;
-}"###;
-
-        /// The terminal settings to change; fields left out keep their value.
-        type TerminalSettingsPatch = r###"{
-    /** Font fields to change; others keep their value. */
-    font?: Partial<TerminalFontSettings>;
-    /** Scheme names to change; others keep their value. */
-    theme?: Partial<TerminalThemeSettings>;
-}"###;
-
-        /// A problem with the user's saved terminal settings, reported instead of thrown.
-        type TerminalSettingsWarning = r###"{
-    /** What is wrong: the user's settings file does not parse, or names a scheme that does not exist. */
-    code: 'invalid_user_file' | 'missing_color_scheme';
-    /** A sentence for a person. */
-    message: string;
-}"###;
-
-        /// The terminal settings at one revision: defaults, the user's overrides and what is in effect.
-        type TerminalSettingsSnapshot = r###"{
-    /** Monotonic process revision used by update/reset compare-and-swap. */
-    revision: number;
-    /** Framework defaults. */
-    defaults: TerminalSettingsValue;
-    /** User-authored fields only. */
-    overrides: TerminalSettingsPatch;
-    /** Resolved configuration after all valid layers. */
-    value: TerminalSettingsValue;
-    /** What the terminal draws with now. */
-    effective: {
-        /** The scheme the product is in, and therefore the terminal too. */
-        appearance: 'light' | 'dark';
-        /** The scheme in use, or `null` when its name resolves to none. */
-        colorScheme: string | null;
-        /** The font in use. */
-        font: {
-            /** The family drawn. */
-            family: string;
-            /** Requested families that are not installed. */
-            missing: readonly string[];
-            /** None of the requested families is installed, so a system monospace font is drawn. */
-            fellBack: boolean;
-        };
-    };
-    /** Problems found while reading the settings; they never block it. */
-    warnings: readonly TerminalSettingsWarning[];
-}"###;
-
-        /// A terminal color scheme: background, foreground, cursor, selection and the 16 ANSI colors.
-        type TerminalColorScheme = r###"{
-    /** Display name. */
-    name?: string;
-    /** Background color, `#rrggbb`. */
-    background: string;
-    /** Text color when no other is set. */
-    foreground: string;
-    /** Cursor color; the foreground when absent. */
-    cursorColor?: string;
-    /** Selection fill. */
-    selectionBackground?: string;
-    /** Text color inside a selection. */
-    selectionForeground?: string;
-    /** ANSI color 0. */
-    black: string;
-    /** ANSI color 1. */
-    red: string;
-    /** ANSI color 2. */
-    green: string;
-    /** ANSI color 3. */
-    yellow: string;
-    /** ANSI color 4. */
-    blue: string;
-    /** ANSI color 5. */
-    purple: string;
-    /** ANSI color 6. */
-    cyan: string;
-    /** ANSI color 7. */
-    white: string;
-    /** ANSI color 8. */
-    brightBlack: string;
-    /** ANSI color 9. */
-    brightRed: string;
-    /** ANSI color 10. */
-    brightGreen: string;
-    /** ANSI color 11. */
-    brightYellow: string;
-    /** ANSI color 12. */
-    brightBlue: string;
-    /** ANSI color 13. */
-    brightPurple: string;
-    /** ANSI color 14. */
-    brightCyan: string;
-    /** ANSI color 15. */
-    brightWhite: string;
-}"###;
-
-        /// A stored terminal color scheme with its name and where it came from.
-        type TerminalColorSchemeDetails = r###"{
-    /** The name settings refer to it by. */
-    name: string;
-    /** Shipped with the product, or imported by the user. */
-    source: 'built_in' | 'imported';
-    /** Its colors. */
-    scheme: TerminalColorScheme;
-}"###;
-
-        /// A font family installed on this machine.
-        type InstalledTerminalFont = r###"{
-    /** Family name, as `TerminalFontSettings.family` takes it. */
-    family: string;
-    /** Every glyph has the same width. */
-    monospace: boolean;
-    /** The font has programming ligatures. */
-    ligatures: boolean;
-    /** The font carries Nerd Font icons. */
-    nerdIcons: boolean;
-}"###;
-
-        /// Shows a color scheme live in open terminals without saving it.
-        type TerminalPreviewController = r###"{
-    /** Preview a stored name or an unpersisted scheme. Last request wins. */
-    show(scheme: string | TerminalColorScheme): Promise<void>;
-    /** Restore saved settings only when this controller owns the preview. */
-    clear(): Promise<void>;
-    /** Idempotently clear and retire this controller. */
-    close(): Promise<void>;
-}"###;
-
-        /// Read and change the saved terminal settings, checked against a revision.
-        type TerminalSettingsApi = r###"{
-    /**
-     * The settings now: defaults, the user's overrides, and what is in effect.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
-     * @throws {E_IO} The saved settings could not be read.
-     */
-    get(): Promise<TerminalSettingsSnapshot>;
-    /**
-     * Save the patched fields.
-     * @throws {E_INVALID_STATE} The saved settings moved past `ifRevision`; `reason` is `'revisionOutdated'`.
-     */
-    update(patch: TerminalSettingsPatch & {
-        /** The `revision` the patch was made against. */
-        ifRevision: number;
-    }): Promise<TerminalSettingsSnapshot>;
-    /**
-     * Drop the user's overrides.
-     * @throws {E_INVALID_STATE} The saved settings moved past `ifRevision`; `reason` is `'revisionOutdated'`.
-     */
-    reset(options: {
-        /** The `revision` the reset was decided against. */
-        ifRevision: number;
-        /** Reset only the font or only the theme; both when absent. */
-        scope?: 'font' | 'theme';
-    }): Promise<TerminalSettingsSnapshot>;
-    /** Fires after saved settings, effective appearance, or fonts change. */
-    onChange(listener: (snapshot: TerminalSettingsSnapshot) => unknown, options?: SignalOptions): () => void;
-}"###;
-
-        /// The terminal color schemes: list, import and preview.
-        type TerminalColorSchemesApi = r###"{
-    /**
-     * Every scheme, shipped and imported.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
-     */
-    list(): Promise<TerminalColorSchemeDetails[]>;
-    /**
-     * Add a scheme from its text.
-     * @throws {E_INVALID_DATA} The text is not a scheme in any of the three formats.
-     * @throws {E_ALREADY_EXISTS} A scheme has that name and `overwrite` is not set.
-     * @throws {E_IO} It could not be saved.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
-     */
-    import(options: {
-        /** A Windows Terminal JSON scheme, or Xresources or kitty `name: value` lines. */
-        text: string;
-        /** Name to save it under; the scheme's own name, else `imported`, when absent. */
-        name?: string;
-        /** Existing names are rejected unless overwrite is explicit. */
-        overwrite?: boolean;
-    }): Promise<TerminalColorSchemeDetails>;
-    /**
-     * Ask the person for a scheme file and add it, named after the file.
-     * Resolves `{ status: 'canceled' }` only when they dismiss the picker.
-     * @throws {E_INVALID_DATA} The file is not a scheme in any of the three formats, or not text.
-     * @throws {E_ALREADY_EXISTS} A scheme has that name and `overwrite` is not set.
-     * @throws {E_IO} The file could not be read, or the scheme saved.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
-     */
-    importFile(options?: {
-        /** Existing names are rejected unless overwrite is explicit. */
-        overwrite?: boolean;
-    }): Promise<{
-        /** A file was picked and its scheme saved. */
-        status: 'ok';
-        /** The saved scheme, under the file's name. */
-        scheme: TerminalColorSchemeDetails;
-    } | CanceledResult>;
-    /** A controller that shows a scheme live without saving it. */
-    createPreview(): TerminalPreviewController;
-}"###;
-
-        /// The font families a terminal can use.
-        type TerminalFontsApi = r###"{
-    /**
-     * The font families installed on this machine.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
-     */
-    list(): Promise<InstalledTerminalFont[]>;
-}"###;
-
-        /// Whether the Microsoft ConPTY runtime that passes inline images through is installed and selected.
-        type ConptyStatus = r###"{
-    /** New terminal sessions use the installed runtime. */
-    enabled: boolean;
-    /** The runtime is installed. */
-    installed: boolean;
-    /** The one package version this host installs. */
-    package: {
-        /** Its version. */
-        version: string;
-        /** Where to download it. */
-        url: string | URL;
-        /** The SHA-256 digest `install` checks. */
-        sha256: string;
-        /** Its size in bytes. */
-        bytes: number;
-    };
-}"###;
-
-        /// Install and select the Windows console runtime (ConPTY) a terminal needs for inline images.
-        type ConptyApi = r###"{
-    /**
-     * Whether the runtime is installed and selected.
-     * @supports host.terminal.conpty
-     * @platform Windows: the only platform that has it.
-     * @throws {E_NOT_SUPPORTED} Off Windows.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
-     */
-    status(): Promise<ConptyStatus>;
-    /**
-     * Verify and install the fixed Microsoft ConPTY package from lxapp temp storage.
-     * @supports host.terminal.conpty
-     * @platform Windows: the only platform that has it.
-     * @throws {E_NOT_SUPPORTED} Off Windows.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface, or `path` is not this lxapp's temp file.
-     * @throws {E_INVALID_DATA} The package fails verification.
-     */
-    install(options: {
-        /** The downloaded package, an `lx://temp/` path. */
-        path: ManagedPath;
-    }): Promise<ConptyStatus>;
-    /**
-     * Select the installed runtime for new terminal sessions.
-     * @supports host.terminal.conpty
-     * @platform Windows: the only platform that has it.
-     * @throws {E_NOT_SUPPORTED} Off Windows.
-     * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
-     * @throws {E_INVALID_STATE} Enabling before the runtime is installed.
-     */
-    setEnabled(options: {
-        /** Use the runtime for new sessions. */
-        enabled: boolean;
-    }): Promise<ConptyStatus>;
-}"###;
-
-        /// The host terminal's settings, color schemes, fonts and Windows console runtime.
+        /// The host terminal, which the Control app opens.
         type TerminalApi = r###"{
-    /** Saved terminal settings, revision-checked on write. */
-    readonly settings: TerminalSettingsApi;
-    /** Installed color schemes, plus import and live preview. */
-    readonly colorSchemes: TerminalColorSchemesApi;
-    /** Terminal fonts installed on this machine. */
-    readonly fonts: TerminalFontsApi;
-    /** The Windows console runtime a terminal needs for inline images. */
-    readonly conpty: ConptyApi;
+    /**
+     * Open the host terminal surface where its declaration places it, unless `placement` says otherwise.
+     * @supports control.terminal
+     * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
+     */
+    open(options?: OpenDeclaredOptions): Promise<DeclaredSurface>;
 }"###;
 
         /// Bytes `lx.fs.write` and the clipboard accept.
@@ -870,10 +555,10 @@ rong::js_api! {
         /// `lxapp.json` pins, else the product's.
         type AppAppearanceApi = r###"Live<ResolvedAppearance>"###;
 
-        /// `lx.host.appearancePreference` — the product's scheme preference; only the Control
+        /// `lx.control.preferences.appearance` — the product's scheme preference; only the Control
         /// app and control surfaces get past it. A system flip under `'auto'` moves
         /// `lx.app.appearance` and leaves this quiet.
-        type HostAppearancePreferenceApi = r###"Live<AppearancePreference> & {
+        type AppearancePreferenceApi = r###"Live<AppearancePreference> & {
     /**
      * Pin the product to `'light'` or `'dark'`, or follow the system with
      * `'auto'`. An lxapp that pinned a scheme in its manifest keeps it. Resolves
@@ -888,10 +573,10 @@ rong::js_api! {
         /// high contrast whatever the system says.
         type ContrastPreference = r###"'auto' | 'more'"###;
 
-        /// `lx.host.contrastPreference` — the product's contrast preference; only the Control
+        /// `lx.control.preferences.contrast` — the product's contrast preference; only the Control
         /// app and control surfaces get past it. Pages read the contrast in effect as
         /// `env.highContrast`.
-        type HostContrastPreferenceApi = r###"Live<ContrastPreference> & {
+        type ContrastPreferenceApi = r###"Live<ContrastPreference> & {
     /**
      * Raise every View page to high contrast with `'more'`, or follow the system with
      * `'auto'`. Web pages keep following the system.
@@ -914,11 +599,11 @@ rong::js_api! {
         /// re-renders on its behalf.
         type AppLanguageApi = r###"Live<string>"###;
 
-        /// `lx.host.languagePreference` — the product's language preference: `'auto'`
+        /// `lx.control.preferences.language` — the product's language preference: `'auto'`
         /// or a canonical BCP-47 tag; only the Control app and control surfaces get
         /// past it. A system locale change under `'auto'` moves `lx.app.language` and
         /// leaves this quiet.
-        type HostLanguagePreferenceApi = r###"Live<LanguagePreference> & {
+        type LanguagePreferenceApi = r###"Live<LanguagePreference> & {
     /**
      * Persist the product's language.
      * @throws {E_INVALID_ARG} A tag that is not valid BCP-47.
@@ -1093,12 +778,15 @@ rong::js_api! {
      * video, since one camera session records one kind.
      * @default ['image', 'video']
      */
-    types?: readonly ('image' | 'video')[];
+    kinds?: readonly MediaKind[];
     /** How the camera records when the person takes the camera route; unused for the library. */
     camera?: CameraOptions;
     /** Aborting it takes the source sheet down and rejects the call; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;
+
+        /// An image or a video.
+        type MediaKind = r###"'image' | 'video'"###;
 
         /// Where `lx.pick.media` may get media: the photo library or the camera.
         type PickMediaSource = r###"'library' | 'camera'"###;
@@ -1117,18 +805,18 @@ rong::js_api! {
         /// Options for `lx.pick.capture`: what the camera records.
         type CaptureOptions = r###"CameraOptions & {
     /** A photo or a video. */
-    type: 'image' | 'video';
+    kind: MediaKind;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;
 
         /// Representations the runtime can round-trip. Closed union.
-        type ClipboardType = r###"'text' | 'image'"###;
+        type ClipboardKind = r###"'text' | 'image'"###;
 
         /// Options for `lx.clipboard.read`.
         type ClipboardReadOptions = r###"{
     /** Omit to receive every representation the host can surface. */
-    type?: ClipboardType;
+    kind?: ClipboardKind;
 }"###;
 
         /// Result of `lx.clipboard.readText`. Branch on `status`.
@@ -1141,8 +829,8 @@ rong::js_api! {
     text?: string;
 } | CanceledResult"###;
 
-        /// Result of `lx.clipboard.read`. Omit `type` to receive every
-        /// representation this host can surface. A requested type that is
+        /// Result of `lx.clipboard.read`. Omit `kind` to receive every
+        /// representation this host can surface. A requested kind that is
         /// absent leaves `items` empty, not an error.
         type ClipboardReadResult = r###"{
     /** The clipboard was read. */
@@ -1155,12 +843,12 @@ rong::js_api! {
         /// takes one, so an item read can be written back.
         type ClipboardItem = r###"{
     /** Plain text, at most 1 MiB to write. */
-    type: 'text';
+    kind: 'text';
     /** The text. */
     text: string;
 } | {
     /** An image. */
-    type: 'image';
+    kind: 'image';
     /**
      * Read: a temporary `lx://temp` PNG, session-scoped and auto-cleaned; move or copy it with
      * `lx.fs` to keep it. Write: a PNG or JPEG at a managed `lx://` path or one `lx.pick`
@@ -1248,7 +936,7 @@ rong::js_api! {
 
         /// Handle returned by `lx.media.compressVideo`. Its progress counts the
         /// fraction done out of a `total` of 1.
-        type CompressVideoTask = r###"CancelableTask<CompressVideoResult>"###;
+        type CompressVideoTask = r###"CancelableTask<TransferProgress, CompressVideoResult>"###;
 
         /// The network `lx.network.wifi.connect` joins.
         type ConnectWifiOptions = r###"{
@@ -1260,14 +948,19 @@ rong::js_api! {
     signal?: AbortSignal;
 }"###;
 
+        /// Result of `lx.network.wifi.connect`: the request was submitted, or the person
+        /// declined the system prompt.
+        type ConnectWifiResult = r###"{
+    /** The system took the request; `onChange` reports the join. */
+    status: 'ok';
+} | CanceledResult"###;
+
         /// What a managed path is: a regular file, a directory or a symbolic link.
         type FsEntryKind = r###"'file' | 'directory' | 'symlink'"###;
 
         /// Why an `lx` call failed, where `code` alone does not say: `e.reason === 'wifiPasswordWrong'`.
         ///
         /// - `noAppForUrl` with `E_NOT_FOUND`
-        /// - `userCanceled` with `E_ABORT`
-        /// - `userDeclined` with `E_ABORT`
         /// - `cameraPermissionDenied` with `E_PERMISSION_DENIED`
         /// - `locationPermissionDenied` with `E_PERMISSION_DENIED`
         /// - `microphonePermissionDenied` with `E_PERMISSION_DENIED`
@@ -1284,17 +977,18 @@ rong::js_api! {
         /// - `wifiPasswordWrong` with `E_NETWORK`
         /// - `wifiTimedOut` with `E_TIMEOUT`
         /// - `wifiUnsupported` with `E_NOT_SUPPORTED`
-        /// - `wifiPermissionDenied` with `E_NETWORK`
-        /// - `wifiPromptUnanswered` with `E_NETWORK`
-        /// - `wifiConnectionDeclined` with `E_NETWORK`
+        /// - `wifiPermissionDenied` with `E_PERMISSION_DENIED`
         /// - `wifiDisabled` with `E_INVALID_STATE`
         /// - `wifiNetworkNotFound` with `E_NOT_FOUND`
         /// - `placementUnsupported` with `E_NOT_SUPPORTED`
-        /// - `appOpenInOtherRole` with `E_SURFACE_CONFLICT`
+        /// - `appOpenInOtherRole` with `E_INVALID_STATE`
+        /// - `rootSurfaceLocked` with `E_INVALID_STATE`
+        /// - `surfaceClosed` with `E_INVALID_STATE`
         /// - `appUnderMaintenance` with `E_PERMISSION_DENIED`
         /// - `appSuspended` with `E_PERMISSION_DENIED`
-        /// - `tabAlreadyOpen` with `E_INVALID_ARG`
-        /// - `stackFull` with `E_INVALID_ARG`
+        /// - `notControlApp` with `E_PERMISSION_DENIED`
+        /// - `tabAlreadyOpen` with `E_INVALID_STATE`
+        /// - `stackFull` with `E_INVALID_STATE`
         /// - `revisionOutdated` with `E_INVALID_STATE`
         /// - `appClosed` with `E_INVALID_STATE`
         /// - `pageUnloaded` with `E_INVALID_STATE`
@@ -1306,14 +1000,61 @@ rong::js_api! {
         /// - `audioDisposed` with `E_INVALID_STATE`
         /// - `audioInterrupted` with `E_INVALID_STATE`
         /// - `audioNotLoaded` with `E_INVALID_STATE`
+        /// - `sourceInvalid` with `E_INVALID_ARG`
+        /// - `sourceNotGranted` with `E_PERMISSION_DENIED`
+        /// - `videoFormatUnsupported` with `E_NOT_SUPPORTED`
+        /// - `videoDecodeFailed` with `E_INVALID_DATA`
+        /// - `videoDecoderMissing` with `E_NOT_SUPPORTED`
+        /// - `videoPlayerMissing` with `E_NOT_SUPPORTED`
+        /// - `videoSessionLimit` with `E_QUOTA`
+        /// - `messageBacklogFull` with `E_QUOTA`
         /// - `storageQuotaExceeded` with `E_QUOTA`
         /// - `storageFull` with `E_IO`
-        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
+        /// - `elementNotFound` with `E_NOT_FOUND`
+        /// - `automationWaitTimedOut` with `E_TIMEOUT`
+        /// - `evalTimedOut` with `E_TIMEOUT`
+        /// - `webviewNotReady` with `E_INVALID_STATE`
+        /// - `ambiguousTarget` with `E_INVALID_ARG`
+        /// - `staleTarget` with `E_NOT_FOUND`
+        /// - `desktopUnavailable` with `E_INVALID_STATE`
+        /// - `pageNotFound` with `E_NOT_FOUND`
+        /// - `hostRunRequired` with `E_INVALID_STATE`
+        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired'"###;
+
+        /// The reasons each code may carry, for `LxReasonOf<C>`.
+        type LxReasonByCode = r###"{
+    /** The reasons an error with this code may carry. */
+    E_ABORT: never;
+    /** The reasons an error with this code may carry. */
+    E_ALREADY_EXISTS: never;
+    /** The reasons an error with this code may carry. */
+    E_INTERNAL: never;
+    /** The reasons an error with this code may carry. */
+    E_INVALID_ARG: 'sourceInvalid' | 'ambiguousTarget';
+    /** The reasons an error with this code may carry. */
+    E_INVALID_DATA: 'videoDecodeFailed';
+    /** The reasons an error with this code may carry. */
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired';
+    /** The reasons an error with this code may carry. */
+    E_IO: 'storageFull';
+    /** The reasons an error with this code may carry. */
+    E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'wifiSystemError' | 'wifiPasswordWrong';
+    /** The reasons an error with this code may carry. */
+    E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'elementNotFound' | 'staleTarget' | 'pageNotFound';
+    /** The reasons an error with this code may carry. */
+    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing';
+    /** The reasons an error with this code may carry. */
+    E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted';
+    /** The reasons an error with this code may carry. */
+    E_QUOTA: 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded';
+    /** The reasons an error with this code may carry. */
+    E_TIMEOUT: 'wifiTimedOut' | 'automationWaitTimedOut' | 'evalTimedOut';
+}"###;
 
         /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.
         type StorageQuotaErrorData = r###"{
-    /** Which limit: one session's temp files, this lxapp's usercache or userdata, or every lxapp in the host together. */
-    quota: 'temp' | 'usercache' | 'userdata' | 'host';
+    /** Which limit: one session's temp files, this lxapp's usercache or userdata, every lxapp in the host together, or this lxapp's `lx.storage`. */
+    quota: 'temp' | 'usercache' | 'userdata' | 'host' | 'storage';
     /** The limit in bytes. */
     limitBytes: number;
     /** Bytes counted toward the limit when the write was refused. Absent for `host`, mostly other lxapps' bytes. */
@@ -1345,6 +1086,10 @@ rong::js_api! {
     overwrite?: boolean;
 }"###;
 
+        /// A haptic pulse for `lx.device.haptics`: `selection` is the light tick a View plays
+        /// from its handlers; `short` and `long` are vibrations.
+        type HapticKind = r###"'selection' | 'short' | 'long'"###;
+
         /// The screen's orientation.
         type DeviceOrientation = r###""portrait" | "landscape""###;
 
@@ -1354,7 +1099,7 @@ rong::js_api! {
      * Optional request headers.
      * Restricted headers such as `Referer` are ignored by the runtime.
      */
-    headers?: Record<string, string>;
+    headers?: Readonly<Record<string, string>>;
     /** Aborting it cancels the download, and the task's `result` rejects. */
     signal?: AbortSignal;
 }"###;
@@ -1429,7 +1174,7 @@ rong::js_api! {
 }"###;
 
         /// Options for `lx.device.location`.
-        type GetLocationOptions = r###"{
+        type LocationOptions = r###"{
     /**
      * Coordinate system of the result.
      * @default 'wgs84'
@@ -1444,26 +1189,16 @@ rong::js_api! {
     signal?: AbortSignal;
 }"###;
 
-        /// Build-time deployment environment of the host app (`dev` | `prod`).
-        ///
-        /// Surfaced via {@link HostAppApi.env}. Taken from the `env` field in
-        /// the generated `app.json`. Missing `env` is treated as `'prod'`.
-        ///
-        /// This is the immutable host build axis: package-id suffix, publish
-        /// token, signed App Link entitlements, and self-update channel.
-        /// In-app App Link hosts follow `lx.host.serviceEnv` on the next
-        /// launch; `lx.host.serviceEnv.set` changes it. It is **not** the
-        /// lxapp publish channel (`LxAppReleaseType`:
-        /// `'release' | 'draft'`). Default channel is `release` and can be
-        /// overridden when opening an lxapp.
-        ///
-        type HostAppEnv = r###"'dev' | 'prod'"###;
+        /// Which build of the host app is running, as `lx.host.info.buildEnv` reports it: a
+        /// `dev` build or the `prod` one. Fixed for the build; the services it talks to are
+        /// `lx.control.serviceEnv`, and an lxapp's own channel is `LxAppReleaseType`.
+        type HostEnv = r###"'dev' | 'prod'"###;
 
         /// A step of applying a host app update: downloading or installing.
-        type HostAppUpdateApplyStage = r###"'download' | 'install'"###;
+        type ControlUpdateApplyStage = r###"'download' | 'install'"###;
 
         /// A newer published host app version.
-        type HostAppUpdateInfo = r###"{
+        type ControlUpdateInfo = r###"{
     /** The newer version. */
     version: string;
     /** Package size in bytes, when the feed names it. */
@@ -1474,7 +1209,7 @@ rong::js_api! {
      * How this update is applied. `store` opens the platform marketplace;
      * `direct` downloads and self-installs, the only case where
      * self-update is supported.
-     * @supports host.selfUpdate
+     * @supports control.update
      */
     via: 'direct' | 'store';
     /**
@@ -1482,33 +1217,33 @@ rong::js_api! {
      *
      * `apply()` is single-use for this update object. It also claims custom
      * host updates for the rest of this process, same as
-     * {@link HostUpdateApi.claim}.
+     * {@link ControlUpdateApi.claim}.
      *
      * Await `task.result` when progress is not needed, or iterate the task
      * to render it.
      *
      * On `direct`, downloads and hands off install. On `store`, opens the
      * platform store listing (no package is downloaded) and resolves
-     * `store_opened`; whether the user then updates is not reported.
+     * `storeOpened`; whether the user then updates is not reported.
      */
-    apply(): HostAppUpdateTask;
+    apply(): ControlUpdateTask;
 }"###;
 
         /// What applying a host app update did.
-        type HostAppUpdateResult = r###"{
-    /** `store_opened` via `store`: the listing opened, nothing was installed. */
-    state: 'install_requested' | 'store_opened';
+        type ControlUpdateResult = r###"{
+    /** `storeOpened` via `store`: the listing opened, nothing was installed. */
+    outcome: 'installRequested' | 'storeOpened';
 }"###;
 
         /// Handle returned by `apply()`. Its progress is the package download;
         /// `total` is present when the update named its size.
-        type HostAppUpdateTask = r###"Task<HostAppUpdateResult>"###;
+        type ControlUpdateTask = r###"Task<TransferProgress, ControlUpdateResult>"###;
 
         /// A hardware key press or release.
         type KeyEvent = r###"{
-    /** Key value following W3C naming (e.g. "Enter", "ArrowLeft", "a") */
+    /** The key's value, as `KeyboardEvent.key` (`"Enter"`, `"ArrowLeft"`, `"a"`). */
     key: string;
-    /** Physical key code (e.g. "ENTER", "DPAD_LEFT") */
+    /** The physical key, as `KeyboardEvent.code` (`"Enter"`, `"ArrowLeft"`, `"KeyA"`); `"Unidentified"` when the Web has none (a TV remote's center button). */
     code: string;
     /** Alt (Option) is held. */
     altKey?: boolean;
@@ -1556,7 +1291,7 @@ rong::js_api! {
     url?: never;
     declared?: never;
     /** The page's params. */
-    params?: PageQuery;
+    params?: PageParams;
     /**
      * Lxapp publish channel.
      * @default 'release'
@@ -1577,7 +1312,19 @@ rong::js_api! {
     params?: never;
 }"###;
 
-        /// Anywhere `lx.nav.go` can go: a page, a tab, another lxapp, or a URL.
+        /// A surface `lingxia.yaml` declares, by id, for `lx.nav.go`. Any lxapp may go to one
+        /// marked `guests: true`; the Control app to every one.
+        type DeclaredTarget = r###"{
+    /** The declaration's id: its `lxapp`, `url` or `native` value. */
+    declared: string;
+    page?: never;
+    tab?: never;
+    app?: never;
+    url?: never;
+    params?: never;
+}"###;
+
+        /// Anywhere `lx.nav.go` and `lx.nav.open` take you: a page, a tab, another lxapp, or a URL.
         type NavTarget = r###"PageTarget | TabTarget | AppTarget | UrlTarget"###;
 
 
@@ -1585,18 +1332,21 @@ rong::js_api! {
         /// Connectivity right now: whether it is up, its type and addresses.
         type NetworkInfo = r###"{
     /** Any network is usable. */
-    isConnected: boolean;
+    connected: boolean;
     /**
-     * `'none'` when offline. `'unknown'` with `isConnected: false` means the
+     * `'none'` when offline. `'unknown'` with `connected: false` means the
      * platform has not reported yet.
      */
     networkType: NetworkType;
-    /** The primary IPv4 address, at most one; empty when not connected. */
-    ipv4: readonly string[];
-    /** The primary IPv6 address, at most one; empty when not connected. */
-    ipv6: readonly string[];
-    /** Joined Wi-Fi network's own IPv4 address (independent of any VPN default route), or `null` when not on Wi-Fi. */
-    wifi: { readonly ipv4: string | null } | null;
+    /** The primary IPv4 address; `null` when not connected or the network has none. */
+    ipv4: string | null;
+    /** The primary IPv6 address; `null` when not connected or the network has none. */
+    ipv6: string | null;
+    /** The joined Wi-Fi network, or `null` when not on Wi-Fi. */
+    wifi: {
+        /** The device's own address on that network, whatever route a VPN sets; `null` before it has one. */
+        readonly ipv4: string | null;
+    } | null;
 }"###;
 
         /// The kind of network the device is on.
@@ -1611,8 +1361,8 @@ rong::js_api! {
      * @default 'auto'
      */
     viewer?: 'auto' | 'app' | 'system';
-    /** The file's type, when its extension does not say. */
-    mimeType?: string;
+    /** The file's MIME type, when its extension does not say. */
+    type?: string;
 }"###;
 
         /// Native interaction supplied by the host around page content.
@@ -1623,10 +1373,10 @@ rong::js_api! {
      */
     closeButton?: boolean;
     /**
-     * Whether a tap outside closes it.
-     * @default 'tapOutside' for floats, 'manual' for windows
+     * What closes it besides its own controls: `tapOutside`, or `none`.
+     * @default 'tapOutside' for floats, 'none' for windows
      */
-    dismiss?: 'tapOutside' | 'manual';
+    dismiss?: 'tapOutside' | 'none';
     /**
      * Block interaction with content below.
      * @default false
@@ -1634,27 +1384,20 @@ rong::js_api! {
     modal?: boolean;
 }"###;
 
-        /// A float's size hint.
-        type OverlaySurfaceSize = r###"{
+        /// The size a float, aside or window asks for.
+        type SurfaceSize = r###"{
     /** Width hint. */
-    width?: OverlaySurfaceSizeValue;
+    width?: SurfaceSizeValue;
     /** Height hint. */
-    height?: OverlaySurfaceSizeValue;
+    height?: SurfaceSizeValue;
 }"###;
 
-        /// Size hint for an overlay surface (aside / float).
+        /// One side of a `SurfaceSize`.
         ///
         /// - number: absolute px, must be > 0
         /// - `${number}%`: percentage of the container, 0 < N ≤ 100
         ///
-        type OverlaySurfaceSizeValue = r###"number | `${number}%`"###;
-
-        /// What `onLoad` receives: each param with the type it was passed with.
-        /// Validate a query from outside (an app link, a URL): it is usually
-        /// strings.
-        type PageLoadOptions = r###"{
-    [key: string]: JsonValue | undefined;
-}"###;
+        type SurfaceSizeValue = r###"number | `${number}%`"###;
 
         /// A pushed page's line to the page that opened it (`page.opener`).
         type PageMessagePort = r###"{
@@ -1669,9 +1412,9 @@ rong::js_api! {
 }"###;
 
         /// A pushed or surface page's outcome. `canceled` means it left without a
-        /// result: `user` (Back, a dismiss, a close), `opener` (the opener went
-        /// away, or a newer result promise replaced this one), `reclaimed` (a
-        /// hidden surface page unloaded under memory pressure), `app_closed`.
+        /// result: `user` (Back, a dismiss), `api` (closed by code, or `close()` before it
+        /// opened), `opener` (the opener went away, or a newer result promise replaced this
+        /// one), `reclaimed` (a hidden surface page unloaded under memory pressure), `appClosed`.
         type PageResult = r###"
     | {
         /** The page gave a result. */
@@ -1682,19 +1425,21 @@ rong::js_api! {
     | {
         /** It left without a result. */
         status: 'canceled';
-        /** Who ended it: the person, the opener, memory pressure, or the app closing. */
-        reason: 'user' | 'opener' | 'reclaimed' | 'app_closed';
+        /** Who ended it: the person, code, the opener, memory pressure, or the app closing. */
+        reason: Extract<CloseReason, 'user' | 'api' | 'opener' | 'reclaimed' | 'appClosed'>;
     }"###;
 
-        /// A page's params, keyed by name.
-        type PageQuery = r###"Record<string, PageQueryValue>"###;
+        /// A page's params, keyed by name: what `lx.nav` passes and `onLoad` receives, each
+        /// with the type it was passed with. Params from outside (an app link, a URL) are
+        /// usually strings; validate them.
+        type PageParams = r###"Record<string, PageParamValue>"###;
 
         /// A page param: any JSON value. `null` and `undefined` mean absent. The
         /// whole set of non-string params is limited to 8 KB as JSON.
-        type PageQueryValue = r###"JsonValue | undefined"###;
+        type PageParamValue = r###"JsonValue | undefined"###;
 
         /// What a preview does when an item ends: wait, go to the next, or loop.
-        type PreviewMediaAdvance = r###"'manual' | 'next' | 'loop'"###;
+        type PreviewMediaAdvance = r###"'wait' | 'next' | 'loop'"###;
 
         /// One change-stream event / the `current` snapshot.
         type PreviewMediaChange = r###"{
@@ -1704,25 +1449,50 @@ rong::js_api! {
     source: PreviewMediaShownSource;
 }"###;
 
-        /// Why a media preview closed.
-        type PreviewMediaCloseReason = r###"'manual' | 'completed' | 'interrupted' | 'error'"###;
+        /// Why a media preview closed: the person, the last item ending, the system taking the
+        /// screen, or playback failing.
+        type PreviewMediaCloseReason = r###"Extract<CloseReason, 'user' | 'completed' | 'interrupted' | 'failed'>"###;
 
-        /// A media session. `presented` tells a rendered first frame from a
-        /// session that ended before one. `completed` reports closure;
-        /// native playback errors may report reason `error`, while request failures reject.
+        /// A media preview, returned at once. `opened` settles when the first item is on screen,
+        /// `result` when the preview closes; a playback failure closes it with reason `failed`,
+        /// while a refused request rejects both.
         type PreviewMediaHandle = r###"{
-    /** `true` once the first item is on screen; `false` when the session ended first. */
-    readonly presented: Promise<boolean>;
-    /** The item on screen now. */
-    readonly current: PreviewMediaChange;
-    /** Fires when the shown item changes; `current` holds the latest. Returns a function that removes the listener. */
-    onChange(listener: (change: PreviewMediaChange) => unknown, options?: SignalOptions): () => void;
-    /** Settles when the preview closes. */
-    readonly completed: Promise<PreviewMediaResult>;
+    /**
+     * Settles when the first item is on screen; rejects with `result`'s error.
+     * @throws {E_ABORT} The preview closed before anything showed.
+     */
+    readonly opened: Promise<void>;
+    /** The item on screen: read it, or follow it as the person moves through the items. */
+    readonly current: Live<PreviewMediaChange>;
+    /** Settles once, when the preview closes. */
+    readonly result: Promise<PreviewMediaResult>;
 }"###;
 
-        /// What `lx.media.preview` shows: one path, one source, or a list.
-        type PreviewMediaOptions = r###"string | PreviewMediaSingleOptions | PreviewMediaSequenceOptions"###;
+        /// How `lx.media.preview` shows its items.
+        type PreviewMediaOptions = r###"{
+    /**
+     * The item shown first, by its index in the list; an index past either end shows the
+     * nearest item. Must be an integer.
+     * @default 0
+     */
+    startIndex?: number;
+    /**
+     * What happens when an item ends: `wait` stays on it, `next` moves on and closes after the
+     * last, `loop` moves on and wraps to the first.
+     * @default 'wait'
+     */
+    advance?: PreviewMediaAdvance;
+    /**
+     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
+     * `opened` too when nothing was on screen yet.
+     */
+    signal?: AbortSignal;
+    /**
+     * Show the `current/total` indicator at the top.
+     * @default true for more than one item
+     */
+    showIndexIndicator?: boolean;
+}"###;
 
         /// How a media preview ended.
         type PreviewMediaResult = r###"{
@@ -1741,43 +1511,6 @@ rong::js_api! {
     source: PreviewMediaShownSource;
 }"###;
 
-        /// A media preview of several items, starting at one of them.
-        type PreviewMediaSequenceOptions = r###"{
-    /**
-     * Preview list. Supports images, videos, or a mixed queue.
-     */
-    sources: readonly PreviewMediaSource[];
-    /**
-     * Initial item index in `sources`.
-     * Must be an integer.
-     * Out-of-range values are clamped by runtime.
-     * @default 0
-     */
-    startIndex?: number;
-    /**
-     * Auto behavior for the preview session.
-     *
-     * - `manual`: never auto-advance
-     * - `next`: advance to the next item; if already on the last item, close the session
-     * - `loop`: advance to the next item; if already on the last item, wrap to the first item
-     *
-     * Default: `manual`
-     */
-    advance?: PreviewMediaAdvance;
-    /**
-     * Optional cancellation signal for the preview request.
-     *
-     * Aborting rejects the returned promise with a cancellation error and requests the active
-     * native preview session to close immediately.
-     */
-    signal?: AbortSignal;
-    /**
-     * Show the `current/total` indicator at the top.
-     * @default true for more than one item
-     */
-    showIndexIndicator?: boolean;
-}"###;
-
         /// The item the user is (or was) looking at, handed back as the caller
         /// described it — `path` is returned verbatim, so it can be matched against
         /// the caller's own data without re-indexing an array.
@@ -1785,34 +1518,8 @@ rong::js_api! {
         type PreviewMediaShownSource = r###"{
     /** The path exactly as passed in the request. */
     path: string;
-    /** Resolved media kind (after extension inference when `type` was omitted). */
-    type: 'image' | 'video';
-}"###;
-
-        /// A media preview of one item.
-        type PreviewMediaSingleOptions = r###"PreviewMediaSource & {
-    /**
-     * Auto behavior for the preview session.
-     *
-     * - `manual`: never auto-advance
-     * - `next`: advance to the next item; if already on the last item, close the session
-     * - `loop`: advance to the next item; if already on the last item, wrap to the first item
-     *
-     * Default: `manual`
-     */
-    advance?: PreviewMediaAdvance;
-    /**
-     * Optional cancellation signal for the preview request.
-     *
-     * Aborting rejects the returned promise with a cancellation error and requests the active
-     * native preview session to close immediately.
-     */
-    signal?: AbortSignal;
-    /**
-     * Show the `current/total` indicator at the top.
-     * @default true for more than one item
-     */
-    showIndexIndicator?: boolean;
+    /** The media's kind: as passed, or guessed from the path when `kind` was omitted. */
+    kind: MediaKind;
 }"###;
 
         /// One image or video in a media preview.
@@ -1828,7 +1535,7 @@ rong::js_api! {
     */
     path: string;
     /** Image or video; guessed from the path when absent. */
-    type?: 'image' | 'video';
+    kind?: MediaKind;
     /**
      * Clockwise rotation in degrees.
      * @default the rotation the media's metadata records
@@ -1841,7 +1548,7 @@ rong::js_api! {
     objectFit?: MediaObjectFit;
     /**
      * Display duration in milliseconds.
-     * Effective when preview `advance` is not `manual`.
+     * Effective when preview `advance` is not `wait`.
      */
     durationMs?: number;
 }"###;
@@ -1919,20 +1626,20 @@ rong::js_api! {
         /// What `lx.share` hands to the share sheet: text, the current page, or files.
         type ShareOptions = r###"ShareTextOptions | SharePageOptions | ShareFilesOptions"###;
 
-        /// The current page as a share target, with or without a query.
+        /// The current page as a share target, with or without params.
         type SharePage = r###"/**
  * Share the current page.
  */
 true
 /**
- * Share the current page with query.
+ * Share the current page with params.
  */
  | {
     /**
-     * Query appended to the current page. Query belongs to the page target and is
-     * encoded into the AppLink URL.
+     * The page's params, encoded into the AppLink URL; they reach the receiver's
+     * page as strings.
      */
-    query?: ShareQuery;
+    params?: Record<string, string | number | boolean>;
 }"###;
 
         /// Share the current page as an AppLink.
@@ -1955,18 +1662,14 @@ true
     files?: never;
 }"###;
 
-        /// Query values appended to a shared page's link.
-        type ShareQuery = r###"Record<string, string | number | boolean>"###;
-
         /// What the share sheet reported.
         type ShareResult = r###"{
     /**
-     * What the share sheet reported. Not part of the `canceled` family: some
-     * platforms only observe that the system UI opened and closed, so the
-     * unknown case is stated rather than hidden in a missing boolean that
-     * every call site would read as "not shared".
+     * `completed` when shared, `user` when the person closed the sheet without sharing, and
+     * `unknown` where the platform only sees the sheet open and close. Not part of the
+     * `canceled` family, so "cannot tell" is never read as "not shared".
      */
-    outcome: 'completed' | 'dismissed' | 'unknown';
+    outcome: Extract<CloseReason, 'completed' | 'user' | 'unknown'>;
 }"###;
 
         /// The title and text every share may carry.
@@ -2016,23 +1719,9 @@ true
     confirmText?: string;
     /** Aborting it closes the dialog, and the call rejects. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
-} & ({
-    /** The question or statement. */
-    title: string;
-    /** Only with a failure. */
-    error?: undefined;
-} | {
-    /** A caught failure: the words the View's `errorText` gives its code are the title, and a cancel (`E_ABORT`) shows no dialog. */
-    error: unknown;
-    /** The title instead of the failure's words. */
-    title?: string;
-    /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
-    fallback?: string;
-})"###;
+}"###;
         /// A confirmation dialog always permits declining.
         type ConfirmOptions = r###"{
-    /** The question. */
-    title: string;
     /** Detail below the title. */
     message?: string;
     /** `'danger'` draws the confirm button as destructive. */
@@ -2097,7 +1786,7 @@ true
     /** HTTP method. @default 'GET' */
     method?: string;
     /** Request headers. */
-    headers?: Record<string, string>;
+    headers?: Readonly<Record<string, string>>;
     /**
      * Request body, sent again on every reconnect. A string goes as is; any
      * other JSON value goes as JSON, with `Content-Type: application/json`
@@ -2106,13 +1795,17 @@ true
     body?: string | JsonValue;
     /** Aborting it closes the stream and fails a pending read. */
     signal?: AbortSignal;
-    /** Milliseconds to wait for the response to start. @default 60000 */
-    timeout?: number;
+    /**
+     * Milliseconds each connection waits for its response to start; a `signal`
+     * bounds the whole stream instead.
+     * @default 60000
+     */
+    startTimeoutMs?: number;
     /**
      * Milliseconds an open stream may send no bytes (heartbeats count) before
      * it counts as dropped. Unset: no limit.
      */
-    idleTimeout?: number;
+    idleTimeoutMs?: number;
     /** Sent as `Last-Event-ID` on the first connection, to resume a stream. */
     lastEventId?: string;
     /**
@@ -2123,9 +1816,9 @@ true
      */
     reconnect?: boolean | {
         /** Milliseconds before the first retry, doubling after each. @default 1000 */
-        baseDelay?: number;
+        baseDelayMs?: number;
         /** The longest delay, in milliseconds. @default 30000 */
-        maxDelay?: number;
+        maxDelayMs?: number;
         /** Failed attempts in a row before the error is thrown. @default unlimited */
         maxRetries?: number;
     };
@@ -2150,7 +1843,7 @@ true
     keys: number;
 }"###;
 
-        /// What a surface's `onClosed` receives.
+        /// What a surface's `closed` settles with.
         type SurfaceClosedEvent = r###"{
     /** Why it closed. */
     reason: SurfaceCloseReason;
@@ -2184,20 +1877,28 @@ true
     readonly key?: string;
     /** Where it is shown now; live rather than a snapshot. */
     readonly placement: SurfacePlacement;
-    /** True until `close()` fires; afterwards the surface is torn down. */
+    /** True until the surface closes, or fails to open. */
     readonly alive: boolean;
+    /** Whether it is on screen, whichever side shows or hides it. */
+    readonly visible: Live<boolean>;
     /**
-     * Last-known visibility, kept in sync with the native side. Safe to bind
-     * into declarative UI; for event-driven updates use `onShow` / `onHide`.
+     * Settles when the surface is on screen; rejects when it could not open. Opening a live
+     * surface again returns the same handle, and this is that request's. A handle found by
+     * lookup has opened.
+     * @throws {E_ABORT} `close()` came first.
      */
-    readonly visible: boolean;
+    readonly opened: Promise<void>;
     /**
-     * Destroy the surface. The stable root main cannot be closed. Repeated
-     * calls after a successful close are idempotent.
+     * Settles once, when the surface closes, whoever closed it; also when it failed to open,
+     * with `reason: 'failed'`. Never rejects.
+     */
+    readonly closed: Promise<SurfaceClosedEvent>;
+    /**
+     * Destroy the surface. Called before `opened` settles, it stops the open. Repeated calls
+     * are idempotent.
+     * @throws {E_INVALID_STATE} The stable root main: `reason` `'rootSurfaceLocked'`.
      */
     close(): Promise<void>;
-    /** Fires once when the surface closes, whoever closed it. Returns a function that removes the handler. */
-    onClose(handler: (event: SurfaceClosedEvent) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// Surfaces the host can hide, focus and restore without losing page state.
@@ -2206,19 +1907,19 @@ true
     /**
      * Restore a hidden surface. The page instance survived, so scroll
      * position, form input, and JS state come back with it. Idempotent.
+     * @throws {E_INVALID_STATE} The surface has closed: `reason` `'surfaceClosed'`.
      */
     show(): Promise<void>;
-    /** Bring this surface to the front and expand it if collapsed. Idempotent. */
+    /**
+     * Bring this surface to the front and expand it if collapsed. Idempotent.
+     * @throws {E_INVALID_STATE} The surface has closed: `reason` `'surfaceClosed'`.
+     */
     focus(): Promise<void>;
     /**
-     * Hide without destroying. Main surfaces cannot be hidden and reject.
-     * Idempotent.
+     * Hide without destroying. Idempotent.
+     * @throws {E_INVALID_STATE} A main surface (`reason` `'rootSurfaceLocked'`), or a closed one (`'surfaceClosed'`).
      */
     hide(): Promise<void>;
-    /** Fires on a real transition to visible, whichever side drove it. */
-    onShow(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
-    /** Fires on a real transition to hidden, whichever side drove it. */
-    onHide(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// Two-way messaging, available when both sides are lxapp pages.
@@ -2244,26 +1945,21 @@ true
     readonly kind: 'declared';
 }"###;
 
-        /// Another lxapp composed into a shell slot.
+        /// Another lxapp: in the main area or an aside, or as a bottom sheet over its opener.
+        /// Narrow on `placement`: a sheet is shown until it closes, so it has no
+        /// `show`, `hide` or `focus`. A sheet asked for where the host has none is `'main'`.
         ///
-        type AppSurface = r###"SurfaceBase & SurfaceShowable & {
+        type AppSurface = r###"(SurfaceBase & SurfaceShowable & {
     /** Another lxapp. */
     readonly kind: 'app';
     /** Where it is shown. */
     readonly placement: 'main' | 'aside';
-}"###;
-
-        /// Another lxapp opened as a bottom sheet, or as usual where the host has
-        /// none. Close it, or learn when it closes: `user` when the user
-        /// dismisses it, `programmatic` after `close()`, `replaced` when another
-        /// lxapp takes its place, `owner_closed` when the app under it closes.
-        ///
-        type SheetSurface = r###"SurfaceBase & {
+}) | (SurfaceBase & {
     /** Another lxapp. */
     readonly kind: 'app';
-    /** `main` where the host has no sheets (desktop) and opened it as usual. */
-    readonly placement: 'sheet' | 'main';
-}"###;
+    /** A bottom sheet over the lxapp that opened it. */
+    readonly placement: 'sheet';
+})"###;
 
         /// External content in the in-app browser.
         ///
@@ -2276,7 +1972,7 @@ true
     readonly scope: 'tab';
     /** Brings this tab to the front. Rejects with `closed` once the tab is gone. */
     activate(): Promise<void>;
-}) | (Omit<SurfaceBase, 'close' | 'onClose'> & {
+}) | (Omit<SurfaceBase, 'close' | 'closed'> & {
     /** In-app browser tabs. */
     readonly kind: 'tab';
     /** Where the browser is shown. */
@@ -2287,22 +1983,22 @@ true
 
         /// Every surface handle, narrowable by `kind`.
         ///
-        type AnySurface = r###"PageSurface | DeclaredSurface | AppSurface | SheetSurface | TabSurface"###;
+        type AnySurface = r###"PageSurface | DeclaredSurface | AppSurface | TabSurface"###;
 
-        /// Options every page placement of `lx.nav.go({ page }, options)` takes.
+        /// Options every page placement of `lx.nav.open({ page }, options)` takes.
         type OpenPageShared = r###"{
     /**
      * A float accepts a percentage; a window is in logical pixels and ignores
      * one.
      */
-    size?: OverlaySurfaceSize;
+    size?: SurfaceSize;
     /** Whether the content behind a float still takes input. */
     interaction?: SurfaceInteraction;
     /** Caller-owned identity, for `lx.nav.surface(key)` later. */
     key?: string;
 }"###;
 
-        /// How `lx.nav.go({ page }, options)` opens a page outside the main stack.
+        /// How `lx.nav.open({ page }, options)` opens a page outside the main stack.
         /// A single placement is required: where the host cannot make it, the call
         /// fails `E_NOT_SUPPORTED`. An ordered array is the fallback, and
         /// `handle.placement` says which the host chose.
@@ -2325,7 +2021,7 @@ true
     position?: SurfaceFloatPosition;
 })"###;
 
-        /// Where `lx.nav.go({ url }, options)` opens the browser.
+        /// Where `lx.nav.open({ url }, options)` opens the browser.
         type OpenUrlOptions = r###"{
     /**
      * `main` is a browser tab in the main area; `aside` docks the browser beside
@@ -2336,18 +2032,18 @@ true
     /** Preferred docking side, with `placement: 'aside'`. */
     edge?: SurfaceEdge;
     /** Aside width. */
-    size?: OverlaySurfaceSize;
+    size?: SurfaceSize;
     /** Stable identity for `lx.nav.surface(key)`. */
     key?: string;
 }"###;
 
-        /// Options of `lx.host.workspace.openDeclared` and `lx.host.terminal.open`.
+        /// Options of `lx.control.workspace.openDeclared` and `lx.control.terminal.open`.
         ///
         type OpenDeclaredOptions = r###"{
     /**
      * Which instance of the declaration: a declaration can be opened more than
      * once, and a new key creates one. Find it again with
-     * `lx.host.workspace.get({ declared, key })`. 1 to 128 UTF-8 bytes.
+     * `lx.control.workspace.get({ declared, key })`. 1 to 128 UTF-8 bytes.
      */
     key?: string;
     /** Open with a placement other than the declaration's, or move the live instance to it. */
@@ -2356,7 +2052,7 @@ true
     edge?: SurfaceEdge;
 }"###;
 
-        /// What `lx.shell.appDisplay.update` changes. Each key it carries is set;
+        /// What `lx.control.appDisplay.update` changes. Each key it carries is set;
         /// `undefined`, `null` or `''` restores the default, and a key left out
         /// keeps its value.
         type AppDisplayPatch = r###"{
@@ -2370,7 +2066,7 @@ true
     icon?: string | null;
 }"###;
 
-        /// How `lx.nav.go({ app }, options)` opens another lxapp as a bottom sheet over
+        /// How `lx.nav.open({ app }, options)` opens another lxapp as a bottom sheet over
         /// this one. Any lxapp may.
         type OpenAppSheetOptions = r###"{
     /**
@@ -2399,7 +2095,7 @@ true
     dismissible?: boolean;
 }"###;
 
-        /// Where `lx.nav.go({ app }, options)` shows another lxapp. Control app only.
+        /// Where `lx.control.workspace.open` shows another lxapp.
         type OpenAppOptions = r###"{
     /** `main` takes the primary content area; `aside` a companion region beside it. */
     placement: 'main' | 'aside';
@@ -2407,7 +2103,7 @@ true
     edge?: SurfaceEdge;
 }"###;
 
-        /// Snapshot item returned by `lx.host.workspace.list()`.
+        /// Snapshot item returned by `lx.control.workspace.list()`.
         type WorkspaceSurfaceInfo = r###"{
     /** Runtime or declaration identifier of the live surface. */
     readonly id: string;
@@ -2419,21 +2115,37 @@ true
     readonly visible: boolean;
 }"###;
 
-        /// Control App workspace & container management (`lx.host.workspace`).
+        /// `lx.control.workspace`: the surfaces the product's shell shows.
         type WorkspaceApi = r###"{
+    /**
+     * Open or move another lxapp into the main area or an aside, and return its handle at once;
+     * `opened` settles once it shows, and rejects with what the host refused. Opening a live
+     * lxapp returns its handle and applies the new options.
+     * @example
+     * ```ts
+     * const docs = lx.control.workspace.open({ app: 'com.example.docs' }, { placement: 'aside' });
+     * await docs.opened;
+     * ```
+     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app; on `opened`, the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
+     * @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
+     * @throws {E_NOT_FOUND} On `opened`: an lxapp that cannot be installed.
+     * @throws {E_NOT_SUPPORTED} On `opened`: the app's package is built for an older runtime line, or has a manifest this runtime refuses: `reason` `'appIncompatible'`.
+     * @throws {E_INVALID_STATE} On `opened`: the root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
+     */
+    open(target: AppTarget, options: OpenAppOptions): AppSurface;
     /**
      * Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp
      * resolves to that app's `AppSurface`; narrow on `kind`.
      * @throws {E_NOT_FOUND} `lingxia.yaml` declares no such surface.
      * @throws {E_PERMISSION_DENIED} Options from an lxapp other than the Control app.
-     * @throws {E_SURFACE_ROLE_LOCKED} The root main surface asked to change role.
-     * @throws {E_CAPABILITY_MISSING} A `key` on a declaration whose provider cannot make instances.
+     * @throws {E_INVALID_STATE} The root main surface asked to change role: `reason` `'rootSurfaceLocked'`.
+     * @throws {E_INVALID_ARG} A `key` on a declaration whose provider cannot make instances.
      */
     openDeclared(id: string, options?: OpenDeclaredOptions): Promise<DeclaredSurface | AppSurface>;
-    /** Look up a live surface by `{ app }`, `{ declared, key? }`, or `{ key }`. */
+    /** Look up a live lxapp by `{ app }`, or a declaration by `{ declared, key? }`; `lx.nav.surface(key)` finds a keyed page or URL. */
     get<Q extends SurfaceQuery>(query: Q): SurfaceFound<Q>;
     /** List active surfaces managed by the host shell in the current window. */
-    list(): WorkspaceSurfaceInfo[];
+    list(): readonly WorkspaceSurfaceInfo[];
     /**
      * Collapse an aside slot: `panel`, the side panel pages, apps and tabs share,
      * or `native`, the host's native view (the terminal).
@@ -2451,21 +2163,44 @@ true
      * Move a live surface between `'main'` and `'aside'`.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
      * @throws {E_INVALID_ARG} An empty id or unknown target placement.
-     * @throws {E_SURFACE_ROLE_LOCKED} The stable root main surface asked to move out of main.
+     * @throws {E_INVALID_STATE} The stable root main surface asked to move out of main: `reason` `'rootSurfaceLocked'`.
      */
-    move(id: string, to: 'main' | 'aside'): Promise<void>;
+    move(id: string, options: {
+        /** The placement it moves to. */
+        to: 'main' | 'aside';
+    }): Promise<void>;
 }"###;
 
-        /// Why a surface closed.
-        type SurfaceCloseReason = r###"'user' | 'programmatic' | 'owner_closed' | 'app_closed' | 'failed'
-/** A sheet another lxapp took the place of: a new sheet, or one opened full screen. */
+        /// Why something closed: one vocabulary, and each close takes the words that apply.
+        type CloseReason = r###"
+/** The person closed it. */
+ | 'user'
+/** Code closed it, by `close()`. */
+ | 'api'
+/** The lxapp or page that opened it went away. */
+ | 'opener'
+/** Its lxapp closed. */
+ | 'appClosed'
+/** Another took its place: a new sheet or banner, or one opened full screen. */
  | 'replaced'
 /**
  * The host unloaded a hidden surface's page under memory pressure.
  * Treat as a normal close: the page instance is gone; further send /
  * show / hide calls will fail. The opener may immediately reopen if needed.
  */
- | 'reclaimed' | 'unknown'"###;
+ | 'reclaimed'
+/** Its time ran out. */
+ | 'timeout'
+/** It ran to its end. */
+ | 'completed'
+/** The system took the screen. */
+ | 'interrupted'
+/** It failed, or never opened. */
+ | 'failed'
+ | 'unknown'"###;
+
+        /// Why a surface closed.
+        type SurfaceCloseReason = r###"Extract<CloseReason, 'user' | 'api' | 'opener' | 'appClosed' | 'replaced' | 'reclaimed' | 'failed' | 'unknown'>"###;
 
         /// `page.env`: the size class Logic acts on. Pixels and insets stay in
         /// the View's `env`.
@@ -2489,30 +2224,18 @@ true
         /// Where a float popup anchors (default `center`).
         type SurfaceFloatPosition = r###"'center' | 'top' | 'bottom' | 'left' | 'right'"###;
 
-        /// Detail payload for `onShow` / `onHide` events. `source` identifies which
-        /// Surface object initiated the visibility change so observers can
-        /// distinguish self-driven transitions from peer-driven ones (e.g. an opener
-        /// UI that wants to update its own button state only when the page side
-        /// toggled visibility). `shell` identifies a host-driven main switch.
-        ///
-        type SurfaceVisibilityEvent = r###"{
-    /** Who changed it: the opener's handle, the page itself, or the shell. */
-    source: 'opener' | 'page' | 'shell';
-}"###;
-
-
         /// Native system Downloads path. Do not pass this to `lx.fs`.
         type SystemDownloadsPath = r###"string & {
     readonly [systemDownloadsPathBrand]: 'system-downloads-path';
 }"###;
 
-        /// Where `lx.host.badge.set` and `clear` paint.
+        /// Where `lx.control.badge.set` and `clear` paint.
         type BadgeOptions = r###"{
     /**
-     * Where to paint: `auto` is every product-owned surface; `app_icon` or `tray` names one.
+     * Where to paint: `auto` is every product-owned surface; `appIcon` or `tray` names one.
      * @default 'auto'
      */
-    surface?: 'auto' | 'app_icon' | 'tray';
+    surface?: 'auto' | 'appIcon' | 'tray';
 }"###;
 
         /// What a badge call changed.
@@ -2527,7 +2250,7 @@ true
     /**
      * Show `value` on the badge, such as an unread count; a count of `0` clears it. Above 99,
      * Windows paints `99+`; the other platforms draw the count as their system does for any app.
-     * @supports host.badge
+     * @supports control.badge
      * @platform macOS: the dock and the menu-bar item; not painted while the tray item is hidden or notifications are denied.
      * @platform Windows: the taskbar and the notification-area item.
      * @platform iOS: the home-screen icon, numbers only; needs notification permission.
@@ -2539,7 +2262,7 @@ true
     set(value: string | number, options?: BadgeOptions): Promise<BadgeResult>;
     /**
      * Remove the badge.
-     * @supports host.badge
+     * @supports control.badge
      * @throws {E_NOT_SUPPORTED} The platform has no badge surface of the requested kind, such as on Android.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
      */
@@ -2558,7 +2281,7 @@ true
     checked?: boolean;
 }"###;
 
-        /// What `lx.host.tray.update` changes; an absent key is left as it is.
+        /// What `lx.control.tray.update` changes; an absent key is left as it is.
         type TrayPatch = r###"{
     /** A bundled resource path. */
     icon?: string;
@@ -2580,7 +2303,7 @@ true
     error?: string;
 }"###;
 
-        /// What `lx.app.update.onReady` receives: the downloaded bundle.
+        /// What `lx.app.update.ready` holds: the downloaded bundle.
         type UpdateReadyInfo = r###"{
     /** The downloaded bundle's version. */
     version?: string;
@@ -2634,7 +2357,7 @@ true
      * wins over `type`; a multipart body owns the header, because it
      * carries the part boundary.
      */
-    headers?: Record<string, string>;
+    headers?: Readonly<Record<string, string>>;
     /**
      * The file's MIME type: the file part's type under `multipart`, the
      * request's `Content-Type` under `raw`.
@@ -2677,14 +2400,17 @@ true
     readonly ok: boolean;
     /** Response headers, names lowercased. */
     readonly headers: Readonly<Record<string, string>>;
-    /** Response body decoded as UTF-8. */
-    readonly text: string;
-    /** Parse `text` as JSON. */
-    json<T = unknown>(): T;
+    /** The response body decoded as UTF-8. */
+    text(): Promise<string>;
+    /**
+     * The response body parsed as JSON; `json<T>()` names the parsed shape, unchecked.
+     * @throws {E_INVALID_DATA} The body is not valid JSON.
+     */
+    json<T = unknown>(): Promise<T>;
 }"###;
 
         /// Handle returned by `lx.network.upload`; progress counts request body bytes.
-        type UploadTask = r###"CancelableTask<UploadResult>"###;
+        type UploadTask = r###"CancelableTask<TransferProgress, UploadResult>"###;
 
         /// A preset size for `lx.media.compressVideo`.
         type VideoCompressQuality = r###"'low' | 'medium' | 'high'"###;
@@ -2762,36 +2488,20 @@ true
     path: string;
 }"###;
 
-        /// Receives each Wi-Fi connection change.
-        type WifiConnectedCallback = r###"(info: WifiConnectedInfo) => unknown"###;
-
-        /// A Wi-Fi network and whether the device is joined to it.
-        type WifiConnectedInfo = r###"WifiInfo & {
+        /// A Wi-Fi network the device joined or left.
+        type WifiChange = r###"WifiInfo & {
     /** The device is joined to this network now. */
     connected: boolean;
-    /** The platform's own word for the connection state, such as `connected`. */
-    state: string;
 }"###;
 
-        /// What `lx.fs.write` writes. Text takes an `encoding`; bytes take none.
+        /// How `lx.fs.write` writes: how text is read, and whether to replace a file.
         type FsWriteOptions = r###"{
-    /** The text to write. */
-    data: string;
     /**
-     * How `data` is read; `base64` decodes it to bytes before writing.
+     * How text `data` is read; `base64` decodes it to bytes before writing. Bytes are written
+     * as they are.
      * @default 'utf8'
      */
     encoding?: 'utf8' | 'base64';
-    /**
-     * Replace a file already at the path; `false` rejects instead.
-     * @default true
-     */
-    overwrite?: boolean;
-} | {
-    /** The bytes to write. */
-    data: BinaryFileData;
-    /** Bytes are written as they are. */
-    encoding?: never;
     /**
      * Replace a file already at the path; `false` rejects instead.
      * @default true
@@ -2804,7 +2514,9 @@ true
         // public module types without maintaining a second declaration.
         type ClipboardApi = "globalThis.ClipboardApi";
         type FileSystemApi = "globalThis.FileSystemApi";
-        type HostAppApi = "globalThis.HostAppApi";
+        type HostApi = "globalThis.HostApi";
+        type ControlApi = "globalThis.ControlApi";
+        type ControlPreferencesApi = "globalThis.ControlPreferencesApi";
         type LxAppApi = "globalThis.LxAppApi";
         /// This lxapp's own updates: a newer bundle downloads in the background.
         type LxAppUpdateApi = "globalThis.LxAppUpdateApi";
@@ -2821,35 +2533,22 @@ true
         type TrayApi = "globalThis.TrayApi";
         /// The tray item's dropdown menu.
         type TrayMenuApi = "globalThis.TrayMenuApi";
-        /// Check for a newer host app and take over the update flow. Control app only.
-        type HostUpdateApi = "globalThis.HostUpdateApi";
+        /// Check for a newer host app and take over the update flow.
+        type ControlUpdateApi = "globalThis.ControlUpdateApi";
         type UiApi = "globalThis.UiApi";
 
-        /// The product's desktop shell. Changes are Control app only; other
-        /// lxapps get a permission error.
-        type ShellApi = "globalThis.ShellApi";
         /// Runtime actions in the desktop sidebar's header or footer. The shell
         /// lays them out and reports activation; the callbacks do the rest.
-        type ShellSidebarActionsApi = "globalThis.ShellSidebarActionsApi";
-
-        /// Where an action lives in the desktop sidebar.
-        ///
-        /// - `header`: the caption row beside the window controls. At most two
-        ///   icon-only actions; declaring a third rejects the whole `replace`.
-        /// - `footer`: always reachable. Icon buttons, plus a `value` drawn
-        ///   beside the icon when the action carries one. Scrolls after five
-        ///   rows.
-        ///
-        /// In the collapsed rail every action is an icon button. Apps cannot
-        /// configure cell size, row, weight, color, or selected state.
-        type ShellSidebarActionPlacement = r###"'header' | 'footer'"###;
+        type SidebarActionsApi = "globalThis.SidebarActionsApi";
 
         /// One app-declared shell sidebar action. It is a stateless command, not a
         /// selectable navigation item: the shell invokes `onSelect` once and
         /// does not infer a target or active state.
         ///
-        /// `value` is footer-only, so a header action with one does not type-check.
-        type ShellSidebarAction = r###"ShellSidebarActionBase & (
+        /// `value` is footer-only, so a header action with one does not type-check. In the
+        /// collapsed rail every action is an icon button; cell size, row, weight, color and
+        /// selected state are the shell's.
+        type SidebarAction = r###"SidebarActionBase & (
     | {
         /** Caption row: at most two, icon-only. */
         placement: 'header';
@@ -2869,7 +2568,7 @@ true
 )"###;
 
         /// Fields shared by both sidebar action placements.
-        type ShellSidebarActionBase = r###"{
+        type SidebarActionBase = r###"{
     /** Stable, non-empty id; unique across both header and footer actions. */
     id: string;
     /**
@@ -2907,7 +2606,7 @@ true
         /// must contain at least one field. A key that is present is set; a key
         /// that is absent is left unchanged. Use `replace` to change `placement`
         /// or `onSelect`.
-        type ShellSidebarActionUpdate = r###"{
+        type SidebarActionUpdate = r###"{
     /** Replacement local icon, with the same path rules as registration. */
     icon?: string;
     /** Replacement non-empty tooltip/accessibility name. */
@@ -2942,15 +2641,13 @@ true
      * Preload a short effect for low-latency, polyphonic playback; a remote URL is fetched once into the HTTP cache.
      * @supports audio
      * @throws {E_NOT_SUPPORTED} This host has no audio backend, or the format cannot be decoded (`reason: 'audioFormatUnsupported'`).
-     * @throws {E_INVALID_ARG} Malformed source or options.
+     * @throws {E_INVALID_ARG} Malformed source or options, or a sound over the 10 MiB cap.
      * @throws {E_NOT_FOUND} No file at the local `lx://` path, or the server answered 404.
      * @throws {E_PERMISSION_DENIED} Remote host is not allowed by the network policy.
      * @throws {E_NETWORK} The remote fetch failed.
-     * @throws {E_OUT_OF_RANGE} Sound exceeds the 10 MiB cap.
      * @throws {E_QUOTA} Staging the sound would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
      * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INVALID_DATA} Decoding failed.
-     * @throws {E_ABORT} `signal` aborted while loading.
      */
     loadSound(source: AudioSource | AudioBytes, options?: LoadSoundOptions): Promise<Sound>;
     /** Where audio plays now: read it with `get()`, or `watch`/`follow` it across changes. */
@@ -3059,13 +2756,7 @@ true
 }"###;
 
         /// Failure snapshot on `AudioPlayerState.error` and `onError`.
-        type AudioPlayerError = r###"{
-    /** Host error code describing the failure category. */
-    readonly code: LxErrorCode;
-    /** Specific audio reason when `code` is shared across causes. */
-    readonly reason?: LxErrorReason;
-    /** Diagnostic detail for logging. */
-    readonly message: string;
+        type AudioPlayerError = r###"LxFailure<LxErrorCode> & {
     /** Queue index that failed, or `null` when no item was active. */
     readonly index: number | null;
 }"###;
@@ -3283,7 +2974,11 @@ true
      * @default 4
      */
     maxVoices?: number;
-    /** Aborting cancels a pending load (`E_ABORT`) and disposes the loaded sound. */
+    /**
+     * Aborting cancels a pending load and disposes the loaded sound.
+     * @throws {E_ABORT} Aborted while loading.
+     * @throws {E_TIMEOUT} An `AbortSignal.timeout` ran out while loading.
+     */
     signal?: AbortSignal;
 }"###;
 

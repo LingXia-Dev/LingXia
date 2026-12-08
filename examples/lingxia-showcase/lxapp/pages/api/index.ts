@@ -14,7 +14,7 @@ export default definePage({
       },
       /** Showcase Web's chat as a bottom sheet over this app; the main area where hosts have no sheets. */
       async openChatSheet() {
-        await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'sheet' });
+        await lx.nav.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'sheet' }).opened;
       },
       async openWebsite() {
         const choice = await lx.ui.actionSheet({
@@ -22,12 +22,12 @@ export default definePage({
         });
         if (choice.status === 'canceled') return;
         if (choice.id === 'external') await lx.openExternal(WEBSITE);
-        else if (choice.id === 'aside') await lx.nav.go({ url: WEBSITE }, { placement: 'aside' });
+        else if (choice.id === 'aside') await lx.nav.open({ url: WEBSITE }, { placement: 'aside' }).opened;
         else await lx.nav.go({ url: WEBSITE });
       },
       async exitApp() {
-        const exit = await lx.ui.confirm({ title: lx.app.t('api.exit'), message: lx.app.t('api.exitConfirm'), tone: 'danger', confirmText: lx.app.t('api.exitAction'), cancelText: lx.app.t('common.cancel') });
-        if (exit) await lx.host.exit();
+        const exit = await lx.ui.confirm(lx.app.t('api.exit'), { message: lx.app.t('api.exitConfirm'), tone: 'danger', confirmText: lx.app.t('api.exitAction'), cancelText: lx.app.t('common.cancel') });
+        if (exit) await lx.control.exit();
       },
     },
   }),

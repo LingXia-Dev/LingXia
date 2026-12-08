@@ -1,14 +1,11 @@
-import {
-  definePage,
-  isLxError,
-  lx,
-  type ConptyStatus,
-  type DownloadTask,
-  type TerminalFontSettings,
-  type TerminalSettingsPatch,
-  type TerminalSettingsSnapshot,
-  type TransferProgress,
-} from '@lingxia/logic';
+import { definePage, isLxError, lx, type DownloadTask, type TransferProgress } from '@lingxia/logic';
+import type {
+  ConptyStatus,
+  ControlSurfaceTerminalApi,
+  TerminalFontSettings,
+  TerminalSettingsPatch,
+  TerminalSettingsSnapshot,
+} from '@lingxia/logic/internal/terminal-settings';
 import { mergeSchemes, type SchemeEntry } from './schemes.ts';
 
 type Status = 'loading' | 'ready' | 'unavailable';
@@ -47,8 +44,9 @@ const initialData: SettingsData = {
   inlineImagesProgress: null,
 };
 
+// This lxapp's runtime mounts the settings members the public `lx` type leaves out.
 function terminal() {
-  return lx.host.terminal;
+  return lx.control.terminal as ControlSurfaceTerminalApi;
 }
 
 function isRevisionOutdated(error: unknown): boolean {
@@ -112,14 +110,14 @@ export default definePage({
       async onLoad() {
         // A single-page app opened on its own; the bar has nothing to go home to.
         void page.navigationBar.update({ homeButton: 'hidden' });
-        if (!lx.supports('host.terminal')) {
+        if (!lx.supports('control.terminal')) {
           page.update((d) => { d.status = 'unavailable'; });
           return;
         }
         const api = terminal();
         api.settings.onChange(show, { signal: page.signal });
         try {
-          const onWindows = lx.supports('host.terminal.conpty');
+          const onWindows = lx.supports('control.terminal.conpty');
           const [snapshot, schemes, fonts, inlineImages] = await Promise.all([
             api.settings.get(),
             api.colorSchemes.list(),
@@ -139,7 +137,7 @@ export default definePage({
         }
       },
       async onUnload() {
-        await download?.cancel();
+        download?.cancel();
         download = null;
       },
       actions: {
@@ -175,7 +173,7 @@ export default definePage({
         async setInlineImages({ enabled }: { enabled: boolean }): Promise<void> {
           const api = terminal().conpty;
           if (!enabled) {
-            await download?.cancel();
+            download?.cancel();
             download = null;
             const status = await api.setEnabled({ enabled: false });
             page.update((d) => { d.inlineImages = inlineImagesOf(status); d.inlineImagesProgress = null; });

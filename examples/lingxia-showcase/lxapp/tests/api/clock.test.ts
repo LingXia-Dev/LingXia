@@ -113,6 +113,7 @@ test("reject the test clock from inside app Logic", {
         readable: typeof clock.install === 'function',
         rejected: true,
         code: String(failure?.code || ''),
+        reason: String((error as { reason?: string } | null)?.reason || ''),
         message: String(failure?.message || error),
       };
     }
@@ -120,6 +121,7 @@ test("reject the test clock from inside app Logic", {
 
   expect(rejection.readable).toBe(true);
   expect(rejection.rejected).toBeTruthy();
-  expect(rejection.code).toBe('E_AUTOMATION');
+  expect(rejection.code).toBe('E_INVALID_STATE');
+  expect(rejection.reason).toBe('hostRunRequired');
   expect(rejection.message).toContain('host automation run');
 });

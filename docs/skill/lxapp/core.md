@@ -35,9 +35,9 @@ generates ([GPU View](./gpu/authoring.md#types-and-build)).
 
 - Import shapes from the same place: `import type { PickCodeResult } from '@lingxia/logic'`.
 - `lx` without the import is a type error that names it; a View never imports it
-  (`VIEW_LX` at build), it calls an action. Automation types come from
-  `@lingxia/logic/automation`; Logic `lx.automation()` needs the `automation`
-  (and, for other apps, `host`) [grant](../native/permissions.md).
+  (`VIEW_LX` at build), it calls an action. Automation is not on `lx`:
+  `import { automation } from '@lingxia/logic/automation'`; its drivers need the
+  `automation` (and, for other apps, `host`) [grant](../native/permissions.md).
 - Navigation takes a configured **page name**, never a path. A name computed at
   runtime needs `page as ConfiguredPageName`; another lxapp's page is a plain string.
 - Calls live in namespaces by subject, a few on `lx` itself; `lingxia api` lists them.
@@ -55,7 +55,9 @@ generates ([GPU View](./gpu/authoring.md#types-and-build)).
 - Every subscription returns its unsubscribe and takes `{ signal }`:
   `lx.network.status.watch(cb, { signal: page.signal })` ends with the page.
 - A call that waits on the network, a radio or a person takes `signal` instead of
-  a timeout (`AbortSignal.timeout(ms)`); abort rejects `E_ABORT`.
+  a timeout. `AbortSignal.timeout(ms)` firing rejects `E_TIMEOUT` (`name`
+  `'TimeoutError'`), so the toast says so; any other abort rejects `E_ABORT`.
+  `cause` is the signal's reason.
 
 ## Web globals
 
@@ -92,14 +94,15 @@ No lxapp keeps its own copy or offers its own picker.
 - What this lxapp renders in is on `lx.app`: `language` and `appearance`; every
   lxapp has them. Re-set the strings you hand to native chrome (modals, action
   sheets) when they change.
-- `lx.host.languagePreference` / `lx.host.appearancePreference` / `lx.host.contrastPreference`
+- `lx.control.preferences.language` / `.appearance` / `.contrast`
   are the user's choice (`'auto'` or a value; contrast `'more'` puts View pages in `env.highContrast`) and can be set. Only the Control app may call them;
   elsewhere they reject `E_PERMISSION_DENIED`. A system change under `'auto'`
   moves only the first pair.
 
 ## Features and permission
 
-- `lx.supports(key)` answers whether this host has a feature; `true` is not
+- `lx.supports(key)` answers whether this host has a feature; a key starts
+  with the namespace it guards (`control.tray`, `nav.window`). `true` is not
   permission, which surfaces at the call. Capability members are always
   present: without the feature they reject `E_NOT_SUPPORTED`.
 - `E_NOT_SUPPORTED` means this device cannot do it; input it cannot use is
@@ -123,8 +126,9 @@ No lxapp keeps its own copy or offers its own picker.
 
 A rejection means the operation failed, never that the user said no.
 Dismissable calls (`lx.ui.actionSheet`, every `lx.pick.*`, `lx.clipboard`
-reads) resolve a result discriminated on `status`; `lx.ui.confirm` resolves
-`false`.
+reads, `lx.network.wifi.connect`) resolve a result discriminated on `status`;
+`lx.ui.confirm` resolves `false`; an unanswered `lx.device.permission.request`
+resolves `'prompt'`.
 
 ```ts
 const scan = await lx.pick.code()
@@ -133,9 +137,10 @@ lx.ui.toast(scan.value)                    // narrowed: the payload is present
 ```
 
 Everything an `lx` call throws or rejects with is an `LxError`, argument refusals included
-(`E_INVALID_ARG`, named `TypeError`, the argument in `data`); an `lx` call never throws a bare
-`TypeError`. `message` is English for a log and is never shown. Show a failure by handing it to the
-toast, which words it by `code` in the app's language and shows nothing for `E_ABORT`:
+(`E_INVALID_ARG`, the argument in `data`); an `lx` call never throws a bare `TypeError`. Global `fetch` is the Web's: a network failure rejects with a `TypeError` whose `cause` is the `LxError`. Its `name`
+is `'LxError'`, or `'AbortError'`/`'TimeoutError'` for `E_ABORT`/`E_TIMEOUT`. `message` is English for a log and is never shown. Show a failure by handing it to the
+toast, which words it by `code` in the app's language and shows nothing for `E_ABORT` (a caller's
+own cancel; a `signal` timeout is `E_TIMEOUT` and is shown):
 
 ```ts
 try {
@@ -145,22 +150,24 @@ try {
 }
 ```
 
-A View's toaster takes the same: `useToast().show(e, { fallback })` (Liuli). `lx.ui.alert({ error: e })` titles
+A View's toaster takes the same: `useToast().show(e, { fallback })` (Liuli). `lx.ui.alert(e)` titles
 a dialog with the same words. Branch on `code` (and `reason`) only to act differently:
 
 ```ts
-import { LxError, lx } from '@lingxia/logic'
+import { isLxError, lx } from '@lingxia/logic'
 
 try {
   await lx.media.saveToLibrary(path)
 } catch (e) {
-  if (e instanceof LxError && e.code === 'E_PERMISSION_DENIED') return lx.ui.toast('Allow photo access in Settings')
+  if (isLxError(e, 'E_PERMISSION_DENIED')) return lx.ui.toast('Allow photo access in Settings')
   lx.ui.toast(e)
 }
 ```
 
-`isLxError(e, 'E_PERMISSION_DENIED')` does the same check for an error from another context or a mock. Where `code` alone
-does not say why, `e.reason` does (`'hostUpgradeRequired'`, `'stackFull'`, …): one `LxErrorReason` union, never `data`.
+`E_*` codes are LingXia's; an app's own code (`throw new LxError(message, { code: 'OUT_OF_STOCK' })`)
+is upper snake case without `E_`, `BRIDGE_` or `VIEW_`; under `lingxia dev` any other code
+makes the `new` throw `E_INVALID_ARG`. Only an `LxError` keeps its code across the bridge. Where `code` alone
+does not say why, `e.reason` does (`'hostUpgradeRequired'`, `'stackFull'`, …): one `LxErrorReason` union, never `data`; each reason comes with one code, so `isLxError(e, code)` narrows `e.reason` to that code's reasons.
 
 ## Logic and native APIs
 

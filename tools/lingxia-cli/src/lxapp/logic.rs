@@ -2733,7 +2733,7 @@ mod tests {
         .unwrap();
         fs::write(
             root.join("lxplugin.ts"),
-            "import { definePlugin, lx } from '@lingxia/logic';\nexport default definePlugin({ open() { return lx.plugin.open('checkout'); } });\n",
+            "import { definePlugin, lx } from '@lingxia/logic';\nexport default definePlugin({ open() { return lx.plugin.open({ page: 'checkout' }); } });\n",
         )
         .unwrap();
 

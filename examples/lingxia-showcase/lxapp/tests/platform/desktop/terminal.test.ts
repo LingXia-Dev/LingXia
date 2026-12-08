@@ -5,6 +5,7 @@ import type {
   TerminalPaneTree,
   TerminalWorkspaceSnapshot,
 } from '@lingxia/logic/automation';
+import type { ControlSurfaceTerminalApi } from '@lingxia/logic/internal/terminal-settings';
 
 const SETTINGS_APP_ID = 'app.lingxia.terminal-settings';
 
@@ -59,12 +60,12 @@ async function closeHandles(app: TestApp, key: string): Promise<void> {
 test('publishes and mutates the native nested pane tree without deferred layout', {
   id: 'DESKTOP-TERMINAL-001',
   timeout: 90_000,
-  covers: ['lx.nav.go', 'lx.host.terminal.open'],
+  covers: ['lx.nav.go', 'lx.control.terminal.open'],
 }, async (t) => {
   const app = t.automation.lxapp(SHOWCASE_APP_ID);
   const token = `automation-terminal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }, token) => {
-    const handle = await lx.host.terminal.open( { key: token, placement: 'main' });
+    const handle = await lx.control.terminal.open( { key: token, placement: 'main' });
     (globalThis as unknown as Record<string, unknown>).__terminalAutomationHandles = { terminal: handle };
   }, token);
   const surfaceId = await terminalSurfaceId(app, token);
@@ -120,7 +121,7 @@ test('keeps a maximized terminal maximized when a tab opens', {
   // An aside is the shape that can be maximized: `main` already fills the
   // content area, so it could not show the state being clobbered.
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }, token) => {
-    const handle = await lx.host.terminal.open( { key: token, placement: 'aside', edge: 'bottom' });
+    const handle = await lx.control.terminal.open( { key: token, placement: 'aside', edge: 'bottom' });
     (globalThis as unknown as Record<string, unknown>).__terminalTabAutomationHandles = { terminal: handle };
   }, token);
   const surfaceId = await terminalSurfaceId(app, token);
@@ -150,7 +151,7 @@ test('keeps a maximized terminal maximized when a tab opens', {
 test('applies a chosen color scheme to native chrome at once', {
   id: 'DESKTOP-TERMINAL-003',
   timeout: 90_000,
-  covers: ['lx.nav.go'],
+  covers: ['lx.control.workspace.open'],
 }, async (t) => {
   const app = t.automation.lxapp(SHOWCASE_APP_ID);
   const desktop = t.automation.desktop;
@@ -173,14 +174,15 @@ test('applies a chosen color scheme to native chrome at once', {
   // out, which says nothing about which surface never settled — and a native
   // surface and a bundled lxapp settle along different paths.
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }, token) => {
-    const terminal = await lx.host.terminal.open( { key: token, placement: 'main' });
+    const terminal = await lx.control.terminal.open( { key: token, placement: 'main' });
     (globalThis as unknown as Record<string, unknown>).__terminalThemeAutomationHandles = { terminal };
   }, token);
   const terminalId = await terminalSurfaceId(app, token);
   // Opening a bundled lxapp aside has to reach the host and come back, so it
   // is slower than the native surface above and pays a cold start on CI.
   await app.logic.eval({ timeout: 60_000 }, async ({ lx }, settingsAppId) => {
-    const settings = await lx.nav.go({ app: settingsAppId }, { placement: 'aside', edge: 'right' });
+    const settings = lx.control.workspace.open({ app: settingsAppId }, { placement: 'aside', edge: 'right' });
+    await settings.opened;
     const held = globalThis as unknown as Record<string, Record<string, unknown>>;
     held.__terminalThemeAutomationHandles.settings = settings;
   }, SETTINGS_APP_ID);
@@ -188,12 +190,12 @@ test('applies a chosen color scheme to native chrome at once', {
   const terminal = t.automation.terminal;
   const settingsApp = t.automation.lxapp(SETTINGS_APP_ID);
   let initial: TerminalWorkspaceSnapshot | undefined;
-  const previousAppearance = await app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  const previousAppearance = await app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
 
   try {
     await expect(settingsApp.view.testId('schemes')).toBeVisible({ timeout: 10_000 });
     const runtime = await settingsApp.logic.eval(async ({ lx }) => ({
-      terminal: typeof lx.host.terminal.settings.get,
+      terminal: typeof (lx.control.terminal as ControlSurfaceTerminalApi).settings.get,
       fileSystem: typeof lx.fs,
     }));
     expect(runtime.terminal).toBe('function');
@@ -220,7 +222,7 @@ test('applies a chosen color scheme to native chrome at once', {
     let cards = await shown();
     if (cards.length < 2) {
       await app.logic.eval(async ({ lx }) => {
-        await lx.host.appearancePreference.set('dark');
+        await lx.control.preferences.appearance.set('dark');
         return true;
       });
       cards = await waitFor(async () => {
@@ -233,7 +235,7 @@ test('applies a chosen color scheme to native chrome at once', {
     // Identical colors do not repaint, so choose a visibly different background.
     const target = cards.find((card) => card.background !== initial!.chrome.surface);
     if (!target) throw new Error('terminal settings did not show a visually distinct color scheme');
-    const slot = await settingsApp.logic.eval(async ({ lx }) => (await lx.host.terminal.settings.get()).effective.appearance);
+    const slot = await settingsApp.logic.eval(async ({ lx }) => (await (lx.control.terminal as ControlSurfaceTerminalApi).settings.get()).effective.appearance);
 
     await settingsApp.view.testId(`scheme-${target.name}`).click();
     const applied = await waitFor(async () => {
@@ -250,13 +252,13 @@ test('applies a chosen color scheme to native chrome at once', {
     await expect(settingsApp.view.testId(`scheme-${target.name}`)).toBeChecked();
   } finally {
     await app.logic.eval(async ({ lx }, previous) => {
-      if (previous !== null) await lx.host.appearancePreference.set(previous);
+      if (previous !== null) await lx.control.preferences.appearance.set(previous);
       return true;
     }, previousAppearance).catch(() => undefined);
     if (initial) {
       // Restores the workspace snapshot's config as the settings patch it was.
       await settingsApp.logic.eval({ timeout: 20_000 }, async ({ lx }, config) => {
-        const settings = lx.host.terminal.settings;
+        const { settings } = lx.control.terminal as ControlSurfaceTerminalApi;
         const current = await settings.get();
         await settings.update({ ...(config as object), ifRevision: current.revision });
       }, initial.config as unknown as JsonValue);

@@ -1,3 +1,5 @@
+import { LX_ERROR_CODES } from '@lingxia/logic/error';
+
 // Errors keep their code prefix (`VIEW_PROP: …`); render errors gain the JSX
 // sites and components they passed through.
 export function located(error, frame) {
@@ -13,20 +15,25 @@ export function located(error, frame) {
   return base;
 }
 
+// The names Logic gives the same codes, which other code checks to recognise a cancel or a timeout.
+const errorName = (code) => code === 'E_ABORT' ? 'AbortError' : code === 'E_TIMEOUT' ? 'TimeoutError' : 'LxError';
+
 export function bridgeError(code, message, data, reason) {
   const error = new Error(message ?? code);
-  error.name = 'LxError'; error.code = code;
+  error.name = errorName(code); error.code = code;
   if (reason !== undefined) error.reason = reason;
   if (data !== undefined) error.data = data;
   return error;
 }
 
-/** Whether `error` is an `LxError`, with `code` when given. */
-export function isLxError(error, code) {
-  if (!error || typeof error !== 'object') return false;
-  if (typeof error.code !== 'string' || error.code === '' || typeof error.message !== 'string') return false;
-  return code === undefined || error.code === code;
-}
+export { isLxError } from '@lingxia/logic/error';
+
+const GRAMMAR = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+const FRAMEWORK = new Set(LX_ERROR_CODES);
+/** Upper snake case: any code a failure may carry, `BRIDGE_` and `VIEW_` included. */
+export const codeShaped = code => typeof code === 'string' && GRAMMAR.test(code);
+/** A code a page may fail with: the framework's, or its own outside `E_`, `BRIDGE_` and `VIEW_`. */
+export const throwableCode = code => FRAMEWORK.has(code) || (codeShaped(code) && !/^(E|BRIDGE|VIEW)_/.test(code));
 
 /**
  * The `LxError` a hook shows. A failure the View raised itself (`VIEW_*`, or no code) is
@@ -34,7 +41,7 @@ export function isLxError(error, code) {
  */
 export function resourceError(error, onInternal) {
   if (typeof error?.code === 'string' && !error.code.startsWith('VIEW_')) return Object.freeze({
-    code: error.code, message: String(error.message ?? error.code),
+    name: errorName(error.code), code: error.code, message: String(error.message ?? error.code),
     ...(typeof error.reason === 'string' ? { reason: error.reason } : {}),
     ...(error.data !== undefined ? { data: error.data } : {}),
   });
@@ -44,7 +51,7 @@ export function resourceError(error, onInternal) {
     [code, message] = match ? [match[1], match[2]] : ['VIEW_ERROR', message];
   }
   onInternal?.(`${code}: ${message}`);
-  return Object.freeze({ code: 'E_INTERNAL', message, data: Object.freeze({ code, message }) });
+  return Object.freeze({ name: 'LxError', code: 'E_INTERNAL', message, data: Object.freeze({ code, message }) });
 }
 
 // Dev builds carry the page bundle's source map: `{ sources, mappings }`, with

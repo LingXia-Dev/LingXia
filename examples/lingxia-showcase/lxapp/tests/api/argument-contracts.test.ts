@@ -146,11 +146,11 @@ test('reject malformed clipboard arguments without touching the OS clipboard', {
 
   await assertRejections(t, app, [
     { label: 'write not object', api: 'clipboard.write', args: ['text'], code: 'E_INVALID_ARG' },
-    { label: 'write unknown type', api: 'clipboard.write', args: [{ type: 'html', text: 'x' }], code: 'E_INVALID_ARG' },
-    { label: 'write text missing', api: 'clipboard.write', args: [{ type: 'text' }], code: 'E_INVALID_ARG' },
-    { label: 'write image empty path', api: 'clipboard.write', args: [{ type: 'image', path: '' }], code: 'E_INVALID_ARG' },
-    { label: 'write image absolute', api: 'clipboard.write', args: [{ type: 'image', path: '/tmp/a.png' }], code: 'E_INVALID_ARG' },
-    { label: 'read unknown type', api: 'clipboard.read', args: [{ type: 'html' }], code: 'E_INVALID_ARG' },
+    { label: 'write unknown type', api: 'clipboard.write', args: [{ kind: 'html', text: 'x' }], code: 'E_INVALID_ARG' },
+    { label: 'write text missing', api: 'clipboard.write', args: [{ kind: 'text' }], code: 'E_INVALID_ARG' },
+    { label: 'write image empty path', api: 'clipboard.write', args: [{ kind: 'image', path: '' }], code: 'E_INVALID_ARG' },
+    { label: 'write image absolute', api: 'clipboard.write', args: [{ kind: 'image', path: '/tmp/a.png' }], code: 'E_INVALID_ARG' },
+    { label: 'read unknown type', api: 'clipboard.read', args: [{ kind: 'html' }], code: 'E_INVALID_ARG' },
     { label: 'read not object', api: 'clipboard.read', args: ['text'], code: 'E_INVALID_ARG' },
     {
       label: 'writeText oversized',
@@ -183,11 +183,11 @@ test('raise every lx failure as an LxError, refusals included', {
     const pageNative = (globalThis as { __LX_PAGE_NATIVE__?: { startRefresh(id: string): void } }).__LX_PAGE_NATIVE__;
     return {
       refusal: await shape(() => lx.fs.exists(undefined as never)),
-      abort: await shape(() => lx.ui.confirm({ title: 'never shown', signal: aborted.signal })),
+      abort: await shape(() => lx.ui.confirm('never shown', { signal: aborted.signal })),
       reasoned: await shape(() => pageNative?.startRefresh('no-such-page')),
     };
   });
-  expect(seen.refusal).toBe('true E_INVALID_ARG TypeError number -');
+  expect(seen.refusal).toBe('true E_INVALID_ARG LxError number -');
   expect(seen.abort).toBe('true E_ABORT AbortError undefined -');
-  expect(seen.reasoned).toBe('true E_INVALID_STATE Error undefined pageUnloaded');
+  expect(seen.reasoned).toBe('true E_INVALID_STATE LxError undefined pageUnloaded');
 });

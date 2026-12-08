@@ -43,7 +43,8 @@ fn image_failure(error: &lingxia_error::Error) -> String {
     let image = match error.code() {
         code::NOT_FOUND => "IMAGE_NOT_FOUND",
         code::NETWORK | code::TIMEOUT => "IMAGE_NETWORK",
-        code::QUOTA | code::OUT_OF_RANGE => "IMAGE_TOO_LARGE",
+        // Only a body past the fetch's byte bound is invalid data here.
+        code::QUOTA | code::INVALID_DATA => "IMAGE_TOO_LARGE",
         _ => "IMAGE_SOURCE",
     };
     format!("{image}: {}", error.message())

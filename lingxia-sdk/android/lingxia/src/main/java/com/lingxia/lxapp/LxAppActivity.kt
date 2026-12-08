@@ -900,62 +900,127 @@ class LxAppActivity : AppCompatActivity() {
             val action = event.action
             if (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) {
                 val payload = buildKeyEventPayload(event)
-                if (payload != null) {
-                    val eventType = if (action == KeyEvent.ACTION_DOWN) {
-                        NativeApi.KEY_EVENT_DOWN
-                    } else {
-                        NativeApi.KEY_EVENT_UP
-                    }
-                    runCatching {
-                        NativeApi.onKeyEvent(appId, eventType, payload)
-                    }.onFailure { error ->
-                        Log.w(TAG, "onKeyEvent failed: ${error.message}")
-                    }
+                val eventType = if (action == KeyEvent.ACTION_DOWN) {
+                    NativeApi.KEY_EVENT_DOWN
+                } else {
+                    NativeApi.KEY_EVENT_UP
+                }
+                runCatching {
+                    NativeApi.onKeyEvent(appId, eventType, payload)
+                }.onFailure { error ->
+                    Log.w(TAG, "onKeyEvent failed: ${error.message}")
                 }
             }
         }
         return super.dispatchKeyEvent(event)
     }
 
-    private fun buildKeyEventPayload(event: KeyEvent): String? {
-        val code = KeyEvent.keyCodeToString(event.keyCode)
-        val key = resolveKey(event, code)
-        if (key.isEmpty() && code.isEmpty()) return null
-
-        return JSONObject().apply {
-            put("key", key)
-            put("code", code)
+    private fun buildKeyEventPayload(event: KeyEvent): String =
+        JSONObject().apply {
+            put("key", resolveKey(event))
+            put("code", physicalCode(event.keyCode))
             if (event.isAltPressed) put("altKey", true)
             if (event.isCtrlPressed) put("ctrlKey", true)
             if (event.isShiftPressed) put("shiftKey", true)
             if (event.isMetaPressed) put("metaKey", true)
             if (event.repeatCount > 0) put("repeat", true)
         }.toString()
+
+    /** The W3C `KeyboardEvent.code` of a key; `Unidentified` for keys the Web has no code for. */
+    private fun physicalCode(keyCode: Int): String = when (keyCode) {
+        in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> "Key" + ('A' + (keyCode - KeyEvent.KEYCODE_A))
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> "Digit" + (keyCode - KeyEvent.KEYCODE_0)
+        in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> "Numpad" + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)
+        in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F" + (keyCode - KeyEvent.KEYCODE_F1 + 1)
+        KeyEvent.KEYCODE_ENTER -> "Enter"
+        KeyEvent.KEYCODE_NUMPAD_ENTER -> "NumpadEnter"
+        KeyEvent.KEYCODE_DEL -> "Backspace"
+        KeyEvent.KEYCODE_FORWARD_DEL -> "Delete"
+        KeyEvent.KEYCODE_TAB -> "Tab"
+        KeyEvent.KEYCODE_ESCAPE -> "Escape"
+        KeyEvent.KEYCODE_SPACE -> "Space"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
+        KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
+        KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
+        KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
+        KeyEvent.KEYCODE_MOVE_HOME -> "Home"
+        KeyEvent.KEYCODE_MOVE_END -> "End"
+        KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
+        KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
+        KeyEvent.KEYCODE_INSERT -> "Insert"
+        KeyEvent.KEYCODE_SHIFT_LEFT -> "ShiftLeft"
+        KeyEvent.KEYCODE_SHIFT_RIGHT -> "ShiftRight"
+        KeyEvent.KEYCODE_CTRL_LEFT -> "ControlLeft"
+        KeyEvent.KEYCODE_CTRL_RIGHT -> "ControlRight"
+        KeyEvent.KEYCODE_ALT_LEFT -> "AltLeft"
+        KeyEvent.KEYCODE_ALT_RIGHT -> "AltRight"
+        KeyEvent.KEYCODE_META_LEFT -> "MetaLeft"
+        KeyEvent.KEYCODE_META_RIGHT -> "MetaRight"
+        KeyEvent.KEYCODE_CAPS_LOCK -> "CapsLock"
+        KeyEvent.KEYCODE_MINUS -> "Minus"
+        KeyEvent.KEYCODE_EQUALS -> "Equal"
+        KeyEvent.KEYCODE_LEFT_BRACKET -> "BracketLeft"
+        KeyEvent.KEYCODE_RIGHT_BRACKET -> "BracketRight"
+        KeyEvent.KEYCODE_BACKSLASH -> "Backslash"
+        KeyEvent.KEYCODE_SEMICOLON -> "Semicolon"
+        KeyEvent.KEYCODE_APOSTROPHE -> "Quote"
+        KeyEvent.KEYCODE_GRAVE -> "Backquote"
+        KeyEvent.KEYCODE_COMMA -> "Comma"
+        KeyEvent.KEYCODE_PERIOD -> "Period"
+        KeyEvent.KEYCODE_SLASH -> "Slash"
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "MediaPlayPause"
+        KeyEvent.KEYCODE_MEDIA_STOP -> "MediaStop"
+        KeyEvent.KEYCODE_MEDIA_NEXT -> "MediaTrackNext"
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "MediaTrackPrevious"
+        KeyEvent.KEYCODE_VOLUME_UP -> "AudioVolumeUp"
+        KeyEvent.KEYCODE_VOLUME_DOWN -> "AudioVolumeDown"
+        KeyEvent.KEYCODE_VOLUME_MUTE -> "AudioVolumeMute"
+        else -> "Unidentified"
     }
 
-    private fun resolveKey(event: KeyEvent, code: String): String {
+    /** The W3C `KeyboardEvent.key`: a named key's name, else the character the key types. */
+    private fun resolveKey(event: KeyEvent): String {
+        namedKey(event.keyCode)?.let { return it }
         val unicode = event.getUnicodeChar(event.metaState)
-        if (unicode != 0) {
+        // A control character (Enter's "\n", Tab's "\t") never stands for a key; its name does.
+        if (unicode != 0 && !Character.isISOControl(unicode)) {
             return String(Character.toChars(unicode))
         }
+        return "Unidentified"
+    }
 
-        return when (event.keyCode) {
-            KeyEvent.KEYCODE_ENTER -> "Enter"
-            KeyEvent.KEYCODE_DEL -> "Backspace"
-            KeyEvent.KEYCODE_TAB -> "Tab"
-            KeyEvent.KEYCODE_ESCAPE -> "Escape"
-            KeyEvent.KEYCODE_BACK -> "Back"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
-            KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
-            KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
-            KeyEvent.KEYCODE_SPACE -> " "
-            KeyEvent.KEYCODE_MOVE_HOME -> "Home"
-            KeyEvent.KEYCODE_MOVE_END -> "End"
-            KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
-            KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
-            else -> code.removePrefix("KEYCODE_")
-        }
+    private fun namedKey(keyCode: Int): String? = when (keyCode) {
+        in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F" + (keyCode - KeyEvent.KEYCODE_F1 + 1)
+        // A remote's center button confirms, as Enter does.
+        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> "Enter"
+        KeyEvent.KEYCODE_DEL -> "Backspace"
+        KeyEvent.KEYCODE_FORWARD_DEL -> "Delete"
+        KeyEvent.KEYCODE_TAB -> "Tab"
+        KeyEvent.KEYCODE_ESCAPE -> "Escape"
+        KeyEvent.KEYCODE_BACK -> "BrowserBack"
+        KeyEvent.KEYCODE_MENU -> "ContextMenu"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
+        KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
+        KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
+        KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
+        KeyEvent.KEYCODE_MOVE_HOME -> "Home"
+        KeyEvent.KEYCODE_MOVE_END -> "End"
+        KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
+        KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
+        KeyEvent.KEYCODE_INSERT -> "Insert"
+        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> "Shift"
+        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> "Control"
+        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> "Alt"
+        KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT -> "Meta"
+        KeyEvent.KEYCODE_CAPS_LOCK -> "CapsLock"
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "MediaPlayPause"
+        KeyEvent.KEYCODE_MEDIA_STOP -> "MediaStop"
+        KeyEvent.KEYCODE_MEDIA_NEXT -> "MediaTrackNext"
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "MediaTrackPrevious"
+        KeyEvent.KEYCODE_VOLUME_UP -> "AudioVolumeUp"
+        KeyEvent.KEYCODE_VOLUME_DOWN -> "AudioVolumeDown"
+        KeyEvent.KEYCODE_VOLUME_MUTE -> "AudioVolumeMute"
+        else -> null
     }
 
     override fun onPause() {

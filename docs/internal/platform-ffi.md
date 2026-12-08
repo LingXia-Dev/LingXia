@@ -69,7 +69,7 @@ siblings turn the absence into `NOT_SUPPORTED`.
   feature unification turns the fake on.
 - **`Capabilities`**: each platform answers `HostCapabilities::capabilities()` next to its
   implementation (desktop and handheld groups, badge, permissions, pickers); probed facts such as
-  macOS autostart or the Windows host tray are read there. `lx.supports`, `lx.host.badge`,
+  macOS autostart or the Windows host tray are read there. `lx.supports`, `lx.control.badge`,
   window placement and the immersive tab-bar inset read this value, never the build target, so
   the fake can answer as any host. A "no" there matches a not-supported call.
 - **Notification activation envelope**: Android, HarmonyOS, and Windows share the `lxnotify:v1:`

@@ -342,7 +342,8 @@ pub(crate) fn js_value_to_json_string(value: JSValue) -> Result<String, lingxia_
     Ok("null".to_string())
 }
 
-/// What a Logic script threw: a coded throw keeps its code and data, anything else is `E_INTERNAL`.
+/// What a Logic script threw: an `LxError` keeps its code, reason and data; anything else is
+/// `E_INTERNAL`, so a stray `code` field (Node's `ENOENT`) never reads as a LingXia code.
 pub(crate) fn thrown_error(ctx: &JSContext, error: RongJSError) -> lingxia_error::Error {
     if let Some(thrown) = error.thrown_value(ctx) {
         if thrown.is_string() {
@@ -355,7 +356,8 @@ pub(crate) fn thrown_error(ctx: &JSContext, error: RongJSError) -> lingxia_error
                 .get::<_, String>("name")
                 .unwrap_or_else(|_| "Error".to_string());
             if let Ok(message) = object.get::<_, String>("message") {
-                if let Ok(code) = object.get::<_, String>("code") {
+                let code = object.get::<_, String>("code").ok();
+                if let Some(code) = code.clone().filter(|_| is_lx_error(ctx, &object)) {
                     let data = object
                         .get::<_, JSValue>("data")
                         .ok()
@@ -368,11 +370,30 @@ pub(crate) fn thrown_error(ctx: &JSContext, error: RongJSError) -> lingxia_error
                         _ => error,
                     };
                 }
-                return lingxia_error::Error::internal(format!("{name}: {message}"));
+                // A rethrown Web abort (`fetch` with a signal) is still the caller's cancel or
+                // deadline, not a framework bug.
+                match name.as_str() {
+                    "AbortError" => return lingxia_error::Error::aborted(message),
+                    "TimeoutError" => return lingxia_error::Error::timeout(message),
+                    _ => {}
+                }
+                return lingxia_error::Error::internal(match code {
+                    Some(code) => format!("{name} ({code}): {message}"),
+                    None => format!("{name}: {message}"),
+                });
             }
         }
     }
     crate::rong_error(error)
+}
+
+/// `object instanceof LxError`, the class the Logic runtime registers under `Symbol.for`.
+fn is_lx_error(ctx: &JSContext, object: &rong::JSObject) -> bool {
+    const IS_LX_ERROR: &str = "(e) => { const LxError = globalThis[Symbol.for('lingxia.LxError')]; \
+        return typeof LxError === 'function' && e instanceof LxError; }";
+    ctx.eval::<rong::JSFunc>(Source::from_bytes(IS_LX_ERROR))
+        .and_then(|check| check.call::<_, bool>(None, (object.clone(),)))
+        .unwrap_or(false)
 }
 
 /// Wraps the caller's script so that `lx` inside it is a recording proxy.
@@ -2275,17 +2296,17 @@ mod eval_script_shape_tests {
     #[test]
     fn await_without_semicolon_is_a_function_body() {
         assert!(script_looks_like_function_body(
-            r#"await lx.host.languagePreference.set("zh-CN")"#
+            r#"await lx.control.preferences.language.set("zh-CN")"#
         ));
         assert!(script_looks_like_function_body(
-            "await(lx.host.cache.clear())"
+            "await(lx.control.cache.clear())"
         ));
     }
 
     #[test]
     fn return_and_declarations_are_function_bodies() {
         assert!(script_looks_like_function_body(
-            "return lx.host.languagePreference.get()"
+            "return lx.control.preferences.language.get()"
         ));
         assert!(script_looks_like_function_body("const x = 1; return x"));
     }
@@ -2295,7 +2316,12 @@ mod eval_script_shape_tests {
         assert!(!script_looks_like_function_body("lx.host.info"));
     }
 
-    /// An `lx.*` rejection reaches the eval caller with its code and data.
+    /// The runtime's `LxError` class, as the Logic runtime registers it.
+    const LX_ERROR_CLASS: &str =
+        "globalThis[Symbol.for('lingxia.LxError')] = class LxError extends Error {};";
+
+    /// An `LxError` reaches the eval caller with its code and data; another object with a `code`
+    /// is `E_INTERNAL`.
     #[test]
     fn a_coded_rejection_keeps_its_code_and_data() {
         use rong::{Rong, RongJS};
@@ -2303,7 +2329,7 @@ mod eval_script_shape_tests {
             .enable_all()
             .build()
             .unwrap();
-        let error = rt.block_on(async {
+        let thrown = rt.block_on(async {
             let pool = Rong::<RongJS>::builder()
                 .shared()
                 .workers(1)
@@ -2312,29 +2338,88 @@ mod eval_script_shape_tests {
             let worker = pool.worker(0).unwrap();
             let handle = worker
                 .spawn(
-                    async move |js_runtime, _receiver| -> rong::JSResult<lingxia_error::Error> {
+                    async move |js_runtime, _receiver| -> rong::JSResult<Vec<lingxia_error::Error>> {
                         let ctx = js_runtime.context();
-                        let script = "(async () => { const e = new Error('Wi-Fi is off'); \
-                        e.code = 'E_INVALID_STATE'; e.data = { ssid: 'home' }; throw e; })()";
-                        let super::EvalError::Thrown(error) =
-                            super::eval_logic_script_inner(&ctx, script, false)
-                                .await
-                                .unwrap_err()
-                        else {
-                            panic!("the script's throw must be reported as thrown");
-                        };
-                        Ok(error)
+                        ctx.eval::<()>(rong::Source::from_bytes(LX_ERROR_CLASS))?;
+                        let mut thrown = Vec::new();
+                        for class in ["globalThis[Symbol.for('lingxia.LxError')]", "Error"] {
+                            let script = format!(
+                                "(async () => {{ const e = new ({class})('Wi-Fi is off'); \
+                                 e.code = 'E_INVALID_STATE'; e.data = {{ ssid: 'home' }}; throw e; }})()"
+                            );
+                            let super::EvalError::Thrown(error) =
+                                super::eval_logic_script_inner(&ctx, &script, false)
+                                    .await
+                                    .unwrap_err()
+                            else {
+                                panic!("the script's throw must be reported as thrown");
+                            };
+                            thrown.push(error);
+                        }
+                        Ok(thrown)
                     },
                 )
                 .await
                 .unwrap();
-            let error = handle.join().await.unwrap();
+            let thrown = handle.join().await.unwrap();
             pool.shutdown().unwrap();
-            error
+            thrown
         });
-        assert_eq!(error.code(), "E_INVALID_STATE");
-        assert_eq!(error.message(), "Wi-Fi is off");
-        assert_eq!(error.data(), Some(&serde_json::json!({ "ssid": "home" })));
+        let [lx, plain] = &thrown[..] else {
+            panic!("two throws: {thrown:?}");
+        };
+        assert_eq!(lx.code(), "E_INVALID_STATE");
+        assert_eq!(lx.message(), "Wi-Fi is off");
+        assert_eq!(lx.data(), Some(&serde_json::json!({ "ssid": "home" })));
+        assert_eq!(plain.code(), "E_INTERNAL");
+    }
+
+    /// A rethrown Web `AbortError` or `TimeoutError` keeps its meaning; another Web error is
+    /// `E_INTERNAL`.
+    #[test]
+    fn a_rethrown_web_abort_keeps_its_meaning() {
+        use rong::{Rong, RongJS};
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let codes = rt.block_on(async {
+            let pool = Rong::<RongJS>::builder()
+                .shared()
+                .workers(1)
+                .build()
+                .unwrap();
+            let worker = pool.worker(0).unwrap();
+            let handle = worker
+                .spawn(
+                    async move |js_runtime, _receiver| -> rong::JSResult<Vec<String>> {
+                        let ctx = js_runtime.context();
+                        ctx.eval::<()>(rong::Source::from_bytes(LX_ERROR_CLASS))?;
+                        let mut codes = Vec::new();
+                        for name in ["AbortError", "TimeoutError", "TypeError"] {
+                            let script = format!(
+                                "(async () => {{ const e = new Error('fetch ended'); \
+                                 e.name = '{name}'; throw e; }})()"
+                            );
+                            let super::EvalError::Thrown(error) =
+                                super::eval_logic_script_inner(&ctx, &script, false)
+                                    .await
+                                    .unwrap_err()
+                            else {
+                                panic!("the script's throw must be reported as thrown");
+                            };
+                            codes.push(error.code().to_string());
+                        }
+                        Ok(codes)
+                    },
+                )
+                .await
+                .unwrap();
+            let codes = handle.join().await.unwrap();
+            pool.shutdown().unwrap();
+            codes
+        });
+        assert_eq!(codes, ["E_ABORT", "E_TIMEOUT", "E_INTERNAL"]);
     }
 }
 

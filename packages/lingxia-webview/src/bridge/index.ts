@@ -14,12 +14,12 @@ export type {
   ChannelOptions,
   ChannelOpenOptions,
   BridgeErrorCode,
-  ChannelEventName,
   DataSubscriber,
   ErrorInfo,
   LingXiaBridgeInterface,
   LxChannel,
   LxError,
+  LxFailure,
   LxMethod,
   LxMethodParams,
   LxMethodResult,
@@ -30,10 +30,10 @@ export type {
   NativeStream,
   NotifyOptions,
   InvokeOptions,
+  SignalOptions,
   StateInfo,
   StreamCallOptions,
   StreamOptions,
-  StreamEventName,
 } from './types';
 
 export {

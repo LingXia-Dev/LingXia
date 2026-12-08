@@ -90,7 +90,7 @@ export function render({ data, actions }: View) {
                     </view>
                     <text className="text-sm font-semibold">{event.ssid || '--'}</text>
                     <text className="text-[11px] text-muted">
-                      {t('wifi.eventState', { state: event.state ?? (event.connected === undefined ? '--' : event.connected ? t('wifi.connected') : t('wifi.disconnected')) })}
+                      {t('wifi.eventState', { state: event.connected ? t('wifi.connected') : t('wifi.disconnected') })}
                     </text>
                     <text className="text-[11px] text-muted">{`Secure: ${event.secure === undefined ? '--' : event.secure ? 'Yes' : 'No'}`}</text>
                   </view>

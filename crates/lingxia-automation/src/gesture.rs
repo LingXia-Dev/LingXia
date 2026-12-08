@@ -2,7 +2,7 @@
 //! injected into the host window, so page chrome handles them as a user's.
 //! Never a DOM or core shortcut.
 
-use crate::error::{E_UNSUPPORTED, coded};
+use crate::error::{E_NOT_SUPPORTED, coded};
 use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use crate::{auto_err, require_host_context};
 use lingxia_error::Error;
@@ -23,7 +23,7 @@ fn illegal_ctor() -> RongJSError {
 
 fn platform_err(err: Error) -> RongJSError {
     if err.is(lingxia_error::code::NOT_SUPPORTED) {
-        coded(E_UNSUPPORTED, err.message().to_string()).into()
+        coded(E_NOT_SUPPORTED, err.message().to_string()).into()
     } else {
         auto_err(err.to_string())
     }
@@ -182,7 +182,7 @@ fn parse<T: serde::de::DeserializeOwned>(object: Option<JSObject>, api: &str) ->
         Some(object) => js_object_to_json(&object)?,
         None => serde_json::Value::Object(Default::default()),
     };
-    serde_json::from_value(value).map_err(|e| auto_err(format!("{api}: {e}")))
+    serde_json::from_value(value).map_err(|e| crate::error::invalid_arg(format!("{api}: {e}")))
 }
 
 fn page_target(app: &Arc<LxApp>, page: Option<&str>) -> JSResult<GestureTarget> {
@@ -190,7 +190,7 @@ fn page_target(app: &Arc<LxApp>, page: Option<&str>) -> JSResult<GestureTarget> 
 }
 
 fn platform() -> JSResult<Arc<lingxia_platform::Platform>> {
-    lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))
+    lxapp::get_platform().ok_or_else(|| crate::error::invalid_state("platform is not initialized"))
 }
 
 /// A WebView app has no page input where the host reaches GPU pages only.
@@ -240,7 +240,7 @@ impl JSPageGesture {
                 page_target(&app, options.page.as_deref())?
             }
             Some(other) => {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "window: expected a window id or true, got {other}"
                 )));
             }
@@ -301,7 +301,7 @@ impl JSPageGesture {
             "landscape" => true,
             "portrait" => false,
             other => {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "orientation must be landscape or portrait, not {other}"
                 )));
             }
@@ -373,7 +373,7 @@ impl JSPageGesture {
     }
 
     /// The page's pull-to-refresh indicator `{phase, offset}`; rejects with
-    /// `E_UNSUPPORTED` when the page has none.
+    /// `E_NOT_SUPPORTED` when the page has none.
     #[js_method(rename = "refreshIndicator")]
     async fn refresh_indicator(
         &self,
@@ -394,7 +394,7 @@ impl JSPageGesture {
             .map_err(platform_err)?
             .ok_or_else(|| {
                 coded(
-                    E_UNSUPPORTED,
+                    E_NOT_SUPPORTED,
                     "this page has no pull-to-refresh indicator (its config sets no pullToRefresh)",
                 )
             })?;
@@ -411,7 +411,9 @@ impl JSPageGesture {
         let options: EdgeBackOptions = parse(options.0, "gesture.edgeBack")?;
         let edge = options.edge.unwrap_or(FlingDirection::Left);
         if !matches!(edge, FlingDirection::Left | FlingDirection::Right) {
-            return Err(auto_err("edgeBack: edge must be left or right"));
+            return Err(crate::error::invalid_arg(
+                "edgeBack: edge must be left or right",
+            ));
         }
         let result = platform()?
             .perform_edge_back(options.window, edge)

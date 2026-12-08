@@ -13,16 +13,19 @@ const lesson = () =>
 
 function fakeChannel() {
   const sent = [];
-  const handlers = { data: new Set(), close: new Set() };
+  const handlers = { data: new Set() };
+  let settle;
+  const closed = new Promise(resolve => { settle = resolve; });
   return {
+    closed,
     sent,
     send: msg => sent.push(msg),
-    on(event, fn) {
-      handlers[event].add(fn);
-      return () => handlers[event].delete(fn);
+    onData(fn) {
+      handlers.data.add(fn);
+      return () => handlers.data.delete(fn);
     },
     emit: msg => [...handlers.data].forEach(fn => fn(msg)),
-    close: () => [...handlers.close].forEach(fn => fn({ code: 'closed', reason: '' })),
+    close: () => (settle({}), closed),
   };
 }
 
@@ -283,7 +286,7 @@ describe('Shared sources', () => {
     const first = fakeChannel();
     syncDoc({ doc: 'w3', role: 'editor' }, first);
     assert.equal(source.getState().viewers, 1);
-    first.close();
+    await first.close();
     unload();
     const seen = updates;
     assert.equal(source.getState().viewers, 0);

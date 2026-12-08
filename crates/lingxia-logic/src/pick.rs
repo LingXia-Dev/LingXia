@@ -33,8 +33,8 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 }
 
 /// Run a system picker until it answers, `signal` aborts, or its page (`owner`) unloads. An abort
-/// rejects `E_ABORT` at once; the page unloading settles it as `canceled()`, as the person closing
-/// it would. Either way the picker stays until the person closes it, and what it returns then is
+/// rejects at once (`E_ABORT`, or `E_TIMEOUT` for `AbortSignal.timeout`); the page unloading
+/// settles it as `canceled()`, as the person closing it would. Either way the picker stays until the person closes it, and what it returns then is
 /// dropped, with the copies it made in the app's temp area deleted. An already-aborted signal
 /// rejects first.
 pub(crate) async fn abortable<T: 'static>(
@@ -51,7 +51,7 @@ pub(crate) async fn abortable<T: 'static>(
     if let Some(signal) = signal {
         crate::task_object::validate_abort_signal(Some(&signal))?;
         if signal.get::<_, bool>("aborted")? {
-            return Err(crate::task_object::abort_error());
+            return Err(crate::task_object::signal_abort_error(ctx, &signal));
         }
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
         let tx = std::cell::RefCell::new(Some(tx));
@@ -95,9 +95,12 @@ pub(crate) async fn abortable<T: 'static>(
                     discard(late);
                 }
             }));
-            match ended {
-                Either::Left(_) => Err(crate::task_object::abort_error()),
-                Either::Right(_) => Ok(canceled()),
+            match (ended, &listener) {
+                (Either::Left(_), Some((signal, _))) => {
+                    Err(crate::task_object::signal_abort_error(ctx, signal))
+                }
+                (Either::Left(_), None) => Err(crate::task_object::abort_error()),
+                (Either::Right(_), _) => Ok(canceled()),
             }
         }
     };

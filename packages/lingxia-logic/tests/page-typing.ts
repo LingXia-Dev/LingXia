@@ -11,8 +11,10 @@ void nestedViewIsReadonly;
 
 defineApp({
   onLaunch() {
-    this.refresh();
+    // @ts-expect-error hooks run with `this` undefined
+    this.onShow;
   },
+  // @ts-expect-error an App takes hooks only
   refresh() {},
 });
 

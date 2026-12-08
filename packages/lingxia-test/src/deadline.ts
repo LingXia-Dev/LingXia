@@ -2,8 +2,9 @@ import { runnerClearTimeout, runnerSetTimeout } from "./pending.js";
 
 /**
  * A fixture call or budget ran out: `t.waitFor`, `waitForCall`, a driver
- * call raced against an action budget or timing out itself (its own code is
- * `cause.code` and `data.driverCode`), cleanup, or the spec itself.
+ * call raced against an action budget or timing out itself (its own code and
+ * reason are `cause.code` and `cause.reason`, and `data.driverCode` and
+ * `data.driverReason`), cleanup, or the spec itself.
  */
 export class TimeoutError extends Error {
   override readonly name = "TimeoutError";
@@ -11,8 +12,18 @@ export class TimeoutError extends Error {
   data?: unknown;
 }
 
-/** The driver codes a fixture call reports as `E_TIMEOUT`. */
-const DRIVER_TIMEOUT_CODES = new Set(["E_AUTOMATION_TIMEOUT", "E_EVAL_TIMEOUT", "E_DESKTOP_TIMEOUT", "timeout"]);
+/** The reasons of a driver's own `E_TIMEOUT`: a wait, or an evaluation that did not settle. */
+const DRIVER_TIMEOUT_REASONS = new Set(["automationWaitTimedOut", "evalTimedOut"]);
+
+/**
+ * A driver wait that ran out. A page action's own `E_TIMEOUT` passes through
+ * verbatim, so the driver's is told apart by its reason.
+ */
+export function isDriverTimeout(error: unknown): boolean {
+  const code = errorCode(error);
+  if (code === "timeout") return true;
+  return code === "E_TIMEOUT" && DRIVER_TIMEOUT_REASONS.has((error as { reason?: unknown }).reason as string);
+}
 
 /**
  * One timeout code at the fixture boundary: a driver rejection that timed
@@ -20,11 +31,13 @@ const DRIVER_TIMEOUT_CODES = new Set(["E_AUTOMATION_TIMEOUT", "E_EVAL_TIMEOUT", 
  * else passes through.
  */
 export function asFixtureTimeout(error: unknown): unknown {
+  if (error instanceof TimeoutError || !isDriverTimeout(error)) return error;
   const code = errorCode(error);
-  if (code === undefined || !DRIVER_TIMEOUT_CODES.has(code)) return error;
+  const reason = (error as { reason?: unknown }).reason;
   const timeout = new TimeoutError(error instanceof Error ? error.message : String(error));
   const data = (error as { data?: unknown }).data;
-  timeout.data = data && typeof data === "object" ? { ...(data as object), driverCode: code } : { driverCode: code };
+  const driver = typeof reason === "string" ? { driverCode: code, driverReason: reason } : { driverCode: code };
+  timeout.data = data && typeof data === "object" ? { ...(data as object), ...driver } : driver;
   (timeout as { cause?: unknown }).cause = error;
   return timeout;
 }
@@ -154,7 +167,8 @@ export function isPreDispatchPageError(error: unknown): boolean {
 export function isElementRefusal(error: unknown): boolean {
   const code = errorCode(error);
   // A dropped act never ran, so resolving again and resending is safe.
-  return code === "E_ELEMENT_NOT_FOUND" || code === "E_ELEMENT_NOT_INTERACTABLE" || code === "E_ACT_DROPPED";
+  if (code === "E_NOT_FOUND") return (error as { reason?: unknown }).reason === "elementNotFound";
+  return code === "E_ELEMENT_NOT_INTERACTABLE" || code === "E_ACT_DROPPED";
 }
 
 /**

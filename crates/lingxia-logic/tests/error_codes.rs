@@ -58,6 +58,13 @@ fn every_thrown_code_is_in_the_published_union() {
     for crate_dir in ["crates/lingxia-logic/src", "crates/lingxia-lxapp/src"] {
         rust_files(&repo().join(crate_dir), &mut files);
     }
+    // rong's own codes, named only where they are translated into the published set, and the
+    // made-up code a dev session refuses.
+    let translated = [
+        ("storage.rs", "E_OUT_OF_RANGE"),
+        ("storage.rs", "E_TYPE"),
+        ("errors.rs", "E_FOO"),
+    ];
     let mut strays = Vec::new();
     for file in files {
         // `lx.automation()` publishes its own code set.
@@ -67,8 +74,10 @@ fn every_thrown_code_is_in_the_published_union() {
         }
         let text = fs::read_to_string(&file).unwrap();
         for code in codes_in(&text) {
-            // rong may still raise E_TYPE for a wrong-typed field; our own refusals are E_INVALID_ARG.
-            if code == "E_TYPE" || !allowed.contains(&code) {
+            if translated.contains(&(&*name, code.as_str())) {
+                continue;
+            }
+            if !allowed.contains(&code) {
                 strays.push(format!("{}: {code}", file.display()));
             }
         }

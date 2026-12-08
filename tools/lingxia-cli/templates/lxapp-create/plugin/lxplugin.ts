@@ -7,7 +7,8 @@ export default definePlugin({
   },
 
   async openFlow(params?: FlowParams) {
-    return lx.plugin.open('home', {
+    return lx.plugin.open({
+      page: 'home',
       params: {
         prompt: params?.prompt ?? 'Confirm from {{APP_DISPLAY_NAME}}',
       },

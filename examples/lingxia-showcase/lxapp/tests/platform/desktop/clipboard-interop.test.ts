@@ -22,7 +22,7 @@ test('lx.clipboard reads and writes the same clipboard the OS sees', {
     'lx.clipboard.readText',
     'lx.clipboard.writeText',
     'lx.clipboard.clear',
-    'lx.clipboard.types',
+    'lx.clipboard.kinds',
     'DesktopClipboard.get',
     'DesktopClipboard.set',
   ],
@@ -50,7 +50,7 @@ test('lx.clipboard reads and writes the same clipboard the OS sees', {
   await desktop.set({ text: fromOs });
   const seen = await app.logic.eval(async ({ lx }) => {
     const read = await lx.clipboard.readText();
-    const types = await lx.clipboard.types();
+    const types = await lx.clipboard.kinds();
     return {
       status: read.status,
       empty: (read.status === 'canceled') ? null : read.text === undefined,

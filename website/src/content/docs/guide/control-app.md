@@ -5,49 +5,50 @@ sidebar:
   order: 8
 ---
 
-A product is one app to its user, but several lxapps to the runtime: the home lxapp the host ships, host-bundled Settings screens, and guests the user opens later. They share the same `lx.*` surface and can even share an app id. **Whether a call is allowed is answered from the session class the host created**, not from the code that is running.
+A product is one app to its user, but several lxapps to the runtime: the Control app the host ships, host-bundled Settings screens, and guests the user opens later. They share the same `lx.*` surface and can even share an app id. **Whether a call is allowed is answered from the session class the host created**, not from the code that is running.
 
 ## Three session classes
 
 | Class | Which session | How it is designated |
 |---|---|---|
-| **Control app** | The product's own home lxapp — at most one, and only if the product has one | `app.homeAppId` in `lingxia.yaml` |
+| **Control app** | The product's own lxapp — at most one, and only if the product has one. It opens at launch when the main surface is an lxapp, and it alone may call `lx.control` | `app.controlAppId` in `lingxia.yaml` |
 | **Control surface** | A Settings screen the host itself bundles (for example Terminal Settings) | Opened by the Control app; must be host-bundled |
 | **Standard app** | Guests, downloaded lxapps, anything the user opens | The default |
 
-The classes are disjoint: a control surface reaches none of the Control app's calls, and the reverse. Re-opening the home lxapp as a guest elsewhere yields a Standard app with the same app id and the same code. A desktop host with `--control native` and no home lxapp has no Control app session.
+The classes are disjoint: a control surface reaches none of the Control app's calls, and the reverse. Re-opening the Control app as a guest elsewhere yields a Standard app with the same app id and the same code. A desktop host with `--control native` has no Control app session.
 
 ## Check before offering product settings
 
 ```ts
 if (lx.app.info.role !== 'control') return  // offer nothing that needs it
-await lx.host.appearancePreference.set('dark')
+await lx.control.preferences.appearance.set('dark')
 ```
 
-`lx.app.info.role` is `'control'`, `'control_surface'` or `'guest'`. Control-only members exist for every lxapp and refuse the wrong class when called, so check the role before showing UI that depends on them.
+`lx.app.info.role` is `'control'`, `'controlSurface'` or `'guest'`. `lx.control` exists for every lxapp and refuse the wrong class when called, so check the role before showing UI that depends on them.
 
 ## What only the Control app may call
 
-Calls that act on the product rather than the calling lxapp:
+Everything under `lx.control`, the calls that act on the product rather than the calling lxapp:
 
-- most of `lx.host` — `exit()`, `badge`, `tray`, `cache`, `update`, `autostart`, `serviceEnv`, the `languagePreference` / `appearancePreference` / `contrastPreference` settings, and `workspace` (open, find and move surfaces)
-- `lx.shell` — `sidebarActions` and `appDisplay` (the name and icon the host shows)
-- opening or moving another lxapp into the main area or an aside (`lx.nav.go({ app }, { placement: 'main' | 'aside' })`)
+- `exit()`, `activate()`, `screenshot()`, `badge`, `tray`, `cache`, `update`, `autostart`, `serviceEnv`
+- `preferences` — the product's `language`, `appearance` and `contrast` (control surfaces may call these too)
+- `sidebarActions` and `appDisplay` (the name and icon the host shows)
+- `workspace` — open another lxapp or a declared surface into the main area or an aside (`lx.control.workspace.open({ app }, { placement: 'main' | 'aside' })`), and find, list, collapse, restore and move surfaces
 
-Each member's declaration says `Control app only`; `lingxia api <member>` shows it. Every lxapp reads what it renders in from `lx.app.language` and `lx.app.appearance`, and a GPU page reads contrast from `env.highContrast`. Updates to the lxapp's own bundle stay on `lx.app.update`.
+Everything outside `lx.control` is open to every lxapp. Every lxapp reads what it renders in from `lx.app.language` and `lx.app.appearance`, and a GPU page reads contrast from `env.highContrast`. Updates to the lxapp's own bundle stay on `lx.app.update`.
 
-The Terminal Settings members (`lx.host.terminal.settings`, `colorSchemes`, `fonts`) belong to the control surface; the Control app opens that screen instead of calling them.
+The terminal's settings, color schemes and fonts are edited only by the bundled Terminal Settings screen, a control surface; they are not part of `lx`, and the Control app opens that screen instead.
 
 ## Refusal
 
 A call from the wrong class rejects with `E_PERMISSION_DENIED` and names the admitted class:
 
 ```text
-lx.host.exit is only available in the Control app
+lx.control.exit is only available in the Control app
 ```
 
 Treat it as a design signal: ask the Control app to do the product work; do not retry or impersonate it. It is never the user declining (that resolves `status: 'canceled'`) and never a missing capability (`lx.supports()` answers that).
 
 Privileges such as `downloads` and `automation` are host grants, separate from the class, and every use rechecks the live grant.
 
-See [Native host apps](../native-host-apps/) for how `homeAppId` is set, and [Adaptive surfaces](../adaptive-surfaces/) for sidebar actions and surfaces.
+See [Native host apps](../native-host-apps/) for how `controlAppId` is set, and [Adaptive surfaces](../adaptive-surfaces/) for sidebar actions and surfaces.

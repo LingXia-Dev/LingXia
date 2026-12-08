@@ -13,13 +13,24 @@ use std::sync::{Arc, Weak};
 
 pub(crate) fn upgrade(weak: &Weak<LxApp>) -> JSResult<Arc<LxApp>> {
     weak.upgrade()
-        .ok_or_else(|| auto_err("automation owner LxApp has been released"))
+        .ok_or_else(|| crate::error::invalid_state("automation owner LxApp has been released"))
 }
 
 pub(crate) fn upgrade_authorized(ctx: &JSContext, weak: &Weak<LxApp>) -> JSResult<Arc<LxApp>> {
     let app = upgrade(weak)?;
     require_target_context(ctx, &app)?;
     Ok(app)
+}
+
+/// The text of a `string | URL` option; a `URL` is read on `href`.
+pub(crate) fn url_text(value: JSValue, field: &str) -> JSResult<String> {
+    if value.is_string() {
+        return value.to_rust();
+    }
+    value
+        .into_object()
+        .and_then(|object| object.get::<_, String>("href").ok())
+        .ok_or_else(|| crate::error::invalid_arg(format!("{field} must be a string or a URL")))
 }
 
 /// Resolve any running lxapp by id ("current" = the active app).
@@ -30,7 +41,8 @@ pub(crate) fn resolve_lxapp_by_id(raw: &str) -> JSResult<Arc<LxApp>> {
 /// Convert a JS object (e.g. a `query` option) into a serde value.
 pub(crate) fn js_object_to_json(object: &JSObject) -> JSResult<Value> {
     let json = object.to_json_string()?;
-    serde_json::from_str(&json).map_err(|err| auto_err(format!("invalid object: {err}")))
+    serde_json::from_str(&json)
+        .map_err(|err| crate::error::invalid_arg(format!("invalid object: {err}")))
 }
 
 /// Recursively convert a serde_json value into a JS value (for runtime data

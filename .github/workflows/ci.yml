@@ -1754,6 +1754,17 @@ jobs:
           node lingxia-logic/tests/page-runtime.mjs
           npm test --workspace @lingxia/logic
 
+      - name: Check the Logic API against its last release
+        # A break to what an lxapp or the Control app calls needs a `!` commit. api.json is
+        # current: check:quality above fails a stale one.
+        run: |
+          base='${{ github.base_ref || inputs.base || 'main' }}'
+          git fetch --no-tags --unshallow origin "$base" 2>/dev/null \
+            || git fetch --no-tags origin "$base"
+          git fetch --no-tags origin 'refs/tags/lingxia-logic-v*:refs/tags/lingxia-logic-v*'
+          node --test scripts/ci/check-api-compat.test.mjs
+          node scripts/ci/check-api-compat.mjs "origin/$base" HEAD
+
       # The test SDK grades every other suite, so its own specs gate here.
       - name: Test GPU authoring and compiler
         working-directory: packages

@@ -41,7 +41,7 @@ async function waitForTabBar(
 
 async function appearanceOf(app: TestApp): Promise<{ preference: string; resolved: string }> {
   return app.logic.eval(({ lx }) => ({
-    preference: String(lx.host.appearancePreference.get()),
+    preference: String(lx.control.preferences.appearance.get()),
     resolved: String(lx.app.appearance.get()),
   }));
 }
@@ -129,13 +129,13 @@ test("apply navigationBar title, home button, and reset", {
 
 test("round-trip appearance preference through the ui controls", {
   id: "UI-APPEARANCE-001",
-  covers: ['lx.app.appearance.get', 'lx.app.appearance.watch', 'lx.host.appearancePreference.get', 'lx.host.appearancePreference.watch', 'lx.host.appearancePreference.set'],
+  covers: ['lx.app.appearance.get', 'lx.app.appearance.watch', 'lx.control.preferences.appearance.get', 'lx.control.preferences.appearance.watch', 'lx.control.preferences.appearance.set'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
   const { app, defer } = bindFixture(t, "UI-APPEARANCE-001");
   defer(async () => {
-    await app.logic.eval(async ({ lx }) => { await lx.host.appearancePreference.set('auto'); })
+    await app.logic.eval(async ({ lx }) => { await lx.control.preferences.appearance.set('auto'); })
       .catch(() => undefined);
   });
 
@@ -163,7 +163,7 @@ test("round-trip appearance preference through the ui controls", {
     const before = await appearanceOf(app);
     const rejected: Caught = await app.logic.eval(async ({ lx }, preference) => {
       try {
-        const appearance = lx.host.appearancePreference!;
+        const appearance = lx.control.preferences.appearance!;
         await (appearance.set as (preference: unknown) => Promise<void>)(preference);
         return { ok: true };
       } catch (error) {
@@ -225,12 +225,12 @@ test("show, hide, confirm, and cancel in-app feedback overlays", {
 
   await t.step('confirm and cancel a modal', async () => {
     const confirmed = app.logic.eval(({ lx }) =>
-      lx.ui.confirm({ title: 'Coverage', message: 'Confirm this', confirmText: 'OK', cancelText: 'Cancel' }));
+      lx.ui.confirm('Coverage', { message: 'Confirm this', confirmText: 'OK', cancelText: 'Cancel' }));
     await press('lx-modal-confirm');
     expect(await confirmed).toBe(true);
 
     const canceled = app.logic.eval(({ lx }) =>
-      lx.ui.confirm({ title: 'Coverage', message: 'Cancel this' }));
+      lx.ui.confirm('Coverage', { message: 'Cancel this' }));
     await press('lx-modal-cancel');
     expect(await canceled).toBe(false);
 
@@ -247,7 +247,7 @@ test("show, hide, confirm, and cancel in-app feedback overlays", {
       const controller = new AbortController();
       (globalThis as Held).coverageAbort = controller;
       try {
-        await lx.ui.confirm({ title: 'Abort me', signal: controller.signal });
+        await lx.ui.confirm('Abort me', { signal: controller.signal });
         return 'settled';
       } catch (error) {
         return (error as { code?: string }).code ?? String(error);
@@ -267,15 +267,15 @@ test("show, hide, confirm, and cancel in-app feedback overlays", {
 
   await t.step('use acknowledgement and boolean dialogs', async () => {
     const alert = app.logic.eval(async ({ lx }) => {
-      await lx.ui.alert({ title: 'Notice' });
+      await lx.ui.alert('Notice');
       return 'acknowledged';
     });
     await press('lx-modal-confirm');
     expect(await alert).toBe('acknowledged');
-    const confirmed = app.logic.eval(({ lx }) => lx.ui.confirm({ title: 'Continue?' }));
+    const confirmed = app.logic.eval(({ lx }) => lx.ui.confirm('Continue?'));
     await press('lx-modal-confirm');
     expect(await confirmed).toBe(true);
-    const canceled = app.logic.eval(({ lx }) => lx.ui.confirm({ title: 'Continue?' }));
+    const canceled = app.logic.eval(({ lx }) => lx.ui.confirm('Continue?'));
     await press('lx-modal-cancel');
     expect(await canceled).toBe(false);
   });
@@ -346,13 +346,13 @@ test("assert tabBar failure codes, resets, and button-driven patches", {
 
   await t.step('drive showcase badge and red-dot buttons', async () => {
     await ui.view.testId('tabbar-reddot-show').click();
-    await waitForTabBar(app, (state) => state.items[1]?.redDot === true, 'red dot from button');
+    await waitForTabBar(app, (state) => state.items[1]?.badge === true, 'red dot from button');
     await ui.view.testId('tabbar-badge-input').fill('9');
     await ui.view.testId('tabbar-badge-set').click();
     await waitForTabBar(app, (state) => state.items[1]?.badge === '9', 'badge from button');
     await ui.view.testId('tabbar-item-text').fill('API+');
     await ui.view.testId('tabbar-item-update').click();
-    await waitForTabBar(app, (state) => state.items[1]?.text === 'API+', 'item text from button');
+    await waitForTabBar(app, (state) => state.items[1]?.label === 'API+', 'item text from button');
   });
 
   await t.step('patch the selected tab and a second item together', async () => {
@@ -403,12 +403,12 @@ test("assert tabBar failure codes, resets, and button-driven patches", {
     });
     const after = await waitForTabBar(
       app,
-      (state) => state.items[1]?.text === 'First' || state.items[1]?.text === 'Second',
+      (state) => state.items[1]?.label === 'First' || state.items[1]?.label === 'Second',
       'one of the concurrent tabBar writes',
     );
     const item = after.items[1];
-    const consistent = (item?.text === 'First' && item?.badge === 'A')
-      || (item?.text === 'Second' && item?.badge === 'B');
+    const consistent = (item?.label === 'First' && item?.badge === 'A')
+      || (item?.label === 'Second' && item?.badge === 'B');
     expect(consistent).toBeTruthy();
   });
 
@@ -423,7 +423,7 @@ test("assert tabBar failure codes, resets, and button-driven patches", {
       (item) => item.selectedIndex === todoIndex && item.effectiveVisible,
       'todo tab selected',
     );
-    expect(state.items[1]?.text === 'API+' || state.items[1]?.text === 'Second' || state.items[1]?.text === 'First')
+    expect(state.items[1]?.label === 'API+' || state.items[1]?.label === 'Second' || state.items[1]?.label === 'First')
       .toBeTruthy();
   });
 });

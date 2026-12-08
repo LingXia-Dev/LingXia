@@ -19,7 +19,8 @@ pub(crate) fn illegal_ctor() -> rong::RongJSError {
 }
 
 pub(crate) fn to_js<T: serde::Serialize>(ctx: &JSContext, value: &T) -> JSResult<JSValue> {
-    let json = serde_json::to_value(value).map_err(|err| auto_err(err.to_string()))?;
+    let json =
+        serde_json::to_value(value).map_err(|err| crate::error::internal(err.to_string()))?;
     json_to_js(ctx, &crate::resolve::camel_keys(json))
 }
 
@@ -38,9 +39,9 @@ pub(crate) fn reject_self(ctx: &JSContext, target: &LxApp, verb: &str) -> JSResu
         Err(err) => return Err(err),
     };
     if target.appid == caller.appid {
-        return Err(auto_err(format!(
+        return Err(crate::error::invalid_arg(format!(
             "cannot {verb} the calling app from its own logic runtime; \
-             target a different app (self-exit: lx.host.exit())"
+             target a different app (self-exit: lx.control.exit())"
         )));
     }
     Ok(())
@@ -79,7 +80,7 @@ struct JSOpenResult {
 
 #[derive(FromJSObject)]
 struct ApplinkOpt {
-    url: String,
+    url: JSValue,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -123,19 +124,20 @@ impl JSLxAppManager {
     #[js_method]
     async fn applink(&self, ctx: JSContext, options: ApplinkOpt) -> JSResult<JSApplinkResult> {
         require_host_context(&ctx)?;
-        let url = options.url.trim();
+        let url = crate::resolve::url_text(options.url, "url")?;
+        let url = url.trim();
         if url.is_empty() {
-            return Err(auto_err("url must not be empty"));
+            return Err(crate::error::invalid_arg("url must not be empty"));
         }
         match lingxia_service::applink::deliver(url) {
             1 => Ok(JSApplinkResult {
                 accepted: true,
                 code: 1,
             }),
-            0 => Err(auto_err(
+            0 => Err(crate::error::invalid_arg(
                 "not an https URL, or host is not in appLinks.hosts",
             )),
-            _ => Err(auto_err(
+            _ => Err(crate::error::invalid_arg(
                 "malformed /lxapp/* URL (or no handler registered)",
             )),
         }
@@ -189,8 +191,8 @@ impl JSLxAppManager {
     async fn windows(&self, ctx: JSContext) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
         use lingxia_platform::traits::prelude::*;
-        let platform =
-            lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
+        let platform = lxapp::get_platform()
+            .ok_or_else(|| crate::error::invalid_state("platform is not initialized"))?;
         let windows = platform
             .list_app_windows()
             .await
@@ -209,8 +211,8 @@ impl JSLxAppManager {
         require_host_context(&ctx)?;
         let options = options.0.unwrap_or_default();
         use lingxia_platform::traits::prelude::*;
-        let platform =
-            lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
+        let platform = lxapp::get_platform()
+            .ok_or_else(|| crate::error::invalid_state("platform is not initialized"))?;
         let bytes = platform
             .take_app_screenshot(options.window.as_deref())
             .await
@@ -315,7 +317,7 @@ impl JSDeviceDriver {
             posture,
         };
         if change.is_empty() {
-            return Err(auto_err(
+            return Err(crate::error::invalid_arg(
                 "set requires at least one of id, preset, posture, orientation, landscape, appearance, textScale, contrast",
             ));
         }

@@ -1,8 +1,9 @@
-import type { Lx, UnhandledFailure } from "./dist/index.js";
+import type { Lx, PageEnvContext, UnhandledFailure } from "./dist/index.js";
 import type { PageApi, PageDefinition } from "@lingxia/logic/page";
+import type { LiveValue } from "./dist/testing/mock.js";
 
-export { createLxMock } from "@lingxia/logic/catalogue";
-export type { LxMockOverrides } from "@lingxia/logic/catalogue";
+export { createLxMock, liveValue } from "./dist/testing/mock.js";
+export type { LiveValue, LxMockOverrides } from "./dist/testing/mock.js";
 
 /** Replaces the `lx` that Logic modules imported from `@lingxia/logic` see, in a Node test. */
 export declare function setLx(value: Lx | undefined): void;
@@ -46,6 +47,14 @@ export interface MountOptions<Params> {
    */
   name?: string;
   /**
+   * The `page.env` fields to change from a phone's: `compact`, no dock.
+   * @example
+   * ```ts
+   * await mount(page, { env: { sizeClass: 'regular', canDock: true } });
+   * ```
+   */
+  env?: Partial<PageEnvContext>;
+  /**
    * `'allow'` lets `unmount` resolve with timers the page left running; rare, for a test about
    * something else. They are stopped either way.
    * @default 'fail'
@@ -67,10 +76,20 @@ export interface MountedPage<D extends PageDefinition> {
   readonly actions: ActionsOf<D>;
   /** The object `setup` received. */
   readonly page: ApiOf<D>;
+  /**
+   * What `page.env` reads; `set` plays a window resize, and the page's `env.watch` callbacks run.
+   * @example
+   * ```ts
+   * mounted.env.set({ ...mounted.env.get(), sizeClass: 'regular' });
+   * ```
+   */
+  readonly env: LiveValue<PageEnvContext>;
   /** Run `onShow`; `{ params }` is a tab switch with params, as `lx.nav.go({ tab, params })` hands them over. */
   show(options?: { params?: ParamsOf<D> }): Promise<void>;
   /** Run `onHide`. */
   hide(): Promise<void>;
+  /** Pull to refresh: run `onRefresh` as a pull does; rejects with what it throws. */
+  refresh(): Promise<void>;
   /**
    * Move the page's clock on by `ms`: each `page.after`/`page.every` due by then runs, in order,
    * and settles before the next. `hide()` pauses `every`, `show()` resumes it.
@@ -87,6 +106,8 @@ export interface MountedPage<D extends PageDefinition> {
    * where it started. A second call does nothing.
    */
   unmount(): Promise<void>;
+  /** `unmount`, for `await using mounted = await mount(page)` (Node 20.4+, TS lib `esnext.disposable`). */
+  [Symbol.asyncDispose](): Promise<void>;
 }
 
 /**

@@ -3,7 +3,6 @@
 //! Such a host cannot run test programs, so no dialog could ever be watched.
 //! Reading `lxapp().dialogs` still works; every call rejects.
 
-use crate::auto_err;
 use lxapp::LxApp;
 use rong::{HostError, JSResult, JSValue, js_class, js_method};
 use std::sync::Weak;
@@ -35,41 +34,41 @@ impl JSDialogDriver {
 
     #[js_method]
     fn watch(&self) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     fn unwatch(&self) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     async fn unanswered(&self) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     fn toasts(&self) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     fn modals(&self) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method(rename = "actionSheets")]
     fn action_sheets(&self) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method(rename = "answerNextModal")]
     fn answer_next_modal(&self, _answer: JSValue) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method(rename = "answerNextActionSheet")]
     fn answer_next_action_sheet(&self, _answer: JSValue) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 }

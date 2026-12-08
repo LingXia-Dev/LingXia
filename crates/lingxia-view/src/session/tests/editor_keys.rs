@@ -147,7 +147,7 @@ fn automation_presses_a_listed_key_on_an_editor_and_refuses_one_that_is_not() {
     assert!(press("Escape").is_ok(), "Escape closes the open popover");
     assert!(!bench.list_open());
     let refused = press("ArrowLeft").unwrap_err();
-    assert!(refused.starts_with("E_UNSUPPORTED"), "{refused}");
+    assert!(refused.starts_with("E_NOT_SUPPORTED"), "{refused}");
 }
 
 #[test]

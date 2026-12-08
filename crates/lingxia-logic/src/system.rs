@@ -6,7 +6,7 @@ use lingxia_platform::traits::location::Location;
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSContext, JSResult};
 
-/// System setting status
+/// Which system switches are on.
 #[derive(Debug, Clone, IntoJSObject)]
 pub struct SystemSettingInfo {
     /// Location services are on for the device.
@@ -17,7 +17,7 @@ pub struct SystemSettingInfo {
     wifi_enabled: bool,
 }
 
-/// Read system switches the lxapp may branch on, such as location and WiFi.
+/// Read system switches the lxapp may branch on, such as location and Wi-Fi.
 fn get_system_setting(ctx: JSContext) -> JSResult<SystemSettingInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let location_enabled = lxapp

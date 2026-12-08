@@ -1,4 +1,4 @@
-/// <reference types="@lingxia/logic/catalogue" preserve="true" />
+/// <reference types="@lingxia/logic/internal/catalogue" preserve="true" />
 /// <reference types="@lingxia/logic/globals" preserve="true" />
 import type { JsonData, PageApi, PageDefinition } from "@lingxia/logic/page";
 export type { PageDefinition } from "@lingxia/logic/page";
@@ -8,6 +8,7 @@ import type {
   Automation,
   AutomationErrorCode,
   BrowserDriver,
+  BrowserFailureKind,
   ClockAdvance,
   ClockInstallOptions,
   ClockRunAllOptions,
@@ -49,10 +50,10 @@ import type {
  * Every `code` a test can meet on a rejection or a failed test: the
  * automation driver codes, a broken OpenAPI contract, a fixture call that
  * ran out of time, and a runtime skip. A driver timeout reaches a test as
- * `E_TIMEOUT`, with the driver's own code in `error.cause.code`.
+ * the fixture's `E_TIMEOUT`, with the driver's error in `error.cause`.
  */
 export type TestErrorCode =
-  | Exclude<AutomationErrorCode, "E_AUTOMATION_TIMEOUT" | "E_EVAL_TIMEOUT" | "E_DESKTOP_TIMEOUT" | "timeout">
+  | Exclude<AutomationErrorCode | BrowserFailureKind, "timeout">
   | "E_OPENAPI_CONTRACT"
   | "E_PAGE_HEALTH"
   | "E_UNEXPECTED_ERROR"
@@ -64,7 +65,7 @@ export type TestErrorCode =
  *
  * ```ts
  * declare module '@lingxia/test' {
- *   interface AppErrorCodes { E_QUOTA: true }
+ *   interface AppErrorCodes { OVER_QUOTA: true }
  * }
  * ```
  *
@@ -315,7 +316,7 @@ export interface Locator {
    * Rest the app's pointer on the match's center, as a mouse does: `hover:` styles,
    * enter/leave handlers and `interestFor` hints follow. The pointer is injected into the app
    * window (macOS, Windows); the system cursor stays put and the window is not raised. A host
-   * without a mouse rejects `E_UNSUPPORTED`: use `pin({ hover: true })` there.
+   * without a mouse rejects `E_NOT_SUPPORTED`: use `pin({ hover: true })` there.
    */
   hover(options?: ActionOptions): Promise<void>;
   /**
@@ -427,7 +428,7 @@ export interface LogicPage<TData = Record<string, unknown>, TActions = {}> {
 /** A page whose actions are not typed: any action name may be called. */
 export type AnyLogicPage<TData = Record<string, unknown>> = LogicPage<TData, Readonly<Record<string, (...args: any[]) => unknown>>>;
 
-/** The object `defineApp({...})` registered, as `appInstance()` returns it. */
+/** The hooks `defineApp({...})` registered, as `appInstance()` returns them. */
 export interface LogicApp {
   readonly [member: string]: unknown;
 }
@@ -603,7 +604,8 @@ export interface TestView {
   eval<R, A extends unknown[]>(options: EvalOptions, fn: ViewFunction<R, A>, ...args: JsonArgs<A>): Promise<Awaited<R>>;
   /**
    * The page's pixels. A `<webview>` that has not drawn its content yet fails it with
-   * `E_WEBVIEW_NOT_READY` once a short wait runs out; `allowNotReady` takes its placeholder.
+   * `E_INVALID_STATE` (`reason` `'webviewNotReady'`) once a short wait runs out; `allowNotReady`
+   * takes its placeholder.
    */
   screenshot(options?: { allowNotReady?: boolean }): Promise<Screenshot>;
   /**
@@ -665,7 +667,7 @@ export interface TestView {
   wheel(locator: Locator, options: WheelOptions): Promise<GestureTrace>;
   /** Hold one pointer down for checks in the middle of a gesture; several may be held at once. */
   touch(at: GestureTarget, options?: TouchOptions): Promise<TestFinger>;
-  /** The page's pull-to-refresh indicator; `E_UNSUPPORTED` without one. */
+  /** The page's pull-to-refresh indicator; `E_NOT_SUPPORTED` without one. */
   refreshIndicator(): Promise<RefreshIndicator>;
   /** The on-screen part of the page, in page CSS pixels. */
   viewport(): Promise<{ left: number; top: number; width: number; height: number }>;
@@ -804,7 +806,7 @@ export type ChromeTarget = string | { label: string; scope?: string };
  * accessibility tree and pressed with a real tap at its bounds.
  */
 export interface TestChrome {
-  elements(options?: { scope?: string }): Promise<ChromeElement[]>;
+  elements(options?: { scope?: string }): Promise<readonly ChromeElement[]>;
   /** Waits (5 s) for exactly one element with the label, then taps it. */
   tap(target: ChromeTarget, options?: { timeout?: number }): Promise<GestureTrace>;
   /**
@@ -822,9 +824,9 @@ export interface TestTabBar {
 /** Host-window gestures (`t.app.gesture`), in window points. */
 export interface TestGesture {
   swipe(options: Omit<SwipeOptions, "from" | "to"> & { from: readonly [number, number]; to: readonly [number, number] }): Promise<GestureTrace>;
-  /** The system back swipe; `E_UNSUPPORTED` where the system does not take injected input. */
+  /** The system back swipe; `E_NOT_SUPPORTED` where the system does not take injected input. */
   edgeBack(options?: { edge?: "left" | "right" }): Promise<GestureTrace>;
-  /** A press and release at window points, routed by the system's input dispatch as a finger is; `E_UNSUPPORTED` where the host cannot inject. */
+  /** A press and release at window points, routed by the system's input dispatch as a finger is; `E_NOT_SUPPORTED` where the host cannot inject. */
   tap(at: readonly [number, number], options?: { input?: GestureInput }): Promise<GestureTrace>;
 }
 
@@ -835,7 +837,7 @@ export interface TestWindow {
   readonly key: PageKey;
   /**
    * Make a desktop host window landscape (wider) or portrait (taller), as a
-   * user resizes it; `E_UNSUPPORTED` on a phone, which turns with its device.
+   * user resizes it; `E_NOT_SUPPORTED` on a phone, which turns with its device.
    */
   orient(orientation: "landscape" | "portrait"): Promise<{ width: number; height: number }>;
 }
@@ -990,7 +992,7 @@ export interface TestNav {
   current(): Promise<PageInfo>;
   /** Status of a configured page by name; omit `page` for the current page. */
   info(options?: PageRef): Promise<PageInfo>;
-  stack(): Promise<PageInfo[]>;
+  stack(): Promise<readonly PageInfo[]>;
 }
 
 /**
@@ -1101,7 +1103,7 @@ export interface TestScenario {
   readonly name: string | null;
   readonly variant: string | null;
   /** Its rules with their hit counts, read when accessed. */
-  readonly rules: ScenarioRuleInfo[];
+  readonly rules: readonly ScenarioRuleInfo[];
   /**
    * Calls that reached the scenario since it was installed, oldest first:
    * all of them, or those of one rule target (`{ http: 'GET **\/x' }`,
@@ -1251,7 +1253,7 @@ export interface TestApp {
   surfaceLayout: LxAppDriver["surfaceLayout"];
   /**
    * A GPU page's frame pacing over the last `windowMs` (default 5000) plus its presentation
-   * counters; the current page unless `page` names one. Rejects `E_UNSUPPORTED` on a WebView page.
+   * counters; the current page unless `page` names one. Rejects `E_NOT_SUPPORTED` on a WebView page.
    */
   metrics(options?: { page?: string; windowMs?: number }): Promise<TestMetrics>;
   /** Draw the renderer's frame-statistics HUD over a GPU page, or stop. */
@@ -1304,7 +1306,7 @@ export interface TestMetrics extends PageFramePacing {
   /** The host's latest push or pop slide of this page; `null` before one. */
   transition: PageTransition | null;
   /** The page clear of system bars and host chrome, in page points, and the floor colour it shows there when empty; `null` before the first frame. */
-  content: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
+  contentArea: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
 }
 
 /** A checkpoint of the app's isolated data. */

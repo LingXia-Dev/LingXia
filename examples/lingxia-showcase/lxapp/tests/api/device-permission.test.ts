@@ -8,7 +8,7 @@ test(
     const result = await t.app.logic.eval(async ({ lx }) => {
       const check = async (
         name: 'location' | 'camera' | 'photos',
-        key: 'permission.location' | 'permission.camera' | 'permission.photos',
+        key: 'device.permission.location' | 'device.permission.camera' | 'device.permission.photos',
       ) => {
         const supported = lx.supports(key);
         if (!supported) return { supported, state: null as string | null, requested: null as string | null };
@@ -17,9 +17,9 @@ test(
         return { supported, state, requested };
       };
       return {
-        location: await check('location', 'permission.location'),
-        camera: await check('camera', 'permission.camera'),
-        photos: await check('photos', 'permission.photos'),
+        location: await check('location', 'device.permission.location'),
+        camera: await check('camera', 'device.permission.camera'),
+        photos: await check('photos', 'device.permission.photos'),
       };
     });
 

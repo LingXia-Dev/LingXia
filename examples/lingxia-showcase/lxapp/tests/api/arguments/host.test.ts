@@ -16,8 +16,8 @@ const idRows = (): readonly Row[] => [
 ];
 
 argumentContracts({
-  'host.badge.set': {
-    feature: 'host.badge',
+  'control.badge.set': {
+    feature: 'control.badge',
     refuseOnly: true,
     rows: [
       ['no value', [], 'E_INVALID_ARG'],
@@ -29,8 +29,8 @@ argumentContracts({
       ['unknown surface', [1, { surface: 'moon' }], 'E_INVALID_ARG'],
     ],
   },
-  'host.badge.clear': {
-    feature: 'host.badge',
+  'control.badge.clear': {
+    feature: 'control.badge',
     refuseOnly: true,
     rows: [
       ['options not object', ['x'], 'E_INVALID_ARG'],
@@ -61,22 +61,22 @@ argumentContracts({
     ],
   },
   'host.notification.cancel': { feature: 'host.notification', rows: idRows() },
-  'host.screenshot': [
+  'control.screenshot': [
     ['options not object', ['x'], 'E_INVALID_ARG'],
     ['window id not a window', [{ windowId: 'x' }], 'E_INVALID_ARG'],
     ['current window', [], 'ok'],
   ],
-  'host.serviceEnv.set': {
+  'control.serviceEnv.set': {
     refuseOnly: true,
     rows: preferenceSetRows('moon'),
   },
-  'host.appearancePreference.set': { refuseOnly: true, rows: preferenceSetRows('purple') },
-  'host.contrastPreference.set': { refuseOnly: true, rows: preferenceSetRows('max') },
-  'host.languagePreference.set': { refuseOnly: true, rows: preferenceSetRows('not a tag!') },
-  'host.appearancePreference.watch': subscriptionRows(),
-  'host.contrastPreference.watch': subscriptionRows(),
-  'host.languagePreference.watch': subscriptionRows(),
-  'host.update.check': {
+  'control.preferences.appearance.set': { refuseOnly: true, rows: preferenceSetRows('purple') },
+  'control.preferences.contrast.set': { refuseOnly: true, rows: preferenceSetRows('max') },
+  'control.preferences.language.set': { refuseOnly: true, rows: preferenceSetRows('not a tag!') },
+  'control.preferences.appearance.watch': subscriptionRows(),
+  'control.preferences.contrast.watch': subscriptionRows(),
+  'control.preferences.language.watch': subscriptionRows(),
+  'control.update.check': {
     refuseOnly: true,
     rows: [
       ['options not object', ['x'], 'E_INVALID_ARG'],
@@ -84,8 +84,8 @@ argumentContracts({
       ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
     ],
   },
-  'host.tray.update': {
-    feature: 'host.tray',
+  'control.tray.update': {
+    feature: 'control.tray',
     refuseOnly: true,
     rows: [
       ['no patch', [], 'E_INVALID_ARG'],
@@ -98,9 +98,9 @@ argumentContracts({
       }],
     ],
   },
-  'host.tray.onClick': { feature: 'host.tray', rows: subscriptionRows() },
-  'host.tray.menu.replace': {
-    feature: 'host.tray',
+  'control.tray.onClick': { feature: 'control.tray', rows: subscriptionRows() },
+  'control.tray.menu.replace': {
+    feature: 'control.tray',
     refuseOnly: true,
     rows: [
       ['no items', [], 'E_INVALID_ARG'],
@@ -111,35 +111,5 @@ argumentContracts({
       ['onSelect not function', [[{ label: 'a', onSelect: 1 }]], 'E_INVALID_ARG'],
       ['string separator', [[{ separator: 'yes' }]], 'E_INVALID_ARG'],
     ],
-  },
-  // Terminal settings answer only the host's own control surface; elsewhere the gate refuses first.
-  'host.terminal.settings.update': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['patch not object', [1], 'E_INVALID_ARG']],
-  },
-  'host.terminal.settings.reset': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['options not object', [1], 'E_INVALID_ARG']],
-  },
-  'host.terminal.settings.onChange': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    rows: [['number listener', [1], 'E_INVALID_ARG'], ['listener', [FN], 'ok']],
-  },
-  'host.terminal.colorSchemes.import': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['options not object', [1], 'E_INVALID_ARG'], ['no text', [{}], 'E_INVALID_ARG']],
-  },
-  'host.terminal.colorSchemes.importFile': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['number path', [1], 'E_INVALID_ARG']],
   },
 });

@@ -360,7 +360,7 @@ pub(super) fn stage_windows_host_icon(project_root: &Path, assets_root: &Path) -
     let source = project_root.join("AppIcon.png");
     if !source.is_file() {
         return Err(anyhow::anyhow!(
-            "AppIcon.png not found in the project root; a host without app.homeAppId ships it as \
+            "AppIcon.png not found in the project root; a host without app.controlAppId ships it as \
              the Windows launcher icon (`lingxia new` seeds a default)"
         ));
     }

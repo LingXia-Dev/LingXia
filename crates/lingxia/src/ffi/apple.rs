@@ -103,10 +103,10 @@ mod bridge {
         UpdateRestartClick,
         /// "Click to install" callout clicked: re-open the host-app update flow
         UpdateInstallClick,
-        /// Tray icon left-clicked (delivered to `lx.host.tray.onClick`)
+        /// Tray icon left-clicked (delivered to `lx.control.tray.onClick`)
         TrayClick,
         /// Tray menu item clicked; `data` is the item index (delivered to the
-        /// item's `onSelect` registered by `lx.host.tray.menu.replace`)
+        /// item's `onSelect` registered by `lx.control.tray.menu.replace`)
         TrayMenuClick,
         /// Stop pressed on the "an AI assistant is in control" indicator
         ControlSessionStopClick,
@@ -1433,7 +1433,7 @@ pub fn on_app_event(event_type: self::bridge::AppUiEventType, data: &str) -> boo
             true
         }
         self::bridge::AppUiEventType::TrayClick => {
-            // `data` is the tray-owning lxapp id. Deliver `lx.host.tray.onClick` only to
+            // `data` is the tray-owning lxapp id. Deliver `lx.control.tray.onClick` only to
             // that app, not every loaded lxapp.
             if !data.is_empty() {
                 lxapp::publish_app_event(data, "lx.host.tray.click", None);
@@ -1442,7 +1442,7 @@ pub fn on_app_event(event_type: self::bridge::AppUiEventType, data: &str) -> boo
         }
         self::bridge::AppUiEventType::TrayMenuClick => {
             // `data` is "<appid>:<index>" — deliver to the owning app's handler that
-            // `lx.host.tray.menu.replace` registered for that index (split on the last ':' so
+            // `lx.control.tray.menu.replace` registered for that index (split on the last ':' so
             // an appid containing ':' is tolerated).
             if let Some((appid, index)) = data.rsplit_once(':')
                 && !appid.is_empty()

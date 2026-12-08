@@ -213,7 +213,7 @@ function ImageTools({ actions }: { actions: Actions }) {
           >
             <Path value={result.path} testId="media-compressResult-path" />
           </Facts>
-          <Button variant="secondary" data-testid="media-previewCompressedImage" onClick={() => preview.run({ sources: [{ path: result.path }], advance: 'manual' })} label={t('media.previewImage')} />
+          <Button variant="secondary" data-testid="media-previewCompressedImage" onClick={() => preview.run({ sources: [{ path: result.path }], advance: 'wait' })} label={t('media.previewImage')} />
           <Banner error={preview.error} fallback={t('media.previewFailed')} />
         </view>
       )}
@@ -316,7 +316,7 @@ function VideoTools({ actions }: { actions: Actions }) {
             style={{ height: 280 / Math.max(0.25, ratio) }}
           />
           <Path value={thumb.path} />
-          <Button variant="primary" data-testid="media-previewVideoThumbnail" onClick={() => preview.run({ sources: [{ path: thumb.path }], advance: 'manual' })} label={t('media.previewThumbnail')} />
+          <Button variant="primary" data-testid="media-previewVideoThumbnail" onClick={() => preview.run({ sources: [{ path: thumb.path }], advance: 'wait' })} label={t('media.previewThumbnail')} />
         </Facts>
       )}
       {video && (
@@ -350,7 +350,7 @@ function VideoTools({ actions }: { actions: Actions }) {
           ]}
         >
           <Path value={result.path} testId="media-videoCompressResult-path" />
-          <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, type: 'video' }], advance: 'manual' })} label={t('media.previewCompressedVideo')} />
+          <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, kind: 'video' }], advance: 'wait' })} label={t('media.previewCompressedVideo')} />
         </Facts>
       )}
       <Banner error={preview.error} fallback={t('media.previewFailed')} />
@@ -360,7 +360,7 @@ function VideoTools({ actions }: { actions: Actions }) {
 
 type Source = 'album' | 'camera' | 'either';
 const SOURCES: Record<Source, ('library' | 'camera')[]> = { album: ['library'], camera: ['camera'], either: ['library', 'camera'] };
-type Picked = { path: string; type: 'image' | 'video'; width?: number; height?: number };
+type Picked = { path: string; kind: 'image' | 'video'; width?: number; height?: number };
 
 function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
   const source = useLocal<Source>('album');
@@ -390,7 +390,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
   const add = async () => {
     items.set([]);
     const camera = video ? { facing: facing.value, maxDurationMs: duration.value * 1000 } : undefined;
-    const picked = await pick.run({ type: video ? 'video' : 'image', sources: SOURCES[source.value], limit, camera });
+    const picked = await pick.run({ kind: video ? 'video' : 'image', sources: SOURCES[source.value], limit, camera });
     if (picked.ok && picked.value) items.set(picked.value);
   };
   const show = () => {
@@ -398,10 +398,10 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
     preview.run({
       sources: items.value.map(item => ({
         path: item.path,
-        type: item.type,
+        kind: item.kind,
         rotation: rotation.value ?? undefined,
         objectFit: fit.value ?? 'contain',
-        durationMs: item.type === 'image' ? durationMs : undefined,
+        durationMs: item.kind === 'image' ? durationMs : undefined,
       })),
       advance: advance.value,
       showIndexIndicator: hideIndex.value ? false : undefined,
@@ -488,7 +488,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
       >
         <view className="grid gap-2 grid-cols-2">
           {option('media-openPreviewBehaviorPicker', 'media.previewFlow', advance.value, [
-            { value: 'manual', label: t('media.manual') },
+            { value: 'wait', label: t('media.manual') },
             { value: 'next', label: t('media.autoNext') },
             { value: 'loop', label: t('media.loop') },
           ], advance.set)}

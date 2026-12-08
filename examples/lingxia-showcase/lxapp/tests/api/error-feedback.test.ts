@@ -31,18 +31,18 @@ test('a caught failure toasts in its code\'s words, danger; a cancel shows nothi
   for (const { message } of [network, timeout]) expect(message).not.toMatch(/^$|english/);
   expect(network.message).not.toBe(timeout.message);
   await app.logic.eval(async ({ lx }) => {
-    await lx.ui.alert({ error: Object.assign(new Error('stop'), { code: 'E_ABORT' }) });
+    await lx.ui.alert(Object.assign(new Error('stop'), { code: 'E_ABORT' }));
   });
   expect(await app.dialogs.modals()).toEqual([]);
 
   for (let i = 0; i < 3; i++) await app.dialogs.answerNextModal({ confirm: true });
   await app.logic.eval(async ({ lx }) => {
     const quota = Object.assign(new Error('english'), { code: 'E_QUOTA' });
-    await lx.ui.alert({ error: quota, fallback: 'unused' });
-    await lx.ui.alert({ error: new Error('english'), fallback: "Couldn't save the note" });
-    await lx.ui.alert({ error: quota, title: 'Storage is full', message: 'Delete a note to make room.' });
+    await lx.ui.alert(quota, { fallback: 'unused' });
+    await lx.ui.alert(new Error('english'), { fallback: "Couldn't save the note" });
+    await lx.ui.alert(quota, { message: 'Delete a note to make room.' });
   });
   const [limit, ...rest] = (await app.dialogs.modals()).map(({ title }) => title);
   expect(limit).not.toMatch(/^$|english|unused/);
-  expect(rest).toEqual(["Couldn't save the note", 'Storage is full']);
+  expect(rest).toEqual(["Couldn't save the note", limit]);
 });

@@ -24,7 +24,7 @@ function fakeProfile(world, options = {}) {
     },
     async restore(id, restoreOptions) {
       profile.calls.push(restoreOptions === undefined ? ["restore", id] : ["restore", id, restoreOptions]);
-      if (options.failRestore) throw Object.assign(new Error("reopen failed"), { code: "E_AUTOMATION" });
+      if (options.failRestore) throw Object.assign(new Error("reopen failed"), { code: "E_INTERNAL" });
       // Keys the globs match keep their current state (exact names here).
       const keep = restoreOptions?.keep ?? [];
       const current = profile.data;
@@ -208,7 +208,7 @@ test("a saved t.app, and any part of it, follows the app a profile switch reopen
           if (typeof member === "function") {
             return (...callArgs) => {
               if (selected !== instance && prop !== "checkpoint" && prop !== "restore") {
-                return Promise.reject(Object.assign(new Error(`instance ${selected} is closed`), { code: "E_AUTOMATION" }));
+                return Promise.reject(Object.assign(new Error(`instance ${selected} is closed`), { code: "E_INTERNAL" }));
               }
               return member.apply(target, callArgs);
             };
@@ -261,7 +261,7 @@ test("a fixture app follows the instance lxapps.restart replaced", async () => {
       const selected = instance;
       const base = root.lxapp(...args);
       const alive = () => {
-        if (selected !== instance) throw Object.assign(new Error(`instance ${selected} is closed`), { code: "E_AUTOMATION" });
+        if (selected !== instance) throw Object.assign(new Error(`instance ${selected} is closed`), { code: "E_INTERNAL" });
       };
       const proto = {
         get nav() {

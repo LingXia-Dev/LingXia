@@ -20,7 +20,7 @@ export default definePage({
   },
   setup(page) {
     const peek = async () => {
-      const types = await lx.clipboard.types();
+      const types = await lx.clipboard.kinds();
       page.set({ types });
     };
     // After a read that got nothing (dismissed, empty or denied), `types` never prompts, so it
@@ -49,7 +49,7 @@ export default definePage({
           await peek();
         },
         async writeTypedText({ text }: { text: string }) {
-          await lx.clipboard.write({ type: 'text', text });
+          await lx.clipboard.write({ kind: 'text', text });
           await peek();
           page.set({ status: 'wroteTypedTextItem' });
         },
@@ -57,18 +57,18 @@ export default definePage({
           const root = `${lx.fs.userCache}/clipboard-demo`;
           const fixture = `${root}/sample.png`;
           await lx.fs.mkdir(root, { recursive: true });
-          await lx.fs.write(fixture, { data: SAMPLE_PNG, encoding: 'base64', overwrite: true });
-          await lx.clipboard.write({ type: 'image', path: fixture });
+          await lx.fs.write(fixture, SAMPLE_PNG, { encoding: 'base64', overwrite: true });
+          await lx.clipboard.write({ kind: 'image', path: fixture });
           await peek();
           page.set({ status: 'wroteSamplePng' });
         },
         async chooseAndWriteImage() {
-          const picked = await lx.pick.media({ limit: 1, types: ['image'] });
+          const picked = await lx.pick.media({ limit: 1, kinds: ['image'] });
           if (picked.status === 'canceled') {
             page.set({ status: 'imagePickerCanceled' });
             return;
           }
-          await lx.clipboard.write({ type: 'image', path: picked.files[0].path });
+          await lx.clipboard.write({ kind: 'image', path: picked.files[0].path });
           await peek();
           page.set({ status: 'wroteChosenImage' });
         },
@@ -81,13 +81,13 @@ export default definePage({
             await peekAfterEmptyRead();
             return;
           }
-          const text = result.items.find(item => item.type === 'text');
-          const image = result.items.find(item => item.type === 'image');
+          const text = result.items.find(item => item.kind === 'text');
+          const image = result.items.find(item => item.kind === 'image');
           page.set({
             status: 'readTypes',
-            readTypes: result.items.map(item => item.type).join(', '),
-            readTextValue: text?.type === 'text' ? text.text : '',
-            imagePath: image?.type === 'image' ? image.path : '',
+            readTypes: result.items.map(item => item.kind).join(', '),
+            readTextValue: text?.kind === 'text' ? text.text : '',
+            imagePath: image?.kind === 'image' ? image.path : '',
           });
           await peek();
         },

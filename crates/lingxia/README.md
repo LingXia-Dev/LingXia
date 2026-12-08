@@ -118,6 +118,7 @@ Use facade modules instead of platform-specific SDK calls:
 
 ```rust
 let files = lingxia::file::pick_file(&app, request).await?;
+// A dismissed picker is `MediaSelection::Canceled`, not an error.
 let media = lingxia::media::pick(request).await?;
 lingxia::file::review(&app, open_request).await?;
 ```

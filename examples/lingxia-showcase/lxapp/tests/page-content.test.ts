@@ -35,7 +35,7 @@ async function pageRegion(t: Fixture, shot: Shot, name: string): Promise<{ regio
   if (page.width > window.width + 1 || page.height > window.height + 1) {
     return `the page (${page.width}x${page.height}) is larger than the window (${window.width}x${window.height}): a device frame scales it`;
   }
-  const content = (await t.app.metrics({ page: name })).content;
+  const content = (await t.app.metrics({ page: name })).contentArea;
   if (!content) return 'the host reports no content area for the page';
   const { area } = content;
   // The page sits anywhere from the window's origin to its far edge: keep what every placement shows.
@@ -81,11 +81,11 @@ for (const { name } of pages) {
     const placed = await pageRegion(t, probe, name);
     if (typeof placed === 'string') return t.skip(placed);
 
-    const preference = await t.app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
-    if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference));
+    const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
+    if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
     let previous: string | undefined;
     for (const look of preference === null ? ['as set'] : ['light', 'dark']) {
-      if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look as 'light' | 'dark'), look);
+      if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look as 'light' | 'dark'), look);
       const shot = await settledShot(t, previous);
       const area = await pageRegion(t, shot, name);
       if (typeof area === 'string') throw new Error(`${look}: the page area is unknown: ${area}`);

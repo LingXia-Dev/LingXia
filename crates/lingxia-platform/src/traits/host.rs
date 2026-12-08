@@ -651,7 +651,7 @@ impl<P: NativeMouse + NativeKeyboard + NativeWindowRaise + Send + Sync + 'static
 
 /// What only a phone or tablet has.
 pub trait HandheldDevice: Send + Sync + 'static {
-    fn vibrate(&self, long: bool) -> Result<(), Error>;
+    fn haptics(&self, kind: crate::HapticKind) -> Result<(), Error>;
     fn make_phone_call(&self, phone_number: &str) -> Result<(), Error>;
 }
 
@@ -721,7 +721,7 @@ impl DesktopAutomation for Absent {
 }
 
 impl HandheldDevice for Absent {
-    fn vibrate(&self, _: bool) -> Result<(), Error> {
+    fn haptics(&self, _: crate::HapticKind) -> Result<(), Error> {
         match *self {}
     }
     fn make_phone_call(&self, _: &str) -> Result<(), Error> {

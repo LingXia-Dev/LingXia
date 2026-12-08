@@ -1,5 +1,5 @@
 /**
- * In-process UI/runtime automation — `lx.automation()`.
+ * In-process UI/runtime automation — `automation()`.
  *
  * Two roots share one runtime object:
  *
@@ -20,20 +20,35 @@
  * product-side API.
  */
 
-import type { TerminalSettingsValue } from '../generated/logic.js';
+import type { TerminalSettingsValue } from '../internal/terminal-settings.js';
 
 // ============================ factory ============================
+
+/**
+ * The automation root for this Logic context. Selecting a driver needs no
+ * privilege; each driver call checks the caller's.
+ * @supports automation
+ * @throws {E_NOT_SUPPORTED} This build carries no automation.
+ */
+export function automation(): Automation {
+  // The runtime mounts the driver on `lx`, which the `Lx` type leaves out; a
+  // plugin bundle binds its own `lx`, where the driver is shadowed.
+  const scoped = typeof __lx_scope__ !== 'undefined' ? __lx_scope__ : (globalThis as { lx?: unknown }).lx;
+  return (scoped as { automation(): Automation }).automation();
+}
+
+declare const __lx_scope__: unknown;
 
 // ============================ errors ============================
 
 /**
- * Stable `code`s of automation driver rejections. Anything without a more
- * specific code rejects with `E_AUTOMATION`. Desktop codes describe OS
- * automation failures. Match on the code, not the message.
+ * Stable `code`s of automation driver rejections. A failure the framework has a
+ * code for takes it, with a `reason` where the code is shared. Match on the
+ * code, not the message.
  */
 export const AUTOMATION_ERROR_CODES = [
-  /** Fallback for a failure with no more specific code. */
-  'E_AUTOMATION',
+  /** The driver itself went wrong; nothing more specific describes the failure. */
+  'E_INTERNAL',
   /** A scenario changed only partially or its outcome is unknown; the run is revoked. */
   'E_SCENARIO_STATE_UNKNOWN',
   /** The caller lacks the `automation`/`host` privilege the call needs. */
@@ -42,56 +57,88 @@ export const AUTOMATION_ERROR_CODES = [
   'E_PAGE_NOT_ACTIVE',
   /** The page has no WebView or current page to act on yet. */
   'E_PAGE_NOT_READY',
-  /** A GPU page failed before it presented a frame; the message carries the render's error. Waiting does not help. */
+  /** The page failed before it was ready (a GPU page before its first frame, a WebView before its runtime); the message carries the error. Waiting does not help. */
   'E_PAGE_FAILED',
   /** A page action (`page.action`) rejected without a code of its own. `data: { action, cause }`. */
   'E_PAGE_ACTION',
-  /** No element matched the selector at dispatch. */
-  'E_ELEMENT_NOT_FOUND',
+  /**
+   * No element matched the selector at dispatch: `reason` `'elementNotFound'`; no desktop window,
+   * display, process or node matched, or its handle (a window id, a browser tab or element ref)
+   * expired: `'staleTarget'`; a page name the lxapp does not declare: `'pageNotFound'`.
+   */
+  'E_NOT_FOUND',
   /** A GPU page cannot answer this selector form; the message lists the forms it can. */
   'E_SELECTOR_UNSUPPORTED',
-  /** The page cannot do this: a GPU page without the operation, a key it has no meaning for. */
-  'E_UNSUPPORTED',
+  /** The page cannot do this (a GPU page without the operation, a key it has no meaning for), or the desktop backend cannot. */
+  'E_NOT_SUPPORTED',
   /** The element matched but cannot take the input (disabled, not editable, …). */
   'E_ELEMENT_NOT_INTERACTABLE',
   /** A GPU page dropped a queued act: its control or option went away before it ran, so nothing happened. */
   'E_ACT_DROPPED',
-  /** A driver wait (`waitFor`, `waitUntil: 'ready'`, …) ran out of time. */
-  'E_AUTOMATION_TIMEOUT',
+  /**
+   * A driver or desktop wait (`waitFor`, `waitUntil: 'ready'`, …) ran out of time: `reason`
+   * `'automationWaitTimedOut'`; an evaluation that did not settle within its `timeoutMs`: `'evalTimedOut'`.
+   */
+  'E_TIMEOUT',
   /** The evaluated script threw. */
   'E_EVAL_SCRIPT',
-  /** The evaluation did not settle within its `timeoutMs`. */
-  'E_EVAL_TIMEOUT',
   /** Profile rollback outside an isolated run (`lxdev test --profile`), or for an lxapp the run does not isolate. */
   'E_PROFILE_NOT_ISOLATED',
   /** A test clock call needs an installed clock and none is; an app that reopened is back on real time. */
   'E_CLOCK_NOT_INSTALLED',
   /** `clock.install()` while this lxapp's Logic already runs on a test clock. */
   'E_CLOCK_INSTALLED',
-  'E_DESKTOP_USAGE',
-  'E_DESKTOP_NOT_FOUND',
-  'E_DESKTOP_AMBIGUOUS',
-  'E_DESKTOP_TIMEOUT',
-  'E_DESKTOP_PERMISSION',
-  'E_DESKTOP_UNSUPPORTED',
-  'E_DESKTOP_UNAVAILABLE',
-  'E_DESKTOP_STALE',
-  'E_DESKTOP_FAILED',
-  /** Browser page actions reject with their failure kind, as `lxdev browser` reports it; see `BrowserDriver`. */
+  /** A call's arguments are invalid; a desktop `match` that resolved to more than one target: `reason` `'ambiguousTarget'`. */
+  'E_INVALID_ARG',
+  /**
+   * The call cannot run now: a `<webview>` has not drawn (`reason` `'webviewNotReady'`), a desktop
+   * backend, display or app is not there (`'desktopUnavailable'`), the call works only inside a live
+   * `lxdev test` run (`'hostRunRequired'`), or the lxapp refused it (its own `reason`).
+   */
+  'E_INVALID_STATE',
+  /** The OS denied a permission or privilege a desktop call needs (accessibility, screen recording). */
+  'E_PERMISSION_DENIED',
+  /** A desktop OS call failed on a resolved target: an input event, a capture, an accessibility action. */
+  'E_IO',
+] as const;
+
+/**
+ * Every `code` an automation driver rejects with, but for the browser's
+ * `BrowserFailureKind`: the drivers' own, and the framework codes they share.
+ */
+export type AutomationErrorCode = (typeof AUTOMATION_ERROR_CODES)[number];
+
+/**
+ * Why a browser page action failed, as `lxdev browser` reports it. A
+ * rejected `BrowserDriver` call carries it as `code`; see `BrowserDriver`.
+ */
+export const BROWSER_FAILURE_KINDS = [
+  /** Nothing matched (`data.reason: 'tab_not_found'` for a missing tab). */
   'not_found',
+  /** The ref is gone; `data.reason: 'navigated'` when the document was replaced. */
   'stale_ref',
+  /** The element never became visible. */
   'not_visible',
+  /** The element stayed disabled. */
   'disabled',
+  /** Another element takes the pointer; `data.coveredBy` names it. */
   'covered',
+  /** The element cannot take text. */
   'not_editable',
+  /** The element never stopped moving, or a navigation never came. */
   'timeout',
+  /** The call was malformed. */
   'usage',
+  /** The browser cannot do this. */
   'unsupported',
+  /** The host refused, such as a file path it may not read. */
   'permission',
+  /** Anything else. */
   'failed',
 ] as const;
 
-export type AutomationErrorCode = (typeof AUTOMATION_ERROR_CODES)[number];
+/** Why a browser page action failed: the `code` of a `BrowserDriver` rejection. */
+export type BrowserFailureKind = (typeof BROWSER_FAILURE_KINDS)[number];
 
 /** A page as automation error `data` names it. */
 export interface AutomationPageRef {
@@ -100,11 +147,18 @@ export interface AutomationPageRef {
   /** The page instance the call resolved to, when it still resolves. */
   instanceId?: string;
   /** The page that was current when the call failed. */
-  current?: { name: string | null; path: string; instanceId: string };
+  current?: {
+    /** Configured page name, or null for an unnamed page. */
+    name: string | null;
+    /** Page path. */
+    path: string;
+    /** Its live instance. */
+    instanceId: string;
+  };
 }
 
 /**
- * Automation root as app Logic sees it (`lx.automation()` in Logic). It grants
+ * Automation root as app Logic sees it (`automation()` in Logic). It grants
  * no capability until one is selected. Reading a driver property never throws:
  * each driver method checks the caller and rejects with
  * `E_AUTOMATION_PRIVILEGE` when it is not allowed.
@@ -116,7 +170,7 @@ export interface Automation {
    */
   lxapp(): LogicLxAppDriver;
   /** Drive a specific running lxapp. Requires the `host` privilege. */
-  lxapp(appid: string): LogicLxAppDriver;
+  lxapp(appId: string): LogicLxAppDriver;
   /** Cross-lxapp lifecycle and host-window capture. Requires `host`. */
   readonly lxapps: LxAppManager;
   /** The host app's browser tabs. Requires `host`. */
@@ -148,7 +202,7 @@ export interface HostRunAutomation extends Automation {
   /** Drive the host's current lxapp. */
   lxapp(): LxAppDriver;
   /** Drive a specific running lxapp. */
-  lxapp(appid: string): LxAppDriver;
+  lxapp(appId: string): LxAppDriver;
   /** What went wrong on any page of any lxapp, and every host error log record, while the run is active. */
   readonly pageEvents: PageEventDriver;
 }
@@ -175,16 +229,19 @@ export interface PageEvent {
   seq: number;
   /** Host milliseconds since the run started. */
   atMs: number;
+  /** What happened. */
   kind: PageEventKind;
   /** Absent for a host `error_log` record no app wrote. */
   appId?: string;
   /** Page path, when the event belongs to a page. */
   page?: string;
+  /** The page instance, when the event belongs to one. */
   instance?: string;
   /** Overlay or surface id. */
   surface?: string;
   /** The error code, e.g. `VIEW_TIMEOUT`, when there is one. */
   code?: string;
+  /** What the host or the page reported. */
   message: string;
   /** `frame_gap`: how long the frame was owed; `blank_page`: how long the page showed blank; in ms. */
   gapMs?: number;
@@ -194,7 +251,7 @@ export interface PageEvent {
   target?: string;
 }
 
-/** The run's page events; every call rejects with `E_AUTOMATION` outside a host test run. */
+/** The run's page events; every call rejects with `E_INVALID_STATE` (`reason` `'hostRunRequired'`) outside a host test run. */
 export interface PageEventDriver {
   /** Events after `since` (a `seq`), oldest first; `dropped` counts events lost to the bound. */
   read(options?: { since?: number }): Promise<{ events: PageEvent[]; dropped: number }>;
@@ -207,78 +264,141 @@ export interface PageEventDriver {
 
 // ========================== terminal tier ==========================
 
+/** Where a new terminal pane opens beside the focused one. */
 export type TerminalSplitDirection = 'left' | 'right' | 'up' | 'down';
 
+/** Names the terminal surface a call acts on. */
 export interface TerminalSurfaceRef {
   /** Runtime surface id, looked up in `surfaceLayout().identities`. */
   surface: string;
 }
 
+/** One terminal pane as the native host laid it out. */
 export interface TerminalPaneSnapshot {
+  /** Stable id of the pane. */
   paneId: string;
+  /** Whether the pane has focus within its tab. */
   active: boolean;
+  /** Whether the pane is on screen. */
   visible: boolean;
-  frame: { x: number; y: number; width: number; height: number };
+  /** Its box within the surface, in points. */
+  frame: {
+    /** Left edge. */
+    x: number;
+    /** Top edge. */
+    y: number;
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+  };
+  /** Its cell grid and cursor. */
   grid: {
+    /** Columns of cells. */
     cols: number;
+    /** Rows of cells. */
     rows: number;
+    /** Increments on every change to the grid's cells. */
     generation: number;
+    /** Increments on every change to its images. */
     imageGeneration: number;
+    /** Images the grid holds. */
     imageCount: number;
+    /** Places those images are drawn. */
     imagePlacementCount: number;
+    /** Text colour of a cell that sets none. */
     defaultForeground: number;
+    /** Background colour of a cell that sets none. */
     defaultBackground: number;
+    /** Cursor row, from 0. */
     cursorRow: number;
+    /** Cursor column, from 0. */
     cursorCol: number;
+    /** Whether the cursor is drawn. */
     cursorVisible: boolean;
+    /** How the cursor is drawn. */
     cursorStyle: 'block' | 'bar' | 'underline' | 'block-hollow';
   };
 }
 
+/** A tab's panes: one pane, or a split of two subtrees. */
 export type TerminalPaneTree =
-  | { kind: 'leaf'; pane: TerminalPaneSnapshot }
   | {
+    /** A single pane. */
+    kind: 'leaf';
+    /** The pane. */
+    pane: TerminalPaneSnapshot;
+  }
+  | {
+    /** Two subtrees side by side or stacked. */
     kind: 'split';
     /** `horizontal` places children left/right; `vertical` stacks them. */
     axis: 'horizontal' | 'vertical';
     children: TerminalPaneTree[];
   };
 
+/** One terminal tab. */
 export interface TerminalTabSnapshot {
+  /** Stable id of the tab. */
   id: string;
+  /** Whether it is the shown tab. */
   active: boolean;
+  /** Its focused pane. */
   activePaneId?: string;
+  /** Panes it holds. */
   paneCount: number;
+  /** How its panes are split. */
   tree?: TerminalPaneTree;
 }
 
 /** Semantic state published by the native terminal host after layout. */
 export interface TerminalWorkspaceSnapshot {
+  /** Runtime surface id of the terminal. */
   surfaceId: string;
+  /** Whether it is the main surface or an aside. */
   presentation: 'main' | 'aside';
+  /** Whether the surface is on screen. */
   visible: boolean;
   /** Expanded to the full content area rather than its docked size. */
   maximized: boolean;
+  /** The shown tab. */
   activeTabId?: string;
+  /** Tabs it holds. */
   tabCount: number;
+  /** Panes across every tab. */
   paneCount: number;
+  /** Increments when its settings change. */
   configGeneration: number;
+  /** Increments when what it draws changes. */
   visualGeneration: number;
+  /** Its settings as applied. */
   config: TerminalSettingsValue;
+  /** Resolved chrome colours, each `#rrggbb`. */
   chrome: {
+    /** Surface background. */
     surface: string;
+    /** Tab header background. */
     header: string;
+    /** Pane separators. */
     separator: string;
+    /** Text. */
     text: string;
+    /** Secondary text. */
     textMuted: string;
+    /** The cursor. */
     cursor: string;
+    /** Selected text background. */
     selectionBackground: string;
+    /** Selected text. */
     selectionForeground: string;
   };
-  tabs: TerminalTabSnapshot[];
+  /** Its tabs, in order. */
+  tabs: readonly TerminalTabSnapshot[];
 }
 
+/** Options of `split`. */
 export interface TerminalSplitOptions extends TerminalSurfaceRef {
+  /** Side of the focused pane the new pane opens on. */
   direction: TerminalSplitDirection;
 }
 
@@ -287,21 +407,52 @@ export interface TerminalSplitOptions extends TerminalSurfaceRef {
  * (a host automation run needs none) and a host with a native terminal.
  */
 export interface TerminalDriver {
+  /**
+   * Read the terminal surface's current state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
+   */
   snapshot(options: TerminalSurfaceRef): Promise<TerminalWorkspaceSnapshot>;
-  /** Send text to the focused pane, as if typed into its PTY. */
+  /**
+   * Send text to the focused pane, as if typed into its PTY.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
+   */
   input(options: TerminalInputOptions): Promise<TerminalWorkspaceSnapshot>;
+  /**
+   * Split the focused pane and focus the new one. Resolves with the snapshot that follows.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
+   */
   split(options: TerminalSplitOptions): Promise<TerminalWorkspaceSnapshot>;
-  /** Open a tab and activate it. Resolves with the snapshot that follows. */
+  /**
+   * Open a tab and activate it. Resolves with the snapshot that follows.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
+   */
   newTab(options: TerminalSurfaceRef): Promise<TerminalWorkspaceSnapshot>;
-  /** Expand to the full content area, or return to the docked size. */
+  /**
+   * Expand to the full content area, or return to the docked size.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
+   */
   setMaximized(options: TerminalMaximizeOptions): Promise<TerminalWorkspaceSnapshot>;
 }
 
+/** Options of `input`. */
 export interface TerminalInputOptions extends TerminalSurfaceRef {
+  /** Text to send; `\r` is Enter. */
   text: string;
 }
 
+/** Options of `setMaximized`. */
 export interface TerminalMaximizeOptions extends TerminalSurfaceRef {
+  /** `true` to fill the content area, `false` for the docked size. */
   maximized: boolean;
 }
 
@@ -322,82 +473,111 @@ export type AutomationShellPin =
     key: string;
   };
 
+/** One Pin and whether it should be kept. */
 export type SetAutomationShellPinOptions = AutomationShellPin & {
   pinned: boolean;
 };
 
 /**
  * Host-shell state for test setup and end-to-end assertions. This does not
- * customize an lxapp's production shell; use `lx.shell` for app behavior.
+ * customize the production shell; use `lx.control` for app behavior.
  */
 export interface ShellDriver {
-  /** Ordered shortcuts exactly as projected into the host sidebar. */
-  pins(): Promise<AutomationShellPin[]>;
-  /** Submit every current Pin exactly once, in the desired mixed order. */
-  reorderPins(items: AutomationShellPin[]): Promise<AutomationShellPin[]>;
+  /**
+   * Ordered shortcuts exactly as projected into the host sidebar.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host has no shell.
+   */
+  pins(): Promise<readonly AutomationShellPin[]>;
+  /**
+   * Submit every current Pin exactly once, in the desired mixed order.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `items` is not every current Pin exactly once.
+   * @throws {E_NOT_SUPPORTED} The host has no shell.
+   */
+  reorderPins(items: readonly AutomationShellPin[]): Promise<readonly AutomationShellPin[]>;
   /**
    * Idempotently persist or remove one shortcut. New Pins append to the
    * existing order; adding beyond the host limit rejects without mutation.
    * Returns the resulting complete order.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_STATE} Adding would pass the host's limit.
+   * @throws {E_NOT_SUPPORTED} The host has no shell.
    */
-  setPin(options: SetAutomationShellPinOptions): Promise<AutomationShellPin[]>;
+  setPin(options: SetAutomationShellPinOptions): Promise<readonly AutomationShellPin[]>;
 }
 
 // ============================ page tier ============================
 
 /** Fields common to every page action; `page` defaults to the current page. */
 export interface PageRef {
-  /** Configured page name or live instance_id; defaults to the current page. */
+  /** Configured page name or live instance id; the current page when absent. */
   page?: string;
 }
 
+/** Options of `screenshot`. */
 export interface PageScreenshotOptions extends PageRef {
   /**
    * Take the picture while a `<webview>` has not drawn its content yet, showing its
-   * placeholder. Without it, the capture waits for every web view and then fails with
-   * `E_WEBVIEW_NOT_READY`.
+   * placeholder. Without it, the capture waits for every web view, and the call fails
+   * when one never draws.
    */
   allowNotReady?: boolean;
 }
 
+/** Options of `eval`. */
 export interface PageEvalOptions extends PageRef {
   /** JavaScript expression or function body evaluated in the page WebView. */
   script: string;
+  /** Milliseconds the script may take. */
   timeoutMs?: number;
 }
 
+/** Options of `action`. */
 export interface PageActionOptions extends PageRef {
   /** Name of a unary action of the page; stream (generator) actions are refused. */
   name: string;
   /** The action's one JSON argument, passed as is; omit for none. */
   payload?: unknown;
-  /** Budget for the page to become ready and the action to settle (default 5000). */
+  /**
+   * Milliseconds for the page to become ready and the action to settle.
+   * @default 5000
+   */
   timeoutMs?: number;
 }
 
+/** Options of `query`. */
 export interface PageQueryOptions extends PageRef {
   /** CSS selector. */
   css: string;
   /** Target the nth match (single-element mode). */
   index?: number;
-  /** Return every match as `{ count, items }` instead of a single element. */
+  /** Return every match as `{ total, items }` instead of a single element. */
   all?: boolean;
-  /** Cap text/value length (default 4096). */
+  /**
+   * Longest text and value returned, in characters.
+   * @default 4096
+   */
   maxText?: number;
   /** Return untruncated text/value (ignores `maxText`). */
   full?: boolean;
 }
 
+/** Selects one element: the nth match of a CSS selector. */
 export interface PageSelectorOptions extends PageRef {
+  /** CSS selector. */
   css: string;
   /** Target the nth match. */
   index?: number;
 }
 
+/** Options of `type`. */
 export interface PageTypeOptions extends PageSelectorOptions {
+  /** Text to type. */
   text: string;
 }
 
+/** Options of `click`. */
 export interface PageClickOptions extends PageSelectorOptions {
   /**
    * Dispatch to the element itself, without the in-viewport and hit-test
@@ -407,20 +587,26 @@ export interface PageClickOptions extends PageSelectorOptions {
   force?: boolean;
 }
 
+/** Options of `fill`. */
 export interface PageFillOptions extends PageTypeOptions {
   /** Write without the in-viewport check; see `PageClickOptions.force`. */
   force?: boolean;
 }
 
+/** Options of `selectOption`. */
 export interface PageSelectOptionOptions extends PageRef {
   /** CSS selector of the `<select>`. */
   css: string;
   /** Option value, else label. */
   value: string;
-  /** Which match (default the first). */
+  /**
+   * Which match.
+   * @default 0
+   */
   index?: number;
 }
 
+/** Options of `press`. */
 export interface PagePressOptions extends PageRef {
   /** Key name, e.g. `Enter`, `Escape`, `Tab`. */
   key: string;
@@ -430,6 +616,7 @@ export interface PagePressOptions extends PageRef {
   index?: number;
 }
 
+/** Options of `scroll`. */
 export interface PageScrollOptions extends PageRef {
   /** Horizontal delta in CSS pixels. */
   dx?: number;
@@ -437,55 +624,78 @@ export interface PageScrollOptions extends PageRef {
   dy?: number;
 }
 
+/** Options of `scrollTo`. */
 export interface PageScrollToOptions extends PageRef {
   /** CSS selector of the element to reveal. */
   css: string;
-  /** Which match to reveal (default the first); a WebView page reveals only the first. */
+  /**
+   * Which match to reveal; a WebView page reveals only the first.
+   * @default 0
+   */
   index?: number;
 }
 
 /** One node of a page's accessibility tree; states appear only when the node has them. */
 export interface PageTreeNode {
+  /** ARIA role. */
   role: string;
+  /** Accessible name. */
   name: string;
+  /** Its `data-testid`. */
   testId?: string;
   /** Left, top, width, height in page logical pixels. */
-  bounds: [number, number, number, number];
+  bounds: readonly [number, number, number, number];
+  /** Present when it is disabled. */
   disabled?: true;
+  /** Present when it has focus. */
   focused?: true;
+  /** Present when it lies outside the viewport. */
   offscreen?: true;
+  /** Checked state of a checkbox, radio or switch. */
   checked?: boolean;
+  /** Pressed state of a toggle button. */
   pressed?: boolean;
+  /** Selected state of an option or tab. */
   selected?: boolean;
+  /** Expanded state of a disclosure. */
   expanded?: boolean;
+  /** Present while it is busy. */
   busy?: boolean;
   /** Heading level. */
   level?: number;
   /** The text `aria-describedby` names. */
   description?: string;
   /** Test ids of the mounted nodes `aria-controls` names. */
-  controls?: string[];
+  controls?: readonly string[];
+  /** `'list'` when it offers suggestions in a list. */
   autocomplete?: 'list';
   /** The keyboard an editor asks for, as `getAttribute('inputmode')` reads it; plain text has none. */
   inputmode?: 'numeric' | 'decimal' | 'tel' | 'email' | 'search';
+  /** Current value of a control. */
   value?: string | number;
   /** Scroll offset and its maximum along the region's axis. */
-  scroll?: [number, number];
-  children?: PageTreeNode[];
+  scroll?: readonly [number, number];
+  /** Child nodes in reading order. */
+  children?: readonly PageTreeNode[];
 }
 
 /** `page.tree()`: roots in reading order. */
 export interface PageTree {
+  /** `'gpu'` on a native View page; absent on a WebView page. */
   renderer?: 'gpu';
-  nodes: PageTreeNode[];
+  /** Root nodes. */
+  nodes: readonly PageTreeNode[];
 }
 
 /** `page.uiFrame()`: a GPU page's presentation counters. */
 export interface PageUiFrame {
+  /** Always `'gpu'`: only a GPU page reports frames. */
   renderer: 'gpu';
   /** How the View core was compiled. */
   profile: 'debug' | 'release';
+  /** The page reported on. */
   page: string;
+  /** The View commit it presents. */
   commit: number;
   /** Milliseconds since the page opened; `null` until it first presents. */
   firstPresentAt: number | null;
@@ -494,21 +704,73 @@ export interface PageUiFrame {
   /** `lastPresentAt` on the same wall clock as `firstPresentEpochMs`. */
   lastPresentEpochMs: number | null;
   /** The page clear of system bars and host chrome, in page points, and the floor colour (`#rrggbb`) it shows there when empty. */
-  content: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
+  contentArea: {
+    /** The area, in page points. */
+    area: PageArea;
+    /** The floor colour, `#rrggbb`. */
+    canvas: string;
+  } | null;
+  /** Milliseconds since the page opened to its latest present; `null` until it first presents. */
   lastPresentAt: number | null;
+  /** Frames presented since the page opened. */
   frames: number;
   /** A shown page still owes a frame (a state write or an environment push not yet drawn). */
   owed: boolean;
-  workerQueueUs: { last: number; p50: number; max: number };
-  evalMs: { last: number; max: number };
+  /** Microseconds frames waited for the View worker. */
+  workerQueueUs: {
+    /** The latest frame's wait. */
+    last: number;
+    /** The median wait. */
+    p50: number;
+    /** The longest wait. */
+    max: number;
+  };
+  /** Milliseconds spent evaluating the page's View code per frame. */
+  evalMs: {
+    /** The latest frame's. */
+    last: number;
+    /** The longest. */
+    max: number;
+  };
+  /** Bytes the page's decoded images hold. */
   imageCacheBytes: number;
+  /** Decoded images the page holds. */
   imageCacheEntries: number;
+  /** Frames an animation asked for. */
   animationFrames: number;
+  /** Times the View worker woke for this page. */
   wakeups: number;
-  /** `covers`: returns shown under the host's snapshot of the last frame; `snapshotShown`: one is up now; `lastCoverMs`: how long the last stayed. */
-  reveal: { deadlines: number; watchdogs: number; windowCovered: boolean; covers: number; snapshotShown: boolean; lastCoverMs: number | null; blanks: number; lastBlankMs: number | null; lastReveal: { reason: string; atMs: number } | null };
+  /** How the page came on screen. */
+  reveal: {
+    /** Reveals that waited for a busy first frame until its deadline. */
+    deadlines: number;
+    /** Reveals the watchdog forced. */
+    watchdogs: number;
+    /** Other windows hide the page; it stays live. */
+    windowCovered: boolean;
+    /** Returns shown under the host's snapshot of the last frame. */
+    covers: number;
+    /** A snapshot is up now. */
+    snapshotShown: boolean;
+    /** Milliseconds the last snapshot stayed up. */
+    lastCoverMs: number | null;
+    /** Times the page showed with no frame of its own. */
+    blanks: number;
+    /** Milliseconds the last of those lasted. */
+    lastBlankMs: number | null;
+    /** Why and when, since the page opened, it was last revealed. */
+    lastReveal: {
+      /** What revealed it. */
+      reason: string;
+      /** Milliseconds since the page opened. */
+      atMs: number;
+    } | null;
+  };
   /** Frames dropped since the page loaded for finishing past the View budget. */
-  budget: { overruns: number };
+  budget: {
+    /** Frames that finished past the budget. */
+    overruns: number;
+  };
   /** The frame-statistics HUD is drawn over the page. */
   hud: boolean;
   /** Nodes the presented frame laid out; `null` before the first frame. */
@@ -531,11 +793,13 @@ export interface PageUiFrame {
 
 /** A host push or pop slide, timed on the same clock as `firstPresentAt`. */
 export interface PageTransition {
+  /** Whether a page was pushed on or popped off. */
   kind: 'push' | 'pop';
   /** Start to end of the slide; `null` while it runs. */
   durationMs: number | null;
   /** Display frames sampled during the slide, and those where the page had moved. */
   frames: number;
+  /** Of those, the frames where the page had moved. */
   movingFrames: number;
   /** Start to the first frame that moved the page; `null` if none did. */
   firstMoveMs: number | null;
@@ -545,21 +809,34 @@ export interface PageTransition {
 
 /** Per-stage medians, ms, of presented frames: `build` is the presenter's scene encode. */
 export interface PageStageMedians {
+  /** Frames the medians are over. */
   frames: number;
+  /** A frame's whole preparation. */
   total: number;
+  /** Running the View. */
   view: number;
+  /** Of `view`, evaluating the page's View code. */
   viewEval: number;
+  /** Layout. */
   layout: number;
+  /** Text shaping. */
   text: number;
+  /** Composing the scene. */
   compose: number;
+  /** Encoding the scene. */
   build: number;
+  /** View passes per frame. */
   viewPasses: number;
+  /** Layout passes per frame. */
   layoutPasses: number;
   /** Scheduling to the worker starting, the worker's whole frame, prepared to vsync, and vsync
    *  to the end of the main thread's present: where a frame's time goes outside its stages. */
   queue: number;
+  /** The worker's whole frame. */
   worker: number;
+  /** Prepared to vsync. */
   wait: number;
+  /** Vsync to the end of the main thread's present. */
   main: number;
 }
 
@@ -567,33 +844,69 @@ export interface PageStageMedians {
 export interface PageCompositeStats {
   /** Scene draws, each one renderer pass and one queue submit, and their target pixels. */
   draws: number;
+  /** Pixels those draws covered. */
   drawPixels: number;
+  /** Building the content scene. */
   contentSceneUs: number;
+  /** Building the composite scene. */
   compositeSceneUs: number;
+  /** Encoding command buffers. */
   encodeUs: number;
+  /** Submitting to the queue. */
   submitUs: number;
   /** Queue submits besides the draws': clears, copies, saturation. */
   submits: number;
+  /** Clears submitted. */
   clears: number;
+  /** Copies submitted. */
   copies: number;
+  /** Pixels those copies moved. */
   copyPixels: number;
+  /** Backdrops served from the cache. */
   backdropHits: number;
+  /** Backdrops captured anew. */
   backdropMisses: number;
   /** Pixels missed backdrops captured, and blurred at the filter's resolution. */
   capturePixels: number;
+  /** Pixels blurred at the filter's resolution. */
   filterPixels: number;
   /** Nested groups the texture budget drew flattened; nonzero is a visual downgrade. */
   flattened: number;
 }
 
+/** Filtered backdrop images of a GPU page. */
 export interface PageBackdropCache {
+  /** Backdrop images filtered so far. */
   filtered: number;
+  /** Images held for later frames. */
   cached: number;
+  /** Bytes those images hold. */
   cachedBytes: number;
 }
 
 /** Nearest-rank percentiles, in ms. */
-export interface PagePercentiles { p50: number; p95: number; p99: number; max: number }
+export interface PagePercentiles {
+  /** The median. */
+  p50: number;
+  /** The 95th percentile. */
+  p95: number;
+  /** The 99th percentile. */
+  p99: number;
+  /** The largest sample. */
+  max: number;
+}
+
+/** A box in page points. */
+export interface PageArea {
+  /** Left edge. */
+  left: number;
+  /** Top edge. */
+  top: number;
+  /** Width. */
+  width: number;
+  /** Height. */
+  height: number;
+}
 
 /**
  * Frames a GPU page showed in a window. A frame time is the gap between two frames shown back to
@@ -602,26 +915,44 @@ export interface PagePercentiles { p50: number; p95: number; p99: number; max: n
  * for. `null` where the window holds no sample.
  */
 export interface PageFramePacing {
+  /** Milliseconds the window reaches back. */
   windowMs: number;
+  /** Frames shown in the window. */
   frames: number;
+  /** Frame times in the window. */
   samples: number;
+  /** The display's refresh interval. */
   refreshMs: number | null;
+  /** Frame times. */
   frameTimeMs: PagePercentiles | null;
   /** Derived from the frame times. */
   fps: number | null;
+  /** Display refreshes skipped. */
   dropped: number;
+  /** Frame times over twice the refresh interval. */
   jank: number;
+  /** Frames shown after the refresh they were meant for. */
   late: number;
   /** View worker time per frame: View, layout, encode and submit. */
   cpuMs: PagePercentiles | null;
+  /** Scheduling a frame to the worker starting it. */
   queueMs: PagePercentiles | null;
   /** `null` where the backend reports no GPU time. */
   gpuMs: PagePercentiles | null;
   /** Pointer, wheel and key input until the frame showing it. */
-  inputToPresent: { count: number; lastMs: number | null; ms: PagePercentiles | null };
+  inputToPresent: {
+    /** Inputs measured. */
+    count: number;
+    /** The latest one's latency. */
+    lastMs: number | null;
+    /** Their latencies. */
+    ms: PagePercentiles | null;
+  };
   /** The latest reveal's wait for a frame; 0 when its frame was already on the surface. */
   firstPresentMs: number | null;
+  /** `frame` when the reveal waited for a new frame, `current` when the one on the surface served. */
   firstPresentReason: 'frame' | 'current' | null;
+  /** Reveals in the window. */
   reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   revealMs: PagePercentiles | null;
@@ -629,7 +960,10 @@ export interface PageFramePacing {
 
 /** `page.uiFrame()` options. */
 export interface PageFrameOptions extends PageRef {
-  /** How far back `pacing` reaches (default 5000). */
+  /**
+   * Milliseconds `pacing` reaches back.
+   * @default 5000
+   */
   windowMs?: number;
 }
 
@@ -653,11 +987,19 @@ export type PageWaitState =
   | 'enabled'
   | 'editable';
 
+/** Options of `waitFor`. */
 export interface PageWaitForOptions extends PageRef {
+  /** CSS selector. */
   css: string;
-  /** Condition to await (default `visible`). */
+  /**
+   * Condition to await.
+   * @default 'visible'
+   */
   state?: PageWaitState;
-  /** Timeout in ms (default 30000, capped at 60000). */
+  /**
+   * Milliseconds to wait, at most 60000.
+   * @default 30000
+   */
   timeoutMs?: number;
 }
 
@@ -668,33 +1010,51 @@ export interface PageWaitForOptions extends PageRef {
  *  `DesktopWindowInfo.scale`.
  */
 export interface ElementRect {
+  /** Left edge. */
   left: number;
+  /** Top edge. */
   top: number;
+  /** Width. */
   width: number;
+  /** Height. */
   height: number;
+  /** Right edge. */
   right: number;
+  /** Bottom edge. */
   bottom: number;
+  /** Horizontal centre. */
   centerX: number;
+  /** Vertical centre. */
   centerY: number;
+  /** The viewport's width. */
   viewportWidth: number;
+  /** The viewport's height. */
   viewportHeight: number;
 }
 
 /** A matched element. Uses JavaScript field names. */
 export interface PageElement {
+  /** Always `true` for a match. */
   exists: true;
   /** `gpu` on a native View page; absent on a WebView page. */
   renderer?: 'gpu';
+  /** Its position among the selector's matches. */
   index: number;
   /** Total number of matches for the selector. */
-  count: number;
+  total: number;
+  /** Tag name, lowercase. */
   tag: string;
   /** `<input>` type, else null. */
   type: string | null;
+  /** Its `id`, else null. */
   id: string | null;
+  /** Its `name`, else null. */
   name: string | null;
+  /** Its ARIA role, else null. */
   role: string | null;
+  /** Its `aria-label`, else null. */
   ariaLabel: string | null;
+  /** Its `placeholder`, else null. */
   placeholder: string | null;
   /**
    * Rendered: a non-empty box that is not `display:none` or
@@ -705,72 +1065,103 @@ export interface PageElement {
   inViewport: boolean;
   /** As drawn, 0 to 1: its own, its ancestors' and a running transition's opacity multiplied. */
   opacity: number;
+  /** Neither disabled nor inside a disabled control. */
   enabled: boolean;
+  /** Takes typed text. */
   editable: boolean;
+  /** Its text, cut to `maxText`. */
   text: string;
+  /** `text` was cut. */
   textTruncated: boolean;
+  /** Its form value, cut to `maxText`; null for an element without one. */
   value: string | null;
+  /** `value` was cut. */
   valueTruncated: boolean;
+  /** Its box in the viewport. */
   rect: ElementRect;
   /** On a GPU page: the part of `rect` a finger reaches, past scroll clips and host bars; null when none. */
-  visibleRect?: { left: number; top: number; width: number; height: number } | null;
+  visibleRect?: PageArea | null;
   /** On a GPU page: the box a finger reaches when nothing else lies under it. A control smaller than the platform's touch target is grown to it around its centre; the drawn box otherwise, and for a mouse. */
-  targetRect?: { left: number; top: number; width: number; height: number };
+  targetRect?: PageArea;
   /** On a GPU page: a focused editor's selection as `[start, end]` offsets into its value, equal at a caret; null or absent otherwise. */
-  selection?: [number, number] | null;
+  selection?: readonly [number, number] | null;
 }
 
 /** Returned when no element matches (single-element mode). */
 export interface PageElementMiss {
+  /** Always `false` for a miss. */
   exists: false;
+  /** The match position asked for. */
   index: number;
-  count: number;
+  /** Matches the selector has. */
+  total: number;
+  /** Always `false` for a miss. */
   visible: false;
+  /** Always `false` for a miss. */
   inViewport: false;
+  /** Always `false` for a miss. */
   enabled: false;
+  /** Always `false` for a miss. */
   editable: false;
 }
 
+/** One element, or the miss when none matches. */
 export type PageQueryResult = PageElement | PageElementMiss;
 
 /** Returned by `query` when `all: true`. */
 export interface PageQueryAll {
-  count: number;
-  items: PageElement[];
+  /** Matches the selector has. */
+  total: number;
+  /** Every match, in document order. */
+  items: readonly PageElement[];
 }
 
+/** A PNG picture. */
 export interface Screenshot {
+  /** Always `'png'`. */
   format: 'png';
   /** Base64-encoded PNG bytes. */
   base64: string;
+  /** Width in pixels. */
   width: number;
+  /** Height in pixels. */
   height: number;
 }
 
 /** `page.environment()`: the pin in force and what a visual baseline records. */
 export interface PageTestEnvironment {
+  /** Pinned appearance; `null` follows the device. */
   appearance: "light" | "dark" | null;
+  /** Motion is stilled: reduced motion on, caret steady. */
   still: boolean;
+  /** Pinned contrast; `null` follows the device. */
   contrast: "standard" | "high" | null;
   /** The pinned clock, epoch ms; `null`: the wall clock (or, with `still`, stopped where it was). */
   now: number | null;
   /** The platform's text-size curve, `[authored, rendered]` rows; `null` at the default size. */
-  textScale: Array<[number, number]> | null;
+  textScale: ReadonlyArray<readonly [number, number]> | null;
   /** The page's `env.language`. */
   language: string | null;
 }
 
-/** {@link LxAppDriver.feedback}. With no layer open a query matches nothing; other calls reject `E_PAGE_NOT_READY`. */
 /** Model state of the window feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`). */
 export interface FeedbackState {
+  /** The toast showing, or `null`. */
   toast: {
+    /** Changes with each toast shown. */
     key: number;
+    /** Its text. */
     title: string;
+    /** It blocks taps on the page. */
     modal: boolean;
+    /** Its tone. */
     tone: 'neutral' | 'success' | 'danger';
+    /** Shown with a spinner. */
     loading: boolean;
+    /** Where it shows. */
     position: 'top' | 'center' | 'bottom';
   } | null;
+  /** The open dialog's model, or `null`. */
   dialog: Record<string, unknown> | null;
   /** True while a dialog or `modal` toast blocks taps on the page below. */
   blocksInput: boolean;
@@ -778,6 +1169,10 @@ export interface FeedbackState {
   focused: boolean;
 }
 
+/**
+ * The window feedback layer: toasts and dialogs drawn over every page. With
+ * no layer open a query matches nothing; other calls reject `E_PAGE_NOT_READY`.
+ */
 export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot"> & {
   /** Read the feedback layer's model state (`toast`, `dialog`, `blocksInput`, `focused`). */
   state(): Promise<FeedbackState>;
@@ -795,10 +1190,15 @@ export type SystemDialogKind =
 
 /** Booked answer for a system UI dialog (`t.app.system.answer`). */
 export interface SystemDialogAnswer {
+  /** Files a picker answers with. */
   files?: readonly string[];
+  /** The person cancels. */
   cancel?: boolean;
+  /** The platform denies access. */
   denied?: boolean;
+  /** The pick passes the limit the app set. */
   overLimit?: boolean;
+  /** Text a code scanner answers with. */
   text?: string;
   /** Inline fixture payload for pickers (`'empty'` stages a 0-byte temp file). */
   data?: 'empty';
@@ -806,81 +1206,278 @@ export interface SystemDialogAnswer {
 
 /** Normalized native request captured right before presenting a system UI dialog. */
 export interface RecordedSystemRequest {
+  /** The dialog kind. */
   kind: SystemDialogKind | (string & {});
+  /** The platform that recorded it. */
   platform: string;
+  /** The request as the native side received it. */
   request: Record<string, unknown>;
 }
 
 /** Dev-only platform-edge system dialog booking & request inspection (`t.app.system`). */
 export interface SystemDialogDriver {
+  /**
+   * Book the answer the next `kind` dialog gets.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
+   * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
+   */
   answer(kind: SystemDialogKind, answer: SystemDialogAnswer): Promise<void>;
+  /**
+   * Requests recorded so far, of `kind` or every kind; `clear` empties the record.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
+   * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
+   */
   requests(kind?: SystemDialogKind, options?: { clear?: boolean }): Promise<RecordedSystemRequest[]>;
+  /**
+   * Drop every booked answer and recorded request.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
+   * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
+   */
   clear(): Promise<void>;
 }
 
-/** Element-level automation of the selected lxapp's page WebViews. */
+/** Options of `semanticAction`. */
+export interface PageSemanticActionOptions extends PageClickOptions {
+  /** The action: an `aria-actions` control's name, `increment`, `decrement` or `dismiss`. */
+  name: string;
+}
+
+/** Options of `hud`. */
+export interface PageHudOptions extends PageRef {
+  /** `true` to draw the HUD, `false` to stop. */
+  on: boolean;
+}
+
+/** What `hud` left in force. */
+export interface PageHudState {
+  /** The HUD is drawn. */
+  hud: boolean;
+}
+
+/** Options of `environment` that pin the page. */
+export interface PageEnvironmentPin extends PageRef {
+  /** Appearance to draw in. */
+  appearance?: "light" | "dark";
+  /** Still motion: reduced motion on, caret steady. */
+  still?: boolean;
+  /** Text size, as a multiple of the default. */
+  textScale?: number;
+  /** Contrast to draw in. */
+  contrast?: "standard" | "high";
+  /** Clock to show, epoch ms. */
+  now?: number;
+}
+
+/** Options of `environment`: a pin, `{ clear: true }` to lift it, or `{ read: true }` to read it. */
+export type PageEnvironmentOptions =
+  | PageEnvironmentPin
+  | (PageRef & {
+    /** Lift the pin. */
+    clear: true;
+  })
+  | (PageRef & {
+    /** Read the pin with the page's text scale and language. */
+    read: true;
+  });
+
+/** Options of `pinState`. */
+export interface PagePinStateOptions extends PageRef {
+  /** CSS selector. */
+  css: string;
+  /** Which match. */
+  index?: number;
+  /** `true` to hold it hovered, `false` to lift it. */
+  hover: boolean;
+}
+
+/** Options of `advanceMotion`: milliseconds to move the animation clock by, or `{ clear: true }`. */
+export type PageAdvanceMotionOptions = (PageRef & {
+  /** Milliseconds to advance by. */
+  ms: number;
+}) | (PageRef & {
+  /** Back to real time. */
+  clear: true;
+});
+
+/** Options of `advanceFrames`. */
+export interface PageAdvanceFramesOptions extends PageRef {
+  /** Canvas frames to run, 1 to 600. */
+  frames: number;
+  /** Milliseconds between them, 0 to 1000. */
+  deltaMs: number;
+}
+
+/** Options of `advanceTime`. */
+export interface PageAdvanceTimeOptions extends PageRef {
+  /** Milliseconds to move by. */
+  ms: number;
+}
+
+/**
+ * Element-level automation of the selected lxapp's pages. Every call needs
+ * the `automation` privilege for the caller's own lxapp and `host` for another
+ * (`E_AUTOMATION_PRIVILEGE`), and rejects with `E_PAGE_NOT_ACTIVE` when
+ * `page` is not open.
+ */
 export interface PageDriver {
-  /** Evaluate in the page WebView. T describes the expected JSON result; it is not runtime validation. */
+  /**
+   * Evaluate in the page WebView. T describes the expected JSON result; it is not runtime validation.
+   * @throws {E_EVAL_SCRIPT} The script threw.
+   * @throws {E_TIMEOUT} It did not settle within `timeoutMs`: `reason` `'evalTimedOut'`.
+   * @throws {E_PAGE_NOT_READY} The page has no WebView yet.
+   */
   eval<T = unknown>(options: PageEvalOptions): Promise<T>;
   /**
    * Invoke a page action as the View would and resolve to its JSON result.
    * Waits for the page's runtime within `timeoutMs`. A rejection keeps the
-   * action's own `code` and message (`data.cause` has what it rejected with);
-   * `E_PAGE_NOT_READY` if the page never loaded its actions,
-   * `E_AUTOMATION_TIMEOUT` if the action did not settle in time.
+   * action's own `code` and message (`data.cause` has what it rejected with).
+   * @throws {E_PAGE_NOT_READY} The page never loaded its actions.
+   * @throws {E_TIMEOUT} The action did not settle in time.
+   * @throws {E_PAGE_ACTION} The action rejected without a code of its own.
    */
   action<T = unknown>(options: PageActionOptions): Promise<T>;
-  /** Query one element's info. */
-  query(options: PageQueryOptions & { all?: false }): Promise<PageQueryResult>;
-  /** Query every matching element. */
-  query(options: PageQueryOptions & { all: true }): Promise<PageQueryAll>;
+  /**
+   * Query one element's info.
+   * @throws {E_SELECTOR_UNSUPPORTED} A GPU page cannot answer this selector form.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to query yet.
+   */
+  query(options: PageQueryOptions & {
+    /** Off: one element. */
+    all?: false;
+  }): Promise<PageQueryResult>;
+  /**
+   * Query every matching element.
+   * @throws {E_SELECTOR_UNSUPPORTED} A GPU page cannot answer this selector form.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to query yet.
+   */
+  query(options: PageQueryOptions & {
+    /** Every match. */
+    all: true;
+  }): Promise<PageQueryAll>;
+  /**
+   * Query one element, or every match with `all: true`.
+   * @throws {E_SELECTOR_UNSUPPORTED} A GPU page cannot answer this selector form.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to query yet.
+   */
   query(options: PageQueryOptions): Promise<PageQueryResult | PageQueryAll>;
-  /** Single dispatch; test locators provide actionability waiting. */
+  /**
+   * Single dispatch; test locators provide actionability waiting.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled, off screen or covered.
+   * @throws {E_ACT_DROPPED} A GPU page dropped it: the control went away first.
+   */
   click(options: PageClickOptions): Promise<void>;
-  /** Double-click: on text and editors, select the word at the element's center. */
+  /**
+   * Double-click: on text and editors, select the word at the element's center.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled, off screen or covered.
+   */
   dblclick(options: PageClickOptions): Promise<void>;
-  /** Take keyboard focus from the element when it holds it; an editor hears its blur. */
+  /**
+   * Take keyboard focus from the element when it holds it; an editor hears its blur.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   */
   blur(options: PageSelectorOptions): Promise<void>;
-  /** A semantic action by name, as assistive tech performs it: an `aria-actions` control's name, `increment`, `decrement` or `dismiss` (GPU pages). */
-  semanticAction(options: PageClickOptions & { name: string }): Promise<void>;
-  /** Type text into an element without clearing existing content. */
+  /**
+   * A semantic action by name, as assistive tech performs it (GPU pages).
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_NOT_SUPPORTED} A WebView page, or a control without that action.
+   */
+  semanticAction(options: PageSemanticActionOptions): Promise<void>;
+  /**
+   * Type text into an element without clearing existing content.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled or takes no text.
+   */
   type(options: PageTypeOptions): Promise<void>;
-  /** Replace an element's current value. */
+  /**
+   * Replace an element's current value.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled or takes no text.
+   */
   fill(options: PageFillOptions): Promise<void>;
+  /**
+   * Press a key on the focused element, or on `css` after focusing it.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_NOT_SUPPORTED} The key has no meaning on a GPU page.
+   */
   press(options: PagePressOptions): Promise<void>;
-  /** Scroll the first matching element into view. */
+  /**
+   * Scroll the first matching element into view.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   */
   scrollTo(options: PageScrollToOptions): Promise<void>;
-  /** Choose a `<select>` option by value, else by label, as the user would. */
+  /**
+   * Choose a `<select>` option by value, else by label, as the user would.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The `<select>` is disabled, or has no such option.
+   */
   selectOption(options: PageSelectOptionOptions): Promise<void>;
-  /** Scroll the page DOM by a pixel delta (nearest scrollable container). */
+  /**
+   * Scroll the page DOM by a pixel delta (nearest scrollable container).
+   * @throws {E_PAGE_NOT_READY} The page has nothing to scroll yet.
+   */
   scroll(options?: PageScrollOptions): Promise<void>;
-  /** Poll until the selector reaches `state`, else reject on timeout. */
+  /**
+   * Poll until the selector reaches `state`, else reject on timeout.
+   * @throws {E_TIMEOUT} `state` was not reached in `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   waitFor(options: PageWaitForOptions): Promise<void>;
+  /**
+   * Picture the page as a PNG.
+   * @throws {E_PAGE_NOT_READY} The page has not drawn yet.
+   * @throws {E_INVALID_STATE} A `<webview>` never drew and `allowNotReady` is off: `reason` `'webviewNotReady'`.
+   */
   screenshot(options?: PageScreenshotOptions): Promise<Screenshot>;
-  /** The page's accessibility tree: role, name, test id, state and bounds in reading order. */
+  /**
+   * The page's accessibility tree: role, name, test id, state and bounds in reading order.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to read yet.
+   */
   tree(options?: PageRef): Promise<PageTree>;
-  /** A GPU page's presentation counters; `E_UNSUPPORTED` on a WebView page. */
+  /**
+   * A GPU page's presentation counters.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
   uiFrame(options?: PageFrameOptions): Promise<PageUiFrame>;
-  /** Draw the renderer's frame-statistics HUD over a GPU page, or stop. */
-  hud(options: PageRef & { on: boolean }): Promise<{ hud: boolean }>;
+  /**
+   * Draw the renderer's frame-statistics HUD over a GPU page, or stop.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
+  hud(options: PageHudOptions): Promise<PageHudState>;
   /**
    * Pin a GPU page's appearance and still its motion (reduced motion on, caret steady)
    * for this test run, or `clear`; device settings are untouched. The attempt's
    * end and the run's end clear it. Only inside a host automation run, except `{ read: true }`.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   * @throws {E_INVALID_STATE} A pin or `clear` outside a host automation run: `reason` `'hostRunRequired'`.
    */
-  environment(options: PageRef & ({ appearance?: "light" | "dark"; still?: boolean; textScale?: number; contrast?: "standard" | "high"; now?: number } | { clear: true } | { read: true })): Promise<PageTestEnvironment>;
+  environment(options: PageEnvironmentOptions): Promise<PageTestEnvironment>;
   /**
    * Hold the `index`th match of `css` on a GPU page hovered, as a resting pointer would (its
    * `hover:` look, an `interestFor` hint after the usual rest), or lift it with `hover: false`.
    * The attempt's end and the run's end lift it. Only inside a host automation run.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_NOT_SUPPORTED} A WebView page, or a host built without pointer pinning.
    */
-  pinState(options: PageRef & { css: string; index?: number; hover: boolean }): Promise<void>;
-  /** Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`). */
-  advanceMotion?(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
-  /** On a still GPU page, run `count` canvas frames `deltaMs` apart; resolves once the last presented. */
-  advanceFrames?(options: PageRef & { count: number; deltaMs: number }): Promise<void>;
-  /** On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented. */
-  advanceTime?(options: PageRef & { ms: number }): Promise<void>;
+  pinState(options: PagePinStateOptions): Promise<void>;
+  /**
+   * Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`).
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
+  advanceMotion(options: PageAdvanceMotionOptions): Promise<void>;
+  /**
+   * On a still GPU page, run `frames` canvas frames `deltaMs` apart; resolves once the last presented.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   * @throws {E_INVALID_ARG} `frames` or `deltaMs` is out of range.
+   * @throws {E_INVALID_STATE} Outside a host automation run: `reason` `'hostRunRequired'`.
+   */
+  advanceFrames(options: PageAdvanceFramesOptions): Promise<void>;
+  /**
+   * On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   * @throws {E_INVALID_STATE} Outside a host automation run: `reason` `'hostRunRequired'`.
+   */
+  advanceTime(options: PageAdvanceTimeOptions): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev host pointer`). */
   readonly pointer: PagePointer;
   /** App-window keyboard input (`lxdev host key`). */
@@ -903,13 +1500,18 @@ export type NavWaitUntil = 'commit' | 'ready';
 
 /** Nav wait options available to app Logic: only `'commit'`. */
 export interface LogicNavWaitOptions {
+  /** When the call resolves; only `'commit'` from app Logic. */
   waitUntil?: 'commit';
 }
 
 /** Nav wait options of a host automation run. */
 export interface NavWaitOptions {
+  /** When the call resolves. */
   waitUntil?: NavWaitUntil;
-  /** Bound for `waitUntil: 'ready'` in ms (default 15000, capped at 60000). */
+  /**
+   * Milliseconds `waitUntil: 'ready'` waits, at most 60000.
+   * @default 15000
+   */
   timeoutMs?: number;
 }
 
@@ -918,19 +1520,31 @@ export type NavButton = 'back' | 'home';
 
 /** A configured page (from lxapp.json) with its params, or a tab. */
 export type NavDriverTarget =
-  | { page: string; params?: Record<string, unknown> }
-  | { tab: string };
+  | {
+    /** Configured page name. */
+    page: string;
+    /** Its query params. */
+    params?: Record<string, unknown>;
+  }
+  | {
+    /** Tab bar page name. */
+    tab: string;
+  };
 
 /** `replace: true` replaces the current page; a tab cannot replace one. */
 export interface LogicNavGoOptions extends LogicNavWaitOptions {
+  /** Replace the current page instead of pushing. */
   replace?: boolean;
 }
+/** Options of a host run's `nav.go`. */
 export interface NavGoOptions extends NavWaitOptions {
+  /** Replace the current page instead of pushing. */
   replace?: boolean;
 }
 
 /** A page's runtime position. */
 export interface PageInfo {
+  /** Page path. */
   path: string;
   /** Configured page name, if the path maps to one. */
   name: string | null;
@@ -940,7 +1554,9 @@ export interface PageInfo {
    * entry.
    */
   instanceId: string | null;
+  /** It is the current page. */
   current: boolean;
+  /** It holds a place in the page stack. */
   inStack: boolean;
   /** Whether the page has dispatched `onReady` (what `waitUntil: 'ready'` awaits). */
   ready: boolean;
@@ -956,20 +1572,53 @@ export interface PageInfo {
  * destination is ready.
  */
 export interface LogicNavDriver {
+  /**
+   * Open `target`: push a page, replace the current one, or switch to a tab. Resolves with the landed page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_NOT_FOUND} `target` names no configured page or tab: `reason` `'pageNotFound'`.
+   * @throws {E_INVALID_ARG} `target` is not `{ page, params? }` or `{ tab, params? }`, or a tab would replace a page.
+   * @throws {E_INVALID_STATE} The lxapp refused the navigation.
+   */
   go(target: NavDriverTarget, options?: LogicNavGoOptions): Promise<PageInfo>;
-  /** Unload every page (cached tab pages included) and open a fresh instance of the target. */
+  /**
+   * Unload every page (cached tab pages included) and open a fresh instance of the target.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_NOT_FOUND} `target` names no configured page or tab: `reason` `'pageNotFound'`.
+   * @throws {E_INVALID_ARG} `target` is not `{ page, params? }` or `{ tab, params? }`, or a tab would replace a page.
+   * @throws {E_INVALID_STATE} The lxapp refused the navigation.
+   */
   reset(target: NavDriverTarget, options?: LogicNavWaitOptions): Promise<PageInfo>;
-  /** Pop `n` pages (default 1) programmatically, as `lx.nav.back(n)`; a leave guard is not asked. */
+  /**
+   * Pop `n` pages programmatically, as `lx.nav.back(n)`; a leave guard is not asked.
+   * @default 1
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_INVALID_STATE} The lxapp refused the navigation, or it is at the root of the home lxapp.
+   */
   back(n?: number, options?: LogicNavWaitOptions): Promise<PageInfo>;
   /**
    * Press a navigation bar button as the user does. A page holding the leave
    * guard stays and is asked, so this resolves to the same page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_INVALID_ARG} `button` is not `back` or `home`.
    */
   press(button: NavButton, options?: LogicNavWaitOptions): Promise<PageInfo>;
+  /**
+   * The current page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_PAGE_NOT_READY} No page is open yet.
+   */
   current(): Promise<PageInfo>;
-  /** Status of a configured page by name; omit `page` for the current page. */
+  /**
+   * Status of a configured page by name; omit `page` for the current page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_PAGE_NOT_ACTIVE} `page` is not open.
+   */
   info(options?: PageRef): Promise<PageInfo>;
-  stack(): Promise<PageInfo[]>;
+  /**
+   * The page stack, root first.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   */
+  stack(): Promise<readonly PageInfo[]>;
 }
 
 /**
@@ -978,40 +1627,72 @@ export interface LogicNavDriver {
  * landed page's `onReady`.
  */
 export interface NavDriver extends LogicNavDriver {
+  /**
+   * Open `target`; `waitUntil: 'ready'` also waits for the landed page's `onReady`.
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   * @throws {E_PAGE_NOT_ACTIVE} The landed page was disposed or replaced before it was ready.
+   */
   go(target: NavDriverTarget, options?: NavGoOptions): Promise<PageInfo>;
+  /**
+   * Start a new stack at `target`; `waitUntil: 'ready'` also waits for its `onReady`.
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   * @throws {E_PAGE_NOT_ACTIVE} The landed page was disposed or replaced before it was ready.
+   */
   reset(target: NavDriverTarget, options?: NavWaitOptions): Promise<PageInfo>;
+  /**
+   * Pop `n` pages; `waitUntil: 'ready'` also waits for the landed page's `onReady`.
+   * @default 1
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   back(n?: number, options?: NavWaitOptions): Promise<PageInfo>;
+  /**
+   * Press a navigation bar button; `waitUntil: 'ready'` also waits for the landed page's `onReady`.
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   press(button: NavButton, options?: NavWaitOptions): Promise<PageInfo>;
 }
 
 // ============================ lxapp driver ============================
 
+/** The lxapp in front and its page. */
 export interface LxAppSummary {
+  /** Its id. */
   appId: string;
+  /** Its current page path, or `null` before one opens. */
   currentPage: string | null;
 }
 
+/** A page `lxapp.json` declares. */
 export interface LxAppPageConfig {
+  /** Configured page name. */
   name: string;
+  /** Page path. */
   path: string;
 }
 
 /**
  * Envelope `eval` resolves to with `captureCalls: true`.
  *
- * @internal Report plumbing for the test runner; the `@lingxia/test` fixture
+ * For the test runner's report; the `@lingxia/test` fixture
  * unwraps it, and tests never see it.
  */
 export interface LxAppEvalTrace<T = unknown> {
+  /** Marks the envelope. */
   __lxEval: 1;
+  /** What the script resolved to. */
   value: T;
-  calls: string[];
+  /** The `lx.*` members it reached. */
+  calls: readonly string[];
 }
 
 /** Logic-runtime eval options available to app Logic. */
 export interface LogicLxAppEvalOptions {
   /** JavaScript expression or function body run in the selected Logic runtime. */
   script: string;
+  /**
+   * Milliseconds the script may take.
+   * @default 5000
+   */
   timeoutMs?: number;
 }
 
@@ -1021,7 +1702,7 @@ export interface LxAppEvalOptions extends LogicLxAppEvalOptions {
    * Resolve to `{ value, calls }`, where `calls` lists the `lx.*` members the
    * script reached, instead of the bare value.
    *
-   * @internal The test runner sets this so a report can tell a capability a
+   * For the test runner, so a report can tell a capability a
    * test exercised from one it merely declared. Only the evaluated script is
    * observed — the lxapp's own concurrent work is not.
    */
@@ -1030,31 +1711,80 @@ export interface LxAppEvalOptions extends LogicLxAppEvalOptions {
 
 /** The window's size class, the same two classes content reads from `page.env` and the View's `env`. */
 export type SurfaceLayoutSizeClass = 'compact' | 'regular';
+/** How the host shows the main-surface switcher. */
 export type SurfaceLayoutSwitcherForm = 'none' | 'sidebar' | 'rail';
+/** How the host lays a main and its asides side by side. */
 export type SurfaceLayoutSplitForm = 'none' | 'split' | 'collapsible' | 'fullScreen';
+/** A window edge. */
 export type SurfaceLayoutEdge = 'left' | 'right' | 'top' | 'bottom';
 
+/** A switcher item's icon: built in, a resource, or a provider's asset. */
 export type SurfaceLayoutIcon =
-  | { source: 'builtIn'; name: string }
-  | { source: 'resource'; uri: string }
-  | { source: 'providerAsset'; provider: string; key: string };
+  | {
+    /** A built-in icon. */
+    source: 'builtIn';
+    /** Its name. */
+    name: string;
+  }
+  | {
+    /** An image resource. */
+    source: 'resource';
+    /** Where it is. */
+    uri: string;
+  }
+  | {
+    /** An asset an icon provider serves. */
+    source: 'providerAsset';
+    /** The provider. */
+    provider: string;
+    /** The asset's key. */
+    key: string;
+  };
 
 /** Resolved content identity carried by one host switcher item. */
 export type SurfaceSwitcherContent =
-  | { kind: 'lxapp'; appId: string }
-  | { kind: 'page'; appId: string }
-  | { kind: 'browser' }
-  | { kind: 'native'; capability: string };
+  | {
+    /** An lxapp. */
+    kind: 'lxapp';
+    /** Its id. */
+    appId: string;
+  }
+  | {
+    /** A page of an lxapp. */
+    kind: 'page';
+    /** The lxapp's id. */
+    appId: string;
+  }
+  | {
+    /** A browser tab. */
+    kind: 'browser';
+  }
+  | {
+    /** A native host view. */
+    kind: 'native';
+    /** The capability that draws it, such as `terminal`. */
+    capability: string;
+  };
 
+/** One item of the host's main-surface switcher. */
 export interface SurfaceSwitcherItem {
+  /** Runtime surface id. */
   surfaceId: string;
-  content: SurfaceSwitcherContent;
+  /** What the item shows. */
+  target: SurfaceSwitcherContent;
+  /** Its title, when it has one. */
   title?: string;
+  /** Its icon, when it has one. */
   icon?: SurfaceLayoutIcon;
+  /** It is the shown main. */
   active: boolean;
+  /** It is the root main, which cannot close. */
   root: boolean;
+  /** The user may close it. */
   closable: boolean;
+  /** The user may rename it. */
   renameable: boolean;
+  /** The user renamed it. */
   titleOverridden: boolean;
 }
 
@@ -1062,25 +1792,37 @@ export interface SurfaceSwitcherItem {
 export interface SurfaceSwitcherSnapshot {
   /** Monotonically changes when the host surface model changes. */
   revision: number;
+  /** The root main, when there is one. */
   rootSurfaceId?: string;
+  /** The shown main. */
   activeSurfaceId?: string;
-  items: SurfaceSwitcherItem[];
+  /** Items in switcher order. */
+  items: readonly SurfaceSwitcherItem[];
 }
 
+/** An aside docked beside the main. */
 export interface SurfaceLayoutAside {
+  /** Runtime surface id. */
   id: string;
+  /** The edge it docks to. */
   edge?: SurfaceLayoutEdge;
+  /** The size it asks for, in points. */
   preferredSize?: number;
 }
 
+/** A docked region holding asides as tabs. */
 export interface SurfaceLayoutAsideSlot {
   /** `panel`: the side panel (lxapp pages and browser tabs); `native`: host views such as the terminal. */
   kind: 'panel' | 'native';
+  /** The edge it docks to. */
   edge?: SurfaceLayoutEdge;
   /** Stable tab order within this slot. */
-  children: string[];
+  children: readonly string[];
+  /** The shown tab. */
   activeChild?: string;
+  /** The region is on screen. */
   visible: boolean;
+  /** It draws over the main instead of beside it. */
   overlay: boolean;
   /** The user collapsed the region; its children stay open. */
   collapsed?: boolean;
@@ -1088,36 +1830,75 @@ export interface SurfaceLayoutAsideSlot {
   maximized?: boolean;
 }
 
+/** What a float is placed against. */
 export type SurfaceLayoutFloatAnchor =
-  | { to: 'screen' }
-  | { to: 'surface'; surfaceId: string };
+  | {
+    /** The screen. */
+    to: 'screen';
+  }
+  | {
+    /** A surface. */
+    to: 'surface';
+    /** Its runtime id. */
+    surfaceId: string;
+  };
 
+/** A surface floating over the layout. */
 export interface SurfaceLayoutFloat {
+  /** Runtime surface id. */
   id: string;
+  /** What it is placed against. */
   anchor: SurfaceLayoutFloatAnchor;
+  /** A tap outside closes it, or only the app does. */
   dismiss: 'tapOutside' | 'manual';
+  /** It blocks input to what lies under it. */
   modal: boolean;
+  /** It shows a close button. */
   closeButton: boolean;
 }
 
-/** Id-only surface tree emitted by the shared layout core. */
 /** Who owns a surface in the layout: an app, or a declaration and its key. */
 export interface SurfaceLayoutIdentity {
+  /** The owning lxapp. */
   appId?: string;
+  /** The surface declaration it was opened from. */
   declaration?: string;
+  /** The key it was opened with. */
   key?: string;
 }
 
+/** Id-only surface tree emitted by the shared layout core. */
 export type SurfaceLayoutTree =
-  | { kind: 'leaf'; surfaceId: string }
   | {
-    kind: 'split';
-    axis: 'horizontal' | 'vertical';
-    children: SurfaceLayoutTree[];
-    weights: number[];
+    /** One surface. */
+    kind: 'leaf';
+    /** Its runtime id. */
+    surfaceId: string;
   }
-  | { kind: 'tabs'; activeId: string; children: string[] }
-  | { kind: 'freeform'; surfaceId: string };
+  | {
+    /** Subtrees side by side or stacked. */
+    kind: 'split';
+    /** `horizontal` places children left to right; `vertical` stacks them. */
+    axis: 'horizontal' | 'vertical';
+    /** The subtrees. */
+    children: readonly SurfaceLayoutTree[];
+    /** Each child's share of the space. */
+    weights: readonly number[];
+  }
+  | {
+    /** Surfaces as tabs. */
+    kind: 'tabs';
+    /** The shown tab. */
+    activeId: string;
+    /** Tab order. */
+    children: readonly string[];
+  }
+  | {
+    /** A surface placed freely. */
+    kind: 'freeform';
+    /** Its runtime id. */
+    surfaceId: string;
+  };
 
 /**
  * Read-only automation snapshot of the exact render plan consumed by the host
@@ -1125,16 +1906,27 @@ export type SurfaceLayoutTree =
  * depend on `SurfaceHandle`, not host layout internals.
  */
 export interface SurfaceLayoutSnapshot {
+  /** The window's size class. */
   sizeClass: SurfaceLayoutSizeClass;
+  /** Always `'app'`: the app owns the bottom edge. */
   bottomOwner: 'app';
+  /** How the switcher shows. */
   switcherForm: SurfaceLayoutSwitcherForm;
+  /** How the main and its asides share the window. */
   splitForm: SurfaceLayoutSplitForm;
-  mains: string[];
+  /** Main surfaces, in order. */
+  mains: readonly string[];
+  /** The shown main. */
   activeMainId?: string;
+  /** The main-surface switcher. */
   mainSwitcher: SurfaceSwitcherSnapshot;
-  asides: SurfaceLayoutAside[];
-  asideSlots: SurfaceLayoutAsideSlot[];
-  floats: SurfaceLayoutFloat[];
+  /** Docked asides. */
+  asides: readonly SurfaceLayoutAside[];
+  /** Docked regions and their tabs. */
+  asideSlots: readonly SurfaceLayoutAsideSlot[];
+  /** Floating surfaces. */
+  floats: readonly SurfaceLayoutFloat[];
+  /** The surface tree, when the host has one. */
   tree?: SurfaceLayoutTree;
   /** Owner identity of every surface above, keyed by surface id. */
   identities: Record<string, SurfaceLayoutIdentity>;
@@ -1166,13 +1958,19 @@ type NetworkRouteFulfillKey =
   | 'contentType'
   | 'body'
   | 'json'
-  | 'delay';
+  | 'delayMs';
 type NetworkRouteForbid<K extends string> = Partial<Record<K, never>>;
 
+/** The status line, headers and timing of a fulfilled answer. */
 interface NetworkRouteFulfillFields {
-  /** 200..=599. Default 200. */
+  /**
+   * HTTP status, 200..=599.
+   * @default 200
+   */
   status?: number;
+  /** Reason phrase. */
   statusText?: string;
+  /** Response headers. */
   headers?: Record<string, string>;
   /** Sets `content-type` unless `headers` already has one. */
   contentType?: string;
@@ -1180,7 +1978,7 @@ interface NetworkRouteFulfillFields {
    * Milliseconds to wait before the response resolves, 0..=30000; an
    * `AbortSignal` passed to `fetch` still rejects it early.
    */
-  delay?: number;
+  delayMs?: number;
 }
 
 /**
@@ -1191,15 +1989,26 @@ interface NetworkRouteFulfillFields {
 export type NetworkRouteFulfill = NetworkRouteFulfillFields &
   NetworkRouteForbid<'abort' | 'continue' | 'patchJson' | 'hang' | 'sse' | 'sequence'> &
   (
-    | { body?: string | ArrayBuffer | Uint8Array; json?: never }
-    | { json: unknown; body?: never }
+    | {
+      /** Body text or bytes, sent verbatim. */
+      body?: string | ArrayBuffer | Uint8Array;
+      json?: never;
+    }
+    | {
+      /** Serialized as the JSON body. */
+      json: unknown;
+      body?: never;
+    }
   );
 
 /**
  * Reject the `fetch` like a transport failure (`TypeError: fetch failed`).
  * `'failed'` is the only failure the wrapper emulates.
  */
-export type NetworkRouteAbort = { abort: 'failed' } &
+export type NetworkRouteAbort = {
+  /** The failure to emulate. */
+  abort: 'failed';
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'continue' | 'patchJson' | 'hang' | 'sse' | 'sequence'>;
 
 /**
@@ -1211,7 +2020,12 @@ export type NetworkRouteAbort = { abort: 'failed' } &
  * `TypeError` naming the URL; an empty body passes through. The patched
  * body is re-serialized, so object keys come back sorted.
  */
-export type NetworkRouteContinue = { continue: true; patchJson?: unknown } &
+export type NetworkRouteContinue = {
+  /** Let it through. */
+  continue: true;
+  /** Merge patch for the real JSON body. */
+  patchJson?: unknown;
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'abort' | 'hang' | 'sse' | 'sequence'>;
 
 /**
@@ -1221,7 +2035,10 @@ export type NetworkRouteContinue = { continue: true; patchJson?: unknown } &
  * loading states and client-side timeouts. `times` limits which requests are
  * held, not how long.
  */
-export type NetworkRouteHang = { hang: true } &
+export type NetworkRouteHang = {
+  /** Never answer. */
+  hang: true;
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'abort' | 'continue' | 'patchJson' | 'sse' | 'sequence'>;
 
 /**
@@ -1231,23 +2048,44 @@ export type NetworkRouteHang = { hang: true } &
  * the stream as a server dropping the connection would and must come last.
  */
 export type NetworkSseItem =
-  | { event?: string; data: unknown; id?: string; retry?: number }
-  | { comment: string }
-  | { delayMs: number }
-  | { drop: true };
+  | {
+    /** Event name; the default `message` when absent. */
+    event?: string;
+    /** Event data. */
+    data: unknown;
+    /** Event id, sent back as `Last-Event-ID` on reconnect. */
+    id?: string;
+    /** Reconnect delay the client is told, in ms. */
+    retry?: number;
+  }
+  | {
+    /** Comment line text. */
+    comment: string;
+  }
+  | {
+    /** Milliseconds to pause. */
+    delayMs: number;
+  }
+  | {
+    /** Drop the connection. */
+    drop: true;
+  };
 
 /**
  * Answer with a `text/event-stream` (status 200) that plays `sse`. Without a
  * final `{ drop: true }` the stream stays open after its last item, like a
  * live server, until the route is removed. `lx.network.sse` receives the
  * events and, after a drop, reconnects with `Last-Event-ID`, which the next
- * answer of a `sequence` can serve. `delay` (0..=30000 ms) holds the response
+ * answer of a `sequence` can serve. `delayMs` (0..=30000) holds the response
  * before it opens.
  */
 export type NetworkRouteSse = {
-  sse: NetworkSseItem[];
+  /** Items to play, in order. */
+  sse: readonly NetworkSseItem[];
+  /** Response headers. */
   headers?: Record<string, string>;
-  delay?: number;
+  /** Milliseconds to hold the response before it opens. */
+  delayMs?: number;
 } & NetworkRouteForbid<
   'status' | 'statusText' | 'contentType' | 'body' | 'json' | 'abort' | 'continue' | 'patchJson' | 'hang' | 'sequence'
 >;
@@ -1265,7 +2103,10 @@ export type NetworkRouteAnswer =
  * answer, and the last answer repeats. Answers take text or `json` bodies,
  * not bytes. Combine with a pattern's `times` to stop matching.
  */
-export type NetworkRouteSequence = { sequence: NetworkRouteAnswer[] } &
+export type NetworkRouteSequence = {
+  /** Answers in call order; the last repeats. */
+  sequence: readonly NetworkRouteAnswer[];
+} &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'abort' | 'continue' | 'patchJson' | 'hang' | 'sse'>;
 
 /**
@@ -1278,7 +2119,10 @@ export type NetworkRouteSequence = { sequence: NetworkRouteAnswer[] } &
 export type NetworkRouteHandler = NetworkRouteAnswer | NetworkRouteSequence;
 
 /** `bodyBase64` answers: bytes in a file, instead of `body` or `json`. */
-export type ScenarioHttpBinary = NetworkRouteFulfillFields & { bodyBase64: string } &
+export type ScenarioHttpBinary = NetworkRouteFulfillFields & {
+  /** The body bytes, base64. */
+  bodyBase64: string;
+} &
   NetworkRouteForbid<'body' | 'json'>;
 
 /**
@@ -1303,17 +2147,39 @@ type ScenarioRuleCommon = {
  * and the answer is a route handler (or `bodyBase64`).
  */
 export type ScenarioHttpRule = ScenarioRuleCommon & {
+  /** `"METHOD url-glob"`. */
   http: string;
   function?: never;
   /** Match the request's JSON body. */
-  match?: { json: ScenarioMatchValue };
+  match?: {
+    /** What the JSON body must match. */
+    json: ScenarioMatchValue;
+  };
 } & (NetworkRouteHandler | ScenarioHttpBinary);
 
 /** How a `function` rule answers one call. */
-export type ScenarioFunctionAnswer = { delay?: number } & (
-  | { result: unknown; error?: never; fault?: never }
-  | { error: { code: string; [key: string]: unknown }; result?: never; fault?: never }
-  | { fault: 'notRun' | 'unknown'; result?: never; error?: never }
+export type ScenarioFunctionAnswer = {
+  /** Milliseconds before the answer. */
+  delayMs?: number;
+} & (
+  | {
+    /** The Function's return value. */
+    result: unknown;
+    error?: never;
+    fault?: never;
+  }
+  | {
+    /** A declared business error, delivered as the Function would. */
+    error: { code: string; [key: string]: unknown };
+    result?: never;
+    fault?: never;
+  }
+  | {
+    /** `notRun`: the call fails before the Function runs; `unknown`: its outcome is lost after it ran. */
+    fault: 'notRun' | 'unknown';
+    result?: never;
+    error?: never;
+  }
 );
 
 /**
@@ -1321,33 +2187,70 @@ export type ScenarioFunctionAnswer = { delay?: number } & (
  * companion: `result`, a declared `error`, or a transport `fault`.
  */
 export type ScenarioFunctionRule = ScenarioRuleCommon & {
+  /** The Function's name. */
   function: string;
   http?: never;
   /** Match the call's arguments. */
-  match?: { args: ScenarioMatchValue };
+  match?: {
+    /** What the arguments must match. */
+    args: ScenarioMatchValue;
+  };
 } & (
   | (ScenarioFunctionAnswer & { sequence?: never })
-  | { sequence: ScenarioFunctionAnswer[]; result?: never; error?: never; fault?: never; delay?: never }
+  | {
+    /** Answers in call order; the last repeats. */
+    sequence: readonly ScenarioFunctionAnswer[];
+    result?: never;
+    error?: never;
+    fault?: never;
+    delayMs?: never;
+  }
 );
 
 /** How a `native` rule answers one call: its result (after a stream route's events), or its error. */
-export type ScenarioNativeAnswer = { delay?: number } & (
-  | { result: unknown; events?: unknown[]; error?: never }
-  | { error: { code: string; message?: string; data?: unknown }; result?: never; events?: never }
+export type ScenarioNativeAnswer = {
+  /** Milliseconds before the answer. */
+  delayMs?: number;
+} & (
+  | {
+    /** The route's result. */
+    result: unknown;
+    /** Events a stream route sends first. */
+    events?: readonly unknown[];
+    error?: never;
+  }
+  | {
+    /** The route's error. */
+    error: { code: string; message?: string; data?: unknown };
+    result?: never;
+    events?: never;
+  }
 );
 
 /** A rule for a native route call: `native` is a route glob (`notes.*`). */
 export type ScenarioNativeRule = ScenarioRuleCommon & {
+  /** Route glob. */
   native: string;
   http?: never;
   function?: never;
   /** Match the route's input. */
-  match?: { input: ScenarioMatchValue };
+  match?: {
+    /** What the input must match. */
+    input: ScenarioMatchValue;
+  };
 } & (
   | (ScenarioNativeAnswer & { sequence?: never })
-  | { sequence: ScenarioNativeAnswer[]; result?: never; error?: never; events?: never; delay?: never }
+  | {
+    /** Answers in call order; the last repeats. */
+    sequence: readonly ScenarioNativeAnswer[];
+    result?: never;
+    error?: never;
+    events?: never;
+    delayMs?: never;
+  }
 );
 
+/** One scenario rule: for `fetch`, a native route, or a Worker Function. */
 export type ScenarioRule = ScenarioHttpRule | ScenarioNativeRule | ScenarioFunctionRule;
 
 /**
@@ -1356,11 +2259,21 @@ export type ScenarioRule = ScenarioHttpRule | ScenarioNativeRule | ScenarioFunct
  * go before the shared ones. Unknown fields are rejected.
  */
 export type ScenarioDefinition = {
+  /** The schema an editor validates the file with. */
   $schema?: string;
+  /** Its name in reports. */
   name?: string;
+  /** What it sets up. */
   description?: string;
-  rules?: ScenarioRule[];
-  variants?: Record<string, { description?: string; rules: ScenarioRule[] }>;
+  /** Rules every variant shares. */
+  rules?: readonly ScenarioRule[];
+  /** Named variants, each with rules tried before the shared ones. */
+  variants?: Record<string, {
+    /** What the variant sets up. */
+    description?: string;
+    /** Its rules. */
+    rules: readonly ScenarioRule[];
+  }>;
 };
 
 /**
@@ -1378,6 +2291,7 @@ export interface ScenarioRuleInfo {
   index: number;
   /** `GET **\/wifi/main`, `native notes.list`, `function orders.submit`. */
   target: string;
+  /** What the rule answers. */
   kind: 'http' | 'native' | 'function';
   /** Calls it answered (`http` and `native` rules); `null` for `function` rules. */
   hits: number | null;
@@ -1393,12 +2307,15 @@ export interface ScenarioCall {
   seq: number;
   /** Epoch milliseconds. */
   time: number;
+  /** What was called. */
   kind: 'http' | 'native' | 'function';
-  /** `native`: the route and its input; `outcome` is `result` or `error`. */
+  /** `native`: the route; `outcome` is `result` or `error`. */
   route?: string;
+  /** `native`: the route's input. */
   input?: unknown;
-  /** `http`: upper-case method and URL. */
+  /** `http`: upper-case method. */
   method?: string;
+  /** `http`: the URL. */
   url?: string;
   /** `http`: the request body, parsed when it is JSON. */
   body?: unknown;
@@ -1406,7 +2323,9 @@ export interface ScenarioCall {
   status?: number | null;
   /** `function`: its name, arguments, and `result`/`error`/`fault`/`default`. */
   function?: string;
+  /** `function`: its arguments. */
   args?: unknown;
+  /** `native` and `function`: how it was answered. */
   outcome?: string;
   /** The rule that answered, or `null` when none did. */
   rule: number | null;
@@ -1417,7 +2336,23 @@ export interface ScenarioCall {
 }
 
 /** `calls()` filter: one rule's target, or its number. */
-export type ScenarioCallFilter = { http: string } | { native: string } | { function: string } | { rule: number };
+export type ScenarioCallFilter =
+  | {
+    /** An `http` rule's target. */
+    http: string;
+  }
+  | {
+    /** A `native` rule's target. */
+    native: string;
+  }
+  | {
+    /** A `function` rule's target. */
+    function: string;
+  }
+  | {
+    /** The rule's number. */
+    rule: number;
+  };
 
 /**
  * Calls of one bounded log with a `seq` above the one asked for, oldest
@@ -1426,7 +2361,9 @@ export type ScenarioCallFilter = { http: string } | { native: string } | { funct
  * below it may have missed calls.
  */
 export interface CallWindow<T> {
-  calls: T[];
+  /** The calls, oldest first. */
+  calls: readonly T[];
+  /** The highest `seq` a trim took; 0 when none. */
   droppedThrough: number;
 }
 
@@ -1438,10 +2375,15 @@ export interface MockResetResult {
    * The companion's answer for the run's Functions, `null` when it does not
    * switch mocks.
    */
-  function: { reset: boolean; reason?: string } | null;
+  function: {
+    /** The companion started over. */
+    reset: boolean;
+    /** Why it did not, when it did not. */
+    reason?: string;
+  } | null;
 }
 
-/** `lx.automation().lxapp().mock` in a host run. */
+/** Scenario files and mock state of the selected lxapp, in a host run. */
 export interface MockDriver {
   /**
    * Install a scenario file (with one of its variants) for the host run:
@@ -1462,10 +2404,12 @@ export interface MockDriver {
 
 /** Handle returned by `mock.use()`. */
 export interface Scenario {
+  /** The file's `name`, or `null`. */
   readonly name: string | null;
+  /** The variant installed, or `null`. */
   readonly variant: string | null;
   /** Its rules with their hit counts, read when accessed. */
-  readonly rules: ScenarioRuleInfo[];
+  readonly rules: readonly ScenarioRuleInfo[];
   /** Calls that reached the scenario since it was installed, oldest first. */
   calls(filter?: ScenarioCallFilter): Promise<ScenarioCall[]>;
   /**
@@ -1485,11 +2429,13 @@ export interface NetworkRouteRequest {
    * one millisecond differ by it, and a trim leaves a gap.
    */
   seq: number;
+  /** The route that handled it. */
   routeId: number;
   /** The route's glob or `/source/flags`. */
   pattern: string;
   /** Upper-case method. */
   method: string;
+  /** The request URL. */
   url: string;
   /** Request headers with lower-case names. */
   headers: Record<string, string>;
@@ -1512,8 +2458,11 @@ export interface NetworkRouteRequest {
   timestamp: number;
 }
 
+/** A route `network.route()` installed. */
 export interface NetworkRoute {
+  /** Its id. */
   readonly id: number;
+  /** Its glob or `/source/flags`. */
   readonly pattern: string;
   /** Resolves `false` when the route already expired or was removed. */
   unroute(): Promise<boolean>;
@@ -1531,7 +2480,7 @@ export interface NetworkRoute {
  * One Logic `fetch` response recorded by `NetworkDriver.captureResponses()`.
  * Headers are never recorded, and `url` keeps only scheme, host and path.
  *
- * @internal Test-runner plumbing for `lxdev test --openapi`.
+ * For the test runner's `lxdev test --openapi`.
  */
 export interface NetworkResponseRecord {
   /** Increasing across the run; pass it as `since` to read only newer ones. */
@@ -1547,18 +2496,24 @@ export interface NetworkResponseRecord {
   source: 'route' | 'patch' | 'network';
   /** The route's pattern for `route` and `patch`. */
   pattern: string | null;
+  /** HTTP status. */
   status: number;
+  /** Its `content-type`, or `null`. */
   contentType: string | null;
   /** JSON body text, cut to `maxBodyBytes`; `null` for other content types. */
   body: string | null;
+  /** `body` was cut to `maxBodyBytes`. */
   bodyTruncated: boolean;
   /** Epoch milliseconds. */
   timestamp: number;
 }
 
-/** @internal `NetworkDriver.captureResponses()` options. */
+/** `NetworkDriver.captureResponses()` options, for the test runner. */
 export interface NetworkCaptureOptions {
-  /** Body bytes kept per response, 1..=1048576. Default 262144. */
+  /**
+   * Body bytes kept per response, 1..=1048576.
+   * @default 262144
+   */
   maxBodyBytes?: number;
 }
 
@@ -1571,6 +2526,7 @@ export interface NetworkCaptureOptions {
  * WebView page requests are not routed.
  */
 export interface NetworkDriver {
+  /** Route the app's matching requests to `handler`; the newest matching route answers. */
   route(pattern: NetworkRoutePattern, handler: NetworkRouteHandler): Promise<NetworkRoute>;
   /** Remove every route this run installed for the app; resolves the count. */
   unrouteAll(): Promise<number>;
@@ -1587,7 +2543,7 @@ export interface NetworkDriver {
    * large Content-Length) is read once and the app gets an equivalent
    * buffered `Response`.
    *
-   * @internal Test-runner plumbing for `lxdev test --openapi`.
+   * For the test runner's `lxdev test --openapi`.
    */
   captureResponses(options?: NetworkCaptureOptions): Promise<void>;
   /**
@@ -1597,7 +2553,7 @@ export interface NetworkDriver {
    * Rejects once when unread responses were lost. At most 500 records and
    * 8 MiB of bodies are kept; the oldest go first.
    *
-   * @internal Test-runner plumbing for `lxdev test --openapi`.
+   * For the test runner's `lxdev test --openapi`.
    */
   responses(options?: { since?: number; waitMs?: number }): Promise<NetworkResponseRecord[]>;
 }
@@ -1633,12 +2589,13 @@ export interface ProfileRestoreOptions {
    * keeps its current value, one added since the checkpoint stays, and one
    * deleted since stays deleted. Files (`lx://userdata`, …) always roll back.
    */
-  keep?: string[];
+  keep?: readonly string[];
 }
 
+/** What `restore` carried over. */
 export interface ProfileRestoreResult {
   /** Kept keys that currently exist and were carried into the restored data. */
-  kept: string[];
+  kept: readonly string[];
 }
 
 // ============================ test clock ============================
@@ -1646,13 +2603,18 @@ export interface ProfileRestoreResult {
 /** A time for the test clock: epoch milliseconds, a `Date.parse` string, or a `Date`. */
 export type ClockTime = number | string | Date;
 
+/** Options of `install`. */
 export interface ClockInstallOptions {
-  /** What Logic's `Date` reads at install. Default: the real current time. */
+  /** What Logic's `Date` reads at install; the real current time when absent. */
   now?: ClockTime;
 }
 
+/** Options of `runAll`. */
 export interface ClockRunAllOptions {
-  /** Reject once this many timers fired and more are pending. Default 1000. */
+  /**
+   * Reject once this many timers fired and more are pending.
+   * @default 1000
+   */
   maxTimers?: number;
 }
 
@@ -1670,6 +2632,7 @@ export interface ClockAdvance extends ClockState {
   fired: number;
 }
 
+/** What `uninstall` did. */
 export interface ClockUninstallResult {
   /** `false` when no clock was installed (never, or the app reopened since). */
   uninstalled: boolean;
@@ -1680,25 +2643,26 @@ export interface ClockUninstallResult {
 /**
  * Test clock for the selected lxapp's Logic context, scoped to the host
  * automation run (`lxdev test`); outside one every call rejects with
- * `E_AUTOMATION`. While installed, Logic's `Date` (no-argument
+ * `E_INVALID_STATE` (`reason` `'hostRunRequired'`). While installed, Logic's `Date` (no-argument
  * construction, `Date()`, `Date.now()`), `setTimeout` / `setInterval` and
  * their `clear*`, and `performance.now()` read test time, and those timers
  * fire only from `tick` / `runAll`, in time order. The page WebView, native
- * work, real network requests, test route `delay` / `hang` and timers started
+ * work, real network requests, test route `delayMs` / `hang` and timers started
  * before `install` keep real time. The run's end, or the app reopening,
  * returns the app to real time.
  */
 export interface ClockDriver {
   /**
    * Put Logic on test time; resolves its state (`pending` is 0: timers
-   * started before `install` keep real time). Rejects with
-   * `E_CLOCK_INSTALLED` when a clock is already installed.
+   * started before `install` keep real time).
+   * @throws {E_CLOCK_INSTALLED} A clock is already installed.
    */
   install(options?: ClockInstallOptions): Promise<ClockState>;
   /**
    * Advance by `ms`, firing each timer due on the way at its own time. After
    * every firing, promise chains the callback started settle before the next
-   * timer fires. Rejects with `E_CLOCK_NOT_INSTALLED` without a clock.
+   * timer fires.
+   * @throws {E_CLOCK_NOT_INSTALLED} No clock is installed.
    */
   tick(ms: number): Promise<ClockAdvance>;
   /**
@@ -1719,7 +2683,9 @@ export interface ClockDriver {
 
 /** A toast Logic presented while watched; the host drew it as usual. */
 export interface ToastRecord {
+  /** Its text. */
   message: string;
+  /** Its tone. */
   tone: 'default' | 'success' | 'danger';
   /** Shown with a spinner. */
   loading: boolean;
@@ -1731,7 +2697,9 @@ export interface ToastRecord {
   at: number;
 }
 
+/** How a queued modal answer closes the modal. */
 export interface ModalAnswer {
+  /** `true` confirms, `false` cancels. */
   confirm: boolean;
 }
 
@@ -1740,9 +2708,11 @@ export interface ModalAnswer {
  * queued a modal answer, answered from the queue after.
  */
 export interface ModalRecord {
+  /** Its title. */
   title: string;
-  content: string;
-  /** Only when the app set it (the default is localized). */
+  /** Detail below the title. */
+  message: string;
+  /** Only when the app set it; the default label is localized. */
   confirmText?: string;
   /** Only when the modal has a cancel button and the app set its text. */
   cancelText?: string;
@@ -1757,16 +2727,27 @@ export interface ModalRecord {
 }
 
 /** `{ index }` picks that item; `{ cancel: true }` dismisses the sheet. */
-export type ActionSheetAnswer = { index: number } | { cancel: true };
+export type ActionSheetAnswer =
+  | {
+    /** The item to pick. */
+    index: number;
+  }
+  | {
+    /** Dismiss the sheet. */
+    cancel: true;
+  };
 
 /** An `lx.ui.actionSheet` while watched: drawn, or answered like dialogs. */
 export interface ActionSheetRecord {
   /** Item labels, in order. */
-  items: string[];
+  items: readonly string[];
+  /** The queued answer it got, or the user's choice when drawn; `null` like `ModalRecord.answer`. */
   answer: ActionSheetAnswer | null;
+  /** Drawn for the user, not answered from the queue. */
   drawn?: true;
 }
 
+/** What `unwatch` left unused. */
 export interface DialogUnwatchResult {
   /** Modal answers queued that no modal used. */
   modalAnswers: number;
@@ -1777,7 +2758,7 @@ export interface DialogUnwatchResult {
 /**
  * The dialogs the selected lxapp's Logic opens while a test of a host
  * automation run (`lxdev test`) watches it; outside one every call rejects
- * with `E_AUTOMATION`. Toasts, dialogs (`lx.ui.alert`, `confirm`) and
+ * with `E_INVALID_STATE` (`reason` `'hostRunRequired'`). Toasts, dialogs (`lx.ui.alert`, `confirm`) and
  * `lx.ui.actionSheet` are recorded and drawn. A queued answer applies once;
  * later dialogs are drawn unless strict mode explicitly requires an answer.
  * An unwatched app presents every dialog as usual.
@@ -1789,32 +2770,62 @@ export interface DialogDriver {
   unwatch(): DialogUnwatchResult;
   /** The first dialog that found no answer, or `null` once the watch ends. */
   unanswered(): Promise<string | null>;
+  /** Toasts presented since the watch started, oldest first. */
   toasts(): ToastRecord[];
+  /** Modals opened since the watch started, oldest first. */
   modals(): ModalRecord[];
+  /** Action sheets opened since the watch started, oldest first. */
   actionSheets(): ActionSheetRecord[];
+  /** Queue the answer the next modal gets. */
   answerNextModal(answer: ModalAnswer): void;
+  /** Queue the answer the next action sheet gets. */
   answerNextActionSheet(answer: ActionSheetAnswer): void;
   /** Strict mode refuses an unqueued dialog; returns the previous modes. */
   setAnswerMode(mode: { modals?: "draw" | "strict"; actionSheets?: "draw" | "strict" }):
     { modals: "draw" | "strict"; actionSheets: "draw" | "strict" };
 }
 
+/** Options of `setAsideCollapsed`. */
+export interface AsideCollapseOptions {
+  /** `true` collapses the slot, `false` restores it. */
+  collapsed: boolean;
+}
+
 /** Capability for one selected running lxapp, as app Logic sees it. */
 export interface LogicLxAppDriver {
+  /** The selected lxapp's pages. */
   readonly page: PageDriver;
+  /** The selected lxapp's page stack. */
   readonly nav: LogicNavDriver;
-  /** Complete runtime snapshot of the selected lxapp. */
+  /**
+   * Complete runtime snapshot of the selected lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   */
   info(): Promise<LxAppRuntimeInfo>;
-  /** Configured pages of the selected lxapp. */
-  pages(): Promise<LxAppPageConfig[]>;
-  /** Authoritative host surface render plan, for end-to-end assertions. */
+  /**
+   * Configured pages of the selected lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   */
+  pages(): Promise<readonly LxAppPageConfig[]>;
+  /**
+   * Authoritative host surface render plan, for end-to-end assertions.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   * @throws {E_NOT_SUPPORTED} The host has no surface layout.
+   */
   surfaceLayout(): Promise<SurfaceLayoutSnapshot>;
-  /** Collapse or restore a shell aside slot (`"panel"` or `"native"`). */
-  setAsideCollapsed(slot: 'panel' | 'native', collapsed: boolean): Promise<boolean>;
+  /**
+   * Collapse or restore a shell aside slot (`"panel"` or `"native"`); resolves whether the slot changed.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   */
+  setAsideCollapsed(slot: 'panel' | 'native', options: AsideCollapseOptions): Promise<boolean>;
   /**
    * Logic-runtime eval of another lxapp; evaluating the calling Logic runtime
    * itself rejects. `T` describes the expected JSON result; it is not
    * runtime validation.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
+   * @throws {E_EVAL_SCRIPT} The script threw.
+   * @throws {E_TIMEOUT} It did not settle within `timeoutMs`: `reason` `'evalTimedOut'`.
+   * @throws {E_INVALID_ARG} The script would evaluate in the calling Logic runtime itself.
    */
   eval<T = unknown>(options: LogicLxAppEvalOptions): Promise<T>;
 }
@@ -1824,6 +2835,7 @@ export interface LogicLxAppDriver {
  * (`HostRunAutomation.lxapp()`): the Logic driver plus test-run-only members.
  */
 export interface LxAppDriver extends LogicLxAppDriver {
+  /** The selected lxapp's page stack; `waitUntil: 'ready'` waits for `onReady`. */
   readonly nav: NavDriver;
   /** The window feedback layer over the app's window (toast, dialogs), driven as a GPU page; no `page` option. */
   readonly feedback: FeedbackDriver;
@@ -1832,48 +2844,49 @@ export interface LxAppDriver extends LogicLxAppDriver {
   /**
    * Test-only Logic `fetch` routing, scoped to the host automation run.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`) — from app Logic,
-   * or in a host built without the automation runtime.
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`): from app Logic, or in a host built without the
+   * automation runtime.
    */
   readonly network: NetworkDriver;
   /**
    * The app's mocks in the host run: scenario states on top of the mock
    * selection, and a fresh handler state.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`).
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`).
    */
   readonly mock: MockDriver;
   /**
    * Isolated data profile rollback, scoped to the host automation run.
    *
-   * @remarks Reading the property always works; every call rejects with
-   * `E_PROFILE_NOT_ISOLATED` outside an isolated run.
+   * Reading the property always works; its calls reject outside an isolated
+   * run.
    */
   readonly profile: ProfileDriver;
   /**
    * Test clock for the selected lxapp's Logic, scoped to the host automation
    * run.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`).
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`).
    */
   readonly clock: ClockDriver;
   /**
    * The dialogs this lxapp's Logic opens while a test watches it.
    *
-   * @remarks Reading the property always works, but every call rejects with
-   * `E_AUTOMATION` outside a host test run (`lxdev test`).
+   * Reading the property always works; its calls reject outside a host test
+   * run (`lxdev test`).
    */
   readonly dialogs: DialogDriver;
-  /** @internal Test-runner plumbing: resolves to the call-trace envelope. */
+  /** Logic-runtime eval resolving to the call-trace envelope, for the test runner. */
   eval<T = unknown>(options: LxAppEvalOptions & { captureCalls: true }): Promise<LxAppEvalTrace<T>>;
   /**
    * Logic-runtime eval; evaluating the calling Logic runtime itself rejects.
    * `T` describes the expected JSON result; it is not runtime validation.
    */
   eval<T = unknown>(options: LxAppEvalOptions & { captureCalls?: false }): Promise<T>;
+  /** Logic-runtime eval, resolving to the value or, with `captureCalls`, the call-trace envelope. */
   eval<T = unknown>(options: LxAppEvalOptions): Promise<T | LxAppEvalTrace<T>>;
 }
 
@@ -1881,82 +2894,125 @@ export interface LxAppDriver extends LogicLxAppDriver {
 
 /** One configured page in a runtime info payload. */
 export interface LxAppPageEntry {
+  /** Configured page name. */
   name: string;
+  /** Page path. */
   path: string;
 }
 
 /** Runtime snapshot of a running lxapp. */
 export interface LxAppRuntimeInfo {
+  /** Its id. */
   appId: string;
+  /** Its display name. */
   appName: string;
+  /** Its version, from `lxapp.json`. */
   version: string;
+  /** The channel it was installed from. */
   releaseType: string;
+  /** The session it runs in; a reopen starts a new one. */
   sessionId: number;
+  /** Its lifecycle state. */
   status: string;
   /** True while the lxapp holds a place in the host's page stack. */
   inStack: boolean;
-  isHome: boolean;
+  /** The host's home lxapp. */
+  home: boolean;
+  /** Its current page path, or `null`. */
   currentPage: string | null;
+  /** The page it opens at. */
   initialRoute: string;
+  /** Pages `lxapp.json` declares. */
   pagesCount: number;
-  pageEntries: LxAppPageEntry[];
-  pageStack: string[];
+  /** Those pages. */
+  pageEntries: readonly LxAppPageEntry[];
+  /** The page stack, root first. */
+  pageStack: readonly string[];
+  /** Its tab bar, or `null` without one. */
   tabBar: LxAppRuntimeTabBarInfo | null;
+  /** Its navigation bar, or `null` without one. */
   navigationBar: LxAppRuntimeNavigationBarInfo | null;
+  /** Where its package is unpacked. */
   lxappDir: string;
+  /** Its data directory. */
   dataDir: string;
+  /** Its cache directory. */
   cacheDir: string;
   /** Supported features keyed by Logic context id. */
-  logicFeatures: Record<string, string[]>;
+  logicFeatures: Record<string, readonly string[]>;
 }
 
 /** Runtime NavigationBar state exposed for deterministic host-level assertions. */
 export interface LxAppRuntimeNavigationBarInfo {
+  /** The title shown. */
   title: string;
+  /** The home button preference. */
   homeButton: 'auto' | 'hidden';
+  /** Whether the home button shows. */
   homeButtonVisible: boolean;
 }
 
 /** Runtime TabBar state exposed for deterministic host-level assertions. */
 export interface LxAppRuntimeTabBarInfo {
+  /** How the bar is drawn. */
   presentation: 'standard' | 'immersive';
+  /** The visibility preference. */
   visibility: 'auto' | 'visible' | 'hidden';
+  /** Whether the bar shows. */
   effectiveVisible: boolean;
+  /** The selected tab. */
   selectedIndex: number;
-  items: Array<{
+  /** Its tabs, in order. */
+  items: ReadonlyArray<{
+    /** Its position. */
     index: number;
-    text: string | null;
-    iconPath: string | null;
-    badge: string | null;
-    redDot: boolean;
+    /** Its label. */
+    label: string | null;
+    /** Its icon path. */
+    icon: string | null;
+    /** Text in a badge, `true` for a dot without text, or `null`. */
+    badge: string | true | null;
   }>;
 }
 
 /** Selects a running lxapp by id; defaults to the current app. */
 export interface LxAppRef {
-  /** LxApp id, or `"current"` (default). */
+  /**
+   * LxApp id, or `"current"`.
+   * @default 'current'
+   */
   app?: string;
 }
 
+/** Options of `open`. */
 export interface LxAppOpenOptions {
+  /** The lxapp to open. */
   appId: string;
   /** Initial page/path. */
   path?: string;
+  /** The channel to open it from. */
   channel?: 'release' | 'draft';
 }
 
+/** What `open` opened. */
 export interface LxAppOpenResult {
+  /** The lxapp. */
   appId: string;
+  /** The page it opened at. */
   path: string;
 }
 
+/** Options of `applink`. */
 export interface ApplinkOptions {
   /** `https://` AppLink URL. */
-  url: string;
+  url: string | URL;
 }
 
+/** What the host did with an App Link. */
 export interface ApplinkResult {
+  /** The host took it. */
   accepted: boolean;
+  /** The host's answer: 1 when accepted. */
   code: number;
 }
 
@@ -1965,25 +3021,67 @@ export interface ApplinkResult {
  * from app Logic; a host automation run needs no grant.
  *
  * `close`, `restart`, and `uninstall` reject when they target the calling app
- * itself. Use `lx.host.exit()` to self-exit.
+ * itself. Use `lx.control.exit()` to self-exit.
  */
 export interface LxAppManager {
-  list(): Promise<LxAppRuntimeInfo[]>;
+  /**
+   * Every running lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  list(): Promise<readonly LxAppRuntimeInfo[]>;
+  /**
+   * The lxapp in front.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   current(): Promise<LxAppSummary>;
+  /**
+   * Open an lxapp, installing nothing; resolves where it landed.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_FOUND} It is not installed.
+   * @throws {E_INVALID_STATE} The host refused to open it.
+   */
   open(options: LxAppOpenOptions): Promise<LxAppOpenResult>;
   /**
    * Inject an App Link (`lxdev host applink`). Warm `onShow`, `scene === 8003`.
    * Host must match `appLinks.hosts`. Resolves when accepted, not when
    * navigation finishes.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Not an `https` URL, a host outside `appLinks.hosts`, or a malformed `/lxapp/*` path.
    */
   applink(options: ApplinkOptions): Promise<ApplinkResult>;
+  /**
+   * Close an lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} It is the calling app.
+   * @throws {E_NOT_FOUND} It is not running.
+   */
   close(options?: LxAppRef): Promise<void>;
+  /**
+   * Close and reopen an lxapp.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} It is the calling app.
+   * @throws {E_NOT_FOUND} It is not running.
+   */
   restart(options?: LxAppRef): Promise<void>;
+  /**
+   * Uninstall an lxapp and its data.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} It is the calling app.
+   * @throws {E_NOT_FOUND} It is not installed.
+   */
   uninstall(options?: LxAppRef): Promise<void>;
-  /** Enumerate the host app's top-level windows (`lxdev host windows`). */
-  windows(): Promise<AppWindowInfo[]>;
-  /** PNG of a host app window (`lxdev host screenshot`); defaults to the
-   *  session's focused/main window. */
+  /**
+   * Enumerate the host app's top-level windows (`lxdev host windows`).
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform cannot enumerate its windows.
+   */
+  windows(): Promise<readonly AppWindowInfo[]>;
+  /** PNG of a host app window (`lxdev host screenshot`); the session's
+   *  focused or main window when `window` is absent.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_FOUND} No such window.
+   * @throws {E_NOT_SUPPORTED} The platform cannot capture it.
+   */
   screenshot(options?: WindowRef): Promise<Screenshot>;
 }
 
@@ -1991,7 +3089,9 @@ export interface LxAppManager {
 
 /** A device preset the runner can simulate (raw payload, snake_case-free). */
 export interface DeviceEntry {
+  /** Preset id. */
   id: string;
+  /** Display name. */
   name: string;
   /** Form-factor group: `phone` | `fold` | `tablet` | `desktop`. */
   group: string;
@@ -2004,16 +3104,29 @@ export interface DeviceEntry {
   /** True for the currently selected device. */
   current: boolean;
   /** A folding device's postures, each with its own screen size; absent on a flat one. */
-  postures?: { id: string; label: string; width: number; height: number }[];
+  postures?: readonly {
+    /** Posture id, as `set({ posture })` takes it. */
+    id: string;
+    /** Display name. */
+    label: string;
+    /** Logical width in points. */
+    width: number;
+    /** Logical height in points. */
+    height: number;
+  }[];
 }
 
 /** The active device selection. */
 export interface DeviceState {
+  /** Preset id. */
   id: string;
+  /** Display name. */
   name: string;
+  /** Form-factor group. */
   group: string;
   /** Logical width in points (accounts for orientation). */
   width: number;
+  /** Logical height in points (accounts for orientation). */
   height: number;
   /** True when rotated to landscape. */
   landscape: boolean;
@@ -2029,6 +3142,7 @@ export interface DeviceState {
   posture?: string;
 }
 
+/** Options of `set`. */
 export interface DeviceSetOptions {
   /** Device preset id (see `list()`); omit to keep the current device. */
   id?: string;
@@ -2054,8 +3168,24 @@ export interface DeviceSetOptions {
  * runner that registered a device controller; otherwise every call rejects.
  */
 export interface DeviceDriver {
-  list(): Promise<DeviceEntry[]>;
+  /**
+   * Device presets the runner offers.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host registered no device controller.
+   */
+  list(): Promise<readonly DeviceEntry[]>;
+  /**
+   * The device selected now.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host registered no device controller.
+   */
   get(): Promise<DeviceState>;
+  /**
+   * Change the simulated device; resolves the new selection.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} No device controller, or a preset or posture the device lacks.
+   * @throws {E_INVALID_ARG} An unknown preset, appearance or contrast, or values that disagree.
+   */
   set(options: DeviceSetOptions): Promise<DeviceState>;
 }
 
@@ -2063,34 +3193,61 @@ export interface DeviceDriver {
 
 /** Selects a browser tab by id; defaults to the current tab. */
 export interface BrowserTabRef {
-  /** Tab id, or `"current"` (default). */
+  /**
+   * Tab id, or `"current"`.
+   * @default 'current'
+   */
   tab?: string;
 }
 
+/** Options of `open`. */
 export interface BrowserOpenOptions {
-  url: string;
+  /** The page to open. */
+  url: string | URL;
   /** Reuse an existing tab id instead of opening a new one. */
   tab?: string;
 }
 
+/** Options of `eval`. */
 export interface BrowserEvalOptions extends BrowserTabRef {
+  /** JavaScript evaluated in the tab's page. */
   js: string;
   /** After the eval, wait for a navigation it triggers. */
   waitNavigation?: boolean;
   /** With `waitNavigation`: wait until the load completes. */
   complete?: boolean;
+  /** Milliseconds the script and any navigation may take. */
   timeoutMs?: number;
 }
 
+/** Options of `query`. */
 export interface BrowserQueryOptions extends BrowserTabRef {
+  /** CSS selector. */
   css: string;
+  /** Longest text and value returned, in characters. */
   maxText?: number;
   /** Return untruncated text/value (ignores `maxText`). */
   full?: boolean;
 }
 
 /** An element: a `ref` from `snapshot`, or a CSS selector with `index` among its matches (default 0). */
-export type BrowserTarget = { ref: string; css?: never; index?: never } | { css: string; index?: number; ref?: never };
+export type BrowserTarget =
+  | {
+    /** A ref from `snapshot`. */
+    ref: string;
+    css?: never;
+    index?: never;
+  }
+  | {
+    /** CSS selector. */
+    css: string;
+    /**
+     * Which match.
+     * @default 0
+     */
+    index?: number;
+    ref?: never;
+  };
 
 /** A target where the element is optional (the whole page when omitted). */
 export type BrowserOptionalTarget = BrowserTarget | { ref?: never; css?: never; index?: never };
@@ -2101,6 +3258,10 @@ export type BrowserOptionalTarget = BrowserTarget | { ref?: never; css?: never; 
  * editable (text input), uncovered (pointer input) and stable.
  */
 export type BrowserActionOptions = BrowserTabRef & BrowserTarget & {
+  /**
+   * Milliseconds to wait for the target, at most 60000.
+   * @default 5000
+   */
   timeoutMs?: number;
   /** Add a snapshot of the page after the action: what changed (`diff`) or all of it (`full`). */
   snapshot?: 'diff' | 'full';
@@ -2108,42 +3269,97 @@ export type BrowserActionOptions = BrowserTabRef & BrowserTarget & {
 
 /** After the action, wait for the navigation it starts (within `timeoutMs`); `complete` waits for its load. */
 export interface BrowserNavigationOptions {
+  /** Wait for the navigation the action starts. */
   waitNavigation?: boolean;
+  /** With `waitNavigation`, wait for its load to complete. */
   complete?: boolean;
 }
 
+/** Options of `click`. */
 export type BrowserClickOptions = BrowserActionOptions & BrowserNavigationOptions & {
+  /**
+   * Mouse button.
+   * @default 'left'
+   */
   button?: 'left' | 'right' | 'middle';
+  /**
+   * Clicks in the sequence; 2 double-clicks.
+   * @default 1
+   */
   clickCount?: number;
 };
 
-export type BrowserDragOptions = BrowserActionOptions & { to: BrowserTarget };
+/** Options of `drag`. */
+export type BrowserDragOptions = BrowserActionOptions & {
+  /** Where to drop. */
+  to: BrowserTarget;
+};
 
-export type BrowserFillOptions = BrowserActionOptions & { text: string };
+/** Options of `fill`. */
+export type BrowserFillOptions = BrowserActionOptions & {
+  /** The value to set. */
+  text: string;
+};
 
 /** Types key by key into the element; `clear` empties it first. */
-export type BrowserTypeOptions = BrowserActionOptions & { text: string; clear?: boolean };
+export type BrowserTypeOptions = BrowserActionOptions & {
+  /** Text to type. */
+  text: string;
+  /** Empty the field first. */
+  clear?: boolean;
+};
 
 /** Without a target the key goes to the focused element. */
 export type BrowserPressOptions = BrowserTabRef & BrowserOptionalTarget & BrowserNavigationOptions & {
   /** A key name (`Enter`, `ArrowDown`) or a chord (`Control+a`). */
   key: string;
+  /**
+   * Milliseconds to wait for the target, at most 60000.
+   * @default 5000
+   */
   timeoutMs?: number;
+  /** Add a snapshot of the page after the key: what changed (`diff`) or all of it (`full`). */
   snapshot?: 'diff' | 'full';
 };
 
 /** One `<option>`: a bare string matches a value first, then a label. */
-export type BrowserOptionChoice = string | { value: string } | { label: string } | { index: number };
+export type BrowserOptionChoice =
+  | string
+  | {
+    /** The option's value. */
+    value: string;
+  }
+  | {
+    /** The option's label. */
+    label: string;
+  }
+  | {
+    /** The option's position. */
+    index: number;
+  };
 
-export type BrowserSelectOptionOptions = BrowserActionOptions & { options: BrowserOptionChoice[] };
+/** Options of `selectOption`. */
+export type BrowserSelectOptionOptions = BrowserActionOptions & {
+  /** The options to select; several for a multiple `<select>`. */
+  options: readonly BrowserOptionChoice[];
+};
 
 /** Host file paths for a file input; the host decides which paths it may read. */
-export type BrowserSetInputFilesOptions = BrowserActionOptions & { files: string[] };
+export type BrowserSetInputFilesOptions = BrowserActionOptions & {
+  /** Paths on the host. */
+  files: readonly string[];
+};
 
+/** Options of `snapshot`. */
 export type BrowserSnapshotOptions = BrowserTabRef & BrowserOptionalTarget & {
-  /** `text` (default) is the indented outline; `json` the node tree; `both`. */
+  /**
+   * `text` is the indented outline; `json` the node tree; `both`.
+   * @default 'text'
+   */
   format?: 'text' | 'json' | 'both';
+  /** Most nodes to report. */
   maxNodes?: number;
+  /** Most characters of outline to report. */
   maxChars?: number;
   /** Report only what changed since the previous snapshot of the same scope in this document. */
   sinceLast?: boolean;
@@ -2151,42 +3367,96 @@ export type BrowserSnapshotOptions = BrowserTabRef & BrowserOptionalTarget & {
 
 /** One snapshot node (`format: 'json'`). */
 export interface BrowserSnapshotNode {
+  /** ARIA role. */
   role: string;
+  /** Accessible name. */
   name?: string;
+  /** Ref an action can target, for an interactive node. */
   ref?: string;
+  /** Heading level. */
   level?: number;
+  /** A control's value. */
   value?: string;
+  /** A link's target. */
   url?: string;
+  /** It lies outside the viewport. */
   offscreen?: boolean;
+  /** The frame it is in, for a node inside an iframe. */
   frame?: string;
+  /** ARIA states it has, such as `checked` or `expanded`. */
   states?: Record<string, boolean | 'mixed'>;
-  options?: Array<{ label: string; value?: string; selected?: boolean; disabled?: boolean }>;
+  /** A `<select>`'s options. */
+  options?: ReadonlyArray<{
+    /** Its label. */
+    label: string;
+    /** Its value. */
+    value?: string;
+    /** It is selected. */
+    selected?: boolean;
+    /** It is disabled. */
+    disabled?: boolean;
+  }>;
+  /** `options` was cut. */
   optionsTruncated?: boolean;
-  children?: BrowserSnapshotNode[];
+  /** Child nodes. */
+  children?: readonly BrowserSnapshotNode[];
 }
 
+/** The tab's page as an accessibility outline. */
 export interface BrowserSnapshot {
+  /** The page URL. */
   url: string;
+  /** The page title. */
   title: string;
   /** The outline (`format: 'text' | 'both'`), one `- role "name" [ref=e3]` line per node. */
   text?: string;
-  nodes?: BrowserSnapshotNode[];
+  /** The node tree (`format: 'json' | 'both'`). */
+  nodes?: readonly BrowserSnapshotNode[];
+  /** `maxNodes` or `maxChars` cut it. */
   truncated: boolean;
+  /** Nodes reported. */
   nodeCount: number;
+  /** Refs issued. */
   refCount: number;
   /** The document that issued the refs; a navigation starts a new one. */
   generation: string;
-  viewport: { width: number; height: number; scrollX: number; scrollY: number; devicePixelRatio: number };
+  /** The viewport, in CSS pixels. */
+  viewport: {
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+    /** Horizontal scroll offset. */
+    scrollX: number;
+    /** Vertical scroll offset. */
+    scrollY: number;
+    /** Device pixels per CSS pixel. */
+    devicePixelRatio: number;
+  };
   /** With `sinceLast`: `null` when there was no previous snapshot (`diffReason` says why). */
-  diff?: { unchanged: boolean; added: string[]; removed: string[]; text: string } | null;
+  diff?: {
+    /** Nothing changed. */
+    unchanged: boolean;
+    /** Outline lines added. */
+    added: readonly string[];
+    /** Outline lines removed. */
+    removed: readonly string[];
+    /** The change as text. */
+    text: string;
+  } | null;
+  /** Why `diff` is `null`. */
   diffReason?: string;
 }
 
 /** A rect in viewport CSS pixels. */
 export interface BrowserRect {
+  /** Left edge. */
   x: number;
+  /** Top edge. */
   y: number;
+  /** Width. */
   width: number;
+  /** Height. */
   height: number;
 }
 
@@ -2199,12 +3469,27 @@ export interface BrowserActionResult {
   /** The field's value after `fill`/`type` (omitted for passwords). */
   value?: string;
   /** `selectOption`: the options now selected. */
-  selected?: Array<{ label: string; value: string; index: number }>;
-  /** `check`/`uncheck`: the state after, and whether the action changed it. */
+  selected?: ReadonlyArray<{
+    /** Its label. */
+    label: string;
+    /** Its value. */
+    value: string;
+    /** Its position. */
+    index: number;
+  }>;
+  /** `check`/`uncheck`: the state after. */
   checked?: boolean;
+  /** `check`/`uncheck`: the action changed the state. */
   changed?: boolean;
   /** `setInputFiles`: what the input now holds. */
-  files?: Array<{ name: string; size: number; type: string }>;
+  files?: ReadonlyArray<{
+    /** File name. */
+    name: string;
+    /** Size in bytes. */
+    size: number;
+    /** MIME type. */
+    type: string;
+  }>;
   /** `drag`: the drop target's ref. */
   to?: string;
   /** `scrollTo`: the element's rect after scrolling. */
@@ -2212,54 +3497,83 @@ export interface BrowserActionResult {
   /** The document the action ran in. */
   generation?: string;
   /** With `snapshot`; `navigated` when the action led to another document (then a full snapshot). */
-  snapshot?: BrowserSnapshot & { navigated?: boolean };
+  snapshot?: BrowserSnapshot & {
+    /** The action led to another document. */
+    navigated?: boolean;
+  };
   /** With `waitNavigation`. */
   navigation?: BrowserWaitResult;
 }
 
+/** Options of `text`. */
 export type BrowserTextOptions = BrowserTabRef & BrowserOptionalTarget & {
+  /** Most characters to return. */
   maxChars?: number;
   /** Include navigation, header, footer and sidebars, not just the main content. */
   all?: boolean;
 };
 
+/** A page's readable content as Markdown. */
 export interface BrowserText {
+  /** The content. */
   markdown: string;
+  /** `maxChars` cut it. */
   truncated: boolean;
+  /** Characters before the cut. */
   totalChars: number;
+  /** The page URL. */
   url: string;
+  /** The page title. */
   title: string;
 }
 
+/** One console entry of a tab. */
 export interface BrowserConsoleEntry {
   /** Increases per tab; pass the last one seen as `since`. */
   seq: number;
+  /** `log`, `warn`, `error`, … */
   level: string;
+  /** The message. */
   text: string;
   /** The page that logged it. */
   url?: string;
+  /** Epoch milliseconds. */
   timestampMs: number;
 }
 
+/** Options of `console.list`. */
 export interface BrowserConsoleListOptions extends BrowserTabRef {
   /** Only entries after this `seq`. */
   since?: number;
-  levels?: string[];
+  /** Only these levels. */
+  levels?: readonly string[];
 }
 
+/** Entries `console.list` read. */
 export interface BrowserConsoleList {
-  entries: BrowserConsoleEntry[];
+  /** The entries, oldest first. */
+  entries: readonly BrowserConsoleEntry[];
   /** Entries pushed out of the per-tab ring before they were read. */
   dropped: number;
+  /** Pass as `since` to read only newer entries. */
   nextSeq: number;
 }
 
 /** What the tab's pages logged and threw, kept across navigations. */
 export interface BrowserConsole {
+  /**
+   * Entries recorded for the tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   list(options?: BrowserConsoleListOptions): Promise<BrowserConsoleList>;
+  /**
+   * Drop the tab's entries.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   clear(options?: BrowserTabRef): Promise<void>;
 }
 
+/** Options of `screenshot`. */
 export type BrowserScreenshotOptions = BrowserTabRef & BrowserOptionalTarget & {
   /** The whole scrollable page, not just the viewport. */
   fullPage?: boolean;
@@ -2269,23 +3583,52 @@ export type BrowserScreenshotOptions = BrowserTabRef & BrowserOptionalTarget & {
   timeoutMs?: number;
 };
 
+/** A picture of a tab. */
 export interface BrowserScreenshot extends Screenshot {
+  /** What it pictures. */
   scope: 'viewport' | 'full_page' | 'element';
   /** `annotate`: the boxes drawn. */
-  marks?: Array<{ ref: string; role: string; name?: string; box: BrowserRect }>;
+  marks?: ReadonlyArray<{
+    /** The node's ref. */
+    ref: string;
+    /** Its role. */
+    role: string;
+    /** Its name. */
+    name?: string;
+    /** Its box. */
+    box: BrowserRect;
+  }>;
+  /** `marks` was cut. */
   marksTruncated?: boolean;
-  viewport?: { width: number; height: number; devicePixelRatio: number };
+  /** The viewport, in CSS pixels. */
+  viewport?: {
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+    /** Device pixels per CSS pixel. */
+    devicePixelRatio: number;
+  };
   /** `fullPage`: the page size. */
-  page?: { width: number; height: number };
-  /** Element target: its ref and rect. */
+  page?: {
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+  };
+  /** Element target: its ref. */
   ref?: string;
+  /** Element target: its rect. */
   rect?: BrowserRect;
   /** Cut at a platform limit (very tall pages, elements larger than the viewport on Apple). */
   clipped?: boolean;
 }
 
+/** Options of `scroll`. */
 export interface BrowserScrollOptions extends BrowserTabRef {
+  /** Horizontal delta in CSS pixels. */
   dx?: number;
+  /** Vertical delta in CSS pixels; positive scrolls down. */
   dy?: number;
 }
 
@@ -2317,7 +3660,10 @@ interface BrowserWaitFields extends BrowserTabRef {
   fromUrl?: string;
   /** With `navigation`: wait until the load completes. */
   complete?: boolean;
-  /** Timeout in ms (default 10000, capped at 60000). */
+  /**
+   * Milliseconds to wait, at most 60000.
+   * @default 10000
+   */
   timeoutMs?: number;
 }
 
@@ -2331,65 +3677,112 @@ export type BrowserWaitOptions = Pick<BrowserWaitFields, 'tab' | 'timeoutMs' | '
 
 /** Browser query payload; it does not carry lxapp-only identity/index fields. */
 export interface BrowserElementInfo {
+  /** Something matched. */
   exists: boolean;
+  /** It is rendered. */
   visible: boolean;
+  /** It is enabled. */
   enabled: boolean;
+  /** It takes typed text. */
   editable: boolean;
+  /** Its text, cut to `maxText`. */
   text?: string;
+  /** `text` was cut. */
   textTruncated?: boolean;
+  /** Its form value, cut to `maxText`. */
   value?: string;
+  /** `value` was cut. */
   valueTruncated?: boolean;
+  /** Its box in the viewport. */
   rect?: ElementRect;
 }
 
+/** What a browser wait saw when it was met. */
 export interface BrowserWaitResult {
+  /** Milliseconds it waited. */
   elapsedMs: number;
+  /** The URL when it was met. */
   currentUrl?: string;
+  /** The element, for a selector condition. */
   element?: BrowserElementInfo;
+  /** The expression's value, for `js`. */
   value?: unknown;
 }
 
+/** What `eval` with `waitNavigation` resolves to. */
 export interface BrowserEvalResult<T = unknown> {
+  /** The script's value. */
   value: T;
+  /** The navigation it waited for. */
   navigation: BrowserWaitResult;
 }
 
+/** One browser tab. */
 export interface BrowserTab {
+  /** Its id. */
   tabId: string;
+  /** Its surface path. */
   path: string;
+  /** Its session. */
   sessionId: number;
+  /** The page URL. */
   currentUrl?: string;
+  /** The page title. */
   title?: string;
+  /** It has history to go back to. */
   canGoBack: boolean;
+  /** It has history to go forward to. */
   canGoForward: boolean;
 }
 
+/** What `open` opened. */
 export interface BrowserOpenResult {
+  /** The tab id. */
   tab: string;
 }
 
+/** A cookie's `SameSite` policy. */
 export type CookieSameSite = 'Lax' | 'Strict' | 'None';
 
+/** Options of `cookies.set`. */
 export interface CookieSetOptions extends BrowserTabRef {
+  /** Cookie name. */
   name: string;
+  /** Cookie value. */
   value: string;
-  url?: string;
+  /** The URL the cookie belongs to; the tab's URL when absent. */
+  url?: string | URL;
+  /** Domain it is sent to. */
   domain?: string;
-  /** Cookie path (default `/`). */
+  /**
+   * Cookie path.
+   * @default '/'
+   */
   path?: string;
+  /** Only sent over HTTPS. */
   secure?: boolean;
+  /** Hidden from page scripts. */
   httpOnly?: boolean;
+  /** Expiry, epoch ms; a session cookie when absent. */
   expiresUnixMs?: number;
+  /** `SameSite` policy. */
   sameSite?: CookieSameSite;
 }
 
+/** Options of `cookies.delete`. */
 export interface CookieDeleteOptions extends BrowserTabRef {
+  /** Cookie name. */
   name: string;
+  /** Its domain. */
   domain: string;
-  /** Cookie path (default `/`). */
+  /**
+   * Cookie path.
+   * @default '/'
+   */
   path?: string;
 }
 
+/** Options of `cookies.list`. */
 export interface CookieListOptions extends BrowserTabRef {
   /** List cookies for every domain, not just the tab's URL. */
   all?: boolean;
@@ -2397,22 +3790,49 @@ export interface CookieListOptions extends BrowserTabRef {
 
 /** A cookie from the WebView store. */
 export interface BrowserCookie {
+  /** Cookie name. */
   name: string;
+  /** Cookie value. */
   value: string;
+  /** Its domain. */
   domain: string;
+  /** Its path. */
   path: string;
+  /** Sent only to its exact host. */
   hostOnly?: boolean;
+  /** Only sent over HTTPS. */
   secure: boolean;
+  /** Hidden from page scripts. */
   httpOnly: boolean;
+  /** Expires with the session. */
   session: boolean;
+  /** Expiry, epoch ms. */
   expiresUnixMs?: number;
+  /** `SameSite` policy. */
   sameSite?: CookieSameSite;
 }
 
+/** The tab's WebView cookie store. */
 export interface BrowserCookies {
-  list(options?: CookieListOptions): Promise<BrowserCookie[]>;
+  /**
+   * Cookies for the tab's URL, or every domain with `all`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  list(options?: CookieListOptions): Promise<readonly BrowserCookie[]>;
+  /**
+   * Set a cookie.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   set(options: CookieSetOptions): Promise<void>;
+  /**
+   * Delete a cookie.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   delete(options: CookieDeleteOptions): Promise<void>;
+  /**
+   * Delete every cookie.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   clear(options?: BrowserTabRef): Promise<void>;
 }
 
@@ -2420,56 +3840,163 @@ export interface BrowserCookies {
  * The host app's browser tabs: the same page primitives as `lxdev browser`.
  * Take a `snapshot`, then act on its refs (or on a CSS selector).
  *
- * A failed page action rejects with `code` set to its kind and `data` saying
- * how to recover:
- * - `not_found`: nothing matched (`data.reason: 'tab_not_found'` for a missing tab).
- * - `stale_ref`: the ref is gone; `data.reason: 'navigated'` when the document was replaced. Take a new snapshot.
- * - `not_visible`, `disabled`, `not_editable`: the element never became actionable.
- * - `covered`: another element takes the pointer; `data.coveredBy` names it.
- * - `timeout`: the element never stopped moving, or a navigation never came.
- * - `usage`, `unsupported`, `permission`, `failed`.
+ * A failed page action rejects with `code` set to its `BrowserFailureKind`
+ * and `data` saying how to recover; after `stale_ref`, take a new snapshot.
  *
  * `data` may carry `target` (the element), `available` (`selectOption`'s
  * choices), `hint` (an input's expected format), and `timedOut` +
  * `timeoutMs` when the action waited its whole budget.
  */
 export interface BrowserDriver {
+  /**
+   * Open a URL in a new tab, or in `tab`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   open(options: BrowserOpenOptions): Promise<BrowserOpenResult>;
-  tabs(): Promise<BrowserTab[]>;
+  /**
+   * Every tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  tabs(): Promise<readonly BrowserTab[]>;
+  /**
+   * The shown tab, or `null`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   current(): Promise<BrowserTab | null>;
+  /**
+   * Show a tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   activate(options?: BrowserTabRef): Promise<BrowserTab>;
+  /**
+   * Close a tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   close(options?: BrowserTabRef): Promise<void>;
+  /**
+   * Reload a tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   reload(options?: BrowserTabRef): Promise<void>;
+  /**
+   * Go back in a tab's history.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   back(options?: BrowserTabRef): Promise<void>;
+  /**
+   * Go forward in a tab's history.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   forward(options?: BrowserTabRef): Promise<void>;
-  /** Evaluate JS; with `waitNavigation` resolves to `{ value, navigation }`. */
-  eval<T = unknown>(options: BrowserEvalOptions & {waitNavigation: true}): Promise<BrowserEvalResult<T>>;
-  eval<T = unknown>(options: BrowserEvalOptions & {waitNavigation?: false}): Promise<T>;
+  /**
+   * Evaluate JS; with `waitNavigation` resolves to `{ value, navigation }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  eval<T = unknown>(options: BrowserEvalOptions & {
+    /** Wait for a navigation the script triggers. */
+    waitNavigation: true;
+  }): Promise<BrowserEvalResult<T>>;
+  /**
+   * Evaluate JS; resolves to its value.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  eval<T = unknown>(options: BrowserEvalOptions & {
+    /** Off: resolve to the value alone. */
+    waitNavigation?: false;
+  }): Promise<T>;
+  /**
+   * Evaluate JS; resolves to its value, or with `waitNavigation` to `{ value, navigation }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   eval<T = unknown>(options: BrowserEvalOptions): Promise<T | BrowserEvalResult<T>>;
+  /**
+   * Read an element's state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   query(options: BrowserQueryOptions): Promise<BrowserElementInfo>;
-  /** Wait for a condition (pass exactly one condition field). */
+  /**
+   * Wait for a condition (pass exactly one condition field).
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   wait(options: BrowserWaitOptions): Promise<BrowserWaitResult>;
-  /** The page's (or a subtree's) accessibility outline with element refs. */
+  /**
+   * The page's (or a subtree's) accessibility outline with element refs.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   snapshot(options?: BrowserSnapshotOptions): Promise<BrowserSnapshot>;
+  /**
+   * Click an element.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   click(options: BrowserClickOptions): Promise<BrowserActionResult>;
+  /**
+   * Rest the pointer on an element.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   hover(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Drag an element onto another.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   drag(options: BrowserDragOptions): Promise<BrowserActionResult>;
-  /** Set the field's value in one step. */
+  /**
+   * Set the field's value in one step.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   fill(options: BrowserFillOptions): Promise<BrowserActionResult>;
+  /**
+   * Type into an element key by key.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   type(options: BrowserTypeOptions): Promise<BrowserActionResult>;
+  /**
+   * Press a key or chord.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   press(options: BrowserPressOptions): Promise<BrowserActionResult>;
-  /** Scroll the viewport by `dx`/`dy` CSS pixels. */
+  /**
+   * Scroll the viewport by `dx`/`dy` CSS pixels.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   scroll(options: BrowserScrollOptions): Promise<void>;
+  /**
+   * Scroll an element into view.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   scrollTo(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Select options of a `<select>`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   selectOption(options: BrowserSelectOptionOptions): Promise<BrowserActionResult>;
-  /** Check a checkbox, radio or switch (or the one a label controls); a no-op when already checked. */
+  /**
+   * Check a checkbox, radio or switch (or the one a label controls); a no-op when already checked.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   check(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Clear a checkbox or switch; a no-op when already clear.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   uncheck(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Set the files of a file input.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   setInputFiles(options: BrowserSetInputFilesOptions): Promise<BrowserActionResult>;
-  /** The page's main readable content (or an element's) as Markdown. */
+  /**
+   * The page's main readable content (or an element's) as Markdown.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   text(options?: BrowserTextOptions): Promise<BrowserText>;
+  /**
+   * Picture the viewport, the whole page, or an element.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   screenshot(options?: BrowserScreenshotOptions): Promise<BrowserScreenshot>;
+  /** The tabs' console logs. */
   readonly console: BrowserConsole;
+  /** The tabs' cookies. */
   readonly cookies: BrowserCookies;
 }
 
@@ -2484,48 +4011,73 @@ export interface WindowRef {
   window?: HostWindowTarget;
 }
 
+/** One top-level window of the host app. */
 export interface AppWindowInfo {
+  /** Window id. */
   id: string;
+  /** Its title. */
   title?: string;
+  /** Width in points. */
   width?: number;
+  /** Height in points. */
   height?: number;
+  /** It has focus. */
   focused?: boolean;
+  /** It is the main window. */
   main?: boolean;
+  /** It is on screen. */
   visible?: boolean;
 }
 
 /** Result of a dispatched input action. */
 export interface InputResult {
+  /** The window the input went to. */
   windowId: string;
   /** The action kind that was dispatched. */
   action: string;
 }
 
+/** A mouse button. */
 export type MouseButton = 'left' | 'right' | 'middle';
 
 /** A coordinate as `[x, y]` (the `--at X,Y` flag form). */
 export type Point = [number, number];
 
+/** Options of `pointer.move`. */
 export interface PointerAtOptions extends WindowRef {
   /** Target coordinate in page (CSS) pixels. */
   at: Point;
 }
 
+/** Options of `pointer.down` and `pointer.up`. */
 export interface PointerButtonOptions extends PointerAtOptions {
+  /**
+   * The button.
+   * @default 'left'
+   */
   button?: MouseButton;
 }
 
+/** Options of `pointer.click`. */
 export interface PointerClickOptions extends PointerButtonOptions {
-  /** Number of clicks to report in the event (default 1). */
-  count?: number;
+  /**
+   * Number of clicks to report in the event.
+   * @default 1
+   */
+  clickCount?: number;
 }
 
+/** Options of `pointer.drag`. */
 export interface PointerDragOptions extends WindowRef {
+  /** Start, in page pixels. */
   from: Point;
+  /** End, in page pixels. */
   to: Point;
+  /** The button. */
   button?: MouseButton;
 }
 
+/** Options of `pointer.scroll`. */
 export interface PointerScrollOptions extends PointerAtOptions {
   /** Horizontal scroll delta in page pixels. */
   dx?: number;
@@ -2535,11 +4087,35 @@ export interface PointerScrollOptions extends PointerAtOptions {
 
 /** App-window pointer input at page coordinates (`lxdev host pointer`). */
 export interface PagePointer {
+  /**
+   * Move the pointer.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   move(options: PointerAtOptions): Promise<InputResult>;
+  /**
+   * Press a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   down(options: PointerButtonOptions): Promise<InputResult>;
+  /**
+   * Release a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   up(options: PointerButtonOptions): Promise<InputResult>;
+  /**
+   * Click at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   click(options: PointerClickOptions): Promise<InputResult>;
+  /**
+   * Drag from one point to another.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   drag(options: PointerDragOptions): Promise<InputResult>;
+  /**
+   * Scroll with the wheel at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   scroll(options: PointerScrollOptions): Promise<InputResult>;
 }
 
@@ -2550,53 +4126,120 @@ export type GestureDirection = 'up' | 'down' | 'left' | 'right';
 
 /** A gesture path: page CSS pixels, or window points with `window`. */
 export type GestureShape =
-  | { kind: 'line'; from: Point; to: Point; durationMs: number; steps?: number; holdMs?: number }
-  | { kind: 'fling'; from: Point; direction: GestureDirection; velocity: number }
-  | { kind: 'hold'; at: Point; durationMs: number }
+  | {
+    /** A straight drag. */
+    kind: 'line';
+    /** Start. */
+    from: Point;
+    /** End. */
+    to: Point;
+    /** Milliseconds the move takes. */
+    durationMs: number;
+    /** Move events along the way. */
+    steps?: number;
+    /** Milliseconds to hold still at `to` before lifting. */
+    holdMs?: number;
+  }
+  | {
+    /** A quick flick that ends moving. */
+    kind: 'fling';
+    /** Start. */
+    from: Point;
+    /** Where the finger moves. */
+    direction: GestureDirection;
+    /** Release speed in points per second. */
+    velocity: number;
+  }
+  | {
+    /** A long press. */
+    kind: 'hold';
+    /** Where. */
+    at: Point;
+    /** Milliseconds held. */
+    durationMs: number;
+  }
   /** Two fingers `fromSpan` apart about `centre`, ending `toSpan` apart with the centre moved by `pan`. */
-  | { kind: 'pinch'; centre: Point; fromSpan: number; toSpan: number; pan?: Point; durationMs: number }
+  | {
+    /** A two-finger pinch. */
+    kind: 'pinch';
+    /** Midpoint of the fingers. */
+    centre: Point;
+    /** Distance between the fingers at the start. */
+    fromSpan: number;
+    /** Distance between the fingers at the end. */
+    toSpan: number;
+    /** How far the centre moves. */
+    pan?: Point;
+    /** Milliseconds it takes. */
+    durationMs: number;
+  }
   /** A wheel at `at` scrolling `delta` points (positive toward the right and the bottom); `phased` is a trackpad's scroll. */
-  | { kind: 'wheel'; at: Point; delta: Point; ctrl?: boolean; phased?: boolean };
+  | {
+    /** A wheel or trackpad scroll. */
+    kind: 'wheel';
+    /** Where. */
+    at: Point;
+    /** Distance scrolled. */
+    delta: Point;
+    /** Held Control: a pinch-zoom on a trackpad. */
+    ctrl?: boolean;
+    /** Sent as a trackpad's phased scroll. */
+    phased?: boolean;
+  };
 
+/** Options of `gesture.perform`. */
 export interface GestureOptions {
+  /** The path. */
   shape: GestureShape;
   /** `hold` keeps the pointer down; pass the result's `finger` to continue it. */
   end?: 'up' | 'cancel' | 'hold';
+  /** A held finger from an earlier `end: 'hold'` to continue. */
   finger?: number;
+  /** The device to imitate. */
   input?: GestureInput;
-  /** Page name or instance id (default: the current page). */
+  /** Page name or instance id; the current page when absent. */
   page?: string;
   /** Window points on the host window instead of a page. */
   window?: string | true;
 }
 
+/** What a gesture did. */
 export interface GestureResult {
+  /** The device it imitated. */
   input: GestureInput;
   /** `window`: through the platform's input dispatch; `view`: straight into the target view. */
   delivered: 'window' | 'view';
+  /** Input events sent. */
   events: number;
+  /** Milliseconds it took. */
   durationMs: number;
+  /** The held finger, with `end: 'hold'`. */
   finger?: number;
 }
 
+/** Where a pull-to-refresh is. */
 export type RefreshPhase = 'idle' | 'pulling' | 'armed' | 'refreshing' | 'ending';
 
 /** A page's pull-to-refresh indicator; `offset` in page CSS pixels. */
 export interface RefreshIndicator {
+  /** Where it is. */
   phase: RefreshPhase;
+  /** How far it is pulled, in page CSS pixels. */
   offset: number;
 }
 
 /** Host chrome a user can press, from the host's own view or accessibility tree. */
 export interface ChromeElement {
+  /** Its accessible label. */
   label: string;
   /** `bar`: the tab bar's own frame, with an empty label. */
   role: 'tab' | 'button' | 'text' | 'bar';
   /** `tabBar`, `navigationBar`, `capsule`, `sidebar` or `window`. */
   scope: string;
+  /** It is the selected tab. */
   selected: boolean;
   /** `[x, y, width, height]` in window points. */
-  bounds: [number, number, number, number];
+  bounds: readonly [number, number, number, number];
 }
 
 /**
@@ -2606,39 +4249,122 @@ export interface ChromeElement {
  */
 export type HostCapability = 'chrome' | 'refreshIndicator' | 'hostInput';
 
-/** Real pointer gestures; `E_UNSUPPORTED` where the host cannot inject them. */
+/** Options of `orientWindow`. */
+export interface GestureOrientOptions {
+  /** The shape to turn the window to. */
+  orientation: 'landscape' | 'portrait';
+}
+
+/** The window size `orientWindow` reached, in points. */
+export interface GestureWindowSize {
+  /** Width. */
+  width: number;
+  /** Height. */
+  height: number;
+}
+
+/** Options of `chrome`. */
+export interface GestureChromeOptions {
+  /** Only this scope, such as `tabBar`. */
+  scope?: string;
+}
+
+/** Options of `refreshIndicator`. */
+export interface GesturePageOptions {
+  /** Page name or instance id; the current page when absent. */
+  page?: string;
+}
+
+/** Options of `viewport`. */
+export interface GestureViewportOptions extends GesturePageOptions {
+  /** The host window instead of a page: `true` for the app's, or a window id. */
+  window?: string | true;
+}
+
+/** The on-screen part of a page or window, in its own points. */
+export interface GestureViewport {
+  /** Left edge. */
+  left: number;
+  /** Top edge. */
+  top: number;
+  /** Width. */
+  width: number;
+  /** Height. */
+  height: number;
+}
+
+/** Options of `edgeBack`. */
+export interface GestureEdgeBackOptions {
+  /**
+   * The edge the swipe starts from.
+   * @default 'left'
+   */
+  edge?: 'left' | 'right';
+  /** Window id; the app's window when absent. */
+  window?: string;
+}
+
+/** Real pointer gestures; `E_NOT_SUPPORTED` where the host cannot inject them. */
 export interface PageGesture {
-  /** Turn the host window wider or taller than it is, as a desktop user resizes it. */
-  orientWindow(options: { orientation: 'landscape' | 'portrait' }): Promise<{ width: number; height: number }>;
-  /** Pressable host chrome, optionally in one `scope`. */
-  chrome(options?: { scope?: string }): Promise<ChromeElement[]>;
+  /**
+   * Turn the host window wider or taller than it is, as a desktop user resizes it.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host window cannot be resized.
+   */
+  orientWindow(options: GestureOrientOptions): Promise<GestureWindowSize>;
+  /**
+   * Pressable host chrome, optionally in one `scope`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host cannot read its chrome.
+   */
+  chrome(options?: GestureChromeOptions): Promise<readonly ChromeElement[]>;
+  /**
+   * Perform a gesture as real input.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host cannot inject the input.
+   */
   perform(options: GestureOptions): Promise<GestureResult>;
   /** The devices this host can imitate; empty where it cannot inject. */
-  inputs(): GestureInput[];
+  inputs(): readonly GestureInput[];
   /** Host automation beyond page gestures; empty where there is none. */
-  capabilities(): HostCapability[];
-  /** The on-screen part of the page (or `window`), in its own points. */
-  viewport(options?: { page?: string; window?: string | true }): Promise<{ left: number; top: number; width: number; height: number }>;
-  /** `E_UNSUPPORTED` when the page has no pull-to-refresh indicator. */
-  refreshIndicator(options?: { page?: string }): Promise<RefreshIndicator>;
-  /** The system back swipe; `E_UNSUPPORTED` where the system does not take injected input. */
-  edgeBack(options?: { edge?: 'left' | 'right'; window?: string }): Promise<Omit<GestureResult, 'finger'>>;
+  capabilities(): readonly HostCapability[];
+  /**
+   * The on-screen part of the page (or `window`), in its own points.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  viewport(options?: GestureViewportOptions): Promise<GestureViewport>;
+  /**
+   * The page's pull-to-refresh indicator.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The page has no pull-to-refresh indicator.
+   */
+  refreshIndicator(options?: GesturePageOptions): Promise<RefreshIndicator>;
+  /**
+   * The system back swipe.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The system does not take injected input.
+   */
+  edgeBack(options?: GestureEdgeBackOptions): Promise<Omit<GestureResult, 'finger'>>;
 }
 
 /** Canonical cross-platform modifier vocabulary; `meta` maps to the platform
  *  meta key (Command on macOS, Windows key on Windows). */
 export type KeyModifier = 'ctrl' | 'shift' | 'alt' | 'meta';
 
+/** Options of `key.type`. */
 export interface KeyTypeOptions extends WindowRef {
+  /** Text to type. */
   text: string;
   /** One key event carrying the whole text, instead of a key per character. */
   raw?: boolean;
 }
 
+/** Options of `key.press`. */
 export interface KeyPressOptions extends WindowRef {
   /** Key name: `return`, `tab`, `escape`, `delete`, `space`, arrows. */
   key: string;
-  modifiers?: KeyModifier[];
+  /** Modifiers held during the key. */
+  modifiers?: readonly KeyModifier[];
 }
 
 /**
@@ -2647,8 +4373,18 @@ export interface KeyPressOptions extends WindowRef {
  * rejects: use a locator's `type` or `fill`.
  */
 export interface PageKey {
+  /**
+   * Type text into the focused control.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The page is a GPU page; use a locator's `type` or `fill`.
+   */
   type(options: KeyTypeOptions): Promise<InputResult>;
-  /** A bare key name is `{ key }`. */
+  /**
+   * A bare key name is `{ key }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown key name.
+   * @throws {E_NOT_SUPPORTED} A chord a GPU page does not take.
+   */
   press(options: KeyPressOptions | string): Promise<InputResult>;
 }
 
@@ -2656,40 +4392,62 @@ export interface PageKey {
 
 /** A rectangle in backend-native global desktop coordinates. */
 export interface DesktopRect {
+  /** Left edge. */
   x: number;
+  /** Top edge. */
   y: number;
+  /** Width. */
   w: number;
+  /** Height. */
   h: number;
 }
 
 /** A monitor/display. */
 export interface DesktopDisplay {
+  /** Display id. */
   id: string;
+  /** It is the primary display. */
   primary: boolean;
+  /** Its full area. */
   bounds: DesktopRect;
+  /** Its area without taskbar, dock and menu bar. */
   workArea: DesktopRect;
+  /** Display DIP-to-physical scale. */
   scale: number;
+  /** Dots per inch. */
   dpi: number;
 }
 
 /** A top-level OS window. */
 export interface DesktopWindowInfo {
+  /** Window id. */
   id: string;
+  /** Its title. */
   title: string;
+  /** Owning process name. */
   process: string;
+  /** Owning process id. */
   pid: number;
+  /** Its frame. */
   bounds: DesktopRect;
+  /** The display it is on. */
   displayId: string;
   /**
    * Display DIP-to-physical scale. `bounds` are already backend-native; do not
    * multiply them by this value.
    */
   scale: number;
+  /** Dots per inch of its display. */
   dpi: number;
+  /** It is on screen. */
   visible: boolean;
+  /** It has focus. */
   focused: boolean;
+  /** It is minimized. */
   minimized: boolean;
+  /** It is maximized. */
   maximized: boolean;
+  /** It stays above other windows. */
   alwaysOnTop: boolean;
   /** Front-to-back z index (0 = frontmost). */
   z: number;
@@ -2697,76 +4455,125 @@ export interface DesktopWindowInfo {
 
 /** Generic acknowledgement for input/mutation commands. */
 export interface DesktopAck {
+  /** The command took effect. */
   ok: boolean;
+  /** The action run. */
   action: string;
 }
 
+/** OS permissions desktop automation needs. */
 export interface DesktopPermissions {
+  /** Accessibility access. */
   accessibility: boolean;
+  /** Screen recording access. */
   screenRecording: boolean;
+  /** Synthetic input access. */
   input: boolean;
 }
 
+/** What the backend can do here. */
 export interface DesktopCapabilities {
+  /** List displays. */
   displays: boolean;
+  /** List windows. */
   windows: boolean;
+  /** Capture the screen. */
   screenshot: boolean;
+  /** Capture a covered window as it is. */
   windowScreenshotOcclusionIndependent: boolean;
+  /** Read a pixel. */
   pixel: boolean;
+  /** Synthetic mouse input. */
   pointer: boolean;
+  /** Synthetic keyboard input. */
   key: boolean;
+  /** Move, resize and focus windows. */
   windowManagement: boolean;
+  /** Clipboard access. */
   clipboard: boolean;
+  /** Accessibility tree access. */
   axTree: boolean;
+  /** Text recognition. */
   ocr: boolean;
+  /** Image matching. */
   imageMatch: boolean;
 }
 
+/** What `doctor` reports. */
 export interface DesktopDoctor {
+  /** Backend name. */
   backend: string;
+  /** Operating system. */
   os: string;
+  /** Its version. */
   osVersion: string;
+  /** What the backend can do. */
   capabilities: DesktopCapabilities;
+  /** Permissions granted. */
   permissions: DesktopPermissions;
 }
 
+/** One pixel's colour. */
 export interface DesktopPixel {
+  /** X coordinate. */
   x: number;
+  /** Y coordinate. */
   y: number;
+  /** Colour as `#rrggbb`. */
   hex: string;
+  /** Red, 0 to 255. */
   r: number;
+  /** Green, 0 to 255. */
   g: number;
+  /** Blue, 0 to 255. */
   b: number;
 }
 
+/** A desktop capture. */
 export interface DesktopCapture extends Screenshot {
   /** True when the capture ignored occlusion (window PrintWindow path). */
   occlusionIndependent: boolean;
+  /** Backend that captured it. */
   backend: string;
 }
 
+/** What the clipboard holds. */
 export interface DesktopClipboardContent {
-  availableFormats: string[];
+  /** Formats on the clipboard. */
+  availableFormats: readonly string[];
+  /** Its text, or `null` without any. */
   text: string | null;
 }
 
 /** A node in the native accessibility tree. */
 export interface DesktopAxNode {
+  /** Node id. */
   id: string;
+  /** Accessibility role. */
   role: string;
+  /** Accessible name. */
   name: string;
+  /** Its value. */
   value?: string;
+  /** It is enabled. */
   enabled: boolean;
+  /** It has focus. */
   focused: boolean;
+  /** Its frame. */
   rect: DesktopRect;
-  children?: DesktopAxNode[];
+  /** Child nodes. */
+  children?: readonly DesktopAxNode[];
 }
 
+/** A running process. */
 export interface DesktopProcessInfo {
+  /** Process id. */
   pid: number;
+  /** Process name. */
   name: string;
 }
 
+/** Options of `snapshot`. */
 export interface DesktopSnapshotOptions {
   /** Window id from `windows()`. */
   window: string;
@@ -2776,18 +4583,26 @@ export interface DesktopSnapshotOptions {
   depth?: number;
 }
 
+/** What `snapshot` read of a window. */
 export interface DesktopSnapshot {
+  /** The window. */
   window: DesktopWindowInfo;
   /** PNG capture, or `null` when unavailable. */
-  screenshot: (Screenshot & { occlusionIndependent: boolean }) | null;
+  screenshot: (Screenshot & {
+    /** It ignored windows covering it. */
+    occlusionIndependent: boolean;
+  }) | null;
   /** AX tree, `null` when `noAx` or unavailable. */
   ax: DesktopAxNode | null;
 }
 
+/** What `app.launch` started. */
 export interface DesktopLaunchResult {
   /** Durable target pid — prefer this for follow-up quit/kill. */
   pid: number;
+  /** The launcher's pid, which may exit at once. */
   launcherPid: number;
+  /** The window it waited for, with `waitWindow`. */
   window?: DesktopWindowInfo;
 }
 
@@ -2797,11 +4612,20 @@ export interface DesktopLaunchResult {
  * exactly one window).
  */
 export type DesktopWindowSel =
-  | { window: string; match?: never }
-  | { window?: never; match: string };
+  | {
+    /** Window id from `windows()`. */
+    window: string;
+    match?: never;
+  }
+  | {
+    window?: never;
+    /** Window match query. */
+    match: string;
+  };
 
+/** Options of `windows`. */
 export interface DesktopWindowsOptions {
-  /** Match query (`text | title: | class: | process: | pid:`). */
+  /** Match query (`text | title: | class: | process: | pid:`); a `pid:` takes a number. */
   match?: string;
 }
 
@@ -2813,9 +4637,10 @@ export interface DesktopScreenshotOptions {
   /** Window by id (occlusion-independent capture). */
   window?: string;
   /** Region as `[x, y, w, h]` in desktop coordinates. */
-  region?: [number, number, number, number];
+  region?: readonly [number, number, number, number];
 }
 
+/** A point on the desktop. */
 export interface DesktopAtOptions {
   /** Coordinate in backend-native desktop pixels. */
   at: Point;
@@ -2824,28 +4649,44 @@ export interface DesktopAtOptions {
 /** Optional background-input target: a `window` id (resolved to its owning
  *  process) or an explicit `pid`. Omit both for foreground input. */
 export interface DesktopInputTarget {
+  /** Window id; input goes to its process. */
   window?: string;
+  /** Process id to send input to. */
   pid?: number;
 }
 
+/** Options of `pointer.move`. */
 export interface DesktopPointerAtOptions extends DesktopInputTarget {
+  /** Coordinate in backend-native desktop pixels. */
   at: Point;
 }
 
+/** Options of `pointer.down` and `pointer.up`. */
 export interface DesktopPointerButtonOptions extends DesktopPointerAtOptions {
+  /** The button. */
   button?: MouseButton;
 }
 
+/** Options of `pointer.click`. */
 export interface DesktopPointerClickOptions extends DesktopPointerButtonOptions {
-  count?: number;
+  /**
+   * Clicks in the sequence, 1 to 32.
+   * @default 1
+   */
+  clickCount?: number;
 }
 
+/** Options of `pointer.drag`. */
 export interface DesktopPointerDragOptions extends DesktopInputTarget {
+  /** Start, in desktop coordinates. */
   from: Point;
+  /** End, in desktop coordinates. */
   to: Point;
+  /** The button. */
   button?: MouseButton;
 }
 
+/** Options of `pointer.scroll`. */
 export interface DesktopPointerScrollOptions extends DesktopPointerAtOptions {
   /** Horizontal scroll delta in notches. */
   dx?: number;
@@ -2855,25 +4696,84 @@ export interface DesktopPointerScrollOptions extends DesktopPointerAtOptions {
 
 /** Synthetic physical mouse input at desktop coordinates. */
 export interface DesktopPointer {
+  /**
+   * Move the pointer.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   move(options: DesktopPointerAtOptions): Promise<DesktopAck>;
+  /**
+   * Press a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   down(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
+  /**
+   * Release a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   up(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
+  /**
+   * Click at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, an unknown `button`, or `clickCount` outside 1–32, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   click(options: DesktopPointerClickOptions): Promise<DesktopAck>;
+  /**
+   * Drag from one point to another.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `from` or `to` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   drag(options: DesktopPointerDragOptions): Promise<DesktopAck>;
+  /**
+   * Scroll the wheel at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   scroll(options: DesktopPointerScrollOptions): Promise<DesktopAck>;
 }
 
+/** Options of `key.type`. */
 export interface DesktopKeyTypeOptions extends DesktopInputTarget {
+  /** Text to type. */
   text: string;
 }
 
+/** Options of `key.press`. */
 export interface DesktopKeyPressOptions extends DesktopInputTarget {
   /** Case-insensitive named key (`Enter`, `ArrowDown`, `Down`, etc.) or one
    * printable character. */
   key: string;
-  modifiers?: KeyModifier[];
+  /** Modifiers held during the key. */
+  modifiers?: readonly KeyModifier[];
 }
 
+/** Options of `key.down` and `key.up`. */
 export interface DesktopKeyNameOptions extends DesktopInputTarget {
   /** Case-insensitive named key (`Enter`, `ArrowDown`, `Down`, etc.) or one
    * printable character. */
@@ -2882,63 +4782,245 @@ export interface DesktopKeyNameOptions extends DesktopInputTarget {
 
 /** Synthetic physical keyboard input. */
 export interface DesktopKey {
-  /** Type literal text into the focused control. */
+  /**
+   * Type literal text into the focused control.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   type(options: DesktopKeyTypeOptions): Promise<DesktopAck>;
-  /** A bare key name is `{ key }`. */
+  /**
+   * A bare key name is `{ key }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown key or modifier, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   press(options: DesktopKeyPressOptions | string): Promise<DesktopAck>;
+  /**
+   * Press a key and keep it down.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown key, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   down(options: DesktopKeyNameOptions): Promise<DesktopAck>;
+  /**
+   * Release a key.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown key, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   up(options: DesktopKeyNameOptions): Promise<DesktopAck>;
 }
 
+/** Options of `window.moveTo`. */
 export type DesktopWindowMoveOptions = DesktopWindowSel & {
   /** Target position as `[x, y]` in desktop coordinates. */
   to: Point;
 };
 
+/** Options of `window.resize`. */
 export type DesktopWindowResizeOptions = DesktopWindowSel & {
+  /** New width in desktop coordinates. */
   width: number;
+  /** New height in desktop coordinates. */
   height: number;
 };
 
+/** Options of `window.moveToDisplay`. */
 export type DesktopWindowMoveDisplayOptions = DesktopWindowSel & {
   /** Display id from `displays()`. */
   display: string;
 };
 
+/** Options of `window.setAlwaysOnTop`. */
 export type DesktopWindowAlwaysOnTopOptions = DesktopWindowSel & {
+  /** Keep it on top, or stop. */
   on: boolean;
 };
 
 /** Window management; every verb resolves to the resulting window state. */
 export interface DesktopWindowDriver {
+  /**
+   * Read a window's state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   */
   status(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Give a window focus.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The OS refused to bring the window forward.
+   */
   focus(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Bring a window's app forward and focus the window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The OS refused to bring the window forward.
+   */
   activate(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Raise a window above the others.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   raise(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Minimize a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be minimized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   minimize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Maximize a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be resized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   maximize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Restore a minimized or maximized window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be minimized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   restore(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
-  /** Close a window. Destructive. */
+  /**
+   * Close a window. Destructive.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window has no close button.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The OS refused to close it.
+   */
   close(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Move a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id, or `to` is not `[x, y]`; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be moved.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   moveTo(options: DesktopWindowMoveOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Move a window to another display.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window or display matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be moved.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   moveToDisplay(options: DesktopWindowMoveDisplayOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Resize a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id, or a width or height that is not positive; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be resized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   resize(options: DesktopWindowResizeOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Keep a window above others, or stop.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this; macOS cannot.
+   */
   setAlwaysOnTop(options: DesktopWindowAlwaysOnTopOptions): Promise<DesktopWindowInfo>;
 }
 
+/** Options of `clipboard.set`. */
 export interface DesktopClipboardSetOptions {
+  /** Text to put on the clipboard. */
   text: string;
 }
 
 /** System clipboard access (Unicode text). */
 export interface DesktopClipboard {
+  /**
+   * Read the clipboard.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The clipboard stayed busy.
+   */
   get(): Promise<DesktopClipboardContent>;
+  /**
+   * Put text on the clipboard.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The clipboard refused the write.
+   */
   set(options: DesktopClipboardSetOptions): Promise<DesktopAck>;
+  /**
+   * Empty the clipboard.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The clipboard stayed busy.
+   */
   clear(): Promise<DesktopAck>;
-  /** Paste into the focused control (Ctrl/Cmd+V). */
+  /**
+   * Paste into the focused control (Ctrl/Cmd+V).
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
+   */
   paste(): Promise<DesktopAck>;
 }
 
+/** Options of `ax.tree`. */
 export interface DesktopAxTreeOptions {
   /** Window id from `windows()`. */
   window: string;
@@ -2950,10 +5032,13 @@ export interface DesktopAxTreeOptions {
 
 /** Node match query: `text | name: | role: | value: | id:`. */
 export interface DesktopAxSel {
+  /** Window id from `windows()`. */
   window: string;
+  /** Node match query. */
   match: string;
 }
 
+/** Options of `ax.query`. */
 export interface DesktopAxQueryOptions extends DesktopAxSel {
   /** Return every match instead of exactly one. */
   all?: boolean;
@@ -2961,70 +5046,238 @@ export interface DesktopAxQueryOptions extends DesktopAxSel {
   index?: number;
 }
 
+/** Options of `ax.setValue`. */
 export interface DesktopAxSetValueOptions extends DesktopAxSel {
+  /** The value to set. */
   value: string;
 }
 
 /** Native accessibility tree inspection and atomic actions — never falls back
  *  to physical input silently. */
 export interface DesktopAx {
+  /**
+   * A window's accessibility tree.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`; one that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   tree(options: DesktopAxTreeOptions): Promise<DesktopAxNode>;
-  query(options: DesktopAxQueryOptions): Promise<DesktopAxNode[]>;
-  /** Atomically match exactly one node and invoke it. */
+  /**
+   * Nodes the query matches.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'` without `all` or `index`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, no node matched, or `index` is past the last; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
+  query(options: DesktopAxQueryOptions): Promise<readonly DesktopAxNode[]>;
+  /**
+   * Atomically match exactly one node and invoke it.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   invoke(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Focus the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   focus(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Set the one matching node's value.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   setValue(options: DesktopAxSetValueOptions): Promise<DesktopAck>;
+  /**
+   * Select the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   select(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Expand the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   expand(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Collapse the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   collapse(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Scroll the one matching node into view.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
   scrollIntoView(options: DesktopAxSel): Promise<DesktopAck>;
-  /** The accessible element at a screen point. */
-  hitTest(options: DesktopAtOptions & { window?: string }): Promise<DesktopAxNode>;
+  /**
+   * The accessible element at a screen point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} No node at the point, or the point is outside `window`; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   */
+  hitTest(options: DesktopAtOptions & {
+    /** Only within this window. */
+    window?: string;
+  }): Promise<DesktopAxNode>;
 }
 
+/** Options of `wait.window`. */
 export interface DesktopWaitWindowOptions {
+  /** Window match query. */
   match: string;
-  /** `visible` (default) | `hidden`. */
+  /**
+   * The state to wait for.
+   * @default 'visible'
+   */
   state?: 'visible' | 'hidden';
-  /** Timeout in ms (default 5000). */
+  /**
+   * Milliseconds to wait.
+   * @default 5000
+   */
   timeoutMs?: number;
 }
 
+/** Options of `wait.ax`. */
 export interface DesktopWaitAxOptions extends DesktopAxSel {
-  /** `exists` (default) | `gone` | `enabled` | `focused`. */
+  /**
+   * The state to wait for; `gone` is also met when the window closes.
+   * @default 'exists'
+   */
   state?: 'exists' | 'gone' | 'enabled' | 'focused';
+  /** Milliseconds to wait. */
   timeoutMs?: number;
 }
 
+/** Options of `wait.pixel`. */
 export interface DesktopWaitPixelOptions extends DesktopAtOptions {
   /** Expected color as `#rrggbb`. */
   color: string;
-  /** Per-channel tolerance (default 0). */
+  /**
+   * Per-channel tolerance.
+   * @default 0
+   */
   tolerance?: number;
+  /** Milliseconds to wait. */
   timeoutMs?: number;
 }
 
-/** Wait for a condition; rejects with `E_DESKTOP_TIMEOUT` when it never holds. */
+/** Wait for a condition; rejects with `E_TIMEOUT` when it never holds. */
 export interface DesktopWait {
+  /**
+   * Wait for a window to show or hide.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown `state`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   window(options: DesktopWaitWindowOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Wait for an accessibility node state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown `state`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`; one that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
+   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   ax(options: DesktopWaitAxOptions): Promise<DesktopAck>;
+  /**
+   * Wait for a pixel to take a colour.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or `color` is not `rrggbb`.
+   * @throws {E_NOT_FOUND} The point is off every display.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Screen Recording.
+   * @throws {E_IO} The screen could not be read.
+   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   pixel(options: DesktopWaitPixelOptions): Promise<DesktopPixel>;
 }
 
+/** Options of `app.launch`. */
 export interface DesktopAppLaunchOptions {
   /** Path or PATH-resolved command. */
   app: string;
-  args?: string[];
+  /** Arguments. */
+  args?: readonly string[];
   /** Wait for a window matching this query before resolving. */
   waitWindow?: string;
+  /** Milliseconds to wait for `waitWindow`. */
   timeoutMs?: number;
 }
 
 /** Quit target — exactly one of `match` / `pid` / `window`. */
 export type DesktopAppQuitOptions = (
-  | { match: string; pid?: never; window?: never }
-  | { match?: never; pid: number; window?: never }
-  | { match?: never; pid?: never; window: string }
+  | {
+    /** Window match query. */
+    match: string;
+    pid?: never;
+    window?: never;
+  }
+  | {
+    match?: never;
+    /** Process id. */
+    pid: number;
+    window?: never;
+  }
+  | {
+    match?: never;
+    pid?: never;
+    /** Window id. */
+    window: string;
+  }
 ) & {
   /** Terminate instead of a graceful close. */
   force?: boolean;
@@ -3032,56 +5285,142 @@ export type DesktopAppQuitOptions = (
 
 /** App lifecycle. */
 export interface DesktopApp {
+  /**
+   * Start an app.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The app did not start.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_TIMEOUT} `waitWindow` did not appear within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   launch(options: DesktopAppLaunchOptions): Promise<DesktopLaunchResult>;
-  /** Quit an app. Destructive. */
+  /**
+   * Quit an app. Destructive.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Not exactly one of `match`, `pid` and `window`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No app, process or window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS will not let this process end or close it (an elevated process on Windows).
+   * @throws {E_IO} The OS refused to end it.
+   */
   quit(options: DesktopAppQuitOptions): Promise<DesktopAck>;
 }
 
+/** Options of `process.list`. */
 export interface DesktopProcessListOptions {
   /** Case-insensitive name substring filter. */
   filter?: string;
 }
 
+/** Options of `process.kill`. */
 export interface DesktopProcessKillOptions {
+  /** Process id. */
   pid: number;
+  /** Kill at once instead of asking it to end. */
   force?: boolean;
 }
 
 /** Process inspection/control. */
 export interface DesktopProcess {
-  list(options?: DesktopProcessListOptions): Promise<DesktopProcessInfo[]>;
-  /** Terminate a process. Destructive. */
+  /**
+   * Running processes.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The OS could not list processes.
+   */
+  list(options?: DesktopProcessListOptions): Promise<readonly DesktopProcessInfo[]>;
+  /**
+   * Terminate a process. Destructive.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No such process.
+   * @throws {E_PERMISSION_DENIED} The OS will not let this process end it (an elevated process on Windows).
+   * @throws {E_IO} The OS refused to end it.
+   */
   kill(options: DesktopProcessKillOptions): Promise<DesktopAck>;
 }
 
 /**
  * Session-less local-OS desktop automation — the in-process mapping of
- * `lxdev desktop` over the same backend, DTOs, and error taxonomy
- * (errors carry stable `E_DESKTOP_<CODE>` codes). Windows and macOS;
- * other platforms reject with `E_DESKTOP_UNSUPPORTED`.
+ * `lxdev desktop` over the same backend and DTOs; its failures take framework
+ * codes. Windows and macOS; other platforms reject with `E_NOT_SUPPORTED`.
  *
  * Coordinates are backend-native global desktop coordinates: physical pixels
  * on Windows, display points (top-left origin) on macOS.
  */
 export interface DesktopDriver {
-  /** Backend, capability, and permission report. */
+  /**
+   * Backend, capability, and permission report.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   doctor(): Promise<DesktopDoctor>;
-  /** OS-permission grants; `{ request: true }` triggers the OS prompts. */
-  permissions(options?: { request?: boolean }): Promise<DesktopPermissions>;
-  displays(): Promise<DesktopDisplay[]>;
-  windows(options?: DesktopWindowsOptions): Promise<DesktopWindowInfo[]>;
-  /** Capture the screen (default), a display, a window, or a region. */
+  /**
+   * OS-permission grants; `{ request: true }` triggers the OS prompts.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  permissions(options?: {
+    /** Ask the OS to prompt for what is missing. */
+    request?: boolean;
+  }): Promise<DesktopPermissions>;
+  /**
+   * Every display.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_INVALID_STATE} macOS could not list its displays: `reason` `'desktopUnavailable'`.
+   */
+  displays(): Promise<readonly DesktopDisplay[]>;
+  /**
+   * Top-level windows, front to back.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_INVALID_ARG} `match` is malformed (`pid:` without a number).
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   */
+  windows(options?: DesktopWindowsOptions): Promise<readonly DesktopWindowInfo[]>;
+  /**
+   * Capture the whole screen, a display, a window, or a region.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} More than one of `display`, `window` and `region`, a `region` that is not a positive `[x, y, w, h]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} No such display, or the window went away; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS has no display to capture: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Screen Recording.
+   * @throws {E_IO} The capture failed.
+   */
   screenshot(options?: DesktopScreenshotOptions): Promise<DesktopCapture>;
-  /** Read one pixel's color. */
+  /**
+   * Read one pixel's color.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`.
+   * @throws {E_NOT_FOUND} The point is off every display.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Screen Recording.
+   * @throws {E_IO} The screen could not be read.
+   */
   pixel(options: DesktopAtOptions): Promise<DesktopPixel>;
-  /** One-shot window info + screenshot + ax tree. */
+  /**
+   * One-shot window info + screenshot + ax tree.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id.
+   * @throws {E_NOT_FOUND} No such window; one that closed: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   */
   snapshot(options: DesktopSnapshotOptions): Promise<DesktopSnapshot>;
+  /** Window management. */
   readonly window: DesktopWindowDriver;
+  /** Mouse input. */
   readonly pointer: DesktopPointer;
+  /** Keyboard input. */
   readonly key: DesktopKey;
+  /** The clipboard. */
   readonly clipboard: DesktopClipboard;
+  /** The accessibility tree. */
   readonly ax: DesktopAx;
+  /** Waits. */
   readonly wait: DesktopWait;
+  /** App lifecycle. */
   readonly app: DesktopApp;
+  /** Processes. */
   readonly process: DesktopProcess;
 }

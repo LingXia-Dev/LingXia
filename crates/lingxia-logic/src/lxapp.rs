@@ -16,9 +16,9 @@ struct AppInfo {
     #[ts_type = "LxAppReleaseType"]
     release_type: String,
     /// What this lxapp may call. `control`: the product's own lxapp, admitted to
-    /// Control-only members. `control_surface`: a host-bundled settings lxapp the
+    /// Control-only members. `controlSurface`: a host-bundled settings lxapp the
     /// Control app opens, admitted only to its own members. `guest`: any other.
-    #[ts_type = "'control' | 'control_surface' | 'guest'"]
+    #[ts_type = "'control' | 'controlSurface' | 'guest'"]
     role: &'static str,
 }
 
@@ -33,7 +33,7 @@ fn get_app_info(ctx: JSContext) -> JSResult<AppInfo> {
         release_type: info.release_type,
         role: match lxapp.app_session_class() {
             AppSessionClass::ControlApp => "control",
-            AppSessionClass::ControlSurface => "control_surface",
+            AppSessionClass::ControlSurface => "controlSurface",
             AppSessionClass::StandardApp => "guest",
         },
     })
@@ -150,20 +150,15 @@ rong::js_api! {
 }
 
 /// Codes a person can act on get their own word; the rest read as a plain failure. The same table
-/// as the View's `errorText`, for `lx.ui.toast(e)` and `lx.ui.alert({ error })`.
+/// as the View's `errorText`, for `lx.ui.toast(e)` and `lx.ui.alert(e)`.
 fn error_word(code: &str) -> Option<&'static str> {
     Some(match code {
-        "E_NETWORK" | "VIDEO_NETWORK" | "WEBVIEW_NETWORK" => "network",
+        "E_NETWORK" | "WEBVIEW_NETWORK" | "IMAGE_NETWORK" => "network",
         "E_TIMEOUT" => "timeout",
-        "E_PERMISSION_DENIED" | "VIDEO_NOT_GRANTED" | "WEBVIEW_NOT_GRANTED" => "permission",
-        "E_NOT_SUPPORTED"
-        | "E_CAPABILITY_MISSING"
-        | "VIDEO_UNSUPPORTED"
-        | "VIDEO_NO_PLAYER"
-        | "VIDEO_DECODERS"
-        | "WEBVIEW_UNSUPPORTED" => "unsupported",
-        "E_NOT_FOUND" | "VIDEO_NOT_FOUND" => "notFound",
-        "E_QUOTA" => "limit",
+        "E_PERMISSION_DENIED" | "WEBVIEW_NOT_GRANTED" => "permission",
+        "E_NOT_SUPPORTED" | "WEBVIEW_UNSUPPORTED" | "IMAGE_FORMAT" => "unsupported",
+        "E_NOT_FOUND" | "IMAGE_NOT_FOUND" => "notFound",
+        "E_QUOTA" | "IMAGE_TOO_LARGE" => "limit",
         _ => return None,
     })
 }
@@ -211,8 +206,8 @@ mod tests {
         for (code, word) in [
             ("E_NETWORK", "network"),
             ("WEBVIEW_NOT_GRANTED", "permission"),
-            ("E_CAPABILITY_MISSING", "unsupported"),
-            ("VIDEO_NOT_FOUND", "notFound"),
+            ("E_NOT_SUPPORTED", "unsupported"),
+            ("IMAGE_NOT_FOUND", "notFound"),
             ("E_QUOTA", "limit"),
         ] {
             assert_eq!(super::error_word(code), Some(word));

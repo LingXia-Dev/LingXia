@@ -22,14 +22,6 @@ struct RawPreviewMediaSource {
     duration_ms: Option<f64>,
 }
 
-#[derive(Debug, Clone)]
-struct RawPreviewMediaSequenceOptions {
-    sources: Vec<RawPreviewMediaSource>,
-    start_index: Option<f64>,
-    advance: Option<String>,
-    show_index_indicator: Option<bool>,
-}
-
 /// What the caller passed for one item, kept verbatim so change events and
 /// the completion result can hand the source back without the caller
 /// re-indexing their own array.
@@ -89,17 +81,26 @@ rong::js_api! {
     fn register_api(ctx) {
         namespace MediaApi = crate::media::media_namespace(ctx)?;
         fn preview(
-            ts_params = "options: PreviewMediaOptions",
+            ts_params = "source: string | PreviewMediaSource | readonly (string | PreviewMediaSource)[], options?: PreviewMediaOptions",
             ts_return = "PreviewMediaHandle"
         ) = preview_media;
     }
 }
 
-/// Show images and videos full screen. The handle comes back at once, so
-/// listeners attach before the first event.
-fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
+/// Show images and videos full screen: one path or source, or a list. The handle comes back at
+/// once, so listeners attach before the first event.
+///
+/// @example
+/// ```ts
+/// const { reason } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 }).result;
+/// ```
+fn preview_media(
+    ctx: JSContext,
+    source: JSValue,
+    options: Optional<JSValue>,
+) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let parsed = parse_preview_request(&lxapp, options)?;
+    let parsed = parse_preview_request(&lxapp, source, options.0)?;
     let ParsedPreviewMediaRequest {
         items,
         metas,
@@ -116,7 +117,8 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     if let Some(signal_obj) = signal.as_ref()
         && signal_obj.get::<_, bool>("aborted").unwrap_or(false)
     {
-        return build_pre_aborted_handle(&ctx, initial_index, &metas);
+        let aborted = crate::task_object::signal_abort_error(&ctx, signal_obj);
+        return build_pre_aborted_handle(&ctx, initial_index, &metas, aborted);
     }
 
     let (abort_listener, abort_rx) = match signal {
@@ -146,9 +148,11 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     let (presented_signal, mut changes, ending) = session.split();
 
     let handle = JSObject::new(&ctx);
-    let listeners: ChangeListeners = Rc::new(RefCell::new(Vec::new()));
-    handle.set("current", build_change_obj(&ctx, initial_index, &metas)?)?;
-    install_on_change(&ctx, &handle, &listeners)?;
+    let (listeners, latest) = install_current(
+        &ctx,
+        &handle,
+        build_change_obj(&ctx, initial_index, &metas)?,
+    )?;
 
     // Change pump: runs on the JS thread (Promise::from_future futures need
     // no Send bounds), reading the change stream until it ends, which the
@@ -157,7 +161,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     // and its future cancelled, which would silently kill the stream.
     let pump = {
         let ctx = ctx.clone();
-        let handle = handle.clone();
+        let latest = latest.clone();
         let listeners = listeners.clone();
         let metas = metas.clone();
         Promise::from_future(&ctx.clone(), None, async move {
@@ -169,7 +173,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
                 last_index = reported;
                 let index = reported as u32;
                 let change = build_change_obj(&ctx, index, &metas)?;
-                handle.set("current", change.clone())?;
+                *latest.borrow_mut() = change.clone();
                 let snapshot: Vec<JSFunc> = listeners.borrow().iter().flatten().cloned().collect();
                 for listener in snapshot {
                     // A throwing listener must not break the stream or
@@ -182,15 +186,24 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     };
     handle.set("__lxChangePump", pump)?;
 
-    // Settles `false` if the session ends without the first-frame signal.
-    let presented = Promise::from_future(&ctx, None, async move {
-        Ok::<bool, RongJSError>(presented_signal.await)
+    // The result's future signals this when it finishes, with its error if it failed, so a
+    // preview that never showed rejects `opened` with why.
+    let (presented_fallback_tx, presented_fallback_rx) = oneshot::channel::<Option<RongJSError>>();
+
+    let opened = Promise::from_future(&ctx, None, async move {
+        if presented_signal.await {
+            return Ok(());
+        }
+        match presented_fallback_rx.await {
+            Ok(Some(error)) => Err(error),
+            _ => Err(closed_before_shown()),
+        }
     })?;
 
     let completed_ctx = ctx.clone();
     let completed_metas = metas.clone();
     let completed = Promise::from_future(&ctx, None, async move {
-        // `completed` settles on either the native callback or an external
+        // `result` settles on either the native callback or an external
         // abort. No wall-clock timeout: a preview session is bound to a
         // user-visible resource that the JS layer (or its AbortSignal)
         // is responsible for closing. A lost native callback would be a
@@ -209,7 +222,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
             Some(end) => end.map_err(js_error).and_then(|raw| {
                 let index = clamp_item_index(raw.last_index, completed_metas.len());
                 let result = JSObject::new(&completed_ctx);
-                result.set("reason", raw.reason)?;
+                result.set("reason", preview_close_reason(&raw.reason))?;
                 result.set("index", index)?;
                 result.set(
                     "source",
@@ -217,35 +230,72 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
                 )?;
                 Ok(result)
             }),
-            None => Err(js_abort_error("media.preview aborted")),
+            None => Err(match abort_listener.as_ref() {
+                Some(listener) => {
+                    crate::task_object::signal_abort_error(&completed_ctx, &listener.signal)
+                }
+                None => js_abort_error("media.preview aborted"),
+            }),
         };
 
         if let Some(listener) = abort_listener {
             listener.detach();
         }
+        // Always wake `opened`; if it already resolved, this sender just drops harmlessly.
+        let _ = presented_fallback_tx.send(result.as_ref().err().cloned());
 
         result
     })?;
 
-    handle.set("presented", presented)?;
-    handle.set("completed", completed)?;
+    handle.set("opened", opened)?;
+    handle.set("result", completed)?;
+    mark_opened_handled(&ctx, &handle)?;
     Ok(handle)
+}
+
+/// `opened` rejects with what `result` rejects with, so only `result` reports a failure.
+fn mark_opened_handled(ctx: &JSContext, handle: &JSObject) -> JSResult<()> {
+    let opened = handle.get::<_, JSObject>("opened")?;
+    let ignore = JSFunc::new(ctx, |_: JSValue| {})?;
+    opened
+        .get::<_, JSFunc>("catch")?
+        .call::<_, JSValue>(Some(opened.clone()), (ignore,))?;
+    Ok(())
+}
+
+/// Why `opened` rejects for a preview that closed before its first item showed.
+fn closed_before_shown() -> RongJSError {
+    HostError::new(
+        rong::error::E_ABORT,
+        "the preview closed before its first item was on screen",
+    )
+    .with_name("AbortError")
+    .into()
 }
 
 fn build_pre_aborted_handle(
     ctx: &JSContext,
     initial_index: u32,
     metas: &Rc<[SourceMeta]>,
+    aborted: RongJSError,
 ) -> JSResult<JSObject> {
-    let presented = Promise::from_future(ctx, None, async { Ok::<bool, RongJSError>(false) })?;
-    let completed = Promise::from_future(ctx, None, async {
-        Err::<JSObject, RongJSError>(js_abort_error("media.preview aborted"))
-    })?;
+    let opened_error = aborted.clone();
+    let opened = Promise::from_future(
+        ctx,
+        None,
+        async move { Err::<(), RongJSError>(opened_error) },
+    )?;
+    let completed =
+        Promise::from_future(
+            ctx,
+            None,
+            async move { Err::<JSObject, RongJSError>(aborted) },
+        )?;
     let handle = JSObject::new(ctx);
-    handle.set("current", build_change_obj(ctx, initial_index, metas)?)?;
-    install_on_change(ctx, &handle, &Rc::new(RefCell::new(Vec::new())))?;
-    handle.set("presented", presented)?;
-    handle.set("completed", completed)?;
+    install_current(ctx, &handle, build_change_obj(ctx, initial_index, metas)?)?;
+    handle.set("opened", opened)?;
+    handle.set("result", completed)?;
+    mark_opened_handled(ctx, &handle)?;
     Ok(handle)
 }
 
@@ -263,7 +313,7 @@ fn build_change_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResu
     Ok(obj)
 }
 
-/// `{ path, type }` — the item as the caller passed it.
+/// `{ path, kind }` — the item as the caller passed it.
 fn build_source_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResult<JSObject> {
     let source = JSObject::new(ctx);
     if let Some(meta) = metas.get(index as usize) {
@@ -272,32 +322,47 @@ fn build_source_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResu
             MediaKind::Video => "video",
             MediaKind::Image | MediaKind::Unknown => "image",
         };
-        source.set("type", kind)?;
+        source.set("kind", kind)?;
     }
     Ok(source)
 }
 
-/// Install `onChange(listener) -> unsubscribe` on the handle.
-fn install_on_change(
+/// Install `current`, a `Live` of the item on screen: `get()` reads it, `watch` delivers it
+/// at once and then each change. Returns the watchers and the cell the change pump writes.
+fn install_current(
     ctx: &JSContext,
     handle: &JSObject,
-    listeners: &ChangeListeners,
-) -> JSResult<()> {
-    let listeners = listeners.clone();
-    let on_change = JSFunc::new(
+    initial: JSObject,
+) -> JSResult<(ChangeListeners, Rc<RefCell<JSObject>>)> {
+    let listeners: ChangeListeners = Rc::new(RefCell::new(Vec::new()));
+    let latest = Rc::new(RefCell::new(initial));
+    let current = JSObject::new(ctx);
+    let read = latest.clone();
+    current.set(
+        "get",
+        JSFunc::new(ctx, move || -> JSResult<JSObject> {
+            Ok(read.borrow().clone())
+        })?
+        .name("get")?,
+    )?;
+    let (watchers, now) = (listeners.clone(), latest.clone());
+    let watch = JSFunc::new(
         ctx,
-        move |ctx: JSContext, listener: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+        move |ctx: JSContext, callback: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+            let watchers = watchers.clone();
+            let now = now.clone();
             lxapp::lx::subscribe(&ctx, options.0, || {
-                let listener =
-                    crate::callback::reported(&ctx, "lx.media.preview().onChange", listener)?;
+                let callback =
+                    crate::callback::reported(&ctx, "lx.media.preview().current.watch", callback)?;
+                let value = now.borrow().clone();
+                let _ = callback.call::<_, JSValue>(None, (value,));
                 let slot = {
-                    let mut slots = listeners.borrow_mut();
-                    slots.push(Some(listener));
+                    let mut slots = watchers.borrow_mut();
+                    slots.push(Some(callback));
                     slots.len() - 1
                 };
-                let listeners = listeners.clone();
                 JSFunc::new(&ctx, move || -> JSResult<()> {
-                    if let Some(entry) = listeners.borrow_mut().get_mut(slot) {
+                    if let Some(entry) = watchers.borrow_mut().get_mut(slot) {
                         *entry = None;
                     }
                     Ok(())
@@ -305,124 +370,88 @@ fn install_on_change(
             })
         },
     )?
-    .name("onChange")?;
-    handle.set("onChange", on_change)?;
-    Ok(())
+    .name("watch")?;
+    current.set("watch", watch)?;
+    handle.set("current", current)?;
+    Ok((listeners, latest))
 }
 
-fn parse_preview_request(lxapp: &LxApp, options: JSValue) -> JSResult<ParsedPreviewMediaRequest> {
-    if options.is_string() {
-        let path = options
-            .clone()
-            .to_rust::<String>()
-            .map_err(|_| js_invalid_parameter_error("media.preview path must be a string"))?;
-        let (item, meta) = parse_media_source(
-            lxapp,
-            RawPreviewMediaSource {
-                path: Some(path),
-                kind: None,
-                rotate: None,
-                object_fit: None,
-                duration_ms: None,
-            },
-        )?;
-        return Ok(ParsedPreviewMediaRequest {
-            items: vec![item],
-            metas: vec![meta],
-            start_index: 0,
-            advance: PreviewMediaAdvance::Manual,
-            show_index_indicator: false,
-            signal: None,
-        });
-    }
-
-    let Some(obj) = options.into_object() else {
-        return Err(js_invalid_parameter_error(
-            "media.preview expects a string path or an options object",
-        ));
-    };
-
-    let signal = parse_optional_signal(&obj)?;
-
-    let (sources, start_index, advance, show_index_indicator) =
-        if let Some(sources_value) = get_present_property(&obj, "sources") {
-            let options = parse_sequence_options(obj.clone(), sources_value)?;
-            if options.sources.is_empty() {
+/// The items, from one source or a list (a path or a source object each), then the options.
+fn parse_preview_request(
+    lxapp: &LxApp,
+    source: JSValue,
+    options: Option<JSValue>,
+) -> JSResult<ParsedPreviewMediaRequest> {
+    let listed = source.clone().into_object().and_then(JSArray::from_object);
+    let sources = match listed {
+        Some(list) => {
+            let values = list.iter_values()?.collect::<JSResult<Vec<_>>>()?;
+            if values.is_empty() {
                 return Err(js_invalid_parameter_error(
                     "media.preview requires at least one item",
                 ));
             }
-            (
-                options
-                    .sources
-                    .into_iter()
-                    .map(|item| parse_media_source(lxapp, item))
-                    .collect::<Result<Vec<_>, _>>()?,
-                normalize_start_index(options.start_index)?,
-                parse_advance(options.advance)?,
-                options.show_index_indicator,
-            )
-        } else {
-            let (source, advance, show_index_indicator) = parse_single_options(&obj)?;
-            (
-                vec![parse_media_source(lxapp, source)?],
-                0,
-                parse_advance(advance)?,
-                show_index_indicator,
-            )
-        };
-    let (items, metas): (Vec<_>, Vec<_>) = sources.into_iter().unzip();
-    let resolved_show_index_indicator = show_index_indicator.unwrap_or(items.len() > 1);
-
+            values
+                .into_iter()
+                .enumerate()
+                .map(|(index, value)| raw_source(value, Some(&format!("source[{index}]"))))
+                .collect::<JSResult<Vec<_>>>()?
+        }
+        None => vec![raw_source(source, None)?],
+    };
+    let options = match options.filter(|value| !value.is_undefined() && !value.is_null()) {
+        Some(value) => Some(value.into_object().ok_or_else(|| {
+            js_invalid_parameter_error("media.preview options must be an object")
+        })?),
+        None => None,
+    };
+    let (start_index, advance, show_index_indicator, signal) = match &options {
+        Some(obj) => (
+            read_optional_number_field(obj, "startIndex", None)?,
+            read_optional_string_field(obj, "advance", None)?,
+            read_optional_bool_field(obj, "showIndexIndicator", None)?,
+            parse_optional_signal(obj)?,
+        ),
+        None => (None, None, None, None),
+    };
+    // Every argument is checked before a path is resolved, which can fail E_NOT_FOUND.
+    let start_index = normalize_start_index(start_index)?;
+    let advance = parse_advance(advance)?;
+    let (items, metas): (Vec<_>, Vec<_>) = sources
+        .into_iter()
+        .map(|item| parse_media_source(lxapp, item))
+        .collect::<JSResult<Vec<_>>>()?
+        .into_iter()
+        .unzip();
+    let show_index_indicator = show_index_indicator.unwrap_or(items.len() > 1);
     Ok(ParsedPreviewMediaRequest {
         items,
         metas,
         start_index,
         advance,
-        show_index_indicator: resolved_show_index_indicator,
+        show_index_indicator,
         signal,
     })
 }
 
-fn parse_sequence_options(
-    obj: JSObject,
-    sources_value: JSValue,
-) -> JSResult<RawPreviewMediaSequenceOptions> {
-    let source_values: Vec<JSValue> = sources_value
-        .into_object()
-        .and_then(JSArray::from_object)
-        .ok_or_else(|| js_invalid_parameter_error("media.preview sources must be an array"))?
-        .iter_values()?
-        .collect::<JSResult<Vec<_>>>()?;
-
-    let mut sources = Vec::with_capacity(source_values.len());
-    for (index, value) in source_values.into_iter().enumerate() {
-        let field = format!("sources[{}]", index);
-        let Some(source_obj) = value.into_object() else {
-            return Err(js_invalid_parameter_error(format!(
-                "media.preview {} must be an object",
-                field
-            )));
-        };
-        sources.push(parse_raw_source_object(&source_obj, Some(field.as_str()))?);
+/// One item: a bare path, or a source object.
+fn raw_source(value: JSValue, context: Option<&str>) -> JSResult<RawPreviewMediaSource> {
+    if value.is_string() {
+        return Ok(RawPreviewMediaSource {
+            path: Some(value.to_rust::<String>()?),
+            kind: None,
+            rotate: None,
+            object_fit: None,
+            duration_ms: None,
+        });
     }
-
-    Ok(RawPreviewMediaSequenceOptions {
-        sources,
-        start_index: read_optional_number_field(&obj, "startIndex", None)?,
-        advance: read_optional_string_field(&obj, "advance", None)?,
-        show_index_indicator: read_optional_bool_field(&obj, "showIndexIndicator", None)?,
-    })
-}
-
-fn parse_single_options(
-    obj: &JSObject,
-) -> JSResult<(RawPreviewMediaSource, Option<String>, Option<bool>)> {
-    Ok((
-        parse_raw_source_object(obj, None)?,
-        read_optional_string_field(obj, "advance", None)?,
-        read_optional_bool_field(obj, "showIndexIndicator", None)?,
-    ))
+    let Some(obj) = value.into_object() else {
+        return Err(js_invalid_parameter_error(format!(
+            "media.preview {} must be a path or a source object",
+            context.unwrap_or("source")
+        )));
+    };
+    parse_raw_source_object(&obj, context)
 }
 
 fn parse_raw_source_object(
@@ -431,7 +460,7 @@ fn parse_raw_source_object(
 ) -> JSResult<RawPreviewMediaSource> {
     Ok(RawPreviewMediaSource {
         path: read_optional_string_field(obj, "path", context)?,
-        kind: read_optional_string_field(obj, "type", context)?,
+        kind: read_optional_string_field(obj, "kind", context)?,
         rotate: read_optional_u16_field(obj, "rotation", context)?,
         object_fit: read_optional_string_field(obj, "objectFit", context)?,
         duration_ms: read_optional_number_field(obj, "durationMs", context)?,
@@ -564,12 +593,21 @@ fn parse_media_source(
     Ok((item, meta))
 }
 
+/// The platforms say `manual` for the person closing it and `error` for a playback failure.
+fn preview_close_reason(raw: &str) -> &str {
+    match raw {
+        "manual" => "user",
+        "error" => "failed",
+        other => other,
+    }
+}
+
 fn parse_advance(value: Option<String>) -> JSResult<PreviewMediaAdvance> {
     let Some(raw) = value else {
         return Ok(PreviewMediaAdvance::Manual);
     };
     match raw.trim().to_ascii_lowercase().as_str() {
-        "" | "manual" => Ok(PreviewMediaAdvance::Manual),
+        "" | "wait" => Ok(PreviewMediaAdvance::Manual),
         "next" => Ok(PreviewMediaAdvance::Next),
         "loop" => Ok(PreviewMediaAdvance::Loop),
         _ => Err(js_invalid_parameter_error(format!(
@@ -615,7 +653,7 @@ fn parse_media_kind(value: Option<String>, path: &str) -> JSResult<MediaKind> {
         "video" => Ok(MediaKind::Video),
         "image" => Ok(MediaKind::Image),
         _ => Err(js_invalid_parameter_error(format!(
-            "media.preview invalid type: {}",
+            "media.preview invalid kind: {}",
             raw
         ))),
     }

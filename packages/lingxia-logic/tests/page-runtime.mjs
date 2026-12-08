@@ -75,7 +75,7 @@ globalThis.second = resultPage._bindResult();`);
 assert.deepEqual(await settled('first'), { status: 'canceled', reason: 'opener' });
 run(`resultPage.setResult({ id: 7 });
 resultPage._settleResult('user');
-resultPage._settleResult('app_closed');`);
+resultPage._settleResult('appClosed');`);
 assert.deepEqual(await settled('second'), { status: 'ok', value: { id: 7 } });
 run(`globalThis.third = resultPage._bindResult(); resultPage._settleResult('user');`);
 assert.deepEqual(await settled('third'), { status: 'canceled', reason: 'user' }, 'a new opener starts without a result');

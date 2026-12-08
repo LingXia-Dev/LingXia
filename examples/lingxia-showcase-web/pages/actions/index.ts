@@ -10,7 +10,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export default definePage({
   // The app's own error codes, each with its data: the View narrows them by code.
-  errors: type<{ E_ORDER_NOT_FOUND: { id: number } }>(),
+  errors: type<{ ORDER_NOT_FOUND: { id: number } }>(),
   data: {
     count: 0,
     name: 'LingXia',
@@ -41,7 +41,7 @@ export default definePage({
       // 4. A coded throw reaches the View with its code and data; any other throw is E_INTERNAL.
       async findOrder({ id }: { id: number }) {
         if (id === 1) return { id, item: 'tea', qty: 2 };
-        if (id === 404) throw new LxError(`no order ${id}`, { code: 'E_ORDER_NOT_FOUND', data: { id } });
+        if (id === 404) throw new LxError(`no order ${id}`, { code: 'ORDER_NOT_FOUND', data: { id } });
         throw new Error('order store is not open');
       },
 

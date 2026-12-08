@@ -38,8 +38,9 @@ pub(crate) fn owner_end(lxapp: &LxApp) -> Option<OwnerEnd> {
 }
 
 /// Run a dialog until it settles, `signal` aborts, or its page unloads. An abort
-/// dismisses it and rejects `E_ABORT`; the page unloading dismisses it and the call
-/// settles as the person dismissing it would (`false`, `canceled`). Dismissing
+/// dismisses it and rejects `E_ABORT` (`E_TIMEOUT` for `AbortSignal.timeout`); the page
+/// unloading dismisses it and the call settles as the person dismissing it would (`false`,
+/// `canceled`). Dismissing
 /// repeats until the call settles, because the end can land before the dialog is
 /// on screen. An already-aborted signal rejects before `work` starts.
 async fn dismissable<T, D, F>(
@@ -59,7 +60,7 @@ where
     if let Some(signal) = signal {
         crate::task_object::validate_abort_signal(Some(&signal))?;
         if signal.get::<_, bool>("aborted")? {
-            return Err(crate::task_object::abort_error());
+            return Err(crate::task_object::signal_abort_error(ctx, &signal));
         }
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
         let tx = Rc::new(RefCell::new(Some(tx)));
@@ -89,6 +90,10 @@ where
             None => std::future::pending().await,
         }
     };
+    let aborted_error = || match &listener {
+        Some((signal, _)) => crate::task_object::signal_abort_error(ctx, signal),
+        None => crate::task_object::abort_error(),
+    };
     let outcome = {
         futures::pin_mut!(work, abort, unloaded);
         match select(work.as_mut(), select(abort, unloaded)).await {
@@ -107,10 +112,14 @@ where
                 }
                 match settled {
                     Some(done) if !by_abort => done,
-                    Some(_) => Err(crate::task_object::abort_error()),
+                    Some(_) => Err(aborted_error()),
                     None => {
                         log::warn!("a dismissed dialog did not close; its call is abandoned");
-                        Err(crate::task_object::abort_error())
+                        Err(if by_abort {
+                            aborted_error()
+                        } else {
+                            crate::task_object::abort_error()
+                        })
                     }
                 }
             }

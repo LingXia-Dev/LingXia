@@ -9,7 +9,7 @@ are on the `@lingxia/test` declarations.
   `type` inserts at a focused field's selection (replacing it) and at the end
   of an unfocused one. `press` takes navigation keys (Tab, arrows, Home/End,
   Enter/Space, Escape, PageUp/PageDown) and a select's type-ahead letter; a
-  character key in a field is `E_UNSUPPORTED`, so type it.
+  character key in a field is `E_NOT_SUPPORTED`, so type it.
 - GPU pages: `dblclick()` selects the word at the centre of selectable text or
   an editor (a long press on touch); `blur()` takes focus only from an editor
   that holds it; `selection()` reads a focused editor's `[start, end]`.
@@ -56,11 +56,11 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
 - `t.app.view.touch(at, { press? })` holds a pointer for mid-gesture checks
   (`.moveTo`, `.hold`, `.up`, `.cancel`). On desktop it defaults to trackpad
   fingers, which press nothing at rest: pass `press: true` to hold a slider.
-- `pullToRefresh` rejects `E_UNSUPPORTED` on a page without a refresh
+- `pullToRefresh` rejects `E_NOT_SUPPORTED` on a page without a refresh
   indicator; `t.app.view.refreshIndicator()` reads `{ phase, offset }`.
 - `t.app.gesture.swipe` / `.edgeBack()` act on the host window in window
   points; a host that cannot inject the system edge gesture rejects
-  `E_UNSUPPORTED`.
+  `E_NOT_SUPPORTED`.
 - Each gesture returns `{ input, delivered, … }`; `delivered: 'view'` means the
   host fell back past its input dispatcher. iOS and HarmonyOS take page
   gestures on GPU pages only.
@@ -70,7 +70,7 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
 - Declare what a test needs and it skips, with the reason, where the host
   lacks it: `requires: { input: ['touch', 'trackpad'] }`, `{ pointer: 'coarse' }`,
   `{ chrome: true }`, `{ refreshIndicator: true }`, `{ hostInput: true }`. An
-  undeclared `E_UNSUPPORTED` fails.
+  undeclared `E_NOT_SUPPORTED` fails.
 
 ## Page look and frames
 
@@ -160,7 +160,7 @@ await t.visual.shot('home', { mask: [t.app.view.testId('clock')] });
   as a size mismatch. `--visual accept` makes each pinned shot the baseline
   (old one kept as `.prev`); an unpinned shot is refused.
 - A shot of a page with a `<webview>` waits up to 4 s for it to draw, then
-  fails `E_WEBVIEW_NOT_READY`.
+  fails `E_INVALID_STATE` with `reason` `'webviewNotReady'`.
 - Baselines live in `~/.lingxia/visual/<app>/<device>/<WxH>/` (`--baseline-dir`).
 
 ## Contract checks

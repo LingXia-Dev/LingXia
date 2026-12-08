@@ -144,7 +144,13 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
         }
         match predicate {
             Predicate::Always => true,
-            Predicate::Terminal => focused,
+            // Whether the host has a terminal, not whether this is its settings runtime:
+            // the Control app opens it.
+            Predicate::Terminal => {
+                cfg!(feature = "terminal")
+                    && lingxia_host_config::capability::build::terminal()
+                    && lingxia_host_config::terminal_enabled()
+            }
             Predicate::WindowsOs => caps.os == Os::Windows,
             Predicate::Autostart => {
                 lingxia_host_config::autostart_enabled() && desktop.is_some_and(|d| d.autostart)
@@ -195,11 +201,9 @@ pub(crate) fn exposes(ctx: &JSContext, key: &str) -> bool {
         .is_some_and(|snapshot| snapshot.supported.contains(key))
 }
 
-/// Members that return a value rather than a promise, so their stubs throw.
-const SYNCHRONOUS: &[&str] = &[
-    "lx.host.terminal.settings.onChange",
-    "lx.host.terminal.colorSchemes.createPreview",
-];
+/// Members that return a value rather than a promise, so their stubs throw. Every stubbed
+/// member is asynchronous today.
+const SYNCHRONOUS: &[&str] = &[];
 
 /// The members of `path` a stub stands in for: the gated routes one level
 /// below it, so a stub lists exactly what the real namespace authorizes.
@@ -283,7 +287,7 @@ pub(crate) fn unsupported_namespace(
 ///
 /// @example
 /// ```ts
-/// if (lx.supports('host.tray')) lx.host.tray.update({ visible: true });
+/// if (lx.supports('control.tray')) await lx.control.tray.update({ visible: true });
 /// ```
 fn supports(ctx: JSContext, feature: String) -> JSResult<bool> {
     Ok(exposes(&ctx, &feature))
@@ -327,7 +331,7 @@ mod tests {
                 (member["path"].as_str().unwrap(), returns)
             })
             .collect();
-        for path in STUBBED {
+        for path in STUBBED.iter().filter(|path| !UNPUBLISHED.contains(path)) {
             let stubbed: BTreeSet<&str> = stub_members(path).collect();
             let expected: BTreeSet<&str> = published
                 .keys()
@@ -390,24 +394,21 @@ mod tests {
         }
     }
 
-    const STUBBED: &[&str] = &[
-        "lx.host.autostart",
-        "lx.host.terminal.settings",
-        "lx.host.terminal.colorSchemes",
-        "lx.host.terminal.fonts",
-        "lx.host.terminal.conpty",
-    ];
+    const STUBBED: &[&str] = &["lx.control.autostart", "lx.control.terminal.conpty"];
+
+    /// Stubbed but not published: only the bundled Terminal Settings lxapp sees them.
+    const UNPUBLISHED: &[&str] = &["lx.control.terminal.conpty"];
 
     #[test]
     fn registry_is_valid_and_dependencies_are_derived() {
         let entries = registry().as_ref().unwrap();
         let supported = resolve(entries, |predicate| predicate != Predicate::Window).unwrap();
-        assert!(!supported.contains("surface.window.fullChrome"));
+        assert!(!supported.contains("nav.window.fullChrome"));
         assert!(supported.contains("host.notification"));
         let without_browser =
             resolve(entries, |predicate| predicate != Predicate::Browser).unwrap();
-        assert!(!without_browser.contains("app.browser"));
-        assert!(!without_browser.contains("surface.tab"));
+        assert!(!without_browser.contains("host.browser"));
+        assert!(!without_browser.contains("nav.tab"));
     }
 
     #[test]
@@ -422,14 +423,14 @@ mod tests {
     }
 
     #[test]
-    fn focused_context_only_exposes_terminal() {
+    fn the_terminal_predicate_alone_answers_control_terminal() {
         let snapshot = resolve(registry().as_ref().unwrap(), |predicate| {
             predicate == Predicate::Terminal
         })
         .unwrap();
         assert_eq!(
             snapshot.into_iter().collect::<Vec<_>>(),
-            vec!["host.terminal"]
+            vec!["control.terminal"]
         );
     }
 
@@ -443,14 +444,14 @@ mod tests {
         for baseline in ["app.cache", "surface.main", "surface.float"] {
             assert!(!all.contains(baseline));
         }
-        assert!(all.contains("surface.window"));
-        assert!(all.contains("surface.window.fullChrome"));
+        assert!(all.contains("nav.window"));
+        assert!(all.contains("nav.window.fullChrome"));
 
         let without_window = resolve(registry().as_ref().unwrap(), |predicate| {
             predicate != Predicate::Window
         })
         .unwrap();
-        assert!(!without_window.contains("surface.window"));
-        assert!(!without_window.contains("surface.window.fullChrome"));
+        assert!(!without_window.contains("nav.window"));
+        assert!(!without_window.contains("nav.window.fullChrome"));
     }
 }

@@ -22,8 +22,8 @@ test('useAction tracks the latest call: pending, then the result or the error, n
   const failed = save.run();
   const [next] = frames();
   reply(next.id, false, 'disk full');
-  assert.deepEqual(await failed, { ok: false, error: { code: 'E_DISK', message: 'disk full' } }, 'a failed run resolves with its error');
-  assert.deepEqual([save.pending, save.error], [false, { code: 'E_DISK', message: 'disk full' }]);
+  assert.deepEqual(await failed, { ok: false, error: { name: 'LxError', code: 'E_DISK', message: 'disk full' } }, 'a failed run resolves with its error');
+  assert.deepEqual([save.pending, save.error], [false, { name: 'LxError', code: 'E_DISK', message: 'disk full' }]);
   await flush();
   assert.deepEqual(takeActionErrors(), [], 'the error is shown by the page, not reported');
   const retry = save.run();

@@ -508,6 +508,9 @@ pub struct SurfaceDecl {
     /// `macos`, `windows`, `ios`, `android`, `harmony`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platforms: Option<Vec<String>>,
+    /// Lets any lxapp open it with `lx.nav.go({ declared })`; otherwise only the Control app.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guests: bool,
 }
 
 /// A surface declaration's resolved content key.
@@ -747,6 +750,11 @@ fn surfaces_to_ui_for_target(
                 "surface '{name}': size is only valid on an aside surface (a float popover's size lives under tray.size)"
             ));
         }
+        if surface.guests && surface.role == SurfaceRole::Float {
+            return Err(anyhow!(
+                "surface '{name}': guests is only valid on a main or aside surface; a float opens from its tray"
+            ));
+        }
         if surface.role == SurfaceRole::Float && surface.tray.is_none() {
             return Err(anyhow!(
                 "surface '{name}' uses role: float, which is only supported as a tray-anchored popover (add a tray:)"
@@ -923,17 +931,17 @@ fn surfaces_to_ui_for_target(
             }
             if mains.len() != 1 {
                 return Err(anyhow!(
-                    "surfaces: {platform} currently requires exactly one home lxapp main"
+                    "surfaces: {platform} currently requires exactly one control lxapp main"
                 ));
             }
             let SurfaceContent::Lxapp(initial_app_id) = mains[0].0 else {
                 return Err(anyhow!(
-                    "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}'"
+                    "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}'"
                 ));
             };
             if initial_app_id != home_app_id {
                 return Err(anyhow!(
-                    "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}', got '{initial_app_id}'"
+                    "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}', got '{initial_app_id}'"
                 ));
             }
             let explicit = launch_mains.first().map(|(content, _)| *content);
@@ -946,7 +954,7 @@ fn surfaces_to_ui_for_target(
         } else {
             if floats.len() != 1 || floats[0].1.tray.is_none() {
                 return Err(anyhow!(
-                    "surfaces: {platform} requires one home lxapp main or one tray-anchored float"
+                    "surfaces: {platform} requires one control lxapp main or one tray-anchored float"
                 ));
             }
             if effective
@@ -962,24 +970,24 @@ fn surfaces_to_ui_for_target(
     } else {
         if mains.len() != 1 {
             return Err(anyhow!(
-                "surfaces: {platform} requires exactly one home lxapp main"
+                "surfaces: {platform} requires exactly one control lxapp main"
             ));
         }
         let SurfaceContent::Lxapp(initial_app_id) = mains[0].0 else {
             return Err(anyhow!(
-                "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}'"
+                "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}'"
             ));
         };
         if initial_app_id != home_app_id {
             return Err(anyhow!(
-                "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}', got '{initial_app_id}'"
+                "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}', got '{initial_app_id}'"
             ));
         }
         if let Some((launch_content, _)) = launch_mains.first()
             && launch_content.name() != home_app_id
         {
             return Err(anyhow!(
-                "surfaces: {platform} launch: true is only valid on the home lxapp '{home_app_id}'"
+                "surfaces: {platform} launch: true is only valid on the control lxapp '{home_app_id}'"
             ));
         }
         (mains[0].0, true)
@@ -1073,6 +1081,9 @@ fn surfaces_to_ui_for_target(
                     )?,
                 );
             }
+        }
+        if surface.guests {
+            out.insert("guests".into(), json!(true));
         }
         out_surfaces.push(Value::Object(out));
 
@@ -1285,17 +1296,17 @@ fn validate_host_without_home_lxapp(
         .find(|platform| !DESKTOP_SURFACE_PLATFORMS.contains(&platform.as_str()))
     {
         return Err(anyhow!(
-            "app.homeAppId is required for {platform}; hosts without a home lxapp are currently supported only on macOS and Windows"
+            "app.controlAppId is required for {platform}; hosts without a control lxapp are currently supported only on macOS and Windows"
         ));
     }
     if config.app_service_enabled() {
         return Err(anyhow!(
-            "features.appService must be false when app.homeAppId is omitted"
+            "features.appService must be false when app.controlAppId is omitted"
         ));
     }
     let surfaces = config.surfaces.as_deref().ok_or_else(|| {
         anyhow!(
-            "surfaces is required when app.homeAppId is omitted; declare native: terminal or native: browser as the main surface"
+            "surfaces is required when app.controlAppId is omitted; declare native: terminal or native: browser as the main surface"
         )
     })?;
     for platform in app_platforms {
@@ -1307,12 +1318,12 @@ fn validate_host_without_home_lxapp(
             .collect::<Vec<_>>();
         if mains.len() != 1 {
             return Err(anyhow!(
-                "surfaces: {platform} requires exactly one native main when app.homeAppId is omitted"
+                "surfaces: {platform} requires exactly one native main when app.controlAppId is omitted"
             ));
         }
         let SurfaceContent::Native(name) = mains[0].content()? else {
             return Err(anyhow!(
-                "surfaces: {platform} main must be native: terminal or native: browser when app.homeAppId is omitted"
+                "surfaces: {platform} main must be native: terminal or native: browser when app.controlAppId is omitted"
             ));
         };
         NativeSurfaceName::parse(name)?;
@@ -1439,7 +1450,7 @@ pub struct HostAppConfig {
     /// Product control lxapp. Desktop hosts whose main surface is fully native
     /// may omit it; mobile hosts still require one.
     #[serde(default)]
-    #[serde(rename = "homeAppId")]
+    #[serde(rename = "controlAppId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_app_id: Option<String>,
 }
@@ -2425,14 +2436,14 @@ impl LingXiaConfig {
             })?;
             let home_app_id = app.home_app_id.as_deref().map(str::trim);
             if home_app_id.is_some_and(str::is_empty) {
-                return Err(anyhow!("app.homeAppId must not be empty when set"));
+                return Err(anyhow!("app.controlAppId must not be empty when set"));
             }
             if let Some(home_app_id) = home_app_id
                 && is_home_forbidden_app_id(home_app_id)
             {
                 return Err(anyhow!(
-                    "app.homeAppId '{home_app_id}' is an SDK-reserved appId. Pick a different id \
-                     for your home app (e.g. the project's reverse-domain identifier)."
+                    "app.controlAppId '{home_app_id}' is an SDK-reserved appId. Pick a different id \
+                     for your control app (e.g. the project's reverse-domain identifier)."
                 ));
             }
             if home_app_id.is_none() {
@@ -3241,7 +3252,7 @@ mod tests {
         let android = |yaml: &str| {
             load_config_yaml(&format!(
                 "app:\n  projectName: a\n  packageId: com.example.a\n  productName: A\n  \
-                 productVersion: 0.0.1\n  platforms: [android]\n  homeAppId: a\n\
+                 productVersion: 0.0.1\n  platforms: [android]\n  controlAppId: a\n\
                  android:\n  gpu: {yaml}\n"
             ))
             .map(|config| config.android.unwrap().gpu.unwrap())
@@ -3311,7 +3322,7 @@ app:
   productName: My App
   productVersion: 0.0.1
   platforms: [android, ios]
-  homeAppId: my-app
+  controlAppId: my-app
 android: {}
 ios: {}
 resources:
@@ -3351,7 +3362,7 @@ app:
   productName: My App
   productVersion: 0.0.1
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android: {}
 resources:
   bundles:
@@ -3379,7 +3390,7 @@ app:
   productName: My App
   productVersion: 0.0.1
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android: {}
 resources:
   bundles:
@@ -3443,7 +3454,7 @@ app:
   productName: My App
   productVersion: 0.0.1
   platforms: [android, ios]
-  homeAppId: my-app
+  controlAppId: my-app
 android: {}
 ios: {}
 resources:
@@ -3478,7 +3489,7 @@ app:
   productName: My App
   productVersion: 0.0.1
   platforms: [android, ios]
-  homeAppId: my-app
+  controlAppId: my-app
 android:
   packageId: com.example.android
 ios:
@@ -3510,7 +3521,7 @@ app:
   productName: My App
   productVersion: 0.0.1
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android: {}
 resources:
   bundles:
@@ -3533,7 +3544,7 @@ app:
   productName: My App
   productVersion: 0.0.1
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android:
   packageId: com.example.android
 resources:
@@ -3560,7 +3571,7 @@ resources:
   languages: {languages}
   productVersion: 0.0.1
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android: {{}}
 resources:
   bundles:
@@ -3590,7 +3601,7 @@ app:
     zh-CN: 我的应用
   productVersion: 0.0.1
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android: {}
 resources:
   bundles:
@@ -3828,17 +3839,17 @@ route: /wrong
         let mut config =
             LingXiaConfig::new_android("my-app", "com.example.myapp", "app.lingxia.browser");
         // Drop the resources.bundles entry that new_android wrote pointing at the
-        // reserved appId so the homeAppId check is the one that fires (not the
+        // reserved appId so the controlAppId check is the one that fires (not the
         // resources.bundles check).
         config.resources.as_mut().unwrap().bundles.clear();
 
         let err = config
             .validate()
-            .expect_err("validate must reject reserved homeAppId");
+            .expect_err("validate must reject reserved controlAppId");
         let msg = err.to_string();
         assert!(
-            msg.contains("homeAppId") && msg.contains("app.lingxia.browser"),
-            "error must mention homeAppId and the reserved id; got: {msg}"
+            msg.contains("controlAppId") && msg.contains("app.lingxia.browser"),
+            "error must mention controlAppId and the reserved id; got: {msg}"
         );
     }
 
@@ -4100,7 +4111,7 @@ app:
   productName: My App
   productVersion: 1.0.0
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
   packageIdSuffix:
     dev: ".internal"
 android:
@@ -4162,7 +4173,7 @@ app:
   productName: My App
   productVersion: 1.0.0
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android:
   packageId: com.example.myapp
 resources:
@@ -4189,7 +4200,7 @@ app:
   productName: My App
   productVersion: 1.0.0
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android:
   packageId: com.example.myapp
 resources:
@@ -4225,7 +4236,7 @@ app:
   productName: My App
   productVersion: 1.0.0
   platforms: [android]
-  homeAppId: my-app
+  controlAppId: my-app
 android:
   packageId: com.example.myapp
 resources:
@@ -4310,7 +4321,7 @@ appLinks:
             "  light:\n    sidebarBackgroundColor: '#A1B2C3'",
         ] {
             let yaml = format!(
-                "app:\n  projectName: demo\n  packageId: com.example.demo\n  productName: Demo\n  productVersion: 0.1.0\n  platforms: [android]\n  homeAppId: home\ntheme:\n{theme}\n"
+                "app:\n  projectName: demo\n  packageId: com.example.demo\n  productName: Demo\n  productVersion: 0.1.0\n  platforms: [android]\n  controlAppId: home\ntheme:\n{theme}\n"
             );
             assert!(yaml::from_str::<LingXiaConfig>(&yaml).is_err(), "{theme}");
         }
@@ -4335,7 +4346,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos]
-  homeAppId: demo-home
+  controlAppId: demo-home
 ui:
   launch:
     initialSurface: main
@@ -4358,7 +4369,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [mac]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: main
@@ -4379,7 +4390,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos, android]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: main
@@ -4401,7 +4412,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: main
@@ -4422,7 +4433,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [ios]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: main
@@ -4444,7 +4455,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [ios, macos]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   terminal: true
 surfaces:
@@ -4474,7 +4485,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [ios, macos]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   terminal: true
 surfaces:
@@ -4936,6 +4947,7 @@ surfaces:
             size: None,
             tray: None,
             platforms: None,
+            guests: false,
         }
     }
 
@@ -5004,6 +5016,48 @@ surfaces:
         config.surfaces = Some(surfaces);
         config.apply_surfaces().unwrap();
         config.validate().unwrap();
+    }
+
+    #[test]
+    fn guests_opt_in_reaches_ui_and_skips_floats() {
+        let surfaces = vec![
+            SurfaceDecl {
+                launch: true,
+                ..lxapp_decl("home", SurfaceRole::Main)
+            },
+            SurfaceDecl {
+                native: Some("terminal".into()),
+                guests: true,
+                ..surface_decl(SurfaceRole::Aside)
+            },
+            SurfaceDecl {
+                edge: Some("right".into()),
+                ..lxapp_decl("chat", SurfaceRole::Aside)
+            },
+        ];
+        let ui = surfaces_to_ui(&surfaces, true, false).unwrap();
+        let declared = ui["surfaces"].as_array().unwrap();
+        assert_eq!(declared[1]["guests"], serde_json::json!(true));
+        assert!(declared[2].get("guests").is_none());
+
+        let float = vec![SurfaceDecl {
+            guests: true,
+            tray: Some(SurfaceTray {
+                icon: Some("icons/tray.svg".into()),
+                label: None,
+                action: None,
+                exclusive: false,
+                size: None,
+            }),
+            ..lxapp_decl("home", SurfaceRole::Float)
+        }];
+        let err = surfaces_to_ui(&float, false, false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("guests is only valid on a main or aside"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -5155,7 +5209,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   webview: true
   browser: true
@@ -5181,7 +5235,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   webview: true
   browser: true
@@ -5297,7 +5351,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos, windows]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   webview: true
   browser: true
@@ -5335,7 +5389,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   terminal: true
 surfaces:
@@ -5396,7 +5450,7 @@ surfaces:
 
         let error = load_config_yaml(yaml).unwrap_err().to_string();
         assert!(
-            error.contains("homeAppId is required for android"),
+            error.contains("controlAppId is required for android"),
             "{error}"
         );
     }
@@ -5459,7 +5513,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   webview: true
   browser: true
@@ -5490,7 +5544,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 features: { appService: true }
 settingsDestination: { kind: controlAppPage, appId: home, page: settings }
 surfaces: [{ lxapp: home, role: main, launch: true }]
@@ -5506,7 +5560,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 features: { appService: false }
 settingsDestination: { kind: controlAppPage, appId: home, page: settings }
 surfaces: [{ lxapp: home, role: main, launch: true }]
@@ -5522,7 +5576,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 capabilities: { webview: true, browser: true }
 browser: { webui: { path: ./browser } }
 settingsDestination: { kind: browserControlPage, route: /settings }
@@ -5539,7 +5593,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 capabilities: { terminal: true }
 settingsDestination: { kind: nativeAction, actionId: openPreferences }
 surfaces: [{ native: terminal, role: main, launch: true }]
@@ -5555,7 +5609,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [windows]
-  homeAppId: home
+  controlAppId: home
 capabilities: { webview: true, browser: true }
 browser: { webui: { path: ./browser } }
 settingsDestination: { kind: browserControlPage, route: /settings }
@@ -5605,7 +5659,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos, android]
-  homeAppId: home
+  controlAppId: home
 capabilities:
   webview: true
   browser: true
@@ -5638,7 +5692,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos, windows, ios, android, harmony]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: float
@@ -5680,7 +5734,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: main
@@ -5706,7 +5760,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: main
@@ -5731,7 +5785,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos, windows]
-  homeAppId: home
+  controlAppId: home
 surfaces:
   - lxapp: home
     role: float

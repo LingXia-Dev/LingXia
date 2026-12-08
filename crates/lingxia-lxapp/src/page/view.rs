@@ -208,7 +208,7 @@ pub enum GpuViewEvent {
     HandlerFailure(GpuHandlerFailure),
 }
 
-/// A failed View event handler, as `App.onError` receives its `view_handler` source.
+/// A failed View event handler, as `App.onError` receives its `viewHandler` source.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GpuHandlerFailure {
     /// The handler's prop, such as `onPress`.

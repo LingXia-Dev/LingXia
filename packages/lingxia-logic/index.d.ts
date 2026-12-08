@@ -19,7 +19,7 @@ export declare const lx: LxResolvedScope;
  * @throws {E_INVALID_ARG} `alias` is empty or invalid.
  * @throws {E_NOT_FOUND} `alias` is not declared under `"plugins"` in `lxapp.json`, or no matching package version exists on the server.
  * @throws {E_NOT_SUPPORTED} Called from inside a plugin (plugins cannot call `requirePlugin()`).
- * @throws {6002} The plugin's `minRuntime` is newer than the current host runtime (`reason: 'hostUpgradeRequired'`).
+ * @throws {E_NOT_SUPPORTED} The plugin's `minRuntime` is newer than the host runtime: `reason` `'hostUpgradeRequired'`.
  */
 export declare function requirePlugin<Alias extends PluginAlias>(
   alias: Alias,

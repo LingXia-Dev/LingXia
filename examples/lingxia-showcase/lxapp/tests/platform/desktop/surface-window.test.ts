@@ -24,10 +24,10 @@ interface OpenedWindow {
 /** The members of a page surface handle these probes use. */
 interface SurfaceHandle {
   readonly alive: boolean;
-  readonly visible: boolean;
+  readonly visible: { get(): boolean };
+  readonly closed: Promise<{ reason?: string }>;
   close(): Promise<void>;
   send(message: unknown): void;
-  onClose(handler: (event: { reason?: string }) => void): () => void;
   onMessage(handler: (message: { message?: string; timestamp?: number }) => void): () => void;
 }
 
@@ -84,7 +84,7 @@ async function openWindow(
       key: handle.key ?? null,
       kind: handle.kind,
       realized: handle.placement,
-      visible: handle.visible,
+      visible: handle.visible.get(),
       alive: handle.alive,
       chrome,
     };
@@ -119,8 +119,8 @@ async function waitForSurfacePage(
 }
 
 function newSurfaceWindow(
-  before: DesktopWindowInfo[],
-  after: DesktopWindowInfo[],
+  before: readonly DesktopWindowInfo[],
+  after: readonly DesktopWindowInfo[],
 ): DesktopWindowInfo | undefined {
   const known = new Set(before.map((window) => window.id));
   const requestedSizeDistance = (window: DesktopWindowInfo): number => (
@@ -146,7 +146,7 @@ test.configure({ skip: notDesktop ?? (selectedGate ? 'a --arg gate run selects o
 
 test('native close disposes a secondary window in the dock and tray host', {
   id: 'DESKTOP-SURFACE-NATIVE-CLOSE-001',
-  covers: ['PageSurface.onClose', 'PageSurface.alive', 'PageSurface.visible'],
+  covers: ['PageSurface.closed', 'PageSurface.alive', 'PageSurface.visible'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-NATIVE-CLOSE-001');
@@ -170,7 +170,7 @@ test('native close disposes a secondary window in the dock and tray host', {
   await app.logic.eval(({ lx }, key, stateKey) => {
     const handle = lx.nav.surface(key) as unknown as SurfaceHandle;
     const state = { handle, closed: 0 };
-    handle.onClose(() => state.closed++);
+    void handle.closed.then(() => { state.closed++; });
     (globalThis as unknown as Record<string, HeldSurface | undefined>)[stateKey] = state;
   }, key, stateKey);
   // Showcase declares a nonexclusive tray. Native close must reach the surface
@@ -179,7 +179,7 @@ test('native close disposes a secondary window in the dock and tray host', {
   const state = await eventually(
     () => app.logic.eval((_, stateKey) => {
       const state = (globalThis as unknown as Record<string, HeldSurface | undefined>)[stateKey]!;
-      return { alive: state.handle!.alive, visible: state.handle!.visible, closed: state.closed as number };
+      return { alive: state.handle!.alive, visible: state.handle!.visible.get(), closed: state.closed as number };
     }, stateKey),
     (state) => !state.alive && !state.visible && state.closed > 0,
     { describe: 'native close to dispose the surface and notify its owner', timeoutMs: 10_000 },
@@ -207,7 +207,7 @@ test('open a page window with system chrome and with full chrome', {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-WINDOW-001');
   const platform = await desktopPlatform(t);
   const desktop = t.automation.desktop;
-  const fullOffered = await app.logic.eval(({ lx }) => !!lx.supports('surface.window.fullChrome'));
+  const fullOffered = await app.logic.eval(({ lx }) => !!lx.supports('nav.window.fullChrome'));
   expect(fullOffered).toBeTruthy();
 
   const chromes: Array<'system' | 'full'> = ['system', 'full'];
@@ -348,7 +348,7 @@ async function invokeCaption(
 
 test('caption buttons stay on top and can close both chrome modes', {
   id: 'DESKTOP-SURFACE-WINDOW-CHROME-001',
-  covers: ['lx.nav.go', 'PageSurface.alive', 'PageSurface.visible', 'PageSurface.onClose'],
+  covers: ['lx.nav.go', 'PageSurface.alive', 'PageSurface.visible', 'PageSurface.closed'],
   app: SHOWCASE_APP_ID,
   timeout: 120_000,
 }, async (t) => {
@@ -420,7 +420,7 @@ test('caption buttons stay on top and can close both chrome modes', {
     await app.logic.eval(({ lx }, key, captionKey) => {
       const handle = lx.nav.surface(key) as unknown as SurfaceHandle;
       const state = { handle, closed: 0 };
-      handle.onClose(() => state.closed++);
+      void handle.closed.then(() => { state.closed++; });
       (globalThis as unknown as Record<string, HeldSurface | undefined>)[captionKey] = state;
     }, key, captionKey);
     const closable = await desktop.window.status({ window: opened.id });
@@ -429,7 +429,7 @@ test('caption buttons stay on top and can close both chrome modes', {
     const state = await eventually(
       () => app.logic.eval((_, captionKey) => {
         const state = (globalThis as unknown as Record<string, HeldSurface | undefined>)[captionKey]!;
-        return { alive: state.handle!.alive, visible: state.handle!.visible, closed: state.closed as number };
+        return { alive: state.handle!.alive, visible: state.handle!.visible.get(), closed: state.closed as number };
       }, captionKey),
       (state) => !state.alive && !state.visible && state.closed > 0,
       { timeoutMs: 10_000, describe: `${chrome} chrome caption close to dispose the surface` },
@@ -493,7 +493,7 @@ test('deliver a child page message to its opener before closing', {
 
 test('push a message from the opener into its page window', {
   id: 'DESKTOP-SURFACE-POST-001',
-  covers: ['PageSurface.send', 'PageSurface.close', 'PageHandle.close', 'PageSurface.onClose', 'PageSurface.alive'],
+  covers: ['PageSurface.send', 'PageSurface.close', 'PageHandle.close', 'PageSurface.closed', 'PageSurface.alive'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-POST-001');
@@ -527,7 +527,7 @@ test('push a message from the opener into its page window', {
   await app.logic.eval({ timeout: 15_000 }, async ({ lx }, key, stateKey) => {
     const handle = lx.nav.surface(key) as unknown as SurfaceHandle;
     const closed: Array<{ reason?: string }> = [];
-    handle.onClose((event) => closed.push(event));
+    void handle.closed.then((event) => closed.push(event));
     (globalThis as unknown as Record<string, HeldSurface | undefined>)[stateKey] = { handle, closed };
     await handle.close();
   }, key, stateKey);
@@ -540,30 +540,30 @@ test('push a message from the opener into its page window', {
       const state = (globalThis as unknown as Record<string, HeldSurface | undefined>)[stateKey]!;
       return {
         alive: state.handle!.alive,
-        visible: state.handle!.visible,
+        visible: state.handle!.visible.get(),
         closed: (state.closed as Array<{ reason?: string }>).map((event) => ({ reason: event.reason ?? null })),
       };
     }, stateKey),
     (state) => !state.alive && !state.visible && state.closed.length >= 1,
-    { describe: 'closed surface handle to report alive=false, visible=false, and fire onClose', timeoutMs: 10_000 },
+    { describe: 'closed surface handle to report alive=false, visible=false, and settle closed', timeoutMs: 10_000 },
   );
   expect(closed.closed.length).toBe(1);
-  expect(closed.closed[0]?.reason).toBe('programmatic');
+  expect(closed.closed[0]?.reason).toBe('api');
 });
 
 // Appearance is product state: one change repaints every window, not just the one in front.
 test('the product appearance switches every window together', {
   id: 'DESKTOP-APPEARANCE-WINDOWS-001',
-  covers: ['lx.host.appearancePreference.set'],
+  covers: ['lx.control.preferences.appearance.set'],
   start: openDemo('theme'),
   timeout: 60_000,
 }, async (t) => {
   await desktopPlatform(t);
   const app = t.app;
-  const preference = await app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  const preference = await app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (preference === null) t.skip('this host does not let an lxapp set its appearance');
-  t.defer(() => app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference!));
-  await app.logic.eval(({ lx }) => lx.host.appearancePreference.set('light'));
+  t.defer(() => app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference!));
+  await app.logic.eval(({ lx }) => lx.control.preferences.appearance.set('light'));
 
   // The main window's page starts reading the appearance, so its state names the scheme it renders.
   // Bound to this page instance: `app.view` follows the window in front once the other one opens.
@@ -581,7 +581,7 @@ test('the product appearance switches every window together', {
   await expect(other.testId('surface-appearance')).toHaveText(word.light);
 
   for (const look of ['dark', 'light'] as const) {
-    await app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), look);
+    await app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), look);
     await expect(other.testId('surface-appearance'), `the other window in ${look}`).toHaveText(word[look]);
     await expect(main, `the main window in ${look}`).toHaveAttribute('data-state', new RegExp(`theme=${look}$`));
   }

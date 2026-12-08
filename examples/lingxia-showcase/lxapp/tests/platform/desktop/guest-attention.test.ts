@@ -19,14 +19,14 @@ type Probes = Record<string, BannerProbe | undefined>;
  * `lx.host.notification` and `lx.host.banner`: a notification may only open
  * Chat, the Control app cannot dismiss Chat's banner by naming the same id,
  * a banner action may only target Chat, and only the Control app may bring
- * the product forward with `lx.shell.activate`.
+ * the product forward with `lx.control.activate`.
  *
  * Picking an action needs the card's accessibility node, which only the macOS
  * card has; on Windows the card is drawn by hand, so that phase runs on macOS.
  */
 test('a guest lxapp gets attention for itself only', {
   id: 'DESKTOP-GUEST-ATTENTION-001',
-  covers: ['lx.shell.activate'],
+  covers: ['lx.control.activate', 'lx.control.workspace.open'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-GUEST-ATTENTION-001');
@@ -44,7 +44,7 @@ test('a guest lxapp gets attention for itself only', {
   });
 
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-    await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+    await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' }).opened;
   });
   const chat = t.automation.lxapp(CHAT_APP_ID);
 
@@ -52,7 +52,7 @@ test('a guest lxapp gets attention for itself only', {
     banner: typeof lx.host.banner.show,
     supportsBanner: lx.supports('host.banner'),
     notification: typeof lx.host.notification.show,
-    activate: typeof lx.shell.activate,
+    activate: typeof lx.control.activate,
   }));
   expect(offered).toEqual({
     banner: 'function',
@@ -83,7 +83,7 @@ test('a guest lxapp gets attention for itself only', {
     };
     let shellActivate = 'returned';
     try {
-      lx.shell.activate();
+      lx.control.activate();
     } catch (error) {
       shellActivate = (error as { code?: string }).code ?? String(error);
     }
@@ -175,12 +175,12 @@ test('a guest lxapp gets attention for itself only', {
   } else {
     await chat.logic.eval(async ({ lx }, id) => { await lx.host.banner.dismiss(id); }, bannerId);
     expect(await eventually(bannerResult, (value) => value !== null, { describe: 'the guest dismissal' }))
-      .toEqual({ status: 'canceled', id: bannerId, reason: 'dismissed' });
+      .toEqual({ status: 'canceled', id: bannerId, reason: 'api' });
   }
 
   // The Control app brings the product forward without a banner.
   expect(await app.logic.eval(({ lx }) => {
-    lx.shell.activate();
+    lx.control.activate();
     return true;
   })).toBe(true);
 });

@@ -21,7 +21,7 @@ test('feedback.state() distinguishes modal toast from focused alert', {
   expect(toastState.toast?.title).toBe('Saving...');
 
   const alertPromise = t.app.logic.eval(({ lx }) =>
-    lx.ui.alert({ title: 'Notice', message: 'Modal dialog test' }),
+    lx.ui.alert('Notice', { message: 'Modal dialog test' }),
   );
   await t.app.feedback.view.testId('lx-modal').waitFor({ state: 'visible' });
   const dialogState = await t.app.feedback.state();
@@ -59,14 +59,14 @@ test('system.answer() and system.requests() cover external system dialogs withou
   expect(fileCancel).toEqual({ status: 'canceled' });
 
   // 2. openFile with a real file in userdata
-  await t.app.logic.eval(({ lx }) => lx.fs.write('auto-open.txt', { data: 'open-file-test' }));
+  await t.app.logic.eval(({ lx }) => lx.fs.write('auto-open.txt', 'open-file-test'));
   await t.app.system.answer('openFile', {});
   await t.app.logic.eval(({ lx }) => lx.openFile('lx://userdata/auto-open.txt'));
 
   // 3. pick.media cancel
   await t.app.system.answer('pick.media', { cancel: true });
   const mediaCancel = await t.app.logic.eval(({ lx }) =>
-    lx.pick.media({ limit: 2, types: ['image'] }),
+    lx.pick.media({ limit: 2, kinds: ['image'] }),
   );
   expect(mediaCancel).toEqual({ status: 'canceled' });
 
@@ -75,7 +75,7 @@ test('system.answer() and system.requests() cover external system dialogs withou
   if (hasCamera) {
     await t.app.system.answer('pick.capture', { cancel: true });
     const captureCancel = await t.app.logic.eval(({ lx }) =>
-      lx.pick.capture({ type: 'image' }),
+      lx.pick.capture({ kind: 'image' }),
     );
     expect(captureCancel).toEqual({ status: 'canceled' });
   }

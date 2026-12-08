@@ -198,7 +198,7 @@ const source = createJinshuSource({
   key: 'lesson-42',
   media: {
     async pick({ kind }) {
-      const res = await lx.pick.media({ types: [kind], limit: 1 });
+      const res = await lx.pick.media({ kinds: [kind], limit: 1 });
       return res.status === 'ok' ? { file: res.files[0] } : null;     // or { src, width, height } from your library
     },
     async upload(file, onProgress) {                                   // optional; without it the local path is kept

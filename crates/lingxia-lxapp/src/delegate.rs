@@ -266,6 +266,7 @@ impl LxAppDelegate for LxApp {
             serde_json::json!({})
         };
         if let serde_json::Value::Object(map) = &mut args {
+            self.name_shown_page(map);
             map.insert(
                 "source".to_string(),
                 serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)

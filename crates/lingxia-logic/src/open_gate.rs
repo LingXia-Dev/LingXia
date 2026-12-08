@@ -80,7 +80,7 @@ pub(crate) fn canceled_open_error() -> RongJSError {
 pub(crate) fn canceled_result(ctx: &JSContext) -> JSResult<JSObject> {
     let result = JSObject::new(ctx);
     result.set("status", "canceled")?;
-    result.set("reason", "user")?;
+    result.set("reason", "api")?;
     Ok(result)
 }
 

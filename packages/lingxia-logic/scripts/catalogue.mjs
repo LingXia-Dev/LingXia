@@ -8,10 +8,12 @@ const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // `entries: true` adds the rest of the authored surface: `App` and its hooks, the page API
 // (`definePage`, `page.*`) and the error helpers, with each type those modules export.
-export function catalogue({ entries = false } = {}) {
+// `authored: true` (the style check) adds stores, plugins and the automation drivers too.
+export function catalogue({ entries = false, authored = false } = {}) {
   const entry = resolve(packageDir, "src/index.ts");
   const globals = resolve(packageDir, "typegen/catalogue-lx.d.ts");
-  const roots = entries ? [entry, globals, resolve(packageDir, "src/page.ts")] : [entry, globals];
+  const modules = ["src/page.ts", ...(authored ? ["src/store.ts", "src/plugin.ts", "src/automation/index.ts"] : [])];
+  const roots = entries ? [entry, globals, ...modules.map(file => resolve(packageDir, file))] : [entry, globals];
   const program = ts.createProgram(roots, {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
     strict: true, noEmit: true, skipLibCheck: true, types: [],
@@ -22,6 +24,9 @@ export function catalogue({ entries = false } = {}) {
   const at = lx.valueDeclaration;
   const members = [];
   const types = new Map();
+  // The types a call takes, as against what it returns: an option type takes `string | URL`.
+  const inputs = new Set();
+  let reaching = "out";
   // Per-type docs and anchors, and named aliases that are not object types (unions, literals).
   const typeInfo = new Map();
   const aliases = new Map();
@@ -68,9 +73,17 @@ export function catalogue({ entries = false } = {}) {
     const typeParameters = node.typeParameters?.length ? `<${node.typeParameters.map(print).join(", ")}>` : "";
     return `${typeParameters}(${node.parameters.map(print).join(", ")}): ${print(node.type)}`;
   }
+  function awaitedMembers(type) {
+    if (type.getSymbol?.()?.escapedName !== "Promise") return [];
+    const [inner] = checker.getTypeArguments(type) ?? [];
+    if (!inner) return [];
+    const arms = inner.isUnion() ? inner.types : [inner];
+    return [...new Set(arms.flatMap(arm => arm.flags & ts.TypeFlags.Object ? checker.getPropertiesOfType(arm).map(p => p.name) : []))];
+  }
   const fieldEntry = field => ({
     name: field.name, summary: summary(field), doc: docText(field), tags: tags(field), optional: !!(field.flags & ts.SymbolFlags.Optional),
     type: text(checker.getTypeOfSymbolAtLocation(field, at)), jsdoc: jsdoc(field), source: source(field),
+    readonly: !!field.declarations?.some(d => ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Readonly),
   });
   function collectType(type, label, seen = new Set(), force = false) {
     if (!type || seen.has(type)) return;
@@ -89,6 +102,7 @@ export function catalogue({ entries = false } = {}) {
     const name = declared && declared !== "__type" && declared !== "__object" ? declared : label;
     if (!(type.flags & ts.TypeFlags.Object) || !ownDeclaration(target) || !name) return;
     if (type.getCallSignatures().length > 0) return;
+    if (reaching === "in") inputs.add(name);
     if (types.has(name)) return;
     const fields = checker.getPropertiesOfType(type).filter(ownDeclaration);
     // An API object (methods only) is walked as members, not as data.
@@ -99,10 +113,17 @@ export function catalogue({ entries = false } = {}) {
     for (const field of fields) collectType(checker.getTypeOfSymbolAtLocation(field, at), `${name}.${field.name}`, seen);
   }
 
+  const walkedDrivers = new Set();
+  // An API object a call returns: its own members are all methods or such objects.
+  function driverOf(type) {
+    const target = type.getSymbol?.()?.escapedName === "Promise" ? checker.getTypeArguments(type)?.[0] : type;
+    if (!target || !(target.flags & ts.TypeFlags.Object) || !ownDeclaration(target.getSymbol?.())) return null;
+    const fields = checker.getPropertiesOfType(target).filter(ownDeclaration);
+    return fields.length && fields.some(field => checker.getTypeOfSymbolAtLocation(field, at).getCallSignatures().length > 0) ? target : null;
+  }
   function walk(symbol, type, path, depth, roots) {
     for (const property of roots ?? checker.getPropertiesOfType(type)) {
-      // Automation is its own API, documented with `@lingxia/test`.
-      if (!ownDeclaration(property) || (depth === 0 && property.name === "automation")) continue;
+      if (!ownDeclaration(property)) continue;
       // Outside `lx`, an optional hook or field (`App.onShow`, `page.opener`) is read as what it holds.
       const declaredType = checker.getTypeOfSymbolAtLocation(property, at);
       const propertyType = path.startsWith("lx") ? declaredType : checker.getNonNullableType(declaredType);
@@ -116,6 +137,9 @@ export function catalogue({ entries = false } = {}) {
             text: unqualified(checker.signatureToString(signature, at, ts.TypeFormatFlags.NoTruncation)),
             written: writtenSignature(signature),
             doc: ts.displayPartsToString(signature.getDocumentationComment(checker)),
+            tags: signature.getJsDocTags().map(tag => tag.name),
+            // What a Promise resolves to, by member name: a handle there should have come back at once.
+            resolves: awaitedMembers(signature.getReturnType()),
             parameters: signature.getParameters().map(parameter => ({
               name: parameter.name,
               type: text(checker.getTypeOfSymbolAtLocation(parameter, at)),
@@ -126,11 +150,24 @@ export function catalogue({ entries = false } = {}) {
           })),
         });
         for (const signature of signatures) {
+          // An `App` hook's arguments are what the framework hands the app.
+          reaching = memberPath.startsWith("App.") ? "out" : "in";
           for (const parameter of signature.getParameters()) collectType(checker.getTypeOfSymbolAtLocation(parameter, at), `${memberPath}(${parameter.name})`);
+          reaching = "out";
           collectType(signature.getReturnType(), `${memberPath}()`);
         }
         // A callable namespace also has members.
         if (checker.getPropertiesOfType(propertyType).some(ownDeclaration) && depth < 4) walk(property, propertyType, memberPath, depth + 1);
+        // The automation drivers are reached through calls: `automation().lxapp(id).page(…)`.
+        if (authored && memberPath.startsWith("automation")) {
+          for (const signature of signatures) {
+            const returned = driverOf(signature.getReturnType());
+            if (returned && !walkedDrivers.has(returned)) {
+              walkedDrivers.add(returned);
+              walk(returned.getSymbol(), returned, `${memberPath}()`, depth + 1);
+            }
+          }
+        }
       } else if (propertyType.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection) && checker.getPropertiesOfType(propertyType).some(ownDeclaration) && depth < 4) {
         members.push({ path: memberPath, kind: "namespace", optional, summary: summary(property), doc: docText(property), tags: tags(property), jsdoc: jsdoc(property), source: source(property), signatures: [] });
         walk(property, propertyType, memberPath, depth + 1);
@@ -144,14 +181,6 @@ export function catalogue({ entries = false } = {}) {
   walk(lx, checker.getTypeOfSymbolAtLocation(lx, at), "lx", 0);
   const exportsByEntry = {};
   if (entries) {
-    // `lx.automation()` itself, without the test API behind it.
-    const automation = checker.getPropertyOfType(checker.getTypeOfSymbolAtLocation(lx, at), "automation");
-    if (automation) {
-      const [before, known] = [members.length, new Set([...types.keys(), ...aliases.keys()])];
-      walk(null, null, "lx", 1, [automation]);
-      members.splice(before + 1);
-      for (const map of [types, aliases, typeInfo]) for (const name of [...map.keys()]) if (!known.has(name)) map.delete(name);
-    }
     for (const [file, entry] of [["src/index.ts", "@lingxia/logic"], ["src/page.ts", "@lingxia/logic/page"], ["src/error.ts", "@lingxia/logic/error"]]) {
       const module = checker.getSymbolAtLocation(program.getSourceFile(resolve(packageDir, file)));
       exportsByEntry[entry] = checker.getExportsOfModule(module).map(s => s.name).sort();
@@ -163,7 +192,9 @@ export function catalogue({ entries = false } = {}) {
     const appConfig = checker.getExportsOfModule(logicModule).find(s => s.name === "AppConfig");
     if (appConfig) walk(appConfig, checker.getDeclaredTypeOfSymbol(appConfig), "App", 1);
     for (const member of members.slice(start)) member.entry = "@lingxia/logic";
-    for (const [file, entry] of [["src/page.ts", "@lingxia/logic"], ["src/error.ts", "@lingxia/logic"]]) {
+    const walked = [["src/page.ts", "@lingxia/logic"], ["src/error.ts", "@lingxia/logic"]];
+    if (authored) walked.push(["src/store.ts", "@lingxia/logic"], ["src/plugin.ts", "@lingxia/logic"], ["src/automation/index.ts", "@lingxia/logic/automation"]);
+    for (const [file, entry] of walked) {
       const before = members.length;
       const module = checker.getSymbolAtLocation(program.getSourceFile(resolve(packageDir, file)));
       const exported = checker.getExportsOfModule(module).map(s => (s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s)).filter(ownDeclaration);
@@ -206,5 +237,5 @@ export function catalogue({ entries = false } = {}) {
     // Named arms of a union are recorded under their own names.
     if (declared.isUnion()) collectType(declared, undefined);
   }
-  return { members, types, typeInfo, aliases, exports: exportsByEntry };
+  return { members, types, typeInfo, aliases, inputs, exports: exportsByEntry };
 }

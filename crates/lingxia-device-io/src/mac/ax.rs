@@ -18,7 +18,7 @@ const MAIN_THREAD_PATIENCE_SECS: f32 = 0.25;
 /// and the caller is not already on the main thread.
 fn hops_to_main(window_id: &str) -> Result<bool> {
     let own =
-        window_record(parse_window_id(window_id)?).is_some_and(|w| w.pid == std::process::id());
+        window_record(parse_window_id(window_id)?)?.is_some_and(|w| w.pid == std::process::id());
     Ok(own && unsafe { libc::pthread_main_np() } == 0)
 }
 
@@ -267,8 +267,8 @@ pub fn hit_test(x: i32, y: i32, window_id: Option<&str>) -> Result<AxNode> {
     let id = format!("ax:@{x},{y}");
     let target_pid = match window_id {
         Some(wid) => {
-            let record = window_record(parse_window_id(wid)?)
-                .ok_or_else(|| Error::NotFound(format!("window {wid} not found")))?;
+            let record = window_record(parse_window_id(wid)?)?
+                .ok_or_else(|| Error::Stale(format!("window {wid} no longer exists")))?;
             Some(record.pid as i32)
         }
         None => None,
@@ -437,10 +437,12 @@ pub fn wait(window_id: &str, q: &AxQuery, state: &str, timeout_ms: u64) -> Resul
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
     loop {
-        let nodes: Vec<AxNode> = flat_nodes(window_id)?
-            .into_iter()
-            .filter(|n| q.matches(n))
-            .collect();
+        let nodes: Vec<AxNode> = match flat_nodes(window_id) {
+            Ok(nodes) => nodes.into_iter().filter(|n| q.matches(n)).collect(),
+            // A window that closed took every node with it.
+            Err(Error::Stale(_)) if state == "gone" => Vec::new(),
+            Err(error) => return Err(error),
+        };
         let satisfied = match state {
             "gone" => nodes.is_empty(),
             "enabled" => nodes.iter().any(|n| n.enabled),

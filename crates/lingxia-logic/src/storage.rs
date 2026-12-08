@@ -121,13 +121,10 @@ fn scoped_key(plugin_id: Option<&str>, key: &str) -> JSResult<String> {
         ));
     }
     if key.len() > STORAGE_MAX_KEY_BYTES as usize {
-        // Same code the storage module gives; its own limit is raised to fit the plugin prefix.
-        return Err(rong::HostError::new(
-            rong::error::E_OUT_OF_RANGE,
-            format!("storage key exceeds {STORAGE_MAX_KEY_BYTES} bytes"),
-        )
-        .with_name("RangeError")
-        .into());
+        // Checked here: the storage module's own limit is raised to fit the plugin prefix.
+        return Err(js_invalid_parameter_error(format!(
+            "storage key exceeds {STORAGE_MAX_KEY_BYTES} bytes"
+        )));
     }
     match plugin_id {
         Some(pid) => Ok(format!("{}{key}", plugin_prefix(pid))),
@@ -183,10 +180,64 @@ async fn storage_set_scoped(
 ) -> JSResult<()> {
     let key = scoped_key(plugin_id.as_deref(), &key)?;
     let needed = (STORAGE_MAX_VALUE_BYTES as u64).saturating_add(KV_WRITE_ROOM_BYTES);
-    write_making_room(&ctx, "set", needed, |native, set| {
+    let written = write_making_room(&ctx, "set", needed, |native, set| {
         set.call(Some(native), (key.clone(), value.clone()))
     })
-    .await
+    .await;
+    let Err(error) = written else {
+        return Ok(());
+    };
+    match refusal(&ctx, &error) {
+        Some((code, message)) if code == rong::error::E_OUT_OF_RANGE => {
+            // rong_storage gives the store-size refusal no reason of its own; its message is the only tell.
+            if message.starts_with("Storage size") {
+                Err(store_quota_error(&ctx).await)
+            } else {
+                Err(js_invalid_parameter_error(&message))
+            }
+        }
+        Some((code, message)) if code == rong::error::E_TYPE => {
+            Err(js_invalid_parameter_error(&message))
+        }
+        _ => Err(error),
+    }
+}
+
+/// The storage module's code and message for a refusal. The storage module gives every limit
+/// one range code; the key is checked before it, so a range refusal is the value or the whole
+/// store, and only the store's size is LingXia's quota. Its promise rejects with a thrown error,
+/// not a host error.
+fn refusal(ctx: &JSContext, error: &rong::RongJSError) -> Option<(String, String)> {
+    if let Some(host) = error.as_host_error() {
+        return Some((host.code.to_string(), host.message.clone()));
+    }
+    let thrown = error.thrown_value(ctx)?.into_object()?;
+    let code = thrown.get::<_, String>("code").ok()?;
+    let message = thrown.get::<_, String>("message").unwrap_or_default();
+    Some((code, message))
+}
+
+/// `E_QUOTA` `storageQuotaExceeded` with a `StorageQuotaErrorData` for the store.
+async fn store_quota_error(ctx: &JSContext) -> rong::RongJSError {
+    let limit = STORAGE_MAX_DATA_BYTES as f64;
+    let data = match store_used_bytes(ctx).await {
+        Ok(used) => rong::err_data!({ quota: "storage", limitBytes: (limit), usedBytes: (used) }),
+        Err(_) => rong::err_data!({ quota: "storage", limitBytes: (limit) }),
+    };
+    rong::HostError::new(
+        lingxia_error::code::QUOTA,
+        format!("lx.storage would pass its {STORAGE_MAX_DATA_BYTES}-byte limit"),
+    )
+    .with_reason("storageQuotaExceeded")
+    .with_data(data)
+    .into()
+}
+
+async fn store_used_bytes(ctx: &JSContext) -> JSResult<f64> {
+    let (native, info) = native_method(ctx, "info")?;
+    let pending: Promise = info.call(Some(native), ())?;
+    let raw: JSObject = pending.into_future().await?;
+    raw.get::<_, f64>("currentSize")
 }
 
 async fn storage_has_scoped(

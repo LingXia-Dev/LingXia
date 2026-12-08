@@ -35,7 +35,7 @@ lingxia new my-app -t native-app -p macos --package-id com.example.myapp -y
 lingxia new my-terminal -t native-app --main terminal --control native -y
 ```
 
-`--main terminal`（或 `--main browser`）把该界面区域设为主界面，并默认使用原生控制。`--control native` 不内嵌控制用的 lxapp（没有 `homeAppId`、对应的 bundle 和 `lxapp/`）。`--control lxapp` 则即使可见的主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 [Control app](../control-app/)。它仍是原生宿主应用——之后可以打开内置或下载的 lxapp。
+`--main terminal`（或 `--main browser`）把该界面区域设为主界面，并默认使用原生控制。`--control native` 不内嵌控制用的 lxapp（没有 `controlAppId`、对应的 bundle 和 `lxapp/`）。`--control lxapp` 则即使可见的主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 [Control app](../control-app/)。它仍是原生宿主应用——之后可以打开内置或下载的 lxapp。
 
 ## 用 Rust 扩展宿主
 
@@ -50,4 +50,4 @@ async fn export(/* … */) { /* 原生工作 */ }
 
 ## 如何组合
 
-真实产品通常是一个原生宿主应用：内嵌一个主 lxapp，之后可能再打开更多内置或下载的 lxapp，需要原生能力的部分由 Rust 扩展支撑。视图/桥/逻辑的分工始终不变——见 [架构](../architecture/) 和 [LxApp 页面](../lxapp-pages/)。
+真实产品通常是一个原生宿主应用：内嵌一个 Control app（一个 lxapp），之后可能再打开更多内置或下载的 lxapp，需要原生能力的部分由 Rust 扩展支撑。视图/桥/逻辑的分工始终不变——见 [架构](../architecture/) 和 [LxApp 页面](../lxapp-pages/)。

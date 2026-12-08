@@ -305,7 +305,7 @@ mod launch_destination_tests {
     #[test]
     fn without_on_open_a_joining_link_reaches_on_show_without_its_marker() {
         let log = run(&format!(
-            "const app = __registerApp({{ onShow: (o) => log.push(['onShow', o.path === '' && !('repeat' in o)]) }}); \
+            "const app = __registerApp({{ onShow: (o) => log.push(['onShow', !('path' in o) && !('repeat' in o)]) }}); \
              app.onLaunch('{{}}').then(() => {{ app.onShow('{{}}'); log.length = 0; \
              app.onShow(JSON.stringify({REPEAT})); }});"
         ));
@@ -329,7 +329,7 @@ mod launch_destination_tests {
              log.push(['threw', __LX_CALLBACK__('MoreAction.onSelect', () => { throw new Error('sync'); })()]); \
              __LX_CALLBACK__('lx.app.language.watch', async () => { throw new Error('async'); })() \
                .then(() => log.push(['settled'])); \
-             log.push(['value', __LX_CALLBACK__('ShellSidebarAction.onSelect', () => 7)()]);",
+             log.push(['value', __LX_CALLBACK__('SidebarAction.onSelect', () => 7)()]);",
         );
         assert!(log.starts_with(r#"[["threw",null],["value",7],"#), "{log}");
         for entry in [

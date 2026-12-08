@@ -47,10 +47,10 @@ export default definePage({
           page.set({ deviceInfo: lx.device.info });
         },
         getScreenInfo() {
-          page.set({ screenInfo: lx.device.screen() });
+          page.set({ screenInfo: lx.device.screen.get() });
         },
         vibrate(style: 'short' | 'long') {
-          return style === 'long' ? lx.device.haptics('long') : lx.device.haptics();
+          return lx.device.haptics(style);
         },
         makePhoneCall(phoneNumber: string) {
           return lx.openExternal(`tel:${phoneNumber.replace(/^tel:/i, '').trim()}`);

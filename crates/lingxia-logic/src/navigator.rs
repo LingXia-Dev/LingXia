@@ -114,13 +114,13 @@ fn ensure_ordinary_app_target(appid: &str) -> Result<(), lingxia_error::Error> {
     #[cfg(feature = "terminal")]
     if appid == lingxia_terminal_config::SETTINGS_APP_ID {
         return Err(lingxia_error::Error::not_supported(
-            "the host Terminal Settings control session is reserved; use lx.nav.go({ app }, { placement })"
+            "the host Terminal Settings control session is reserved; use lx.control.workspace.open({ app }, { placement })"
                 .to_string(),
         ));
     }
     if appid == BROWSER_SYSTEM_APP_ID {
         return Err(lingxia_error::Error::not_supported(
-            "the host Browser System control session is reserved; use lx.nav.go({ app }, { placement })"
+            "the host Browser System control session is reserved; use lx.control.workspace.open({ app }, { placement })"
                 .to_string(),
         ));
     }
@@ -216,7 +216,7 @@ fn register_host_control_surface_bundle(
     };
     let Some(invocation) = control_invocation else {
         return Err(js_error(lingxia_error::Error::not_supported(format!(
-            "the host {label} control session is reserved; use lx.nav.go({{ app }}, {{ placement }})"
+            "the host {label} control session is reserved; use lx.nav.open({{ app }}, {{ placement }})"
         ))));
     };
     if let Err(denied) = authorization::authorize(invocation, route) {
@@ -256,7 +256,7 @@ fn do_navigate_back_lxapp(lxapp: &LxApp) -> Result<(), lingxia_error::Error> {
     Ok(())
 }
 
-/// `lx.nav.go({ app }, { placement: 'sheet' })`: open the app as a bottom sheet over
+/// `lx.nav.open({ app }, { placement: 'sheet' })`: open the app as a bottom sheet over
 /// the caller. A host without sheets (desktop) opens it as usual: the option is ignored.
 pub(crate) async fn open_app_sheet(
     ctx: JSContext,
@@ -273,9 +273,8 @@ pub(crate) async fn open_app_sheet(
 
 /// Open another lxapp, optionally at one of its pages.
 ///
-/// Navigating to the lxapp already running is a no-op. Rejects with
-/// `E_SURFACE_CONFLICT` when the target is currently docked as an aside —
-/// close that aside before opening it as a main.
+/// Navigating to the lxapp already running is a no-op. Rejects `E_INVALID_STATE`
+/// (`appOpenInOtherRole`) when the target is open in another region; close it first.
 pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOptions) -> JSResult<()> {
     let invocation = authorization::invocation_from_context(&ctx)?;
     let lxapp = invocation.lxapp();
@@ -291,32 +290,35 @@ pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOption
     match (options.sheet.is_some(), lxapp::open_region(&options.appid)) {
         (false, Some(lxapp::LxAppOpenRegion::Aside)) => {
             return Err(rong::HostError::new(
-                "E_SURFACE_CONFLICT",
+                rong::error::E_INVALID_STATE,
                 format!(
                     "lxapp '{}' is already open as an aside; close it before navigating to it as a main",
                     options.appid
                 ),
             )
+            .with_reason("appOpenInOtherRole")
             .into());
         }
         (false, Some(lxapp::LxAppOpenRegion::Sheet)) => {
             return Err(rong::HostError::new(
-                "E_SURFACE_CONFLICT",
+                rong::error::E_INVALID_STATE,
                 format!(
                     "lxapp '{}' is already open as a sheet; close it before navigating to it as a main",
                     options.appid
                 ),
             )
+            .with_reason("appOpenInOtherRole")
             .into());
         }
         (true, Some(lxapp::LxAppOpenRegion::Main | lxapp::LxAppOpenRegion::Aside)) => {
             return Err(rong::HostError::new(
-                "E_SURFACE_CONFLICT",
+                rong::error::E_INVALID_STATE,
                 format!(
                     "lxapp '{}' is already open; close it before opening it as a sheet",
                     options.appid
                 ),
             )
+            .with_reason("appOpenInOtherRole")
             .into());
         }
         _ => {}
@@ -329,7 +331,10 @@ pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOption
 /// Leave this lxapp and reveal the one that opened it.
 pub(crate) async fn navigate_back_app(ctx: JSContext) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    do_navigate_back_lxapp(&lxapp).map_err(js_error)?;
+    // The host refusing to hide is "nowhere to go back to", not a framework fault.
+    do_navigate_back_lxapp(&lxapp).map_err(|error| {
+        crate::i18n::js_refused_error(lingxia_error::code::INVALID_STATE, error)
+    })?;
     Ok(())
 }
 
@@ -373,7 +378,7 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains("lx.nav.go({ app }, { placement })")
+                .contains("lx.control.workspace.open({ app }, { placement })")
         );
         assert!(ensure_ordinary_app_target("same.app").is_ok());
     }

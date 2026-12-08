@@ -170,7 +170,7 @@ test("a page error is transient by its code, not its message", async () => {
   let calls = 0;
   world.app.page.query = async () => {
     calls += 1;
-    throw Object.assign(new Error("page is not active: detail"), { code: "E_AUTOMATION" });
+    throw Object.assign(new Error("page is not active: detail"), { code: "E_INTERNAL" });
   };
   installFakeHost(world);
 
@@ -293,9 +293,9 @@ test("an expired action budget never dispatches new work", async () => {
 
 test("desktop timeouts normalize while preserving the native cause", async () => {
   const { asFixtureTimeout } = await import("../dist/deadline.js");
-  const native = Object.assign(new Error("window wait expired"), { code: "E_DESKTOP_TIMEOUT", data: { window: "main" } });
+  const native = Object.assign(new Error("window wait expired"), { code: "E_TIMEOUT", reason: "automationWaitTimedOut", data: { window: "main" } });
   const normalized = asFixtureTimeout(native);
   assert.equal(normalized.code, "E_TIMEOUT");
   assert.equal(normalized.cause, native);
-  assert.deepEqual(normalized.data, { window: "main", driverCode: "E_DESKTOP_TIMEOUT" });
+  assert.deepEqual(normalized.data, { window: "main", driverCode: "E_TIMEOUT", driverReason: "automationWaitTimedOut" });
 });

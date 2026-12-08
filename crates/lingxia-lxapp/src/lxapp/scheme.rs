@@ -449,10 +449,9 @@ impl LxApp {
         }
 
         if !self.is_plugin_id_declared(plugin_id) {
-            return Err(lingxia_error::Error::new(
-                lingxia_error::code::CAPABILITY_MISSING,
-                plugin_id.to_string(),
-            ));
+            return Err(lingxia_error::Error::not_found(format!(
+                "plugin '{plugin_id}' is not declared in lxapp.json"
+            )));
         }
         let locked = self.locked_plugin(plugin_id).ok_or_else(|| {
             lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))

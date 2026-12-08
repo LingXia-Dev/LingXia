@@ -1,7 +1,7 @@
 // A project whose CLI-generated registry is present: names, tabs and each
 // page's declared params and result reach lx.nav.
 import { definePage, type } from '../../src/page.js';
-import type { Lx, PageQuery } from '../../src/index.js';
+import type { Lx, PageParams } from '../../src/index.js';
 import type { alpha, beta } from './cycle.js';
 
 declare const lx: Lx;
@@ -17,7 +17,7 @@ const settings = definePage({
     onLoad(query) { const from: unknown = query.from; void from; },
   }),
 });
-const link = definePage({ params: type<PageQuery>() });
+const link = definePage({ params: type<PageParams>() });
 const feed = definePage({
   params: type<{ item?: string }>(),
   setup: () => ({

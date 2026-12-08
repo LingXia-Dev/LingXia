@@ -25,12 +25,15 @@ struct NavTargetInput {
     tab: Option<String>,
     app: Option<String>,
     url: Option<JSValue>,
+    declared: Option<String>,
     params: Option<JSObject>,
     channel: Option<String>,
     version: Option<String>,
 }
 
-const TARGET_KEYS: &[&str] = &["page", "tab", "app", "url", "params", "channel", "version"];
+const TARGET_KEYS: &[&str] = &[
+    "page", "tab", "app", "url", "declared", "params", "channel", "version",
+];
 
 #[derive(FromJSObject)]
 #[ts_skip]
@@ -138,6 +141,8 @@ enum NavTarget {
     },
     App(NavigateToAppOptions),
     Url(String),
+    /// A surface `lingxia.yaml` declares, by id.
+    Declared(String),
 }
 
 fn invalid(message: impl Into<String>) -> lingxia_error::Error {
@@ -150,7 +155,9 @@ fn js_invalid(message: impl Into<String>) -> rong::RongJSError {
 
 fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
     let Some(object) = value.clone().into_object() else {
-        return Err(invalid("a target is { page }, { tab }, { app } or { url }"));
+        return Err(invalid(
+            "a target is { page }, { tab }, { app }, { url } or { declared }",
+        ));
     };
     for key in object
         .keys_as::<String>()
@@ -180,13 +187,14 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
         input.tab.is_some(),
         input.app.is_some(),
         input.url.is_some(),
+        input.declared.is_some(),
     ]
     .into_iter()
     .filter(|named| *named)
     .count();
     if named != 1 {
         return Err(invalid(
-            "a target names exactly one of page, tab, app or url",
+            "a target names exactly one of page, tab, app, url or declared",
         ));
     }
     let non_empty = |key: &str, value: String| {
@@ -227,6 +235,9 @@ fn nav_target(value: &JSValue) -> Result<NavTarget, lingxia_error::Error> {
         return Err(invalid(
             "params apply to a { page }, { tab } or { app } target",
         ));
+    }
+    if let Some(id) = input.declared {
+        return Ok(NavTarget::Declared(non_empty("declared", id)?));
     }
     let url = input.url.expect("exactly one key is named");
     let url = crate::url::text_of(&url).ok_or_else(|| invalid("url must be a string or a URL"))?;
@@ -731,77 +742,75 @@ async fn switch_tab(ctx: &JSContext, name: String, params: Option<JSObject>) -> 
         .map_err(js_error)
 }
 
-/// `lx.nav.go`: always returns a Promise that settles once navigation completes.
-/// For a synchronous handle (`PageHandle` or float/window `PageSurface`), use `lx.nav.open`.
-fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
-    let target = nav_target(&target_val).map_err(js_error)?;
-    let options_obj = match options
+/// A call's options object and the keys it sets, `undefined` ones left out.
+fn options_of(options: Optional<JSValue>, api: &str) -> JSResult<(Option<JSObject>, Vec<String>)> {
+    let Some(value) = options
         .0
         .filter(|value| !value.is_undefined() && !value.is_null())
-    {
-        Some(value) => Some(
-            value
-                .into_object()
-                .filter(|obj| !obj.is_array())
-                .ok_or_else(|| js_invalid("lx.nav.go options must be a plain object"))?,
-        ),
-        None => None,
+    else {
+        return Ok((None, Vec::new()));
     };
-    let given: Vec<String> = match options_obj.as_ref() {
-        Some(obj) => obj
-            .keys_as::<String>()?
-            .into_iter()
-            .filter(|key| {
-                obj.get::<_, JSValue>(key.as_str())
-                    .is_ok_and(|value| !value.is_undefined())
-            })
-            .collect(),
-        None => Vec::new(),
-    };
-    let has = |key: &str| given.iter().any(|given| given == key);
-    let flag = |key: &str| {
-        options_obj
-            .as_ref()
-            .and_then(|o| o.get::<_, Option<bool>>(key).ok().flatten())
-            == Some(true)
-    };
-    let (replace_current, reuse) = (flag("replace"), flag("reuse"));
+    let object = value
+        .into_object()
+        .filter(|obj| !obj.is_array())
+        .ok_or_else(|| js_invalid(format!("{api} options must be a plain object")))?;
+    let given = object
+        .keys_as::<String>()?
+        .into_iter()
+        .filter(|key| {
+            object
+                .get::<_, JSValue>(key.as_str())
+                .is_ok_and(|value| !value.is_undefined())
+        })
+        .collect();
+    Ok((Some(object), given))
+}
+
+/// `lx.nav.go`: a Promise that settles once the move is done. A handle is `lx.nav.open`'s.
+fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
+    let target = nav_target(&target_val).map_err(js_error)?;
+    let (options_obj, given) = options_of(options, "lx.nav.go")?;
     match &target {
-        NavTarget::Page { .. } if has("placement") => {
-            return Err(js_invalid(
-                "lx.nav.go({ page }) does not take placement; use lx.nav.open({ page }, { placement })",
-            ));
-        }
         NavTarget::Page { .. } => {
             if let Some(key) = given
                 .iter()
                 .find(|key| !matches!(key.as_str(), "replace" | "reuse"))
             {
                 return Err(js_invalid(format!(
-                    "'{key}' is a surface option; use lx.nav.open({{ page }}, {{ placement, {key} }})"
+                    "lx.nav.go({{ page }}) takes replace and reuse; '{key}' is lx.nav.open's: lx.nav.open({{ page }}, {{ placement, {key} }})"
                 )));
             }
         }
-        NavTarget::Tab { .. } => {
+        NavTarget::Tab { .. } | NavTarget::App(_) | NavTarget::Url(_) | NavTarget::Declared(_) => {
             if let Some(key) = given.first() {
+                let hint = match &target {
+                    NavTarget::App(_) => {
+                        "; open a sheet with lx.nav.open({ app }, { placement: 'sheet' })"
+                    }
+                    NavTarget::Url(_) => {
+                        "; open an aside or keep a handle with lx.nav.open({ url }, options)"
+                    }
+                    _ => "",
+                };
                 return Err(js_invalid(format!(
-                    "a {{ tab }} target takes no options; got '{key}'"
+                    "this lx.nav.go target takes no options; got '{key}'{hint}"
                 )));
             }
         }
-        NavTarget::App(_) => {
-            if !given.is_empty() && !has("placement") {
-                return Err(js_invalid(
-                    "lx.nav.go({ app }) options need a placement: 'sheet', or 'main' | 'aside' from the control app",
-                ));
-            }
-        }
-        NavTarget::Url(_) => {}
     }
-    let sheet_request = match (&target, options_obj.as_ref()) {
-        (NavTarget::App(_), Some(obj)) => app_sheet_request(obj).map_err(js_error)?,
-        _ => None,
+    let flag = |key: &str| -> JSResult<bool> {
+        match options_obj
+            .as_ref()
+            .and_then(|obj| obj.get::<_, JSValue>(key).ok())
+            .filter(|value| !value.is_undefined())
+        {
+            None => Ok(false),
+            Some(value) => value
+                .to_rust::<bool>()
+                .map_err(|_| js_invalid(format!("{key} must be a boolean"))),
+        }
     };
+    let (replace_current, reuse) = (flag("replace")?, flag("reuse")?);
     let task_ctx = ctx.clone();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let promise = match target {
@@ -837,73 +846,48 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
                 switch_tab(&task_ctx, name, params).await
             });
         }
-        // Any lxapp may open another as a sheet over itself, and gets its handle.
-        NavTarget::App(options) if let Some(sheet) = sheet_request => {
-            Promise::from_future(&ctx, None, async move {
-                navigator::open_app_sheet(task_ctx, options, sheet).await
-            })?
-        }
-        // With a placement another app opens as a shell surface, and resolves to its handle.
-        NavTarget::App(_) if has("placement") => {
-            let target_obj = target_val
-                .into_object()
-                .ok_or_else(|| js_invalid("target must be an object"))?;
-            Promise::from_future(&ctx, None, async move {
-                crate::surface::open_app(
-                    task_ctx,
-                    target_obj,
-                    options_obj.map(JSObject::into_js_value),
-                )
-                .await
-            })?
-        }
-        // Without options another app opens as a plain navigation.
         NavTarget::App(options) => Promise::from_future(&ctx, None, async move {
             navigator::navigate_to_app(task_ctx, options).await
         })?,
-        NavTarget::Url(url) => Promise::from_future(&ctx, None, async move {
-            crate::surface::open_url_text(task_ctx, url, Optional(options_obj)).await
-        })?,
+        NavTarget::Url(url) => crate::surface::go_url(&ctx, url)?,
+        NavTarget::Declared(id) => crate::surface::go_declared(&ctx, id)?,
     };
     Ok(promise.into_object())
 }
 
-/// `lx.nav.open`: always returns a handle synchronously for a `{ page }` target — pushed on the
-/// main stack (`PageHandle`) or, with `placement`, opened as a float or window (`PageSurface`).
+/// `lx.nav.open`: a handle at once. A `{ page }` pushed on the main stack is a `PageHandle`;
+/// with `placement` it is a float or window `PageSurface`. `{ app }` opens a sheet, `{ url }`
+/// a browser tab.
 fn open(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
     let target = nav_target(&target_val).map_err(js_error)?;
+    let (options_obj, given) = options_of(options, "lx.nav.open")?;
+    let has = |key: &str| given.iter().any(|given| given == key);
     let (name, params) = match target {
         NavTarget::Page { name, params } => (name, params),
-        NavTarget::Tab { .. } | NavTarget::App(_) | NavTarget::Url(_) => {
+        NavTarget::App(app) => {
+            let sheet = match options_obj.as_ref() {
+                Some(obj) => app_sheet_request(obj).map_err(js_error)?,
+                None => None,
+            };
+            let Some(sheet) = sheet else {
+                return Err(js_invalid(
+                    "lx.nav.open({ app }) takes { placement: 'sheet' }; lx.nav.go({ app }) opens it in the main area, and the Control app places one with lx.control.workspace.open",
+                ));
+            };
+            return crate::surface::open_app_sheet(&ctx, app, sheet);
+        }
+        NavTarget::Url(url) => return crate::surface::open_url(&ctx, url, options_obj),
+        NavTarget::Tab { .. } => {
             return Err(js_invalid(
-                "lx.nav.open only takes a { page } target; use lx.nav.go(...) for { tab }, { app }, or { url }",
+                "a tab is switched to with lx.nav.go({ tab }); lx.nav.open takes { page }, { app } or { url }",
+            ));
+        }
+        NavTarget::Declared(_) => {
+            return Err(js_invalid(
+                "a declared surface is shown with lx.nav.go({ declared }); the Control app keeps a handle with lx.control.workspace.openDeclared",
             ));
         }
     };
-    let options_obj = match options
-        .0
-        .filter(|value| !value.is_undefined() && !value.is_null())
-    {
-        Some(value) => Some(
-            value
-                .into_object()
-                .filter(|obj| !obj.is_array())
-                .ok_or_else(|| js_invalid("lx.nav.open options must be a plain object"))?,
-        ),
-        None => None,
-    };
-    let given: Vec<String> = match options_obj.as_ref() {
-        Some(obj) => obj
-            .keys_as::<String>()?
-            .into_iter()
-            .filter(|key| {
-                obj.get::<_, JSValue>(key.as_str())
-                    .is_ok_and(|value| !value.is_undefined())
-            })
-            .collect(),
-        None => Vec::new(),
-    };
-    let has = |key: &str| given.iter().any(|given| given == key);
     if let Some(stack) = ["replace", "reuse"].into_iter().find(|key| has(key)) {
         return Err(js_invalid(format!(
             "{stack} moves the main stack; use lx.nav.go({{ page }}, {{ {stack}: true }})"
@@ -1018,7 +1002,7 @@ fn reset(ctx: JSContext, target: JSValue) -> JSResult<JSObject> {
     let target_url = match nav_target(&target).map_err(js_error)? {
         NavTarget::Page { name, params } => configured_page_url(&lxapp, &name, params.as_ref())?,
         NavTarget::Tab { name, params } => tab_url(&lxapp, &name, params.as_ref())?,
-        NavTarget::App(_) | NavTarget::Url(_) => {
+        NavTarget::App(_) | NavTarget::Url(_) | NavTarget::Declared(_) => {
             return Err(js_invalid("reset takes a { page } or { tab } target"));
         }
     };
@@ -1082,7 +1066,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     register_nav_property(ctx)
 }
 
-// Typed by hand in the prelude: `go`'s return depends on its target, which
+// Typed by hand in the prelude: `open`'s return depends on its target, which
 // js_api cannot express.
 fn nav_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     let namespace = JSObject::new(ctx);

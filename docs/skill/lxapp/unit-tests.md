@@ -34,6 +34,11 @@ await notes.unmount();
   due; `hide()`/`show()` pause and resume `every`.
 - A hook or page timer that fails unhandled lands in `notes.failures` and makes
   `unmount` reject; pass `unhandled: 'allow'` to assert them.
+- `liveValue(initial)` is a `Live` to give `createLxMock`; its `set` plays the
+  host reporting a change. `notes.env` is one for `page.env`: start it with
+  `mount(page, { env })`, change it with `notes.env.set(...)`.
+- `await notes.refresh()` is a pull to refresh. `await using notes = await mount(…)`
+  unmounts at the end of the scope.
 
 ## GPU View: `render`
 

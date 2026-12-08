@@ -1,6 +1,6 @@
 // A Rust struct the TS declarations skip (`#[ts_skip]`) has a hand-written TS twin; their field
 // names must agree, or an option is silently ignored or a result field goes undeclared.
-// Twins are paired through the registrations: `fn location(ts_params = "options?: GetLocationOptions") = get_location;`
+// Twins are paired through the registrations: `fn location(ts_params = "options?: LocationOptions") = get_location;`
 // with `async fn get_location(ctx: JSContext, options: Optional<JSLocationOptions>)`.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

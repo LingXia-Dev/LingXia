@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.view.HapticFeedbackConstants
 import org.json.JSONObject
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
@@ -39,18 +40,25 @@ internal object LxAppDevice {
         }
     }
 
+    /** `kind` is "selection", "short" or "long". */
     @JvmStatic
-    fun vibrate(longVibration: Boolean) {
+    fun haptics(kind: String) {
         val activity = LxApp.getCurrentActivity()
         if (activity == null) {
-            LxLog.w(TAG, "vibrate: current activity is null")
+            LxLog.w(TAG, "haptics: current activity is null")
             return
         }
         activity.runOnUiThread {
             try {
-                vibrate(activity, longVibration)
+                if (kind == "selection") {
+                    // The constant a View's haptic() plays; a view-borne pulse also honours the
+                    // person's touch-feedback setting, which a raw vibration ignores.
+                    activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                } else {
+                    vibrate(activity, kind == "long")
+                }
             } catch (e: Exception) {
-                LxLog.e(TAG, "Failed to vibrate", e)
+                LxLog.e(TAG, "Failed to play haptics", e)
             }
         }
     }

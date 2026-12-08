@@ -33,14 +33,14 @@ pub(super) fn init_app(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
     Ok(())
 }
 
-/// `lx.host.appearancePreference` — the product's light/dark preference. Every context gets it; each call
-/// authorizes, so only the Control app and control surfaces get past it.
-pub(super) fn init_host(ctx: &JSContext, host: &JSObject) -> JSResult<()> {
+/// `lx.control.preferences.appearance` — the product's light/dark preference. Every context gets it;
+/// each call authorizes, so only the Control app and control surfaces get past it.
+pub(super) fn init_host(ctx: &JSContext, preferences: &JSObject) -> JSResult<()> {
     let namespace = JSObject::new(ctx);
     namespace.set("get", JSFunc::new(ctx, get_preference)?.name("get")?)?;
     namespace.set("set", JSFunc::new(ctx, set_preference)?.name("set")?)?;
     namespace.set("watch", JSFunc::new(ctx, watch_preference)?.name("watch")?)?;
-    host.set("appearancePreference", namespace)?;
+    preferences.set("appearance", namespace)?;
     Ok(())
 }
 
@@ -133,7 +133,7 @@ fn watch_preference(
             },
         )?;
         let callback =
-            crate::callback::reported(&ctx, "lx.host.appearancePreference.watch", callback)?;
+            crate::callback::reported(&ctx, "lx.control.preferences.appearance.watch", callback)?;
         let last_revision = Rc::new(Cell::new(0));
         let last: Rc<std::cell::RefCell<Option<String>>> = Rc::default();
         let event_revision = last_revision.clone();

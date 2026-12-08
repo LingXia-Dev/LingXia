@@ -212,7 +212,7 @@ mod tests {
         let min_runtime = format!("{floor_major}.{floor_minor}.0");
         std::fs::write(
             dir.path().join("lingxia.yaml"),
-            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  homeAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n",
+            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  controlAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n",
         )
         .unwrap();
         std::fs::create_dir_all(dir.path().join("native")).unwrap();

@@ -3240,7 +3240,9 @@ fn resolve_lxapp_dir(project_root: &Path, requested_appid: Option<&str>) -> Resu
             .home_app_id
             .as_deref()
             .ok_or_else(|| {
-                anyhow!("this host has no local control lxapp; rebuilding requires app.homeAppId")
+                anyhow!(
+                    "this host has no local control lxapp; rebuilding requires app.controlAppId"
+                )
             })?,
     };
     let path = config
@@ -3456,7 +3458,7 @@ mod tests {
         std::fs::write(
             root.path().join("lingxia.yaml"),
             "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  \
-             productVersion: 1.0.0\n  platforms: [android]\n  homeAppId: demo\nresources:\n  bundles:\n    \
+             productVersion: 1.0.0\n  platforms: [android]\n  controlAppId: demo\nresources:\n  bundles:\n    \
              - type: lxapp\n      appId: demo\n      path: lxapp\n",
         )
         .unwrap();
@@ -4058,7 +4060,7 @@ mod tests {
         assert!(!state.test_run_active());
     }
 
-    const HOST_YAML: &str = "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  homeAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n";
+    const HOST_YAML: &str = "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  controlAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n";
 
     /// A host project whose embed build wrote `lxapp/dist`.
     fn host_project() -> tempfile::TempDir {
@@ -4400,7 +4402,7 @@ mod tests {
         let project = temp.path();
         std::fs::write(
             project.join("lingxia.yaml"),
-            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  homeAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: home\n    - type: lxapp\n      appId: settings\n      path: settings\n",
+            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  controlAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: home\n    - type: lxapp\n      appId: settings\n      path: settings\n",
         )
         .unwrap();
 

@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LxError, type TerminalColorSchemeDetails, type TerminalSettingsPatch, type TerminalSettingsSnapshot } from '@lingxia/logic';
+import { LxError } from '@lingxia/logic';
+import type {
+  TerminalColorSchemeDetails,
+  TerminalSettingsPatch,
+  TerminalSettingsSnapshot,
+} from '@lingxia/logic/internal/terminal-settings';
 import { createLxMock, mount } from '@lingxia/logic/testing';
 import settingsPage from '../pages/settings/index.ts';
 import { PACKAGED, mergeSchemes, toneOf } from '../pages/settings/schemes.ts';
 
 const light: TerminalColorSchemeDetails = {
   name: 'lingxia-light',
-  source: 'built_in',
+  source: 'builtIn',
   scheme: { ...PACKAGED[0].scheme, name: 'LingXia Light', background: '#FAFAF7', foreground: '#1A1A1A' },
 };
 const dark: TerminalColorSchemeDetails = {
   name: 'lingxia-dark',
-  source: 'built_in',
+  source: 'builtIn',
   scheme: { ...PACKAGED[0].scheme, name: 'LingXia Dark', background: '#15181D', foreground: '#E6E6E6' },
 };
 
@@ -92,8 +97,8 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     },
   };
   const lx = createLxMock({
-    supports: (feature: string) => feature === 'host.terminal',
-    host: { terminal } as never,
+    supports: (feature: string) => feature === 'control.terminal',
+    control: { terminal } as never,
   });
   return { lx, calls, snapshot: () => snapshot };
 }

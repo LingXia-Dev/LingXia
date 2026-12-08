@@ -35,7 +35,7 @@ struct JSAppUpdateIteratorStep {
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSAppUpdateResult {
-    state: String,
+    outcome: String,
 }
 
 enum AppUpdateCompletion {
@@ -69,22 +69,22 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 }
 
 fn update_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &super::app_namespace(ctx)?, "update")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "update")
 }
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace HostAppApi = super::app_namespace(ctx)?;
-        const update: "HostUpdateApi" = update_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
+        const update: "ControlUpdateApi" = update_namespace(ctx)?;
     }
 }
 
 rong::js_api! {
     fn register_update_api(ctx) {
-        namespace HostUpdateApi = update_namespace(ctx)?;
+        namespace ControlUpdateApi = update_namespace(ctx)?;
         fn check(
             ts_params = "options?: SignalOptions",
-            ts_return = "Promise<HostAppUpdateInfo | null>"
+            ts_return = "Promise<ControlUpdateInfo | null>"
         ) = check_app_update;
         fn claim(ts_return = "void") = claim_custom_update;
     }
@@ -92,16 +92,16 @@ rong::js_api! {
 
 /// The newer published host app version, or `null` when there is none.
 ///
-/// This host-level capability is restricted to the Control app. A successful
-/// check does **not** take over the built-in auto-flow — that is
+/// A successful check does **not** take over the built-in auto-flow — that is
 /// `claim()` or the result's `apply()`. Abort `signal` to stop waiting. Permission denial or a failed
 /// check claims nothing. Incompatible updates are hidden as
 /// `null`. Store-channel hosts still surface a newer feed version;
 /// `apply()` opens the store listing instead of downloading.
 ///
 /// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-/// @throws {E_INTERNAL} The update feed could not be fetched or read.
+/// @throws {E_NETWORK} The update feed could not be fetched or read.
 async fn check_app_update(
     ctx: JSContext,
     options: rong::function::Optional<crate::task_object::SignalOptions>,
@@ -114,7 +114,13 @@ async fn check_app_update(
         host_update_service_from(&lxapp)
             .check()
             .await
-            .map_err(js_error_from_update_error)
+            .map_err(|error| match error {
+                // The feed is remote; whatever stopped the check, the caller retries later.
+                UpdateError::Io(detail) | UpdateError::Runtime(detail) => {
+                    js_error_from_business_code_with_detail(5000, detail)
+                }
+                error => js_error_from_update_error(error),
+            })
     };
     let update = crate::task_object::abortable(&ctx, signal, check).await?;
     let Some(update) = update else {
@@ -324,11 +330,11 @@ fn completion_from_event(event: &AppUpdateEvent) -> AppUpdateCompletion {
     match event {
         AppUpdateEvent::InstallRequested { .. } => {
             AppUpdateCompletion::Success(JSAppUpdateResult {
-                state: "install_requested".to_string(),
+                outcome: "installRequested".to_string(),
             })
         }
         AppUpdateEvent::StoreOpened { .. } => AppUpdateCompletion::Success(JSAppUpdateResult {
-            state: "store_opened".to_string(),
+            outcome: "storeOpened".to_string(),
         }),
         AppUpdateEvent::Failed { stage, error } => AppUpdateCompletion::Failed {
             stage: *stage,
@@ -379,14 +385,14 @@ fn js_event_from_update_event(event: AppUpdateEvent) -> JSAppUpdateEvent {
             error: None,
         },
         AppUpdateEvent::InstallRequested { .. } => JSAppUpdateEvent {
-            state: "install_requested".to_string(),
+            state: "installRequested".to_string(),
             stage: None,
             downloaded_bytes: None,
             progress: None,
             error: None,
         },
         AppUpdateEvent::StoreOpened { .. } => JSAppUpdateEvent {
-            state: "store_opened".to_string(),
+            state: "storeOpened".to_string(),
             stage: None,
             downloaded_bytes: None,
             progress: None,

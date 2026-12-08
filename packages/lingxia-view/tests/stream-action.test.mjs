@@ -75,7 +75,7 @@ test('callback failure stops its producer and catalog replacement invalidates ow
   const view = setup(); let stream;
   const render = view => { stream = useAction(view.actions.ticks, { onData() { throw Error('bad payload'); } }); return h('text'); };
   describe(render, view); stream.run(); const [request] = frames(); event(request.id, 0, 1);
-  await flush(); assert.equal(stream.status, 'failed'); assert.deepEqual(stream.error, { code: 'E_INTERNAL', message: 'bad payload', data: { code: 'VIEW_ERROR', message: 'bad payload' } });
+  await flush(); assert.equal(stream.status, 'failed'); assert.deepEqual(stream.error, { name: 'LxError', code: 'E_INTERNAL', message: 'bad payload', data: { code: 'VIEW_ERROR', message: 'bad payload' } });
   assert.equal(frames()[0].kind, 'cancel');
   stream.run(); frames();
   configureActions({ __names: ['ticks'], __modes: { ticks: 'stream' } });
@@ -105,10 +105,9 @@ test('a stream without onData still reports its result', async () => {
   assert.throws(() => describe(() => { useAction(view.actions.ticks, { onData: 1 }); return h('text'); }, view), /VIEW_ACTION: onData is a function/);
 });
 
-test('a stream refuses a listener that is not a function, and a second iterator', () => {
+test('a stream refuses a second iterator', () => {
   const view = setup();
   const stream = view.actions.ticks();
-  assert.throws(() => stream.on('data', 1), /VIEW_STREAM: invalid listener/);
   stream[Symbol.asyncIterator]();
   assert.throws(() => stream[Symbol.asyncIterator](), /VIEW_STREAM: only one iterator is allowed/);
   stream.cancel(); frames();

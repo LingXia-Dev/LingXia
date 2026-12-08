@@ -1,13 +1,13 @@
 import type {
   ConfiguredPageName,
+  GoOptions,
   JsonData,
   JsonValue,
   Live,
   NavCurrent,
   NavMessages,
-  NavParams,
   NavResult,
-  OverlaySurfaceSize,
+  SurfaceSize,
   PageHandle,
   PageTarget,
   SurfaceFloatPosition,
@@ -41,32 +41,14 @@ export function definePlugin<T extends object>(api: T): T {
   return api;
 }
 
-/** Standard cancellation value returned by `lx.plugin.open` when a flow ends without a result. */
-export interface PluginCanceledResult {
-  /** Fixed cancellation marker (`'canceled'`). */
-  readonly status: 'canceled';
-}
+/** How a plugin entry page is shown by `lx.plugin.open`: as `placement` takes it in `lx.nav.open`. */
+export type PluginPlacement = 'main' | 'float' | 'window';
 
-/**
- * Type guard that checks whether a plugin flow result resolved as canceled (`{ status: 'canceled' }`).
- * Useful when the plugin's own result object does not define a `status` discriminant.
- */
-export function isPluginCanceled(value: unknown): value is PluginCanceledResult {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { status?: unknown }).status === 'canceled'
-  );
-}
-
-/** How a plugin entry page can be presented by `lx.plugin.open`. */
-export type PluginPlacement = 'push' | 'float' | 'window';
-
-/** Presentation options for `lx.plugin.open` (`push`, `float`, or `window`). */
-export type PluginOpenPresentation =
+/** Where `lx.plugin.open` shows the flow's entry page: pushed on the main stack, a float, or a window. */
+export type PluginOpenOptions =
   | {
-      /** Push onto the host lxapp's navigation stack (default). */
-      readonly placement?: 'push';
+      /** Push onto the host lxapp's main stack (default). */
+      readonly placement?: 'main';
       readonly position?: never;
       readonly size?: never;
       readonly interaction?: never;
@@ -78,18 +60,21 @@ export type PluginOpenPresentation =
       /** Where the float anchors (`'center' | 'bottom' | 'left' | 'right' | 'top'`). */
       readonly position?: SurfaceFloatPosition;
       /** Float size hint (logical px or percentage). */
-      readonly size?: OverlaySurfaceSize;
+      readonly size?: SurfaceSize;
       /** Backdrop / dismissal interaction rules. */
       readonly interaction?: SurfaceInteraction;
       readonly chrome?: never;
     }
   | {
-      /** Present in a separate desktop window (degrades to `'float'` on mobile hosts). */
+      /**
+       * A separate desktop window. Where the host has no windows it throws `E_NOT_SUPPORTED`
+       * (`reason: 'placementUnsupported'`); pass `['window', 'float']` to fall back.
+       */
       readonly placement: 'window';
       /** Window decoration (`'system'` or `'full'`). */
       readonly chrome?: WindowChrome;
       /** Window size in logical pixels. */
-      readonly size?: OverlaySurfaceSize;
+      readonly size?: SurfaceSize;
       /** Window interaction rules. */
       readonly interaction?: SurfaceInteraction;
       readonly position?: never;
@@ -101,92 +86,76 @@ export type PluginOpenPresentation =
        */
       readonly placement: readonly PluginPlacement[];
       readonly position?: SurfaceFloatPosition;
-      readonly size?: OverlaySurfaceSize;
+      readonly size?: SurfaceSize;
       readonly interaction?: SurfaceInteraction;
       readonly chrome?: WindowChrome;
     };
 
-/** Launch options passed to `lx.plugin.open(page, options)`. */
-export type PluginOpenOptions<Params = Record<string, JsonValue>> = PluginOpenPresentation & {
-  /** Initial parameters delivered to the plugin entry page's `onLoad`. */
-  readonly params?: Params;
-};
-
-type PluginOpenRest<N extends ConfiguredPageName> = {} extends NavParams<N>
-  ? [options?: PluginOpenOptions<NavParams<N>>]
-  : [
-      options: PluginOpenPresentation & {
-        /** Initial parameters delivered to the plugin entry page's `onLoad`. */
-        readonly params: NavParams<N>;
-      },
-    ];
-
-type PluginFlowResult<N extends ConfiguredPageName> = [NavResult<N>] extends [never]
+type PluginFlowValue<N extends ConfiguredPageName> = [NavResult<N>] extends [never]
   ? JsonValue
   : [NavResult<N>] extends [void]
     ? JsonValue
     : NavResult<N>;
 
+/** How a plugin flow ended: `ok` with what `lx.plugin.close(value)` gave, or `canceled` without one. */
+export type PluginFlowResult<R = JsonValue> =
+  | {
+      /** The flow closed with a value. */
+      readonly status: 'ok';
+      /** What `lx.plugin.close(value)` passed. */
+      readonly value: R;
+    }
+  | {
+      /** The flow ended without a value: closed without one, or its pages left another way. */
+      readonly status: 'canceled';
+    };
+
 /** Flow lifecycle API exposed at `lx.plugin` inside an `lxplugin`. */
 export interface PluginFlowApi {
   /**
-   * Pushes a page owned by this plugin onto the host lxapp's navigation stack and resolves when
-   * the flow closes (`lx.plugin.close(result)`) or cancels (`{ status: 'canceled' }`).
-   *
-   * When `page` declares `result: type<T>()` in `definePage(...)`, the resolved value type is
-   * inferred automatically from that page.
-   *
+   * Show a page owned by this plugin, as `options.placement` says, and settle when the flow ends:
+   * `ok` with `lx.plugin.close(value)`'s value, or `canceled`. When `page` declares
+   * `result: type<T>()` in `definePage(...)`, `value` is typed from it.
+   * @example
+   * ```ts
+   * const outcome = await lx.plugin.open({ page: 'confirm', params: { amount: 12 } }, { placement: 'float' });
+   * if (outcome.status === 'ok') use(outcome.value);
+   * ```
    * @throws {E_INVALID_STATE} The host lxapp is hidden or another plugin flow is already open.
    * @throws {E_NOT_FOUND} `page` is not declared in `lxplugin.json`.
+   * @supports nav.window
+   * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows: `reason` `'placementUnsupported'`.
    */
   open<N extends ConfiguredPageName>(
-    page: N,
-    ...options: PluginOpenRest<N>
-  ): Promise<PluginFlowResult<N> | PluginCanceledResult>;
+    target: PageTarget<N>,
+    options?: PluginOpenOptions,
+  ): Promise<PluginFlowResult<PluginFlowValue<N>>>;
 
-  /**
-   * Explicit result-type overload for `lx.plugin.open<Result>(page, options)` when the entry page
-   * does not declare `result: type<...>()` or a custom flow result type is preferred.
-   */
+  /** As above, with the flow's value type given when the entry page declares none. */
   open<Result, N extends ConfiguredPageName = ConfiguredPageName>(
-    page: N,
-    ...options: PluginOpenRest<N>
-  ): Promise<Result | PluginCanceledResult>;
+    target: PageTarget<N>,
+    options?: PluginOpenOptions,
+  ): Promise<PluginFlowResult<Result>>;
 
   /**
    * Pops all pages of this plugin's active flow from the host stack and settles the `open()`
-   * promise (`result` when provided, or `{ status: 'canceled' }` when omitted).
+   * promise: `ok` with `result` when given, `canceled` without.
    * @throws {E_INVALID_ARG} `result` is not JSON-serializable.
    */
   close<Result = JsonValue>(result?: Result & JsonData<Result>): Promise<void>;
 }
 
-/** Target passed to `lx.nav.go` inside an `lxplugin` (scoped strictly to this plugin's pages). */
+/** Target passed to `lx.nav.go` and `lx.plugin.open` inside an `lxplugin` (scoped strictly to this plugin's pages). */
 export type PluginNavTarget<N extends ConfiguredPageName = ConfiguredPageName> = PageTarget<N>;
 
-/** Scoped navigation namespace exposed at `lx.nav` inside an `lxplugin`. */
+/** Scoped navigation namespace exposed at `lx.nav` inside an `lxplugin`: `lx.nav` limited to this plugin's pages. */
 export interface PluginNavApi {
-  /** Push a page owned by this plugin while its flow is open, and settle once it is on screen. */
-  go<N extends ConfiguredPageName>(target: PageTarget<N>): Promise<void>;
-  /** Return to the topmost open instance of a plugin page within the active flow, or open it. */
-  go<N extends ConfiguredPageName>(
-    target: PageTarget<N>,
-    options: {
-      /** Return to the topmost open instance within this plugin's flow. */
-      readonly reuse: true;
-      /** With no open instance, replace the current plugin page instead of pushing. */
-      readonly replace?: boolean;
-    },
-  ): Promise<void>;
-  /** Replace the current plugin page within the active flow. */
-  go<N extends ConfiguredPageName>(
-    target: PageTarget<N>,
-    options: {
-      /** Replace instead of push. */
-      readonly replace: true;
-    },
-  ): Promise<void>;
-  /** Push a page owned by this plugin and return its handle synchronously (`.opened`, `.result`, `.send`, `.onMessage`, `.close`). */
+  /**
+   * Go to a page owned by this plugin while its flow is open, and settle once it is on screen:
+   * pushed, or as `options` say. `reuse` and `replace` stay within the flow.
+   */
+  go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
+  /** Push a page owned by this plugin and return its handle at once (`.opened`, `.result`, `.send`, `.onMessage`, `.close`). */
   open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
   /** Pop `n` pages within this plugin's active flow, stopping at the flow's entry page. */
   back(n?: number): Promise<void>;
@@ -200,7 +169,7 @@ export type PluginAppApi = Omit<globalThis.Lx['app'], 'update' | 'tabBar' | 'mor
 /** Scoped `lx` runtime surface seen by code inside an `lxplugin`. */
 export type PluginLx = Omit<
   globalThis.Lx,
-  'nav' | 'app' | 'shell' | 'host' | 'automation'
+  'nav' | 'app' | 'host' | 'control'
 > & {
   /** Plugin page flow control (`open` and `close`). */
   readonly plugin: PluginFlowApi;
