@@ -111,7 +111,7 @@ async fn open_file_with_viewer(
     request: OpenFile,
     viewer: OpenFileViewer,
 ) -> JSResult<()> {
-    let runtime = &*lxapp.runtime;
+    let runtime = &*lxapp.platform;
     match viewer {
         OpenFileViewer::Auto => {
             if lingxia_service::file::preview_file(runtime, request.clone())
@@ -585,7 +585,7 @@ async fn run_file_picker(
     };
     let app = lxapp.clone();
     let work = async move {
-        lingxia_service::file::pick_files(&*app.runtime, request)
+        lingxia_service::file::pick_files(&*app.platform, request)
             .await
             .map_err(js_error)
     };
@@ -675,7 +675,7 @@ async fn pick_directory_scoped(
     };
     let app = lxapp.clone();
     let work = async move {
-        lingxia_service::file::pick_directory(&*app.runtime, request)
+        lingxia_service::file::pick_directory(&*app.platform, request)
             .await
             .map_err(js_error)
     };

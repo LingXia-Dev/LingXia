@@ -10,17 +10,17 @@ pub use lingxia_service::file::{
 
 /// Opens a file for in-app review using the platform's preview UI.
 pub async fn review(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
-    lingxia_service::file::preview_file(&*app.runtime, request).await
+    lingxia_service::file::preview_file(&*app.platform, request).await
 }
 
 /// Opens a file or URL in an external app chosen by the host platform.
 pub async fn open_external(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
-    lingxia_service::file::open_in_other_app(&*app.runtime, request).await
+    lingxia_service::file::open_in_other_app(&*app.platform, request).await
 }
 
 /// Reveals a file or directory in the host platform's file manager.
 pub async fn reveal_in_file_manager(app: &crate::LxApp, path: &Path) -> crate::Result<()> {
-    lingxia_service::file::reveal_in_file_manager(&*app.runtime, path).await
+    lingxia_service::file::reveal_in_file_manager(&*app.platform, path).await
 }
 
 /// Presents a file picker; `Dismissed` when the person closes it.
@@ -30,7 +30,7 @@ pub async fn reveal_in_file_manager(app: &crate::LxApp, path: &Path) -> crate::R
 /// Desktop returns the original file, iOS a copy, Android and Harmony a
 /// reference to the original.
 pub async fn pick_file(app: &crate::LxApp, request: PickFiles) -> crate::Result<PickedFiles> {
-    lingxia_service::file::pick_files(&*app.runtime, request).await
+    lingxia_service::file::pick_files(&*app.platform, request).await
 }
 
 /// Presents a directory picker; `Dismissed` when the person closes it.
@@ -40,7 +40,7 @@ pub async fn pick_directory(
     app: &crate::LxApp,
     request: PickDirectory,
 ) -> crate::Result<UserChoice<PickedPath>> {
-    lingxia_service::file::pick_directory(&*app.runtime, request).await
+    lingxia_service::file::pick_directory(&*app.platform, request).await
 }
 
 /// Request builder for [`download`].

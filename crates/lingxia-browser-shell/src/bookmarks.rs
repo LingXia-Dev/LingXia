@@ -1080,7 +1080,7 @@ async fn import_html_bookmarks(
     let title = lingxia_platform::i18n::text("browser.import_bookmarks", "Import Bookmarks");
     let selected = await_or_cancel(&mut cancel, async move {
         lingxia_service::file::pick_files(
-            &*app_for_picker.runtime,
+            &*app_for_picker.platform,
             PickFiles {
                 multiple: false,
                 filters: vec![FileDialogFilter {

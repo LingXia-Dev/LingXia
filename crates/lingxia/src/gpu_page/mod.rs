@@ -951,7 +951,7 @@ pub(crate) fn video_orientation(token: Token, orientation: Option<lxapp::PageOri
     let Some(app) = lxapp::try_get(&page.appid()) else {
         return;
     };
-    if let Err(error) = app.runtime.update_orientation_ui(app.appid.clone()) {
+    if let Err(error) = app.platform.update_orientation_ui(app.appid.clone()) {
         log::warn!("full-screen orientation: {error}");
     }
 }

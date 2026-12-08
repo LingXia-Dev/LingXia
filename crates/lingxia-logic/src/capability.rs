@@ -131,7 +131,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let focused = false;
     use lingxia_platform::traits::capabilities::{HostCapabilities, Os};
     use lingxia_platform::traits::update::UpdateService;
-    let caps = app.runtime.capabilities();
+    let caps = app.platform.capabilities();
     let desktop = caps.desktop;
     let handheld = caps.handheld;
     let audio = (!focused)
@@ -154,8 +154,8 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
             Predicate::Browser => lingxia_host_config::capability::browser(),
             Predicate::Proxy => lingxia_host_config::capability::proxy(),
             Predicate::SelfUpdate => lingxia_host_config::update::self_update_allowed(
-                app.runtime.self_update_supported(),
-                app.runtime.installed_from_store(),
+                app.platform.self_update_supported(),
+                app.platform.installed_from_store(),
             ),
             Predicate::AppUse => lingxia_host_config::capability::app_use(),
             Predicate::ComputerUse => lingxia_host_config::capability::computer_use(),

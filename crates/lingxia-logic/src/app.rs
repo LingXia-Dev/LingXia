@@ -67,7 +67,7 @@ fn exit_app(ctx: JSContext) -> JSResult<()> {
     let invocation = authorization::require(&ctx, LogicRoute::AppExit)?;
     let lxapp = invocation.lxapp();
     lxapp::clear_active_display_language_session_override();
-    lxapp.runtime.exit().map_err(js_error)
+    lxapp.platform.exit().map_err(js_error)
 }
 
 /// `lx.host.badge`: a mark on the product's own system chrome, such as an unread count.
@@ -123,7 +123,7 @@ async fn clear_badge(ctx: JSContext, options: Optional<JSObject>) -> JSResult<JS
 }
 
 fn badge_capabilities(lxapp: &lxapp::LxApp) -> BadgeCapabilities {
-    lxapp.runtime.capabilities().badge
+    lxapp.platform.capabilities().badge
 }
 
 /// A surface this platform lacks rejects; one that exists but declines resolves `painted: false`.
@@ -152,12 +152,12 @@ async fn paint_badge(
     // Off the JS thread: a platform may block, and HarmonyOS answers through a
     // callback it can only wait for inside the async runtime.
     if surface != BadgeSurface::Tray && available.app_icon {
-        let runtime = lxapp.runtime.clone();
+        let runtime = lxapp.platform.clone();
         let text = text.clone();
         painted |= blocking(move || runtime.set_app_badge(&text)).await?;
     }
     if surface != BadgeSurface::AppIcon && available.tray {
-        let runtime = lxapp.runtime.clone();
+        let runtime = lxapp.platform.clone();
         let text = text.clone();
         painted |= blocking(move || runtime.set_tray_badge(&text)).await?;
     }

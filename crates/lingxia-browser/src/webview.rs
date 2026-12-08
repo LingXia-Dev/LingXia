@@ -302,10 +302,10 @@ pub(crate) fn browser_create_webview(
     let tab_path_owned = path.to_string();
     let tab_id_owned = tab_id.to_string();
 
-    let runtime_for_nav = browser_owner.runtime.clone();
+    let runtime_for_nav = browser_owner.platform.clone();
     let owner_appid_for_nav = browser_owner.appid.clone();
     let owner_session_for_nav = browser_owner.session_id();
-    let runtime_for_new_window = browser_owner.runtime.clone();
+    let runtime_for_new_window = browser_owner.platform.clone();
     let owner_appid_for_new_window = browser_owner.appid.clone();
     let owner_session_for_new_window = browser_owner.session_id();
     let tab_id_for_new_window = tab_id_owned.clone();

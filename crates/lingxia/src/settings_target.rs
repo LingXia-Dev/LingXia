@@ -177,13 +177,13 @@ trait StaticAssetReader {
 }
 
 struct PlatformAssetReader<'a> {
-    runtime: &'a lingxia_platform::Platform,
+    platform: &'a lingxia_platform::Platform,
 }
 
 impl StaticAssetReader for PlatformAssetReader<'_> {
     fn read_text(&self, path: &str) -> Result<String, String> {
         let mut reader = self
-            .runtime
+            .platform
             .read_asset(path)
             .map_err(|error| error.to_string())?;
         let mut content = String::new();
@@ -194,7 +194,7 @@ impl StaticAssetReader for PlatformAssetReader<'_> {
     }
 
     fn asset_exists(&self, path: &str) -> Result<(), String> {
-        self.runtime
+        self.platform
             .read_asset(path)
             .map(|_| ())
             .map_err(|error| error.to_string())
@@ -223,7 +223,7 @@ pub(crate) fn validate_for_startup(
     validate_with_inventory(
         app_config,
         catalog,
-        &PlatformAssetReader { runtime },
+        &PlatformAssetReader { platform: runtime },
         lxapp::host::route_policy,
         cfg!(feature = "browser-shell"),
     )

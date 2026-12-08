@@ -54,18 +54,18 @@ async fn save_to_library(ctx: JSContext, path: String) -> JSResult<()> {
         file_uri: file_uri.clone(),
     };
     let saved = if image {
-        lingxia_service::media::save_image_to_photos_album(&*lxapp.runtime, request).await
+        lingxia_service::media::save_image_to_photos_album(&*lxapp.platform, request).await
     } else {
-        lingxia_service::media::save_video_to_photos_album(&*lxapp.runtime, request).await
+        lingxia_service::media::save_video_to_photos_album(&*lxapp.platform, request).await
     };
     let Err(error) = saved else {
         return Ok(());
     };
     let probe = async {
         if image {
-            lxapp.runtime.image_info(&file_uri).await.map(drop)
+            lxapp.platform.image_info(&file_uri).await.map(drop)
         } else {
-            lxapp.runtime.video_info(&file_uri).await.map(drop)
+            lxapp.platform.video_info(&file_uri).await.map(drop)
         }
     };
     Err(js_error(super::input_failure(error, probe).await))

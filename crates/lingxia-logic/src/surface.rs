@@ -1337,7 +1337,7 @@ fn owned_browser_tab_handle(
                     return Ok(());
                 }
                 lxapp
-                    .runtime
+                    .platform
                     .close_tab(&tab_id)
                     .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
@@ -1372,7 +1372,7 @@ fn owned_browser_tab_handle(
                     ));
                 }
                 lxapp
-                    .runtime
+                    .platform
                     .activate_tab(&tab_id)
                     .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
@@ -1948,7 +1948,7 @@ async fn open_external(ctx: JSContext, url: JSValue) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let url = validate_external_url(&lxapp, &url)?;
     lxapp
-        .runtime
+        .platform
         .open_url(OpenUrlRequest {
             owner_appid: lxapp.appid.clone(),
             owner_session_id: lxapp.session_id(),
@@ -2205,7 +2205,7 @@ async fn hide_lxapp_aside(shell: &LxApp, app_id: &str, shell_surface_id: &str) -
             format!("lxapp is not active: {app_id}"),
         )
     })?;
-    app.runtime
+    app.platform
         .hide_lxapp(app_id.to_string(), app.session_id())
         .map_err(|err| surface_error(SurfaceErrorCode::Failed, err.to_string()))?;
     shell.unregister_host_aside(shell_surface_id);
@@ -2605,7 +2605,7 @@ pub(crate) fn window_placement_available(
 pub(crate) fn app_window_placement_available(ctx: &JSContext) -> JSResult<bool> {
     use lingxia_platform::traits::capabilities::HostCapabilities;
     Ok(window_placement_available(
-        &LxApp::from_ctx(ctx)?.runtime.capabilities(),
+        &LxApp::from_ctx(ctx)?.platform.capabilities(),
     ))
 }
 
@@ -2652,7 +2652,7 @@ async fn open_url_in_browser(
 ) -> JSResult<JSValue> {
     let url = lxapp_url(lxapp, raw_url)?;
     let opened = lxapp
-        .runtime
+        .platform
         .open_url(OpenUrlRequest {
             owner_appid: lxapp.appid.clone(),
             owner_session_id: lxapp.session_id(),

@@ -344,7 +344,7 @@ async fn schemes_import_file(
     };
     let picker = app.clone();
     let work = async move {
-        lingxia_service::file::pick_files(&*picker.runtime, request)
+        lingxia_service::file::pick_files(&*picker.platform, request)
             .await
             .map_err(|error| crate::i18n::js_error(error))
     };

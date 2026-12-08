@@ -134,7 +134,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         show_index_indicator,
     };
 
-    let session = match lingxia_service::media::preview_media(lxapp.runtime.clone(), request) {
+    let session = match lingxia_service::media::preview_media(lxapp.platform.clone(), request) {
         Ok(session) => session,
         Err(err) => {
             if let Some(listener) = abort_listener {
@@ -207,16 +207,16 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
 
         let result: JSResult<JSObject> = match outcome {
             Some(end) => end.map_err(js_error).and_then(|raw| {
-                    let index = clamp_item_index(raw.last_index, completed_metas.len());
-                    let result = JSObject::new(&completed_ctx);
-                    result.set("reason", raw.reason)?;
-                    result.set("index", index)?;
-                    result.set(
-                        "source",
-                        build_source_obj(&completed_ctx, index, &completed_metas)?,
-                    )?;
-                    Ok(result)
-                }),
+                let index = clamp_item_index(raw.last_index, completed_metas.len());
+                let result = JSObject::new(&completed_ctx);
+                result.set("reason", raw.reason)?;
+                result.set("index", index)?;
+                result.set(
+                    "source",
+                    build_source_obj(&completed_ctx, index, &completed_metas)?,
+                )?;
+                Ok(result)
+            }),
             None => Err(js_abort_error("media.preview aborted")),
         };
 

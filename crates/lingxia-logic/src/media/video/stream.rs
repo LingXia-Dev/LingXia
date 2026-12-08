@@ -20,7 +20,7 @@ fn ensure_platform_stream_play(shared: &Arc<VideoContextSharedState>, component_
     {
         return;
     }
-    let Ok(handle) = shared.runtime.bind_player(component_id) else {
+    let Ok(handle) = shared.platform.bind_player(component_id) else {
         return;
     };
     if let Err(err) = handle.dispatch(VideoPlayerCommand::Play) {
@@ -44,7 +44,7 @@ fn ensure_stream_decoder_shared(
     }
 
     let decoder = shared
-        .runtime
+        .platform
         .create_stream_decoder(component_id)
         .map_err(js_error)?;
     let decoder: Arc<dyn VideoStreamDecoderHandle> = decoder.into();
@@ -167,7 +167,7 @@ pub(super) fn resume_stream_session_shared(
             }
 
             let Ok(handle) = shared_for_duration
-                .runtime
+                .platform
                 .bind_player(&component_id_for_duration)
             else {
                 return;
@@ -196,7 +196,7 @@ pub(super) fn resume_stream_session_shared(
                 return;
             }
             let Ok(handle) = shared_for_ended
-                .runtime
+                .platform
                 .bind_player(&component_id_for_ended)
             else {
                 return;

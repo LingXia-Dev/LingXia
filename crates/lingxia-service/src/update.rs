@@ -67,13 +67,16 @@ pub fn has_host_app_installer() -> bool {
 
 #[derive(Clone)]
 pub struct HostAppUpdateService {
-    runtime: Arc<Platform>,
+    platform: Arc<Platform>,
     provider: &'static dyn UpdateProvider,
 }
 
 impl HostAppUpdateService {
     pub fn new(runtime: Arc<Platform>, provider: &'static dyn UpdateProvider) -> Self {
-        Self { runtime, provider }
+        Self {
+            platform: runtime,
+            provider,
+        }
     }
 
     pub async fn check(&self) -> Result<Option<UpdatePackageInfo>, UpdateError> {
@@ -91,15 +94,15 @@ impl HostAppUpdateService {
     /// platform cannot, yaml says `store`, or the OS reports a store install.
     pub fn self_update_supported(&self) -> bool {
         lingxia_host_config::update::self_update_allowed(
-            self.runtime.self_update_supported(),
-            self.runtime.installed_from_store(),
+            self.platform.self_update_supported(),
+            self.platform.installed_from_store(),
         )
     }
 
     /// Open the platform store page so the user can update through the store.
     /// Returns `true` if a store page was opened.
     pub async fn open_update_store(&self, update: &StoreUpdateInfo) -> bool {
-        match self.runtime.open_store_listing(update).await {
+        match self.platform.open_store_listing(update).await {
             Ok(()) => true,
             Err(error) => {
                 log::debug!("[lingxia] store listing not opened: {error}");
@@ -110,7 +113,7 @@ impl HostAppUpdateService {
 
     /// Prompt the user to open the store. `None` when no prompt was shown.
     pub async fn present_store_update(&self, update: &StoreUpdateInfo) -> Option<StorePrompt> {
-        match self.runtime.present_store_prompt(update).await {
+        match self.platform.present_store_prompt(update).await {
             Ok(prompt) => Some(prompt),
             Err(error) => {
                 log::debug!("[lingxia] store prompt not shown: {error}");
@@ -222,7 +225,7 @@ pub fn store_update_info(update: &UpdatePackageInfo, package_id: Option<&str>) -
 fn apply_open_store(runner: HostAppUpdateService, update: UpdatePackageInfo) -> AppUpdateApply {
     let (apply, sender) = AppUpdateApply::channel();
     let _ = rong_rt::RongExecutor::global().spawn(async move {
-        let package_id = runner.runtime.get_app_identifier().ok();
+        let package_id = runner.platform.get_app_identifier().ok();
         let info = store_update_info(&update, package_id.as_deref());
         if runner.open_update_store(&info).await {
             lingxia_update::send_app_update_event(
@@ -277,7 +280,7 @@ impl lingxia_update::AppUpdateHost for HostAppUpdateService {
         Box::pin(lingxia_transfer::scope_host_network_owner(
             "update",
             download_host_app_update_package(
-                self.runtime.clone(),
+                self.platform.clone(),
                 &update.url,
                 &update.checksum_sha256,
                 &update.version,
@@ -296,7 +299,7 @@ impl lingxia_update::AppUpdateHost for HostAppUpdateService {
             return installer(package_path);
         }
 
-        self.runtime
+        self.platform
             .install_update(package_path, info_json)
             .map_err(|error| {
                 UpdateError::runtime(format!("failed to request app update install: {error}"))

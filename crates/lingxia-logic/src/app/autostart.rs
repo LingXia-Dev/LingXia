@@ -31,7 +31,7 @@ pub(super) fn init(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
 async fn autostart_is_enabled(ctx: JSContext) -> JSResult<bool> {
     let invocation = authorization::require(&ctx, LogicRoute::AppAutostartIsEnabled)?;
     let lxapp = invocation.lxapp();
-    let runtime = lxapp.runtime.clone();
+    let runtime = lxapp.platform.clone();
     tokio::task::spawn_blocking(move || runtime.autostart_is_enabled())
         .await
         .map_err(|error| {
@@ -51,7 +51,7 @@ async fn autostart_set(ctx: JSContext, enabled: bool) -> JSResult<()> {
     };
     let invocation = authorization::require(&ctx, route)?;
     let lxapp = invocation.lxapp();
-    let runtime = lxapp.runtime.clone();
+    let runtime = lxapp.platform.clone();
     tokio::task::spawn_blocking(move || runtime.autostart_set_enabled(enabled))
         .await
         .map_err(|error| {

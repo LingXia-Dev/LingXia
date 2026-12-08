@@ -68,7 +68,7 @@ fn require_notifications(ctx: &JSContext, member: &str) -> JSResult<()> {
 pub(crate) async fn notification_permission(ctx: JSContext) -> JSResult<String> {
     let invocation = authorization::require(&ctx, LogicRoute::DevicePermission)?;
     require_notifications(&ctx, "lx.device.permission.get")?;
-    let runtime = invocation.lxapp().runtime.clone();
+    let runtime = invocation.lxapp().platform.clone();
     let state = runtime.notification_permission().await.map_err(js_error)?;
     Ok(state.as_str().to_string())
 }
@@ -81,7 +81,7 @@ pub(crate) async fn request_notification_permission(ctx: JSContext) -> JSResult<
     let invocation = authorization::require(&ctx, LogicRoute::DeviceRequestPermission)?;
     require_notifications(&ctx, "lx.device.permission.request")?;
     let app = invocation.lxapp();
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     if AttentionScope::of(&invocation).owner().is_some() {
         let current = runtime.notification_permission().await.map_err(js_error)?;
         if current != PermissionState::NotAsked {
@@ -155,7 +155,7 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     navigation::validate(&target).map_err(navigation_error)?;
     crate::capability::require(&ctx, "host.notification")?;
     let app = invocation.lxapp();
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     let mut claimed = false;
     if scope.owner().is_some() {
         // A post the OS has no answer for yet prompts on some platforms; for
@@ -240,7 +240,7 @@ async fn cancel(ctx: JSContext, id: JSValue) -> JSResult<()> {
             Ok(id)
         })?;
     crate::capability::require(&ctx, "host.notification")?;
-    let runtime = invocation.lxapp().runtime.clone();
+    let runtime = invocation.lxapp().platform.clone();
     let id = AttentionScope::of(&invocation).platform_id(&id);
     // Retire the target first: a banner the OS has not removed yet must not
     // still navigate.
@@ -254,7 +254,7 @@ async fn cancel(ctx: JSContext, id: JSValue) -> JSResult<()> {
 async fn cancel_all(ctx: JSContext) -> JSResult<()> {
     let invocation = authorization::require(&ctx, LogicRoute::AppNotificationCancelAll)?;
     crate::capability::require(&ctx, "host.notification")?;
-    let runtime = invocation.lxapp().runtime.clone();
+    let runtime = invocation.lxapp().platform.clone();
     let Some(owner) = AttentionScope::of(&invocation).owner().map(str::to_string) else {
         intent::invalidate_all();
         super::banner::dismiss_notifications(&runtime, |_, _| true);

@@ -67,7 +67,7 @@ rong::js_api! {
 /// @throws {E_INVALID_DATA} The file is not an image the platform can decode.
 async fn get_image_info_api(ctx: JSContext, path: String) -> JSResult<ImageInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
 
     let trimmed_path = path.trim();
     let resolved = super::resolve_input_file(&lxapp, trimmed_path)?;
@@ -124,7 +124,7 @@ async fn compress_image_api(
     options: Optional<JSCompressImageOptions>,
 ) -> JSResult<JSCompressImageResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
     let options = options.0.unwrap_or_default();
 
     let resolved_source = super::resolve_input_file(&lxapp, &path)?;

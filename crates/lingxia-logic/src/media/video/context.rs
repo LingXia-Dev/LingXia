@@ -36,7 +36,7 @@ pub(crate) fn for_page(
 pub struct JSVideoContext {
     pub(super) component_id: String,
     pub(super) player_handle: Arc<dyn VideoPlayerHandle>,
-    pub(super) runtime: Arc<Platform>,
+    pub(super) platform: Arc<Platform>,
     pub(super) shared: Arc<VideoContextSharedState>,
     /// Set on a GPU page: commands go to its View, which answers each one.
     pub(super) gpu: Option<GpuTarget>,
@@ -54,7 +54,7 @@ pub(super) struct StreamSourceState {
 }
 
 pub(super) struct VideoContextSharedState {
-    pub(super) runtime: Arc<Platform>,
+    pub(super) platform: Arc<Platform>,
     pub(super) stream_session: Mutex<Option<Box<dyn StreamSession>>>,
     pub(super) stream_decoder: Mutex<Option<Arc<dyn VideoStreamDecoderHandle>>>,
     pub(super) stream_epoch: Arc<AtomicU64>,
@@ -76,7 +76,7 @@ pub(super) struct VideoContextSharedState {
 impl VideoContextSharedState {
     fn new(runtime: Arc<Platform>) -> Self {
         Self {
-            runtime,
+            platform: runtime,
             stream_session: Mutex::new(None),
             stream_decoder: Mutex::new(None),
             stream_epoch: Arc::new(AtomicU64::new(0)),
@@ -105,7 +105,7 @@ impl VideoContextSharedState {
         if guard.is_some() {
             return Ok(());
         }
-        match shared.runtime.player_events(component_id) {
+        match shared.platform.player_events(component_id) {
             Ok(events) => {
                 let shared_for_handler = shared.clone();
                 let component_id = component_id.to_string();
@@ -165,7 +165,7 @@ impl JSVideoContext {
         }
 
         let lxapp = LxApp::from_ctx(ctx)?;
-        let runtime = lxapp.runtime.clone();
+        let runtime = lxapp.platform.clone();
         if page.renderer() == lxapp::PageRenderer::Gpu {
             return Ok(Self {
                 shared: Arc::new(VideoContextSharedState::new(runtime.clone())),
@@ -177,7 +177,7 @@ impl JSVideoContext {
                     }),
                 ),
                 component_id,
-                runtime,
+                platform: runtime,
                 gpu: Some(GpuTarget { page }),
             });
         }
@@ -205,7 +205,7 @@ impl JSVideoContext {
         Ok(Self {
             component_id,
             player_handle: handle.into(),
-            runtime,
+            platform: runtime,
             shared,
             gpu: None,
         })

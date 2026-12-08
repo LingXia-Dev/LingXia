@@ -361,7 +361,7 @@ impl LxApp {
     ) -> Result<(), lingxia_error::Error> {
         let capsule_rect = if self.get_navbar_state(&page.path()).is_custom_navigation() {
             let measured = match self
-                .runtime
+                .platform
                 .measure_page_chrome_capsule(self.appid.clone())
                 .await
             {
@@ -388,14 +388,14 @@ impl LxApp {
         });
         // Desktop has no mobile overlay bar, so immersive content needs no inset there.
         let immersive_tabbar_inset = || {
-            self.runtime
+            self.platform
                 .capabilities()
                 .handheld
                 .map_or(0.0, |h| h.immersive_tabbar_inset)
         };
         let bottom_inset = if has_immersive_tabbar {
             match self
-                .runtime
+                .platform
                 .measure_page_chrome_tabbar_inset(self.appid.clone())
                 .await
             {
@@ -415,7 +415,7 @@ impl LxApp {
         let size_class = Some(
             crate::lxapp::surface::window_controller(
                 crate::lxapp::surface::PRIMARY_WINDOW,
-                &self.runtime,
+                &self.platform,
             )
             .size_class(),
         );
@@ -456,7 +456,7 @@ impl LxApp {
         revision: u64,
     ) -> Result<(), lingxia_error::Error> {
         match self
-            .runtime
+            .platform
             .apply_page_chrome_revision(self.appid.clone(), revision)
             .await
         {
@@ -547,7 +547,7 @@ impl LxApp {
             };
         }
         if let Err(error) = self
-            .runtime
+            .platform
             .apply_lxapp_appearance(&self.appid, resolved.is_dark())
         {
             {

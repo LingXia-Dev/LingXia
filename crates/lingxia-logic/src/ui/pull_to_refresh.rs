@@ -13,14 +13,14 @@ pub(super) fn start(app: &LxApp, page: &PageInstance) -> JSResult<()> {
             "page.refresh requires enablePullDownRefresh: true in the page config",
         ));
     }
-    app.runtime
+    app.platform
         .start_pull_down_refresh(&app.appid, page.webtag().key())
         .map_err(js_error)
 }
 
 /// Put `page`'s refresh indicator away.
 pub(super) fn stop(app: &LxApp, page: &PageInstance) -> JSResult<()> {
-    app.runtime
+    app.platform
         .stop_pull_down_refresh(&app.appid, page.webtag().key())
         .map_err(js_error)
 }

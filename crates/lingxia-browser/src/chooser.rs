@@ -103,7 +103,7 @@ pub(crate) async fn browser_choose_files(
 ) -> FileChooserResponse {
     if request.allow_directories {
         return match owner
-            .runtime
+            .platform
             .pick_directory(PickDirectory {
                 title: Some("Choose folder".to_string()),
                 default_path: None,
@@ -125,7 +125,7 @@ pub(crate) async fn browser_choose_files(
     }
 
     match owner
-        .runtime
+        .platform
         .pick_files(PickFiles {
             multiple: request.allow_multiple,
             filters: file_filters_from_accept_types(&request.accept_types),

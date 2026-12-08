@@ -976,7 +976,7 @@ fn refresh_host_chrome(appid: &str, app: &LxApp) {
     if !has_tabbar && !has_page {
         return;
     }
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     let appid = appid.to_string();
     std::mem::drop(crate::executor::spawn(async move {
         if has_page {

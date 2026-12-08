@@ -2687,7 +2687,7 @@ fn build_tab_bars(
     // show the running product, not the framework glyph.
     super::chrome::set_default_icon_path(
         switcher_app
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("lingxia.png")
@@ -3147,7 +3147,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             if path.is_absolute() {
                 uri.clone()
             } else {
-                resolve_asset_path(owner.runtime.asset_dir(), uri)
+                resolve_asset_path(owner.platform.asset_dir(), uri)
                     .map(|path| path.to_string_lossy().into_owned())
                     .unwrap_or_default()
             }
@@ -3156,7 +3156,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             lxapp_auxiliary_icon_path(key)
         }
         Some(SurfaceIcon::BuiltIn { name }) if name == "terminal" => owner
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("design")
@@ -3164,7 +3164,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             .to_string_lossy()
             .into_owned(),
         Some(SurfaceIcon::BuiltIn { name }) if name == "browser" => owner
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("design")
@@ -3334,7 +3334,7 @@ fn build_sidebar_header_actions(app: &LxApp) -> Vec<WindowsShellHeaderActionLayo
                 id: crate::static_settings::STATIC_SETTINGS_ACTION_ID.to_string(),
                 label: lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserSettings),
                 icon_path: app
-                    .runtime
+                    .platform
                     .asset_dir()
                     .join("icons")
                     .join("design")
@@ -3545,7 +3545,7 @@ fn lxapp_auxiliary_icon_path(appid: &str) -> String {
     };
     shell_owner_appid()
         .and_then(|owner_appid| lxapp::try_get(&owner_appid))
-        .and_then(|owner| resolve_asset_path(owner.runtime.asset_dir(), &panel_icon))
+        .and_then(|owner| resolve_asset_path(owner.platform.asset_dir(), &panel_icon))
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or(panel_icon)
 }
@@ -3795,7 +3795,7 @@ fn resolved_sidebar_action_icon_path(app: &LxApp, icon: Option<&str>) -> String 
     let Some(icon) = icon else {
         return String::new();
     };
-    resolve_asset_path(app.runtime.asset_dir(), icon)
+    resolve_asset_path(app.platform.asset_dir(), icon)
         .map(|path| path.to_string_lossy().to_string())
         .unwrap_or_else(|| icon.to_string())
 }
@@ -8008,7 +8008,7 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
             BrowserPageMenuAction::OpenExternal if is_web_url => {
                 if let Some(app) = lxapp::try_get(&appid) {
                     lingxia_platform::traits::links::open_url_detached(
-                        app.runtime.clone(),
+                        app.platform.clone(),
                         OpenUrlRequest {
                             owner_appid: appid.clone(),
                             owner_session_id: app.session_id(),
@@ -8524,7 +8524,7 @@ fn hide_panel_target(appid: &str, panel_id: &str, target: PanelTarget) -> Result
         } => {
             if let Some(panel) = lxapp::try_get(&panel_appid)
                 && let Err(err) = panel
-                    .runtime
+                    .platform
                     .hide_lxapp(panel_appid.clone(), panel.session_id())
             {
                 log::error!("failed to close Windows panel lxapp {panel_appid}: {err}");

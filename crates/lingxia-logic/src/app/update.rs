@@ -339,7 +339,7 @@ fn completion_from_event(event: &AppUpdateEvent) -> AppUpdateCompletion {
 }
 
 fn host_update_service_from(lxapp: &LxApp) -> HostAppUpdateService {
-    HostAppUpdateService::new(lxapp.runtime.clone(), lxapp::provider::update_provider())
+    HostAppUpdateService::new(lxapp.platform.clone(), lxapp::provider::update_provider())
 }
 
 fn is_terminal_event(event: &AppUpdateEvent) -> bool {

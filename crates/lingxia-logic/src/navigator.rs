@@ -224,7 +224,7 @@ fn register_host_control_surface_bundle(
         return Err(authorization::denial_error(denied));
     }
     let manifest = format!("{target_appid}/lxapp.json");
-    lxapp.runtime.read_asset(&manifest).map_err(|_| {
+    lxapp.platform.read_asset(&manifest).map_err(|_| {
         js_error(lingxia_error::Error::not_found(format!(
             "{label} is not bundled by this host"
         )))

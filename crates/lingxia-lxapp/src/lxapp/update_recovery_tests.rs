@@ -261,7 +261,7 @@ fn downloaded_draft_cannot_inherit_control_surface_authority() {
     let surface = Arc::new(
         LxApp::new_with_session_class_for_test(
             f.appid.clone(),
-            f.manager.runtime.clone(),
+            f.manager.platform.clone(),
             f.manager.executor.clone(),
             AppSessionClass::ControlSurface,
         )

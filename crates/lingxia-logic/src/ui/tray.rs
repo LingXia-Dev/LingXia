@@ -59,13 +59,13 @@ fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
     };
     require_tray(&ctx)?;
     if let Some(icon) = patch.icon {
-        lxapp.runtime.set_tray_icon(&icon).map_err(js_error)?;
+        lxapp.platform.set_tray_icon(&icon).map_err(js_error)?;
     }
     if let Some(title) = title {
-        lxapp.runtime.set_tray_title(&title).map_err(js_error)?;
+        lxapp.platform.set_tray_title(&title).map_err(js_error)?;
     }
     if let Some(visible) = patch.visible {
-        lxapp.runtime.set_tray_visible(visible).map_err(js_error)?;
+        lxapp.platform.set_tray_visible(visible).map_err(js_error)?;
     }
     Ok(())
 }
@@ -86,10 +86,10 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
             let handler = crate::callback::reported(&ctx, "lx.host.tray.onClick", handler)?;
             let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
             if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0 {
-                let _ = lxapp.runtime.set_tray_click_intercept(true);
+                let _ = lxapp.platform.set_tray_click_intercept(true);
             }
             let off = app_handler_unsub(&ctx, "lx.host.tray.click", token);
-            let runtime = lxapp.runtime.clone();
+            let runtime = lxapp.platform.clone();
             // Guard against a double `off()`: a second call must not decrement the count
             // again (which would underflow and break future interception).
             let unsubscribed = std::sync::atomic::AtomicBool::new(false);
@@ -175,7 +175,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
         counts.insert(appid, items.len());
     }
 
-    lxapp.runtime.set_tray_menu(&specs).map_err(js_error)
+    lxapp.platform.set_tray_menu(&specs).map_err(js_error)
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {

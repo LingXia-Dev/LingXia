@@ -160,7 +160,7 @@ async fn get_location(
 
     let request = async {
         lxapp
-            .runtime
+            .platform
             .current_location(config)
             .await
             .map_err(js_error)

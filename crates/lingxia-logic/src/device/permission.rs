@@ -100,7 +100,7 @@ async fn permission(ctx: JSContext, name: String) -> JSResult<String> {
         other => {
             let invocation = authorization::require(&ctx, LogicRoute::DevicePermission)?;
             require_feature(&ctx, "lx.device.permission.get", other)?;
-            let runtime = invocation.lxapp().runtime.clone();
+            let runtime = invocation.lxapp().platform.clone();
             let state = runtime.permission(kind(other)).await.map_err(js_error)?;
             Ok(state.as_str().to_string())
         }
@@ -126,7 +126,7 @@ async fn request_permission(ctx: JSContext, name: String) -> JSResult<String> {
             let invocation = authorization::require(&ctx, LogicRoute::DeviceRequestPermission)?;
             require_feature(&ctx, "lx.device.permission.request", other)?;
             let app = invocation.lxapp();
-            let runtime = app.runtime.clone();
+            let runtime = app.platform.clone();
             if AttentionScope::of(&invocation).owner().is_some() {
                 let current = runtime.permission(kind(other)).await.map_err(js_error)?;
                 if current != PermissionState::NotAsked {

@@ -75,10 +75,10 @@ fn download_fallback_dir(path: &Path) -> Result<PathBuf, lingxia_error::Error> {
 }
 
 async fn open_file_for_user(app: &LxApp, request: OpenFile) -> Result<(), Error> {
-    match lingxia_service::file::preview_file(&*app.runtime, request.clone()).await {
+    match lingxia_service::file::preview_file(&*app.platform, request.clone()).await {
         Ok(()) => Ok(()),
         Err(_review_error) => {
-            lingxia_service::file::open_in_other_app(&*app.runtime, request).await
+            lingxia_service::file::open_in_other_app(&*app.platform, request).await
         }
     }
 }
@@ -224,10 +224,10 @@ async fn reveal_download_route(
     let fallback_dir = download_fallback_dir(&reveal_path)?;
 
     await_or_cancel(&mut cancel, async move {
-        match lingxia_service::file::reveal_in_file_manager(&*app.runtime, &reveal_path).await {
+        match lingxia_service::file::reveal_in_file_manager(&*app.platform, &reveal_path).await {
             Ok(()) => Ok(()),
             Err(e) if e.is(lingxia_error::code::NOT_SUPPORTED) => app
-                .runtime
+                .platform
                 .open_url(OpenUrlRequest {
                     owner_appid: app.appid.clone(),
                     owner_session_id: app.session_id(),

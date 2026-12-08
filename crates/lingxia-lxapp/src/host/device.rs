@@ -14,7 +14,7 @@ fn make_phone_call_impl(
     lxapp: &LxApp,
     params: &MakePhoneCallParams,
 ) -> Result<(), lingxia_error::Error> {
-    lxapp.runtime.make_phone_call(&params.phone_number)
+    lxapp.platform.make_phone_call(&params.phone_number)
 }
 
 host_api!(MakePhoneCall, MakePhoneCallParams, (), |lxapp, params| {
@@ -40,7 +40,7 @@ async fn open_url_impl(
 
     let target = OpenUrlTarget::parse(options.target.as_deref());
     lxapp
-        .runtime
+        .platform
         .open_url(OpenUrlRequest {
             owner_appid: lxapp.appid.clone(),
             owner_session_id: lxapp.session_id(),

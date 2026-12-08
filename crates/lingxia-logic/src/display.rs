@@ -63,7 +63,7 @@ fn resolved_orientation(lxapp: &LxApp) -> Option<&'static str> {
 /// screen's shape when nothing locks it.
 fn current_orientation(lxapp: &LxApp) -> &'static str {
     resolved_orientation(lxapp).unwrap_or_else(|| {
-        let screen = lxapp.runtime.screen_info();
+        let screen = lxapp.platform.screen_info();
         if screen.width > screen.height {
             ORIENTATION_LANDSCAPE
         } else {
@@ -98,7 +98,7 @@ pub(crate) fn apply_page_orientation_lock(
     page.set_orientation_lock(lock);
 
     lxapp
-        .runtime
+        .platform
         .update_orientation_ui(lxapp.appid.clone())
         .map_err(js_error)?;
 

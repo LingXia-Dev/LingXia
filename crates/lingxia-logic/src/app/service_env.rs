@@ -70,7 +70,7 @@ fn set_service_env(ctx: JSContext, env: String) -> JSResult<HostServiceEnvSwitch
     };
     let exit_error = invocation
         .lxapp()
-        .runtime
+        .platform
         .exit()
         .err()
         .map(|err| err.to_string());

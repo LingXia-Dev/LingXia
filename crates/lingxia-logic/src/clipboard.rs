@@ -92,7 +92,7 @@ async fn read(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObject> 
 async fn clear(ctx: JSContext) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     lxapp
-        .runtime
+        .platform
         .clear_clipboard()
         .await
         .map_err(map_platform_error)
@@ -110,7 +110,7 @@ async fn clear(ctx: JSContext) -> JSResult<()> {
 async fn types(ctx: JSContext) -> JSResult<rong::JSArray> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let peeked = lxapp
-        .runtime
+        .platform
         .clipboard_kinds()
         .await
         .map_err(map_platform_error)?;
@@ -131,7 +131,7 @@ async fn types(ctx: JSContext) -> JSResult<rong::JSArray> {
 async fn write_item(ctx: &JSContext, item: ClipboardWrite) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
     lxapp
-        .runtime
+        .platform
         .write_clipboard(item)
         .await
         .map_err(map_platform_error)
@@ -148,7 +148,7 @@ async fn read_contents(
         None
     };
     match lxapp
-        .runtime
+        .platform
         .read_clipboard(ClipboardRead {
             kind,
             image_output_path,

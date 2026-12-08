@@ -518,7 +518,7 @@ fn open_side_panel_page(url: &str, owner: Option<&str>) -> Result<Value, String>
         // aside browser over the main, as the Logic API does.
         let opened = run_async(async {
             owner
-                .runtime
+                .platform
                 .open_url(OpenUrlRequest {
                     owner_appid: owner.appid.clone(),
                     owner_session_id: owner.session_id(),

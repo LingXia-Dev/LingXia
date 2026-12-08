@@ -30,5 +30,5 @@ fn haptics(ctx: JSContext, kind: Optional<String>) -> JSResult<()> {
         }
     };
     let lxapp = LxApp::from_ctx(&ctx)?;
-    lxapp.runtime.vibrate(long).map_err(js_error)
+    lxapp.platform.vibrate(long).map_err(js_error)
 }

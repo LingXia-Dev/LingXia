@@ -222,7 +222,7 @@ fn install_url_surface_bridge() {
                 url_surface_new_window_policy(url_callback, url, |url| {
                     if let Some(app) = lxapp::try_get(&app_id) {
                         lingxia_platform::traits::links::open_url_detached(
-                            app.runtime.clone(),
+                            app.platform.clone(),
                             OpenUrlRequest {
                                 owner_appid: app_id.clone(),
                                 owner_session_id: session_id,

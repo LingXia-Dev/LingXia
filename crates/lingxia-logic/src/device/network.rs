@@ -202,7 +202,7 @@ fn add_listener(
     latest: Arc<Mutex<Option<JSNetworkInfoResult>>>,
 ) -> Option<NetworkListener> {
     let appid = lxapp.appid.clone();
-    let changes = match lxapp.runtime.watch_network() {
+    let changes = match lxapp.platform.watch_network() {
         Ok(changes) => changes,
         Err(err) => {
             warn!("lx.network.status cannot follow connectivity: {err}");
@@ -227,7 +227,7 @@ fn add_listener(
 fn seed(ctx: &JSContext, lxapp: &Arc<LxApp>, latest: Arc<Mutex<Option<JSNetworkInfoResult>>>) {
     let lxapp = lxapp.clone();
     ctx.spawn_task(async move {
-        let info = match lxapp.runtime.network_status().await {
+        let info = match lxapp.platform.network_status().await {
             Ok(status) => normalize_network_info(&status),
             Err(err) => {
                 warn!("lx.network.status could not read the current status: {err}");

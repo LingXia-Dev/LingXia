@@ -167,7 +167,7 @@ rong::js_api! {
 /// @throws {E_INVALID_DATA} The file is not a video: no readable video track.
 async fn get_video_info_api(ctx: JSContext, path: String) -> JSResult<JSVideoInfoResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
 
     let trimmed_path = path.trim();
     let resolved = super::resolve_input_file(&lxapp, trimmed_path)?;
@@ -211,7 +211,7 @@ async fn extract_video_thumbnail_api(
     options: Optional<JSVideoThumbnailOptions>,
 ) -> JSResult<JSVideoThumbnailResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
     let options = options.0.unwrap_or_default();
 
     let resolved_source = super::resolve_input_file(&lxapp, &path)?;
@@ -287,7 +287,7 @@ fn compress_video_api(
     let options = options.0.unwrap_or_default();
     crate::task_object::validate_abort_signal(options.signal.as_ref())?;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = lxapp.runtime.clone();
+    let runtime = lxapp.platform.clone();
 
     let resolved_source = super::resolve_input_file(&lxapp, &path)?;
     let source_uri = resolved_source.to_string_lossy().into_owned();

@@ -61,7 +61,7 @@ async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
     }
 
     let result = lxapp
-        .runtime
+        .platform
         .share(ShareRequest {
             title,
             text,

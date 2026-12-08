@@ -48,7 +48,7 @@ async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSOb
     };
 
     let app = lxapp.clone();
-    let work = async move { Ok(lingxia_service::media::scan_code(&*app.runtime, request).await) };
+    let work = async move { Ok(lingxia_service::media::scan_code(&*app.platform, request).await) };
     let owner = crate::ui::owner_end(&lxapp);
     let scanned = crate::pick::abortable(
         &ctx,

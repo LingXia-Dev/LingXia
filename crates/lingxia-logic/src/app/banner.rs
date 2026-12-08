@@ -56,7 +56,7 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
             decode_show(options).map_err(|error| error.at_argument(1))
         })?;
     let app = invocation.lxapp();
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     let scope = AttentionScope::of(&invocation);
     // Scoped and checked before anything is shown, like a notification target.
     let mut targets = Vec::with_capacity(raw_targets.len());
@@ -142,7 +142,7 @@ pub(super) async fn present_notification(
         background: DesktopBannerBackground::System,
     };
     let source = source_of(&scope, &app);
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     let turn = call_order::take();
     let pending = turn
         .run(runtime.show_banner(&request, source.as_ref()))
@@ -203,7 +203,7 @@ async fn dismiss(ctx: JSContext, id: JSValue) -> JSResult<()> {
             Ok(id)
         })?;
     crate::capability::require(&ctx, "host.banner")?;
-    let runtime = invocation.lxapp().runtime.clone();
+    let runtime = invocation.lxapp().platform.clone();
     let id = AttentionScope::of(&invocation).platform_id(&id);
     let turn = call_order::take();
     turn.run(async { runtime.dismiss_banner(&id) })

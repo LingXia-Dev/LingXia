@@ -232,7 +232,7 @@ async fn run_pick(
     };
 
     let arr: Vec<MediaKey> =
-        match lingxia_service::media::pick_media(&*lxapp.runtime, request).await {
+        match lingxia_service::media::pick_media(&*lxapp.platform, request).await {
             Ok(UserChoice::Chosen(picked)) => picked.into_iter().map(MediaKey::from).collect(),
             Ok(UserChoice::Dismissed) => return Ok(None),
             Err(err) => return Err(js_error(err)),
@@ -323,7 +323,7 @@ async fn run_pick(
                 &ext,
                 None,
                 async |dest_path: &Path| {
-                    MediaTools::copy_library_item(&*lxapp.runtime, uri, dest_path, media_kind)
+                    MediaTools::copy_library_item(&*lxapp.platform, uri, dest_path, media_kind)
                         .await
                         .map_err(js_error)
                 },

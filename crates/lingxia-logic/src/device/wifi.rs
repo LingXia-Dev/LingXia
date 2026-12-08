@@ -61,7 +61,7 @@ fn ensure_wifi_connected_callback(ctx: &JSContext) -> JSResult<()> {
 
     let lxapp = LxApp::from_ctx(ctx)?;
     let appid = lxapp.appid.clone();
-    let changes = lxapp.runtime.watch_wifi().map_err(js_error)?;
+    let changes = lxapp.platform.watch_wifi().map_err(js_error)?;
     let task = changes.for_each(move |report| {
         info!("WifiConnected native report received: {:?}", report);
         let payload_json = normalize_wifi_connected_payload(&report);
@@ -134,11 +134,11 @@ async fn ensure_wifi_started(ctx: &JSContext) -> JSResult<()> {
         return Ok(());
     }
     let lxapp = LxApp::from_ctx(ctx)?;
-    let wifi_enabled = lxapp.runtime.is_wifi_enabled().map_err(js_error)?;
+    let wifi_enabled = lxapp.platform.wifi_enabled().map_err(js_error)?;
     if !wifi_enabled {
         return Err(js_error_from_business_code(12009));
     }
-    lxapp.runtime.start_wifi().await.map_err(js_error)?;
+    lxapp.platform.start_wifi().await.map_err(js_error)?;
     ctx.set_state(WifiStarted(true));
     Ok(())
 }
@@ -161,7 +161,7 @@ async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult
     let work = async {
         ensure_wifi_started(&ctx).await?;
         lxapp
-            .runtime
+            .platform
             .connect_wifi(&ssid, password.as_deref())
             .await
             .map_err(js_error)
@@ -182,7 +182,7 @@ async fn get_wifi_list(
     let signal = options.0.and_then(|options| options.signal);
     let work = async {
         ensure_wifi_started(&ctx).await?;
-        let reports = lxapp.runtime.scan_wifi().await.map_err(js_error)?;
+        let reports = lxapp.platform.scan_wifi().await.map_err(js_error)?;
         Ok(reports
             .into_iter()
             .map(|report| wifi_info(report, 0, false))
@@ -198,7 +198,7 @@ async fn get_wifi_list(
 async fn get_connected_wifi(ctx: JSContext) -> JSResult<WifiInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     ensure_wifi_started(&ctx).await?;
-    let report = lxapp.runtime.connected_wifi().await.map_err(js_error)?;
+    let report = lxapp.platform.connected_wifi().await.map_err(js_error)?;
     Ok(wifi_info(report, 100, true))
 }
 

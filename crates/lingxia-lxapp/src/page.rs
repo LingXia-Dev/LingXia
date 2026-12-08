@@ -905,10 +905,10 @@ impl PageInstance {
         }
         let page_weak_for_lx = Arc::downgrade(&self.inner);
         let lxapp = self.owning_lxapp();
-        let runtime_for_nav = lxapp.runtime.clone();
+        let runtime_for_nav = lxapp.platform.clone();
         let appid_for_nav = self.appid();
         let session_id_for_nav = lxapp.session_id();
-        let runtime_for_new_window = lxapp.runtime.clone();
+        let runtime_for_new_window = lxapp.platform.clone();
         let appid_for_new_window = self.appid();
         let session_id_for_new_window = lxapp.session_id();
         let isolated = self.inner.isolated;
@@ -3011,7 +3011,7 @@ impl PageInstance {
         }
 
         // 6. Perform the native navigation
-        (*lxapp.runtime).navigate(
+        (*lxapp.platform).navigate(
             self.appid(),
             target_page.webtag().key().to_string(),
             nav_type.to_animation(),
@@ -3069,7 +3069,7 @@ impl PageInstance {
             // Back must restore selection as well as visibility.
             let _ = lxapp.with_tabbar_mut(|tabbar| restore_tabbar_after_back(tabbar, &path));
 
-            (*lxapp.runtime).navigate(
+            (*lxapp.platform).navigate(
                 self.appid(),
                 dest.webtag().key().to_string(),
                 NavigationType::Backward.to_animation(),

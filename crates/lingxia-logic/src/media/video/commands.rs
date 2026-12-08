@@ -77,7 +77,7 @@ impl JSVideoContext {
         }
 
         let decoder = self
-            .runtime
+            .platform
             .create_stream_decoder(&self.component_id)
             .map_err(js_error)?;
         let decoder: Arc<dyn VideoStreamDecoderHandle> = decoder.into();

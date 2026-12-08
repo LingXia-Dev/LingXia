@@ -77,7 +77,7 @@ async fn choose_download_directory(
     let app_for_picker = app.clone();
     let result = await_or_cancel(&mut cancel, async move {
         lingxia_service::file::pick_directory(
-            &*app_for_picker.runtime,
+            &*app_for_picker.platform,
             PickDirectory {
                 title: Some("Choose Download Folder".to_string()),
                 default_path: Some(current_dir),
