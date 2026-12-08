@@ -46,6 +46,10 @@ pub struct LxAppStartupOptions {
     pub panel_id: String,
     #[serde(skip)]
     pub sheet: Option<SheetPresentation>,
+    /// The lxapp a sheet opens above, fixed when the open was asked for: the
+    /// open runs later, and by then another lxapp may be in front.
+    #[serde(skip)]
+    pub(crate) opener: Option<std::sync::Weak<LxApp>>,
 }
 
 impl serde::Serialize for LxAppStartupOptions {

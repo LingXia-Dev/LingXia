@@ -23,6 +23,12 @@
     return new Error(detail);
   };
   const isAbort = (error) => error != null && error.code === "E_ABORT";
+  // Why a surface that never opened closed: `close()` came first, or its opener closed first.
+  const refusedReason = (error) => {
+    if (isAbort(error)) return "api";
+    if (error != null && error.code === "E_INVALID_STATE" && error.reason === "appClosed") return "opener";
+    return "failed";
+  };
 
   function signalOf(options) {
     if (options === undefined) return undefined;
@@ -142,8 +148,9 @@
         },
         (error) => {
           if (state.everOpened || state.opened !== request) return;
-          end(state, isAbort(error) ? "api" : "failed");
-          if (!isAbort(error)) report("the surface did not open", error);
+          const reason = refusedReason(error);
+          end(state, reason);
+          if (reason === "failed") report("the surface did not open", error);
         },
       ),
     );

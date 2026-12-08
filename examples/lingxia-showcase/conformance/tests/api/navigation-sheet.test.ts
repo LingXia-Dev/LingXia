@@ -183,6 +183,72 @@ test('a sheet rises over its opener, reports how it closed, and keeps one at a t
   });
 });
 
+/** Gallery stays closed: it is not open now, nor a moment later. */
+async function galleryStaysClosed(t: Fixture, what: string): Promise<void> {
+  const manager = t.automation.lxapps;
+  await eventually(() => manager.list(), (list) => !isOpen(list, GALLERY), { describe: what });
+  await new Promise<void>((resolve) => setTimeout(resolve, 2_000));
+  expect(isOpen(await manager.list(), GALLERY), `${what}, 2 s later`).toBe(false);
+}
+
+test('a sheet whose opener closes before it shows never shows', {
+  id: 'NAV-SHEET-007',
+  covers: ['lx.nav.open', 'AppSurface.opened', 'AppSurface.closed'],
+  app: SHOWCASE_APP_ID,
+  timeout: 120_000,
+}, async (t) => {
+  if (!await supportsSheets(t)) return t.skip('the host has no app sheets (nav.appSheet)');
+  await closeAll(t);
+  t.defer(() => closeAll(t));
+  const manager = t.automation.lxapps;
+  const chat = t.automation.lxapp(CHAT);
+  const openChat = async () => {
+    await t.app.logic.eval(({ lx }, app) => { void lx.nav.go({ app }); return 'scheduled'; }, CHAT);
+    await eventually(async () => (await manager.current()).appId, (appid) => appid === CHAT, { describe: 'chat full screen' });
+    await eventually(() => chat.logic.eval(() => true), (ready) => ready, { describe: 'chat Logic', retryIf: () => true });
+  };
+
+  await t.step('the opener leaves at once: the handle settles with opener', async () => {
+    await openChat();
+    // Chat leaves in the same turn it asks for the sheet; its Logic outlives the close.
+    await chat.logic.eval(({ lx }, app) => {
+      const g = globalThis as Record<string, unknown>;
+      const outcome: { opened?: string; closed?: string } = {};
+      g.__sheetOutcome = outcome;
+      const sheet = lx.nav.open({ app }, { placement: 'sheet' });
+      sheet.opened.then(
+        () => { outcome.opened = 'resolved'; },
+        (error: { code?: string; reason?: string }) => { outcome.opened = `${error.code}/${error.reason}`; },
+      );
+      void sheet.closed.then((event) => { outcome.closed = event.reason; });
+      void lx.nav.leaveApp();
+      return 'asked';
+    }, GALLERY);
+    const outcome = await eventually(
+      () => chat.logic.eval(() => (globalThis as Record<string, unknown>).__sheetOutcome as { opened?: string; closed?: string }),
+      (outcome) => outcome.opened !== undefined && outcome.closed !== undefined,
+      { describe: 'the sheet handle to settle', retryIf: () => true },
+    );
+    // Refused before it showed, or shown first and closed with its opener: either way the opener took it.
+    expect(['E_INVALID_STATE/appClosed', 'resolved']).toContain(outcome.opened);
+    expect(outcome.closed).toBe('opener');
+    await galleryStaysClosed(t, 'the sheet not to show over the lxapp in front');
+    expect((await manager.current()).appId).toBe(SHOWCASE_APP_ID);
+  });
+
+  await t.step('the opener is closed at once: the sheet does not show over the next lxapp', async () => {
+    await closeAll(t);
+    await openChat();
+    await chat.logic.eval(({ lx }, app) => {
+      void lx.nav.open({ app }, { placement: 'sheet' }).closed;
+      return 'asked';
+    }, GALLERY);
+    await manager.close({ app: CHAT });
+    await galleryStaysClosed(t, 'the sheet not to show once its opener closed');
+    expect((await manager.current()).appId).toBe(SHOWCASE_APP_ID);
+  });
+});
+
 test('the opener keeps running under its sheet, and a reopen returns the same handle', {
   id: 'NAV-SHEET-006',
   covers: ['lx.nav.open', 'AppSurface.closed'],

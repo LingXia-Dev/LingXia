@@ -4784,7 +4784,7 @@ impl LxApp {
             .get()
             .map(|gate| gate.enter(&self.appid))
             .transpose()?;
-        let _open_guard = self
+        let open_guard = self
             .presentation_open_lock
             .lock()
             .unwrap_or_else(|err| err.into_inner());
@@ -4793,6 +4793,7 @@ impl LxApp {
                 "LxApp instance has been terminated",
             ));
         }
+        sheet_opener(&options)?;
         // A reused session (close then navigateToApp before delayed destroy)
         // still carries the scheme from last show. Re-resolve Auto now so the
         // capsule and overlays paint in the product's current scheme.
@@ -4813,6 +4814,7 @@ impl LxApp {
         if self.session.is_cancelled() {
             self.session.revive();
         }
+        let asked_by_opener = options.opener.is_some();
         let result = self.open_claimed(options, began_opening);
         if result.is_err() {
             if began_opening {
@@ -4827,6 +4829,19 @@ impl LxApp {
                     .platform
                     .hide_lxapp(self.appid.clone(), self.session.id);
                 self.release_open_region(requested_region);
+            }
+        }
+        // A cold sheet its opener outlived has launched Logic and a first page that never show;
+        // retire it so the next open starts clean instead of reusing that half-open instance.
+        if began_opening
+            && asked_by_opener
+            && result
+                .as_ref()
+                .is_err_and(|error| error.reason() == Some("appClosed"))
+        {
+            drop(open_guard);
+            if let Some(manager) = get_lxapps_manager() {
+                let _ = manager.retire_instance(&self.clone_arc());
             }
         }
         result
@@ -5139,14 +5154,27 @@ impl LxApp {
             // sheet or a full-screen lxapp dismisses any currently active sheet.
             let next_is_sheet = startup_options.open_mode
                 == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet;
-            let next = next_is_sheet.then(|| ActiveSheet {
-                appid: self.appid.clone(),
-                opener: runtime_ops::get_current_lxapp().0,
-            });
+            // A sheet opened without a calling lxapp (host control) goes above the one in front.
+            let front = (next_is_sheet && startup_options.opener.is_none())
+                .then(|| runtime_ops::get_current_lxapp().0);
             let prev = {
                 let mut slot = active_sheet_slot()
                     .lock()
                     .unwrap_or_else(|err| err.into_inner());
+                // Checked under the slot lock: an opener's close marks it closed before it
+                // releases the slot, so either this sees it closed or that release sees this sheet.
+                let next = if next_is_sheet {
+                    let opener = match sheet_opener(&startup_options)? {
+                        Some(opener) => opener,
+                        None => front.unwrap_or_default(),
+                    };
+                    Some(ActiveSheet {
+                        appid: self.appid.clone(),
+                        opener,
+                    })
+                } else {
+                    None
+                };
                 std::mem::replace(&mut *slot, next)
             };
             if let Some(other) = prev.filter(|sheet| sheet.appid != self.appid) {
@@ -5257,6 +5285,10 @@ impl LxApp {
                 return Ok(());
             }
 
+            let mut options = options;
+            if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet {
+                options.opener = self.self_weak.get().cloned();
+            }
             let app = manager.ensure_lxapp(appid.clone(), options.release_type)?;
             app.open(options)?;
         }
@@ -5643,6 +5675,30 @@ fn active_sheet_slot() -> &'static std::sync::Mutex<Option<ActiveSheet>> {
     static ACTIVE_SHEET: std::sync::OnceLock<std::sync::Mutex<Option<ActiveSheet>>> =
         std::sync::OnceLock::new();
     ACTIVE_SHEET.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// The lxapp the sheet `options` opens goes above, when the open named one. Rejects
+/// `E_INVALID_STATE` (`appClosed`) once that lxapp has closed: the sheet must not show
+/// over whichever lxapp is in front by then.
+fn sheet_opener(options: &LxAppStartupOptions) -> Result<Option<String>, lingxia_error::Error> {
+    let Some(opener) = options.opener.as_ref() else {
+        return Ok(None);
+    };
+    match opener.upgrade() {
+        Some(app)
+            if !app.session.is_retired()
+                && !matches!(
+                    app.status(),
+                    LxAppSessionStatus::Closed | LxAppSessionStatus::Closing
+                ) =>
+        {
+            Ok(Some(app.appid.clone()))
+        }
+        _ => Err(lingxia_error::Error::invalid_state(
+            "the lxapp that opened this sheet closed before it showed",
+        )
+        .with_reason("appClosed")),
+    }
 }
 
 /// Tell the opener's `AppSurface` handle that the sheet showing `appid` closed.
@@ -7788,5 +7844,73 @@ mod manifest_reload_tests {
         assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
 
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);
+    }
+}
+
+#[cfg(test)]
+mod sheet_opener_tests {
+    use super::*;
+    use lingxia_platform::traits::app_runtime::LxAppOpenMode;
+
+    #[test]
+    fn a_sheet_never_opens_once_the_lxapp_that_asked_for_it_has_closed() {
+        let _host = crate::headless_webviews();
+        let root = std::env::temp_dir().join(format!("lingxia-sheet-opener-{}", Uuid::new_v4()));
+        let platform = Platform::new(
+            root.join("data").display().to_string(),
+            root.join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .expect("test platform");
+        let manager = LxApps::new(platform, LxAppWorkers::init(1), 2);
+        let ids = [
+            format!("app.lingxia.sheet-opener.{}", Uuid::new_v4()),
+            format!("app.lingxia.sheet.{}", Uuid::new_v4()),
+        ];
+        for id in &ids {
+            register_synthetic_lxapp(id.clone());
+        }
+        let opener = manager
+            .ensure_lxapp(ids[0].clone(), Channel::Release)
+            .unwrap();
+        let sheet = manager
+            .ensure_lxapp(ids[1].clone(), Channel::Release)
+            .unwrap();
+        let asked_by = |opener: Weak<LxApp>| {
+            let mut options = LxAppStartupOptions::default()
+                .set_open_mode(LxAppOpenMode::Sheet)
+                .set_sheet(Some(Default::default()));
+            options.opener = Some(opener);
+            options
+        };
+
+        opener.set_status(LxAppSessionStatus::Opened);
+        assert_eq!(
+            sheet_opener(&asked_by(Arc::downgrade(&opener))).unwrap(),
+            Some(ids[0].clone()),
+            "an open opener holds the sheet, whichever lxapp is in front"
+        );
+
+        let closing = [LxAppSessionStatus::Closing, LxAppSessionStatus::Closed];
+        let gone = closing
+            .into_iter()
+            .map(|status| (Some(status), Arc::downgrade(&opener)))
+            .chain([(None, Weak::new())]);
+        for (status, weak) in gone {
+            if let Some(status) = status {
+                opener.set_status(status);
+            }
+            let error = sheet.open(asked_by(weak)).unwrap_err();
+            assert_eq!(
+                (error.code(), error.reason()),
+                (lingxia_error::code::INVALID_STATE, Some("appClosed")),
+                "{status:?}"
+            );
+            assert_eq!(sheet.current_open_region(), None, "no region claimed");
+            assert_eq!(sheet.status(), LxAppSessionStatus::Closed);
+        }
+        for id in &ids {
+            manager.retire_lxapp(id).unwrap();
+        }
     }
 }

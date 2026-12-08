@@ -1889,8 +1889,8 @@ true
      */
     readonly opened: Promise<void>;
     /**
-     * Settles once, when the surface closes, whoever closed it; also when it failed to open,
-     * with `reason: 'failed'`. Never rejects.
+     * Settles once, when the surface closes, whoever closed it; also when it never opened:
+     * `reason: 'failed'`, or `'opener'` when its opener closed first. Never rejects.
      */
     readonly closed: Promise<SurfaceClosedEvent>;
     /**

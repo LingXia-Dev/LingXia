@@ -368,7 +368,9 @@ declare global {
      * Open another lxapp as a bottom sheet over this one, and return its handle at once. One
      * sheet shows at a time: opening another lxapp, as a sheet or in the main area, closes this
      * one. Opening the same lxapp again returns the same handle and applies the new options.
-     * Without sheets (desktop) the app opens as usual and `placement` is `'main'`.
+     * Without sheets (desktop) the app opens as usual and `placement` is `'main'`. The sheet
+     * belongs to this app: if this app closes before it shows, it never shows, and `closed`
+     * settles with `reason: 'opener'`.
      * @example
      * ```ts
      * const cart = lx.nav.open({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
@@ -376,7 +378,7 @@ declare global {
      * ```
      * @supports nav.appSheet
      * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
-     * @throws {E_INVALID_STATE} On `opened`: on a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`.
+     * @throws {E_INVALID_STATE} On `opened`: on a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`. This app closed before the sheet showed: `reason` `'appClosed'`.
      */
     open(target: AppTarget, options: OpenAppSheetOptions): AppSurface;
     /**
@@ -3352,8 +3354,8 @@ export type SurfaceBase = {
      */
     readonly opened: Promise<void>;
     /**
-     * Settles once, when the surface closes, whoever closed it; also when it failed to open,
-     * with `reason: 'failed'`. Never rejects.
+     * Settles once, when the surface closes, whoever closed it; also when it never opened:
+     * `reason: 'failed'`, or `'opener'` when its opener closed first. Never rejects.
      */
     readonly closed: Promise<SurfaceClosedEvent>;
     /**
