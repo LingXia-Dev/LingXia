@@ -150,7 +150,7 @@ try {
 }
 ```
 
-A View's toaster takes the same: `useToast().show(e, { fallback })` (Liuli). `lx.ui.alert({ error: e })` titles
+A View's toaster takes the same: `useToast().show(e, { fallback })` (Liuli). `lx.ui.alert(e)` titles
 a dialog with the same words. Branch on `code` (and `reason`) only to act differently:
 
 ```ts

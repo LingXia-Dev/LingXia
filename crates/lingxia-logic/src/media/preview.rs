@@ -22,14 +22,6 @@ struct RawPreviewMediaSource {
     duration_ms: Option<f64>,
 }
 
-#[derive(Debug, Clone)]
-struct RawPreviewMediaSequenceOptions {
-    sources: Vec<RawPreviewMediaSource>,
-    start_index: Option<f64>,
-    advance: Option<String>,
-    show_index_indicator: Option<bool>,
-}
-
 /// What the caller passed for one item, kept verbatim so change events and
 /// the completion result can hand the source back without the caller
 /// re-indexing their own array.
@@ -89,17 +81,26 @@ rong::js_api! {
     fn register_api(ctx) {
         namespace MediaApi = crate::media::media_namespace(ctx)?;
         fn preview(
-            ts_params = "options: PreviewMediaOptions",
+            ts_params = "source: string | PreviewMediaSource | readonly (string | PreviewMediaSource)[], options?: PreviewMediaOptions",
             ts_return = "PreviewMediaHandle"
         ) = preview_media;
     }
 }
 
-/// Show images and videos full screen. The handle comes back at once, so
-/// listeners attach before the first event.
-fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
+/// Show images and videos full screen: one path or source, or a list. The handle comes back at
+/// once, so listeners attach before the first event.
+///
+/// @example
+/// ```ts
+/// const { reason } = await lx.media.preview(['lx://userdata/a.jpg', 'lx://userdata/b.mp4'], { startIndex: 1 }).result;
+/// ```
+fn preview_media(
+    ctx: JSContext,
+    source: JSValue,
+    options: Optional<JSValue>,
+) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let parsed = parse_preview_request(&lxapp, options)?;
+    let parsed = parse_preview_request(&lxapp, source, options.0)?;
     let ParsedPreviewMediaRequest {
         items,
         metas,
@@ -358,119 +359,82 @@ fn install_on_change(
     Ok(())
 }
 
-fn parse_preview_request(lxapp: &LxApp, options: JSValue) -> JSResult<ParsedPreviewMediaRequest> {
-    if options.is_string() {
-        let path = options
-            .clone()
-            .to_rust::<String>()
-            .map_err(|_| js_invalid_parameter_error("media.preview path must be a string"))?;
-        let (item, meta) = parse_media_source(
-            lxapp,
-            RawPreviewMediaSource {
-                path: Some(path),
-                kind: None,
-                rotate: None,
-                object_fit: None,
-                duration_ms: None,
-            },
-        )?;
-        return Ok(ParsedPreviewMediaRequest {
-            items: vec![item],
-            metas: vec![meta],
-            start_index: 0,
-            advance: PreviewMediaAdvance::Manual,
-            show_index_indicator: false,
-            signal: None,
-        });
-    }
-
-    let Some(obj) = options.into_object() else {
-        return Err(js_invalid_parameter_error(
-            "media.preview expects a string path or an options object",
-        ));
-    };
-
-    let signal = parse_optional_signal(&obj)?;
-
-    let (sources, start_index, advance, show_index_indicator) =
-        if let Some(sources_value) = get_present_property(&obj, "sources") {
-            let options = parse_sequence_options(obj.clone(), sources_value)?;
-            if options.sources.is_empty() {
+/// The items, from one source or a list (a path or a source object each), then the options.
+fn parse_preview_request(
+    lxapp: &LxApp,
+    source: JSValue,
+    options: Option<JSValue>,
+) -> JSResult<ParsedPreviewMediaRequest> {
+    let listed = source.clone().into_object().and_then(JSArray::from_object);
+    let sources = match listed {
+        Some(list) => {
+            let values = list.iter_values()?.collect::<JSResult<Vec<_>>>()?;
+            if values.is_empty() {
                 return Err(js_invalid_parameter_error(
                     "media.preview requires at least one item",
                 ));
             }
-            (
-                options
-                    .sources
-                    .into_iter()
-                    .map(|item| parse_media_source(lxapp, item))
-                    .collect::<Result<Vec<_>, _>>()?,
-                normalize_start_index(options.start_index)?,
-                parse_advance(options.advance)?,
-                options.show_index_indicator,
-            )
-        } else {
-            let (source, advance, show_index_indicator) = parse_single_options(&obj)?;
-            (
-                vec![parse_media_source(lxapp, source)?],
-                0,
-                parse_advance(advance)?,
-                show_index_indicator,
-            )
-        };
-    let (items, metas): (Vec<_>, Vec<_>) = sources.into_iter().unzip();
-    let resolved_show_index_indicator = show_index_indicator.unwrap_or(items.len() > 1);
-
+            values
+                .into_iter()
+                .enumerate()
+                .map(|(index, value)| raw_source(value, Some(&format!("source[{index}]"))))
+                .collect::<JSResult<Vec<_>>>()?
+        }
+        None => vec![raw_source(source, None)?],
+    };
+    let options = match options.filter(|value| !value.is_undefined() && !value.is_null()) {
+        Some(value) => Some(value.into_object().ok_or_else(|| {
+            js_invalid_parameter_error("media.preview options must be an object")
+        })?),
+        None => None,
+    };
+    let (start_index, advance, show_index_indicator, signal) = match &options {
+        Some(obj) => (
+            read_optional_number_field(obj, "startIndex", None)?,
+            read_optional_string_field(obj, "advance", None)?,
+            read_optional_bool_field(obj, "showIndexIndicator", None)?,
+            parse_optional_signal(obj)?,
+        ),
+        None => (None, None, None, None),
+    };
+    // Every argument is checked before a path is resolved, which can fail E_NOT_FOUND.
+    let start_index = normalize_start_index(start_index)?;
+    let advance = parse_advance(advance)?;
+    let (items, metas): (Vec<_>, Vec<_>) = sources
+        .into_iter()
+        .map(|item| parse_media_source(lxapp, item))
+        .collect::<JSResult<Vec<_>>>()?
+        .into_iter()
+        .unzip();
+    let show_index_indicator = show_index_indicator.unwrap_or(items.len() > 1);
     Ok(ParsedPreviewMediaRequest {
         items,
         metas,
         start_index,
         advance,
-        show_index_indicator: resolved_show_index_indicator,
+        show_index_indicator,
         signal,
     })
 }
 
-fn parse_sequence_options(
-    obj: JSObject,
-    sources_value: JSValue,
-) -> JSResult<RawPreviewMediaSequenceOptions> {
-    let source_values: Vec<JSValue> = sources_value
-        .into_object()
-        .and_then(JSArray::from_object)
-        .ok_or_else(|| js_invalid_parameter_error("media.preview sources must be an array"))?
-        .iter_values()?
-        .collect::<JSResult<Vec<_>>>()?;
-
-    let mut sources = Vec::with_capacity(source_values.len());
-    for (index, value) in source_values.into_iter().enumerate() {
-        let field = format!("sources[{}]", index);
-        let Some(source_obj) = value.into_object() else {
-            return Err(js_invalid_parameter_error(format!(
-                "media.preview {} must be an object",
-                field
-            )));
-        };
-        sources.push(parse_raw_source_object(&source_obj, Some(field.as_str()))?);
+/// One item: a bare path, or a source object.
+fn raw_source(value: JSValue, context: Option<&str>) -> JSResult<RawPreviewMediaSource> {
+    if value.is_string() {
+        return Ok(RawPreviewMediaSource {
+            path: Some(value.to_rust::<String>()?),
+            kind: None,
+            rotate: None,
+            object_fit: None,
+            duration_ms: None,
+        });
     }
-
-    Ok(RawPreviewMediaSequenceOptions {
-        sources,
-        start_index: read_optional_number_field(&obj, "startIndex", None)?,
-        advance: read_optional_string_field(&obj, "advance", None)?,
-        show_index_indicator: read_optional_bool_field(&obj, "showIndexIndicator", None)?,
-    })
-}
-
-fn parse_single_options(
-    obj: &JSObject,
-) -> JSResult<(RawPreviewMediaSource, Option<String>, Option<bool>)> {
-    Ok((
-        parse_raw_source_object(obj, None)?,
-        read_optional_string_field(obj, "advance", None)?,
-        read_optional_bool_field(obj, "showIndexIndicator", None)?,
-    ))
+    let Some(obj) = value.into_object() else {
+        return Err(js_invalid_parameter_error(format!(
+            "media.preview {} must be a path or a source object",
+            context.unwrap_or("source")
+        )));
+    };
+    parse_raw_source_object(&obj, context)
 }
 
 fn parse_raw_source_object(

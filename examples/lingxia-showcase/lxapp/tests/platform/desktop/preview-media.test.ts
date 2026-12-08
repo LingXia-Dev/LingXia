@@ -117,7 +117,7 @@ test('present a local image and report it through the handle', {
   const started = await app.logic.eval({ timeout: 20_000 }, async ({ lx }, key, base) => {
     const png = await lx.network.download(base + '/media/sample.png').result;
     const controller = new AbortController();
-    const handle = lx.media.preview({ path: png.path, type: 'image', signal: controller.signal });
+    const handle = lx.media.preview({ path: png.path, type: 'image' }, { signal: controller.signal });
     const state: PreviewSession = {
       handle, controller, presented: false, changes: 0, completed: null, off: null,
     };
@@ -184,11 +184,10 @@ test('skip an unreachable https item and keep request indexes', {
 
   await app.logic.eval(({ lx }, key, missing, image) => {
     const controller = new AbortController();
-    const handle = lx.media.preview({
-      sources: [
-        { path: missing, type: 'image' },
-        { path: image, type: 'image', durationMs: 60000 },
-      ],
+    const handle = lx.media.preview([
+      { path: missing, type: 'image' },
+      { path: image, type: 'image', durationMs: 60000 },
+    ], {
       startIndex: 0,
       advance: 'next',
       signal: controller.signal,

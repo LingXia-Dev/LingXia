@@ -20,6 +20,7 @@ import type {
   PermissionState,
   PreviewMediaHandle,
   PreviewMediaOptions,
+  PreviewMediaSource,
   SystemDownloadsPath,
   VideoInfo,
 } from "../src/index.js";
@@ -33,6 +34,7 @@ declare const page: PageApi<{}, {}, never>;
 declare const appDownload: AppDownloadOptions;
 declare const downloadsDownload: DownloadsDownloadOptions;
 declare const previewOptions: PreviewMediaOptions;
+declare const previewSources: readonly PreviewMediaSource[];
 declare const files: FileSystemApi;
 declare const control: ControlApi;
 declare const videoInfo: VideoInfo;
@@ -84,7 +86,7 @@ lx.nav.go({ page: "detail", query: {} });
 lx.nav.go(-1);
 const appDownloadResult: DownloadTask<AppDownloadResult> = lx.network.download("https://example.com/a.bin", appDownload);
 const downloadsResult: DownloadTask<DownloadsDownloadResult> = lx.network.download("https://example.com/a.bin", downloadsDownload);
-const previewResult: PreviewMediaHandle = lx.media.preview(previewOptions);
+const previewResult: PreviewMediaHandle = lx.media.preview(previewSources, previewOptions);
 const managedFile: LxFile = files.file("lx://userdata/notes.txt");
 const textResult: Promise<string> = managedFile.text();
 const bytesResult: Promise<Uint8Array> = managedFile.bytes();

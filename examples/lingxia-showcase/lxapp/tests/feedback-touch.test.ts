@@ -39,7 +39,7 @@ test('a press answers an action sheet and a confirm on the feedback layer', {
   expect(selected.status === 'ok' ? selected.id : selected.status).toBe('Send Email');
   await expect(app.feedback.view.testId('lx-action-sheet')).toHaveCount(0, { timeout: 10_000 });
 
-  const confirmed = app.logic.eval(({ lx }) => lx.ui.confirm({ title: 'Press', message: 'Confirm with a press' }));
+  const confirmed = app.logic.eval(({ lx }) => lx.ui.confirm('Press', { message: 'Confirm with a press' }));
   await pressOnLayer(t, 'lx-modal-confirm');
   expect(await confirmed).toBe(true);
 });

@@ -22,6 +22,8 @@ lx.ui.toast("x", { tone: "warning" });
 // Missing fields and exclusive options.
 // @ts-expect-error confirm needs a title
 lx.ui.confirm({});
+// @ts-expect-error a title is a string, not options
+lx.ui.alert({ title: "Saved" });
 // @ts-expect-error upload needs its options
 lx.network.upload(url);
 // @ts-expect-error quality excludes fps

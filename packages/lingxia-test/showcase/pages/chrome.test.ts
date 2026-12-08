@@ -225,12 +225,12 @@ test("show, hide, confirm, and cancel in-app feedback overlays", {
 
   await t.step('confirm and cancel a modal', async () => {
     const confirmed = app.logic.eval(({ lx }) =>
-      lx.ui.confirm({ title: 'Coverage', message: 'Confirm this', confirmText: 'OK', cancelText: 'Cancel' }));
+      lx.ui.confirm('Coverage', { message: 'Confirm this', confirmText: 'OK', cancelText: 'Cancel' }));
     await press('lx-modal-confirm');
     expect(await confirmed).toBe(true);
 
     const canceled = app.logic.eval(({ lx }) =>
-      lx.ui.confirm({ title: 'Coverage', message: 'Cancel this' }));
+      lx.ui.confirm('Coverage', { message: 'Cancel this' }));
     await press('lx-modal-cancel');
     expect(await canceled).toBe(false);
 
@@ -247,7 +247,7 @@ test("show, hide, confirm, and cancel in-app feedback overlays", {
       const controller = new AbortController();
       (globalThis as Held).coverageAbort = controller;
       try {
-        await lx.ui.confirm({ title: 'Abort me', signal: controller.signal });
+        await lx.ui.confirm('Abort me', { signal: controller.signal });
         return 'settled';
       } catch (error) {
         return (error as { code?: string }).code ?? String(error);
@@ -267,15 +267,15 @@ test("show, hide, confirm, and cancel in-app feedback overlays", {
 
   await t.step('use acknowledgement and boolean dialogs', async () => {
     const alert = app.logic.eval(async ({ lx }) => {
-      await lx.ui.alert({ title: 'Notice' });
+      await lx.ui.alert('Notice');
       return 'acknowledged';
     });
     await press('lx-modal-confirm');
     expect(await alert).toBe('acknowledged');
-    const confirmed = app.logic.eval(({ lx }) => lx.ui.confirm({ title: 'Continue?' }));
+    const confirmed = app.logic.eval(({ lx }) => lx.ui.confirm('Continue?'));
     await press('lx-modal-confirm');
     expect(await confirmed).toBe(true);
-    const canceled = app.logic.eval(({ lx }) => lx.ui.confirm({ title: 'Continue?' }));
+    const canceled = app.logic.eval(({ lx }) => lx.ui.confirm('Continue?'));
     await press('lx-modal-cancel');
     expect(await canceled).toBe(false);
   });

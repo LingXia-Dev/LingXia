@@ -21,7 +21,7 @@ test('feedback.state() distinguishes modal toast from focused alert', {
   expect(toastState.toast?.title).toBe('Saving...');
 
   const alertPromise = t.app.logic.eval(({ lx }) =>
-    lx.ui.alert({ title: 'Notice', message: 'Modal dialog test' }),
+    lx.ui.alert('Notice', { message: 'Modal dialog test' }),
   );
   await t.app.feedback.view.testId('lx-modal').waitFor({ state: 'visible' });
   const dialogState = await t.app.feedback.state();

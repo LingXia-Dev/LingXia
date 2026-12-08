@@ -38,7 +38,7 @@ for (const kind of ['modal', 'actionsheet'] as const) {
       for (const request of ['first', 'second'] as const) {
         const label = `${request[0].toUpperCase()}${request.slice(1)}`;
         const shown = kind === 'modal'
-          ? lx.ui.confirm({ title: `${label} modal`, message: 'Answer me', confirmText: 'OK', cancelText: 'Cancel' })
+          ? lx.ui.confirm(`${label} modal`, { message: 'Answer me', confirmText: 'OK', cancelText: 'Cancel' })
           : lx.ui.actionSheet({ items: [{ id: request, label: `${label} choice` }] });
         void shown.then((result: unknown) => results.push({ request, result }));
       }

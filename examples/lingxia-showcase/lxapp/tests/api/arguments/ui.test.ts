@@ -2,15 +2,14 @@ import { ABORTED, argumentContracts, type Row } from './contract.js';
 
 // A dialog that is shown waits for a person, so these tables only refuse.
 const dialogRows: readonly Row[] = [
-  ['no options', [], 'E_INVALID_ARG'],
-  ['number options', [1], 'E_INVALID_ARG'],
-  ['no title', [{}], 'E_INVALID_ARG'],
-  ['empty title', [{ title: '' }], 'E_INVALID_ARG'],
-  ['empty string', [''], 'E_INVALID_ARG'],
-  ['number title', [{ title: 1 }], 'E_INVALID_ARG'],
-  ['unknown tone', [{ title: 't', tone: 'loud' }], 'E_INVALID_ARG'],
-  ['signal not a signal', [{ title: 't', signal: 1 }], 'E_INVALID_ARG'],
-  ['aborted signal', [{ title: 't', signal: ABORTED }], 'E_ABORT'],
+  ['no title', [], 'E_INVALID_ARG'],
+  ['empty title', [''], 'E_INVALID_ARG'],
+  ['blank title', ['  '], 'E_INVALID_ARG'],
+  ['options not object', ['t', 1], 'E_INVALID_ARG'],
+  ['number message', ['t', { message: 1 }], 'E_INVALID_ARG'],
+  ['unknown tone', ['t', { tone: 'loud' }], 'E_INVALID_ARG'],
+  ['signal not a signal', ['t', { signal: 1 }], 'E_INVALID_ARG'],
+  ['aborted signal', ['t', { signal: ABORTED }], 'E_ABORT'],
 ];
 
 argumentContracts({
@@ -18,11 +17,13 @@ argumentContracts({
     refuseOnly: true,
     rows: [
       ...dialogRows,
-      ['empty title over a failure', [{ title: '', error: { code: 'E_NETWORK' } }], 'E_INVALID_ARG'],
-      ['number fallback', [{ error: { code: 'E_INTERNAL' }, fallback: 1 }], 'E_INVALID_ARG'],
+      ['number fallback', [{ code: 'E_INTERNAL' }, { fallback: 1 }], 'E_INVALID_ARG'],
     ],
   },
-  'ui.confirm': { refuseOnly: true, rows: dialogRows },
+  'ui.confirm': {
+    refuseOnly: true,
+    rows: [...dialogRows, ['options as the title', [{ title: 't' }], 'E_INVALID_ARG']],
+  },
   'ui.actionSheet': {
     refuseOnly: true,
     rows: [

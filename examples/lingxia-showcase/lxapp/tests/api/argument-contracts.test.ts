@@ -183,7 +183,7 @@ test('raise every lx failure as an LxError, refusals included', {
     const pageNative = (globalThis as { __LX_PAGE_NATIVE__?: { startRefresh(id: string): void } }).__LX_PAGE_NATIVE__;
     return {
       refusal: await shape(() => lx.fs.exists(undefined as never)),
-      abort: await shape(() => lx.ui.confirm({ title: 'never shown', signal: aborted.signal })),
+      abort: await shape(() => lx.ui.confirm('never shown', { signal: aborted.signal })),
       reasoned: await shape(() => pageNative?.startRefresh('no-such-page')),
     };
   });

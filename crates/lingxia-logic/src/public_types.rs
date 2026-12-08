@@ -1481,8 +1481,31 @@ rong::js_api! {
     readonly result: Promise<PreviewMediaResult>;
 }"###;
 
-        /// What `lx.media.preview` shows: one path, one source, or a list.
-        type PreviewMediaOptions = r###"string | PreviewMediaSingleOptions | PreviewMediaSequenceOptions"###;
+        /// How `lx.media.preview` shows its items.
+        type PreviewMediaOptions = r###"{
+    /**
+     * The item shown first, by its index in the list; an index past either end shows the
+     * nearest item. Must be an integer.
+     * @default 0
+     */
+    startIndex?: number;
+    /**
+     * What happens when an item ends: `wait` stays on it, `next` moves on and closes after the
+     * last, `loop` moves on and wraps to the first.
+     * @default 'wait'
+     */
+    advance?: PreviewMediaAdvance;
+    /**
+     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
+     * `opened` too when nothing was on screen yet.
+     */
+    signal?: AbortSignal;
+    /**
+     * Show the `current/total` indicator at the top.
+     * @default true for more than one item
+     */
+    showIndexIndicator?: boolean;
+}"###;
 
         /// How a media preview ended.
         type PreviewMediaResult = r###"{
@@ -1501,41 +1524,6 @@ rong::js_api! {
     source: PreviewMediaShownSource;
 }"###;
 
-        /// A media preview of several items, starting at one of them.
-        type PreviewMediaSequenceOptions = r###"{
-    /**
-     * Preview list. Supports images, videos, or a mixed queue.
-     */
-    sources: readonly PreviewMediaSource[];
-    /**
-     * Initial item index in `sources`.
-     * Must be an integer.
-     * Out-of-range values are clamped by runtime.
-     * @default 0
-     */
-    startIndex?: number;
-    /**
-     * Auto behavior for the preview session.
-     *
-     * - `wait`: never auto-advance
-     * - `next`: advance to the next item; if already on the last item, close the session
-     * - `loop`: advance to the next item; if already on the last item, wrap to the first item
-     *
-     * Default: `wait`
-     */
-    advance?: PreviewMediaAdvance;
-    /**
-     * Closes the preview; the handle's `result` rejects `E_ABORT`, or `E_TIMEOUT` for an
-     * `AbortSignal.timeout`, and its `opened` too when nothing was on screen yet.
-     */
-    signal?: AbortSignal;
-    /**
-     * Show the `current/total` indicator at the top.
-     * @default true for more than one item
-     */
-    showIndexIndicator?: boolean;
-}"###;
-
         /// The item the user is (or was) looking at, handed back as the caller
         /// described it — `path` is returned verbatim, so it can be matched against
         /// the caller's own data without re-indexing an array.
@@ -1545,30 +1533,6 @@ rong::js_api! {
     path: string;
     /** Resolved media kind (after extension inference when `type` was omitted). */
     type: 'image' | 'video';
-}"###;
-
-        /// A media preview of one item.
-        type PreviewMediaSingleOptions = r###"PreviewMediaSource & {
-    /**
-     * Auto behavior for the preview session.
-     *
-     * - `wait`: never auto-advance
-     * - `next`: advance to the next item; if already on the last item, close the session
-     * - `loop`: advance to the next item; if already on the last item, wrap to the first item
-     *
-     * Default: `wait`
-     */
-    advance?: PreviewMediaAdvance;
-    /**
-     * Closes the preview; the handle's `result` rejects `E_ABORT`, or `E_TIMEOUT` for an
-     * `AbortSignal.timeout`, and its `opened` too when nothing was on screen yet.
-     */
-    signal?: AbortSignal;
-    /**
-     * Show the `current/total` indicator at the top.
-     * @default true for more than one item
-     */
-    showIndexIndicator?: boolean;
 }"###;
 
         /// One image or video in a media preview.
@@ -1771,23 +1735,9 @@ true
     confirmText?: string;
     /** Aborting it closes the dialog, and the call rejects. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
-} & ({
-    /** The question or statement. */
-    title: string;
-    /** Only with a failure. */
-    error?: undefined;
-} | {
-    /** A caught failure: the words the View's `errorText` gives its code are the title, and a cancel (`E_ABORT`) shows no dialog. */
-    error: unknown;
-    /** The title instead of the failure's words. */
-    title?: string;
-    /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
-    fallback?: string;
-})"###;
+}"###;
         /// A confirmation dialog always permits declining.
         type ConfirmOptions = r###"{
-    /** The question. */
-    title: string;
     /** Detail below the title. */
     message?: string;
     /** `'danger'` draws the confirm button as destructive. */

@@ -36,7 +36,7 @@ function fixture() {
   const lx = {
     media: {
       compressVideo(path, options) { const task = compressionTask(options.signal); tasks.push(task); return task; },
-      preview(options) { const result = deferred(); previews.push({ options, result }); options.signal.addEventListener('abort', () => result.reject(Object.assign(new Error('aborted'), { code: 'E_ABORT' }))); return { result: result.promise }; },
+      preview(sources, options) { const result = deferred(); previews.push({ sources, options, result }); options.signal.addEventListener('abort', () => result.reject(Object.assign(new Error('aborted'), { code: 'E_ABORT' }))); return { result: result.promise }; },
     },
   };
   const page = mountPage(source, { lx, console });
@@ -84,7 +84,7 @@ test('a second preview closes the first', async () => {
   const first = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'wait' });
   const second = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }, { path: 'lx://temp/b.jpg' }], advance: 'next', showIndexIndicator: false });
   await assert.rejects(first, { code: 'E_ABORT' });
-  assert.equal(f.previews[1].options.sources.length, 2);
+  assert.equal(f.previews[1].sources.length, 2);
   assert.equal(f.previews[1].options.showIndexIndicator, false);
   f.previews[1].result.resolve({ reason: 'user', index: 1, source: { path: 'lx://temp/b.jpg', type: 'image' } });
   assert.equal((await second).index, 1);

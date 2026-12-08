@@ -150,7 +150,7 @@ rong::js_api! {
 }
 
 /// Codes a person can act on get their own word; the rest read as a plain failure. The same table
-/// as the View's `errorText`, for `lx.ui.toast(e)` and `lx.ui.alert({ error })`.
+/// as the View's `errorText`, for `lx.ui.toast(e)` and `lx.ui.alert(e)`.
 fn error_word(code: &str) -> Option<&'static str> {
     Some(match code {
         "E_NETWORK" | "WEBVIEW_NETWORK" | "IMAGE_NETWORK" => "network",

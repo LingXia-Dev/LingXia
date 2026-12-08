@@ -231,8 +231,8 @@ export default definePage({
           const message = content || lx.app.t('ui.modalContent');
           const confirm = confirmText || lx.app.t('common.ok');
           const confirmed = showCancel
-            ? await lx.ui.confirm({ title, message, confirmText: confirm, cancelText: cancelText || lx.app.t('common.cancel') })
-            : (await lx.ui.alert({ title, message, confirmText: confirm }), true);
+            ? await lx.ui.confirm(title, { message, confirmText: confirm, cancelText: cancelText || lx.app.t('common.cancel') })
+            : (await lx.ui.alert(title, { message, confirmText: confirm }), true);
           page.set({ modalResult: { status: confirmed ? 'ok' : 'canceled' } });
         },
         clearModalResult() {

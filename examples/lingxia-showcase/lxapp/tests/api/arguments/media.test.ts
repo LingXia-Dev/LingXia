@@ -74,11 +74,15 @@ argumentContracts({
   'media.preview': {
     refuseOnly: true,
     rows: [
-      ['no options', [], 'E_INVALID_ARG'],
-      ['options not path or object', [1], 'E_INVALID_ARG'],
+      ['no source', [], 'E_INVALID_ARG'],
+      ['source not path or object', [1], 'E_INVALID_ARG'],
       ['no path', [{}], 'E_INVALID_ARG'],
-      ['empty sources', [{ sources: [] }], 'E_INVALID_ARG'],
-      ['number source path', [{ sources: [{ path: 1 }] }], 'E_INVALID_ARG'],
+      ['empty list', [[]], 'E_INVALID_ARG'],
+      ['number path in the list', [[{ path: 1 }]], 'E_INVALID_ARG'],
+      ['number in the list', [[1]], 'E_INVALID_ARG'],
+      ['options not object', ['a.png', 1], 'E_INVALID_ARG'],
+      ['fractional startIndex', [['a.png', 'b.png'], { startIndex: 0.5 }], 'E_INVALID_ARG'],
+      ['unknown advance', ['a.png', { advance: 'skip' }], 'E_INVALID_ARG'],
     ],
   },
   // A host without audio answers before it reads an argument; a valid player or sound would play.

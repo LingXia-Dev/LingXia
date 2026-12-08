@@ -3,14 +3,13 @@ use crate::i18n::{
 };
 use lxapp::LxApp;
 use lxapp::dialogs::{DialogDecision, ModalShown};
-use rong::{FromJSObject, JSContext, JSObject, JSResult, JSValue, RongJSError};
+use rong::{FromJSObject, JSContext, JSObject, JSResult, JSValue, RongJSError, function::Optional};
 use std::sync::Arc;
 
-/// `lx.ui.alert` / `lx.ui.confirm` options; a bare string is the title.
-#[derive(FromJSObject)]
+/// `lx.ui.alert` / `lx.ui.confirm` options, after the title.
+#[derive(Default, FromJSObject)]
 #[ts_skip]
 struct JSDialogOptions {
-    title: Option<String>,
     message: Option<String>,
     tone: Option<String>,
     #[js_name = "confirmText"]
@@ -30,28 +29,18 @@ struct JSModalOptions {
     destructive: bool,
 }
 
-/// The modal to show, and the `signal` that dismisses it. `failure` titles it when the options
-/// name no title.
+/// The modal to show, and the `signal` that dismisses it.
 fn dialog_options(
-    value: JSValue,
+    title: String,
+    options: Option<JSValue>,
     show_cancel: bool,
-    failure: Option<String>,
 ) -> JSResult<(JSModalOptions, Option<JSObject>)> {
-    let options = if value.is_string() {
-        JSDialogOptions {
-            title: Some(value.to_rust::<String>()?),
-            message: None,
-            tone: None,
-            confirm_text: None,
-            cancel_text: None,
-            signal: None,
-        }
-    } else {
-        value
+    let options = match options.filter(|value| !value.is_undefined()) {
+        Some(value) => value
             .to_rust::<JSDialogOptions>()
-            .map_err(|error| error.at_argument(1))?
+            .map_err(|error| error.at_argument(2))?,
+        None => JSDialogOptions::default(),
     };
-    let title = options.title.or(failure).unwrap_or_default();
     // An empty title draws a dialog with no accessible name, which the View layer refuses.
     if title.trim().is_empty() {
         return Err(js_invalid_parameter_error(
@@ -141,8 +130,8 @@ fn watched_modal(appid: &str, options: &JSModalOptions) -> DialogDecision<bool> 
     )
 }
 
-/// Acknowledgement-only dialog. Resolves when the user dismisses it. With `error`, the failure's
-/// words (what the View's `errorText` says) are the title unless `title` is given, and a cancel shows no dialog.
+/// Acknowledgement-only dialog. Resolves when the user dismisses it. Given a caught failure, its
+/// words (what the View's `errorText` says) are the title, and a cancel shows no dialog.
 /// Back or Escape dismisses it; a tap outside does not.
 /// A dialog asked for while another shows waits for it.
 ///
@@ -151,63 +140,66 @@ fn watched_modal(appid: &str, options: &JSModalOptions) -> DialogDecision<bool> 
 /// try {
 ///   await lx.clipboard.writeText('https://example.com');
 /// } catch (e) {
-///   await lx.ui.alert({ error: e, fallback: "Couldn't copy the link" });
+///   await lx.ui.alert(e, { fallback: "Couldn't copy the link" });
 /// }
 /// ```
-/// @throws {E_INVALID_ARG} A missing or empty `title`, without `error`.
+/// @throws {E_INVALID_ARG} A missing or empty title.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
-async fn alert(ctx: JSContext, options: JSValue) -> JSResult<()> {
-    let title = match failure_title(&ctx, &options)? {
-        FailureTitle::Cancel => return Ok(()),
-        FailureTitle::Words(words) => Some(words),
-        FailureTitle::None => None,
+async fn alert(ctx: JSContext, subject: JSValue, options: Optional<JSValue>) -> JSResult<()> {
+    let title = match dialog_title(&ctx, subject, options.0.as_ref())? {
+        Some(title) => title,
+        None => return Ok(()),
     };
-    show_modal(ctx, dialog_options(options, false, title)?).await?;
+    show_modal(ctx, dialog_options(title, options.0, false)?).await?;
     Ok(())
 }
 
-enum FailureTitle {
-    /// No `error`: the options name the title.
-    None,
-    /// `error`'s `errorText` words, the title unless one is given.
-    Words(String),
-    /// `error` is a cancel: no dialog.
-    Cancel,
-}
-
-/// `error` and `fallback` are read by hand: they belong to `AlertOptions` alone, not `ConfirmOptions`.
-fn failure_title(ctx: &JSContext, options: &JSValue) -> JSResult<FailureTitle> {
-    let Some(object) = options.clone().into_object() else {
-        return Ok(FailureTitle::None);
-    };
-    let Some(error) = object
-        .get_opt::<_, JSValue>("error")
-        .map_err(|e| e.at_argument(1))?
-        .filter(|error| !error.is_undefined())
-    else {
-        return Ok(FailureTitle::None);
-    };
-    let fallback = object
-        .get_opt::<_, String>("fallback")
-        .map_err(|e| e.at_argument(1))?;
-    Ok(match crate::lxapp::error_words(ctx, error, fallback)? {
-        Some(words) => FailureTitle::Words(words),
-        None => FailureTitle::Cancel,
-    })
+/// The title: a string as given, a failure's `errorText` words, or `None` for a cancel. A
+/// failure's `fallback` is read by hand: it belongs to the error form alone.
+fn dialog_title(
+    ctx: &JSContext,
+    subject: JSValue,
+    options: Option<&JSValue>,
+) -> JSResult<Option<String>> {
+    if subject.is_string() {
+        return subject.to_rust::<String>().map(Some);
+    }
+    if subject.is_undefined() || subject.is_null() {
+        return Err(
+            js_invalid_parameter_error("a dialog needs a title or an error").at_argument(1),
+        );
+    }
+    let fallback = options
+        .and_then(|value| value.clone().into_object())
+        .map(|object| object.get_opt::<_, String>("fallback"))
+        .transpose()
+        .map_err(|error| error.at_argument(2))?
+        .flatten();
+    crate::lxapp::error_words(ctx, subject, fallback)
 }
 
 /// Ask a yes/no question. Dismissal resolves false; presentation failure rejects.
 /// Cancel, Back or Escape dismiss it; a tap outside does not.
 /// A dialog asked for while another shows waits for it.
 ///
+/// @example
+/// ```ts
+/// if (await lx.ui.confirm('Delete the note?', { tone: 'danger', confirmText: 'Delete' })) {
+///   await remove(note);
+/// }
+/// ```
 /// @throws {E_INVALID_ARG} A missing or empty `title`.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
-async fn confirm(ctx: JSContext, options: JSValue) -> JSResult<bool> {
-    show_modal(ctx, dialog_options(options, true, None)?).await
+async fn confirm(ctx: JSContext, title: JSValue, options: Optional<JSValue>) -> JSResult<bool> {
+    if !title.is_string() {
+        return Err(js_invalid_parameter_error("confirm needs a title").at_argument(1));
+    }
+    let title = title.to_rust::<String>()?;
+    show_modal(ctx, dialog_options(title, options.0, true)?).await
 }
 
 /// A confirm the framework asks on its own, through the same path as `lx.ui.confirm`. When
@@ -284,9 +276,12 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 rong::js_api! {
     fn register_api(ctx) {
         namespace UiApi = super::ui_namespace(ctx)?;
-        fn alert(ts_params = "options: string | AlertOptions", ts_return = "Promise<void>") = alert;
+        fn alert(
+            ts_params = "title: string, options?: AlertOptions",
+            ts_return = "Promise<void>"
+        ) = alert;
         fn confirm(
-            ts_params = "options: string | ConfirmOptions",
+            ts_params = "title: string, options?: ConfirmOptions",
             ts_return = "Promise<boolean>"
         ) = confirm;
     }
@@ -361,28 +356,35 @@ mod layer_tests {
 }
 
 #[cfg(test)]
-mod failure_title_tests {
-    use super::{FailureTitle, failure_title};
+mod dialog_title_tests {
+    use super::dialog_title;
     use rong::{JSEngine, Source};
 
-    fn title(js: &str) -> FailureTitle {
+    fn title(subject: &str, options: Option<&str>) -> rong::JSResult<Option<String>> {
         let runtime = <rong::RongJS as JSEngine>::runtime();
         let ctx = runtime.context();
-        let options = ctx.eval(Source::from_bytes(js)).unwrap();
-        failure_title(&ctx, &options).unwrap()
+        let subject = ctx.eval(Source::from_bytes(subject)).unwrap();
+        let options = options.map(|js| ctx.eval(Source::from_bytes(js)).unwrap());
+        dialog_title(&ctx, subject, options.as_ref())
     }
 
     #[test]
-    fn an_alert_takes_its_title_from_a_failure_and_shows_nothing_for_a_cancel() {
-        assert!(matches!(title("({ title: 'Saved' })"), FailureTitle::None));
-        assert!(matches!(title("'Saved'"), FailureTitle::None));
-        assert!(matches!(
-            title("({ error: Object.assign(new Error('stop'), { code: 'E_ABORT' }) })"),
-            FailureTitle::Cancel
-        ));
-        assert!(matches!(
-            title("({ error: new Error('boom'), fallback: 'Not saved' })"),
-            FailureTitle::Words(words) if words == "Not saved"
-        ));
+    fn an_alert_takes_its_title_from_a_string_or_a_failure_and_shows_nothing_for_a_cancel() {
+        assert_eq!(title("'Saved'", None).unwrap().as_deref(), Some("Saved"));
+        assert_eq!(
+            title(
+                "Object.assign(new Error('stop'), { code: 'E_ABORT' })",
+                None
+            )
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            title("new Error('boom')", Some("({ fallback: 'Not saved' })"))
+                .unwrap()
+                .as_deref(),
+            Some("Not saved")
+        );
+        assert!(title("undefined", None).is_err());
     }
 }

@@ -677,6 +677,26 @@ declare global {
         fallback?: string;
       },
     ): ToastHandle;
+
+    /**
+     * Acknowledge a caught failure: its words (what the View's `errorText` gives its code) are the
+     * title, and a cancel (`E_ABORT`) shows no dialog and resolves at once.
+     *
+     * @example
+     * ```ts
+     * try { await save(); } catch (e) { await lx.ui.alert(e, { fallback: "Couldn't save the note" }); }
+     * ```
+     * @throws {E_ABORT} `signal` aborted; the dialog is closed.
+     * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+     * @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
+     */
+    alert<E>(
+      error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,
+      options?: AlertOptions & {
+        /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
+        fallback?: string;
+      },
+    ): Promise<void>;
   }
 
   interface Lx {

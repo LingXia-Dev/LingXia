@@ -403,7 +403,7 @@ async function hostCall(name: string, args: Record<string, unknown>): Promise<Ag
   const call: AgentCall = { ...CALL_BASE, approved: false, signal: new AbortController().signal };
   const assessed = typeof tool.effect === 'function' ? await tool.effect(args, call) : { effect: tool.effect, summary: tool.summary };
   if (assessed.effect !== 'read') {
-    const yes = await lx.ui.confirm({ title: '允许模拟 Agent 修改文档？', message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
+    const yes = await lx.ui.confirm('允许模拟 Agent 修改文档？', { message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
     if (!yes) return { status: 'error', code: 'DENIED', message: 'The person declined this change.' };
   }
   return tool.run(args, { ...call, approved: true });

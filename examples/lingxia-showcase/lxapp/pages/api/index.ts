@@ -26,7 +26,7 @@ export default definePage({
         else await lx.nav.go({ url: WEBSITE });
       },
       async exitApp() {
-        const exit = await lx.ui.confirm({ title: lx.app.t('api.exit'), message: lx.app.t('api.exitConfirm'), tone: 'danger', confirmText: lx.app.t('api.exitAction'), cancelText: lx.app.t('common.cancel') });
+        const exit = await lx.ui.confirm(lx.app.t('api.exit'), { message: lx.app.t('api.exitConfirm'), tone: 'danger', confirmText: lx.app.t('api.exitAction'), cancelText: lx.app.t('common.cancel') });
         if (exit) await lx.control.exit();
       },
     },
