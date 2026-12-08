@@ -6527,6 +6527,12 @@
       "description": "`dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`).\n\n`multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).\n\nAt most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).",
       "props": [
         {
+          "name": "to",
+          "type": "LinkTarget",
+          "required": false,
+          "doc": "Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role=\"menuitem\"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`."
+        },
+        {
           "name": "aria-level",
           "type": "number",
           "required": false,
@@ -7819,8 +7825,8 @@
       "name": "link",
       "kind": "element",
       "tag": "link",
-      "summary": "Inside `<text>`, a run: children text and `<span>` runs; links do not nest.",
-      "description": "Elsewhere, a block link (`link-box`): a pressable box whose children are text, or noninteractive content elements (a composed control), styled like `<button>`; a block link never sits inside another (`VIEW_LINK`).\n\nAs a run it takes, of the props every element takes, only `style`, `className`, `key`, `data-testid`, `dir`, `translate`, `aria-describedby`; the rest go on its `<text>` (`VIEW_PROP`). Its `data-testid` finds the run itself: its rect is the run's own words, so a tap lands on them.\n\nNeeds `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.",
+      "summary": "Children: text and `<span>` runs; links do not nest.",
+      "description": "Only inside `<text>`.\n\nIt takes, of the props every element takes, only `style`, `className`, `key`, `data-testid`, `dir`, `translate`, `aria-describedby`; the rest go on its `<text>` (`VIEW_PROP`). Its `data-testid` finds the run itself: its rect is the run's own words, so a tap lands on them.\n\nNeeds `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.",
       "props": [
         {
           "name": "onContextMenu",
@@ -7832,7 +7838,7 @@
           "name": "onClick",
           "type": "(event: PressEvent) => void",
           "required": false,
-          "doc": "Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms."
+          "doc": "An action run inside text, pressed as a button is. A `<link>` takes `to`, `onClick` or `popoverTarget`; it is only ever a run, and a block that navigates is `<button to>`."
         },
         {
           "name": "onFocus",
@@ -7850,7 +7856,7 @@
           "name": "to",
           "type": "LinkTarget",
           "required": false,
-          "doc": "The page a press navigates to, with its params."
+          "doc": "The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`."
         },
         {
           "name": "aria-label",
@@ -9462,6 +9468,28 @@
       ]
     },
     {
+      "name": "to",
+      "kind": "prop",
+      "variants": [
+        {
+          "type": "LinkTarget",
+          "required": false,
+          "doc": "Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role=\"menuitem\"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`.",
+          "elements": [
+            "button"
+          ]
+        },
+        {
+          "type": "LinkTarget",
+          "required": false,
+          "doc": "The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`.",
+          "elements": [
+            "link"
+          ]
+        }
+      ]
+    },
+    {
       "name": "aria-controls",
       "kind": "prop",
       "variants": [
@@ -9532,7 +9560,14 @@
           "required": false,
           "doc": "Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms.",
           "elements": [
-            "button",
+            "button"
+          ]
+        },
+        {
+          "type": "(event: PressEvent) => void",
+          "required": false,
+          "doc": "An action run inside text, pressed as a button is. A `<link>` takes `to`, `onClick` or `popoverTarget`; it is only ever a run, and a block that navigates is `<button to>`.",
+          "elements": [
             "link"
           ]
         }
@@ -10484,20 +10519,6 @@
           "doc": "Inside an editor's runs only: drawn while the selection touches its group (the `<span>` that directly holds it, or the run itself at top level), edges included, and hidden otherwise; a blurred editor hides it. A group inside another reveals with it: the caret in the inner group touches both. In `<span><span shorthand>**</span>bold<span shorthand>**</span></span>` both ends show together. Style the shorthand span itself: wrapping it in another `<span>` makes that wrapper its group. Text beside the caret shifts as a group shows, so a box measured with `onLayout` can change on a caret move.",
           "elements": [
             "span"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "to",
-      "kind": "prop",
-      "variants": [
-        {
-          "type": "LinkTarget",
-          "required": false,
-          "doc": "The page a press navigates to, with its params.",
-          "elements": [
-            "link"
           ]
         }
       ]
@@ -20009,7 +20030,6 @@
     "LinkPageTarget",
     "LinkParams",
     "LinkProps",
-    "LinkRole",
     "LinkStyle",
     "LinkTabName",
     "LinkTarget",

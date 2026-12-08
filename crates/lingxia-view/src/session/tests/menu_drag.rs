@@ -125,11 +125,11 @@ fn a_finger_on_the_trigger_opens_the_menu_on_release_only() {
 }
 
 #[test]
-fn a_block_link_can_open_a_menu() {
+fn a_link_in_text_can_open_a_menu() {
     let worker = ViewWorker::spawn("test-menu-drag-link").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){return h('page',{},h('link',{'data-testid':'more',popoverTarget:'m',style:{width:120,height:40}},h('text',{},'More')),h('popover',{id:'m',role:'menu','aria-label':'Actions'},h('button',{role:'menuitem','data-testid':'copy',onClick(){}},'Copy')))}",
+        "function render(){return h('page',{},h('text',{style:{width:120,height:40}},h('link',{'data-testid':'more',popoverTarget:'m'},'More')),h('popover',{id:'m',role:'menu','aria-label':'Actions'},h('button',{role:'menuitem','data-testid':'copy',onClick(){}},'Copy')))}",
     );
     let host = platform.host(&worker, &page, false);
     host.set_visible(true);

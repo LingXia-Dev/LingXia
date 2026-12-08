@@ -23,6 +23,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         drag_scrim: false,
         spotlight: None,
         keeps_focus: false,
+        link: tag == "link",
         list_row: None,
         touch_target_none: false,
         panel: false,

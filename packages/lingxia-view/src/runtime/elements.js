@@ -386,7 +386,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     states[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   };
   const takesFocus =
-    ['button', 'checkbox', 'switch', 'slider', 'link', 'select', 'input', 'textarea', 'link-box'].includes(tag) ||
+    ['button', 'checkbox', 'switch', 'slider', 'link', 'select', 'input', 'textarea'].includes(tag) ||
     props.tabIndex === -1 ||
     props.drag !== undefined ||
     (props.onAdjust !== undefined && props.ariaValueNow !== undefined) ||
@@ -648,11 +648,12 @@ function ariaProps(props) {
 
 function resolveElement(tag, original, children, identity, depth, parent) {
   if (typeof tag !== 'string' || !has(elements, tag)) throw Error(`VIEW_TAG: ${String(tag)}${tagHint(tag)}`);
-  // Outside <text> a <link> is a block link: a pressable box of any content.
-  const block = tag === 'link' && !parent.inText;
-  const kind = block ? 'link-box' : tag;
+  if (tag === 'link' && !parent.inText) throw Error('VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>');
+  const kind = tag;
   const element = kindOf(kind);
-  if (block && parent.inBlockLink) throw Error('VIEW_LINK: a block link cannot sit inside another block link');
+  // A link button never sits inside another: one press would follow two links.
+  const linked = tag === 'button' && original.to !== undefined;
+  if (linked && parent.inLinkButton) throw Error('VIEW_LINK: a <button to> cannot sit inside another');
   const props = { ...original };
   admit(tag, element, props);
   // `data-testid` names the node for automation; it is not one of the data-* variant attributes.
@@ -903,7 +904,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       check.label(props.ariaLabel, 'VIEW_BUTTON');
       if (props.onClick !== undefined && typeof props.onClick !== 'function') throw Error('VIEW_PROP: onClick');
       if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
-      const click = invokerHandler(props, identity, parent.popovers ?? []);
+      const to = props.to === undefined ? undefined : linkTarget(props.to, props);
+      if (to) wire('link', 1);
+      // A menu's navigation row closes its menu as it follows `to`.
+      const click = invokerHandler(to ? { ...props, onClick: () => requestNavigation(to) } : props, identity, parent.popovers ?? []);
       interestTrigger(props, identity, parent.popovers ?? []);
       if (props.interestFor !== undefined) wire('interestFor', props.interestFor);
       if (props.keepFocus !== undefined && typeof props.keepFocus !== 'boolean') throw Error('VIEW_PROP: keepFocus is a boolean');
@@ -1246,7 +1250,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         tag, typography: style.typography, direction, extra: position < last ? style.children : undefined, every: style.every,
         sibling: { index: position, count: flat.length },
         inControl: parent.inControl || admission.tags[element.wire].children === 'content',
-        inBlockLink: parent.inBlockLink || block,
+        inLinkButton: parent.inLinkButton || linked,
         inDialog: parent.inDialog || tag === 'dialog',
         inGrid: parent.inGrid || props.role === 'grid',
         popovers: props[popoverScope] ?? parent.popovers, contexts: parent.contexts,
@@ -1340,7 +1344,7 @@ const breaks = (rule, kind, role, props) => (rule.tags && !rule.tags.includes(ki
   || rule.without?.some(name => present(props[name]));
 function authoredRules(tag, props, parent) {
   if (typeof tag !== 'string' || !has(elements, tag)) return;
-  const kind = tag === 'link' && !parent.inText ? 'link-box' : tag;
+  const kind = tag;
   // A run inside <text> takes only its run props; the <text> carries the rest.
   const run = has(authoringRules.run, kind) ? authoringRules.run[kind] : undefined;
   if (run) for (const key in props)

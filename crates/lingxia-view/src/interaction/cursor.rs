@@ -50,7 +50,7 @@ impl Cursor {
 pub(crate) fn engine_default(node: &NodeSnapshot) -> Option<Cursor> {
     let own = if matches!(node.tag, "input" | "textarea") || node.selectable.is_some() {
         Cursor::Text
-    } else if matches!(node.tag, "link" | "link-box") {
+    } else if node.link {
         Cursor::Pointer
     } else if node.reorder_handle {
         Cursor::Grab

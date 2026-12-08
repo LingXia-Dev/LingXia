@@ -783,13 +783,10 @@ function authoring(source, api) {
     const accepted = [...new Set([element, element.block].filter(Boolean).flatMap(form => form.style))].filter(group => styleGroups.get(group).length);
     lines.push(`export type ${type}Style = ${accepted.length ? accepted.map(groupName).join(' & ') : '{}'};`);
     const children = { any: 'Child', content: 'Child', text: 'TextChild', runs: 'RunChild', none: 'never' }[element.block?.children ?? element.children];
-    // A run with no block form takes only its run props, so `<span id>` fails in tsc; a `<link>`
-    // may be a block link, which takes them all, so its run props are checked at build.
-    const runOnly = table.run[name] && !element.block ? common.filter(prop => !table.run[name].includes(prop) && prop !== 'style' && prop !== 'children') : [];
-    // A role the rules keep off this element fails in tsc, not at render. tsc can't tell a block
-    // `<link>` from an inline one, so it takes the block form's roles and the build refuses them inline.
-    const blockRoles = element.block ? rolesOn(schema, table, `${name}-box`) : [];
-    const allowed = schema.options.role.filter(role => rolesOn(schema, table, name).includes(role) || blockRoles.includes(role)), narrowed = allowed.length < schema.options.role.length && !runOnly.includes('role');
+    // A run takes only its run props, so `<span id>` and `<link className>` fail in tsc.
+    const runOnly = table.run[name] ? common.filter(prop => !table.run[name].includes(prop) && prop !== 'style' && prop !== 'children') : [];
+    // A role the rules keep off this element fails in tsc, not at render.
+    const allowed = schema.options.role.filter(role => rolesOn(schema, table, name).includes(role)), narrowed = allowed.length < schema.options.role.length && !runOnly.includes('role');
     if (narrowed) lines.push(`/** The roles a \`<${name}>\` takes; reference/elements.md says where the others go. */`,
       `export type ${type}Role = ${allowed.length ? allowed.map(entry => JSON.stringify(entry)).join(' | ') : 'never'};`);
     const role = narrowed ? `role?: ${type}Role; ` : '';
@@ -800,7 +797,17 @@ function authoring(source, api) {
     const groups = Object.values(table.exclusive).filter(entry => entry.on.includes(name));
     const traitProps = new Set([...traits.flatMap(entry => [entry.key, ...entry.props]), ...groups.flatMap(entry => [...entry.props, ...Object.values(entry.with ?? {}).flat()])]);
     const flat = Object.entries(element.props).filter(([prop]) => !traitProps.has(prop)).map(([prop, entry]) => member(prop, entry));
-    const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry))].join(' & ');
+    // A prop whose own rules here refuse others (`<button to>`): with it they are `never`, and so are the roles it refuses.
+    const keyed = Object.entries(schema.rules?.prop ?? {}).filter(([prop, list]) => element.props[prop] && list.some(rule => rule.on?.includes(name) && rule.without))
+      .map(([prop, list]) => {
+        const own = list.filter(rule => rule.on?.includes(name));
+        const refusedProps = [...new Set(own.flatMap(rule => rule.without ?? []))];
+        const refusedRoles = own.flatMap(rule => rule.not?.role ?? []);
+        const roles = allowed.filter(entry => !refusedRoles.includes(entry));
+        return `({ ${propName(prop)}?: undefined } | { ${member(prop, { ...element.props[prop], required: true })} role?: ${roles.length ? roles.map(entry => JSON.stringify(entry)).join(' | ') : 'never'}; `
+          + `${refusedProps.map(other => refused(other, element.props[other])).join(' ')} })`;
+      });
+    const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry)), ...keyed].join(' & ');
     const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; ${element.childrenDoc ? `\n  /** ${element.childrenDoc} */\n  ` : ''}children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
     const binding = element.binding;
     // The open forms: a dialog takes `open` or `bind`; a popover may take neither.

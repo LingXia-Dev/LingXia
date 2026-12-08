@@ -94,9 +94,11 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const tablistOnButton = <button role="tablist" onClick={() => {}}>x</button>;
   // @ts-expect-error role="spinbutton" belongs on an <input>.
   const spinOnText = <text role="spinbutton">1</text>;
-  const menuLink = <link role="menuitem" to={{ page: 'settings' }}><text>Settings</text></link>;
-  // @ts-expect-error a block <link> takes only role="menuitem".
-  const tabLink = <link role="tab" to={{ page: 'settings' }}><text>Settings</text></link>;
+  const menuLink = <button role="menuitem" to={{ page: 'settings' }}><text>Settings</text></button>;
+  // @ts-expect-error a <button to> takes only role="menuitem".
+  const tabLink = <button role="tab" to={{ page: 'settings' }}><text>Settings</text></button>;
+  // @ts-expect-error a <button to> follows its link and has no action of its own.
+  const clickLink = <button to={{ page: 'settings' }} onClick={() => {}}>Settings</button>;
   const run = <text>A <span className="font-bold" data-testid="b">b</span></text>;
   // @ts-expect-error a <span> is a run of its <text>; the id goes on the <text>.
   const runId = <text><span id="x">b</span></text>;

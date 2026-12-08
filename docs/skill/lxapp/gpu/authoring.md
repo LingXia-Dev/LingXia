@@ -88,7 +88,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 ## Text, links and accessibility
 
-- Rich text is `<text>` with `<span>` and `<link>` runs; runs take text paint only. Outside `<text>`, `<link>` is a block link (a card); block links do not nest and every `<link>` needs `to`, `onClick`, `popoverTarget` or `interestFor` (`VIEW_LINK`). `<link to={{ page: 'detail', params }}>` navigates without an action, type-checked against the page registry.
+- Rich text is `<text>` with `<span>` and `<link>` runs; runs take text paint only. A `<link>` exists only inside `<text>` and needs `to`, `onClick`, `popoverTarget` or `interestFor` (`VIEW_LINK`). A block that navigates (a card, a menu's navigation row) is `<button to>`: no `onClick` or gestures beside it, role only `menuitem`, and link buttons do not nest. `to={{ page: 'detail', params }}` navigates without an action, type-checked against the page registry.
 - `select-text` makes text selectable; a selection carries across `select-text` texts in tree order.
 - The build fails with `VIEW_A11Y` when an editor, slider, select, dialog, `<canvas>` or `<webview>` lacks `aria-label`, a control has neither text nor label, or an `<image>` lacks `alt` (`""` for decoration). A placeholder is not a name. Under `lingxia dev` the running page logs what the build cannot see: `lxdev logs --grep VIEW_A11Y`.
 - Use ARIA roles for structure (`heading` + `aria-level`, `list`, `menu`, `radiogroup` of `<button role="radio">`, `grid`, `status`/`alert` to announce) and `aria-pressed`/`-selected`/`-expanded`/`-busy` for state. A layout element with a role groups its content for screen readers; plain wrappers collapse. `role="img" aria-label` on a drawn picture speaks only the label.

@@ -2,7 +2,7 @@ import ts from 'typescript';
 
 // What makes each control act; without one it is enabled and focusable but does nothing.
 const acting = {
-  button: ['onClick', 'popoverTarget', 'interestFor', 'drag'],
+  button: ['onClick', 'to', 'popoverTarget', 'interestFor', 'drag'],
   checkbox: ['onChange', 'bind'],
   switch: ['onChange', 'bind'],
   select: ['onChange', 'bind'],

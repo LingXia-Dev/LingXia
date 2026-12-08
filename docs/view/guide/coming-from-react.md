@@ -57,7 +57,7 @@ no React and no DOM. This page lists what changes.
 | `div` | `<view>` (`flex-row`, `grid` as in Tailwind) |
 | `p`, `h1`–`h6`, `span` with text | `<text>` (headings add `role="heading" aria-level`) |
 | inline `span`, `strong`, `em`, `code` | `<span>` inside `<text>` |
-| `a` | `<link to>` / `<link onClick>` inside `<text>` or as a block link outside `<text>` |
+| `a` | `<link to>` / `<link onClick>` inside `<text>`; a block that navigates is `<button to>` |
 | `img` | `<image>` |
 | `svg`, icon components | `<vector paths>` |
 | `ul`/`ol`/`li` | `<view role="list">` / `role="listitem"` |

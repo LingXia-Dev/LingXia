@@ -626,7 +626,7 @@ export function BlockLinkDemo() {
   const t = useSay();
   return (
     <>
-      <link data-testid="lab-block-link-card" to={{ page: 'motion-target' }}
+      <button data-testid="lab-block-link-card" to={{ page: 'motion-target' }}
         className="flex-row items-center gap-3 p-3 rounded-xl bg-surface-raised border border-line transition-colors duration-150 hover:bg-surface-sunken active:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent">
         <view className="w-12 h-12 rounded-lg bg-accent-solid items-center justify-center">
           <vector paths={[{ d: 'M5 3L19 12L5 21Z', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 w-6 h-6 text-on-accent-solid" />
@@ -639,7 +639,7 @@ export function BlockLinkDemo() {
           className={`px-3 h-9 rounded-full text-xs font-semibold active:opacity-70 ${liked.value ? 'bg-accent-solid text-on-accent-solid' : 'bg-surface-sunken'}`}>
           {t(liked.value ? labels.liked : labels.like)}
         </button>
-      </link>
+      </button>
       <Readout testId="lab-block-link-state" state={`liked=${liked.value}`}>{t(readouts.liked(liked.value))}</Readout>
     </>
   );

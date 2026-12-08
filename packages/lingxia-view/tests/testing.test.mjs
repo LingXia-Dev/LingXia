@@ -76,7 +76,7 @@ export function render() {
   return <view>
     <text data-testid="state">{feed.status === 'connected' ? 'open' : 'closed'}: {lines.value.join(',')}</text>
     <button data-testid="say" onClick={() => feed.send('hi')}>Say</button>
-    <link data-testid="away" to={{ page: 'other' }}><text>Away</text></link>
+    <button data-testid="away" to={{ page: 'other' }}><text>Away</text></button>
   </view>;
 }
 `);

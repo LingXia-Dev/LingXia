@@ -139,6 +139,7 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
+| `to` | `LinkTarget` |  | Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role="menuitem"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`. |
 | `aria-level` | `number` |  | A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. |
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
 | `aria-valuetext` | `string` |  | With `role="combobox"`: what is chosen, spoken after the name. |
@@ -406,15 +407,15 @@ Children: text, `<span>` and `<link>` runs. Only inside `<text>`, `<textarea>` o
 
 ## `<link>`
 
-Inside `<text>`, a run: children text and `<span>` runs; links do not nest. Elsewhere, a block link (`link-box`): a pressable box whose children are text, or noninteractive content elements (a composed control), styled like `<button>`; a block link never sits inside another (`VIEW_LINK`). As a run it takes, of the props every element takes, only `style`, `className`, `key`, `data-testid`, `dir`, `translate`, `aria-describedby`; the rest go on its `<text>` (`VIEW_PROP`). Its `data-testid` finds the run itself: its rect is the run's own words, so a tap lands on them. Needs `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.
+Children: text and `<span>` runs; links do not nest. Only inside `<text>`. It takes, of the props every element takes, only `style`, `className`, `key`, `data-testid`, `dir`, `translate`, `aria-describedby`; the rest go on its `<text>` (`VIEW_PROP`). Its `data-testid` finds the run itself: its rect is the run's own words, so a tap lands on them. Needs `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onClick` | `(event: PressEvent) => void` |  | Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. |
+| `onClick` | `(event: PressEvent) => void` |  | An action run inside text, pressed as a button is. A `<link>` takes `to`, `onClick` or `popoverTarget`; it is only ever a run, and a block that navigates is `<button to>`. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
-| `to` | `LinkTarget` |  | The page a press navigates to, with its params. |
+| `to` | `LinkTarget` |  | The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
 | `popoverTarget` | `string` |  | The id of a popover a press opens or closes. |

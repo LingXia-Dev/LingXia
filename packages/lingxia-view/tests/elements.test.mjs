@@ -445,22 +445,18 @@ test('text flattens nested spans and links into styled runs under one paragraph'
   assert.equal(rendered(() => h('text', {}, Array.from({ length: 1024 }, (_, i) => h('span', { key: String(i) }, 'x')))).children.length, 1024);
 });
 
-test('a link outside text is a block link: a pressable box of any content', () => {
-  let opened = 0;
-  const card = rendered(() => h('view', {}, h('link', { onClick: () => opened++, style: { padding: 12, gap: 4 }, 'aria-label': 'Open' },
+test('a <link> is a run of <text>; a block that navigates is a <button to>', () => {
+  throwsOn(() => h('view', {}, h('link', { onClick() {} }, h('text', {}, 'x'))), /VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>/);
+  const card = rendered(() => h('view', {}, h('button', { to: { page: 'post' }, style: { padding: 12, gap: 4 }, 'aria-label': 'Open' },
     h('text', {}, 'Title'), h('button', { onClick() {} }, 'Like')))).children[0];
-  assert.equal(card.tag, 'link-box');
+  assert.equal(card.tag, 'button');
+  assert.equal(card.props.link, 1);
   assert.deepEqual(card.children.map(child => child.tag), ['text', 'button']);
   assert.equal(typeof card.props.onClick, 'number');
-  assert.equal(card.props.ariaLabel, 'Open');
-  throwsOn(() => h('view', {}, h('link', { onClick() {} }, h('view', {}, h('link', { onClick() {} }, h('text', {}, 'x'))))),
-    /VIEW_LINK: a block link cannot sit inside another block link/);
-  // A run link inside a block link's text is its own action.
-  assert.equal(rendered(() => h('link', { onClick() {} }, h('text', {}, 'See ', h('link', { onClick() {} }, 'terms')))).tag, 'link-box');
-  throwsOn(() => h('view', {}, h('link', {}, h('text', {}, 'x'))), /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
+  // A run link inside a link button's text is its own action.
+  assert.equal(rendered(() => h('button', { to: { page: 'a' } }, h('text', {}, 'See ', h('link', { onClick() {} }, 'terms')))).tag, 'button');
   throwsOn(() => h('text', {}, h('link', {}, 'x')), /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
   throwsOn(() => h('text', {}, h('link', { onClick() {}, style: { padding: 4 } }, 'x')), /VIEW_STYLE: padding is not supported on <link>/);
-  throwsOn(() => h('link', { onClick() {} }, h('scroll', {})), /VIEW_BUTTON: a scroll or list cannot sit inside a pressable control/);
 });
 
 test('accessibility roles, heading levels, hidden subtrees and live regions are bounded props', () => {
@@ -577,7 +573,7 @@ test('a grid row takes aria-level as its depth; a row outside a grid does not', 
 
 test('aria-current marks the current item of a set on a button, link, text or view', () => {
   assert.equal(rendered(() => h('button', { 'aria-current': 'page', onClick() {} }, 'Home')).props.ariaCurrent, 'page');
-  assert.equal(rendered(() => h('link', { 'aria-current': true, to: { page: 'b' } }, h('text', {}, 'B'))).props.ariaCurrent, 'true');
+  assert.equal(rendered(() => h('button', { 'aria-current': true, to: { page: 'b' } }, h('text', {}, 'B'))).props.ariaCurrent, 'true');
   assert.equal(rendered(() => h('button', { 'aria-current': false, onClick() {} }, 'Other')).props.ariaCurrent, undefined);
   assert.equal(rendered(() => h('text', { 'aria-current': 'location' }, 'Invoices')).props.ariaCurrent, 'location');
   assert.equal(rendered(() => h('view', { 'aria-current': 'date' }, h('text', {}, '5'))).props.ariaCurrent, 'date');
@@ -602,7 +598,7 @@ test('aria-disabled keeps the Tab stop, focus events and hint, and drops every p
   const save = byTestId(button, 'save').props;
   assert.deepEqual([save.ariaDisabled, save.enabled, save.onClick, save.onContextMenu, save.interestFor], [1, undefined, undefined, undefined, 'why']);
   assert.ok(save.onFocus > 0 && save.onBlur > 0, 'it still hears focus');
-  const link = rendered(() => h('link', { 'aria-disabled': true, to: { page: 'b' } }, h('text', {}, 'Next'))).props;
+  const link = rendered(() => h('button', { 'aria-disabled': true, to: { page: 'b' } }, h('text', {}, 'Next'))).props;
   assert.deepEqual([link.ariaDisabled, link.onClick], [1, undefined]);
   const inline = rendered(() => h('text', {}, 'See ', h('link', { 'aria-disabled': true, onClick() {} }, 'terms')));
   assert.deepEqual([inline.children[1].props.ariaDisabled, inline.children[1].props.onClick], [1, undefined]);

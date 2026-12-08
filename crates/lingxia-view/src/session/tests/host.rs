@@ -6960,8 +6960,6 @@ mod appearance;
 mod aria_states;
 #[path = "automation_blur.rs"]
 mod automation_blur;
-#[path = "block_link.rs"]
-mod block_link;
 #[path = "box_reading.rs"]
 mod box_reading;
 #[path = "clipped_focus.rs"]
@@ -6984,6 +6982,8 @@ mod fixed_in_popover;
 mod handler_failure;
 #[path = "hover_pin.rs"]
 mod hover_pin;
+#[path = "link_button.rs"]
+mod link_button;
 #[path = "list_name.rs"]
 mod list_name;
 #[path = "orphan_overlays.rs"]

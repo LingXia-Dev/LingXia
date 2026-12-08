@@ -121,7 +121,7 @@ export function render() {
 }
 ```
 
-`<span>` is valid only inside `<text>` (`VIEW_TEXT` elsewhere); `<link>` outside `<text>` is a block link ([Interaction](interaction.md#composed-controls)).
+`<span>` is valid only inside `<text>` (`VIEW_TEXT` elsewhere); a block that navigates is `<button to>` ([Interaction](interaction.md#composed-controls)), and a `<link>` outside `<text>` is refused (`VIEW_PROP`).
 
 An underline or a strike takes a line style and its own colour, on the element that draws the line:
 `underline decoration-dotted decoration-accent/50` (`decoration-dashed` too). Without a colour the line

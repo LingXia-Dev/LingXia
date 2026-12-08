@@ -61,7 +61,7 @@ export function admissionProblems(node, file) {
   // A run outside <text>, when the nearest enclosing element is written here and is not a run holder.
   const [near] = enclosingTags(node);
   if (admission.tags[kindOf(kind).wire].parent !== undefined && near && has(elements, near) && near !== 'text' && elements[near].children !== 'runs')
-    return [[node, `VIEW_TEXT: <${kind}> belongs inside <text>; wrap it in a <text>`]];
+    return [[node, kind === 'link' ? 'VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>' : `VIEW_TEXT: <${kind}> belongs inside <text>; wrap it in a <text>`]];
   const only = rules.elementRole[kind];
   const problems = [];
   const run = has(rules.run, kind) ? rules.run[kind] : undefined;

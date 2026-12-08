@@ -35,14 +35,28 @@ pub(super) fn child(records: &[Record], parent: usize, child: usize) -> Result<(
             ancestor = records[owner].parent;
         }
     }
-    if child == tag::LINK_BOX {
-        let mut ancestor = Some(parent);
-        while let Some(owner) = ancestor {
-            if records[owner].tag == tag::LINK_BOX {
-                return Err("VIEW_LINK: a block link cannot sit inside another block link".into());
-            }
-            ancestor = records[owner].parent;
+    Ok(())
+}
+
+/// A link button (`<button to>`) never sits inside another: one press would follow two links.
+pub(super) fn link(
+    records: &[Record],
+    parent: Option<usize>,
+    tag: usize,
+    fields: &[(usize, Value)],
+) -> Result<(), String> {
+    let linked = fields
+        .iter()
+        .any(|(id, value)| *id == field::LINK && value.as_f64() == Some(1.0));
+    if tag != tag::BUTTON || !linked {
+        return Ok(());
+    }
+    let mut ancestor = parent;
+    while let Some(owner) = ancestor {
+        if records[owner].tag == tag::BUTTON && records[owner].number(field::LINK) == Some(1.0) {
+            return Err("VIEW_LINK: a link button cannot sit inside another".into());
         }
+        ancestor = records[owner].parent;
     }
     Ok(())
 }

@@ -621,7 +621,9 @@ impl ViewInteraction {
                     .keyboard_origin()
                     .and_then(|index| frame.node(index))
                     .is_some_and(|node| {
-                        matches!(node.tag, "link" | "link-box") || node.input.is_some()
+                        // A link's role, not its `to`: a menu item that navigates still presses.
+                        (node.link && node.role.as_deref() != Some("menuitem"))
+                            || node.input.is_some()
                     }) =>
             {
                 return (false, Vec::new());

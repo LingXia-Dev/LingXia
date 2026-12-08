@@ -64,20 +64,9 @@ fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
         ]);
         assert!(protocol::decode_strict(wire.as_array().unwrap()).is_err());
     }
-    // A composed button, and a block link, may lay their content out in a row.
-    for tag in [3, 16] {
-        let wire = json!([
-            tag,
-            -1,
-            "",
-            "",
-            "",
-            1,
-            protocol::field::FLEX_DIRECTION,
-            "row"
-        ]);
-        assert!(protocol::decode_strict(wire.as_array().unwrap()).is_ok());
-    }
+    // A composed button, a link button among them, may lay its content out in a row.
+    let wire = json!([3, -1, "", "", "", 1, protocol::field::FLEX_DIRECTION, "row"]);
+    assert!(protocol::decode_strict(wire.as_array().unwrap()).is_ok());
     // Any box may leave layout.
     for tag in [2, 3, 5] {
         let wire = json!([tag, -1, "", "", "", 1, protocol::field::DISPLAY, "none"]);

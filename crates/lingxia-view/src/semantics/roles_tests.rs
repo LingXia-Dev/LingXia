@@ -481,9 +481,9 @@ fn a_canvas_is_one_image_named_by_its_label() {
 }
 
 #[test]
-fn a_block_link_in_a_menu_is_a_menu_item_and_elsewhere_a_link() {
+fn a_link_button_in_a_menu_is_a_menu_item_and_elsewhere_a_link() {
     let frame = frame(
-        "h('page',{},h('link',{'data-testid':'plain',to:{page:'a'}},h('text',{},'Plain')),h('popover',{id:'m',mode:'manual',open:true,role:'menu','aria-label':'More'},h('link',{'data-testid':'nav',role:'menuitem',to:{page:'settings'}},h('text',{},'Settings'))))",
+        "h('page',{},h('button',{'data-testid':'plain',to:{page:'a'}},h('text',{},'Plain')),h('popover',{id:'m',mode:'manual',open:true,role:'menu','aria-label':'More'},h('button',{'data-testid':'nav',role:'menuitem',to:{page:'settings'}},h('text',{},'Settings'))))",
     );
     assert_eq!(semantic(&frame, "nav").unwrap().role, Role::MenuItem);
     assert_eq!(semantic(&frame, "plain").unwrap().role, Role::Link);
@@ -522,7 +522,7 @@ fn a_flat_tree_speaks_no_level_and_still_queries_at_level_one() {
 #[test]
 fn the_current_item_carries_aria_current_to_the_adapters() {
     let frame = frame(
-        "h('page',{},h('button',{'data-testid':'here','aria-current':'page',onClick(){}},'Home'),h('link',{'data-testid':'row','aria-current':true,to:{page:'b'}},h('text',{},'B')),h('button',{'data-testid':'other',onClick(){}},'Other'))",
+        "h('page',{},h('button',{'data-testid':'here','aria-current':'page',onClick(){}},'Home'),h('button',{'data-testid':'row','aria-current':true,to:{page:'b'}},h('text',{},'B')),h('button',{'data-testid':'other',onClick(){}},'Other'))",
     );
     assert_eq!(
         semantic(&frame, "here").unwrap().current.as_deref(),

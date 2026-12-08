@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import ts from 'typescript';
-import { collectClassAnalysis, elementKind, enclosingTags, stringLiterals } from './class-usage.mjs';
+import { collectClassAnalysis, elementKind, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
 import { eraseTranslate, hardcodedTextWarnings } from './text.mjs';
@@ -73,7 +73,7 @@ async function readRecord(path) {
 }
 const common = new Set(commonProps);
 const editors = new Set(['input', 'textarea']);
-const controls = new Set(['button', 'checkbox', 'switch', 'link', 'link-box', 'slider']);
+const controls = new Set(['button', 'checkbox', 'switch', 'link', 'slider']);
 const focusables = new Set([...editors, ...controls, 'select', 'slider']);
 // Elements that take input of their own; they may sit inside a pressable control.
 const interactiveTags = new Set(['button', 'link', 'checkbox', 'switch', 'input', 'textarea', 'select', 'slider', 'webview']);
@@ -241,10 +241,6 @@ export function audit(source, filename, { appColors } = {}) {
       if (tag === 'link') {
         const named = name => node.attributes.properties.some(prop => ts.isJsxSpreadAttribute(prop) || prop.name.getText(file) === name);
         if (!named('to') && !named('onClick') && !named('popoverTarget') && !named('interestFor')) report(node, 'VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
-        const around = enclosingTags(node);
-        const text = around.findIndex(name => name === 'text');
-        if (elementKind(node) === 'link-box' && around.slice(0, text < 0 ? undefined : text).includes('link'))
-          report(node, 'VIEW_LINK: a block link cannot sit inside another block link');
       }
       if (!intrinsic) report(node, `VIEW_TAG: unsupported tag <${tag}>${tag === 'list' ? '; use <List> from @lingxia/view' : tagHint(tag)}`);
       else for (const prop of node.attributes.properties) {

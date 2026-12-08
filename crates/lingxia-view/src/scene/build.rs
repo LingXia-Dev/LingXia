@@ -926,12 +926,7 @@ impl Renderer {
                 };
                 let label_y = if matches!(
                     record.tag,
-                    tag::BUTTON
-                        | tag::LINK_BOX
-                        | tag::INPUT
-                        | tag::CHECKBOX
-                        | tag::SWITCH
-                        | tag::SELECT
+                    tag::BUTTON | tag::INPUT | tag::CHECKBOX | tag::SWITCH | tag::SELECT
                 ) {
                     ((layout.size.height
                         - layout.padding.top
@@ -1800,9 +1795,10 @@ impl Renderer {
                     })
                 }),
                 keeps_focus: record.number(field::KEEP_FOCUS) == Some(1.0),
+                link: record.tag == tag::LINK || record.number(field::LINK) == Some(1.0),
                 list_row: record.number(field::LIST_ROW_INDEX).map(|row| row as u32),
                 touch_target_none: record.string(field::TOUCH_TARGET) == Some("none"),
-                panel: !matches!(record.tag, tag::BUTTON | tag::LINK_BOX)
+                panel: record.tag != tag::BUTTON
                     && record
                         .parent
                         .is_some_and(|p| records[p].number(field::TOP_LAYER).is_some()),
@@ -2158,21 +2154,15 @@ impl Renderer {
                 tag: crate::protocol::TAGS[record.tag],
                 test_id: record.test_id.to_string(),
                 // Semantics read the authored text; transforms and truncation are paint-only.
-                content: matches!(
-                    record.tag,
-                    tag::BUTTON | tag::LINK_BOX | tag::CHECKBOX | tag::SWITCH
-                )
-                .then(|| {
-                    record
-                        .string(field::ARIA_LABEL)
-                        .or_else(|| groups.names.get(&index).map(String::as_str))
-                })
-                .flatten()
-                .map(|_| record.text.to_string()),
-                text: if matches!(
-                    record.tag,
-                    tag::BUTTON | tag::LINK_BOX | tag::CHECKBOX | tag::SWITCH
-                ) {
+                content: matches!(record.tag, tag::BUTTON | tag::CHECKBOX | tag::SWITCH)
+                    .then(|| {
+                        record
+                            .string(field::ARIA_LABEL)
+                            .or_else(|| groups.names.get(&index).map(String::as_str))
+                    })
+                    .flatten()
+                    .map(|_| record.text.to_string()),
+                text: if matches!(record.tag, tag::BUTTON | tag::CHECKBOX | tag::SWITCH) {
                     record
                         .string(field::ARIA_LABEL)
                         .or_else(|| groups.names.get(&index).map(String::as_str))

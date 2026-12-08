@@ -275,7 +275,7 @@ test('a <span> outside <text> fails the build with the fix', () => {
 
 test('a run takes only its run props: an id or aria state on a <span> or an inline <link> fails the build', () => {
   clean('const a = <text dir="rtl">A <span className="font-bold" data-testid="b" key="b">b</span> <link to="/t" aria-describedby="h">c</link></text>;');
-  clean('const a = <view><link to="/t" id="card" aria-describedby="h" aria-busy><text>Card</text></link></view>;');
+  clean('const a = <view><button to={{ page: "t" }} id="card" aria-describedby="h" aria-busy><text>Card</text></button></view>;');
   assert.deepEqual(audit('const a = <text><span id="x">b</span></text>;', 'page.tsx'), ['page.tsx:1:23: VIEW_PROP: <span> is a run of its <text>; put id on the <text>']);
   assert.deepEqual(audit('const a = <text><link to="/t" aria-hidden>b</link></text>;', 'page.tsx'), ['page.tsx:1:31: VIEW_PROP: <link> is a run of its <text>; put aria-hidden on the <text>']);
 });
@@ -296,19 +296,19 @@ test('a unitless lineHeight past the multiplier cap fails the build with both fi
     ['page.tsx:1:44: VIEW_STYLE_VALUE: padding takes a number from 0 to 16384; got 20000']);
 });
 
-test('a link is a block link outside text, a run inside it, and needs to or onClick in both forms', async () => {
-  clean('const a = <view><link to="/p" className="p-4 gap-2 active:bg-accent focus-visible:ring-2"><text>A</text><button onClick={f}>B</button></link></view>;');
+test('a link is a run inside text and needs to or onClick; a block that navigates is <button to>', async () => {
+  clean('const a = <view><button to={{ page: "p" }} className="p-4 gap-2 active:bg-accent focus-visible:ring-2"><text>A</text><button onClick={f}>B</button></button></view>;');
+  flags('const a = <view><link to="/p"><text>A</text></link></view>;', /VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>/);
   clean('const a = <text>See <link to="/t" className="underline">terms</link></text>;');
   clean('const a = <text>{items.map(item => <link key={item} onClick={f}>{item}</link>)}</text>;');
-  flags('const a = <view><link className="p-4"><text>A</text></link></view>;', /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
   flags('const a = <text><link>x</link></text>;', /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
-  flags('const a = <link to="/a"><view><link to="/b"><text>B</text></link></view></link>;', /VIEW_LINK: a block link cannot sit inside another block link/);
-  clean('const a = <link to="/a"><text>Read <link to="/b">more</link></text></link>;');
+  flags('const a = <button to={{ page: "a" }} onClick={f}>A</button>;', /VIEW_PROP: a <button to> follows its link and does nothing else/);
+  clean('const a = <button to={{ page: "a" }}><text>Read <link to="/b">more</link></text></button>;');
   flags('const a = <text><link to="/t" style={{padding: 4}}>x</link></text>;', /VIEW_STYLE: padding is not supported on <link>/);
   await project({ 'page.tsx': `export function render() {
   return <view>
     <text><link to="/t" className="p-4">x</link></text>
-    <link to="/c" className="p-4 rounded-lg active:bg-accent"><text>card</text></link>
+    <button to={{ page: 'c' }} className="p-4 rounded-lg active:bg-accent"><text>card</text></button>
   </view>;
 }` }, async (root, build) => {
     const error = await build().catch(error => error);
@@ -1122,7 +1122,7 @@ export function render() {
   });
 });
 
-test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, menu items, spreads, aria-disabled and readOnly stay quiet', async () => {
+test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, links, menu items, spreads, aria-disabled and readOnly stay quiet', async () => {
   await project({
     'page.tsx': `import { useLocal } from '@lingxia/view';
 export function render() {
@@ -1134,6 +1134,7 @@ export function render() {
     <switch aria-label="Wifi" bind={on} />
     <button disabled>Off</button>
     <button popoverTarget="tip">Open</button>
+    <button to={{ page: "home" }}>Home</button>
     <button {...more}>Spread</button>
     <button aria-disabled>Explained</button>
     <checkbox aria-label="Synced" value={true} readOnly />
@@ -1146,7 +1147,7 @@ export function render() {
     const { warnings } = await build();
     await load(root);
     const inert = warnings.filter(line => line.includes('VIEW_INERT'));
-    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5', 'page.tsx:15:5']);
+    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5', 'page.tsx:16:5']);
     assert.match(inert[0], /this <select> does nothing: add onChange or bind, or mark it disabled$/);
     assert.match(inert[1], /this <button> does nothing: add onClick, or mark it disabled or aria-disabled/);
     assert.match(inert[2], /this <checkbox> does nothing: add onChange or bind, or mark it disabled or readOnly/);

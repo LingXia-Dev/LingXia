@@ -250,10 +250,9 @@ function Tabbar({ data, actions }: Pane) {
 // A row that navigates: `to` for a plain jump, `onClick` when Logic has to decide.
 function NavLink({ testId, label, description, to, onClick }: { testId: string; label: string; description?: string; to?: LinkTarget; onClick?: () => unknown }) {
   return (
-    <link
+    <button
       data-testid={testId}
-      to={to}
-      onClick={onClick}
+      {...(to ? { to } : { onClick })}
       className="px-4 py-3.5 rounded-none bg-transparent text-text text-left active:bg-surface-sunken"
     >
       <view className="flex-row items-center justify-between gap-3">
@@ -263,7 +262,7 @@ function NavLink({ testId, label, description, to, onClick }: { testId: string; 
         </view>
         <text className="text-lg text-muted">›</text>
       </view>
-    </link>
+    </button>
   );
 }
 

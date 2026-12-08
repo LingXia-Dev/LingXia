@@ -22,7 +22,7 @@ the `role` prop sets one of the authored roles on any non-control element.
 | `listbox` | any non-control element | `list-box` |
 | `option` | any non-control element | `option` |
 | `menu` | any non-control element | `menu` |
-| `menuitem` | `<button>` or `<link>` | `menu-item` |
+| `menuitem` | `<button>` | `menu-item` |
 | `progressbar` | any non-control element | `progress-bar` |
 | `alertdialog` | `<dialog>` | `alert-dialog` |
 | `group` | any non-control element | `group` |
@@ -48,7 +48,6 @@ A `<button>` takes only `tab`, `radio`, `option`, `gridcell`, `columnheader`, `r
 A `<scroll>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`VIEW_PROP`).
 A `<List>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`VIEW_PROP`).
 A `<input>` takes only `combobox`, `spinbutton` (`VIEW_PROP`).
-A block `<link>` takes only `menuitem` (`VIEW_PROP`).
 A `<dialog>` takes only `alertdialog` (`VIEW_PROP`).
 
 `<page>`, `<image>`, `<vector>`, `<textarea>`, `<checkbox>`, `<switch>`, `<slider>`, `<select>`, `<video>`, `<webview>`, `<canvas>`, `<link>` keep their own role and take no `role` (`VIEW_PROP`).
@@ -91,6 +90,7 @@ A literal combination that breaks one of these fails the build; a computed one f
 | `aria-modal` | `aria-modal belongs on a <popover role="dialog">` · `a <dialog> is always modal; a non-modal dialog is a <popover role="dialog">` |
 | `onPage` | `onPage belongs to a <view role="grid">` |
 | `keepOpen` | `keepOpen belongs on a menu item: role="menuitem", "menuitemcheckbox" or "menuitemradio"` |
+| `to` | on `<button>`: `a <button to> follows its link and does nothing else: no onClick, popoverTarget, repeat, keepFocus, keepOpen, drag, onPointer, onAdjust or aria-actions` · on `<button>`: `a <button to> is a link: aria-checked, readOnly, aria-controls, aria-valuetext, aria-level and aria-sort describe other controls` · on `<button>`: `a <button to> is a link, or with role="menuitem" a menu's navigation row; it takes no other role` |
 
 ## All exposed roles
 

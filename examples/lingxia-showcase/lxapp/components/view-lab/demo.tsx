@@ -94,7 +94,7 @@ export function Index() {
       <view role="list" className="rounded-2xl border border-line bg-surface divide-y divide-line">
         {groups.map(group => (
           <view key={group.id} role="listitem">
-            <link data-testid={`view-index-${group.id}`} to={{ page: group.page }}
+            <button data-testid={`view-index-${group.id}`} to={{ page: group.page }}
               className="flex-row items-center gap-3 px-4 py-3 active:bg-surface-sunken">
               <view className="grow basis-0 min-w-0 gap-0.5 items-start">
                 <text className="text-base font-medium text-start">{t(group.title)}</text>
@@ -102,7 +102,7 @@ export function Index() {
               </view>
               <text data-testid={`view-index-${group.id}-count`} data-count={String(Object.keys(demos[group.id]).length)} className="text-sm text-muted tabular-nums">{t(count(Object.keys(demos[group.id]).length))}</text>
               <vector paths={[{ d: 'M9 18l6-6-6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }]} className="shrink-0 w-4 h-4 text-faint rtl:-scale-x-100" />
-            </link>
+            </button>
           </view>
         ))}
       </view>

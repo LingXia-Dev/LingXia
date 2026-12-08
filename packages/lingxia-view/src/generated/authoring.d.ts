@@ -2003,6 +2003,7 @@ export type ButtonStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex 
 /** The roles a `<button>` takes; reference/elements.md says where the others go. */
 export type ButtonRole = "gridcell" | "columnheader" | "rowheader" | "option" | "menuitem" | "tab" | "radio" | "treeitem" | "menuitemcheckbox" | "menuitemradio" | "combobox";
 export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: ButtonRole; style?: ButtonStyle; children?: Child;
+  /** Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role="menuitem"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`. */ to?: LinkTarget;
   /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: number;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
   /** With `role="combobox"`: what is chosen, spoken after the name. */ "aria-valuetext"?: string;
@@ -2054,7 +2055,23 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; }) & ({ to?: undefined } | { 
+  /** Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role="menuitem"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`. */ to: LinkTarget; role?: "menuitem"; 
+  /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. */ onClick?: never; 
+  /** The id of a popover a press opens or closes. */ popoverTarget?: never; 
+  /** Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. */ repeat?: never; 
+  /** A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. */ keepFocus?: never; 
+  /** On a menu item: run `onClick` and leave the menu open. */ keepOpen?: never; 
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: never; 
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: never; 
+  /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: never; 
+  /** Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. */ "aria-actions"?: never; 
+  /** Checked state of a `radio`, `menuitemcheckbox` or `menuitemradio` item; `"mixed"` on a `menuitemcheckbox` that is partly checked. */ "aria-checked"?: never; 
+  /** On `role="radio"` only: shows its state and takes focus, but a press does not choose it. */ readOnly?: never; 
+  /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: never; 
+  /** With `role="combobox"`: what is chosen, spoken after the name. */ "aria-valuetext"?: never; 
+  /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: never; 
+  /** With `role="columnheader"` or `"rowheader"`: the order its column or row is sorted in; leave it out while unsorted. */ "aria-sort"?: never; });
 export type ScrollStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Scroll & StyleGroup.Overscroll;
 /** The roles a `<scroll>` takes; reference/elements.md says where the others go. */
 export type ScrollRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree";
@@ -2266,15 +2283,13 @@ export type SpanStyle = StyleGroup.Run;
 export type SpanProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "aria-describedby" | "tabIndex" | "ref"> & { style?: SpanStyle; children?: RunChild;
   /** Inside an editor's runs only: drawn while the selection touches its group (the `<span>` that directly holds it, or the run itself at top level), edges included, and hidden otherwise; a blurred editor hides it. A group inside another reveals with it: the caret in the inner group touches both. In `<span><span shorthand>**</span>bold<span shorthand>**</span></span>` both ends show together. Style the shorthand span itself: wrapping it in another `<span>` makes that wrapper its group. Text beside the caret shifts as a group shows, so a box measured with `onLayout` can change on a caret move. */ shorthand?: boolean;
 };
-export type LinkStyle = StyleGroup.Run & StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
-/** The roles a `<link>` takes; reference/elements.md says where the others go. */
-export type LinkRole = "menuitem";
-export type LinkProps = Omit<Props, "style" | "children" | "role"> & { role?: LinkRole; style?: LinkStyle; children?: Child;
+export type LinkStyle = StyleGroup.Run;
+export type LinkProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-hidden" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "tabIndex" | "ref"> & { style?: LinkStyle; children?: RunChild;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
-  /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. */ onClick?: (event: PressEvent) => void;
+  /** An action run inside text, pressed as a button is. A `<link>` takes `to`, `onClick` or `popoverTarget`; it is only ever a run, and a block that navigates is `<button to>`. */ onClick?: (event: PressEvent) => void;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
-  /** The page a press navigates to, with its params. */ to?: LinkTarget;
+  /** The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`. */ to?: LinkTarget;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** The id of a popover a press opens or closes. */ popoverTarget?: string;

@@ -600,12 +600,7 @@ impl Renderer {
                 self.text_time += started.elapsed();
                 let label_y = if matches!(
                     record.tag,
-                    tag::BUTTON
-                        | tag::LINK_BOX
-                        | tag::INPUT
-                        | tag::CHECKBOX
-                        | tag::SWITCH
-                        | tag::SELECT
+                    tag::BUTTON | tag::INPUT | tag::CHECKBOX | tag::SWITCH | tag::SELECT
                 ) {
                     ((output.size.height - top - bottom - text.height()) / 2.0).max(0.0)
                 } else {

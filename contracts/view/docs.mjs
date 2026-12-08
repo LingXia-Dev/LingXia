@@ -478,14 +478,14 @@ function semantics(schema) {
   const { roles, liveRegions, actions } = schema.semantics;
   const authored = schema.options.role, admits = rules(schema);
   // Where a role goes, from schema.json `rules`; a failing combination stops the build (`VIEW_PROP`).
-  const where = role => (admits.role[role] ?? []).map(rule => [rule.tags.map(tag => code(`<${tag === 'link-box' ? 'link' : tag}>`)).join(' or '),
+  const where = role => (admits.role[role] ?? []).map(rule => [rule.tags.map(tag => code(`<${tag}>`)).join(' or '),
     ...(rule.with ?? []).map(prop => `with ${code(prop)}`)].join(' ')).join('; ') || 'any non-control element';
   const projected = role => role === 'img' ? 'image' : roles.includes(role) ? role : roles.find(name => name.replace(/-/g, '') === role);
   return [header, '# Semantics', '',
     'The accessibility tree the platform adapter exposes. Elements get their role from what they are;',
     'the `role` prop sets one of the authored roles on any non-control element.', '',
     '## Authored roles', '', table(['`role`', 'Goes on', 'Exposed as'], authored.map(role => [code(role), where(role), code(projected(role))])), '',
-    ...Object.entries(admits.elementRole).filter(([, rule]) => rule.roles.length).map(([tag, rule]) => `A ${tag === 'link-box' ? `block ${code('<link>')}` : code(`<${shown(schema, tag)}>`)} takes only ${list(rule.roles)} (\`VIEW_PROP\`).`), '',
+    ...Object.entries(admits.elementRole).filter(([, rule]) => rule.roles.length).map(([tag, rule]) => `A ${code(`<${shown(schema, tag)}>`)} takes only ${list(rule.roles)} (\`VIEW_PROP\`).`), '',
     `${Object.entries(admits.elementRole).filter(([, rule]) => !rule.roles.length).map(([tag]) => code(`<${shown(schema, tag)}>`)).join(', ')} keep their own role and take no \`role\` (\`VIEW_PROP\`).`, '',
     '## Props with conditions', '',
     'A literal combination that breaks one of these fails the build; a computed one fails at render (`VIEW_PROP`).', '',
