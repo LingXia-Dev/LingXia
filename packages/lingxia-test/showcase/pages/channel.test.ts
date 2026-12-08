@@ -34,7 +34,7 @@ test('receives channel ticks, switches symbols, and reconnects', { app: SHOWCASE
 
 test('closing a real channel ends reads and rejects subsequent sends', {
   id: 'CHANNEL-ERROR-001',
-  covers: ['LxChannel.close', 'LxChannel.send', 'BRIDGE_STREAM_CLOSED', 'BRIDGE_TOPIC_NOT_FOUND'],
+  covers: ['LxChannel.close', 'LxChannel.closed', 'LxChannel.send', 'BRIDGE_STREAM_CLOSED', 'BRIDGE_TOPIC_NOT_FOUND'],
   app: SHOWCASE_APP_ID,
   skip: GPU_MIRROR ? "drives the WebView page bridge's raw channel API (window.LingXiaBridge), which a GPU page does not have" : undefined,
 }, async (t) => {
@@ -45,10 +45,8 @@ test('closing a real channel ends reads and rejects subsequent sends', {
     const bridge = window.LingXiaBridge as LingXiaBridgeInterface;
     const channel = await bridge.raw.channel.open('tickerSession');
     const errors: string[] = [];
-    const closes: Array<{ code: string; message: string }> = [];
     // Consume the initial ticker snapshot before asking for a pending read.
     channel.onData(() => {});
-    channel.onClose(({ error }) => closes.push({ code: error?.code ?? '', message: error?.message ?? '' }));
     try {
       const iterator = channel[Symbol.asyncIterator]();
       const pending = iterator.next();
@@ -61,6 +59,8 @@ test('closing a real channel ends reads and rejects subsequent sends', {
         errors.push(String((error as { code: string }).code));
       }
       const after = await iterator.next();
+      const { error } = await channel.closed;
+      const closes = [{ code: error?.code ?? '', message: error?.message ?? '' }];
       let missing = '';
       try {
         const unexpected = await bridge.raw.channel.open('noSuchChannel');

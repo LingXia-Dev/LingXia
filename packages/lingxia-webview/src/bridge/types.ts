@@ -62,13 +62,9 @@ export type BridgeErrorCode = (typeof BRIDGE_ERROR)[keyof typeof BRIDGE_ERROR];
  * What every call a page makes fails with: a Logic action, a native route, a stream or a channel.
  * Branch on `code` (and `reason`), never on `message`, which is English for a log.
  */
-export interface LxError<C extends string = string, D = unknown> {
+export interface LxError<C extends string = string, D = unknown> extends LxFailure<C, D> {
   /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`. */
   readonly name: "LxError" | "AbortError" | "TimeoutError";
-  readonly code: C;
-  readonly message: string;
-  readonly reason?: string;
-  readonly data?: D;
 }
 
 declare const actionErrors: unique symbol;
@@ -141,38 +137,59 @@ export interface SignalOptions {
   readonly signal?: AbortSignal;
 }
 
-/** A failure as it crosses the bridge: what a channel's `close(error)` takes. */
-export interface LxFailure {
-  readonly code: string;
+/** A failure as it crosses the bridge, the same shape Logic's has: what a channel's `close(error)` takes. */
+export interface LxFailure<C extends string = string, D = unknown> {
+  readonly code: C;
   readonly message: string;
   readonly reason?: string;
-  readonly data?: unknown;
+  readonly data?: D;
 }
 
-/** Each `on…` returns a function that removes the handler. `send` throws once the channel is closed. */
+/**
+ * A type error unless `C` is a framework `E_` code, or an app's own in upper snake case outside
+ * `E_`, `BRIDGE_` and `VIEW_`. A code typed `string` passes.
+ */
+type FailureCode<C extends string> = string extends C ? unknown
+  : C extends `E_${string}` ? unknown
+  : C extends `BRIDGE_${string}` | `VIEW_${string}` ? FailureCodeError<C>
+  : C extends Uppercase<C> ? unknown : FailureCodeError<C>;
+type FailureCodeError<C extends string> = { "LingXia type error": `'${C}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_` };
+
+/** How a channel ended: `error` is set when it ended in failure. */
+export interface ChannelCloseEvent {
+  readonly error?: LxError;
+}
+
+/**
+ * Read with `for await`, which a close by the other side ends, or rejects with its `error`; leaving
+ * the loop closes the channel.
+ */
 export interface LxChannel<TIn = unknown, TOut = TIn> extends AsyncIterable<TIn> {
+  /** Sends one payload; throws `BRIDGE_STREAM_CLOSED` once the channel is closed. */
   send(payload: TOut): void;
-  /** Each payload the other side sends. */
+  /**
+   * Each payload the other side sends; the first handler also receives what arrived before it.
+   * Returns a function that removes the handler, as `signal` aborting and the close do.
+   */
   onData(listener: (payload: TIn) => void, options?: SignalOptions): () => void;
-  /** When the channel ends; `error` is set when it ended in failure. */
-  onClose(listener: (event: ChannelCloseEvent) => void, options?: SignalOptions): () => void;
-  /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: LxFailure): void;
+  /** Settles once, when either side ends the channel. Never rejects. */
+  readonly closed: Promise<ChannelCloseEvent>;
+  /** Ends the channel; pass `error` when it ends in failure, and the other side's `closed` carries it. */
+  close<C extends string>(error?: LxFailure<C> & FailureCode<NoInfer<C>>): void;
   [Symbol.asyncIterator](): AsyncIterator<TIn, void, void>;
   readonly id: string;
 }
 
-/** `error` is set when the channel ended in failure. */
-export interface ChannelCloseEvent {
-  error?: LxError;
-}
-
+/** A channel to a native route: sends `TIn` and receives `TOut`. */
 export interface NativeChannel<TIn = unknown, TOut = unknown> {
+  /** Sends one message; throws `BRIDGE_STREAM_CLOSED` once the channel is closed. */
   send(message: TIn): void;
-  onMessage(listener: (message: TOut) => void): () => void;
-  onClose(listener: (event: ChannelCloseEvent) => void): () => void;
+  /** Each message the route sends; the first handler also receives what arrived before it. */
+  onData(listener: (message: TOut) => void, options?: SignalOptions): () => void;
+  /** Settles once, when either side ends the channel. Never rejects. */
+  readonly closed: Promise<ChannelCloseEvent>;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: LxFailure): void;
+  close<C extends string>(error?: LxFailure<C> & FailureCode<NoInfer<C>>): void;
 }
 
 declare global {

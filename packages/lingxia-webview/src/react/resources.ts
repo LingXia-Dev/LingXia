@@ -1,5 +1,7 @@
 import * as React from "react";
-import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxFailure, type LxStream, type SignalOptions } from "../bridge/index.js";
+import type { PageChannel } from "@lingxia/logic/page";
+import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
+import { BRIDGE_ERROR } from "../bridge/types.js";
 import { onStreamData } from "../bridge/bridge.js";
 import { getMethodKey, stableParamKey, toLxError } from "../bridge/invocation.js";
 import type { DeepReadonly } from "../runtime/index.js";
@@ -375,17 +377,9 @@ export type ChannelResource<T = unknown, S = unknown, E = LxError> = (
   connect(): Promise<void>;
   /** Closes the channel and keeps it closed across renders until `connect()`. */
   close(): void;
-  /** Throws while not connected. */
+  /** Throws `BRIDGE_STREAM_CLOSED` while not connected. */
   send(payload: S): void;
 };
-
-/** The Logic end of a page channel, as `@lingxia/logic/page` names it. */
-interface PageChannel<Send, Receive> {
-  send(payload: Send): void;
-  close(error?: LxFailure): void;
-  onData(handler: (payload: Receive) => void, options?: SignalOptions): () => void;
-  onClose(handler: (event: { readonly error?: LxFailure }) => void, options?: SignalOptions): () => void;
-}
 
 type ChannelOptions<P> = undefined extends P ? [options?: { params?: P }] : [options: { params: P }];
 type ChannelDataOptions<P, T> = undefined extends P
@@ -470,7 +464,7 @@ export function useChannel(
         else update({ value: message ?? null });
       });
       // A failed channel is done: `connect()` opens a fresh one.
-      opened.onClose(({ error }) => {
+      void opened.closed.then(({ error }) => {
         if (!live()) return;
         channel.current = undefined;
         if (error) fail(error);
@@ -484,7 +478,7 @@ export function useChannel(
   }, [latest, mounted, update]);
 
   const send = React.useCallback((payload: unknown) => {
-    if (!channel.current) throw new Error("useChannel: the channel is not connected");
+    if (!channel.current) throw toLxError({ code: BRIDGE_ERROR.STREAM_CLOSED, message: "Channel is closed" });
     channel.current.send(payload);
   }, []);
 
