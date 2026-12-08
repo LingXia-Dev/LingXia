@@ -143,7 +143,7 @@ pub use windows::close_windows_url_surface_for_browser_tab;
 pub use windows::{WindowsChromeProvider, set_windows_chrome_provider};
 #[cfg(target_os = "windows")]
 pub use windows::{
-    WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, WindowsUrlSurfaceWebTag,
+    WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, WindowsTrayChange, WindowsUrlSurfaceWebTag,
     WindowsVideoCommandDispatcher, apply_staged_windows_update, ensure_toast_activator,
     install_windows_aside_panel_bridge, register_windows_media_preview_host,
     register_windows_video_command_dispatcher, remove_toast_registration,
@@ -160,9 +160,9 @@ pub use windows::{
     set_windows_page_webview_awaiter, set_windows_pull_to_refresh_handler,
     set_windows_shell_pins_handler, set_windows_sidebar_actions_handler,
     set_windows_surface_closed_handler, set_windows_surface_dispose_handler,
-    set_windows_tray_click_intercept_handler, set_windows_tray_menu_handler,
-    set_windows_ui_update_async_handler, set_windows_ui_update_handler,
-    set_windows_url_surface_handler, sync_windows_ui,
+    set_windows_tray_change_handler, set_windows_tray_click_intercept_handler,
+    set_windows_tray_menu_handler, set_windows_ui_update_async_handler,
+    set_windows_ui_update_handler, set_windows_url_surface_handler, sync_windows_ui,
 };
 
 /// This target's OS platform. Host entry points construct it and convert with

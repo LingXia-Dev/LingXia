@@ -457,6 +457,10 @@ fn present_default_host(lxapp_id: Option<&str>, asset_dir: &Path) -> Result<()> 
     lingxia_platform::set_windows_tray_click_intercept_handler(std::sync::Arc::new(
         tray_icon::set_click_intercept,
     ));
+    let tray_assets = asset_dir.to_path_buf();
+    lingxia_platform::set_windows_tray_change_handler(std::sync::Arc::new(move |change| {
+        tray_icon::apply_change(&tray_assets, change)
+    }));
     lingxia_platform::set_windows_exclusive_update_ready_handler(std::sync::Arc::new(
         tray_icon::present_update_ready,
     ));

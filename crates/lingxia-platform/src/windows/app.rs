@@ -304,6 +304,37 @@ fn invoke_windows_tray_menu_handler(items_json: &str) -> bool {
     true
 }
 
+/// A change to the tray item itself, applied by the host SDK's tray.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WindowsTrayChange {
+    /// A bundled resource path, or an absolute file.
+    Icon(String),
+    Tooltip(String),
+    Visible(bool),
+}
+
+type WindowsTrayChangeHandler = Arc<dyn Fn(WindowsTrayChange) -> Result<(), Error> + Send + Sync>;
+static WINDOWS_TRAY_CHANGE_HANDLER: Mutex<Option<WindowsTrayChangeHandler>> = Mutex::new(None);
+
+pub fn set_windows_tray_change_handler(handler: WindowsTrayChangeHandler) {
+    if let Ok(mut slot) = WINDOWS_TRAY_CHANGE_HANDLER.lock() {
+        *slot = Some(handler);
+    }
+}
+
+fn change_windows_tray(change: WindowsTrayChange) -> Result<(), Error> {
+    let handler = WINDOWS_TRAY_CHANGE_HANDLER
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone());
+    match handler {
+        Some(handler) => handler(change),
+        None => Err(Error::not_supported(
+            "no Windows tray is installed".to_string(),
+        )),
+    }
+}
+
 /// Process-wide handler toggling whether a tray left-click is delivered to JS
 /// (`lx.host.tray.onClick`) instead of running the tray's configured surface action.
 type WindowsTrayClickInterceptHandler = Arc<dyn Fn(bool) + Send + Sync>;
@@ -1098,18 +1129,16 @@ impl crate::traits::host::DesktopChrome for Platform {
     }
 
     // Icon, title and visibility need a native path in the host SDK's tray.
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray icon on Windows".to_string()))
+    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
+        change_windows_tray(WindowsTrayChange::Icon(icon.to_string()))
     }
 
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray title on Windows".to_string()))
+    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
+        change_windows_tray(WindowsTrayChange::Tooltip(text.to_string()))
     }
 
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "tray visibility on Windows".to_string(),
-        ))
+    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
+        change_windows_tray(WindowsTrayChange::Visible(visible))
     }
 
     fn set_tray_menu(

@@ -14,9 +14,10 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NIM_SETVERSION, NIN_BALLOONUSERCLICK, NIN_SELECT, NINF_KEY, NOTIFYICON_VERSION_4,
-    NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_STATE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NIM_SETVERSION, NIN_BALLOONUSERCLICK, NIN_SELECT, NINF_KEY, NIS_HIDDEN,
+    NOTIFY_ICON_STATE, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
+    Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     self, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
@@ -190,6 +191,72 @@ pub(crate) fn set_menu(items_json: &str) {
     if let Ok(mut menu) = TRAY_MENU.lock() {
         *menu = parsed;
     }
+}
+
+/// Apply `lx.host.tray.update` to the installed icon. The title is the tooltip.
+pub(crate) fn apply_change(
+    asset_dir: &Path,
+    change: lingxia_platform::WindowsTrayChange,
+) -> Result<(), lingxia_error::Error> {
+    use lingxia_error::Error;
+    use lingxia_platform::WindowsTrayChange;
+
+    let state = TRAY_STATE
+        .get()
+        .ok_or_else(|| Error::not_supported("no Windows tray is installed".to_string()))?;
+    let mut state = state
+        .lock()
+        .map_err(|_| Error::internal("Windows tray icon state is poisoned".to_string()))?;
+    let state = state
+        .as_mut()
+        .ok_or_else(|| Error::not_supported("no Windows tray is installed".to_string()))?;
+    let mut data = notify_icon_data(state.hwnd, state.icon, &state.item.tooltip);
+    match change {
+        WindowsTrayChange::Icon(icon) => {
+            let path = resolve_asset_path(asset_dir, &icon);
+            let handle = path
+                .is_file()
+                .then(|| crate::app_icon::create_tray_icon_handle_from_path(&path, 32))
+                .flatten()
+                .ok_or_else(|| Error::not_found(format!("tray icon not found: {icon}")))?;
+            data.hIcon = HICON(handle as *mut c_void);
+            if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
+                destroy_icon(handle);
+                return Err(Error::internal("Failed to set tray icon".to_string()));
+            }
+            if state.owns_icon {
+                destroy_icon(state.icon);
+            }
+            state.icon = handle;
+            state.owns_icon = true;
+            state.item.icon_path = Some(path);
+        }
+        WindowsTrayChange::Tooltip(text) => {
+            let text = if text.is_empty() {
+                product_name_tooltip().unwrap_or_default().to_string()
+            } else {
+                text
+            };
+            data = notify_icon_data(state.hwnd, state.icon, &text);
+            if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
+                return Err(Error::internal("Failed to set tray title".to_string()));
+            }
+            state.item.tooltip = text;
+        }
+        WindowsTrayChange::Visible(visible) => {
+            data.uFlags = NIF_STATE;
+            data.dwStateMask = NIS_HIDDEN;
+            data.dwState = if visible {
+                NOTIFY_ICON_STATE(0)
+            } else {
+                NIS_HIDDEN
+            };
+            if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
+                return Err(Error::internal("Failed to set tray visibility".to_string()));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Toggle whether a tray left-click is delivered to JS (`lx.host.tray.onClick`)

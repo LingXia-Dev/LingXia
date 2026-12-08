@@ -45,10 +45,10 @@ struct JSTrayPatch {
 }
 
 /// Change the tray item: its icon (a bundled resource), the text beside it
-/// (macOS; `null` or `''` clears it), and whether it shows.
+/// (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
 ///
 /// @supports host.tray
-/// @throws {E_NOT_SUPPORTED} Off the desktop, and on Windows for any of the three fields.
+/// @throws {E_NOT_SUPPORTED} Off the desktop.
 fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayUpdate)?.lxapp();
     let title = match patch.title {
