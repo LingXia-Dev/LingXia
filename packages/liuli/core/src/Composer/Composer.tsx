@@ -9,6 +9,7 @@ import { Token } from '../Token/Token';
 import { composerRecipe as r } from './Composer.recipe';
 import { dataOf } from '../internal/data';
 import { LayerContext } from '../internal/layer';
+import { warnOnce } from '../internal/warn';
 
 export type ComposerBinding =
   | {
@@ -16,12 +17,18 @@ export type ComposerBinding =
       bind: LocalText;
       value?: never;
       onChange?: never;
+      /**
+       * Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft.
+       * They take `bind`: the suggestion goes in at the caret through the cell, as one undo step with the caret after it.
+       */
+      triggers?: readonly ComposerTrigger[];
     }
   | {
       bind?: never;
       /** The draft; pass `onChange` with it. */
       value: string;
       onChange: (value: string) => void;
+      triggers?: never;
     };
 
 export type ComposerStop =
@@ -87,8 +94,6 @@ export type ComposerProps = ComposerBinding & ComposerStop & {
   endContent?: Child;
   /** The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off. */
   dictation?: ComposerDictation;
-  /** Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft. */
-  triggers?: readonly ComposerTrigger[];
   /** What is attached, shown inside the composer over the text: Tokens or Thumbnails, each with its own way to remove it. */
   attachments?: Child;
   /** A pasted picture or copied files, and files dragged onto the composer from the desktop, as copies in the app's temp storage (`lx://temp/…`): the app attaches them. The surface lights while a drag is over it; a paste that brings files inserts no text. */
@@ -133,7 +138,10 @@ function suggestionsFor(trigger: ComposerTrigger, query: string): readonly Compo
 
 /** Where a message is written and sent: one surface holding the text, which grows to five lines, and its buttons. */
 export function Composer(props: ComposerProps) {
-  const { label, placeholder, onSubmit, longPasteLength = 1000, sendLabel = liuliText('@liuli.send'), isSending = false, onStop, stopLabel = liuliText('@liuli.stop'), startContent, endContent, dictation, triggers, attachments, onAttach, isDisabled = false, disabledMessage, className, 'data-testid': testId } = props;
+  const { label, placeholder, onSubmit, longPasteLength = 1000, sendLabel = liuliText('@liuli.send'), isSending = false, onStop, stopLabel = liuliText('@liuli.stop'), startContent, endContent, dictation, attachments, onAttach, isDisabled = false, disabledMessage, className, 'data-testid': testId } = props;
+  // A list without the cell could not put its choice at the caret.
+  if (props.triggers !== undefined && !props.bind) warnOnce('Composer: `triggers` take `bind`; with `value` they are left off');
+  const triggers = props.bind ? props.triggers : undefined;
   const draft = props.bind ? props.bind.value : props.value;
   const text = draft.trim();
   const pasted = useLocal<readonly string[]>([]);
@@ -178,8 +186,8 @@ export function Composer(props: ComposerProps) {
     if (found === null) return;
     const to = Math.min(caret.value ?? draft.length, draft.length);
     const text = suggestion.insert ?? `${found.trigger.char}${suggestion.label} `;
-    if (props.bind) props.bind.replaceRange(found.start, to, text);
-    else props.onChange(draft.slice(0, found.start) + text + draft.slice(to));
+    // Through the cell, so the caret lands after the suggestion; a value set from outside would move it to the end.
+    props.bind?.replaceRange(found.start, to, text);
     caret.set(found.start + text.length);
     active.set(0);
     found.trigger.onChoose?.(suggestion);

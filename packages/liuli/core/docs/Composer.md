@@ -202,6 +202,7 @@ export function Triggers() {
 | `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) holding the draft; its `focus()` focuses the field. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The draft; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  |  |
+| `triggers` | `readonly ComposerTrigger[]` |  | Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft. They take `bind`: the suggestion goes in at the caret through the cell, as one undo step with the caret after it. |
 | `onStop` | `(() => void)` |  | While sending, the send button becomes a stop button that runs this, as when a reply is being written. |
 | `stopLabel` | `string` |  | The stop button's name: "Stop". Defaults to "Stop" in the page's language. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. |
@@ -214,7 +215,6 @@ export function Triggers() {
 | `startContent` | `Child` |  | Before the text, or under it at the start once the draft takes more than a line: an IconButton that attaches a file or a picture. |
 | `endContent` | `Child` |  | Before the send button: IconButtons for a model or the mode to send in. |
 | `dictation` | `ComposerDictation` |  | The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off. |
-| `triggers` | `readonly ComposerTrigger[]` |  | Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft. |
 | `attachments` | `Child` |  | What is attached, shown inside the composer over the text: Tokens or Thumbnails, each with its own way to remove it. |
 | `onAttach` | `((event: AttachEvent) => void)` |  | A pasted picture or copied files, and files dragged onto the composer from the desktop, as copies in the app's temp storage (`lx://temp/…`): the app attaches them. The surface lights while a drag is over it; a paste that brings files inserts no text. |
 | `isDisabled` | `boolean` | `false` |  |
@@ -222,7 +222,7 @@ export function Triggers() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the field; the send button gets `<testid>-send`, a trigger's list `<testid>-panel`, a suggestion `<testid>-suggestion-<value>`. |
 
-- `bind` | `value` + `onChange`: props from one side only.
+- `bind` + `triggers` | `value` + `onChange`: props from one side only.
 
 ## ComposerTrigger props
 

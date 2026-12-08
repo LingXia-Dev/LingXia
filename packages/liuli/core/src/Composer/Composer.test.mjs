@@ -118,6 +118,16 @@ test('Triggers: a word starting with @ lists people at the caret, narrowed by wh
   assert.equal(field().props.inputValue, 'Ask @Kai Chen ');
 });
 
+test('Triggers: a suggestion chosen mid-draft leaves the caret right after it, not at the end', async () => {
+  const screen = await renderExample('Composer/Composer', 'Triggers');
+  const field = () => screen.getByTestId('prompt');
+  screen.type(field(), 'Ask @k today');
+  screen.selectText(field(), 6);
+  screen.key(field(), 'Enter');
+  assert.equal(field().props.inputValue, 'Ask @Kai Chen  today');
+  assert.deepEqual([...field().props.selectionRequest.slice(1, 3)], ['Ask @Kai Chen '.length, 'Ask @Kai Chen '.length]);
+});
+
 test('Triggers: the arrow keys move through the list; Escape closes it until the caret leaves the word', async () => {
   const screen = await renderExample('Composer/Composer', 'Triggers');
   const field = () => screen.getByTestId('prompt');

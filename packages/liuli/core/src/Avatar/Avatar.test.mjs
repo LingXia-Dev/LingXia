@@ -55,6 +55,19 @@ test('Group: overlapped, each avatar is a picture named by its person, whose nam
   assert.equal(screen.getByText('KC').props.ariaLabel, undefined);
 });
 
+test('Group: a failed photo leaves the avatar read once, by its person, with the initials still unspoken', async () => {
+  const screen = await renderExample('Avatar/Avatar', 'Group');
+  const photos = screen.queryAll(node => node.tag === 'image');
+  assert.ok(photos.length > 0);
+  for (const photo of photos) screen.image(photo, 'error');
+  assert.equal(screen.queryAll(node => node.tag === 'image').length, 0);
+  const named = screen.queryAll(node => node.tag === 'view' && node.props.role === 'img');
+  assert.deepEqual(named.map(node => node.props.ariaLabel), ['Ana Lima', 'Kai Chen', 'Mira Patel', 'Tomás Ruiz']);
+  const initials = screen.queryAll(node => node.tag === 'text' && /^[A-Z]{2}$/.test(node.text ?? ''));
+  assert.equal(initials.length, 4);
+  assert.ok(initials.every(node => node.props.ariaHidden === 1 && node.props.ariaLabel === undefined));
+});
+
 test('WithName: a decorative avatar is hidden from assistive tech', async () => {
   const screen = await renderExample('Avatar/Avatar', 'WithName');
   assert.equal(screen.queryAll(node => node.props.ariaHidden === 1 && node.tag === 'view').length >= 1, true);

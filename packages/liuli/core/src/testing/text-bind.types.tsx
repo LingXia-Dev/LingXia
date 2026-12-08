@@ -31,3 +31,10 @@ export const refused = [
   // @ts-expect-error
   <SearchField label="Search" bind={chosen} />,
 ];
+
+// A suggestion goes in at the caret through the cell, so `triggers` take `bind`.
+declare const draft: string;
+export const triggersNeedTheCell = (
+  // @ts-expect-error `triggers` with `value` and `onChange`
+  <Composer label="Message" value={draft} onChange={() => {}} triggers={[{ char: '@', label: 'People', items: [] }]} />
+);

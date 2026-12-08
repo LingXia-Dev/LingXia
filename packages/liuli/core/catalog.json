@@ -6618,6 +6618,12 @@
           "description": ""
         },
         {
+          "name": "triggers",
+          "type": "readonly ComposerTrigger[]",
+          "required": false,
+          "description": "Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft. They take `bind`: the suggestion goes in at the caret through the cell, as one undo step with the caret after it."
+        },
+        {
           "name": "onStop",
           "type": "(() => void)",
           "required": false,
@@ -6690,12 +6696,6 @@
           "type": "ComposerDictation",
           "required": false,
           "description": "The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off."
-        },
-        {
-          "name": "triggers",
-          "type": "readonly ComposerTrigger[]",
-          "required": false,
-          "description": "Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft."
         },
         {
           "name": "attachments",
@@ -6793,7 +6793,8 @@
       "choices": [
         [
           [
-            "bind"
+            "bind",
+            "triggers"
           ],
           [
             "value",
