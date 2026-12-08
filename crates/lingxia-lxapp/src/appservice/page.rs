@@ -196,7 +196,7 @@ struct ChannelState {
     token: u64,
     cancel_tx: watch::Sender<bool>,
     tail: Option<oneshot::Receiver<()>>,
-    /// Shared with the `ch.on()` JS closure so that listeners registered at
+    /// Shared with the `ch.onData()` / `ch.onClose()` closures so that listeners registered at
     /// *any* point during the channel's lifetime take effect immediately.
     listeners: Rc<RefCell<ChannelListeners>>,
     outbound_seq: u64,
@@ -1665,45 +1665,47 @@ impl PageSvc {
             .set("close", close_fn)
             .map_err(rpc_error_from_rong)?;
 
-        // ch.on(event, handler) — returns unsubscribe.
-        let ctx_on = ctx.clone();
-        let on_fn = JSFunc::new(&ctx, move |event: String, handler: JSFunc| {
-            let token = {
-                let mut ls = listeners.borrow_mut();
-                ls.next_token += 1;
-                let token = ls.next_token;
-                match event.as_str() {
-                    "data" => {
-                        ls.on_data = Some(handler);
-                        ls.on_data_token = token;
-                    }
-                    "close" => {
-                        ls.on_close = Some(handler);
-                        ls.on_close_token = token;
-                    }
-                    _ => {}
-                }
-                token
-            };
+        // ch.onData(handler, options?) / ch.onClose(handler, options?): each returns its
+        // unsubscribe, which `options.signal` aborting also runs.
+        for (name, data) in [("onData", true), ("onClose", false)] {
+            let ctx_on = ctx.clone();
             let listeners = listeners.clone();
-            JSFunc::new(&ctx_on, move || {
-                let mut ls = listeners.borrow_mut();
-                match event.as_str() {
-                    "data" if ls.on_data_token == token => {
-                        ls.on_data = None;
-                        ls.on_data_token = 0;
-                    }
-                    "close" if ls.on_close_token == token => {
-                        ls.on_close = None;
-                        ls.on_close_token = 0;
-                    }
-                    _ => {}
-                }
-                Ok(())
-            })
-        })
-        .map_err(rpc_error_from_rong)?;
-        channel_ctx.set("on", on_fn).map_err(rpc_error_from_rong)?;
+            let subscribe = JSFunc::new(
+                &ctx,
+                move |handler: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+                    let listeners = listeners.clone();
+                    crate::lx::subscribe(&ctx_on, options.0, || {
+                        let token = {
+                            let mut ls = listeners.borrow_mut();
+                            ls.next_token += 1;
+                            let token = ls.next_token;
+                            if data {
+                                ls.on_data = Some(handler);
+                                ls.on_data_token = token;
+                            } else {
+                                ls.on_close = Some(handler);
+                                ls.on_close_token = token;
+                            }
+                            token
+                        };
+                        JSFunc::new(&ctx_on, move || {
+                            let mut ls = listeners.borrow_mut();
+                            if data && ls.on_data_token == token {
+                                ls.on_data = None;
+                                ls.on_data_token = 0;
+                            } else if !data && ls.on_close_token == token {
+                                ls.on_close = None;
+                                ls.on_close_token = 0;
+                            }
+                        })
+                    })
+                },
+            )
+            .map_err(rpc_error_from_rong)?;
+            channel_ctx
+                .set(name, subscribe)
+                .map_err(rpc_error_from_rong)?;
+        }
 
         Ok(channel_ctx)
     }

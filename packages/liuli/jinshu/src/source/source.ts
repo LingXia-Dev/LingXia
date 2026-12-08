@@ -1888,7 +1888,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     else if (params?.role === 'reader') joinAsReader(channel);
     notify();
 
-    const offData = channel.on('data', msg => {
+    const offData = channel.onData(msg => {
       switch (msg.t) {
         case 'open':
           sendSnapshot(channel);
@@ -1969,7 +1969,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       // An editor closing is the person leaving; what it flushed as it went is already applied.
       if (wasEditor) saveOnLeave();
     };
-    const offClose = channel.on('close', () => cleanup());
+    const offClose = channel.onClose(() => cleanup());
     channelCleanups.add(cleanup);
     return cleanup;
   }

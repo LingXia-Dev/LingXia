@@ -1,16 +1,16 @@
+// A page reads a stream with `for await` and `result`; the runtime's own resources follow its
+// items without taking the one iterator.
+const taps = new WeakMap();
+export const onStreamData = (stream, fn) => taps.get(stream)(fn);
+
 // Streams share the page endpoint; no timers or independent transport live here.
 export function createStream(id, cancel, report, error) {
   let done = false, failure, finalValue, iterator = false, bytes = 0;
   const queue = [], reads = [];
-  const listeners = { data: new Set(), end: new Set(), error: new Set() };
+  const listeners = new Set();
   let resolve, reject;
   const result = new Promise((yes, no) => { resolve = yes; reject = no; });
   result.catch(() => {});
-  const emit = (kind, value) => {
-    for (const fn of [...listeners[kind]]) {
-      try { fn(value); } catch (cause) { report(cause); }
-    }
-  };
   const finish = (ok, value) => {
     if (done) return;
     done = true;
@@ -19,20 +19,10 @@ export function createStream(id, cancel, report, error) {
     for (const read of reads.splice(0)) {
       if (ok) read.resolve({ done: true, value }); else read.reject(value);
     }
-    emit(ok ? 'end' : 'error', value);
-    for (const bucket of Object.values(listeners)) bucket.clear();
+    listeners.clear();
   };
   const handle = Object.freeze({
     id, result,
-    on(kind, fn) {
-      if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== 'function')
-        throw Error('VIEW_STREAM: invalid listener');
-      if (!done) {
-        if (listeners[kind].size >= 256) throw Error('VIEW_LIMIT: too many stream listeners');
-        listeners[kind].add(fn);
-      }
-      return () => { listeners[kind].delete(fn); };
-    },
     cancel() { if (!done) cancel(); },
     [Symbol.asyncIterator]() {
       if (iterator) throw Error('VIEW_STREAM: only one iterator is allowed');
@@ -55,6 +45,10 @@ export function createStream(id, cancel, report, error) {
       };
     },
   });
+  taps.set(handle, fn => {
+    if (!done) listeners.add(fn);
+    return () => { listeners.delete(fn); };
+  });
   return {
     handle,
     resolve: value => finish(true, value),
@@ -70,7 +64,9 @@ export function createStream(id, cancel, report, error) {
         }
         queue.push({ value, bytes: size }); bytes += size;
       }
-      emit('data', value);
+      for (const fn of [...listeners]) {
+        try { fn(value); } catch (cause) { report(cause); }
+      }
     },
   };
 }

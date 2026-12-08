@@ -44,16 +44,19 @@ test('closing a real channel ends reads and rejects subsequent sends', {
     const errors: string[] = [];
     const closes: Array<{ code: string; message: string }> = [];
     // Consume the initial ticker snapshot before asking for a pending read.
-    channel.on('data', () => {});
-    channel.on('error', (error) => errors.push(String(error.code)));
-    channel.on('close', ({ error }) => closes.push({ code: error?.code ?? '', message: error?.message ?? '' }));
+    channel.onData(() => {});
+    channel.onClose(({ error }) => closes.push({ code: error?.code ?? '', message: error?.message ?? '' }));
     try {
       const iterator = channel[Symbol.asyncIterator]();
       const pending = iterator.next();
       channel.close({ code: 'E_ABORT', message: 'test finished' });
       channel.close({ code: 'E_ABORT', message: 'must be ignored' });
       const ended = await pending;
-      channel.send({ type: 'subscribe', symbol: 'MSFT' });
+      try {
+        channel.send({ type: 'subscribe', symbol: 'MSFT' });
+      } catch (error) {
+        errors.push(String((error as { code: string }).code));
+      }
       const after = await iterator.next();
       let missing = '';
       try {

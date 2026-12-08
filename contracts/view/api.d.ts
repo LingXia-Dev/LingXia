@@ -100,9 +100,12 @@ type ReadonlyObject<T> = T extends string | number | boolean | bigint | symbol ?
  * `reason`, the business case in camelCase), never on `message`, which is English for a log. In a
  * page, narrow a caught value with `isLxError`, never `instanceof`.
  */
-export interface LxError<C extends string = string, D = unknown> {
+export interface LxError<C extends string = string, D = unknown> extends LxFailure<C, D> {
   /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`. */
   readonly name: "LxError" | "AbortError" | "TimeoutError";
+}
+/** A failure as it crosses the bridge: what a channel's `close(error)` takes, the same shape Logic's has. */
+export interface LxFailure<C extends string = string, D = unknown> {
   readonly code: C; readonly message: string;
   readonly reason?: string; readonly data?: D;
 }
@@ -118,31 +121,30 @@ declare const actionErrors: unique symbol;
 /** Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`. */
 export interface ActionFailure<E> { readonly [actionErrors]?: E }
 
-/** `on` returns a function that removes the listener. */
+/** What a subscription takes: `signal` aborting removes the handler. */
+export interface SignalOptions { readonly signal?: AbortSignal }
+/** Read its items with `for await`; `result` settles with the return value, or rejects with the failure. */
 export interface Stream<T = unknown, R = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; readonly result: Promise<ReadonlyData<R>>; cancel(): void;
-  on(event: "data", listener: (value: ReadonlyData<T>) => void): () => void;
-  on(event: "end", listener: (value: ReadonlyData<R>) => void): () => void;
-  on(event: "error", listener: (error: LxError) => void): () => void;
 }
-/** `on` returns a function that removes the listener. */
+/** The View side of a channel: receives `T` from Logic and sends `S`. Each `on…` returns a function that removes the handler. */
 export interface Channel<T = unknown, S = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; send(payload: S): void;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: Omit<LxError, "name">): void;
-  on(event: "data", listener: (value: ReadonlyData<T>) => void): () => void;
-  /** `error` is set when the channel ended in failure. */
-  on(event: "close", listener: (event: { readonly error?: LxError }) => void): () => void;
-  on(event: "error", listener: (error: LxError) => void): () => void;
+  close(error?: LxFailure): void;
+  /** Each payload Logic sends. */
+  onData(handler: (value: ReadonlyData<T>) => void, options?: SignalOptions): () => void;
+  /** When the channel ends; `error` is set when it ended in failure. */
+  onClose(handler: (event: { readonly error?: LxError }) => void, options?: SignalOptions): () => void;
 }
 export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
-/** The Logic side of a channel: sends `T` to the View and receives `S`. */
-export interface ChannelEndpoint<T = unknown, S = unknown> {
+/** The Logic side of a channel, as `@lingxia/logic` names it: sends `T` to the View and receives `S`. */
+export interface PageChannel<T = unknown, S = unknown> {
   send(payload: T): void;
-  close(error?: Omit<LxError, "name">): void;
-  on(event: "data", listener: (payload: S) => void): () => void;
-  on(event: "close", listener: (event: { readonly error?: LxError }) => void): () => void;
+  close(error?: LxFailure): void;
+  onData(handler: (payload: S) => void, options?: SignalOptions): () => void;
+  onClose(handler: (event: { readonly error?: LxFailure }) => void, options?: SignalOptions): () => void;
 }
 
 /**
@@ -162,9 +164,9 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
     ? (P extends [] | [unknown?] ? Callable<P, Stream<T, R>> & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => Promise<infer R>
     ? (P extends [] | [unknown?] ? Callable<P, Promise<ReadonlyData<R>>> & ActionFailure<E>
-      : P extends [any, ChannelEndpoint<any, any>] ? A[K] & ActionFailure<E> : never)
+      : P extends [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => unknown
-    ? (P extends [] | [unknown?] | [any, ChannelEndpoint<any, any>] ? A[K] & ActionFailure<E> : never)
+    ? (P extends [] | [unknown?] | [any, PageChannel<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] };
 /** What `useView()` gives a page: its Logic `data`, its `actions`, and `env`. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
@@ -443,8 +445,8 @@ type ChannelDataOptions<P, T> = undefined extends P
   ? [options: { params?: P; onData: (message: ReadonlyData<T>) => void }]
   : [options: { params: P; onData: (message: ReadonlyData<T>) => void }];
 /** Opens a two-way Logic channel after commit, and again when `params` change; unmounting closes it. */
-export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
-export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
+export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
+export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
 
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
 export interface TimeStamped { readonly timeStamp: number }

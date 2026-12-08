@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { configureActions, createView, takeActionRequests, receiveActionResponse, reset, takeActionErrors } from '../src/internal.js';
+import { onStreamData } from '../src/runtime/stream.js';
 
 function start() {
   configureActions({__names:['watch'], __modes:{watch:'stream'}});
@@ -8,11 +9,16 @@ function start() {
   const [request] = takeActionRequests().map(JSON.parse);
   return {stream, request, event: (seq, payload) => receiveActionResponse({v:2,kind:'event',id:request.id,seq,payload})};
 }
+test('a page reads a stream by iterator and result, with no listener API', () => {
+  const {stream} = start();
+  assert.equal('on' in stream, false);
+  stream.cancel();
+});
 test('stream events, terminal result and listener isolation', async () => {
   const {stream, request, event} = start(), seen=[];
   assert.equal(request.method,'watch');
-  stream.on('data', () => {throw Error('listener');}); stream.on('data', v => seen.push(v));
-  stream.on('end', v=>seen.push(v));
+  onStreamData(stream, () => {throw Error('listener');}); onStreamData(stream, v => seen.push(v));
+  stream.result.then(v => seen.push(v));
   event(0,{token:'one'}); event(1,{token:'two'});
   assert.deepEqual(seen,[{token:'one'},{token:'two'}]);
   assert.equal(Object.isFrozen(seen[0]),true);
@@ -59,21 +65,20 @@ test('slow consumers are bounded while event-only listeners do not accumulate a 
   for(let n=0;n<=256;n++)event(n,n);
   await assert.rejects(stream.result,{code:'E_QUOTA',reason:'messageBacklogFull'});
   assert.equal(takeActionRequests().length,1);
-  ({stream,event}=start());let count=0;stream.on('data',()=>count++);
+  ({stream,event}=start());let count=0;onStreamData(stream,()=>count++);
   for(let n=0;n<1000;n++)event(n,n);
   assert.equal(count,1000);stream.cancel();await assert.rejects(stream.result);
 });
 test('terminal bridge failure rejects readers and reports the original structured error', async () => {
   const {stream,request}=start(), reader=stream[Symbol.asyncIterator]();
-  const next=reader.next(), errors=[];stream.on('error',error=>errors.push(error));
+  const next=reader.next();
   receiveActionResponse({v:2,kind:'res',id:request.id,ok:false,error:{code:'E_INTERNAL',message:'failed',data:{stage:'generator'}}});
   await assert.rejects(next,{code:'E_INTERNAL',message:'failed'});
   await assert.rejects(stream.result,{data:{stage:'generator'}});
-  assert.equal(errors.length,1);
 });
-test('on returns the function that removes its listener', () => {
+test('the runtime tap returns the function that removes its listener', () => {
   const {stream, event} = start(), seen=[];
-  const off = stream.on('data', v => seen.push(v));
+  const off = onStreamData(stream, v => seen.push(v));
   event(0,'one'); off(); event(1,'two');
   assert.deepEqual(seen,['one']);
   stream.cancel();

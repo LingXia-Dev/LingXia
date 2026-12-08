@@ -1,6 +1,6 @@
 // Keep generic TypeScript-only aliases, correlated overloads, and types owned
 // by external Rong modules in this generated prelude.
-import type { LxErrorCode } from '../error.js';
+import type { LxErrorCode, LxFailure } from '../error.js';
 declare const appDownloadPathBrand: unique symbol;
 declare const systemDownloadsPathBrand: unique symbol;
 declare const undeclaredParamsBrand: unique symbol;

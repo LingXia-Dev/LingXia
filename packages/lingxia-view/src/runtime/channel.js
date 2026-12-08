@@ -1,7 +1,7 @@
 export function createChannel(id, send, close, report, error) {
   let closed = false, failure, iterator = false, bytes = 0;
   const queue = [], reads = [];
-  const listeners = { data: new Set(), close: new Set(), error: new Set() };
+  const listeners = { data: new Set(), close: new Set() };
   const invoke = (fn, ...values) => { try { fn(...values); } catch (cause) { report(cause); } };
   // The close event is `{ error? }`; `error` is set when the channel ended in failure.
   const finish = (cause, failed, discard = false) => {
@@ -11,10 +11,25 @@ export function createChannel(id, send, close, report, error) {
     for (const read of reads.splice(0)) {
       if (cause) read.reject(cause); else read.resolve({ done: true, value: undefined });
     }
-    if (cause) for (const fn of [...listeners.error]) invoke(fn, cause);
     const event = Object.freeze(failed === undefined ? {} : { error: failed });
     for (const fn of [...listeners.close]) invoke(fn, event);
     for (const bucket of Object.values(listeners)) bucket.clear();
+  };
+  // Each `on…` returns its unsubscribe, which `options.signal` aborting also runs.
+  const subscribe = (kind, fn, options) => {
+    if (typeof fn !== 'function') throw Error('VIEW_CHANNEL: invalid listener');
+    const signal = options?.signal;
+    const off = () => { listeners[kind].delete(fn); };
+    if (closed || signal?.aborted) return off;
+    if (listeners[kind].size >= 256) throw Error('VIEW_LIMIT: too many channel listeners');
+    listeners[kind].add(fn);
+    signal?.addEventListener('abort', off, { once: true });
+    // Logic may push its initial message before the open promise's consumer attaches.
+    if (kind === 'data' && !iterator && queue.length) {
+      const buffered = queue.splice(0); bytes = 0;
+      for (const item of buffered) { if (closed) break; invoke(fn, item.value); }
+    }
+    return off;
   };
   const handle = Object.freeze({
     id,
@@ -23,20 +38,8 @@ export function createChannel(id, send, close, report, error) {
       send(payload);
     },
     close(failed) { if (!closed) close(failed); },
-    on(kind, fn) {
-      if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== 'function')
-        throw Error('VIEW_CHANNEL: invalid listener');
-      if (!closed) {
-        if (listeners[kind].size >= 256) throw Error('VIEW_LIMIT: too many channel listeners');
-        listeners[kind].add(fn);
-        // Logic may push its initial message before the open promise's consumer attaches.
-        if (kind === 'data' && !iterator && queue.length) {
-          const buffered = queue.splice(0); bytes = 0;
-          for (const item of buffered) { if (closed) break; invoke(fn, item.value); }
-        }
-      }
-      return () => { listeners[kind].delete(fn); };
-    },
+    onData(fn, options) { return subscribe('data', fn, options); },
+    onClose(fn, options) { return subscribe('close', fn, options); },
     [Symbol.asyncIterator]() {
       if (iterator) throw Error('VIEW_CHANNEL: only one iterator is allowed');
       iterator = true;

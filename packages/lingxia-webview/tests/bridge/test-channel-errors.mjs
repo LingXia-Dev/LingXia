@@ -60,11 +60,9 @@ for (const initiator of ['client', 'host']) {
   const channel = await openChannel();
   let closeCount = 0;
   const closes = [];
-  const errors = [];
   const data = [];
-  channel.on('close', (event) => { closeCount++; closes.push(event); });
-  channel.on('error', (error) => errors.push(error.code));
-  channel.on('data', (value) => data.push(value));
+  channel.onClose((event) => { closeCount++; closes.push(event); });
+  channel.onData((value) => data.push(value));
   channel.send('before');
   assert.equal(frames('ch.data').at(-1).payload, 'before');
   const iterator = channel[Symbol.asyncIterator]();
@@ -78,8 +76,7 @@ for (const initiator of ['client', 'host']) {
   receive({ kind: 'ch.close', id: channel.id, error: { code: 'E_ABORT', message: 'duplicate' } });
   receive({ kind: 'ch.data', id: channel.id, seq: 1, payload: 'late' });
   const beforeSend = frames('ch.data').length;
-  channel.send('after');
-  assert.deepEqual(errors, ['BRIDGE_STREAM_CLOSED']);
+  assert.throws(() => channel.send('after'), (error) => error.code === 'BRIDGE_STREAM_CLOSED');
   assert.equal(frames('ch.data').length, beforeSend, 'closed send never reaches transport');
   assert.equal(frames('ch.close').length - beforeClose, initiator === 'client' ? 1 : 0);
   assert.equal(closeCount, 1);
@@ -88,6 +85,18 @@ for (const initiator of ['client', 'host']) {
   if (initiator === 'client') assert.equal(JSON.stringify(frames('ch.close').at(-1).error), JSON.stringify(failure));
   assert.deepEqual(data, []);
   assert.equal((await iterator.next()).done, true);
+}
+
+{
+  const channel = await openChannel();
+  const heard = [];
+  const controller = new AbortController();
+  channel.onData((value) => heard.push(value), { signal: controller.signal });
+  receive({ kind: 'ch.data', id: channel.id, seq: 0, payload: 'kept' });
+  controller.abort();
+  receive({ kind: 'ch.data', id: channel.id, seq: 1, payload: 'dropped' });
+  assert.deepEqual(heard, ['kept'], 'an aborted signal removes the handler');
+  channel.close();
 }
 
 await assert.rejects(bridge.raw.channel.open(''), (error) => error.code === 'BRIDGE_MALFORMED_MESSAGE');

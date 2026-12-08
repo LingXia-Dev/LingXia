@@ -36,8 +36,12 @@ function fakeChannel() {
     sent,
     channel: {
       send: msg => sent.push(msg),
-      on(event, fn) {
-        handlers[event].push(fn);
+      onData(fn) {
+        handlers.data.push(fn);
+        return () => {};
+      },
+      onClose(fn) {
+        handlers.close.push(fn);
         return () => {};
       },
     },

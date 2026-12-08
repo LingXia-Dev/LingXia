@@ -19,9 +19,10 @@ export interface ServedChannel {
   send(payload: unknown): void;
   /** Closes the channel from Logic's side; pass `error` when it ends in failure. */
   close(error?: { code: string; message: string; reason?: string; data?: unknown }): void;
-  /** `data`: what the page's `send` sent; `close`: the page closed it (`error` when in failure). Returns an unsubscribe. */
-  on(event: "data", listener: (payload: unknown) => void): () => void;
-  on(event: "close", listener: (closed: { error?: { code: string; message: string; reason?: string; data?: unknown } }) => void): () => void;
+  /** What the page's `send` sent. Returns an unsubscribe. */
+  onData(listener: (payload: unknown) => void): () => void;
+  /** The page closed it (`error` when in failure). Returns an unsubscribe. */
+  onClose(listener: (closed: { error?: { code: string; message: string; reason?: string; data?: unknown } }) => void): () => void;
 }
 
 /**

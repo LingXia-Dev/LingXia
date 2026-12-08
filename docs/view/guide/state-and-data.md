@@ -372,7 +372,7 @@ export default definePage({
   actions: {
     ticker(params: { symbol: string }, channel: PageChannel<Tick, { symbol: string }>) {
       let symbol = params.symbol;
-      channel.on('data', next => { symbol = next.symbol; });
+      channel.onData(next => { symbol = next.symbol; });
       channel.send({ symbol, price: 100 });
     },
   },

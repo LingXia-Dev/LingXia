@@ -122,7 +122,6 @@ export interface ChannelOpenOptions {
 }
 
 export type StreamEventName = 'data' | 'end' | 'error';
-export type ChannelEventName = 'data' | 'close' | 'error';
 
 export interface LxStream<TData = unknown, TResult = unknown> extends AsyncIterable<TData> {
   on(event: 'data', listener: (payload: TData) => void): this;
@@ -141,13 +140,28 @@ export interface NativeStream<TEvent = unknown, TResult = void> {
   cancel(): void;
 }
 
+/** What a subscription takes: `signal` aborting removes the handler. */
+export interface SignalOptions {
+  readonly signal?: AbortSignal;
+}
+
+/** A failure as it crosses the bridge: what a channel's `close(error)` takes. */
+export interface LxFailure {
+  readonly code: string;
+  readonly message: string;
+  readonly reason?: string;
+  readonly data?: unknown;
+}
+
+/** Each `on…` returns a function that removes the handler. `send` throws once the channel is closed. */
 export interface LxChannel<TIn = unknown, TOut = TIn> extends AsyncIterable<TIn> {
   send(payload: TOut): void;
-  on(event: 'data', listener: (payload: TIn) => void): this;
-  on(event: 'close', listener: (event: ChannelCloseEvent) => void): this;
-  on(event: 'error', listener: (error: LxError) => void): this;
+  /** Each payload the other side sends. */
+  onData(listener: (payload: TIn) => void, options?: SignalOptions): () => void;
+  /** When the channel ends; `error` is set when it ended in failure. */
+  onClose(listener: (event: ChannelCloseEvent) => void, options?: SignalOptions): () => void;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: Omit<LxError, "name">): void;
+  close(error?: LxFailure): void;
   [Symbol.asyncIterator](): AsyncIterator<TIn, void, void>;
   readonly id: string;
 }
@@ -162,7 +176,7 @@ export interface NativeChannel<TIn = unknown, TOut = unknown> {
   onMessage(listener: (message: TOut) => void): () => void;
   onClose(listener: (event: ChannelCloseEvent) => void): () => void;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: Omit<LxError, "name">): void;
+  close(error?: LxFailure): void;
 }
 
 declare global {

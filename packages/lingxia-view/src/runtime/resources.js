@@ -1,6 +1,7 @@
 import { bridgeError, resourceError } from './errors.js';
 import { callArguments } from './actions.js';
 import { abortReason } from './abort.js';
+import { onStreamData } from './stream.js';
 
 const aborted = error => error?.code === 'E_ABORT';
 const settle = value => value ?? null;
@@ -38,7 +39,7 @@ export function requestResource(state, report) {
     }
     try {
       const opened = stream = definition.action(...params);
-      opened.on('data', value => {
+      onStreamData(opened, value => {
         if (mounted && current === ticket) update({ status: 'streaming', stale: false, value: settle(value) });
       });
       const result = await opened.result;
@@ -92,7 +93,7 @@ export function actionResource(state, report) {
     update({ status: 'pending', value: null, result: null, error: null });
     try {
       const opened = stream = definition.action(params, { signal });
-      opened.on('data', value => {
+      onStreamData(opened, value => {
         if (!mounted || current !== ticket) return;
         if (definition.onData) {
           if (snapshot.status !== 'streaming') update({ status: 'streaming' });

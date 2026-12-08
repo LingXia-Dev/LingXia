@@ -105,10 +105,9 @@ test('a stream without onData still reports its result', async () => {
   assert.throws(() => describe(() => { useAction(view.actions.ticks, { onData: 1 }); return h('text'); }, view), /VIEW_ACTION: onData is a function/);
 });
 
-test('a stream refuses a listener that is not a function, and a second iterator', () => {
+test('a stream refuses a second iterator', () => {
   const view = setup();
   const stream = view.actions.ticks();
-  assert.throws(() => stream.on('data', 1), /VIEW_STREAM: invalid listener/);
   stream[Symbol.asyncIterator]();
   assert.throws(() => stream[Symbol.asyncIterator](), /VIEW_STREAM: only one iterator is allowed/);
   stream.cancel(); frames();

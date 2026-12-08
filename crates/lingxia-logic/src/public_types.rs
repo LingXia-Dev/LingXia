@@ -2776,13 +2776,7 @@ true
 }"###;
 
         /// Failure snapshot on `AudioPlayerState.error` and `onError`.
-        type AudioPlayerError = r###"{
-    /** Host error code describing the failure category. */
-    readonly code: LxErrorCode;
-    /** Specific audio reason when `code` is shared across causes. */
-    readonly reason?: LxErrorReason;
-    /** Diagnostic detail for logging. */
-    readonly message: string;
+        type AudioPlayerError = r###"LxFailure<LxErrorCode> & {
     /** Queue index that failed, or `null` when no item was active. */
     readonly index: number | null;
 }"###;

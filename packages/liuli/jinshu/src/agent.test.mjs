@@ -17,12 +17,16 @@ function fakeChannel() {
   return {
     sent,
     send: msg => sent.push(msg),
-    on(event, fn) {
-      handlers[event].add(fn);
-      return () => handlers[event].delete(fn);
+    onData(fn) {
+      handlers.data.add(fn);
+      return () => handlers.data.delete(fn);
+    },
+    onClose(fn) {
+      handlers.close.add(fn);
+      return () => handlers.close.delete(fn);
     },
     emit: msg => [...handlers.data].forEach(fn => fn(msg)),
-    close: () => [...handlers.close].forEach(fn => fn({ code: 'closed', reason: '' })),
+    close: () => [...handlers.close].forEach(fn => fn({})),
   };
 }
 

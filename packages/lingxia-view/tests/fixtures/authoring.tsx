@@ -1,4 +1,4 @@
-import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type ChannelEndpoint, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
+import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -221,7 +221,7 @@ interface Payload { items: { title: string }[] }
 declare const load: () => Promise<Payload>;
 declare const watch: () => Stream<Payload, Payload>;
 declare const channel: Channel<Payload>;
-declare const updates: (params: { room: string }, channel: ChannelEndpoint<Payload, string>) => void;
+declare const updates: (params: { room: string }, channel: PageChannel<Payload, string>) => void;
 export async function readonlyResources() {
   const request = useRequest(load);
   // @ts-expect-error request snapshots are frozen
@@ -279,10 +279,12 @@ export async function readonlyResources() {
   const direct = watch();
   // @ts-expect-error direct stream promise results are frozen
   (await direct.result).items.pop();
-  direct.on('data', value => {
-    // @ts-expect-error direct stream callbacks receive snapshots
+  // @ts-expect-error a page reads a stream by iterator and result, not by listener
+  direct.on('data', () => {});
+  channel.onData(value => {
+    // @ts-expect-error channel handlers receive snapshots
     value.items.pop();
-  });
+  }, { signal: AbortSignal.timeout(1000) });
   for await (const value of direct) {
     // @ts-expect-error async stream iteration receives snapshots
     value.items.pop();

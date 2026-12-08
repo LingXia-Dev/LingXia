@@ -21,15 +21,12 @@ export function channelResource(state, report) {
       channel = opened;
       update({ status: 'connected' });
       // With `onData` the messages go there, and `value` never renders the page per message.
-      opened.on('data', value => {
+      opened.onData(value => {
         if (!mounted || current !== ticket) return;
         if (definition.onData) definition.onData(value);
         else update({ value: value ?? null });
       });
-      opened.on('error', error => {
-        if (mounted && current === ticket) update({ status: 'failed', error: resourceError(error, report) });
-      });
-      opened.on('close', ({ error }) => {
+      opened.onClose(({ error }) => {
         if (mounted && current === ticket) {
           channel = undefined;
           if (error) update({ status: 'failed', error: resourceError(error, report) });

@@ -494,10 +494,13 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
               if (!open.delete(message.id)) return;
               receive(error === undefined ? { v: 2, kind: 'ch.close', id: message.id } : { v: 2, kind: 'ch.close', id: message.id, error: copy(error) });
             },
-            on(event, listener) {
-              if (!listeners[event]) throw Error(`channel.on: "data" or "close", not ${JSON.stringify(event)}`);
-              listeners[event].add(listener);
-              return () => listeners[event].delete(listener);
+            onData(listener) {
+              listeners.data.add(listener);
+              return () => listeners.data.delete(listener);
+            },
+            onClose(listener) {
+              listeners.close.add(listener);
+              return () => listeners.close.delete(listener);
             },
           }, copy(message.params));
         } else if (message.kind === 'ch.data') {

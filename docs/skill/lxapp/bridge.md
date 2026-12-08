@@ -102,10 +102,10 @@ actions: {
     const session = openSession(params.sessionId);
     ch.send({ type: 'init', state: session.state });
     session.onUpdate((update) => ch.send({ type: 'update', update }));
-    ch.on('data', (msg) => {
+    ch.onData((msg) => {
       if (msg.type === 'op') ch.send({ type: 'ack', rev: session.apply(msg.op) });
     });
-    ch.on('close', () => session.release());
+    ch.onClose(() => session.release());
   },
 },
 ```

@@ -17,6 +17,7 @@ import type {
   NativeStream,
   NotifyOptions,
   InvokeOptions,
+  SignalOptions,
   StreamCallOptions,
   StreamOptions,
 } from "./types";
@@ -961,43 +962,44 @@ function createChannel(
     id,
     send(payload: unknown): void {
       if (!open) {
-        channel._reject(toLxError({
+        throw toLxError({
           code: BRIDGE_ERROR.STREAM_CLOSED,
           message: `Channel '${id}' is closed`,
-        }));
-        return;
+        });
       }
       sendFn(payload, outboundSeq++);
     },
-    on(
-      event: "data" | "close" | "error",
-      listener:
-        | ((payload: unknown) => void)
-        | ((event: ChannelCloseEvent) => void)
-        | ((error: LxError) => void),
-    ) {
-      if (event === "data") {
-        listeners.data.add(listener as (payload: unknown) => void);
-        // Flush data buffered before this listener attached. The host can send
-        // ch.data immediately after the open ack, before the consumer (e.g. a
-        // wrapped channel's onMessage) attaches its listener; without this those
-        // early events would sit in pendingData and never reach the listener.
-        if (pendingData.length > 0) {
-          const buffered = pendingData.splice(0);
-          for (const payload of buffered) {
-            try {
-              (listener as (payload: unknown) => void)(payload);
-            } catch (e) {
-              warn("Channel listener failed:", e);
-            }
+    onData(listener: (payload: unknown) => void, options?: SignalOptions): () => void {
+      const off = (): void => {
+        listeners.data.delete(listener);
+      };
+      if (options?.signal?.aborted) return off;
+      listeners.data.add(listener);
+      options?.signal?.addEventListener("abort", off, { once: true });
+      // Flush data buffered before this listener attached. The host can send
+      // ch.data immediately after the open ack, before the consumer (e.g. a
+      // wrapped channel's onMessage) attaches its listener; without this those
+      // early events would sit in pendingData and never reach the listener.
+      if (pendingData.length > 0 && !iteratorRequested) {
+        const buffered = pendingData.splice(0);
+        for (const payload of buffered) {
+          try {
+            listener(payload);
+          } catch (e) {
+            warn("Channel listener failed:", e);
           }
         }
       }
-      if (event === "close")
-        listeners.close.add(listener as (event: ChannelCloseEvent) => void);
-      if (event === "error")
-        listeners.error.add(listener as (error: LxError) => void);
-      return this;
+      return off;
+    },
+    onClose(listener: (event: ChannelCloseEvent) => void, options?: SignalOptions): () => void {
+      const off = (): void => {
+        listeners.close.delete(listener);
+      };
+      if (options?.signal?.aborted) return off;
+      listeners.close.add(listener);
+      options?.signal?.addEventListener("abort", off, { once: true });
+      return off;
     },
     [Symbol.asyncIterator](): AsyncIterator<unknown, void, void> {
       iteratorRequested = true;
@@ -1065,18 +1067,10 @@ function createChannel(
       }
     },
     _reject(err: LxError): void {
-      open = false;
-      closed = true;
       while (pendingReads.length > 0) {
         pendingReads.shift()!.reject(err);
       }
-      for (const listener of listeners.error) {
-        try {
-          listener(err);
-        } catch (e) {
-          warn("Channel error listener failed:", e);
-        }
-      }
+      channel._emitClose({ error: err });
     },
     _markOpen(): void {
       open = true;
@@ -2196,14 +2190,14 @@ function wrapNativeChannel<TIn, TOut>(
   setTimeout(() => {
     early = null;
   }, 0);
-  channel.on("data", (message) => {
+  channel.onData((message) => {
     if (messageListeners.size === 0) {
       early?.push(message);
       return;
     }
     for (const listener of messageListeners) listener(message);
   });
-  channel.on("close", (event) => {
+  channel.onClose((event) => {
     const closed = event.error === undefined ? {} : { error: toLxError(event.error) };
     for (const listener of closeListeners) listener(closed);
   });

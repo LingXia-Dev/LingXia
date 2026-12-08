@@ -84,7 +84,7 @@ export function render() {
     let logic;
     const screen = await render(join(root, 'page.tsx'), { channels: { feed(channel, params) {
       logic = channel; opened.push(params);
-      channel.on('data', payload => { heard.push(payload); channel.send(`echo ${payload}`); });
+      channel.onData(payload => { heard.push(payload); channel.send(`echo ${payload}`); });
       channel.send('welcome');
     } } });
     await screen.settle();

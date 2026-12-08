@@ -18,7 +18,7 @@ import type {
   DeviceOrientation,
   PlainMessageKey,
 } from './generated/logic.js';
-import type { AppErrorCode, LxErrorCode } from './error.js';
+import type { AppErrorCode, LxError, LxErrorCode, LxFailure } from './error.js';
 
 export type { JsonData } from './generated/logic.js';
 export { definePlugin } from './plugin.js';
@@ -293,17 +293,14 @@ export interface PageDefinition<Data = unknown, Actions = unknown, Params = unkn
  * with its `data`, and every framework code. Narrow it with `isLxError(error, code)`.
  */
 export type PageError<Errors = {}> =
-  | { [C in keyof Errors & string]: DeclaredFailure<C, Errors[C]> }[keyof Errors & string]
-  | { [C in LxErrorCode]: FailureShape<C> & { readonly data?: unknown } }[LxErrorCode];
+  | { [C in keyof Errors & string]: Received<DeclaredFailure<C, Errors[C]>> }[keyof Errors & string]
+  | { [C in LxErrorCode]: Received<LxFailure<C>> }[LxErrorCode];
 
-interface FailureShape<C extends string> {
-  readonly code: C;
-  readonly message: string;
-  readonly reason?: string;
-}
-
-type DeclaredFailure<C extends string, D> = FailureShape<C> &
+type DeclaredFailure<C extends string, D> = Omit<LxFailure<C>, 'data'> &
   ([D] extends [undefined | void] ? { readonly data?: undefined } : { readonly data: D });
+
+/** The View receives a failure as an error object, named as `LxError` names it. */
+type Received<F> = F & { readonly name: LxError['name'] };
 
 /** The keys of a page's error map that are not app codes. */
 type NotAppCode<Errors> =
@@ -324,22 +321,11 @@ export interface PageChannel<Send = unknown, Receive = unknown> {
   /** Send one payload to the View. */
   send(payload: Send): void;
   /** End the channel; pass `error` when it ends in failure, and the View's close event carries it. */
-  close(error?: ChannelError): void;
-  /** Returns a function that removes the handler. `error` is set when the View closed it in failure. */
-  on(event: 'data', handler: (payload: Receive) => void): () => void;
-  on(event: 'close', handler: (event: { error?: ChannelError }) => void): () => void;
-}
-
-/** A channel that ended in failure: an `E_*` or app code, English `message`, and the business `reason`. */
-export interface ChannelError {
-  /** The `E_*` or app code to branch on. */
-  code: string;
-  /** English for a log line. */
-  message: string;
-  /** The business case, when the code alone does not say it. */
-  reason?: string;
-  /** Structured facts about the failure. */
-  data?: unknown;
+  close(error?: LxFailure): void;
+  /** Each payload the View sends. Returns a function that removes the handler, as `signal` aborting does. */
+  onData(handler: (payload: Receive) => void, options?: SignalOptions): () => void;
+  /** When the View closes the channel; `error` is set when it closed in failure. Returns a function that removes the handler. */
+  onClose(handler: (event: { readonly error?: LxFailure }) => void, options?: SignalOptions): () => void;
 }
 
 /** The params a page definition declares. */

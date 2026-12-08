@@ -311,11 +311,11 @@ export type ChannelServerMessage =
   | { readonly t: 'flush' }
   | { readonly t: 'reject'; readonly batchId: string; readonly problems: readonly Problem[]; readonly snapshot?: JinshuDocument; readonly revision?: number };
 
+/** The part of Logic's `PageChannel<ChannelServerMessage, ChannelClientMessage>` a source serves. */
 export interface MinimalChannelEndpoint {
   send(payload: ChannelServerMessage): void;
-  close?(code?: string, reason?: string): void;
-  on(event: 'data', handler: (payload: ChannelClientMessage) => void): () => void;
-  on(event: 'close', handler: (info: { code: string; reason: string }) => void): () => void;
+  onData(handler: (payload: ChannelClientMessage) => void): () => void;
+  onClose(handler: () => void): () => void;
 }
 
 export interface JinshuSource {

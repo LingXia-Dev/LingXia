@@ -82,7 +82,7 @@ describe('the source model', () => {
     });
     const sent = [];
     const handlers = new Set();
-    source.serve({ send: msg => sent.push(msg), on: (event, fn) => (event === 'data' && handlers.add(fn), () => handlers.delete(fn)) }, { role: 'editor' });
+    source.serve({ send: msg => sent.push(msg), onData: fn => (handlers.add(fn), () => handlers.delete(fn)), onClose: () => () => {} }, { role: 'editor' });
     [...handlers].forEach(fn => fn({ t: 'media', action: 'pick', kind: 'image', at: { after: 'p1' } }));
     await wait(10);
     const image = source.getState().doc.blocks.find(block => block.type === 'image');
@@ -100,7 +100,7 @@ describe('the source model', () => {
       },
     });
     const handlers = new Set();
-    source.serve({ send: () => {}, on: (event, fn) => (event === 'data' && handlers.add(fn), () => handlers.delete(fn)) }, { role: 'editor' });
+    source.serve({ send: () => {}, onData: fn => (handlers.add(fn), () => handlers.delete(fn)), onClose: () => () => {} }, { role: 'editor' });
     const files = [
       { path: 'lx://temp/aa', type: 'image/png', name: 'shot.png', size: 10 },
       { path: 'lx://temp/bb', type: 'application/pdf', name: 'notes.pdf', size: 20 },

@@ -66,6 +66,21 @@ export interface LxError<C extends string = LxErrorCode, D = unknown> extends Er
   readonly data?: D;
 }
 
+/**
+ * A failure as data, the shape that crosses to the View: what a channel's `close(error)` takes and
+ * its close event carries, and what a page action's error is when the View receives it.
+ */
+export interface LxFailure<C extends string = ErrorCode, D = unknown> {
+  /** What went wrong, stable across releases. */
+  readonly code: C;
+  /** Plain English for a log line. */
+  readonly message: string;
+  /** Why it failed, where `code` alone does not say. */
+  readonly reason?: LxReasonOf<C> | (string & {});
+  /** Structured facts about the failure. */
+  readonly data?: D;
+}
+
 /** What an `LxError` carries besides its message; `code` is what a caller branches on. */
 export interface LxErrorOptions<C extends string = ErrorCode, D = unknown> {
   /** What went wrong: a framework code, or the app's own (`'OUT_OF_STOCK'`). */

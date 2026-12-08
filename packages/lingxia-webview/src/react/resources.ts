@@ -1,5 +1,5 @@
 import * as React from "react";
-import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
+import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxFailure, type LxStream, type SignalOptions } from "../bridge/index.js";
 import { getMethodKey, stableParamKey, toLxError } from "../bridge/invocation.js";
 import type { DeepReadonly } from "../runtime/index.js";
 
@@ -378,15 +378,12 @@ export type ChannelResource<T = unknown, S = unknown, E = LxError> = (
   send(payload: S): void;
 };
 
-/** The Logic end of a page channel, shaped as `PageChannel<Send, Receive>`. */
-interface PageChannelEnd<Send, Receive> {
+/** The Logic end of a page channel, as `@lingxia/logic/page` names it. */
+interface PageChannel<Send, Receive> {
   send(payload: Send): void;
-  close(error?: { code: string; message: string; reason?: string; data?: unknown }): void;
-  on(event: "data", handler: (payload: Receive) => void): () => void;
-  on(
-    event: "close",
-    handler: (event: { error?: { code: string; message: string; reason?: string; data?: unknown } }) => void,
-  ): () => void;
+  close(error?: LxFailure): void;
+  onData(handler: (payload: Receive) => void, options?: SignalOptions): () => void;
+  onClose(handler: (event: { readonly error?: LxFailure }) => void, options?: SignalOptions): () => void;
 }
 
 type ChannelOptions<P> = undefined extends P ? [options?: { params?: P }] : [options: { params: P }];
@@ -419,11 +416,11 @@ export function useChannel<P, T, S>(
  * in Logic after commit, and again when `params` change; unmounting closes it.
  */
 export function useChannel<P, T, S, E = LxError>(
-  action: ((params: P, channel: PageChannelEnd<T, S>) => unknown) & ActionFailure<E>,
+  action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>,
   ...options: ChannelDataOptions<P, T>
 ): WithoutValue<ChannelResource<T, S, E>>;
 export function useChannel<P, T, S, E = LxError>(
-  action: ((params: P, channel: PageChannelEnd<T, S>) => unknown) & ActionFailure<E>,
+  action: ((params: P, channel: PageChannel<T, S>) => unknown) & ActionFailure<E>,
   ...options: ChannelOptions<P>
 ): ChannelResource<T, S, E>;
 export function useChannel(
@@ -465,25 +462,18 @@ export function useChannel(
       busy.current = false;
       channel.current = opened;
       update({ status: "connected" });
-      opened.on("data", (message) => {
+      opened.onData((message) => {
         if (!live()) return;
         const onData = latest.current.onData;
         if (onData) onData(message);
         else update({ value: message ?? null });
       });
-      opened.on("close", ({ error }) => {
+      // A failed channel is done: `connect()` opens a fresh one.
+      opened.onClose(({ error }) => {
         if (!live()) return;
         channel.current = undefined;
         if (error) fail(error);
         else update({ status: "closed" });
-      });
-      opened.on("error", (error) => {
-        if (!live()) return;
-        // A failed channel is done: drop it so `connect()` opens a fresh one.
-        ticket.current++;
-        channel.current = undefined;
-        fail(error);
-        opened.close();
       });
     } catch (error) {
       if (!live()) return;

@@ -61,14 +61,14 @@ export default definePage({
         page.update(d => { d.connected = true; });
 
         // Register listeners for incoming data and close events.
-        ch.on('data', (msg: ClientCommand) => {
+        ch.onData((msg: ClientCommand) => {
           if (msg.type === 'subscribe' && SYMBOLS[msg.symbol]) {
             activeSymbol = msg.symbol;
             startTicking();
           }
         });
 
-        ch.on('close', () => {
+        ch.onClose(() => {
           if (timer) clearInterval(timer);
           timer = null;
           page.update(d => { d.connected = false; });
