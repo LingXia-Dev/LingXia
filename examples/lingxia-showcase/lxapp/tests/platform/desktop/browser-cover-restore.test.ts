@@ -264,7 +264,7 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
     expect(again.sessionId).toBe(settings.sessionId);
 
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }, appId) => {
-      await lx.control.workspace.open({ app: appId, page: 'downloads' }, { placement: 'main' });
+      await lx.control.workspace.open({ app: appId, page: 'downloads' }, { placement: 'main' }).opened;
     }, BROWSER_APP_ID);
     const downloads = await waitForBrowserSystemPage(t, app, 'downloads', 'Downloads page to open');
     expect(downloads.sessionId).toBe(settings.sessionId);

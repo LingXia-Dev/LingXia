@@ -36,7 +36,7 @@ function fixture() {
   const lx = {
     media: {
       compressVideo(path, options) { const task = compressionTask(options.signal); tasks.push(task); return task; },
-      preview(options) { const completed = deferred(); previews.push({ options, completed }); options.signal.addEventListener('abort', () => completed.reject(Object.assign(new Error('aborted'), { code: 'E_ABORT' }))); return { completed: completed.promise }; },
+      preview(options) { const result = deferred(); previews.push({ options, result }); options.signal.addEventListener('abort', () => result.reject(Object.assign(new Error('aborted'), { code: 'E_ABORT' }))); return { result: result.promise }; },
     },
   };
   const page = mountPage(source, { lx, console });
@@ -68,7 +68,7 @@ test('cancel, hide and unload each stop the running compression and preview', as
   for (const stop of ['cancel', 'hide', 'unload']) {
     const f = fixture();
     const compressing = collect(f.page.compressVideo({ path: 'lx://temp/in.mp4', options: {} }));
-    const previewing = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'manual' });
+    const previewing = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'wait' });
     await new Promise(resolve => setImmediate(resolve));
     if (stop === 'cancel') { f.page.cancelCompression(); f.page.cancelPreview(); }
     if (stop === 'hide') f.page.onHide();
@@ -81,11 +81,11 @@ test('cancel, hide and unload each stop the running compression and preview', as
 
 test('a second preview closes the first', async () => {
   const f = fixture();
-  const first = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'manual' });
+  const first = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }], advance: 'wait' });
   const second = f.page.preview({ sources: [{ path: 'lx://temp/a.jpg' }, { path: 'lx://temp/b.jpg' }], advance: 'next', showIndexIndicator: false });
   await assert.rejects(first, { code: 'E_ABORT' });
   assert.equal(f.previews[1].options.sources.length, 2);
   assert.equal(f.previews[1].options.showIndexIndicator, false);
-  f.previews[1].completed.resolve({ reason: 'closed', index: 1, source: { path: 'lx://temp/b.jpg', type: 'image' } });
+  f.previews[1].result.resolve({ reason: 'user', index: 1, source: { path: 'lx://temp/b.jpg', type: 'image' } });
   assert.equal((await second).index, 1);
 });

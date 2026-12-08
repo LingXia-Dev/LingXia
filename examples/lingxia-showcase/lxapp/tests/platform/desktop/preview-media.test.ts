@@ -58,7 +58,7 @@ test('present a local image and report it through the handle', {
   id: 'DESKTOP-PREVIEW-MEDIA-001',
   covers: [
     'lx.media.preview',
-    'PreviewMediaHandle.presented',
+    'PreviewMediaHandle.opened',
     'PreviewMediaHandle.current',
     'PreviewMediaHandle.onChange',
   ],
@@ -86,7 +86,7 @@ test('present a local image and report it through the handle', {
 
   // Teardown ends this session through its own signal and waits for it to
   // settle: the macOS panel is shared, so a close still in flight when the
-  // next case opens its preview would complete that one as 'manual'. Closing
+  // next case opens its preview would complete that one as 'user'. Closing
   // a leftover window is only the fallback.
   const appWindows = await t.automation.lxapps.windows();
   const hostWindowId = (appWindows.find((window) => window.main) ?? appWindows[0])?.id;
@@ -123,8 +123,8 @@ test('present a local image and report it through the handle', {
     };
     (globalThis as unknown as Sessions)[key] = state;
     state.off = handle.onChange(() => { state.changes = (state.changes ?? 0) + 1; });
-    handle.presented.then((shown) => { state.presented = shown; });
-    handle.completed.then(
+    handle.opened.then(() => { state.presented = true; }, () => {});
+    handle.result.then(
       (result) => { state.completed = { reason: result.reason, index: result.index }; },
       () => { state.completed = { reason: 'aborted', index: -1 }; },
     );
@@ -195,8 +195,8 @@ test('skip an unreachable https item and keep request indexes', {
     });
     const state: PreviewSession = { handle, controller, presented: false, completed: null };
     (globalThis as unknown as Sessions)[key] = state;
-    handle.presented.then((shown) => { state.presented = shown; });
-    handle.completed.then(
+    handle.opened.then(() => { state.presented = true; }, () => {});
+    handle.result.then(
       (result) => { state.completed = result.reason; },
       () => { state.completed = 'rejected'; },
     );

@@ -35,7 +35,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       icon: 'public/sidebar-downloads.svg',
       label: t('app.sidebar.downloads'),
       onSelect: async () => {
-        await lx.control.workspace.open({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' });
+        await lx.control.workspace.open({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' }).opened;
       },
     },
     {
@@ -55,7 +55,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       icon: 'public/sidebar-terminal-settings.svg',
       label: t('app.sidebar.terminalSettings'),
       onSelect: async () => {
-        await lx.control.workspace.open({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' });
+        await lx.control.workspace.open({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' }).opened;
       },
     });
     sidebarActions.push({

@@ -44,7 +44,7 @@ test('a guest lxapp gets attention for itself only', {
   });
 
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-    await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+    await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' }).opened;
   });
   const chat = t.automation.lxapp(CHAT_APP_ID);
 
@@ -175,7 +175,7 @@ test('a guest lxapp gets attention for itself only', {
   } else {
     await chat.logic.eval(async ({ lx }, id) => { await lx.host.banner.dismiss(id); }, bannerId);
     expect(await eventually(bannerResult, (value) => value !== null, { describe: 'the guest dismissal' }))
-      .toEqual({ status: 'canceled', id: bannerId, reason: 'dismissed' });
+      .toEqual({ status: 'canceled', id: bannerId, reason: 'api' });
   }
 
   // The Control app brings the product forward without a banner.

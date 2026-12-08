@@ -12,7 +12,7 @@ export default definePage({
   setup(page) {
     const share = async (options: ShareOptions) => {
       const { outcome } = await lx.share(options);
-      page.set({ status: outcome === 'dismissed' ? 'canceled' : outcome === 'completed' ? 'shared' : 'opened' });
+      page.set({ status: outcome === 'user' ? 'canceled' : outcome === 'completed' ? 'shared' : 'opened' });
     };
 
     return {

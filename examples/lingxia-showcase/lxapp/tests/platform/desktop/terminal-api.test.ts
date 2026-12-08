@@ -62,8 +62,9 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
   // and the surface handle is what closes the workspace with it.
   const surfaceKey = `${stateKey}_surface`;
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }, key, appId) => {
-    (globalThis as unknown as Record<string, AppSurface | undefined>)[key] =
-      await lx.control.workspace.open({ app: appId }, { placement: 'main' });
+    const surface = lx.control.workspace.open({ app: appId }, { placement: 'main' });
+    await surface.opened;
+    (globalThis as unknown as Record<string, AppSurface | undefined>)[key] = surface;
   }, surfaceKey, TERMINAL_APP_ID);
   await eventually(currentApp, (appid) => appid === TERMINAL_APP_ID, {
     describe: 'terminal settings to become the current lxapp',

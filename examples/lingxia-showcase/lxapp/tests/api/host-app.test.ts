@@ -464,7 +464,7 @@ test('show a toast, dismiss a prompt, and reject bad banner options', {
   expect(result.prompt).toEqual({
     id: 'automation-banner-prompt',
     status: 'canceled',
-    reason: 'dismissed',
+    reason: 'api',
   });
   expect(result.rejected).toEqual({ title: true, emptyId: true, tooMany: true, background: true });
 });
@@ -964,7 +964,7 @@ test('refuse to move the root main out of main', {
 
   const result = await app.logic.eval(async ({ lx }): Promise<Caught> => {
     try {
-      await lx.control.workspace.open({ app: lx.app.info.appId }, { placement: 'aside' });
+      await lx.control.workspace.open({ app: lx.app.info.appId }, { placement: 'aside' }).opened;
       return { ok: true };
     } catch (error) {
       const { code, message, data } = error as { code?: string; message?: string; data?: unknown };

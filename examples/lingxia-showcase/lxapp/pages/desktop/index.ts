@@ -39,9 +39,9 @@ export default definePage({
       actions: {
         openWindow: () => openPage(WINDOW_KEY, 'window'),
         openFloat: () => openPage(FLOAT_KEY, 'float'),
-        openAside: () => lx.nav.go({ url: WEB_URL }, { placement: 'aside', edge: 'right' }),
-        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }),
-        openTab: () => lx.nav.go({ url: WEB_URL }, { placement: 'main' }),
+        openAside: () => lx.nav.open({ url: WEB_URL }, { placement: 'aside', edge: 'right' }).opened,
+        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }).opened,
+        openTab: () => lx.nav.go({ url: WEB_URL }),
         // The host declares the terminal for macOS and Windows, where this tab shows.
         openTerminal: () => lx.control.terminal.open(),
         // The product's scheme: every window, panel and aside follows it.

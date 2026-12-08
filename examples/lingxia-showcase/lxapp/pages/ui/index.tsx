@@ -516,8 +516,8 @@ function statusText(status: View['data']['surfaceDemo']['status']) {
   switch (status.kind) {
     case 'notSupported': return t('ui.notSupported');
     case 'opened': return t('ui.surface.opened', { surface: status.surface, placement: status.placement });
-    case 'shown': return t('ui.surface.shown', { source: status.source });
-    case 'hidden': return t('ui.surface.hidden', { source: status.source });
+    case 'shown': return t('ui.surface.shown');
+    case 'hidden': return t('ui.surface.hidden');
     case 'closed': return t('ui.surface.closed', { reason: status.reason });
     case 'message': return status.closed
       ? t('ui.surface.messageClosed', { text: status.text, reason: status.closed })

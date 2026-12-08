@@ -213,7 +213,7 @@ function ImageTools({ actions }: { actions: Actions }) {
           >
             <Path value={result.path} testId="media-compressResult-path" />
           </Facts>
-          <Button variant="secondary" data-testid="media-previewCompressedImage" onClick={() => preview.run({ sources: [{ path: result.path }], advance: 'manual' })} label={t('media.previewImage')} />
+          <Button variant="secondary" data-testid="media-previewCompressedImage" onClick={() => preview.run({ sources: [{ path: result.path }], advance: 'wait' })} label={t('media.previewImage')} />
           <Banner error={preview.error} fallback={t('media.previewFailed')} />
         </view>
       )}
@@ -316,7 +316,7 @@ function VideoTools({ actions }: { actions: Actions }) {
             style={{ height: 280 / Math.max(0.25, ratio) }}
           />
           <Path value={thumb.path} />
-          <Button variant="primary" data-testid="media-previewVideoThumbnail" onClick={() => preview.run({ sources: [{ path: thumb.path }], advance: 'manual' })} label={t('media.previewThumbnail')} />
+          <Button variant="primary" data-testid="media-previewVideoThumbnail" onClick={() => preview.run({ sources: [{ path: thumb.path }], advance: 'wait' })} label={t('media.previewThumbnail')} />
         </Facts>
       )}
       {video && (
@@ -350,7 +350,7 @@ function VideoTools({ actions }: { actions: Actions }) {
           ]}
         >
           <Path value={result.path} testId="media-videoCompressResult-path" />
-          <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, type: 'video' }], advance: 'manual' })} label={t('media.previewCompressedVideo')} />
+          <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, type: 'video' }], advance: 'wait' })} label={t('media.previewCompressedVideo')} />
         </Facts>
       )}
       <Banner error={preview.error} fallback={t('media.previewFailed')} />
@@ -488,7 +488,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
       >
         <view className="grid gap-2 grid-cols-2">
           {option('media-openPreviewBehaviorPicker', 'media.previewFlow', advance.value, [
-            { value: 'manual', label: t('media.manual') },
+            { value: 'wait', label: t('media.manual') },
             { value: 'next', label: t('media.autoNext') },
             { value: 'loop', label: t('media.loop') },
           ], advance.set)}

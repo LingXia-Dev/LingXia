@@ -111,7 +111,7 @@ export default [
     id: "PEND-PREVIEW-DISMISS-001",
     title: "dismissing the native preview settles completed",
     mode: "external-ui",
-    covers: ["PreviewMediaHandle.completed"],
+    covers: ["PreviewMediaHandle.result"],
     reason: "the panel closes on a real gesture only: it outlives the page that opened it, an in-process AX invoke does not reach the host's own window, and a synthetic key lands wherever desktop focus is — DESKTOP-PREVIEW-MEDIA-001 proves presentation and the close control",
   },
   {

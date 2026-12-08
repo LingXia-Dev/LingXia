@@ -79,7 +79,7 @@ export default definePage({
           const controller = (preview = new AbortController());
           try {
             const options = { advance, showIndexIndicator, signal: controller.signal };
-            return await lx.media.preview(sources.length === 1 ? { ...sources[0], ...options } : { sources, ...options }).completed;
+            return await lx.media.preview(sources.length === 1 ? { ...sources[0], ...options } : { sources, ...options }).result;
           } finally {
             if (preview === controller) preview = undefined;
           }

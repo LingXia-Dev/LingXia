@@ -34,7 +34,7 @@ export interface DemoSurfaceConfig {
 type SurfaceStatus =
   | { kind: 'idle' | 'notSupported' }
   | { kind: 'opened'; surface: string; placement: string }
-  | { kind: 'shown' | 'hidden'; source: string }
+  | { kind: 'shown' | 'hidden' }
   | { kind: 'closed'; reason: string }
   | { kind: 'message'; text: string; closed?: string };
 
@@ -105,16 +105,21 @@ export default definePage({
         setSurface({ status: { kind: 'message', text: typeof message === 'string' ? message : JSON.stringify(message) } });
       }, { signal });
       // Opener-side and page-side toggles both arrive here, so the controls follow a surface that hides itself.
-      surface.onShow(event => setSurface({ visible: true, status: { kind: 'shown', source: event.source } }), { signal });
-      surface.onHide(event => setSurface({ visible: false, status: { kind: 'hidden', source: event.source } }), { signal });
-      surface.onClose(event => {
+      let first = true;
+      surface.visible.watch(visible => {
+        // The current value comes first; only a change is news.
+        if (first) return void (first = false);
+        setSurface({ visible, status: { kind: visible ? 'shown' : 'hidden' } });
+      }, { signal });
+      void surface.closed.then(event => {
+        if (signal.aborted) return;
         const status = page.data.surfaceDemo.status;
         setSurface({
           active: false,
           visible: false,
           status: status.kind === 'message' ? { ...status, closed: event.reason } : { kind: 'closed', reason: event.reason },
         });
-      }, { signal });
+      });
     }
     // A key is an identity, not a slot: reopening under a live key would orphan the old surface.
     async function releaseDemoSurface() {
@@ -126,9 +131,17 @@ export default definePage({
     const demo = {
       async open(cfg: DemoSurfaceConfig) {
         const size = { width: cfg.width, height: cfg.height };
-        if (cfg.verb === 'lxapp') return lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: cfg.edge });
+        if (cfg.verb === 'lxapp') {
+          const app = lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: cfg.edge });
+          await app.opened;
+          return app;
+        }
         // Each click opens the next url as another tab of the one browser aside.
-        if (cfg.verb === 'aside') return lx.nav.go({ url: ASIDE_URLS[asideTab++ % ASIDE_URLS.length] }, { placement: 'aside', edge: cfg.edge, size });
+        if (cfg.verb === 'aside') {
+          const tab = lx.nav.open({ url: ASIDE_URLS[asideTab++ % ASIDE_URLS.length] }, { placement: 'aside', edge: cfg.edge, size });
+          await tab.opened;
+          return tab;
+        }
         await releaseDemoSurface();
         if (cfg.verb === 'window') {
           const chrome = cfg.chrome === 'full' && lx.supports('nav.window.fullChrome') ? 'full' : 'system';

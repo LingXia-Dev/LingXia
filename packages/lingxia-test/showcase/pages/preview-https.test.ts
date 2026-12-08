@@ -35,7 +35,7 @@ interface HttpsHandleState {
 
 /**
  * `media.preview` accepts a remote http(s) source without a download; the fixture serves it.
- * The host overlay is native, so this asserts the JS handle: presented while
+ * The host overlay is native, so this asserts the JS handle: opened while
  * the session is still open, `current.source.path` verbatim, teardown via
  * AbortSignal. Dismissal gestures and desktop window identity are out of
  * scope (PEND-PREVIEW-DISMISS-001).
@@ -73,8 +73,8 @@ async function presentHttpsPreview(
     const handle = lx.media.preview({ path: url, type, signal: controller.signal });
     const state: HttpsPreviewSession = { handle, controller, presented: false, completed: null, completedError: null };
     (globalThis as unknown as Sessions)[key] = state;
-    handle.presented.then((shown) => { state.presented = shown; });
-    handle.completed.then(
+    handle.opened.then(() => { state.presented = true; }, () => {});
+    handle.result.then(
       (result) => { state.completed = { reason: result.reason, index: result.index }; },
       (error: { name?: string; message?: string } | null) => {
         state.completedError = { name: String(error?.name), message: String(error?.message ?? error) };
@@ -91,7 +91,6 @@ async function presentHttpsPreview(
   });
   expect(state.currentIndex).toBe(0);
   expect(state.currentPath).toBe(url);
-  // `presented` also settles when `completed` does (JS fallback / error close).
   // An open session is the proof the remote source actually showed.
   expect(state.completed).toBe(null);
   expect(state.completedError).toBe(null);
@@ -114,7 +113,7 @@ test('present a remote image without downloading first', {
   id: 'DESKTOP-PREVIEW-HTTPS-IMAGE-001',
   covers: [
     'lx.media.preview',
-    'PreviewMediaHandle.presented',
+    'PreviewMediaHandle.opened',
     'PreviewMediaHandle.current',
   ],
   app: SHOWCASE_APP_ID,
@@ -127,7 +126,7 @@ test('present a remote video without downloading first', {
   id: 'DESKTOP-PREVIEW-HTTPS-VIDEO-001',
   covers: [
     'lx.media.preview',
-    'PreviewMediaHandle.presented',
+    'PreviewMediaHandle.opened',
     'PreviewMediaHandle.current',
   ],
   app: SHOWCASE_APP_ID,

@@ -23,7 +23,7 @@ function applyMoreActions(tag = lx.app.language.get()) {
             size: { width: '100%', height: '80%' },
             interaction: {
               closeButton: true,
-              dismiss: 'manual',
+              dismiss: 'none',
               modal: true,
             },
           }).opened;
