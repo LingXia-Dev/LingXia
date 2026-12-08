@@ -638,7 +638,7 @@ declare global {
      * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
      * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
      * @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
-     * @throws {E_TIMEOUT} The server stopped answering (on `result`).
+     * @throws {E_TIMEOUT} The server stopped answering, or `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
      * @throws {E_ALREADY_EXISTS} A file already at `to`.
      * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`, on `result`.
      * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`, on `result`.

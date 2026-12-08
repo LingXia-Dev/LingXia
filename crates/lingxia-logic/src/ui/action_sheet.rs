@@ -57,6 +57,7 @@ fn classify_action_sheet_index(index: i64, item_len: usize) -> Result<Option<usi
 /// an invalid selection.
 ///
 /// @throws {E_ABORT} `signal` aborted; the sheet is closed.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_ARG} An empty or repeated id, an empty label, no items, or an unknown `tone`.
 /// @throws {E_INVALID_STATE} No page can show a sheet now; `reason` is `'appClosed'` when the app is not open.
 async fn show_action_sheet(

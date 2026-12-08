@@ -152,7 +152,7 @@ async fn ensure_wifi_started(ctx: &JSContext) -> JSResult<()> {
 /// @throws {E_NOT_FOUND} No network in range has that `ssid`.
 /// @throws {E_PERMISSION_DENIED} The lxapp may not manage Wi-Fi: `reason` `'wifiPermissionDenied'`.
 /// @throws {E_NETWORK} The system refused the request.
-/// @throws {E_TIMEOUT} The system did not answer.
+/// @throws {E_TIMEOUT} The system did not answer, or `signal` came from `AbortSignal.timeout` and its time ran out.
 async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let JSConnectWifiOptions {
@@ -180,6 +180,7 @@ async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult
 /// Scans and resolves the networks in range. Rejects when Wi-Fi is off.
 ///
 /// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_STATE} Wi-Fi is off.
 /// @throws {E_NETWORK} The scan failed.
 async fn get_wifi_list(

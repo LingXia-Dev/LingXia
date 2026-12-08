@@ -275,6 +275,7 @@ async fn extract_video_thumbnail_api(
 /// @throws {E_NOT_FOUND} No file at the path.
 /// @throws {E_INVALID_ARG} A path the lxapp may not read, `to` equal to the source, or `quality` mixed with `bitrate`, `fps` or `resolution`.
 /// @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
 /// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`. (on `result`)
 /// @throws {E_IO} The transcode failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
 /// @throws {E_INVALID_DATA} The file is not a video: no readable video track (on `result`).

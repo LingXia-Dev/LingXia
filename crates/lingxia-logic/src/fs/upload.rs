@@ -496,7 +496,7 @@ fn upload_result_to_js(ctx: &JSContext, result: UploadCompletion) -> JSResult<JS
 /// @throws {E_NOT_FOUND} No file at `path`.
 /// @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
 /// @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
-/// @throws {E_TIMEOUT} The server stopped answering (on `result`).
+/// @throws {E_TIMEOUT} The server stopped answering, or `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
 fn upload_file(ctx: JSContext, url: JSValue, options: JSValue) -> JSResult<JSObject> {
     upload_file_scoped(ctx, None, url, options)
 }

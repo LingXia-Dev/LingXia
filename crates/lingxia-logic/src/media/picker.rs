@@ -47,6 +47,7 @@ rong::js_api! {
 /// @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
 /// such a host opens the library without asking.
 /// @throws {E_ABORT} `signal` aborted; the source sheet is closed.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
 /// @throws {E_IO} The picker failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JSResult<JSObject> {
@@ -168,6 +169,7 @@ fn route_label(route: Route, split: bool) -> I18nKey {
 /// @throws {E_INVALID_ARG} A `type` other than `'image'` or `'video'`.
 /// @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
 /// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The camera failed.
 async fn pick_capture(ctx: JSContext, options: JSCaptureOptions) -> JSResult<JSObject> {
     let mode = parse_capture_kind(&options.kind)?;

@@ -1525,8 +1525,8 @@ rong::js_api! {
      */
     advance?: PreviewMediaAdvance;
     /**
-     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
-     * `opened` too when nothing was on screen yet.
+     * Closes the preview; the handle's `result` rejects `E_ABORT`, or `E_TIMEOUT` for an
+     * `AbortSignal.timeout`, and its `opened` too when nothing was on screen yet.
      */
     signal?: AbortSignal;
     /**
@@ -1560,8 +1560,8 @@ rong::js_api! {
      */
     advance?: PreviewMediaAdvance;
     /**
-     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
-     * `opened` too when nothing was on screen yet.
+     * Closes the preview; the handle's `result` rejects `E_ABORT`, or `E_TIMEOUT` for an
+     * `AbortSignal.timeout`, and its `opened` too when nothing was on screen yet.
      */
     signal?: AbortSignal;
     /**
@@ -2721,15 +2721,13 @@ true
      * Preload a short effect for low-latency, polyphonic playback; a remote URL is fetched once into the HTTP cache.
      * @supports audio
      * @throws {E_NOT_SUPPORTED} This host has no audio backend, or the format cannot be decoded (`reason: 'audioFormatUnsupported'`).
-     * @throws {E_INVALID_ARG} Malformed source or options.
+     * @throws {E_INVALID_ARG} Malformed source or options, or a sound over the 10 MiB cap.
      * @throws {E_NOT_FOUND} No file at the local `lx://` path, or the server answered 404.
      * @throws {E_PERMISSION_DENIED} Remote host is not allowed by the network policy.
      * @throws {E_NETWORK} The remote fetch failed.
-     * @throws {E_INVALID_ARG} Sound exceeds the 10 MiB cap.
      * @throws {E_QUOTA} Staging the sound would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
      * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INVALID_DATA} Decoding failed.
-     * @throws {E_ABORT} `signal` aborted while loading.
      */
     loadSound(source: AudioSource | AudioBytes, options?: LoadSoundOptions): Promise<Sound>;
     /** Where audio plays now: read it with `get()`, or `watch`/`follow` it across changes. */
@@ -3062,7 +3060,11 @@ true
      * @default 4
      */
     maxVoices?: number;
-    /** Aborting cancels a pending load (`E_ABORT`) and disposes the loaded sound. */
+    /**
+     * Aborting cancels a pending load and disposes the loaded sound.
+     * @throws {E_ABORT} Aborted while loading.
+     * @throws {E_TIMEOUT} An `AbortSignal.timeout` ran out while loading.
+     */
     signal?: AbortSignal;
 }"###;
 

@@ -122,6 +122,7 @@ impl From<Position> for LocationInfo {
 /// ```
 ///
 /// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_ARG} An unknown `coordinates` value.
 /// @throws {E_PERMISSION_DENIED} The person refused location access.
 /// @throws {E_INVALID_STATE} Location services are off.

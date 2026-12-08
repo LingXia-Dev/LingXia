@@ -156,6 +156,7 @@ fn watched_modal(appid: &str, options: &JSModalOptions) -> DialogDecision<bool> 
 /// ```
 /// @throws {E_INVALID_ARG} A missing or empty `title`, without `error`.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
 async fn alert(ctx: JSContext, options: JSValue) -> JSResult<()> {
     let title = match failure_title(&ctx, &options)? {
@@ -203,6 +204,7 @@ fn failure_title(ctx: &JSContext, options: &JSValue) -> JSResult<FailureTitle> {
 ///
 /// @throws {E_INVALID_ARG} A missing or empty `title`.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
 async fn confirm(ctx: JSContext, options: JSValue) -> JSResult<bool> {
     show_modal(ctx, dialog_options(options, true, None)?).await

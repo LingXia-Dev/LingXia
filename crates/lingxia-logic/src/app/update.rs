@@ -99,6 +99,7 @@ rong::js_api! {
 /// `apply()` opens the store listing instead of downloading.
 ///
 /// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
 /// @throws {E_NETWORK} The update feed could not be fetched or read.
 async fn check_app_update(

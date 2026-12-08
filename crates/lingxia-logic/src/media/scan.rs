@@ -35,6 +35,7 @@ rong::js_api! {
 ///
 /// @throws {E_INVALID_ARG} An unknown entry in `formats`.
 /// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The scanner failed.
 async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;

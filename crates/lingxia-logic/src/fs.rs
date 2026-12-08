@@ -497,6 +497,7 @@ fn selected_directory_path_to_uri(
 ///
 /// @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
 /// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
 async fn pick_file(ctx: JSContext, options: Optional<JSPickFileOptions>) -> JSResult<JSObject> {
     pick_file_scoped(ctx, None, options).await
@@ -525,6 +526,7 @@ async fn pick_file_scoped(
 ///
 /// @throws {E_INVALID_ARG} A `defaultPath` outside lxapp storage, or a filter without `extensions`.
 /// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 /// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
 async fn pick_files(ctx: JSContext, options: Optional<JSPickFileOptions>) -> JSResult<JSObject> {
     pick_files_scoped(ctx, None, options).await
@@ -651,6 +653,7 @@ async fn run_file_picker(
 /// @supports pick.directory
 /// @throws {E_NOT_SUPPORTED} No system folder picker and `defaultPath` is not in lxapp storage.
 /// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 async fn pick_directory(
     ctx: JSContext,
     options: Optional<JSPickDirectoryOptions>,
