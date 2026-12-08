@@ -118,3 +118,16 @@ describe('ids that do not fit the pattern, and old faults in untouched blocks', 
     assert.equal(parseInlineMarkup('<b><i>ok</i></b>').problems.length, 0);
   });
 });
+
+describe('op notes', () => {
+  const doc = () => ({ version: 1, blocks: [{ id: 'p', type: 'paragraph', runs: [{ text: 'hello' }] }] });
+  it('a noteWord names one of Jinshu note words; any other is refused before the op applies', () => {
+    const named = applyOps(doc(), [{ op: 'delete', id: 'p', noteWord: { key: '@jinshu.note.delete' } }]);
+    assert.ok(!named.problems.some(p => p.severity === 'error'), JSON.stringify(named.problems));
+    const unknown = applyOps(doc(), [{ op: 'delete', id: 'p', noteWord: { key: '@jinshu.note.notAWord' } }]);
+    assert.equal(unknown.doc.blocks.length, 1);
+    assert.ok(unknown.problems.some(p => p.severity === 'error' && p.opIndex === 0 && p.message.includes('noteWord')), JSON.stringify(unknown.problems));
+    const free = applyOps(doc(), [{ op: 'delete', id: 'p', note: 'any words at all' }]);
+    assert.ok(!free.problems.some(p => p.severity === 'error'));
+  });
+});

@@ -18,6 +18,7 @@ import {
 import { splitInlinesAt } from '../schema/ops';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
+import { runAction } from '@liulidesign/core/internal/action';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Lightbox } from '@liulidesign/core/Lightbox';
 import { Menu, type MenuEntry } from '@liulidesign/core/Menu';
@@ -149,7 +150,7 @@ export interface JinshuEditorProps {
   /** Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. */
   readonly saveStatus?: JinshuEditorSaveStatus;
   /** Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered. */
-  readonly saveAction?: () => Promise<unknown> | void;
+  readonly saveAction?: () => void | Promise<unknown>;
   /** From `useJinshuNav()`, shared with an `Outline` that lists its headings. Give `nav.onVisibleChange` to the `<scroll>` holding the editor and an agent change's View hides while the change is on screen. */
   readonly nav?: JinshuNavHandle;
   /** A top-level block to open at, once: where an agent's change landed (a tool result's `page`). */
@@ -487,14 +488,7 @@ function originName(origin: Origin): string {
 
 /** A history or suggestion note: the editor's word, else the writer's text. During render only. */
 function noteText(item: { readonly note?: string; readonly noteWord?: NoteWord }): string | undefined {
-  if (item.noteWord) {
-    try {
-      return jinshuText(item.noteWord.key, item.noteWord.args);
-    } catch {
-      // A note from a newer editor whose word this build lacks falls back to its text.
-    }
-  }
-  return item.note;
+  return item.noteWord ? jinshuText(item.noteWord.key, item.noteWord.args) : item.note;
 }
 
 /** The top-level block that holds `id`, for marks and jumps on nested changes. */
@@ -1892,10 +1886,10 @@ function DocumentEditor(props: JinshuEditorProps) {
       size="sm"
       variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
       disabled={saveStatus === 'saving'}
-      onClick={() => {
+      clickAction={() => {
         if (chan) return sendMsg({ t: 'save', action: 'save' });
         flushDrafts();
-        void saveAction?.();
+        return saveAction?.();
       }}
     />
   ) : (
@@ -3388,8 +3382,8 @@ function DocumentEditor(props: JinshuEditorProps) {
                     leaving.set(requestId);
                     return sendMsg({ t: 'save', action: 'save', requestId });
                   }
-                  const saved = saveAction?.();
-                  if (!saved || typeof saved.then !== 'function') return guard.answer(true);
+                  const saved = saveAction ? runAction(saveAction) : undefined;
+                  if (!saved) return guard.answer(true);
                   leaving.set(requestId);
                   saved.then(
                     () => {

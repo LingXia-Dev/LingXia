@@ -27,6 +27,7 @@ import {
 import { emptyRegistry, validateJsonSchema } from './registry.ts';
 import { checkDocument, checkFieldValue, isRecord, normalizeDocument, normalizeInlines } from './validate.ts';
 import { untouchedTops } from './sidecar.ts';
+import words from '../i18n/words.ts';
 import type {
   AnyJinshuOp,
   ApplyOpsOptions,
@@ -703,6 +704,11 @@ export function applyOps(
         problems.push({ code: 'INVALID', severity: 'error', opIndex, message: 'Each op must be an object with an "op" name.' });
         return rejected(doc, problems);
       }
+      const noteWord = (op as { noteWord?: unknown }).noteWord;
+      if (noteWord !== undefined && !isNoteWord(noteWord)) {
+        problems.push({ code: 'INVALID', severity: 'error', opIndex, message: `noteWord must name one of Jinshu's note words (@jinshu.note.*); got ${JSON.stringify(noteWord)}.` });
+        return rejected(doc, problems);
+      }
       work.ownFor(op as unknown as AnyJinshuOp);
       const failure = applyOne(working, op as unknown as AnyJinshuOp, opIndex, registry, options, problems, resolved);
       if (failure) return rejected(doc, problems);
@@ -723,6 +729,13 @@ export function applyOps(
     });
     return rejected(doc, problems);
   }
+}
+
+const noteKeys = new Set(Object.keys(words.languages.en).filter(key => key.startsWith('@jinshu.note.')));
+
+/** A `noteWord` names a note word this package words; a writer with any other text sends `note`. */
+function isNoteWord(value: unknown): boolean {
+  return isRecord(value) && typeof value.key === 'string' && noteKeys.has(value.key) && (value.args === undefined || isRecord(value.args));
 }
 
 const STRUCTURAL_HINT = 'use replace (or text ops) to change content and structure';

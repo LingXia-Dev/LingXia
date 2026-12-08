@@ -234,6 +234,7 @@
     "./internal/autolink": "./src/internal/autolink.ts",
     "./internal/text": "./src/i18n/text.ts",
     "./internal/warn": "./src/internal/warn.ts",
+    "./internal/action": "./src/internal/action.ts",
     "./internal/boxes": "./src/internal/boxes.ts",
     "./internal/contrast": "./scripts/contrast.mjs",
     "./internal/testing": "./src/testing/harness.mjs",
