@@ -86,7 +86,7 @@ default the category), which is what `value` holds. `formatValue` turns numbers 
 - Liuli formats no numbers: figures and changes arrive as strings; chart values are numbers.
 - Every chart takes a `label` that says its finding in words; it is all a screen reader gets.
 - Numbers are set in tabular figures.
-- A missing reading is `NaN` and draws as a gap, never as zero.
+- A missing reading is `NaN` and is never drawn as zero: a line or a bar leaves a gap, and a radar pulls that spoke to its centre, its reading a dash.
 - Nothing is drawn that carries no data: no frames, grid lines or shadows.
 
 ## Layout of the package
