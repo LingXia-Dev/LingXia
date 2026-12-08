@@ -334,6 +334,8 @@ mod tests {
             "AMBIGUOUS_TARGET",
             "STALE_TARGET",
             "DESKTOP_UNAVAILABLE",
+            "PAGE_NOT_FOUND",
+            "HOST_RUN_REQUIRED",
         ] {
             raised.extend(quoted_after(&automation, &format!("{name}: &str =")));
         }

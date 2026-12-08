@@ -308,16 +308,20 @@ pub(crate) fn attach_run_scope(
 
 fn run_scope(ctx: &JSContext) -> JSResult<DialogRunScope> {
     let scope = ctx.get_state::<DialogRunScope>().cloned().ok_or_else(|| {
-        auto_err("dialogs are watched only inside a host automation run (lxdev test)")
+        crate::error::outside_host_run(
+            "dialogs are watched only inside a host automation run (lxdev test)",
+        )
     })?;
     if !(scope.live)() {
-        return Err(auto_err("this automation run has ended"));
+        return Err(crate::error::outside_host_run(
+            "this automation run has ended",
+        ));
     }
     Ok(scope)
 }
 
 fn not_watched(appid: &str) -> rong::RongJSError {
-    auto_err(format!(
+    crate::error::invalid_state(format!(
         "dialogs of {appid} are not watched: the test runner watches the app under test while \
          a spec runs"
     ))
@@ -416,7 +420,7 @@ impl JSDialogDriver {
             if let Some(other) = watches.get(&app.appid)
                 && other.run_id != scope.run_id
             {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_state(format!(
                     "dialogs of {} are watched by another automation run",
                     app.appid
                 )));
@@ -499,7 +503,7 @@ impl JSDialogDriver {
         let confirm = parse_modal_answer(&js_object_to_json(&answer)?).map_err(auto_err)?;
         self.with_watch(&ctx, |watch| {
             if watch.modal_answers.len() >= MAX_QUEUED {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_state(format!(
                     "{MAX_QUEUED} modal answers are already queued"
                 )));
             }
@@ -516,7 +520,7 @@ impl JSDialogDriver {
         let answer = parse_sheet_answer(&js_object_to_json(&answer)?).map_err(auto_err)?;
         self.with_watch(&ctx, |watch| {
             if watch.sheet_answers.len() >= MAX_QUEUED {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_state(format!(
                     "{MAX_QUEUED} action sheet answers are already queued"
                 )));
             }
@@ -532,12 +536,12 @@ impl JSDialogDriver {
         let mode = js_object_to_json(&mode)?;
         let fields = mode
             .as_object()
-            .ok_or_else(|| auto_err("setAnswerMode takes an options object"))?;
+            .ok_or_else(|| crate::error::invalid_arg("setAnswerMode takes an options object"))?;
         for (key, value) in fields {
             if !matches!(key.as_str(), "modals" | "actionSheets")
                 || !matches!(value.as_str(), Some("draw" | "strict"))
             {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "setAnswerMode: {key} must be 'draw' or 'strict'"
                 )));
             }

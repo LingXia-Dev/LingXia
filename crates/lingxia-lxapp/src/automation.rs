@@ -1242,7 +1242,9 @@ pub async fn page_scroll_to_index(
         return gpu_reveal(page.as_ref(), selector, index).await;
     }
     if index.is_some_and(|index| index > 0) {
-        return Err("page scrollTo: a WebView page reveals only the first match".into());
+        return Err(
+            "E_NOT_SUPPORTED: page scrollTo: a WebView page reveals only the first match".into(),
+        );
     }
     #[cfg(feature = "webview")]
     let result = resolve_webview(app, page_name)?

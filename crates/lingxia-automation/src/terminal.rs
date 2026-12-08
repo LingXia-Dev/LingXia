@@ -45,7 +45,9 @@ fn authority(ctx: &JSContext) -> JSResult<lxapp::terminal_automation::TerminalAu
     require_host_context(ctx)?;
     if host_automation_authority(ctx).is_some() {
         return native_terminal_authority().cloned().ok_or_else(|| {
-            auto_err("native terminal automation authority was not installed by host bootstrap")
+            crate::error::not_supported(
+                "native terminal automation authority was not installed by host bootstrap",
+            )
         });
     }
     let app = LxApp::from_ctx(ctx)?;
@@ -66,6 +68,9 @@ async fn wait_for_surface(
             {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
+            Err(error) if error.contains("is not available for this owner") => {
+                return Err(crate::error::coded(crate::error::E_NOT_FOUND, error).into());
+            }
             Err(error) => return Err(auto_err(error)),
         }
     }
@@ -74,7 +79,7 @@ async fn wait_for_surface(
 fn split_direction(value: &str) -> JSResult<&str> {
     match value {
         "left" | "right" | "up" | "down" => Ok(value),
-        other => Err(auto_err(format!(
+        other => Err(crate::error::invalid_arg(format!(
             "unknown terminal split direction '{other}' (expected left | right | up | down)"
         ))),
     }
@@ -108,7 +113,9 @@ impl JSTerminalDriver {
         let options = options.to_rust::<InputOptions>()?;
         let surface = options.surface.trim();
         if surface.is_empty() {
-            return Err(auto_err("terminal input requires a surface id"));
+            return Err(crate::error::invalid_arg(
+                "terminal input requires a surface id",
+            ));
         }
         let handle = wait_for_surface(&authority, surface).await?;
         let snapshot = handle
@@ -126,7 +133,9 @@ impl JSTerminalDriver {
         let options = options.to_rust::<MaximizeOptions>()?;
         let surface = options.surface.trim();
         if surface.is_empty() {
-            return Err(auto_err("terminal setMaximized requires a surface id"));
+            return Err(crate::error::invalid_arg(
+                "terminal setMaximized requires a surface id",
+            ));
         }
         let handle = wait_for_surface(&authority, surface).await?;
         let snapshot = handle
@@ -147,7 +156,9 @@ impl JSTerminalDriver {
         let options = options.to_rust::<SurfaceOptions>()?;
         let surface = options.surface.trim();
         if surface.is_empty() {
-            return Err(auto_err("terminal newTab requires a surface id"));
+            return Err(crate::error::invalid_arg(
+                "terminal newTab requires a surface id",
+            ));
         }
         let handle = wait_for_surface(&authority, surface).await?;
         let snapshot = handle
@@ -164,7 +175,9 @@ impl JSTerminalDriver {
         let options = options.to_rust::<SplitOptions>()?;
         let surface = options.surface.trim();
         if surface.is_empty() {
-            return Err(auto_err("terminal split requires a surface id"));
+            return Err(crate::error::invalid_arg(
+                "terminal split requires a surface id",
+            ));
         }
         let direction = split_direction(options.direction.trim())?;
         let handle = wait_for_surface(&authority, surface).await?;

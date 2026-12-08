@@ -62,7 +62,7 @@ impl JSMockDriver {
         let variant = match variant.0 {
             Some(value) if value.is_string() => Some(value.to_rust::<String>()?),
             Some(value) if !value.is_undefined() && !value.is_null() => {
-                return Err(auto_err("scenario variant must be a string"));
+                return Err(auto_err("E_INVALID_ARG: scenario variant must be a string"));
             }
             _ => None,
         };
@@ -116,14 +116,19 @@ pub(crate) async fn install(
 ) -> JSResult<JSObject> {
     let app = upgrade_authorized(&ctx, lxapp)?;
     let scope = run_scope(&ctx)?;
-    let json = definition
-        .to_json_string()
-        .map_err(|err| auto_err(format!("scenario must be JSON-compatible: {err}")))?;
-    let value: Value = serde_json::from_str(&json)
-        .map_err(|err| auto_err(format!("scenario must be JSON-compatible: {err}")))?;
+    let json = definition.to_json_string().map_err(|err| {
+        auto_err(format!(
+            "E_INVALID_ARG: scenario must be JSON-compatible: {err}"
+        ))
+    })?;
+    let value: Value = serde_json::from_str(&json).map_err(|err| {
+        auto_err(format!(
+            "E_INVALID_ARG: scenario must be JSON-compatible: {err}"
+        ))
+    })?;
     let variant = variant.filter(|variant| !variant.is_empty());
     let parsed = scenario::parse_scenario(&value, variant.as_deref())
-        .map_err(|err| auto_err(format!("scenario: {err}")))?;
+        .map_err(|err| auto_err(format!("E_INVALID_ARG: scenario: {err}")))?;
     let owner = format::test_owner(&scope.run_id);
     let appid = app.appid.clone();
     let label = parsed.resolved.label("scenario");
@@ -288,13 +293,15 @@ impl JSScenario {
         if run_scope(ctx)?.run_id == self.run_id {
             Ok(())
         } else {
-            Err(auto_err("this scenario belongs to another automation run"))
+            Err(auto_err(
+                "E_INVALID_STATE: this scenario belongs to another automation run",
+            ))
         }
     }
 
     fn current(&self) -> JSResult<InstalledScenario> {
         registry::with_registry(|routes| routes.scenario(self.id).cloned())
-            .ok_or_else(|| auto_err("this scenario has ended or was replaced"))
+            .ok_or_else(|| auto_err("E_INVALID_STATE: this scenario has ended or was replaced"))
     }
 
     /// HTTP and native calls that reached the scenario, as the spec sees them.
@@ -530,7 +537,7 @@ impl JSScenario {
         let functions = match &filter {
             CallFilter::Any => {
                 return Err(auto_err(
-                    "callsAfter needs { http }, { native }, { function } or { rule } as its target",
+                    "E_INVALID_ARG: callsAfter needs { http }, { native }, { function } or { rule } as its target",
                 ));
             }
             CallFilter::Http(..) | CallFilter::Native(_) => false,

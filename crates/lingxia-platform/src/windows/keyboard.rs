@@ -64,8 +64,8 @@ fn dispatch_key(window: isize, action: &AppKeyboardAction) -> Result<(), Error> 
             Ok(())
         }
         AppKeyboardAction::Press { key, modifiers } => {
-            let (vk, ch) =
-                resolve_key(key).ok_or_else(|| Error::internal(format!("unknown key '{key}'")))?;
+            let (vk, ch) = resolve_key(key)
+                .ok_or_else(|| Error::invalid_arg(format!("unknown key '{key}'")))?;
             let mods: Vec<u16> = modifiers.iter().map(|m| modifier_vk(*m)).collect();
             // Modifier downs, key down (+ char), key up, modifier ups (reverse).
             for &m in &mods {

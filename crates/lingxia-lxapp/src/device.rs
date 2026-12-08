@@ -45,7 +45,7 @@ impl std::str::FromStr for Appearance {
             "light" => Ok(Appearance::Light),
             "dark" => Ok(Appearance::Dark),
             other => Err(format!(
-                "unknown appearance: {other} (expected auto|light|dark)"
+                "E_INVALID_ARG: unknown appearance: {other} (expected auto|light|dark)"
             )),
         }
     }
@@ -68,7 +68,7 @@ impl std::str::FromStr for Contrast {
             "standard" => Ok(Contrast::Standard),
             "high" => Ok(Contrast::High),
             other => Err(format!(
-                "unknown contrast: {other} (expected standard|high)"
+                "E_INVALID_ARG: unknown contrast: {other} (expected standard|high)"
             )),
         }
     }
@@ -102,7 +102,7 @@ impl DeviceChange {
     fn validate(&self) -> Result<(), String> {
         match self.text_scale {
             Some(scale) if !TEXT_SCALE_RANGE.contains(&scale) => Err(format!(
-                "text scale {scale} is outside {}..={}",
+                "E_INVALID_ARG: text scale {scale} is outside {}..={}",
                 TEXT_SCALE_RANGE.start(),
                 TEXT_SCALE_RANGE.end()
             )),
@@ -167,12 +167,14 @@ pub fn resolve_device_preset(preset: &str, posture: Option<&str>) -> Result<Stri
     };
     if !DEVICE_PRESETS.contains(&preset) {
         return Err(format!(
-            "unknown device preset '{preset}' (expected {})",
+            "E_INVALID_ARG: unknown device preset '{preset}' (expected {})",
             DEVICE_PRESETS.join("|")
         ));
     }
     if !devices.iter().any(&matches) {
-        return Err(format!("this host has no '{preset}' device"));
+        return Err(format!(
+            "E_NOT_SUPPORTED: this host has no '{preset}' device"
+        ));
     }
     let takes = |entry: &DeviceEntry| {
         matches(entry)
@@ -203,7 +205,9 @@ pub fn adaptive_device_target(
     landscape: Option<bool>,
 ) -> Result<(Option<String>, Option<String>, Option<bool>), String> {
     let id = match (id, preset) {
-        (Some(_), Some(_)) => return Err("pass either id or preset, not both".into()),
+        (Some(_), Some(_)) => {
+            return Err("E_INVALID_ARG: pass either id or preset, not both".into());
+        }
         (Some(id), None) => Some(id),
         (None, Some(preset)) => Some(resolve_device_preset(preset, posture.as_deref())?),
         (None, None) => None,
@@ -214,13 +218,13 @@ pub fn adaptive_device_target(
         Some("portrait") => Some(false),
         Some(other) => {
             return Err(format!(
-                "orientation must be 'landscape' or 'portrait', not '{other}'"
+                "E_INVALID_ARG: orientation must be 'landscape' or 'portrait', not '{other}'"
             ));
         }
     };
     let landscape = match (landscape, oriented) {
         (Some(a), Some(b)) if a != b => {
-            return Err("landscape and orientation disagree".into());
+            return Err("E_INVALID_ARG: landscape and orientation disagree".into());
         }
         (value, oriented) => value.or(oriented),
     };
@@ -290,10 +294,9 @@ pub fn register_device_controller(controller: Box<dyn DeviceController>) {
 }
 
 fn device_controller() -> Result<&'static dyn DeviceController, String> {
-    DEVICE_CONTROLLER
-        .get()
-        .map(|c| c.as_ref())
-        .ok_or_else(|| "device switching is not supported by this host".to_string())
+    DEVICE_CONTROLLER.get().map(|c| c.as_ref()).ok_or_else(|| {
+        "E_NOT_SUPPORTED: device switching is not supported by this host".to_string()
+    })
 }
 
 /// List the device presets the host runner offers.

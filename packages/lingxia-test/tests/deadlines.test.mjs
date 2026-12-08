@@ -170,7 +170,7 @@ test("a page error is transient by its code, not its message", async () => {
   let calls = 0;
   world.app.page.query = async () => {
     calls += 1;
-    throw Object.assign(new Error("page is not active: detail"), { code: "E_AUTOMATION" });
+    throw Object.assign(new Error("page is not active: detail"), { code: "E_INTERNAL" });
   };
   installFakeHost(world);
 

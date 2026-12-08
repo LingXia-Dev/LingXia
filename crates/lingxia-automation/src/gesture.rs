@@ -182,7 +182,7 @@ fn parse<T: serde::de::DeserializeOwned>(object: Option<JSObject>, api: &str) ->
         Some(object) => js_object_to_json(&object)?,
         None => serde_json::Value::Object(Default::default()),
     };
-    serde_json::from_value(value).map_err(|e| auto_err(format!("{api}: {e}")))
+    serde_json::from_value(value).map_err(|e| crate::error::invalid_arg(format!("{api}: {e}")))
 }
 
 fn page_target(app: &Arc<LxApp>, page: Option<&str>) -> JSResult<GestureTarget> {
@@ -190,7 +190,7 @@ fn page_target(app: &Arc<LxApp>, page: Option<&str>) -> JSResult<GestureTarget> 
 }
 
 fn platform() -> JSResult<Arc<lingxia_platform::Platform>> {
-    lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))
+    lxapp::get_platform().ok_or_else(|| crate::error::invalid_state("platform is not initialized"))
 }
 
 /// A WebView app has no page input where the host reaches GPU pages only.
@@ -240,7 +240,7 @@ impl JSPageGesture {
                 page_target(&app, options.page.as_deref())?
             }
             Some(other) => {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "window: expected a window id or true, got {other}"
                 )));
             }
@@ -301,7 +301,7 @@ impl JSPageGesture {
             "landscape" => true,
             "portrait" => false,
             other => {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "orientation must be landscape or portrait, not {other}"
                 )));
             }
@@ -411,7 +411,9 @@ impl JSPageGesture {
         let options: EdgeBackOptions = parse(options.0, "gesture.edgeBack")?;
         let edge = options.edge.unwrap_or(FlingDirection::Left);
         if !matches!(edge, FlingDirection::Left | FlingDirection::Right) {
-            return Err(auto_err("edgeBack: edge must be left or right"));
+            return Err(crate::error::invalid_arg(
+                "edgeBack: edge must be left or right",
+            ));
         }
         let result = platform()?
             .perform_edge_back(options.window, edge)

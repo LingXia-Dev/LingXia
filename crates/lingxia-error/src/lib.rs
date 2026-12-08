@@ -103,6 +103,8 @@ pub const REASONS: &[(&str, &str)] = &[
     ("ambiguousTarget", code::INVALID_ARG),
     ("staleTarget", code::NOT_FOUND),
     ("desktopUnavailable", code::INVALID_STATE),
+    ("pageNotFound", code::NOT_FOUND),
+    ("hostRunRequired", code::INVALID_STATE),
 ];
 
 /// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it

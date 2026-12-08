@@ -3,9 +3,9 @@
 //! The shared lower half (`lxapp::automation`) reports failures as plain
 //! strings. Each failure a test can act on gets its own `code` — the contract
 //! clients match on; the message is for people — and a page failure carries
-//! `data` naming the page it concerned. Anything else is `E_AUTOMATION`.
-//! A failure the framework already has a code for takes that code, with a
-//! registered `reason` when the code alone does not say what failed.
+//! `data` naming the page it concerned. A failure the framework already has a
+//! code for takes that code, with a registered `reason` when the code alone
+//! does not say what failed; one nothing classifies is `E_INTERNAL`.
 
 use lxapp::{LxApp, automation as auto};
 use rong::{HostError, RongJSError, error::ErrorData};
@@ -13,8 +13,10 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Fallback for a failure with no more specific code.
-pub(crate) const E_AUTOMATION: &str = "E_AUTOMATION";
+/// A driver failure nothing more specific describes: the driver itself went wrong.
+pub(crate) const E_INTERNAL: &str = lingxia_error::code::INTERNAL;
+/// The call's arguments are wrong.
+pub(crate) const E_INVALID_ARG: &str = lingxia_error::code::INVALID_ARG;
 /// The calling context lacks the automation privilege the call needs.
 pub(crate) const E_AUTOMATION_PRIVILEGE: &str = "E_AUTOMATION_PRIVILEGE";
 /// The target page is not the active instance (not open, or replaced).
@@ -53,6 +55,20 @@ const WEBVIEW_NOT_DRAWN: &str = "webview not drawn:";
 pub(crate) const AMBIGUOUS_TARGET: &str = "ambiguousTarget";
 /// The `reason` of an [`E_NOT_FOUND`] desktop target whose handle expired, such as a window id.
 pub(crate) const STALE_TARGET: &str = "staleTarget";
+/// The `reason` of an [`E_NOT_FOUND`] page name the lxapp does not declare.
+pub(crate) const PAGE_NOT_FOUND: &str = "pageNotFound";
+/// The `reason` of an [`E_INVALID_STATE`] call that works only inside a live host test run.
+pub(crate) const HOST_RUN_REQUIRED: &str = "hostRunRequired";
+/// How a refusal outside a live host test run reads, the lower half's included.
+const HOST_RUN_ONLY: [&str; 3] = [
+    "only inside a host automation run",
+    "run that owns this driver has ended",
+    "this automation run has ended",
+];
+
+fn outside_run(message: &str) -> bool {
+    HOST_RUN_ONLY.iter().any(|mark| message.contains(mark))
+}
 /// The `reason` of an [`E_INVALID_STATE`] desktop call whose backend, display or app is not there.
 #[cfg(feature = "desktop")]
 pub(crate) const DESKTOP_UNAVAILABLE: &str = "desktopUnavailable";
@@ -129,11 +145,66 @@ pub(crate) fn code_for(message: &str) -> &'static str {
         E_ACT_DROPPED
     } else if message.starts_with("E_TIMEOUT:")
         || (message.starts_with("timed out after ") && message.contains(" waiting for "))
+        || message.starts_with("timeout:")
     {
         E_TIMEOUT
+    } else if let Some(code) = framework_code(message) {
+        code
+    } else if outside_run(message) {
+        E_INVALID_STATE
+    } else if message.starts_with("unknown page name:")
+        || message.starts_with("not_found:")
+        || message.starts_with("stale_ref:")
+        || message.starts_with("browser tab not found:")
+        || message.starts_with("browser tab webview not found:")
+    {
+        E_NOT_FOUND
+    } else if ["not_visible:", "disabled:", "covered:", "not_editable:"]
+        .iter()
+        .any(|kind| message.starts_with(kind))
+    {
+        E_ELEMENT_NOT_INTERACTABLE
+    } else if message == "page name is required"
+        || message.ends_with("cannot replace a page")
+        || message.starts_with("usage:")
+    {
+        E_INVALID_ARG
+    } else if message.starts_with("already at the root of")
+        || message.starts_with("another lxapp (")
+        || message == "no current lxapp"
+    {
+        E_INVALID_STATE
+    } else if message.starts_with("page WebView failed before runtime became ready") {
+        E_PAGE_FAILED
+    } else if message.starts_with("WebView destroyed") {
+        E_PAGE_NOT_ACTIVE
+    } else if message.starts_with("unsupported:") {
+        E_NOT_SUPPORTED
+    } else if message.starts_with("permission:") {
+        lingxia_error::code::PERMISSION_DENIED
     } else {
-        E_AUTOMATION
+        E_INTERNAL
     }
+}
+
+/// The framework code a message leads with, as `lingxia_error::Error` displays one
+/// (`"E_NOT_FOUND: … (reason)"`) and the lower half tags its own (`"E_QUOTA: …"`).
+fn framework_code(message: &str) -> Option<&'static str> {
+    let (code, _) = message.split_once(':')?;
+    lingxia_error::code::ALL
+        .iter()
+        .copied()
+        .find(|known| *known == code)
+}
+
+/// The registered `reason` a displayed `lingxia_error::Error` ends with, when it is one
+/// `code` comes with.
+fn carried_reason(code: &str, message: &str) -> Option<&'static str> {
+    let reason = message.strip_suffix(')')?.rsplit_once(" (")?.1;
+    lingxia_error::REASONS
+        .iter()
+        .find(|(known, with)| *known == reason && *with == code)
+        .map(|(known, _)| *known)
 }
 
 /// [`code_for`] for an evaluation: a script that threw gets its own code, and a
@@ -157,13 +228,22 @@ fn is_eval_timeout(message: &str) -> bool {
 /// other callers carries the reason that tells them apart.
 pub(crate) fn coded(code: &'static str, message: impl Into<String>) -> HostError {
     let message = message.into();
-    let reason = match code {
-        E_NOT_FOUND => Some(ELEMENT_NOT_FOUND),
+    let reason = carried_reason(code, &message).or(match code {
+        E_NOT_FOUND if message.starts_with("unknown page name:") => Some(PAGE_NOT_FOUND),
+        E_NOT_FOUND if message.starts_with("stale_ref:") || message.starts_with("browser tab") => {
+            Some(STALE_TARGET)
+        }
+        E_NOT_FOUND
+            if message.starts_with("Element not found:") || message.starts_with("not_found:") =>
+        {
+            Some(ELEMENT_NOT_FOUND)
+        }
         E_TIMEOUT if is_eval_timeout(&message) => Some(EVAL_TIMED_OUT),
         E_TIMEOUT => Some(AUTOMATION_WAIT_TIMED_OUT),
         E_INVALID_STATE if message.starts_with(WEBVIEW_NOT_DRAWN) => Some(WEBVIEW_NOT_READY),
+        E_INVALID_STATE if outside_run(&message) => Some(HOST_RUN_REQUIRED),
         _ => None,
-    };
+    });
     let foreground = FOREGROUND.load(std::sync::atomic::Ordering::Relaxed);
     let mut error = HostError::new(code, in_background(code, message, foreground));
     if code == E_TIMEOUT {
@@ -173,6 +253,33 @@ pub(crate) fn coded(code: &'static str, message: impl Into<String>) -> HostError
         Some(reason) => error.with_reason(reason),
         None => error,
     }
+}
+
+/// The call's arguments are wrong.
+pub(crate) fn invalid_arg(message: impl Into<String>) -> RongJSError {
+    coded(E_INVALID_ARG, message).into()
+}
+
+/// The call cannot run in the state the host, app or run is in.
+pub(crate) fn invalid_state(message: impl Into<String>) -> RongJSError {
+    coded(E_INVALID_STATE, message).into()
+}
+
+/// This host cannot do it: the feature is not built in or not there.
+pub(crate) fn not_supported(message: impl Into<String>) -> RongJSError {
+    coded(E_NOT_SUPPORTED, message).into()
+}
+
+/// The driver itself went wrong.
+pub(crate) fn internal(message: impl Into<String>) -> RongJSError {
+    coded(E_INTERNAL, message).into()
+}
+
+/// The call works only inside a live host test run (`lxdev test`).
+pub(crate) fn outside_host_run(message: impl Into<String>) -> RongJSError {
+    coded(E_INVALID_STATE, message)
+        .with_reason(HOST_RUN_REQUIRED)
+        .into()
 }
 
 static FOREGROUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
@@ -329,7 +436,7 @@ pub(crate) fn instance_error(
 mod tests {
     #[test]
     fn a_timeout_in_the_background_names_it() {
-        use super::{E_AUTOMATION, E_TIMEOUT, in_background};
+        use super::{E_INTERNAL, E_TIMEOUT, in_background};
         let message = "timed out after 15000ms waiting for page 4f2a to become ready";
         assert_eq!(in_background(E_TIMEOUT, message.into(), true), message);
         let named = in_background(E_TIMEOUT, message.into(), false);
@@ -337,7 +444,7 @@ mod tests {
             named.starts_with(message) && named.contains("in the background"),
             "{named}"
         );
-        assert_eq!(in_background(E_AUTOMATION, "boom".into(), false), "boom");
+        assert_eq!(in_background(E_INTERNAL, "boom".into(), false), "boom");
     }
 
     use super::*;
@@ -402,10 +509,19 @@ mod tests {
             ),
             (
                 "unknown page name: nope (this session knows: home)",
-                E_AUTOMATION,
+                E_NOT_FOUND,
             ),
-            ("JavaScript error: boom", E_AUTOMATION),
-            ("a tab page cannot replace a page", E_AUTOMATION),
+            ("JavaScript error: boom", E_INTERNAL),
+            ("a tab page cannot replace a page", E_INVALID_ARG),
+            (
+                "E_INVALID_ARG: frames must be a positive integer",
+                E_INVALID_ARG,
+            ),
+            ("E_QUOTA: over quota", lingxia_error::code::QUOTA),
+            ("already at the root of the home lxapp", E_INVALID_STATE),
+            ("stale_ref: @e3 is gone", E_NOT_FOUND),
+            ("covered: <div> is on top", E_ELEMENT_NOT_INTERACTABLE),
+            ("page dblclick: unexpected answer 3", E_INTERNAL),
             (
                 "webview not drawn: <webview> web has not drawn its content yet",
                 E_INVALID_STATE,
@@ -443,7 +559,7 @@ mod tests {
         );
         assert_eq!(
             eval_code_for("WebView destroyed during JavaScript evaluation"),
-            E_AUTOMATION
+            E_PAGE_NOT_ACTIVE
         );
     }
 
@@ -505,8 +621,38 @@ mod tests {
             coded(E_NOT_SUPPORTED, "E_NOT_SUPPORTED: no HUD").reason(),
             None
         );
-        for reason in [ELEMENT_NOT_FOUND, AUTOMATION_WAIT_TIMED_OUT] {
+        let page = coded(
+            E_NOT_FOUND,
+            "unknown page name: nope (this session knows: home)",
+        );
+        assert_eq!(page.reason(), Some(PAGE_NOT_FOUND));
+        let stale = coded(E_NOT_FOUND, "stale_ref: @e3 is gone");
+        assert_eq!(stale.reason(), Some(STALE_TARGET));
+        for reason in [
+            ELEMENT_NOT_FOUND,
+            AUTOMATION_WAIT_TIMED_OUT,
+            PAGE_NOT_FOUND,
+            HOST_RUN_REQUIRED,
+        ] {
             assert!(lingxia_error::reason_code(reason).is_some(), "{reason}");
         }
+    }
+
+    #[test]
+    fn a_displayed_framework_error_keeps_its_code_and_reason() {
+        let message = lingxia_error::Error::invalid_state("stack is full")
+            .with_reason("stackFull")
+            .to_string();
+        assert_eq!(code_for(&message), E_INVALID_STATE);
+        assert_eq!(coded(E_INVALID_STATE, message).reason(), Some("stackFull"));
+        let pin = "a page's environment is pinned only inside a host automation run (lxdev test)";
+        assert_eq!(code_for(pin), E_INVALID_STATE);
+        assert_eq!(
+            coded(E_INVALID_STATE, pin).reason(),
+            Some(HOST_RUN_REQUIRED)
+        );
+        let foreign = "E_INVALID_STATE: stack is full (elementNotFound)";
+        assert_eq!(coded(E_INVALID_STATE, foreign).reason(), None);
+        assert_eq!(code_for("E_NOPE: made up"), E_INTERNAL);
     }
 }

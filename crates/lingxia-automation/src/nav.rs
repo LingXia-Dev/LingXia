@@ -92,7 +92,7 @@ fn ready_wait(
     // onReady is signalled from the app's Logic thread; lx.automation() in
     // that same Logic must not await it (see `lxapp::automation::navigate`).
     if wait.is_some() && crate::host_automation_authority(ctx).is_none() {
-        return Err(auto_err(
+        return Err(crate::error::outside_host_run(
             "waitUntil: 'ready' is only available in host automation runs",
         ));
     }
@@ -168,7 +168,7 @@ impl JSNavDriver {
                 },
             ),
             _ => {
-                return Err(auto_err(
+                return Err(crate::error::invalid_arg(
                     "a target is { page, params? } or { tab, params? }",
                 ));
             }
@@ -224,7 +224,7 @@ impl JSNavDriver {
         let options = options.0;
         let replace = options.as_ref().and_then(|o| o.replace).unwrap_or(false);
         if replace && target.tab.is_some() {
-            return Err(auto_err("a tab cannot replace a page"));
+            return Err(crate::error::invalid_arg("a tab cannot replace a page"));
         }
         let kind = if replace {
             NavigationType::Replace
@@ -307,7 +307,7 @@ impl JSNavDriver {
             "back" => LeaveReason::Back,
             "home" => LeaveReason::Home,
             other => {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "unsupported button '{other}'; expected 'back' or 'home'"
                 )));
             }

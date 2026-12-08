@@ -114,7 +114,8 @@ fn logic_eval_error(error: lxapp::EvalError) -> HostError {
             crate::error::with_json_data(error, &serde_json::json!({ "cause": thrown }))
         }
         lxapp::EvalError::Unavailable(error) => {
-            crate::error::coded(crate::error::code_for(error.message()), error.message())
+            let shown = error.to_string();
+            crate::error::coded(crate::error::code_for(&shown), shown)
         }
     }
 }
@@ -263,9 +264,9 @@ impl JSLxAppDriver {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let layout = app
             .surface_derived_layout()
-            .ok_or_else(|| crate::auto_err("surface layout is unavailable"))?;
+            .ok_or_else(|| crate::error::not_supported("surface layout is unavailable"))?;
         let mut layout = serde_json::to_value(layout)
-            .map_err(|err| crate::auto_err(format!("serialize surface layout: {err}")))?;
+            .map_err(|err| crate::error::internal(format!("serialize surface layout: {err}")))?;
         normalize_surface_layout_keys(&mut layout);
         crate::js_payload::surface_layout(&mut layout);
         attach_surface_identities(&app, &mut layout);

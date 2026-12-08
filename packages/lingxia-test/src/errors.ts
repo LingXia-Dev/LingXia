@@ -7,7 +7,7 @@ import type { TestErrorCode } from "./types.js";
  * that times out rejects with `E_TIMEOUT`.
  */
 export const TEST_ERROR_CODES = [
-  "E_AUTOMATION",
+  "E_INTERNAL",
   "E_SCENARIO_STATE_UNKNOWN",
   "E_AUTOMATION_PRIVILEGE",
   "E_PAGE_NOT_ACTIVE",

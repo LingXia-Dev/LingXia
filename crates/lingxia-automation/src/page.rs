@@ -606,7 +606,9 @@ impl JSPageDriver {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let all = options.all.unwrap_or(false);
         if all && options.index.is_some() {
-            return Err(auto_err("pass either all or index, not both"));
+            return Err(crate::error::invalid_arg(
+                "pass either all or index, not both",
+            ));
         }
         let max_text = if options.full.unwrap_or(false) {
             None
@@ -787,7 +789,9 @@ impl JSPageDriver {
             state,
             "attached" | "detached" | "visible" | "hidden" | "enabled" | "editable"
         ) {
-            return Err(auto_err(format!("waitFor: unknown state '{state}'")));
+            return Err(crate::error::invalid_arg(format!(
+                "waitFor: unknown state '{state}'"
+            )));
         }
         // Reject a page name that isn't in the config up front, so a typo'd
         // `page` can't satisfy `detached` below.
@@ -819,7 +823,7 @@ impl JSPageDriver {
             .await
             {
                 Ok(value) => serde_json::from_value::<WaitProbe>(value)
-                    .map_err(|err| auto_err(format!("waitFor decode: {err}")))?,
+                    .map_err(|err| crate::error::internal(format!("waitFor decode: {err}")))?,
                 Err(err) if is_transient_page_error(&err) => {
                     if state == "detached" {
                         return Ok(());
@@ -855,11 +859,13 @@ impl JSPageDriver {
     async fn action(&self, ctx: JSContext, options: JSObject) -> JSResult<JSValue> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let options: ActionOptions = serde_json::from_value(js_object_to_json(&options)?)
-            .map_err(|err| auto_err(format!("action: invalid options: {err}")))?;
+            .map_err(|err| crate::error::invalid_arg(format!("action: invalid options: {err}")))?;
         let page = options.page.as_deref();
         let name = options.name.as_str();
         if name.trim().is_empty() {
-            return Err(auto_err("action: name must be a non-empty string"));
+            return Err(crate::error::invalid_arg(
+                "action: name must be a non-empty string",
+            ));
         }
         let timeout = Duration::from_millis(options.timeout_ms.unwrap_or(EVAL_DEFAULT_MS));
         match auto::page_gpu_action(&app, page, name, options.payload.clone(), timeout).await {
@@ -979,7 +985,7 @@ impl JSPageDriver {
                     ));
                 }
                 _ => {
-                    return Err(auto_err(format!(
+                    return Err(crate::error::internal(format!(
                         "page action '{name}': unexpected page answer {answer}"
                     )));
                 }
@@ -1139,7 +1145,7 @@ impl JSFeedbackDriver {
 
     fn app(&self, ctx: &JSContext, page: &Option<String>) -> JSResult<Arc<LxApp>> {
         if page.is_some() {
-            return Err(auto_err(
+            return Err(crate::error::invalid_arg(
                 "the feedback layer is not a page: drop the page option",
             ));
         }
@@ -1186,7 +1192,9 @@ impl JSFeedbackDriver {
         let app = self.app(&ctx, &options.page)?;
         let all = options.all.unwrap_or(false);
         if all && options.index.is_some() {
-            return Err(auto_err("pass either all or index, not both"));
+            return Err(crate::error::invalid_arg(
+                "pass either all or index, not both",
+            ));
         }
         let max_text = if options.full.unwrap_or(false) {
             None

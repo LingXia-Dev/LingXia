@@ -57,7 +57,7 @@ test("reject re-entrant self-eval from the app Logic runtime", { id: "AUT-005", 
     });
 
     expect(rejection.rejected).toBeTruthy();
-    expect(rejection.code).toBe('E_AUTOMATION');
+    expect(rejection.code).toBe('E_INVALID_ARG');
     expect(rejection.message).toContain('cannot eval the calling app');
   });
 

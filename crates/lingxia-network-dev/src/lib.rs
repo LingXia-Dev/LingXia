@@ -60,10 +60,10 @@ pub(crate) fn auto_err(msg: impl AsRef<str>) -> rong::RongJSError {
 pub(crate) fn upgrade_authorized(ctx: &JSContext, weak: &Weak<LxApp>) -> JSResult<Arc<LxApp>> {
     let app = weak
         .upgrade()
-        .ok_or_else(|| auto_err("automation owner LxApp has been released"))?;
-    let policy = POLICY
-        .get()
-        .ok_or_else(|| auto_err("network automation is not installed in this host"))?;
+        .ok_or_else(|| auto_err("E_INVALID_STATE: automation owner LxApp has been released"))?;
+    let policy = POLICY.get().ok_or_else(|| {
+        auto_err("E_NOT_SUPPORTED: network automation is not installed in this host")
+    })?;
     (policy.authorize)(ctx, &app)?;
     Ok(app)
 }
@@ -396,7 +396,7 @@ impl JSNetworkDriver {
                 Some(bytes) if bytes >= 1.0 && bytes.fract() == 0.0 => bytes as usize,
                 Some(bytes) => {
                     return Err(auto_err(format!(
-                        "captureResponses maxBodyBytes must be a positive integer, got {bytes}"
+                        "E_INVALID_ARG: captureResponses maxBodyBytes must be a positive integer, got {bytes}"
                     )));
                 }
             },
@@ -418,7 +418,7 @@ impl JSNetworkDriver {
         let scope = run_scope(&ctx)?;
         if !(scope.live)() {
             return Err(auto_err(
-                "the automation run that owns this driver has ended",
+                "E_INVALID_STATE: the automation run that owns this driver has ended",
             ));
         }
         let (since, wait_ms) = match options.0.and_then(JSValue::into_object) {
@@ -430,7 +430,9 @@ impl JSNetworkDriver {
                     .map_or(0, |since| since as u64);
                 let wait = object.get_opt::<_, f64>("waitMs")?.unwrap_or(0.0);
                 if !wait.is_finite() || wait.fract() != 0.0 || !(0.0..=3000.0).contains(&wait) {
-                    return Err(auto_err("responses waitMs must be an integer in 0..=3000"));
+                    return Err(auto_err(
+                        "E_INVALID_ARG: responses waitMs must be an integer in 0..=3000",
+                    ));
                 }
                 (since, wait as u64)
             }
@@ -493,7 +495,9 @@ impl JSNetworkRoute {
         if scope.run_id == self.run_id {
             Ok(())
         } else {
-            Err(auto_err("this route belongs to another automation run"))
+            Err(auto_err(
+                "E_INVALID_STATE: this route belongs to another automation run",
+            ))
         }
     }
 }
@@ -617,7 +621,7 @@ fn parse_pattern(pattern: JSValue) -> JSResult<ParsedPattern> {
         return Ok((UrlMatcher::glob(&glob).map_err(auto_err)?, None, None));
     }
     let object = pattern.into_object().ok_or_else(|| {
-        auto_err("route pattern must be a URL glob, a RegExp, or { url, method?, times? }")
+        auto_err("E_INVALID_ARG: route pattern must be a URL glob, a RegExp, or { url, method?, times? }")
     })?;
     if !object.has_property("url")? {
         return Ok((parse_url_matcher(object.into_js_value())?, None, None));
@@ -634,7 +638,7 @@ fn parse_pattern(pattern: JSValue) -> JSResult<ParsedPattern> {
         }
         Some(times) => {
             return Err(auto_err(format!(
-                "route times must be a positive integer, got {times}"
+                "E_INVALID_ARG: route times must be a positive integer, got {times}"
             )));
         }
     };
@@ -647,14 +651,18 @@ fn parse_url_matcher(value: JSValue) -> JSResult<UrlMatcher> {
         return UrlMatcher::glob(&glob).map_err(auto_err);
     }
     let Some(object) = value.into_object() else {
-        return Err(auto_err("route url must be a glob string or a RegExp"));
+        return Err(auto_err(
+            "E_INVALID_ARG: route url must be a glob string or a RegExp",
+        ));
     };
     match (
         object.get_opt::<_, String>("source")?,
         object.get_opt::<_, String>("flags")?,
     ) {
         (Some(source), Some(flags)) => UrlMatcher::regex(&source, &flags).map_err(auto_err),
-        _ => Err(auto_err("route url must be a glob string or a RegExp")),
+        _ => Err(auto_err(
+            "E_INVALID_ARG: route url must be a glob string or a RegExp",
+        )),
     }
 }
 
@@ -666,11 +674,16 @@ fn parse_url_matcher(value: JSValue) -> JSResult<UrlMatcher> {
 /// `{ sequence: [...] }` lists such answers, served in call order.
 fn parse_handler(handler: &JSObject) -> JSResult<Vec<RouteAction>> {
     let binary = binary_body(handler)?;
-    let json = handler
-        .to_json_string()
-        .map_err(|err| auto_err(format!("route handler must be JSON-compatible: {err}")))?;
-    let value: Value = serde_json::from_str(&json)
-        .map_err(|err| auto_err(format!("route handler must be JSON-compatible: {err}")))?;
+    let json = handler.to_json_string().map_err(|err| {
+        auto_err(format!(
+            "E_INVALID_ARG: route handler must be JSON-compatible: {err}"
+        ))
+    })?;
+    let value: Value = serde_json::from_str(&json).map_err(|err| {
+        auto_err(format!(
+            "E_INVALID_ARG: route handler must be JSON-compatible: {err}"
+        ))
+    })?;
     parse_answers(&value, binary).map_err(auto_err)
 }
 
@@ -702,7 +715,7 @@ fn binary_body(handler: &JSObject) -> JSResult<Option<Vec<u8>>> {
         return view
             .as_bytes()
             .map(|bytes| Some(bytes.to_vec()))
-            .ok_or_else(|| auto_err("route body buffer is detached"));
+            .ok_or_else(|| auto_err("E_INVALID_ARG: route body buffer is detached"));
     }
     Ok(None)
 }
@@ -2411,7 +2424,9 @@ pub fn install_logic_fetch_interceptor(ctx: &JSContext) -> JSResult<()> {
         JSFunc::new(ctx, |ctx: JSContext| {
             let target = logic_target(&ctx).map(|target| target.appid);
             async move {
-                target.ok_or_else(|| auto_err("dev mocks require an lxapp context"))?;
+                target.ok_or_else(|| {
+                    auto_err("E_INVALID_STATE: dev mocks require an lxapp context")
+                })?;
                 dev::wait_for_mocks().await.map_err(auto_err)
             }
         })?,

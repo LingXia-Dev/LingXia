@@ -118,6 +118,7 @@ test("reject network routes from inside app Logic", {
         readable: typeof network.route === 'function',
         rejected: true,
         code: String(failure?.code || ''),
+        reason: String((error as { reason?: string } | null)?.reason || ''),
         message: String(failure?.message || error),
       };
     }
@@ -125,7 +126,8 @@ test("reject network routes from inside app Logic", {
 
   expect(rejection.readable).toBe(true);
   expect(rejection.rejected).toBeTruthy();
-  expect(rejection.code).toBe('E_AUTOMATION');
+  expect(rejection.code).toBe('E_INVALID_STATE');
+  expect(rejection.reason).toBe('hostRunRequired');
   expect(rejection.message).toContain('host automation run');
 });
 

@@ -1,7 +1,7 @@
 //! `pageEvents`: the page failures a host test run grades its tests by.
 
+use crate::host_automation_authority;
 use crate::resolve::json_to_js;
-use crate::{auto_err, host_automation_authority};
 use lxapp::automation::page_events;
 use rong::{
     FromJSObject, HostError, JSContext, JSResult, JSValue, function::Optional, js_class, js_method,
@@ -36,14 +36,16 @@ impl JSPageEventDriver {
     #[js_method]
     async fn read(&self, ctx: JSContext, options: Optional<ReadOptions>) -> JSResult<JSValue> {
         let Some(authority) = host_automation_authority(&ctx) else {
-            return Err(auto_err(
+            return Err(crate::error::outside_host_run(
                 "pageEvents is only read by a host test run (lxdev test)",
             ));
         };
         authority.check()?;
         let since = options.0.unwrap_or_default().since.unwrap_or(0);
         let Some((events, dropped)) = page_events::read(since) else {
-            return Err(auto_err("no host test run is recording page events"));
+            return Err(crate::error::outside_host_run(
+                "no host test run is recording page events",
+            ));
         };
         let value = serde_json::json!({ "events": events, "dropped": dropped });
         json_to_js(&ctx, &value)
@@ -53,13 +55,15 @@ impl JSPageEventDriver {
     #[js_method(rename = "holdFirstState")]
     async fn hold_first_state(&self, ctx: JSContext, pages: Vec<String>) -> JSResult<()> {
         let Some(authority) = host_automation_authority(&ctx) else {
-            return Err(auto_err(
+            return Err(crate::error::outside_host_run(
                 "pageEvents is only read by a host test run (lxdev test)",
             ));
         };
         authority.check()?;
         if !page_events::armed() {
-            return Err(auto_err("no host test run is recording page events"));
+            return Err(crate::error::outside_host_run(
+                "no host test run is recording page events",
+            ));
         }
         page_events::hold_first_state(pages);
         Ok(())

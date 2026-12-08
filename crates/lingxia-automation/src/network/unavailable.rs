@@ -3,7 +3,6 @@
 //! Such a host cannot run test programs, so no route could ever be owned.
 //! Reading `lxapp().network` still works; every call rejects.
 
-use crate::auto_err;
 use lxapp::LxApp;
 use rong::{HostError, JSObject, JSResult, JSValue, function::Optional, js_class, js_method};
 use std::sync::Weak;
@@ -35,27 +34,27 @@ impl JSNetworkDriver {
 
     #[js_method]
     async fn route(&self, _pattern: JSValue, _handler: JSValue) -> JSResult<JSValue> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method(rename = "unrouteAll")]
     async fn unroute_all(&self) -> JSResult<u32> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     async fn requests(&self) -> JSResult<JSValue> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method(rename = "captureResponses")]
     async fn capture_responses(&self, _options: Optional<JSValue>) -> JSResult<()> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 
     #[js_method]
     async fn responses(&self, _options: Optional<JSValue>) -> JSResult<JSValue> {
-        Err(auto_err(UNAVAILABLE))
+        Err(crate::error::not_supported(UNAVAILABLE))
     }
 }
 
@@ -91,11 +90,11 @@ impl JSMockDriver {
         _definition: JSObject,
         _variant: Optional<JSValue>,
     ) -> JSResult<JSObject> {
-        Err(auto_err(MOCK_UNAVAILABLE))
+        Err(crate::error::not_supported(MOCK_UNAVAILABLE))
     }
 
     #[js_method]
     async fn reset(&self) -> JSResult<JSValue> {
-        Err(auto_err(MOCK_UNAVAILABLE))
+        Err(crate::error::not_supported(MOCK_UNAVAILABLE))
     }
 }

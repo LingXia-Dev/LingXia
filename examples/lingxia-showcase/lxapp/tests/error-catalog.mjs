@@ -27,7 +27,8 @@ export const families = [
       'storageQuotaExceeded',
       'storageFull',
       'elementNotFound', 'automationWaitTimedOut',
-      'evalTimedOut', 'webviewNotReady', 'ambiguousTarget', 'staleTarget', 'desktopUnavailable'],
+      'evalTimedOut', 'webviewNotReady', 'ambiguousTarget', 'staleTarget', 'desktopUnavailable',
+      'pageNotFound', 'hostRunRequired'],
     remaining: 'The table maps business codes to reasons; placement, takedown, package-compatibility, audio and most business failures are not induced on a device here.',
   },
   {

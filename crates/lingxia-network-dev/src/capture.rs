@@ -856,7 +856,7 @@ impl Captures {
         }
         if body_limit == 0 || body_limit > MAX_CAPTURE_BODY_BYTES {
             return Err(format!(
-                "captureResponses maxBodyBytes must be in 1..={MAX_CAPTURE_BODY_BYTES}, got {body_limit}"
+                "E_INVALID_ARG: captureResponses maxBodyBytes must be in 1..={MAX_CAPTURE_BODY_BYTES}, got {body_limit}"
             ));
         }
         match self
@@ -997,7 +997,7 @@ impl Captures {
             !(owner == run_id && app == appid && *dropped > since)
         });
         if self.dropped_through.len() != before {
-            return Err("captured responses are incomplete: the bounded response log discarded unchecked responses".into());
+            return Err("E_INVALID_STATE: captured responses are incomplete: the bounded response log discarded unchecked responses".into());
         }
         Ok(self.responses(run_id, appid, since))
     }

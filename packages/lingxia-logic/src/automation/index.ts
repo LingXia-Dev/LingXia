@@ -42,14 +42,13 @@ declare const __lx_scope__: unknown;
 // ============================ errors ============================
 
 /**
- * Stable `code`s of automation driver rejections. Anything without a more
- * specific code rejects with `E_AUTOMATION`. A failure the framework has a
+ * Stable `code`s of automation driver rejections. A failure the framework has a
  * code for takes it, with a `reason` where the code is shared. Match on the
  * code, not the message.
  */
 export const AUTOMATION_ERROR_CODES = [
-  /** Fallback for a failure with no more specific code. */
-  'E_AUTOMATION',
+  /** The driver itself went wrong; nothing more specific describes the failure. */
+  'E_INTERNAL',
   /** A scenario changed only partially or its outcome is unknown; the run is revoked. */
   'E_SCENARIO_STATE_UNKNOWN',
   /** The caller lacks the `automation`/`host` privilege the call needs. */
@@ -58,13 +57,14 @@ export const AUTOMATION_ERROR_CODES = [
   'E_PAGE_NOT_ACTIVE',
   /** The page has no WebView or current page to act on yet. */
   'E_PAGE_NOT_READY',
-  /** A GPU page failed before it presented a frame; the message carries the render's error. Waiting does not help. */
+  /** The page failed before it was ready (a GPU page before its first frame, a WebView before its runtime); the message carries the error. Waiting does not help. */
   'E_PAGE_FAILED',
   /** A page action (`page.action`) rejected without a code of its own. `data: { action, cause }`. */
   'E_PAGE_ACTION',
   /**
    * No element matched the selector at dispatch: `reason` `'elementNotFound'`; no desktop window,
-   * display, process or node matched, or its handle expired: `'staleTarget'`.
+   * display, process or node matched, or its handle (a window id, a browser tab or element ref)
+   * expired: `'staleTarget'`; a page name the lxapp does not declare: `'pageNotFound'`.
    */
   'E_NOT_FOUND',
   /** A GPU page cannot answer this selector form; the message lists the forms it can. */
@@ -90,7 +90,11 @@ export const AUTOMATION_ERROR_CODES = [
   'E_CLOCK_INSTALLED',
   /** A call's arguments are invalid; a desktop `match` that resolved to more than one target: `reason` `'ambiguousTarget'`. */
   'E_INVALID_ARG',
-  /** A `<webview>` has not drawn (`reason` `'webviewNotReady'`), or a desktop backend, display or app is not there (`'desktopUnavailable'`). */
+  /**
+   * The call cannot run now: a `<webview>` has not drawn (`reason` `'webviewNotReady'`), a desktop
+   * backend, display or app is not there (`'desktopUnavailable'`), the call works only inside a live
+   * `lxdev test` run (`'hostRunRequired'`), or the lxapp refused it (its own `reason`).
+   */
   'E_INVALID_STATE',
   /** The OS denied a permission or privilege a desktop call needs (accessibility, screen recording). */
   'E_PERMISSION_DENIED',
@@ -247,7 +251,7 @@ export interface PageEvent {
   target?: string;
 }
 
-/** The run's page events; every call rejects with `E_AUTOMATION` outside a host test run. */
+/** The run's page events; every call rejects with `E_INVALID_STATE` (`reason` `'hostRunRequired'`) outside a host test run. */
 export interface PageEventDriver {
   /** Events after `since` (a `seq`), oldest first; `dropped` counts events lost to the bound. */
   read(options?: { since?: number }): Promise<{ events: PageEvent[]; dropped: number }>;
@@ -406,31 +410,36 @@ export interface TerminalDriver {
   /**
    * Read the terminal surface's current state.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
    */
   snapshot(options: TerminalSurfaceRef): Promise<TerminalWorkspaceSnapshot>;
   /**
    * Send text to the focused pane, as if typed into its PTY.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
    */
   input(options: TerminalInputOptions): Promise<TerminalWorkspaceSnapshot>;
   /**
    * Split the focused pane and focus the new one. Resolves with the snapshot that follows.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
    */
   split(options: TerminalSplitOptions): Promise<TerminalWorkspaceSnapshot>;
   /**
    * Open a tab and activate it. Resolves with the snapshot that follows.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
    */
   newTab(options: TerminalSurfaceRef): Promise<TerminalWorkspaceSnapshot>;
   /**
    * Expand to the full content area, or return to the docked size.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   * @throws {E_NOT_SUPPORTED} The host has no native terminal.
+   * @throws {E_NOT_FOUND} No terminal is on `surface`.
    */
   setMaximized(options: TerminalMaximizeOptions): Promise<TerminalWorkspaceSnapshot>;
 }
@@ -477,13 +486,14 @@ export interface ShellDriver {
   /**
    * Ordered shortcuts exactly as projected into the host sidebar.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host has no shell.
+   * @throws {E_NOT_SUPPORTED} The host has no shell.
    */
   pins(): Promise<readonly AutomationShellPin[]>;
   /**
    * Submit every current Pin exactly once, in the desired mixed order.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} `items` is not every current Pin exactly once, or the host has no shell.
+   * @throws {E_INVALID_ARG} `items` is not every current Pin exactly once.
+   * @throws {E_NOT_SUPPORTED} The host has no shell.
    */
   reorderPins(items: readonly AutomationShellPin[]): Promise<readonly AutomationShellPin[]>;
   /**
@@ -491,7 +501,8 @@ export interface ShellDriver {
    * existing order; adding beyond the host limit rejects without mutation.
    * Returns the resulting complete order.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} Adding would pass the host's limit, or the host has no shell.
+   * @throws {E_INVALID_STATE} Adding would pass the host's limit.
+   * @throws {E_NOT_SUPPORTED} The host has no shell.
    */
   setPin(options: SetAutomationShellPinOptions): Promise<readonly AutomationShellPin[]>;
 }
@@ -1438,7 +1449,7 @@ export interface PageDriver {
    * for this test run, or `clear`; device settings are untouched. The attempt's
    * end and the run's end clear it. Only inside a host automation run, except `{ read: true }`.
    * @throws {E_NOT_SUPPORTED} A WebView page.
-   * @throws {E_AUTOMATION} A pin or `clear` outside a host automation run.
+   * @throws {E_INVALID_STATE} A pin or `clear` outside a host automation run: `reason` `'hostRunRequired'`.
    */
   environment(options: PageEnvironmentOptions): Promise<PageTestEnvironment>;
   /**
@@ -1457,13 +1468,14 @@ export interface PageDriver {
   /**
    * On a still GPU page, run `frames` canvas frames `deltaMs` apart; resolves once the last presented.
    * @throws {E_NOT_SUPPORTED} A WebView page.
-   * @throws {E_AUTOMATION} `frames` or `deltaMs` is out of range, or the page is not stilled in a host run.
+   * @throws {E_INVALID_ARG} `frames` or `deltaMs` is out of range.
+   * @throws {E_INVALID_STATE} Outside a host automation run: `reason` `'hostRunRequired'`.
    */
   advanceFrames(options: PageAdvanceFramesOptions): Promise<void>;
   /**
    * On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented.
    * @throws {E_NOT_SUPPORTED} A WebView page.
-   * @throws {E_AUTOMATION} The page is not stilled in a host run.
+   * @throws {E_INVALID_STATE} Outside a host automation run: `reason` `'hostRunRequired'`.
    */
   advanceTime(options: PageAdvanceTimeOptions): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev host pointer`). */
@@ -1563,27 +1575,31 @@ export interface LogicNavDriver {
   /**
    * Open `target`: push a page, replace the current one, or switch to a tab. Resolves with the landed page.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
-   * @throws {E_AUTOMATION} `target` names no configured page or tab, or the navigation was refused.
+   * @throws {E_NOT_FOUND} `target` names no configured page or tab: `reason` `'pageNotFound'`.
+   * @throws {E_INVALID_ARG} `target` is not `{ page, params? }` or `{ tab, params? }`, or a tab would replace a page.
+   * @throws {E_INVALID_STATE} The lxapp refused the navigation.
    */
   go(target: NavDriverTarget, options?: LogicNavGoOptions): Promise<PageInfo>;
   /**
    * Unload every page (cached tab pages included) and open a fresh instance of the target.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
-   * @throws {E_AUTOMATION} `target` names no configured page or tab, or the navigation was refused.
+   * @throws {E_NOT_FOUND} `target` names no configured page or tab: `reason` `'pageNotFound'`.
+   * @throws {E_INVALID_ARG} `target` is not `{ page, params? }` or `{ tab, params? }`, or a tab would replace a page.
+   * @throws {E_INVALID_STATE} The lxapp refused the navigation.
    */
   reset(target: NavDriverTarget, options?: LogicNavWaitOptions): Promise<PageInfo>;
   /**
    * Pop `n` pages programmatically, as `lx.nav.back(n)`; a leave guard is not asked.
    * @default 1
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
-   * @throws {E_AUTOMATION} The lxapp refused the navigation.
+   * @throws {E_INVALID_STATE} The lxapp refused the navigation, or it is at the root of the home lxapp.
    */
   back(n?: number, options?: LogicNavWaitOptions): Promise<PageInfo>;
   /**
    * Press a navigation bar button as the user does. A page holding the leave
    * guard stays and is asked, so this resolves to the same page.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
-   * @throws {E_AUTOMATION} `button` is not `back` or `home`.
+   * @throws {E_INVALID_ARG} `button` is not `back` or `home`.
    */
   press(button: NavButton, options?: LogicNavWaitOptions): Promise<PageInfo>;
   /**
@@ -2627,7 +2643,7 @@ export interface ClockUninstallResult {
 /**
  * Test clock for the selected lxapp's Logic context, scoped to the host
  * automation run (`lxdev test`); outside one every call rejects with
- * `E_AUTOMATION`. While installed, Logic's `Date` (no-argument
+ * `E_INVALID_STATE` (`reason` `'hostRunRequired'`). While installed, Logic's `Date` (no-argument
  * construction, `Date()`, `Date.now()`), `setTimeout` / `setInterval` and
  * their `clear*`, and `performance.now()` read test time, and those timers
  * fire only from `tick` / `runAll`, in time order. The page WebView, native
@@ -2742,7 +2758,7 @@ export interface DialogUnwatchResult {
 /**
  * The dialogs the selected lxapp's Logic opens while a test of a host
  * automation run (`lxdev test`) watches it; outside one every call rejects
- * with `E_AUTOMATION`. Toasts, dialogs (`lx.ui.alert`, `confirm`) and
+ * with `E_INVALID_STATE` (`reason` `'hostRunRequired'`). Toasts, dialogs (`lx.ui.alert`, `confirm`) and
  * `lx.ui.actionSheet` are recorded and drawn. A queued answer applies once;
  * later dialogs are drawn unless strict mode explicitly requires an answer.
  * An unwatched app presents every dialog as usual.
@@ -2794,7 +2810,7 @@ export interface LogicLxAppDriver {
   /**
    * Authoritative host surface render plan, for end-to-end assertions.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
-   * @throws {E_AUTOMATION} The host has no surface layout.
+   * @throws {E_NOT_SUPPORTED} The host has no surface layout.
    */
   surfaceLayout(): Promise<SurfaceLayoutSnapshot>;
   /**
@@ -2809,7 +2825,7 @@ export interface LogicLxAppDriver {
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
    * @throws {E_EVAL_SCRIPT} The script threw.
    * @throws {E_TIMEOUT} It did not settle within `timeoutMs`: `reason` `'evalTimedOut'`.
-   * @throws {E_AUTOMATION} The script would evaluate in the calling Logic runtime itself.
+   * @throws {E_INVALID_ARG} The script would evaluate in the calling Logic runtime itself.
    */
   eval<T = unknown>(options: LogicLxAppEvalOptions): Promise<T>;
 }
@@ -3021,7 +3037,8 @@ export interface LxAppManager {
   /**
    * Open an lxapp, installing nothing; resolves where it landed.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} It is not installed, or the host refused to open it.
+   * @throws {E_NOT_FOUND} It is not installed.
+   * @throws {E_INVALID_STATE} The host refused to open it.
    */
   open(options: LxAppOpenOptions): Promise<LxAppOpenResult>;
   /**
@@ -3029,37 +3046,41 @@ export interface LxAppManager {
    * Host must match `appLinks.hosts`. Resolves when accepted, not when
    * navigation finishes.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} Not an `https` URL, a host outside `appLinks.hosts`, or a malformed `/lxapp/*` path.
+   * @throws {E_INVALID_ARG} Not an `https` URL, a host outside `appLinks.hosts`, or a malformed `/lxapp/*` path.
    */
   applink(options: ApplinkOptions): Promise<ApplinkResult>;
   /**
    * Close an lxapp.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} It is the calling app, or it is not running.
+   * @throws {E_INVALID_ARG} It is the calling app.
+   * @throws {E_NOT_FOUND} It is not running.
    */
   close(options?: LxAppRef): Promise<void>;
   /**
    * Close and reopen an lxapp.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} It is the calling app, or it is not running.
+   * @throws {E_INVALID_ARG} It is the calling app.
+   * @throws {E_NOT_FOUND} It is not running.
    */
   restart(options?: LxAppRef): Promise<void>;
   /**
    * Uninstall an lxapp and its data.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} It is the calling app, or it is not installed.
+   * @throws {E_INVALID_ARG} It is the calling app.
+   * @throws {E_NOT_FOUND} It is not installed.
    */
   uninstall(options?: LxAppRef): Promise<void>;
   /**
    * Enumerate the host app's top-level windows (`lxdev host windows`).
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The platform cannot enumerate its windows.
+   * @throws {E_NOT_SUPPORTED} The platform cannot enumerate its windows.
    */
   windows(): Promise<readonly AppWindowInfo[]>;
   /** PNG of a host app window (`lxdev host screenshot`); the session's
    *  focused or main window when `window` is absent.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} No such window, or the platform cannot capture it.
+   * @throws {E_NOT_FOUND} No such window.
+   * @throws {E_NOT_SUPPORTED} The platform cannot capture it.
    */
   screenshot(options?: WindowRef): Promise<Screenshot>;
 }
@@ -3150,19 +3171,20 @@ export interface DeviceDriver {
   /**
    * Device presets the runner offers.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host registered no device controller.
+   * @throws {E_NOT_SUPPORTED} The host registered no device controller.
    */
   list(): Promise<readonly DeviceEntry[]>;
   /**
    * The device selected now.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} The host registered no device controller.
+   * @throws {E_NOT_SUPPORTED} The host registered no device controller.
    */
   get(): Promise<DeviceState>;
   /**
    * Change the simulated device; resolves the new selection.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} No device controller, or a preset or posture the device lacks.
+   * @throws {E_NOT_SUPPORTED} No device controller, or a preset or posture the device lacks.
+   * @throws {E_INVALID_ARG} An unknown preset, appearance or contrast, or values that disagree.
    */
   set(options: DeviceSetOptions): Promise<DeviceState>;
 }
@@ -4360,7 +4382,8 @@ export interface PageKey {
   /**
    * A bare key name is `{ key }`.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_AUTOMATION} An unknown key name, or a chord a GPU page does not take.
+   * @throws {E_INVALID_ARG} An unknown key name.
+   * @throws {E_NOT_SUPPORTED} A chord a GPU page does not take.
    */
   press(options: KeyPressOptions | string): Promise<InputResult>;
 }
