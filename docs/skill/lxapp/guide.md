@@ -308,9 +308,10 @@ arrived); `lx.nav.open` always returns a handle synchronously (when you want
 the page's `.result`, messages, or a float/window placement).
 
 `lx.nav.go` takes a target naming one destination: `{ page, params? }`,
-`{ tab, params? }`, `{ app, page?, params? }` or `{ url }`. Names come from
-`lxapp.json`; `params` is checked against what the page declares. A name from
-outside (an App Link) narrows with `lx.nav.isPage(name)`, not a cast.
+`{ tab, params? }`, `{ app, page?, params? }`, `{ url }` or `{ declared }` (a surface
+`lingxia.yaml` marks `guests: true`). Names come from `lxapp.json`; `params` is checked
+against what the page declares. A name from outside (an App Link) narrows with
+`lx.nav.isPage(name)`, not a cast. Only `{ page }` takes options; a placement is `lx.nav.open`'s.
 
 ```ts
 await lx.nav.go({ page: 'order', params: { id } }); // plain navigation (Promise)
@@ -324,14 +325,15 @@ await lx.nav.go({ page: 'cart' }, { reuse: true }); // back to the open cart, or
 await lx.nav.go({ tab: 'profile' });
 await lx.nav.reset({ page: 'home' });        // new stack; discarded pages' results settle canceled
 await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' });
-const sheet = await lx.nav.go({ app: 'shop' }, { placement: 'sheet' }); // bottom sheet handle
+const sheet = lx.nav.open({ app: 'shop' }, { placement: 'sheet' }); // bottom sheet handle
+const tab = lx.nav.open({ url }, { placement: 'aside' }); // browser tab handle
 await lx.nav.leaveApp();                     // back to the lxapp that opened this one
 ```
 
 A sheet rises over this app (`size: { height }` `'40%'`–`'90%'`, default `'70%'`; `expandable`,
 `dismissible`); the opener keeps running underneath and gets no `onHide`. One sheet at a time:
-`sheet.onClose` reports `user`, `programmatic` (`close()`), `replaced` (another lxapp opened)
-or `owner_closed`. Phones and the Runner only: on
+`(await sheet.closed).reason` is `user`, `api` (`close()`), `replaced` (another lxapp opened)
+or `opener`. A sheet has no `show`/`hide`/`focus` (`E_NOT_SUPPORTED`). Phones and the Runner only: on
 desktop the app opens as usual and `sheet.placement` is `'main'`.
 
 `reuse` goes to the topmost open instance, closing the pages above it as `back(n)` would; already
@@ -346,7 +348,8 @@ does not join the stack; `await lx.openExternal(url)` hands a URL to the system 
 `E_NOT_FOUND` (`reason: 'noAppForUrl'`) when no app on the device opens it.
 
 `lx.nav.open({ page: 'detail', params }, { placement: 'float' })` returns a `PageSurface`
-handle, with `show`/`hide`, `visible`, `alive` and `onClose`; the floated page reaches its opener
+handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` (a promise of
+`{ reason }`); the floated page reaches its opener
 through `page.opener` and its surface through `surface`.
 A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
 so pass `['window', 'float']` to fall back and read `handle.placement`. Surface options (`key`,

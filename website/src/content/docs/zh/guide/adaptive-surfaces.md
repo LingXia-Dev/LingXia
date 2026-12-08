@@ -14,7 +14,7 @@ sidebar:
 | 内容键 | 打开什么 | 角色 |
 |---|---|---|
 | `lxapp` | 按 `appId` 打开一个 lxapp（可指定 `page` 和 `query`） | `main`、`aside`、`float` |
-| `url` | 应用内浏览器页面；需要 `capabilities.browser` | macOS/Windows 上可为 `main`；除 macOS 外的平台可为 `aside`；macOS 上在运行时用 `lx.nav.go({ url }, { placement: 'aside' })` 打开浏览器侧栏 |
+| `url` | 应用内浏览器页面；需要 `capabilities.browser` | macOS/Windows 上可为 `main`；除 macOS 外的平台可为 `aside`；macOS 上在运行时用 `lx.nav.open({ url }, { placement: 'aside' })` 打开浏览器侧栏 |
 | `native` | `terminal` 或 `browser`，仅 macOS/Windows | `terminal`：`main` 或 `aside`；`browser`：`main` |
 
 角色描述的是关系，而不是某个平台控件：
@@ -100,7 +100,7 @@ export function render({ data, env }: View) {
 
 ```ts
 lx.nav.go({ url: 'https://example.com' })                         // 主区域中的浏览器标签页
-lx.nav.go({ url: 'https://example.com' }, { placement: 'aside' })  // 停靠在 main 旁边
+lx.nav.open({ url: 'https://example.com' }, { placement: 'aside' })  // 停靠在 main 旁边
 lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' })
 lx.nav.open({ page: 'editor' }, { placement: 'window', chrome: 'full' })
 lx.nav.surface('player')                                          // 带 key 的页面或标签页，不存在时为 undefined

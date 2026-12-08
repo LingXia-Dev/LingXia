@@ -1032,7 +1032,10 @@ There is no `sidebar:` field. Sidebar entries come only from
 | Call | Who | Does | Fails with |
 |---|---|---|---|
 | `lx.nav.open({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`) |
-| `lx.nav.go({ url }, options?)` | any lxapp | A browser tab in main (default) or the side panel | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (domain), `E_INTERNAL` |
+| `lx.nav.go({ url })` | any lxapp | A browser tab in main; settles when shown | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (domain), `E_INTERNAL` |
+| `lx.nav.open({ url }, { placement?, edge?, key?, size? })` | any lxapp | A browser tab in main (default) or the side panel; returns its handle at once | as `go({ url })` |
+| `lx.nav.open({ app, page?, params? }, { placement: 'sheet', … })` | any lxapp | Another lxapp as a bottom sheet; returns its `AppSurface` at once | `E_INVALID_ARG`, `E_PERMISSION_DENIED`, `E_INVALID_STATE` (+ `appOpenInOtherRole`) |
+| `lx.nav.go({ declared })` | Control app; any lxapp for a declaration with `guests: true` | Shows the declaration in its declared role; no handle | `E_NOT_FOUND`, `E_PERMISSION_DENIED` (`notControlApp`) |
 | `lx.control.workspace.open({ app, page?, params?, channel?, version? }, { placement })` | Control app | Opens, focuses or moves another lxapp in main or aside | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (+ `appUnderMaintenance` / `appSuspended`), `E_INVALID_STATE` (+ `rootSurfaceLocked` / `appOpenInOtherRole`) |
 | `lx.control.workspace.openDeclared(id, options?)` | Control app | Opens a declaration with its own placement, or a keyed instance or another role | `E_NOT_FOUND`, `E_PERMISSION_DENIED`, `E_INVALID_STATE` (+ `rootSurfaceLocked`), `E_NOT_SUPPORTED` |
 | `lx.control.terminal.open(options?)` | Control app | The terminal declaration, keyed per workspace | as `openDeclared` |
@@ -1084,7 +1087,7 @@ notifications — are on `lx.host`, never on `lx.control`.
   admission (§4.3); a non-finite, negative or malformed size fails with
   `E_INVALID_ARG`, while too little room degrades instead of failing.
 - `interaction.closeButton` adds the standard circular close control. A float
-  with `dismiss: 'manual'` needs it or its own close path. A modal float blocks
+  with `dismiss: 'none'` needs it or its own close path. A modal float blocks
   input below and restores focus on close.
 - An explicit `placement` changes only the live instance, never the declaration or the
   role later opens default to.
@@ -1114,16 +1117,17 @@ than moving or cloning it.
 
 - A handle is bound to its surface for life and reports `kind`, the live
   `placement` (updated when the surface moves or the user drags it),
-  `visible` and `alive`, with `show`, `hide`, `close` and the events of §2.1.
-  `onShow` / `onHide` carry `source` (`opener`, `page` or `shell`); `onClose`
-  carries the close reason.
+  `visible` (a `Live<boolean>`) and `alive`, with `show`, `hide`, `close`,
+  `opened` (settles once shown) and `closed` (settles once with `{ reason }`, a
+  `CloseReason`: `user`, `api`, `opener`, `replaced`, `reclaimed`, `app_closed`, …).
+  A sheet has no `show` / `hide` / `focus`; they reject `E_NOT_SUPPORTED`.
 - One live lxapp has one handle, an `AppSurface`: `lx.control.workspace.open({ app }, { placement })`,
   `workspace.get({ app })` and the `openDeclared` / `get({ declared })` of the declaration that shows it return
   the same object. A declaration whose lxapp is not live returns `undefined`
   from `get({ declared })`.
-- A URL handle covers one tab (`scope: 'tab'`, with `activate()` and `close()`),
+- A URL handle covers one tab (`scope: 'tab'`, with `activate()`, `close()` and `closed`),
   or, when the host does not name the tab, the browser's tab group
-  (`scope: 'group'`), whose lifetime the shell owns. A builtin page's handle
+  (`scope: 'group'`), whose lifetime the shell owns: it has no `close`, `closed` or `activate`. A builtin page's handle
   reports identity only.
 - Page surfaces have instance-bound messaging: messages address one instance,
   never broadcast by appId or page name, and replies return to the opener's

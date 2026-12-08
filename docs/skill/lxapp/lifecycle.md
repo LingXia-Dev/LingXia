@@ -83,7 +83,7 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   Navigation below). Reopening it while docked brings it back in place; route
   from the `path` / `query` in App `onShow`.
 - **Moving between aside and main does not restart.** Dragging an aside's tab
-  onto the sidebar, clicking its Pin, or `lx.nav.go({ app: id }, { placement })` naming
+  onto the sidebar, clicking its Pin, or `lx.control.workspace.open({ app: id }, { placement })` naming
   the other role moves the live lxapp: no `onLaunch`, page stack and state
   kept; the previous main gets `onHide` (`switch_away`). Desktop only: mobile
   hosts reject with `E_NOT_SUPPORTED`; the root main and an app already open in

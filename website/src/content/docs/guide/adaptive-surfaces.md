@@ -14,7 +14,7 @@ Every entry has exactly one content key. Its value is also the surface identity;
 | Content key | What it opens | Roles |
 |---|---|---|
 | `lxapp` | An lxapp by `appId` (optionally a `page` and `query`) | `main`, `aside`, `float` |
-| `url` | An in-app browser page; requires `capabilities.browser` | `main` on macOS/Windows; `aside` on every platform except macOS, where you open a browser aside at runtime with `lx.nav.go({ url }, { placement: 'aside' })` |
+| `url` | An in-app browser page; requires `capabilities.browser` | `main` on macOS/Windows; `aside` on every platform except macOS, where you open a browser aside at runtime with `lx.nav.open({ url }, { placement: 'aside' })` |
 | `native` | `terminal` or `browser`, macOS/Windows | `terminal`: `main` or `aside`; `browser`: `main` |
 
 Roles describe relationships, not platform widgets:
@@ -100,7 +100,7 @@ Pages, URLs and other lxapps open through `lx.nav`, with a `placement`:
 
 ```ts
 lx.nav.go({ url: 'https://example.com' })                         // a browser tab in the main area
-lx.nav.go({ url: 'https://example.com' }, { placement: 'aside' })  // docked beside the main
+lx.nav.open({ url: 'https://example.com' }, { placement: 'aside' })  // docked beside the main
 lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' })
 lx.nav.open({ page: 'editor' }, { placement: 'window', chrome: 'full' })
 lx.nav.surface('player')                                          // a live keyed page or tab, or undefined
