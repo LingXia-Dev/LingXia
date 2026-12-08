@@ -128,7 +128,7 @@ export function SpinnerTones() {
         <Spinner label="Loading the video" labelHidden size="xl" tone="on-media" data-testid="on-media" />
       </view>
       <view className="flex-row items-center gap-2">
-        <Spinner label="Checking for updates" labelHidden size="sm" tone="muted" data-testid="quiet" />
+        <Spinner label="Checking for updates" labelHidden size="sm" tone="neutral" data-testid="quiet" />
         <text className="text-footnote text-muted">Checking for updates</text>
       </view>
     </view>

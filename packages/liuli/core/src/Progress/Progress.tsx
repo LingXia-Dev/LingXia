@@ -10,8 +10,8 @@ export type ProgressRingSize = 'sm' | 'md' | 'lg';
 /** What the progress stands for: `success` for a goal met, `warning` for a limit near, `danger` for a limit passed. */
 export type ProgressTone = 'accent' | 'success' | 'warning' | 'danger';
 export type SpinnerSize = 'sm' | 'md' | 'lg' | 'xl';
-/** `muted` beside quiet text; `on-media` over a picture or a video. */
-export type SpinnerTone = 'accent' | 'muted' | 'on-media';
+/** `neutral` beside quiet text; `on-media` over a picture or a video. */
+export type SpinnerTone = 'accent' | 'neutral' | 'on-media';
 
 /** A transfer's progress as Logic streams it: bytes `loaded` of `total`, and `fraction` from 0 to 1 while the total is known. */
 export interface TransferProgress {

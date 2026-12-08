@@ -161,7 +161,7 @@ export function SpinnerTones() {
         <Spinner label="Loading the video" labelHidden size="xl" tone="on-media" data-testid="on-media" />
       </view>
       <view className="flex-row items-center gap-2">
-        <Spinner label="Checking for updates" labelHidden size="sm" tone="muted" data-testid="quiet" />
+        <Spinner label="Checking for updates" labelHidden size="sm" tone="neutral" data-testid="quiet" />
         <text className="text-footnote text-muted">Checking for updates</text>
       </view>
     </view>
@@ -281,7 +281,7 @@ export function RingInRows() {
 | fill against the track | `accent` on `text/10` over `surface` | 3:1 | 4.62:1 | 4.75:1 |
 | fill and spinner on a card | `accent` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 | spinner over media | `on-media` on `media` | 3:1 | 7.94:1 | 7.94:1 |
-| muted spinner | `text-muted` on `surface` | 3:1 | 5.89:1 | 6.64:1 |
+| neutral spinner | `text-muted` on `surface` | 3:1 | 5.89:1 | 6.64:1 |
 | a spinner's shown label | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 | success fill | `success-mark` on `surface` | 3:1 | 3.71:1 | 7.61:1 |
 | warning fill | `warning-mark` on `surface` | 3:1 | 3.70:1 | 8.18:1 |

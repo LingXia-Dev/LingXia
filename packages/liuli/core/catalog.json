@@ -18174,9 +18174,9 @@
             "required": false,
             "description": "",
             "values": [
+              "neutral",
               "accent",
-              "on-media",
-              "muted"
+              "on-media"
             ],
             "default": "'accent'"
           },
@@ -18270,7 +18270,7 @@
             "minimum": "3:1"
           },
           {
-            "what": "muted spinner",
+            "what": "neutral spinner",
             "pair": [
               "text-muted",
               "surface"
@@ -18382,7 +18382,7 @@
         {
           "name": "SpinnerTones",
           "title": "A spinner over media, and a quiet one",
-          "source": "import { Spinner } from '@liulidesign/core/Progress';\n\n/** Over a picture that is still loading, and beside quiet text. */\nexport function SpinnerTones() {\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-36 items-center justify-center rounded-container bg-media\">\n        <Spinner label=\"Loading the video\" labelHidden size=\"xl\" tone=\"on-media\" data-testid=\"on-media\" />\n      </view>\n      <view className=\"flex-row items-center gap-2\">\n        <Spinner label=\"Checking for updates\" labelHidden size=\"sm\" tone=\"muted\" data-testid=\"quiet\" />\n        <text className=\"text-footnote text-muted\">Checking for updates</text>\n      </view>\n    </view>\n  );\n}"
+          "source": "import { Spinner } from '@liulidesign/core/Progress';\n\n/** Over a picture that is still loading, and beside quiet text. */\nexport function SpinnerTones() {\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-36 items-center justify-center rounded-container bg-media\">\n        <Spinner label=\"Loading the video\" labelHidden size=\"xl\" tone=\"on-media\" data-testid=\"on-media\" />\n      </view>\n      <view className=\"flex-row items-center gap-2\">\n        <Spinner label=\"Checking for updates\" labelHidden size=\"sm\" tone=\"neutral\" data-testid=\"quiet\" />\n        <text className=\"text-footnote text-muted\">Checking for updates</text>\n      </view>\n    </view>\n  );\n}"
         },
         {
           "name": "Ring",

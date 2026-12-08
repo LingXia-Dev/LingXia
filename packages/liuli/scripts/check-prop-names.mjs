@@ -91,7 +91,7 @@ export const vocabularyExceptions = new Map([
   ['ListDetailProps.contentWidth', 'a reading measure (prose, wide), not stretch or hug'],
   ['JinshuViewProps.contentWidth', 'a reading measure (prose), as ListDetail\'s contentWidth'],
   ['SparklineProps.tone', '`series` takes the chart series color, as in a chart'],
-  ['SpinnerProps.tone', '`muted` and `on-media` say what surface it sits on, beside the status tones'],
+  ['SpinnerProps.tone', '`on-media` says it sits on a photo or video'],
   ['PageControlProps.tone', '`on-media` says it sits on a photo or video'],
   ['CalloutBlock.tone', '`tip` is the Markdown alert type the stored block round-trips'],
 ]);
