@@ -10,11 +10,11 @@ import { viewScript } from '../compiler/compatibility.mjs';
 import { stabilizeClosures } from '../compiler/stable-closures.mjs';
 import { classElementProblem } from '../src/style/hints.js';
 import { runInNewContext } from 'node:vm';
-import { maxField, field } from '../src/generated/wire.js';
+import { viewAbi, maxField, field } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 const clean = source => assert.deepEqual(audit(source, 'page.tsx'), []);
 const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('\n'), pattern);
 
@@ -36,8 +36,8 @@ test('compiled entry refuses old native and missing capabilities before author c
   const source = viewScript('0.25.1', { minField: 200 }, 'globalThis.didRender = true;');
   const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
   const features = ['candidate-transactions', 'bounded-jobs', 'script-modules'];
-  for (const host of [undefined, { viewAbi: 4, maxField, features: [] }, { viewAbi: 4, features }, { viewAbi: 4, maxField: 199, features },
-    { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
+  for (const host of [undefined, { viewAbi, maxField, features: [] }, { viewAbi, features }, { viewAbi, maxField: 199, features },
+    { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
     // A host of the previous ABI refuses these bundles: the wire ids moved.
     { viewAbi: 3, maxField, features }]) {
     const context = { __lingxiaViewHost: host };

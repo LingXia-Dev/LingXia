@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, readsHostContext, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
 import { decode, rendered, byTestId } from './support/wire.mjs';
-import { field, ignorableFields } from '../src/generated/wire.js';
+import { viewAbi, field, ignorableFields } from '../src/generated/wire.js';
 
 // Uncompiled locals are keyed by call order, so each probe starts from an empty page.
 const throwsOn = (render, pattern) => { reset(); assert.throws(() => describe(render, {}), pattern); };
@@ -521,7 +521,7 @@ test('a host older than an accessibility-only field gets the page without it, wi
   // A host just below the first ignorable field; the banner decides separately whether it may run.
   const below = Math.min(...ignorableFields.map(key => field[key])) - 1;
   const warnings = [], current = globalThis.__lingxiaViewHost;
-  globalThis.__lingxiaViewHost = { viewAbi: 4, maxField: below, features: [] };
+  globalThis.__lingxiaViewHost = { viewAbi, maxField: below, features: [] };
   globalThis.__lingxiaWarn = message => warnings.push(message);
   try {
     const zip = () => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-required': true, 'aria-describedby': 'hint' });

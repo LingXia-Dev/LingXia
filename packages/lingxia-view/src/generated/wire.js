@@ -1,5 +1,5 @@
 // Generated from contracts/view/schema.json; do not edit.
-export const viewAbi = 4;
+export const viewAbi = 5;
 export const maxField = 293;
 // Accessibility-only fields a page drops, with one warning, on a host older than them.
 export const ignorableFields = ["ariaInvalid","ariaRequired","ariaDescribedBy","ariaActiveDescendant","ariaCurrent","ariaSort","ariaDisabled","interestDelay","noAutoFocus","menuTrigger","cursor","cursorActive"];
