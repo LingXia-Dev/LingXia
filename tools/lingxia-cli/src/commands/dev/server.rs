@@ -1355,6 +1355,28 @@ impl DevServerState {
         run_lxapp_build(&self.project_root, &self.output, Some(&args))
     }
 
+    /// Rebuild the View of the WebView `pages` of the lxapp at `dir` into its session build
+    /// and publish the result, so the app's next bundle pull fetches just the files that
+    /// changed. False for a release build, hardened as a whole: it rebuilds whole.
+    pub(crate) fn rebuild_webview_pages(
+        &self,
+        app_id: &str,
+        dir: &Path,
+        release: bool,
+        pages: &[String],
+    ) -> Result<bool> {
+        let release = self
+            .attached_spec(app_id)
+            .map_or(release, |spec| spec.release);
+        if release {
+            return Ok(false);
+        }
+        let _build = self.lock_build();
+        crate::lxapp::rebuild_webview_pages(dir, &self.build_dir(app_id), pages)?;
+        self.refresh_manifests(app_id)?;
+        Ok(true)
+    }
+
     /// Each path bundle of the host from the `dist` its embed build wrote, copied into this
     /// session's own build and published from there.
     pub(super) fn publish_configured(
