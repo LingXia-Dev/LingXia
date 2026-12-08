@@ -83,8 +83,8 @@ export interface JinshuViewProps {
   readonly hasAgentFeedback?: boolean;
   /** Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own. */
   readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
-  /** A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. */
-  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: JinshuViewFileAction }) => void;
+  /** Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. */
+  readonly onFileClick?: (src: string, details: { readonly blockId: string; readonly action: JinshuViewFileAction }) => void;
   /** A Copy button on each code block that puts its code on the clipboard. @default true */
   readonly hasCodeCopyButton?: boolean;
   /** A code block's code was copied, with its block's id in `details`: for counting, not for copying. */
@@ -239,7 +239,7 @@ function ControlledJinshuView({
   highlightedIds,
   agent,
   onLinkClick,
-  onFileAction,
+  onFileClick,
   hasCodeCopyButton = true,
   onCopyCode,
   userSelect = 'text',
@@ -424,7 +424,7 @@ function ControlledJinshuView({
       resolveSrc,
       onLinkClick,
       onInPageLink: scrollToTarget,
-      onFileAction,
+      onFileClick,
       onOpenImage: (blockId: string) => {
         const idx = galleryImages.findIndex(g => g.blockId === blockId);
         if (idx >= 0) {

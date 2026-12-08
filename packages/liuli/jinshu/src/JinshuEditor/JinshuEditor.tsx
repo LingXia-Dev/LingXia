@@ -169,7 +169,7 @@ export interface JinshuEditorProps {
   /** As on JinshuView. */
   readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   /** As on JinshuView. */
-  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: JinshuEditorFileAction }) => void;
+  readonly onFileClick?: (src: string, details: { readonly blockId: string; readonly action: JinshuEditorFileAction }) => void;
   readonly className?: string;
   readonly 'data-testid'?: string;
 }
@@ -1839,7 +1839,7 @@ function DocumentEditor(props: JinshuEditorProps) {
         const held = currentDoc();
         if (held) scrollToInPage(held, id, scope, props.nav);
       },
-      onFileAction: props.onFileAction,
+      onFileClick: props.onFileClick,
       onOpenImage: readOnly ? undefined : (blockId: string) => selectBlock(selectedNonTextId.value === blockId ? null : blockId),
       onUpdateCustomAttributes: readOnly
         ? undefined

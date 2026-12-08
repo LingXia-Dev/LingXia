@@ -126,7 +126,7 @@ export function Attachments() {
         <JinshuView
           doc={handbook}
           filePolicy={{ default: 'attachment', inline: 'allow' }}
-          onFileAction={({ src, action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
+          onFileClick={(src, { action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
           data-testid="attachments"
         />
       )}
@@ -213,7 +213,7 @@ export function WithOutline() {
 | `hasUpdateHighlights` | `boolean` | `false` | Tints the blocks a live update changed, briefly. |
 | `hasAgentFeedback` | `boolean` | `true` | On a live `channel`, shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks. |
 | `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own. |
-| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: JinshuViewFileAction; }) => void)` |  | A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. |
+| `onFileClick` | `((src: string, details: { readonly blockId: string; readonly action: JinshuViewFileAction; }) => void)` |  | Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. |
 | `hasCodeCopyButton` | `boolean` | `true` | A Copy button on each code block that puts its code on the clipboard. |
 | `onCopyCode` | `((code: string, details: { readonly blockId: string; }) => void)` |  | A code block's code was copied, with its block's id in `details`: for counting, not for copying. |
 | `userSelect` | `JinshuViewUserSelect` | `'text'` | `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. |

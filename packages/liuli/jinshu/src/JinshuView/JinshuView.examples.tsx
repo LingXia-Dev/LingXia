@@ -77,7 +77,7 @@ export function Attachments() {
         <JinshuView
           doc={handbook}
           filePolicy={{ default: 'attachment', inline: 'allow' }}
-          onFileAction={({ src, action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
+          onFileClick={(src, { action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
           data-testid="attachments"
         />
       )}

@@ -121,7 +121,7 @@ export function ReadOnly() {
 | `customBlocks` | `Readonly<Record<string, CustomBlockRenderer>>` |  | Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attributes. |
 | `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
 | `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | As on JinshuView. |
-| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: JinshuEditorFileAction; }) => void)` |  | As on JinshuView. |
+| `onFileClick` | `((src: string, details: { readonly blockId: string; readonly action: JinshuEditorFileAction; }) => void)` |  | As on JinshuView. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 

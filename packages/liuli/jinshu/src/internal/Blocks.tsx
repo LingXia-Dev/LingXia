@@ -74,7 +74,7 @@ export interface BlockRenderContext {
   readonly players?: Map<string, Video>;
   readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   readonly onInPageLink?: (targetBlockId: string) => void;
-  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
+  readonly onFileClick?: (src: string, details: { readonly blockId: string; readonly action: 'open' | 'download' }) => void;
   readonly onOpenImage?: (blockId: string) => void;
   /** The reader's code blocks carry Copy; the editor's and a diff's do not. */
   readonly hasCodeCopyButton?: boolean;
@@ -635,7 +635,7 @@ function JinshuFileBlockView({ block, ctx }: { block: FileBlock; ctx: BlockRende
   const act = (action: 'open' | 'download') => {
     const resolved = safeResolveSrc(block.src, ctx.resolveSrc);
     if (!resolved) return;
-    ctx.onFileAction?.({ blockId: block.id, src: resolved, action });
+    ctx.onFileClick?.(resolved, { blockId: block.id, action });
   };
 
   return (
