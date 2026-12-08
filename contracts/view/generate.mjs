@@ -1364,15 +1364,16 @@ export declare const defaultPalette: { readonly [look in ${looks.map(look => JSO
 /** Why the palette outputs were left out of the last generation, if they were. */
 export let stalePalette;
 
-/** Map of repository-relative path to generated content. */
-/** `authoring` from the line holding `from` through the statement ending at or after the line holding `through`. */
-function slice(authoring, from, through) {
-  const start = authoring.lastIndexOf('\n', authoring.indexOf(from)) + 1;
-  const last = authoring.indexOf(through, start);
-  if (authoring.indexOf(from) < 0 || last < 0) throw new Error(`authoring.d.ts lost ${from} … ${through}`);
-  const end = authoring.indexOf(';\n', last);
-  const close = authoring.indexOf('}\n', last);
-  return authoring.slice(start, Math.min(...[end, close].filter(i => i >= 0)) + 2);
+/** The declarations of `authoring` from the one named `first` through the one named `last`, with their doc comments. */
+function declarations(authoring, first, last) {
+  const file = ts.createSourceFile('authoring.d.ts', authoring, ts.ScriptTarget.Latest, true);
+  const index = name => {
+    const found = file.statements.findIndex(statement => statement.name?.text === name);
+    if (found < 0) throw new Error(`authoring.d.ts lost ${name}`);
+    return found;
+  };
+  const from = file.statements[index(first)], through = file.statements[index(last)];
+  return `${authoring.slice(from.getFullStart(), through.end).replace(/^\s*\n/, '')}\n`;
 }
 
 /**
@@ -1382,7 +1383,7 @@ function slice(authoring, from, through) {
 function webview(schema, authoring) {
   const roles = schema.roles.filter(role => !role.internal).map(role => role.name);
   const types = `${header}// The View's canvas and colour types, so a draw function typed against either runs in both.
-${slice(authoring, '/** A theme colour role;', 'export type Color =')}${slice(authoring, '/** The current transform as `getTransform`', 'export interface CanvasFrame')}`;
+${declarations(authoring, 'ColorRole', 'Color')}${declarations(authoring, 'CanvasMatrix', 'CanvasFrame')}`;
   const tables = `${header}export const roles: ReadonlySet<string> = new Set(${JSON.stringify(roles)});
 /** CSS system colours, lower-cased, to the role each paints as. */
 export const systemColors: Readonly<Record<string, string>> = ${JSON.stringify(systemColors)};
@@ -1400,6 +1401,7 @@ ${roles.map(role => `  --color-${role.replace(/^text-/, '')}: var(--lx-${role});
   };
 }
 
+/** Map of repository-relative path to generated content. */
 export async function generate(schema) {
   validate(schema);
   validateAuthor(schema);
