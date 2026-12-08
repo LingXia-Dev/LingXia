@@ -58,8 +58,8 @@ export function render() {
 ```
 
 `<canvas>` draws with the web's 2D context: thousands of marks, ink from a finger, a picture
-computed from data, motion that springs and transitions cannot express. For a chart that `<plot>`
-already draws, or a fixed shape, use those; for an icon, `<vector>`.
+computed from data, motion that springs and transitions cannot express. For a chart, use
+`@liulidesign/charts`; for an icon or a fixed shape, `<vector>`.
 
 A drawing is recorded in the View and painted natively. Theme colours resolve at paint, so a
 light or dark switch recolours it without running your code again.

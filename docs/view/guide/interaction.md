@@ -159,7 +159,7 @@ Every event says which pointer (`pointerId`, 0 to 9), what it is (`pointer`: `to
 happened. A tap is an `up` with no movement past the slop and no long press: `taps` is 1, or 2
 for a second tap at the same place within 300 ms; a third starts again at 1. The first `up` is
 never delayed, so a single tap that must not fire on a double tap waits for it: start a 300 ms
-`setTimeout` on `taps === 1` and cancel it on `taps === 2`.
+`useTimer()` wait on `taps === 1` and cancel it on `taps === 2`.
 
 An element hears one pointer at a time; a second finger on it goes to whatever else it lands on.
 `multiPointer` makes it hear every finger, told apart by `pointerId`: a piano, a game's thumbs,
@@ -169,8 +169,7 @@ once; a game button acts on `down` (`onPointer={e => e.phase === 'down' && jump(
 gestures.
 
 In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId? })` delivers a pointer and
-`screen.adjust(node, direction)` a step
-(`phase: 'hold'` too); a device spec drives one with `t.app.view.scrub(locator, { from, to })`, whose
+`screen.adjust(node, direction)` a step; a device spec drives one with `t.app.view.scrub(locator, { from, to })`, whose
 points are from the element's bounding box (the same point when the element has no padding or
 border), and a hold with `(await t.app.view.touch(at, { press: true })).hold(ms)`.
 
@@ -378,7 +377,9 @@ A tap goes to the topmost control under the finger, in paint order (`z-*` and `o
 Non-interactive boxes do not block it: a decoration drawn over a button lets taps through to the button.
 A point outside an ancestor's `overflow-hidden` clip hits nothing in that subtree. Transformed controls
 hit-test their transformed shape; a `<link>` in text responds only on its own line pieces, a `<button to>` on its whole box. `opacity-0` content is
-still hit; use `hidden` to remove a control.
+still hit; use `hidden` to remove a control. `pointer-events-none` lets taps through a box and its subtree
+(a descendant with `pointer-events-auto` still takes them); `inert` also takes the subtree out of focus,
+keys and assistive tech, as for a panel behind a sheet.
 
 A tap on a control that changed between frames still reaches it when only its handler changed; if its
 geometry or content changed, the tap is dropped rather than delivered to the wrong target.

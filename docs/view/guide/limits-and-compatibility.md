@@ -1,12 +1,12 @@
 # Limits and compatibility
 
 ```tsx
-import { List, useView } from '@lingxia/view';
+import { List, useEnv } from '@lingxia/view';
 
 const rows = Array.from({ length: 10000 }, (_, i) => ({ id: `r${i}`, label: `Row ${i + 1}` }));
 
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   return (
     <page>
       {env.renderer?.fallback === 'driver' && (
@@ -29,7 +29,7 @@ Both the View runtime and the host enforce fixed bounds on every frame; the curr
   cost a screenful of nodes.
 - **Depth.** Deeply nested wrapper components add depth without adding pixels; flatten them.
 - **Runs per `<text>`.** Split very long rich text into several `<text>` paragraphs.
-- **Item keys.** All `itemKeys` of a page share one byte budget; keep keys short ids, not content.
+- **Item keys.** The keys `getKey` returns for all lists of a page share one byte budget; keep keys short ids, not content.
 - **Images.** One resource has an encoded-size cap; a page has a budget of decoded image bytes painted at
   once, past which images get `onError` instead of failing the frame.
 - **JavaScript time.** One render or callback may use a fixed amount of CPU time on the View's thread
@@ -68,7 +68,4 @@ is in effect. The CPU path draws the same frames.
 
 ## Platform status
 
-| Platform | Native pages |
-| --- | --- |
-| Android, iOS, macOS, HarmonyOS | yes |
-| Windows | not yet; use WebView pages |
+Native pages render on Android, iOS, macOS, HarmonyOS and Windows.

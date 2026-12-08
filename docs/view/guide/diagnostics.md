@@ -102,8 +102,8 @@ A page whose first render fails has no frame to keep. A spec that looks for an e
 once with that error (`E_PAGE_FAILED: the page failed before its first frame: VIEW_KEY: …`) instead of
 waiting for the page to become ready.
 
-Common runtime codes: `VIEW_KEY` (duplicate or non-string keys), `VIEW_LOCAL` (a duplicate `useLocal` name, or
-`focus` on an unmounted cell), `VIEW_RENDER` (state changed or an action called during render), `VIEW_CLASS`
+Common runtime codes: `VIEW_KEY` (duplicate keys, or a key that is neither a string nor a number), `VIEW_LOCAL` (a value
+that is not JSON, or `focus` on an unmounted cell), `VIEW_RENDER` (state changed or an action called during render), `VIEW_CLASS`
 (a class name built at runtime), `VIEW_LIST` (keys, anchors, row hooks), `VIEW_INPUT`/`VIEW_CHECK`/
 `VIEW_SLIDER` (control values and bindings).
 

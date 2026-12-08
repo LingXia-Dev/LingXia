@@ -107,12 +107,12 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 ## Components and JSX
 
 - Fragments work as in React, except as the page root (`VIEW_FRAGMENT`) or a `<List>` row.
-- `key` must be a string.
+- `key` is a string or a number; `1` and `'1'` are the same key.
 - `{count && <x/>}` renders `0` when `count` is `0`, as in React.
 - Children are passed through as given; there is no `React.Children`, only `childrenToArray`,
   `elementType`, `elementKey` and `cloneElement` (props only; replacing a handler needs `override`).
 - React component libraries do not work: they render DOM. Plain TypeScript libraries do, if they
-  avoid DOM, timers and `Intl`.
+  avoid DOM and timers.
 
 ## Events
 
@@ -146,7 +146,7 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 ## The DOM and the browser
 
 The View has no `window`, `document`, `localStorage`, `fetch`, `XMLHttpRequest`, `setTimeout`,
-`setInterval`, `requestAnimationFrame`, `matchMedia` or `Intl`, and no measurement APIs such as
+`setInterval`, `requestAnimationFrame` or `matchMedia`, and no measurement APIs such as
 `getBoundingClientRect`. Replace them with:
 
 | Browser | View |
@@ -155,9 +155,8 @@ The View has no `window`, `document`, `localStorage`, `fetch`, `XMLHttpRequest`,
 | `setTimeout`, `setInterval` for the UI (a "Copied" flash, a debounce) | [`useTimer`, `useEvery`](state-and-data.md#usetimer-and-useevery): they start from handlers or render, never from effects |
 | `matchMedia('(prefers-color-scheme: dark)')` | `env.appearance`, `dark:` |
 | `window.innerWidth`, media queries | `env.viewport`, `sm:`/`md:`/… |
-| `navigator.language`, `Intl` | `env.language`; format in Logic |
+| `navigator.language`, `Intl` formatters | `env.language`; `format` from `@lingxia/view`, which formats in the page's language, time zone and hour cycle ([RTL and i18n](rtl-and-i18n.md#numbers-dates-and-lists)) |
 | `getBoundingClientRect()` in a handler | `useElement()`'s `box` |
 | an element's size in render (`ResizeObserver`) | `useElement()` with `ref`, read `.box`; or `onLayout` |
 | `element.scrollIntoView()` | `handle.reveal()` or `reveal(id)` for a child of a `<scroll>`; a `<List>` `anchor` for a row |
 | `user-select: text` by default | text is not selectable until `select-text` |
-| a selection across elements | selection stays within one `<text>` |

@@ -104,13 +104,15 @@ takes the same steps.
 
 ## Hints
 
-- `<popover mode="hint">` is a hint, and `interestFor="id"` on a `<button>`, or a `<link>` inside
-  text, is its trigger. Give the hint `role="tooltip"`.
+- `<popover mode="hint">` is a hint, and `interestFor="id"` on a `<button>`, a `<link>` inside
+  text, a `<view>` or a `<text>` is its trigger. Give the hint `role="tooltip"`.
 - It shows half a second after a mouse rests on the trigger or a key moves focus onto it, against the
   trigger. Leaving hides it after a short grace, so the mouse can cross into
   the hint. Escape or a press anywhere else hides it.
-- A finger never shows a hint. On a touch screen, put what must be read behind a control the user taps:
-  a `popoverTarget` button or link.
+- A finger shows the hint of a `<view>` or `<text>` with a long press (unless it is selectable text or
+  has `onContextMenu`), never a button's or a link's. A `<view>` or `<text>` trigger is no Tab stop,
+  so its hint only repeats what is shown at more length. What must be read goes behind a control the
+  user taps: a `popoverTarget` button or link.
 - While it shows, assistive tech reads the hint as the trigger's description (`aria-describedby`),
   unless the trigger has its own.
 - A hint closes other hints only; menus and auto popovers stay open.

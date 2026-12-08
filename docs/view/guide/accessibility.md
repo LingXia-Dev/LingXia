@@ -71,7 +71,7 @@ below (`tab`, `radio`, `option`, `menuitem`, `menuitemcheckbox`, `menuitemradio`
 | `menuitemcheckbox`, `menuitemradio` | menu items that are on or off (`aria-checked`); in a `menuitemradio` set only one is on |
 | `progressbar` | an amount done: `aria-valuenow` within `aria-valuemin` (0) and `aria-valuemax` (100), spoken as a percentage unless `aria-valuetext` is set; leave the value out while indeterminate |
 | `combobox` | on a `<button>` that opens a list: `aria-expanded`, `aria-controls` and an `aria-valuetext` naming what is chosen. On an `<input>` that filters a list: also `aria-autocomplete="list"`, and `aria-activedescendant` naming the option its `keys` arrows point at, which is spoken as it changes while focus stays in the text. `aria-controls` takes 1..8 ids; one naming no element yet (a list that mounts later) is left out |
-| `spinbutton` | on a number `<input>`: `aria-valuenow`, `-valuemin`, `-valuemax` and an `aria-valuetext` with the unit; a screen reader's increment and decrement call the `ArrowUp` and `ArrowDown` handlers of its `onKeyDown` |
+| `spinbutton` | on a number `<input>`: `aria-valuenow`, `-valuemin`, `-valuemax` and an `aria-valuetext` with the unit; a screen reader's increment and decrement call the `ArrowUp` and `ArrowDown` handlers of its `keys` |
 
 A modal is the `<dialog>` element, or a popover with `role="dialog"` and `aria-modal`: it keeps focus
 inside and hides the page behind it ([Overlays](overlays.md#focus-and-assistive-tech)). A popover with

@@ -193,7 +193,7 @@ export function render() {
 
 ## Keys
 
-`key` is a string, unique among its siblings (`VIEW_KEY` otherwise). It gives a child an identity that
+`key` is a string or a number (`1` and `'1'` are the same key), unique among its siblings (`VIEW_KEY` otherwise). It gives a child an identity that
 survives reordering, so its local state and resources move with it. Unkeyed children are identified
 by position.
 

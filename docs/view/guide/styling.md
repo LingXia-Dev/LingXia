@@ -68,7 +68,7 @@ the default theme defines is listed in [utilities](../reference/utilities.md) as
 ## Colours
 
 Every slot that takes a colour (a class, a `style` value, a shadow, a gradient stop, a vector
-paint, `<plot colors>`, a canvas `fillStyle`, a theme colour) takes one grammar: any CSS Color 4/5
+paint, a canvas `fillStyle`, a theme colour) takes one grammar: any CSS Color 4/5
 colour (`#f00`, `rgb()`, `hsl()`, `oklch()`, `color()`, a named colour, `transparent`),
 `light-dark(a, b)`, `color-mix()`, `currentColor` outside gradient stops, plus a theme role
 (`surface`, `accent/12`, `role(accent)`), an app colour (`app.brand-band/40`) and the CSS system
@@ -317,7 +317,6 @@ Each of these fails the build with `VIEW_CLASS_UNSUPPORTED` rather than renderin
 - Inset shadows, outlines, `text-shadow-*`, radial and conic masks, blend modes.
 - Skew and 3D transforms (`skew-*`, `rotate-x-*`, `perspective-*`).
 - Per-edge border colors and styles (`border-t-red-500`); borders share one color and style.
-- `pointer-events-*`: hit testing follows the rules in [Interaction](interaction.md).
 - Cursors outside the set in [Cursor](#cursor) (`cursor-wait`, `cursor-move`, diagonals); `cursor-ew-resize` names `cursor-col-resize`.
 - Floats, columns, tables, `visibility`, `static` and scroll margins. `snap-proximity` too: every snap is mandatory ([Lists and scrolling](lists-and-scrolling.md)).
 - Transitions of padding, margin, gap or font size ([Motion](motion.md)); a box's size animates with `transition-size` and its position with `transition-layout`.

@@ -1,7 +1,7 @@
 # State and data
 
 ```tsx data={"userId":"u1"}
-import { useLocal, useRequest, useAction } from '@lingxia/view';
+import { errorText, useLocal, useRequest, useAction } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
@@ -15,7 +15,7 @@ export function render({ data, actions }: View) {
   };
   return (
     <page className="p-4 gap-3">
-      {profile.status === 'failed' && <text role="alert" className="text-sm text-danger">{profile.error.message}</text>}
+      {profile.status === 'failed' && <text role="alert" className="text-sm text-danger">{errorText(profile.error)}</text>}
       <text className={profile.stale ? 'text-lg opacity-50' : 'text-lg'}>{profile.value?.name ?? (profile.pending ? 'Loading…' : '')}</text>
       <input bind={draft} aria-label="New name" className="px-3 py-2 rounded-lg border" />
       <button disabled={!draft.value} onClick={save} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Rename</button>
@@ -44,7 +44,7 @@ The View holds no data of its own beyond `useLocal` cells. Everything else comes
 | Progress or streamed output | an `async *` action, run with [`useAction`](#useactionaction), or started by render with [`useRequest`](#userequestaction--params-enabled-) |
 | Load when the component first renders, again when params change | [`useRequest`](#userequestaction--params-enabled-) |
 | A long-lived two-way line | a channel action, with [`useChannel`](#usechannelaction--params-ondata-) |
-| Go to another page | `<link to={{ page, params }}>` ([links](text.md#links)); `lx.nav.go` in Logic when it decides |
+| Go to another page | `<button to={{ page, params }}>` ([composed controls](interaction.md#composed-controls)), or `<link to>` inside text ([links](text.md#links)); `lx.nav.go` in Logic when it decides |
 
 ## `view.data`
 
@@ -159,8 +159,9 @@ A handle to one element, attached with `ref={handle}`; it is never null. From ha
 - `focus()` focuses it on the next frame: a control, an editor, or a `tabIndex={-1}` element.
 - `reveal({ block? })` scrolls it into view inside its `<scroll>`s once the render the handler causes
   is on screen (`block: 'start'` puts it at the top).
-- `box` is its content box as last laid out, or `null` before; reading it never renders. It is
-  reported on `view`, `text`, `button`, `scroll`, `vector`, `plot` and `canvas`.
+- `box` is its content box as last laid out, or `null` before, on every element with a box. Read in a
+  handler it is the latest and renders nothing; read in render it subscribes, so the component
+  re-renders a frame behind each change ([Layout](layout.md#reading-a-laid-out-size)).
 
 ```tsx
 import { useElement, useLocal } from '@lingxia/view';
@@ -184,12 +185,11 @@ export function render() {
 }
 ```
 
-In render the members throw `VIEW_RENDER`. A call after the element left the page does nothing (dev
+In render `focus()` and `reveal()` throw `VIEW_RENDER`. A call after the element left the page does nothing (dev
 builds log it). A handle attaches to one element (`VIEW_REF` on a second) of its kind: a `useCanvas()`
 handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, and a `<canvas>` takes
 only that; the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
-`<canvas>`). When the size should re-render the page, read a `useElement()` handle's `box` in
-render ([Layout](layout.md#reading-a-laid-out-size)).
+`<canvas>`).
 
 ## `useTimer()` and `useEvery`
 
@@ -282,7 +282,7 @@ resolves with its return value (`E_ABORT` when cancelled); `cancel()` stops it. 
 Unmounting cancels the stream, and late items from a replaced stream are ignored.
 
 ```tsx
-import { useAction } from '@lingxia/view';
+import { errorText, useAction } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ actions }: View) {
@@ -292,7 +292,7 @@ export function render({ actions }: View) {
       <button onClick={() => upload.run({ name: 'photo.jpg' })} disabled={upload.pending} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Upload</button>
       {upload.status === 'streaming' && <text className="tabular-nums">{upload.value.percent}%</text>}
       {upload.status === 'done' && <text>Sent {upload.result.bytes} bytes</text>}
-      {upload.status === 'failed' && <text role="alert" className="text-danger">{upload.error.message}</text>}
+      {upload.status === 'failed' && <text role="alert" className="text-danger">{errorText(upload.error)}</text>}
       {upload.pending && <button onClick={upload.cancel} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Cancel</button>}
     </page>
   );
@@ -444,5 +444,5 @@ Show `errorText(error)`, words in the page's language chosen by `code` (`message
 
 The View runs in an isolate without host capabilities: no `lx`, `fetch`, `XMLHttpRequest`, `WebSocket`,
 `setTimeout`, `setInterval`, `requestAnimationFrame` or storage. Its waits are
-[`useTimer` and `useEvery`](#usetimer-and-useevery). Polling, network, persistence and locale formatting
-(`Intl`) live in Logic; send their results through `data`, an action, a stream or a channel. A render that runs past its budget is kept and warned about (`VIEW_OVERRUN`); only a runaway script stops the page (`VIEW_TIMEOUT`), which reloads when shown again.
+[`useTimer` and `useEvery`](#usetimer-and-useevery). Polling, network and persistence live in Logic;
+send their results through `data`, an action, a stream or a channel. A render that runs past its budget is kept and warned about (`VIEW_OVERRUN`); only a runaway script stops the page (`VIEW_TIMEOUT`), which reloads when shown again.

@@ -58,7 +58,7 @@ export default definePage({
 
 ## Binding
 
-Every control is controlled. Either bind a `useLocal` cell of the right type:
+A control holds its value one of three ways. Bind a `useLocal` cell of the right type:
 
 ```tsx
 import { useLocal } from '@lingxia/view';
@@ -78,9 +78,9 @@ or pass `value` and the change callback, and store the value yourself:
 | `<select>` | `string` (an option's `value`) | `onChange(value)` |
 | `<slider>` | `number` | `onChange(value)` |
 
-A `<checkbox>`, `<switch>`, `<slider>` or `<select>` with neither keeps its own state and still reports each change
-to its callbacks. It starts at `defaultValue` (a boolean on a checkbox or switch), applied once, else unchecked, at `min` or with
-nothing chosen. `checked:` and `has-checked:` styles follow its state either way.
+or pass neither, and the control keeps its own state and still reports each change to its callbacks.
+It starts at `defaultValue`, applied once, else empty, unchecked, at `min` or with nothing chosen.
+`checked:` and `has-checked:` styles follow its state either way.
 
 `<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
 hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_SLIDER`).
@@ -105,7 +105,7 @@ editor finishes the composition, so the last composed text is the value.
 | `autoFocus` | all | focus when it first appears |
 | `onSubmit({ value })` | all | the keyboard's action key, or Enter on a single-line editor |
 | `readOnly` | all | takes focus and a selection, so its text can be copied; takes no edits and raises no keyboard, and a date or time field opens no picker |
-| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, 'Mod+Enter' }}` | all | the listed keys, and any `useKeyCommand` chord, call the page while the caret stays in the text (`Shift+Enter`, `Mod+Enter` and the arrow chords arrive from Apple and Android keyboards and automation only, so far), and do nothing else (no caret move, newline or submit); other keys stay with the editor, and an input method that is composing keeps them all. `Escape` left out closes the topmost overlay |
+| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Tab, 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page while the caret stays in the text, and do nothing else (no caret move, newline or submit) unless the handler returns `false`, which hands the key back to the editor; other keys stay with the editor, and an input method that is composing keeps them all. `Shift+Enter`, `Mod+Enter` and the arrow chords arrive from Apple and Android keyboards and automation; Windows and HarmonyOS keyboards do not send them. `Escape` left out closes the topmost overlay |
 | `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first; `e.relatedId` is the `id` of the element focus went to or came from, when it moved straight between two |
 
 Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
@@ -118,7 +118,7 @@ Refocus the field when the action refuses: await it in the handler, then `cell.f
 to the cell and show the error. The action's result decides; `data` in the handler is the old render's.
 
 ```tsx
-import { useAction, useLocal } from '@lingxia/view';
+import { errorText, useAction, useLocal } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ actions }: View) {
@@ -130,7 +130,7 @@ export function render({ actions }: View) {
   return (
     <page className="p-4 gap-2">
       <input type="password" bind={password} onSubmit={submit} aria-label="Password" />
-      {signIn.error && <text role="alert" className="text-sm text-danger">{signIn.error.message}</text>}
+      {signIn.error && <text role="alert" className="text-sm text-danger">{errorText(signIn.error, 'Wrong password.')}</text>}
     </page>
   );
 }

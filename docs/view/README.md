@@ -55,8 +55,8 @@ on a fresh checkout); the lxapp's `tsconfig.json` lists `.lingxia/types` in `roo
   (a draft, an open menu) goes in `useLocal`.
 - **Who carries out what.** The View may declare an intent that changes only its own picture, and the
   host carries it out (`<video src>`, `<webview src>`). Anything that changes the page stack or app
-  state, or uses a capability, is carried out by Logic, including a `<link to>`: the press reaches the
-  page's Logic, which navigates. The View may send the host a hint that carries no authority and may be
+  state, or uses a capability, is carried out by Logic, including a `<button to>` or `<link to>`: the
+  press reaches the page's Logic, which navigates. The View may send the host a hint that carries no authority and may be
   dropped.
 - **No DOM.** Elements are not HTML elements. There is no `document`, no CSS file at runtime, no
   selector engine, no event bubbling. A tag you do not find in [elements](reference/elements.md) does not exist.
