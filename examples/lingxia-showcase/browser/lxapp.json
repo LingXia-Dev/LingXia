@@ -8,5 +8,8 @@
     "en-US",
     "zh-CN"
   ],
-  "logic": true
+  "logic": true,
+  "update": {
+    "prompt": false
+  }
 }

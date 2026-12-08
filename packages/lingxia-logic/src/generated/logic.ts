@@ -4789,9 +4789,11 @@ declare global {
     /** Restarts this lxapp on the update `onReady` announced. */
     apply(): void;
     /**
-     * Calls `callback` when a newer bundle is downloaded and ready. Each
-     * subscription adds a listener; the last event that arrived before it is
-     * delivered at once. Returns the unsubscribe fn.
+     * Calls `callback` when a newer bundle is downloaded and ready; each subscription adds
+     * a listener and gets the last earlier event at once. Without one once `onLaunch`
+     * settles, LingXia asks the user whether to restart, once per version, unless lxapp.json
+     * sets `update.prompt: false`; a listener registered while that question waits or shows
+     * replaces it. Returns the unsubscribe fn.
      */
     onReady(callback: (info: UpdateReadyInfo) => void, options?: SignalOptions): () => void;
     /** Calls `callback` when downloading an update fails. Returns the unsubscribe fn. */

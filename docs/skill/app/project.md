@@ -127,7 +127,9 @@ at least 15m).
   process; with it (for always-on devices), after each interval too. A
   downloaded home lxapp update still applies only on `lx.app.update.apply()` or
   the next cold start, and `lx.app.update.onReady` fires again each interval
-  until it does, so don't show a dialog per event.
+  until it does, so don't show a dialog per event. Without an `onReady`
+  listener, LingXia asks once per version whether to restart; lxapp.json
+  `"update": { "prompt": false }` turns that off.
 - Minting keys and publishing: [Distribution](../cli/distribution.md#update-signing-keys).
 
 ## Environment

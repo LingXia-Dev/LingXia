@@ -108,6 +108,30 @@ pub(crate) struct LxAppConfig {
     /// The largest factor the system text size may scale this lxapp's GPU text by, `1.0`–`3.0`.
     #[serde(default)]
     pub(crate) maxTextScale: Option<f64>,
+
+    /// How a downloaded update of this lxapp reaches the user.
+    #[serde(default)]
+    pub(crate) update: LxAppUpdateConfig,
+}
+
+/// lxapp.json `update`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LxAppUpdateConfig {
+    /// Whether LingXia asks the user to restart into a ready update when the lxapp registers
+    /// no `lx.app.update.onReady`. `false` leaves the update for the next start.
+    #[serde(default = "prompt_by_default")]
+    pub(crate) prompt: bool,
+}
+
+fn prompt_by_default() -> bool {
+    true
+}
+
+impl Default for LxAppUpdateConfig {
+    fn default() -> Self {
+        Self { prompt: true }
+    }
 }
 
 /// The text scale an lxapp that names none is held to.
@@ -187,6 +211,10 @@ impl LxAppConfig {
 
     pub(crate) fn max_text_scale(&self) -> f64 {
         self.maxTextScale.unwrap_or(DEFAULT_MAX_TEXT_SCALE)
+    }
+
+    pub(crate) fn update_prompt(&self) -> bool {
+        self.update.prompt
     }
 
     pub fn logic_entry(&self) -> Option<String> {
@@ -597,6 +625,30 @@ mod tests {
             !err.contains("pages[].name, not path"),
             "path hint is CLI-only: {err}"
         );
+    }
+
+    #[test]
+    fn the_update_prompt_is_on_unless_update_prompt_is_false() {
+        let config = |update: Option<serde_json::Value>| {
+            let mut value = serde_json::json!({
+                "appId": "demo",
+                "version": "1.0.0",
+                "pages": [{"name":"home","path":"pages/home/index"}]
+            });
+            if let Some(update) = update {
+                value["update"] = update;
+            }
+            LxAppConfig::from_value(value)
+        };
+        assert!(config(None).unwrap().update_prompt());
+        assert!(config(Some(serde_json::json!({}))).unwrap().update_prompt());
+        assert!(
+            !config(Some(serde_json::json!({ "prompt": false })))
+                .unwrap()
+                .update_prompt()
+        );
+        assert!(config(Some(serde_json::json!({ "prompt": "no" }))).is_err());
+        assert!(config(Some(serde_json::json!({ "promt": false }))).is_err());
     }
 
     #[test]

@@ -1932,6 +1932,12 @@ impl LxApp {
             .unwrap_or_else(|error| error.into_inner())
     }
 
+    /// lxapp.json `update.prompt`: whether LingXia asks the user to restart into a ready
+    /// update when the lxapp registers no `onReady`.
+    pub fn update_prompt_enabled(&self) -> bool {
+        self.config().update_prompt()
+    }
+
     pub fn page_entries(&self) -> Vec<LxAppRuntimePageInfo> {
         self.config()
             .page_entries()
@@ -5248,6 +5254,16 @@ impl LxApp {
         self.runtime
             .hide_lxapp(self.appid.clone(), self.session.id)?;
         Ok(())
+    }
+
+    /// Resolves once `App.onLaunch` has settled for the current launch.
+    pub async fn wait_launch_settled(&self) {
+        let mut settled = self.launch_settled.subscribe();
+        while !*settled.borrow_and_update() {
+            if settled.changed().await.is_err() {
+                return;
+            }
+        }
     }
 
     /// Restarts the current LxApp with cleanup + reopen.

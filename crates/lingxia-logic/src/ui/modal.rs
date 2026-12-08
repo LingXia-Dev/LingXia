@@ -77,6 +77,15 @@ async fn show_modal(
     ctx: JSContext,
     (options, signal): (JSModalOptions, Option<JSObject>),
 ) -> JSResult<bool> {
+    show_modal_until(ctx, (options, signal), None).await
+}
+
+/// [`show_modal`] that `yielded` also ends, as the page unloading does.
+async fn show_modal_until(
+    ctx: JSContext,
+    (options, signal): (JSModalOptions, Option<JSObject>),
+    yielded: Option<super::OwnerEnd>,
+) -> JSResult<bool> {
     let lxapp = LxApp::from_ctx(&ctx)?;
 
     // Do not show UI if app is not opened
@@ -101,7 +110,12 @@ async fn show_modal(
             DialogDecision::Refuse(message) => Err(js_service_unavailable_error(message)),
         }
     };
-    let owner = super::owner_end(&lxapp);
+    let owner = match (super::owner_end(&lxapp), yielded) {
+        (Some(page), Some(yielded)) => Some(Box::pin(async move {
+            futures::future::select(page, yielded).await;
+        }) as super::OwnerEnd),
+        (page, yielded) => page.or(yielded),
+    };
     super::dismissable(&ctx, signal, owner, work, || {
         super::dismiss_dialog(lxapp.clone())
     })
@@ -194,6 +208,27 @@ fn failure_title(ctx: &JSContext, options: &JSValue) -> JSResult<FailureTitle> {
 /// @throws {E_INTERNAL} The dialog could not be shown.
 async fn confirm(ctx: JSContext, options: JSValue) -> JSResult<bool> {
     show_modal(ctx, dialog_options(options, true, None)?).await
+}
+
+/// A confirm the framework asks on its own, through the same path as `lx.ui.confirm`. When
+/// `yielded` ends first, the dialog closes (or never shows) and the call settles `false`.
+pub(crate) async fn framework_confirm(
+    ctx: JSContext,
+    title: String,
+    message: String,
+    confirm_text: String,
+    cancel_text: String,
+    yielded: super::OwnerEnd,
+) -> JSResult<bool> {
+    let options = JSModalOptions {
+        title: Some(title),
+        content: Some(message),
+        show_cancel: Some(true),
+        cancel_text: Some(cancel_text),
+        confirm_text: Some(confirm_text),
+        destructive: false,
+    };
+    show_modal_until(ctx, (options, None), Some(yielded)).await
 }
 
 /// Resolves true when the user confirmed.

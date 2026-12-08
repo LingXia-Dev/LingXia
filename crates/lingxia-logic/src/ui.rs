@@ -9,6 +9,7 @@ use std::time::Duration;
 mod action_sheet;
 pub(crate) use action_sheet::action_sheet;
 mod modal;
+pub(crate) use modal::framework_confirm;
 mod more_actions;
 mod navbar;
 mod page;
