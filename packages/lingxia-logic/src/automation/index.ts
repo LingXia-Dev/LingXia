@@ -1,5 +1,5 @@
 /**
- * In-process UI/runtime automation — `lx.automation()`.
+ * In-process UI/runtime automation — `automation()`.
  *
  * Two roots share one runtime object:
  *
@@ -23,6 +23,21 @@
 import type { TerminalSettingsValue } from '../generated/logic.js';
 
 // ============================ factory ============================
+
+/**
+ * The automation root for this Logic context. Selecting a driver needs no
+ * privilege; each driver call checks the caller's.
+ * @supports automation
+ * @throws {E_NOT_SUPPORTED} This build carries no automation.
+ */
+export function automation(): Automation {
+  // The runtime mounts the driver on `lx`, which the `Lx` type leaves out; a
+  // plugin bundle binds its own `lx`, where the driver is shadowed.
+  const scoped = typeof __lx_scope__ !== 'undefined' ? __lx_scope__ : (globalThis as { lx?: unknown }).lx;
+  return (scoped as { automation(): Automation }).automation();
+}
+
+declare const __lx_scope__: unknown;
 
 // ============================ errors ============================
 
@@ -104,7 +119,7 @@ export interface AutomationPageRef {
 }
 
 /**
- * Automation root as app Logic sees it (`lx.automation()` in Logic). It grants
+ * Automation root as app Logic sees it (`automation()` in Logic). It grants
  * no capability until one is selected. Reading a driver property never throws:
  * each driver method checks the caller and rejects with
  * `E_AUTOMATION_PRIVILEGE` when it is not allowed.

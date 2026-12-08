@@ -101,8 +101,7 @@ export function catalogue({ entries = false } = {}) {
 
   function walk(symbol, type, path, depth, roots) {
     for (const property of roots ?? checker.getPropertiesOfType(type)) {
-      // Automation is its own API, documented with `@lingxia/test`.
-      if (!ownDeclaration(property) || (depth === 0 && property.name === "automation")) continue;
+      if (!ownDeclaration(property)) continue;
       // Outside `lx`, an optional hook or field (`App.onShow`, `page.opener`) is read as what it holds.
       const declaredType = checker.getTypeOfSymbolAtLocation(property, at);
       const propertyType = path.startsWith("lx") ? declaredType : checker.getNonNullableType(declaredType);
@@ -144,14 +143,6 @@ export function catalogue({ entries = false } = {}) {
   walk(lx, checker.getTypeOfSymbolAtLocation(lx, at), "lx", 0);
   const exportsByEntry = {};
   if (entries) {
-    // `lx.automation()` itself, without the test API behind it.
-    const automation = checker.getPropertyOfType(checker.getTypeOfSymbolAtLocation(lx, at), "automation");
-    if (automation) {
-      const [before, known] = [members.length, new Set([...types.keys(), ...aliases.keys()])];
-      walk(null, null, "lx", 1, [automation]);
-      members.splice(before + 1);
-      for (const map of [types, aliases, typeInfo]) for (const name of [...map.keys()]) if (!known.has(name)) map.delete(name);
-    }
     for (const [file, entry] of [["src/index.ts", "@lingxia/logic"], ["src/page.ts", "@lingxia/logic/page"], ["src/error.ts", "@lingxia/logic/error"]]) {
       const module = checker.getSymbolAtLocation(program.getSourceFile(resolve(packageDir, file)));
       exportsByEntry[entry] = checker.getExportsOfModule(module).map(s => s.name).sort();

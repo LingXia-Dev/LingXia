@@ -35,9 +35,9 @@ generates ([GPU View](./gpu/authoring.md#types-and-build)).
 
 - Import shapes from the same place: `import type { PickCodeResult } from '@lingxia/logic'`.
 - `lx` without the import is a type error that names it; a View never imports it
-  (`VIEW_LX` at build), it calls an action. Automation types come from
-  `@lingxia/logic/automation`; Logic `lx.automation()` needs the `automation`
-  (and, for other apps, `host`) [grant](../native/permissions.md).
+  (`VIEW_LX` at build), it calls an action. Automation is not on `lx`:
+  `import { automation } from '@lingxia/logic/automation'`; its drivers need the
+  `automation` (and, for other apps, `host`) [grant](../native/permissions.md).
 - Navigation takes a configured **page name**, never a path. A name computed at
   runtime needs `page as ConfiguredPageName`; another lxapp's page is a plain string.
 - Calls live in namespaces by subject, a few on `lx` itself; `lingxia api` lists them.

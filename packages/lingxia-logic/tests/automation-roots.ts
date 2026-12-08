@@ -1,11 +1,14 @@
+import { automation } from '../src/automation/index.js';
 import type { Automation, HostRunAutomation, LogicLxAppDriver, LxAppDriver } from '../src/automation/index.js';
 
 // What `import { lx } from '@lingxia/logic'` gives.
 declare const lx: import('../src/index.js').Lx;
+// @ts-expect-error the driver is imported from `@lingxia/logic/automation`, not read off `lx`
+void lx.automation;
 
-// App Logic: `lx.automation()` is the Logic-facing root.
+// App Logic: `automation()` is the Logic-facing root.
 async function logicRoot() {
-  const logic: Automation = lx.automation();
+  const logic: Automation = automation();
   const self: LogicLxAppDriver = logic.lxapp();
   await self.nav.go({ page: 'home' });
   await self.nav.back();
