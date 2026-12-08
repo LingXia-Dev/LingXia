@@ -26,7 +26,7 @@ if (lx.app.info.role !== 'control') return; // offer nothing that needs it
 await lx.control.preferences.appearance.set('dark');
 ```
 
-`role` is `'control'`, `'control_surface'` or `'guest'`. `lx.control` is present
+`role` is `'control'`, `'controlSurface'` or `'guest'`. `lx.control` is present
 for every lxapp and refuses a guest at the call.
 
 ## Control-app-only calls

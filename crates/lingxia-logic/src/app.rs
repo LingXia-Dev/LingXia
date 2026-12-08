@@ -208,11 +208,11 @@ fn badge_surface(options: Option<JSObject>) -> JSResult<BadgeSurface> {
         .map_err(|error: rong::RongJSError| error.at_field("surface").at_argument(2))?;
     match surface.as_str() {
         "auto" => Ok(BadgeSurface::Auto),
-        "app_icon" => Ok(BadgeSurface::AppIcon),
+        "appIcon" => Ok(BadgeSurface::AppIcon),
         "tray" => Ok(BadgeSurface::Tray),
         other => Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
-            format!("lx.control.badge surface must be auto, app_icon, or tray (received {other:?})"),
+            format!("lx.control.badge surface must be auto, appIcon, or tray (received {other:?})"),
         )
         .into()),
     }

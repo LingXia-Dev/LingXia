@@ -6,7 +6,7 @@ export type Tone = 'light' | 'dark';
 export interface SchemeEntry {
   name: string;
   label: string;
-  source: 'built_in' | 'imported' | 'packaged';
+  source: 'builtIn' | 'imported' | 'packaged';
   /** Packaged schemes only. */
   author?: string;
   spdx?: string;
@@ -121,6 +121,6 @@ export function mergeSchemes(host: readonly TerminalColorSchemeDetails[]): Schem
       });
   }
   // Shipped defaults lead; a fresh import lands at the end, where the person looks for it.
-  const rank = { built_in: 0, packaged: 1, imported: 2 } as const;
+  const rank = { builtIn: 0, packaged: 1, imported: 2 } as const;
   return [...byName.values()].sort((a, b) => rank[a.source] - rank[b.source]);
 }

@@ -50,7 +50,7 @@ export type TerminalSettingsPatch = {
 /** A problem with the user's saved terminal settings, reported instead of thrown. */
 export type TerminalSettingsWarning = {
   /** What is wrong: the user's settings file does not parse, or names a scheme that does not exist. */
-  code: 'invalid_user_file' | 'missing_color_scheme';
+  code: 'invalidUserFile' | 'missingColorScheme';
   /** A sentence for a person. */
   message: string;
 };
@@ -138,7 +138,7 @@ export type TerminalColorSchemeDetails = {
   /** The name settings refer to it by. */
   name: string;
   /** Shipped with the product, or imported by the user. */
-  source: 'built_in' | 'imported';
+  source: 'builtIn' | 'imported';
   /** Its colors. */
   scheme: TerminalColorScheme;
 };

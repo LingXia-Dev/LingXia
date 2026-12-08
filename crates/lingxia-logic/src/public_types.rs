@@ -86,7 +86,7 @@ rong::js_api! {
         /// Where an unhandled failure happened.
         type UnhandledFailureSource = r###"{
     /** A View event handler threw or its promise rejected. */
-    kind: 'view_handler';
+    kind: 'viewHandler';
     /** The handler's prop, such as `onPress`. */
     prop: string;
     /** The element's test id, if it has one. */
@@ -196,7 +196,7 @@ rong::js_api! {
     /** `host` when the whole app moved; `lxapp` when only this lxapp did. */
     source: 'host' | 'lxapp';
     /** What moved it: the app going to the foreground or background, a screenshot, this lxapp opening or closing, or another lxapp taking or giving back the front. */
-    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switch_back' | 'switch_away';
+    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switchBack' | 'switchAway';
     /** The page a link or switch-back lands on. */
     path?: string;
     /** That page's query. */
@@ -237,7 +237,7 @@ rong::js_api! {
         /// lxapp as `lx.nav.go` takes it, or `{ activate }`, `{ route }`,
         /// `{ appLink }`. One destination per target; a mix is a parameter error.
         /// An lxapp already open, such as docked as an aside, comes back where it
-        /// is, and `page` and `params` reach its App `onShow` (`reason: 'switch_back'`).
+        /// is, and `page` and `params` reach its App `onShow` (`reason: 'switchBack'`).
         type HostTarget = r###"PageTarget | (TabTarget & { params?: never }) | Omit<AppTarget, 'channel' | 'version'> | ActivateTarget | RouteTarget | AppLinkTarget"###;
 
         /// A target that only brings the product forward.
@@ -1233,15 +1233,15 @@ rong::js_api! {
      *
      * On `direct`, downloads and hands off install. On `store`, opens the
      * platform store listing (no package is downloaded) and resolves
-     * `store_opened`; whether the user then updates is not reported.
+     * `storeOpened`; whether the user then updates is not reported.
      */
     apply(): HostAppUpdateTask;
 }"###;
 
         /// What applying a host app update did.
         type HostAppUpdateResult = r###"{
-    /** `store_opened` via `store`: the listing opened, nothing was installed. */
-    state: 'install_requested' | 'store_opened';
+    /** `storeOpened` via `store`: the listing opened, nothing was installed. */
+    state: 'installRequested' | 'storeOpened';
 }"###;
 
         /// Handle returned by `apply()`. Its progress is the package download;
@@ -1427,7 +1427,7 @@ rong::js_api! {
         /// A pushed or surface page's outcome. `canceled` means it left without a
         /// result: `user` (Back, a dismiss), `api` (closed by code, or `close()` before it
         /// opened), `opener` (the opener went away, or a newer result promise replaced this
-        /// one), `reclaimed` (a hidden surface page unloaded under memory pressure), `app_closed`.
+        /// one), `reclaimed` (a hidden surface page unloaded under memory pressure), `appClosed`.
         type PageResult = r###"
     | {
         /** The page gave a result. */
@@ -1439,7 +1439,7 @@ rong::js_api! {
         /** It left without a result. */
         status: 'canceled';
         /** Who ended it: the person, code, the opener, memory pressure, or the app closing. */
-        reason: Extract<CloseReason, 'user' | 'api' | 'opener' | 'reclaimed' | 'app_closed'>;
+        reason: Extract<CloseReason, 'user' | 'api' | 'opener' | 'reclaimed' | 'appClosed'>;
     }"###;
 
         /// A page's params, keyed by name.
@@ -2237,7 +2237,7 @@ true
 /** The lxapp or page that opened it went away. */
  | 'opener'
 /** Its lxapp closed. */
- | 'app_closed'
+ | 'appClosed'
 /** Another took its place: a new sheet or banner, or one opened full screen. */
  | 'replaced'
 /**
@@ -2257,7 +2257,7 @@ true
  | 'unknown'"###;
 
         /// Why a surface closed.
-        type SurfaceCloseReason = r###"Extract<CloseReason, 'user' | 'api' | 'opener' | 'app_closed' | 'replaced' | 'reclaimed' | 'failed' | 'unknown'>"###;
+        type SurfaceCloseReason = r###"Extract<CloseReason, 'user' | 'api' | 'opener' | 'appClosed' | 'replaced' | 'reclaimed' | 'failed' | 'unknown'>"###;
 
         /// `page.env`: the size class Logic acts on. Pixels and insets stay in
         /// the View's `env`.
@@ -2289,10 +2289,10 @@ true
         /// Where `lx.control.badge.set` and `clear` paint.
         type BadgeOptions = r###"{
     /**
-     * Where to paint: `auto` is every product-owned surface; `app_icon` or `tray` names one.
+     * Where to paint: `auto` is every product-owned surface; `appIcon` or `tray` names one.
      * @default 'auto'
      */
-    surface?: 'auto' | 'app_icon' | 'tray';
+    surface?: 'auto' | 'appIcon' | 'tray';
 }"###;
 
         /// What a badge call changed.

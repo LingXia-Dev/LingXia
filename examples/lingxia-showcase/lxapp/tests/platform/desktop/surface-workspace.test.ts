@@ -4527,7 +4527,7 @@ test('moves a live lxapp between aside and main through lx.control.workspace.ope
       const last = await chatLastShow(t);
       return last?.query?.step === 'main' ? last : undefined;
     }, 'Chat App onShow for the move into main');
-    expect(shownInMain.reason).toBe('switch_back');
+    expect(shownInMain.reason).toBe('switchBack');
     expect(shownInMain.path).toContain('about');
 
     const toAside = await move({ placement: 'aside', edge: 'right', query: { step: 'aside' } });
@@ -4545,7 +4545,7 @@ test('moves a live lxapp between aside and main through lx.control.workspace.ope
       const last = await chatLastShow(t);
       return last?.query?.step === 'aside' ? last : undefined;
     }, 'Chat App onShow for the move into the aside');
-    expect(shownInAside.reason).toBe('switch_back');
+    expect(shownInAside.reason).toBe('switchBack');
   } finally {
     await app.logic.eval(() => {
       const globals = globalThis as unknown as OpenAppMoveGlobals;

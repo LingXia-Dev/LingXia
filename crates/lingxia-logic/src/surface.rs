@@ -1715,7 +1715,7 @@ impl AppOpenPlan {
 
 /// A reused surface still gets what this open asked for: the named page and
 /// the query reach the running lxapp's Logic as App `onShow`
-/// (`reason: 'switch_back'`, with `path` and `query`). Its page stack is kept.
+/// (`reason: 'switchBack'`, with `path` and `query`). Its page stack is kept.
 /// An open that names neither is a plain reveal and says nothing.
 fn reused_app_reopen(
     app: &LxApp,
@@ -2091,7 +2091,7 @@ fn lxapp_surface_handle(
             refresh_realized(&cached);
             return Ok(cached);
         }
-        Some(stale) => emit_lxapp_handle_close(&stale, "app_closed")?,
+        Some(stale) => emit_lxapp_handle_close(&stale, "appClosed")?,
         None => {}
     }
     let (message_port, _) = crate::message_port::pair(ctx, APP_API)?;
@@ -2178,7 +2178,7 @@ fn lxapp_surface_handle(
                     return Ok(());
                 }
                 let Some((region, surface_id)) = live_lxapp_placement(&id, session_id) else {
-                    return emit_lxapp_handle_close(&handle, "app_closed");
+                    return emit_lxapp_handle_close(&handle, "appClosed");
                 };
                 if region == lxapp::LxAppOpenRegion::Main
                     && shell.surface_switcher_snapshot().root_surface_id.as_deref()
@@ -2239,7 +2239,7 @@ fn ensure_lxapp_surface_open(
     match live_lxapp_placement(app_id, session_id) {
         Some(placement) => Ok(placement),
         None => {
-            emit_lxapp_handle_close(handle, "app_closed")?;
+            emit_lxapp_handle_close(handle, "appClosed")?;
             Err(closed_surface_error())
         }
     }
@@ -3833,13 +3833,13 @@ fn get_property(obj: &JSObject, field: &str) -> Option<JSValue> {
 }
 
 /// A close reason in the words lxapp code reads: the host and shell say `programmatic` for a
-/// close by code and `owner_closed` for one by the opener.
+/// close by code, `owner_closed` for one by the opener and `app_closed` for the app's.
 fn normalize_close_reason(surface_id: &str, reason: Option<&str>) -> String {
     match reason.map(str::trim).filter(|value| !value.is_empty()) {
         Some("user") => "user".to_string(),
         Some("api") | Some("programmatic") => "api".to_string(),
         Some("opener") | Some("owner_closed") => "opener".to_string(),
-        Some("app_closed") => "app_closed".to_string(),
+        Some("appClosed") | Some("app_closed") => "appClosed".to_string(),
         Some("reclaimed") => "reclaimed".to_string(),
         Some("replaced") => "replaced".to_string(),
         Some("failed") | Some("surface_failed") => "failed".to_string(),

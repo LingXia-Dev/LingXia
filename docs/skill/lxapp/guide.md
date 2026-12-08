@@ -239,7 +239,7 @@ export default definePage({
   a change made before the load wins, `saved` reports the last save and `reload()` reads storage again.
 - `onError(failure)` in `defineApp({})` sees each failure nothing handled (View handlers, page hooks and timers,
   App hooks, store callbacks, module code), one call at a time; it only observes. `failure.source.kind` is
-  `view_handler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be
+  `viewHandler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be
   async, and its throw or rejection lands here, so it needs no `.catch`. A promise nothing awaited or caught reaches it (`kind: 'app'`,
   `hook: null`) only on an engine that tracks rejections: not on iOS or macOS.
 - There is no `getApp()` or `globalData`; `defineApp({ globalData })` throws. Plain module

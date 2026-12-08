@@ -119,7 +119,7 @@ async fn open_lxapp_page(
     let options = lxapp::LxAppStartupOptions::for_page(page, Some(query))?;
     // Already docked in an aside: an app target opens in main, which an lxapp
     // holding the aside cannot take. Bring the aside back where it is and hand
-    // its Logic the page and query (App `onShow`, `switch_back`) instead.
+    // its Logic the page and query (App `onShow`, `switchBack`) instead.
     if let Some(app) = lxapp::try_get(appid)
         && let Some(panel_id) = app.open_panel_id()
     {

@@ -4906,7 +4906,7 @@ impl LxApp {
 
     /// Hand an lxapp that is already open the page and query it was opened
     /// with again, without presenting it again: App `onShow` fires with
-    /// `reason: 'switch_back'` and the new `path` / `query`, as a link that
+    /// `reason: 'switchBack'` and the new `path` / `query`, as a link that
     /// re-enters it does. The page stack is kept; Logic routes from the
     /// query. For a surface the caller reused and revealed itself — an aside
     /// that `lx.control.workspace.open({ app }, { placement })` or a notification tap brings back — where

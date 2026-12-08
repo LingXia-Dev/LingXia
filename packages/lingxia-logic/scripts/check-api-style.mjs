@@ -26,7 +26,7 @@ const rules = {
   "doc-length": "a member's doc is at most 12 lines; details go on its option and result fields",
   "jargon": "a summary says what the member does, without its own path or internal terms",
   "argument-shape": "a member takes `(subject?, options?)`: at most one positional subject (a callback for `watch`/`on<Event>`), then one `options` or `patch` object last; no boolean flag argument",
-  "literal-case": "a multi-word string literal is snake_case and a one-word literal lower case; HTTP methods and `LxErrorReason` are exempt",
+  "literal-case": "a string literal is camelCase; HTTP methods, MIME-like paths and the Web `BarcodeDetector` format names (`qr_code`) are exempt",
   "readonly-array-field": "an array field of an option or result type is `readonly`",
   "url-type": "a `url` parameter or field accepts `string | URL`",
   "supports-key": "a member that can reject `E_NOT_SUPPORTED` names its `@supports` key, and every key is one `lx.supports` answers (crates/lingxia-logic/src/features.json)",
@@ -188,13 +188,13 @@ for (const file of ["src/generated/logic.ts", "src/page.ts", "src/index.ts", "sr
 }
 
 // Literals are read from the declarations, where a union alias such as `HostOs` is spelled out.
+// `BarcodeDetector` names its formats in snake case, and a Web twin keeps them.
+const barcodeFormat = /^(aztec|code_128|code_39|code_93|codabar|data_matrix|ean_13|ean_8|itf|pdf417|qr_code|upc_a|upc_e|unknown)$/;
 for (const line of readFileSync(resolve(packageDir, "src/generated/logic.ts"), "utf8").split("\n")) {
-  // `LxErrorReason` names are camelCase, like the property an author compares them on;
-  // `LxReasonByCode` lists them again under each code.
-  if (/^\s*(\*|\/\/|\/\*)/.test(line) || /Brand\]:/.test(line) || /^export type LxErrorReason =/.test(line) || /^\s+E_[A-Z_]+: /.test(line)) continue;
+  if (/^\s*(\*|\/\/|\/\*)/.test(line) || /Brand\]:/.test(line) || /^\s*import\b|\bfrom '/.test(line)) continue;
   for (const [, literal] of line.matchAll(/'([^'\s]+)'/g)) {
-    if (/^[A-Z]+$/.test(literal) || /^[a-z0-9]+(_[a-z0-9]+)*$/.test(literal) || /:\/\/|\$\{/.test(literal)) continue;
-    if (/^[a-z][\w.]*\.\w/.test(literal) || /^on[A-Z]\w*$|^[a-z]+$/.test(literal)) continue;
+    if (/^[A-Z]+$/.test(literal) || /^[a-z0-9]+([A-Z][a-z0-9]*)*$/.test(literal) || barcodeFormat.test(literal)) continue;
+    if (/:\/\/|\$\{|\//.test(literal) || /^[a-z][\w.]*\.\w/.test(literal)) continue;
     find("literal-case", `logic.ts:'${literal}'`);
   }
 }

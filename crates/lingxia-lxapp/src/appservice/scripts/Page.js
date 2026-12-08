@@ -808,7 +808,7 @@
         const error = new Error(String(failure && failure.message));
         if (failure && typeof failure.name === "string" && failure.name) error.name = failure.name;
         const source = {
-          kind: "view_handler",
+          kind: "viewHandler",
           prop: String((failure && failure.prop) || ""),
           testId: failure && typeof failure.testId === "string" ? failure.testId : null,
           action: failure && typeof failure.action === "string" ? failure.action : null,

@@ -24,7 +24,7 @@ if (lx.app.info.role !== 'control') return  // 不提供依赖它的功能
 await lx.control.preferences.appearance.set('dark')
 ```
 
-`lx.app.info.role` 的值为 `'control'`、`'control_surface'` 或 `'guest'`。`lx.control` 对每个 lxapp 都存在，只是类别不对时调用会被拒绝，所以显示依赖它们的界面之前先检查角色。
+`lx.app.info.role` 的值为 `'control'`、`'controlSurface'` 或 `'guest'`。`lx.control` 对每个 lxapp 都存在，只是类别不对时调用会被拒绝，所以显示依赖它们的界面之前先检查角色。
 
 ## 只有 Control app 能调用的
 

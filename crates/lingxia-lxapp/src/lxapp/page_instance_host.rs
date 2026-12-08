@@ -1607,7 +1607,7 @@ impl LxApp {
         let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
             (Some("host"), _) if shown || !opened => ForegroundShow::Drop,
             (_, Some("open")) if opened => ForegroundShow::Drop,
-            (_, Some("switch_back")) if shown && self.foreground_age() < SAME_FOREGROUND => {
+            (_, Some("switchBack")) if shown && self.foreground_age() < SAME_FOREGROUND => {
                 ForegroundShow::Repeat
             }
             _ => ForegroundShow::New,

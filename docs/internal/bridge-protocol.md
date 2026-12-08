@@ -231,7 +231,7 @@ in Logic for all writes up to that revision.
 - **Handler failures**: a View event handler that throws or rejects also sends `HandlerFailure`
   (`prop`, `testId`, `action`, error `name` and `message`). It is fire-and-forget, admitted like
   any View → Logic message, and Logic hands it to the page, which reports it to `App.onError` as a
-  `view_handler` source. WebView documents have no equivalent.
+  `viewHandler` source. WebView documents have no equivalent.
 
 ---
 

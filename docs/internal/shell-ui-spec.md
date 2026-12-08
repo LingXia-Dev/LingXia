@@ -205,7 +205,7 @@ path. Query and fragment are part of the key. One implementation serves every
 platform.
 
 A reused instance keeps its launch parameters. A new `page` or `params` on a
-reused lxapp reaches its Logic as App `onShow` (`reason: 'switch_back'`, with
+reused lxapp reaches its Logic as App `onShow` (`reason: 'switchBack'`, with
 `path` and `query`); its page stack is kept and its launch lifecycle does not
 run again. Other follow-up data goes by messaging.
 
@@ -1119,7 +1119,7 @@ than moving or cloning it.
   `placement` (updated when the surface moves or the user drags it),
   `visible` (a `Live<boolean>`) and `alive`, with `show`, `hide`, `close`,
   `opened` (settles once shown) and `closed` (settles once with `{ reason }`, a
-  `CloseReason`: `user`, `api`, `opener`, `replaced`, `reclaimed`, `app_closed`, …).
+  `CloseReason`: `user`, `api`, `opener`, `replaced`, `reclaimed`, `appClosed`, …).
   A sheet has no `show` / `hide` / `focus`; they reject `E_NOT_SUPPORTED`.
 - One live lxapp has one handle, an `AppSurface`: `lx.control.workspace.open({ app }, { placement })`,
   `workspace.get({ app })` and the `openDeclared` / `get({ declared })` of the declaration that shows it return

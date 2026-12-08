@@ -330,11 +330,11 @@ fn completion_from_event(event: &AppUpdateEvent) -> AppUpdateCompletion {
     match event {
         AppUpdateEvent::InstallRequested { .. } => {
             AppUpdateCompletion::Success(JSAppUpdateResult {
-                state: "install_requested".to_string(),
+                state: "installRequested".to_string(),
             })
         }
         AppUpdateEvent::StoreOpened { .. } => AppUpdateCompletion::Success(JSAppUpdateResult {
-            state: "store_opened".to_string(),
+            state: "storeOpened".to_string(),
         }),
         AppUpdateEvent::Failed { stage, error } => AppUpdateCompletion::Failed {
             stage: *stage,
@@ -385,14 +385,14 @@ fn js_event_from_update_event(event: AppUpdateEvent) -> JSAppUpdateEvent {
             error: None,
         },
         AppUpdateEvent::InstallRequested { .. } => JSAppUpdateEvent {
-            state: "install_requested".to_string(),
+            state: "installRequested".to_string(),
             stage: None,
             downloaded_bytes: None,
             progress: None,
             error: None,
         },
         AppUpdateEvent::StoreOpened { .. } => JSAppUpdateEvent {
-            state: "store_opened".to_string(),
+            state: "storeOpened".to_string(),
             stage: None,
             downloaded_bytes: None,
             progress: None,

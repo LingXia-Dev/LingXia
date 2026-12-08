@@ -22,7 +22,7 @@ pub enum AppServiceEventSource {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum AppServiceEventReason {
     Foreground,
     Background,

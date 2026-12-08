@@ -28,7 +28,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
   });
 
   expect(result.appId).toBe(SHOWCASE_APP_ID);
-  expect(['control', 'control_surface', 'guest']).toContain(result.role);
+  expect(['control', 'controlSurface', 'guest']).toContain(result.role);
   expect(result.device).toBeTruthy();
   expect(result.screen).toBeTruthy();
   expect(result.network).toBeTruthy();

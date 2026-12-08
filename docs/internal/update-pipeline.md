@@ -186,7 +186,7 @@ missing one warns at build time.
 - Direct updates download silently, then prompt once. Check that the candidate
   is newer both before download and before installation: another mechanism
   may update the app in between. Reuse cached bytes only on checksum match.
-- The terminal states `install_requested` and `store_opened` mean handoff to
+- The terminal states `installRequested` and `storeOpened` mean handoff to
   the OS, not successful installation. Keep the task result, progress termination,
   and public event union consistent.
 

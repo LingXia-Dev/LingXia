@@ -24,7 +24,7 @@ if (lx.app.info.role !== 'control') return  // offer nothing that needs it
 await lx.control.preferences.appearance.set('dark')
 ```
 
-`lx.app.info.role` is `'control'`, `'control_surface'` or `'guest'`. `lx.control` exists for every lxapp and refuse the wrong class when called, so check the role before showing UI that depends on them.
+`lx.app.info.role` is `'control'`, `'controlSurface'` or `'guest'`. `lx.control` exists for every lxapp and refuse the wrong class when called, so check the role before showing UI that depends on them.
 
 ## What only the Control app may call
 

@@ -508,7 +508,7 @@ async fn the_host_foreground_after_a_background_shows_again() {
 
 const OPEN: &str = r#"{"source":"lxapp","reason":"open"}"#;
 const LINK_REOPEN: &str =
-    r#"{"source":"lxapp","reason":"switch_back","scene":8003,"url":"https://x.app/r"}"#;
+    r#"{"source":"lxapp","reason":"switchBack","scene":8003,"url":"https://x.app/r"}"#;
 const BACKGROUND: &str = r#"{"source":"host","reason":"background"}"#;
 
 fn summary(shows: Vec<serde_json::Value>) -> Vec<String> {
@@ -533,12 +533,12 @@ async fn a_warm_link_from_the_background_joins_that_foreground_in_either_order()
             notify(AppServiceEvent::OnShow, LINK_REOPEN);
             assert_eq!(
                 summary(shows(&f)),
-                ["open", "foreground", "switch_back (repeat)"]
+                ["open", "foreground", "switchBack (repeat)"]
             );
         } else {
             notify(AppServiceEvent::OnShow, LINK_REOPEN);
             notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
-            assert_eq!(summary(shows(&f)), ["open", "switch_back"]);
+            assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
         }
     }
 }
@@ -552,7 +552,7 @@ async fn a_link_while_in_front_shows_again_and_a_second_open_does_not() {
     // Long after the foreground began: a new reason to show.
     *f.old.foreground_since.lock().unwrap() = Some(Instant::now() - Duration::from_secs(10));
     notify(AppServiceEvent::OnShow, LINK_REOPEN);
-    assert_eq!(summary(shows(&f)), ["open", "switch_back"]);
+    assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
 }
 
 #[tokio::test]
@@ -561,5 +561,5 @@ async fn a_link_reopen_right_after_a_cold_open_joins_its_show() {
     let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
     notify(AppServiceEvent::OnShow, OPEN);
     notify(AppServiceEvent::OnShow, LINK_REOPEN);
-    assert_eq!(summary(shows(&f)), ["open", "switch_back (repeat)"]);
+    assert_eq!(summary(shows(&f)), ["open", "switchBack (repeat)"]);
 }

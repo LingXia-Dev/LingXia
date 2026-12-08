@@ -67,8 +67,8 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 | What happened | Hook | `source` | `reason` |
 | --- | --- | --- | --- |
 | First open of this session | `onLaunch()`, then `onShow` | `lxapp` | `open` |
-| Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with path/query | `lxapp` | `switch_back` |
-| Another lxapp opened as the main | `onHide` | `lxapp` | `switch_away` |
+| Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with path/query | `lxapp` | `switchBack` |
+| Another lxapp opened as the main | `onHide` | `lxapp` | `switchAway` |
 | Closed | `onHide` | `lxapp` | `close` |
 | Host app went to background / came back | `onHide` / `onShow` | `host` | `background` / `foreground` |
 | Screenshot, where the platform reports it | `onScreenshot` | — | — |
@@ -85,7 +85,7 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 - **Moving between aside and main does not restart.** Dragging an aside's tab
   onto the sidebar, clicking its Pin, or `lx.control.workspace.open({ app: id }, { placement })` naming
   the other role moves the live lxapp: no `onLaunch`, page stack and state
-  kept; the previous main gets `onHide` (`switch_away`). Desktop only: mobile
+  kept; the previous main gets `onHide` (`switchAway`). Desktop only: mobile
   hosts reject with `E_NOT_SUPPORTED`; the root main and an app already open in
   the other role with `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
 - **`onLaunch` may pick the first page.** Return a page or tab target (local
@@ -93,7 +93,7 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   most 1.5 s, then the start page opens and a late target is navigated to.
 - **AppLink arrives once.** Route it in `App.onOpen(link)` and return a
   target: cold, before the first page when `onLaunch` returned none (its
-  target is the first page); warm, before `onShow` (`reason: 'switch_back'`).
+  target is the first page); warm, before `onShow` (`reason: 'switchBack'`).
   `onLaunch` sees it as `{ link }`; `onShow` does not.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
@@ -106,7 +106,7 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 
 ## Cold open
 
-1. The previous main, if any: `App.onHide` (`switch_away`).
+1. The previous main, if any: `App.onHide` (`switchAway`).
 2. `App.onLaunch()`.
 3. `App.onShow` (`open`).
 4. Landing page: `onLoad(query)` → `onShow` → `onReady`.
@@ -126,7 +126,7 @@ but get no hook until first selected.
 | `go({ tab })`, later visits | `onShow` only, `data` kept | Same |
 | `lx.nav.reset` | New instance: `onLoad` → `onShow` → `onReady` | Every loaded page, tabs included: `onUnload` |
 | Reopen at a named page (link, notification) in main, not the current page | `onLoad` with the new query | — |
-| Reopen at the current page, or on a live aside | App `onShow` (`switch_back`) carries `path` and `query`; the page stack is kept | — |
+| Reopen at the current page, or on a live aside | App `onShow` (`switchBack`) carries `path` and `query`; the page stack is kept | — |
 | Host background / foreground | `onShow` | `onHide` |
 | Desktop aside collapsed / restored (the lxapp is docked as an aside) | `onShow`, `data` kept | `onHide` |
 

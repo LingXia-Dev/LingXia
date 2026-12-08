@@ -218,13 +218,13 @@ fn snapshot_value(data_dir: &Path, system_is_dark: bool) -> serde_json::Value {
             ConfigError::Io(error) => format!("User terminal settings could not be read: {error}"),
         };
         warnings.push(serde_json::json!({
-            "code": "invalid_user_file",
+            "code": "invalidUserFile",
             "message": message,
         }));
     }
     if !scheme_exists {
         warnings.push(serde_json::json!({
-            "code": "missing_color_scheme",
+            "code": "missingColorScheme",
             "message": format!("Color scheme '{selected}' is not installed"),
         }));
     }

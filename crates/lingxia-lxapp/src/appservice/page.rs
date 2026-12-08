@@ -1886,9 +1886,9 @@ impl PageSvc {
             Some(CloseReason::Programmatic) => "api",
             Some(CloseReason::OwnerClosed) => "opener",
             Some(CloseReason::Reclaimed) => "reclaimed",
-            Some(CloseReason::AppClosed) => "app_closed",
+            Some(CloseReason::AppClosed) => "appClosed",
             Some(_) => "user",
-            None if LxApp::from_ctx(ctx).is_ok_and(|app| !app.is_opened()) => "app_closed",
+            None if LxApp::from_ctx(ctx).is_ok_and(|app| !app.is_opened()) => "appClosed",
             None => "user",
         };
         self.settle_result_with(reason);
