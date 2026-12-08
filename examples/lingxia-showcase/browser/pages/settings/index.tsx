@@ -328,7 +328,6 @@ function ProxySection({ proxy, listFailure, now, actions }: {
                     label={t('settings.proxy.rules.pattern')}
                     isLabelHidden
                     placeholder="example.com"
-                    translate="no"
                     value={rule.pattern}
                     autoCapitalize="none"
                     hasSpellCheck={false}
