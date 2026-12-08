@@ -157,7 +157,7 @@ impl Fields {
                 let source = self
                     .get(field::VECTOR_SOURCE)
                     .ok_or("VIEW_VECTOR: missing source")?;
-                crate::scene::vector::Vector::parse(source).map(Arc::new)
+                crate::scene::vector::Vector::parse_cached(source)
             })
             .clone()
     }

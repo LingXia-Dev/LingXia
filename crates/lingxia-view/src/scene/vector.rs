@@ -410,6 +410,46 @@ impl VectorGradient {
     }
 }
 
+fn hash_json(value: &serde_json::Value, hasher: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    match value {
+        serde_json::Value::Null => 0u8.hash(hasher),
+        serde_json::Value::Bool(b) => {
+            1u8.hash(hasher);
+            b.hash(hasher);
+        }
+        serde_json::Value::Number(n) => {
+            2u8.hash(hasher);
+            if let Some(i) = n.as_i64() {
+                i.hash(hasher);
+            } else if let Some(u) = n.as_u64() {
+                u.hash(hasher);
+            } else if let Some(f) = n.as_f64() {
+                f.to_bits().hash(hasher);
+            }
+        }
+        serde_json::Value::String(s) => {
+            3u8.hash(hasher);
+            s.hash(hasher);
+        }
+        serde_json::Value::Array(items) => {
+            4u8.hash(hasher);
+            items.len().hash(hasher);
+            for item in items {
+                hash_json(item, hasher);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            5u8.hash(hasher);
+            map.len().hash(hasher);
+            for (k, v) in map {
+                k.hash(hasher);
+                hash_json(v, hasher);
+            }
+        }
+    }
+}
+
 impl Vector {
     /// Fills, strokes and gradient stops may be hex or roles. Gradients take the built-in
     /// palette here; [`Self::painted`] resolves them against the page's.
@@ -580,6 +620,43 @@ impl Vector {
             .unzip();
         vector.work = work;
         Ok(vector)
+    }
+
+    /// Parses `value`, reusing an equal parsed `Vector` across frames so static `<vector>`
+    /// records skip SVG path parsing and stroke outlining and share `Arc<Vector>` identity.
+    pub(crate) fn parse_cached(value: &serde_json::Value) -> Result<Arc<Self>, String> {
+        use std::collections::HashMap;
+        use std::hash::Hasher;
+        use std::sync::{Mutex, OnceLock};
+
+        const MAX_PARSED: usize = 256;
+        static CACHE: OnceLock<Mutex<HashMap<u64, (serde_json::Value, Arc<Vector>)>>> =
+            OnceLock::new();
+
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        hash_json(value, &mut hasher);
+        let hash = hasher.finish();
+        {
+            let cache = CACHE
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if let Some((stored, vector)) = cache.get(&hash)
+                && stored == value
+            {
+                return Ok(vector.clone());
+            }
+        }
+        let parsed = Arc::new(Self::parse(value)?);
+        let mut cache = CACHE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if cache.len() >= MAX_PARSED {
+            cache.clear();
+        }
+        cache.insert(hash, (value.clone(), parsed.clone()));
+        Ok(parsed)
     }
 
     /// This vector with its gradient stops resolved against `palette`; shared when it has none.
