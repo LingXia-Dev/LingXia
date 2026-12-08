@@ -1,5 +1,5 @@
 import { immutable, has } from './data.js';
-import { bridgeError } from './errors.js';
+import { bridgeError, codeShaped, throwableCode } from './errors.js';
 import { outsideRender } from './state.js';
 import { createStream } from './stream.js';
 import { createChannel } from './channel.js';
@@ -264,11 +264,16 @@ export function configureActions(metadata) {
       }, (failed, cause) => {
         outsideRender('channel close');
         if (!activeChannels.has(id)) return;
-        const wire = failed === undefined ? undefined : closeError(failed);
+        // A limit the View hit itself reaches Logic as it is when its code is the framework's (a full
+        // backlog is E_QUOTA), else as E_INTERNAL with its own code in `data`.
+        const wire = !cause ? (failed === undefined ? undefined : closeError(failed))
+          : throwableCode(cause.code) ? { code: cause.code, message: cause.message, ...(cause.reason === undefined ? {} : { reason: cause.reason }) }
+          : { code: 'E_INTERNAL', message: cause.message, data: { code: cause.code, message: cause.message } };
         if (requests.length >= 512) throw Error('VIEW_LIMIT: too many pending cancellations');
         requests.push(wire === undefined ? { kind: 'ch.close', id } : { kind: 'ch.close', id, error: wire });
         activeChannels.delete(id);
-        if (cause) channel.reject(cause); else channel.finish(failed, true);
+        if (cause) channel.reject(cause);
+        else channel.closedHere(wire && Object.freeze(bridgeError(wire.code, wire.message, wire.data, wire.reason)));
       }, reportLive, bridgeError);
       const promise = new Promise((resolve, reject) => activeChannels.set(id, { channel, resolve, reject, open: false, sequence: -1 }));
       promise.catch(() => {});
@@ -369,15 +374,22 @@ function closeError(failed) {
   if (typeof code !== 'string' || code.length > 256 || (message !== undefined && (typeof message !== 'string' || message.length > 2048)) ||
       (reason !== undefined && (typeof reason !== 'string' || reason.length > 256)))
     throw Error('VIEW_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }');
+  // The grammar `LxError` holds Logic's codes to, which the type states only in part.
+  if (loud && !throwableCode(code))
+    throw Error(`VIEW_CHANNEL: '${code}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_`);
   return { code, message: message ?? code, ...(reason === undefined ? {} : { reason }), ...(data === undefined ? {} : { data: bounded(data, 'channel', 'close') }) };
 }
 
-// A reply's `code` is the `E_` string; `reason` names the business case.
-const failure = ({ error }) => bridgeError(
-  typeof error?.code === 'string' ? error.code : 'E_INTERNAL',
-  typeof error?.message === 'string' ? error.message : undefined,
-  error?.data === undefined ? undefined : immutable(error.data),
-  typeof error?.reason === 'string' ? error.reason : undefined);
+// A reply's `code` is the `E_` string; `reason` names the business case. A code outside the
+// grammar is E_INTERNAL, with what arrived in `data`.
+const failure = ({ error }) => {
+  const code = error?.code, message = typeof error?.message === 'string' ? error.message : undefined;
+  if (typeof code !== 'string') return bridgeError('E_INTERNAL', message);
+  if (!codeShaped(code)) return bridgeError('E_INTERNAL', message, Object.freeze({ code, ...(message === undefined ? {} : { message }) }));
+  return bridgeError(code, message,
+    error?.data === undefined ? undefined : immutable(error.data),
+    typeof error?.reason === 'string' ? error.reason : undefined);
+};
 
 export function receiveActionResponse(frame) {
   outsideRender('response');

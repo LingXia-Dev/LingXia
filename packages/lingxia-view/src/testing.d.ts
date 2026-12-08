@@ -1,3 +1,5 @@
+import type { PageChannel } from "./index.js";
+
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {
   tag: string;
@@ -13,17 +15,8 @@ export interface WireNode {
 /** The page's runtime, isolated in its own context. */
 export type Host = object;
 
-/** Logic's end of a page channel, as a `channels` handler gets it. */
-export interface ServedChannel {
-  /** Delivers `payload` to the page's `onData`. */
-  send(payload: unknown): void;
-  /** Closes the channel from Logic's side; pass `error` when it ends in failure. */
-  close(error?: { code: string; message: string; reason?: string; data?: unknown }): void;
-  /** What the page's `send` sent. Returns an unsubscribe. */
-  onData(listener: (payload: unknown) => void): () => void;
-  /** The page closed it (`error` when in failure). Returns an unsubscribe. */
-  onClose(listener: (closed: { error?: { code: string; message: string; reason?: string; data?: unknown } }) => void): () => void;
-}
+/** Logic's end of a page channel, as a `channels` handler gets it; its `send` reaches the page's `onData`. */
+export type ServedChannel = PageChannel<unknown, unknown>;
 
 /**
  * `env` defaults to `defaultEnv()`; the fields given replace its own. `actions` and `channels` play

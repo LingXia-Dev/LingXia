@@ -104,7 +104,7 @@ export interface LxError<C extends string = string, D = unknown> extends LxFailu
   /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`. */
   readonly name: "LxError" | "AbortError" | "TimeoutError";
 }
-/** A failure as it crosses the bridge: what a channel's `close(error)` takes, the same shape Logic's has. */
+/** A failure as it crosses the bridge, the same shape Logic's has: what a channel's `close(error)` takes. */
 export interface LxFailure<C extends string = string, D = unknown> {
   readonly code: C; readonly message: string;
   readonly reason?: string; readonly data?: D;
@@ -127,25 +127,43 @@ export interface SignalOptions { readonly signal?: AbortSignal }
 export interface Stream<T = unknown, R = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; readonly result: Promise<ReadonlyData<R>>; cancel(): void;
 }
-/** The View side of a channel: receives `T` from Logic and sends `S`. Each `on…` returns a function that removes the handler. */
+/**
+ * The View side of a channel: receives `T` from Logic and sends `S`. Read it with `for await`, which a
+ * close by Logic ends, or rejects with its `error`; leaving the loop closes the channel.
+ */
 export interface Channel<T = unknown, S = unknown> extends AsyncIterable<ReadonlyData<T>> {
-  readonly id: string; send(payload: S): void;
-  /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: LxFailure): void;
-  /** Each payload Logic sends. */
+  readonly id: string;
+  /** Sends one payload to Logic; throws `BRIDGE_STREAM_CLOSED` once the channel is closed. */
+  send(payload: S): void;
+  /** Ends the channel; pass `error` when it ends in failure, and Logic's `closed` carries it. */
+  close<C extends string>(error?: LxFailure<C> & FailureCode<NoInfer<C>>): void;
+  /**
+   * Each payload Logic sends; the first handler also receives what arrived before it. Returns a
+   * function that removes the handler, as `signal` aborting and the close do.
+   */
   onData(handler: (value: ReadonlyData<T>) => void, options?: SignalOptions): () => void;
-  /** When the channel ends; `error` is set when it ended in failure. */
-  onClose(handler: (event: { readonly error?: LxError }) => void, options?: SignalOptions): () => void;
+  /** Settles once, when either side ends the channel; `error` is set when it ended in failure. Never rejects. */
+  readonly closed: Promise<{ readonly error?: LxError }>;
 }
 export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
 /** The Logic side of a channel, as `@lingxia/logic` names it: sends `T` to the View and receives `S`. */
 export interface PageChannel<T = unknown, S = unknown> {
   send(payload: T): void;
+  // Logic's own type checks the code; a second check here would not compare with it.
   close(error?: LxFailure): void;
   onData(handler: (payload: S) => void, options?: SignalOptions): () => void;
-  onClose(handler: (event: { readonly error?: LxFailure }) => void, options?: SignalOptions): () => void;
+  readonly closed: Promise<{ readonly error?: LxError }>;
 }
+/**
+ * A type error unless `C` is a framework `E_` code, or an app's own in upper snake case outside
+ * `E_`, `BRIDGE_` and `VIEW_`; a dev build checks the rest at run time. A code typed `string` passes.
+ */
+type FailureCode<C extends string> = string extends C ? unknown
+  : C extends `E_${string}` ? unknown
+  : C extends `BRIDGE_${string}` | `VIEW_${string}` ? FailureCodeError<C>
+  : C extends Uppercase<C> ? unknown : FailureCodeError<C>;
+type FailureCodeError<C extends string> = { "LingXia type error": `'${C}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_` };
 
 /**
  * What a call takes after its payload, as `fetch` does. `signal` aborting cancels the call: Logic is

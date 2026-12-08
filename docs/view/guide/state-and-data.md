@@ -341,9 +341,10 @@ On a streaming action, `useRequest` starts the stream from render: `value` is th
 
 A two-way channel to a Logic method `method(params, channel)`. It opens after commit and reopens when
 `params` changes. `status` is `closed`, `connecting`, `connected` or `failed`; `value` is the latest
-message, or `onData` receives each one (and there is then no `value`). `send(payload)` sends to Logic.
-`close()` closes it and keeps it closed across re-renders; `connect()` opens it again. Unmounting
-closes it.
+message, or `onData` receives each one (and there is then no `value`). `send(payload)` sends to Logic,
+and throws `BRIDGE_STREAM_CLOSED` while it is not connected. When Logic ends it with an error, `status`
+is `failed` and `error` holds it. `close()` closes it and keeps it closed across re-renders;
+`connect()` opens it again. Unmounting closes it.
 
 ```tsx
 import { useChannel } from '@lingxia/view';
@@ -378,6 +379,9 @@ export default definePage({
   },
 });
 ```
+
+`channel.onData` hands Logic each message the View sends. `closed` settles once, when either side ends
+the channel, with `{ error? }`; it never rejects. `channel.close({ code, message })` ends it in failure.
 
 ## `useConfirmLeave({ enabled? })`
 

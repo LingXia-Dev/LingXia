@@ -484,32 +484,42 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
           running.delete(message.id);
           items.return?.(undefined);
         } else if (message.kind === 'ch.open') {
-          const listeners = { data: new Set(), close: new Set() };
-          let seq = 0;
-          open.set(message.id, listeners);
+          const data = new Set();
+          let seq = 0, settle;
+          const closed = new Promise(resolve => { settle = resolve; });
+          // Logic's end: one close, as either side ends it, which `closed` reports.
+          const end = error => {
+            if (!open.delete(message.id)) return false;
+            data.clear();
+            settle(Object.freeze(error === undefined ? {} : { error: Object.freeze({ name: 'LxError', ...error }) }));
+            return true;
+          };
+          open.set(message.id, { data, end });
           receive({ v: 2, kind: 'ch.ack', id: message.id, ok: true });
           channels[message.topic]({
-            send(payload) { if (open.has(message.id)) receive({ v: 2, kind: 'ch.data', id: message.id, seq: seq++, payload: copy(payload) }); },
-            close(error) {
-              if (!open.delete(message.id)) return;
-              receive(error === undefined ? { v: 2, kind: 'ch.close', id: message.id } : { v: 2, kind: 'ch.close', id: message.id, error: copy(error) });
+            closed,
+            send(payload) {
+              if (!open.has(message.id)) throw Object.assign(Error('Channel is closed'), { code: 'BRIDGE_STREAM_CLOSED' });
+              receive({ v: 2, kind: 'ch.data', id: message.id, seq: seq++, payload: copy(payload) });
             },
-            onData(listener) {
-              listeners.data.add(listener);
-              return () => listeners.data.delete(listener);
+            close(failed) {
+              const error = failed === undefined ? undefined : copy({ code: failed.code, message: failed.message ?? failed.code, reason: failed.reason, data: failed.data });
+              if (!end(error)) return;
+              receive(error === undefined ? { v: 2, kind: 'ch.close', id: message.id } : { v: 2, kind: 'ch.close', id: message.id, error });
             },
-            onClose(listener) {
-              listeners.close.add(listener);
-              return () => listeners.close.delete(listener);
+            onData(listener, options) {
+              const signal = options?.signal;
+              if (!open.has(message.id) || signal?.aborted) return () => {};
+              const off = () => { data.delete(listener); signal?.removeEventListener('abort', off); };
+              data.add(listener);
+              signal?.addEventListener('abort', off, { once: true });
+              return off;
             },
           }, copy(message.params));
         } else if (message.kind === 'ch.data') {
           for (const listener of [...open.get(message.id)?.data ?? []]) listener(copy(message.payload));
         } else if (message.kind === 'ch.close') {
-          const listeners = open.get(message.id);
-          open.delete(message.id);
-          const event = message.error === undefined ? {} : { error: copy(message.error) };
-          for (const listener of [...listeners?.close ?? []]) listener(event);
+          open.get(message.id)?.end(message.error === undefined ? undefined : copy(message.error));
         } else if (!answersCopy(message, clipboard, receive)) unanswered.push(copy(message));
       }
     },

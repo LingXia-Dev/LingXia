@@ -1,3 +1,5 @@
+import { LX_ERROR_CODES } from '@lingxia/logic/error';
+
 // Errors keep their code prefix (`VIEW_PROP: …`); render errors gain the JSX
 // sites and components they passed through.
 export function located(error, frame) {
@@ -25,6 +27,13 @@ export function bridgeError(code, message, data, reason) {
 }
 
 export { isLxError } from '@lingxia/logic/error';
+
+const GRAMMAR = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+const FRAMEWORK = new Set(LX_ERROR_CODES);
+/** Upper snake case: any code a failure may carry, `BRIDGE_` and `VIEW_` included. */
+export const codeShaped = code => typeof code === 'string' && GRAMMAR.test(code);
+/** A code a page may fail with: the framework's, or its own outside `E_`, `BRIDGE_` and `VIEW_`. */
+export const throwableCode = code => FRAMEWORK.has(code) || (codeShaped(code) && !/^(E|BRIDGE|VIEW)_/.test(code));
 
 /**
  * The `LxError` a hook shows. A failure the View raised itself (`VIEW_*`, or no code) is

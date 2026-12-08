@@ -34,7 +34,7 @@ test('resource opens only after commit and survives redraw/window refinement wit
   assert.deepEqual(requests(), []); assert.equal(hasLocalUpdates(), false);
   describe(() => h('text', {}, 'gone'), view);
   assert.equal(requests()[0].kind, 'ch.close');
-  assert.throws(() => session.send('stale'), /disconnected/);
+  assert.throws(() => session.send('stale'), { code: 'BRIDGE_STREAM_CLOSED' });
 });
 
 test('late acknowledgement after removal closes instead of invoking old callbacks', async () => {
@@ -73,7 +73,7 @@ test('parameter replacement only takes effect on commit and old close cannot dis
   assert.deepEqual(frames.map(x => x.kind), ['ch.close', 'ch.open']);
   ack(frames[1].id); await flush(); assert.equal(session.status, 'connected');
   reset(); await flush();
-  assert.throws(() => session.send('stale'), /disconnected/);
+  assert.throws(() => session.send('stale'), { code: 'BRIDGE_STREAM_CLOSED' });
 });
 
 test('channels are scoped per component and render-time connection mutation is forbidden', () => {

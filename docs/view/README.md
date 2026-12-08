@@ -50,7 +50,8 @@ on a fresh checkout); the lxapp's `tsconfig.json` lists `.lingxia/types` in `roo
 
 - **View and Logic.** A page has a View (`index.tsx`, this language) and optionally Logic (`index.ts`,
   `definePage({ … })`). Logic owns data, network, storage and `lx.*`. The View renders `view.data` and calls
-  Logic through `view.actions`. The View has no `lx`, `fetch` or DOM; its only timers are `useTimer` and `useEvery`.
+  Logic through `view.actions`: a promise, a stream of items, or a channel (`useChannel`) that carries
+  messages both ways until either side closes it. The View has no `lx`, `fetch` or DOM; its only timers are `useTimer` and `useEvery`.
 - **Where state lives.** What Logic reads or keeps goes in `data`; what only this piece of UI shows
   (a draft, an open menu) goes in `useLocal`.
 - **Who carries out what.** The View may declare an intent that changes only its own picture, and the
