@@ -1881,16 +1881,19 @@ const rawBridge = {
     if (!helloSent) startHandshake();
 
     const id = nextMessageId("c");
-    const handle = createStreamHandle(id, () => {
+    // Unsent, it is dropped; sent, Logic is told to stop.
+    const stop = (): boolean => {
       const removed = removeOutboxByReqId(id);
-      if (removed) {
+      if (!removed && handshakeDone) send({ v: 2, kind: "cancel", id } as Cancel);
+      return removed;
+    };
+    const handle = createStreamHandle(id, () => {
+      if (stop()) {
         rejectPendingRequest(id, {
           code: "E_ABORT",
           message: "Bridge request aborted",
         });
-        return;
       }
-      if (handshakeDone) send({ v: 2, kind: "cancel", id } as Cancel);
     });
     const cap = options?.cap || inferCap(method);
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -1913,7 +1916,11 @@ const rawBridge = {
       } as Req,
       id,
     );
-    attachAbortSignal(id, options?.signal, () => handle.cancel());
+    // Settled here, not by Logic's E_ABORT reply, so a deadline reads as E_TIMEOUT.
+    attachAbortSignal(id, options?.signal, () => {
+      stop();
+      rejectPendingRequest(id, signalAbortError(options?.signal));
+    });
     return handle as LxStream<LxMethodStreamData<M>, LxMethodResult<M>>;
   },
 
