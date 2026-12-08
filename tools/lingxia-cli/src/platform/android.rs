@@ -400,6 +400,7 @@ gradle.settingsEvaluated {{ settings ->
                         "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
                     );
                 }
+                crate::commands::rust::fixed_soname(cmd);
             },
         )?;
 
@@ -409,10 +410,11 @@ gradle.settingsEvaluated {{ settings ->
         } else {
             "debug"
         };
+        let (_, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
         let so_path = target_dir
             .join(target)
             .join(profile_dir)
-            .join("liblingxia.so");
+            .join(format!("lib{lib_name}.so"));
 
         if so_path.exists() {
             let abi = match target {

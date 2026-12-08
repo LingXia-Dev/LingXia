@@ -480,12 +480,20 @@ pub fn build_rust_staticlib(
     let profile_dir = if release { "release" } else { "debug" };
 
     let target_dir = cargo_target_dir.join(target).join(profile_dir);
-    let dest_path = target_dir.join("liblingxia.a");
-    if !dest_path.exists() {
-        return Err(anyhow!(
-            "Static library not found: {}. Expected fixed library name 'liblingxia.a'",
-            dest_path.display()
-        ));
+    let (_, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
+    let built = target_dir.join(format!("lib{lib_name}.a"));
+    if !built.exists() {
+        return Err(anyhow!("Static library not found: {}", built.display()));
+    }
+    let dest_path = target_dir.join(format!("lib{}.a", crate::commands::rust::SDK_LIB));
+    if built != dest_path {
+        std::fs::copy(&built, &dest_path).with_context(|| {
+            format!(
+                "Failed to copy {} to {}",
+                built.display(),
+                dest_path.display()
+            )
+        })?;
     }
 
     println!("  {} Native library → {}", "✓".green(), dest_path.display());

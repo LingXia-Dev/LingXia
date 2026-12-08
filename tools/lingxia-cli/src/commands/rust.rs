@@ -130,6 +130,16 @@ where
 }
 
 /// Execute `cargo rustc --crate-type=staticlib` for a target with shared LingXia defaults.
+/// The name the platform SDKs load the host library by.
+pub const SDK_LIB: &str = "lingxia";
+
+/// Gives a shared library the SDKs' soname whatever the crate calls its lib.
+pub fn fixed_soname(cmd: &mut Command) {
+    cmd.arg("--")
+        .arg("-C")
+        .arg(format!("link-arg=-Wl,-soname,lib{SDK_LIB}.so"));
+}
+
 pub fn run_cargo_rustc_staticlib_for_target<F>(
     manifest_path: &Path,
     working_dir: &Path,
@@ -151,6 +161,57 @@ where
         profile,
         configure,
     )
+}
+
+/// The host crate's package and `[lib]` names. The platform SDKs load `liblingxia`, which
+/// the CLI copies the built library to, so the crate may name its lib anything.
+pub fn crate_and_lib_name(manifest_path: &Path) -> Result<(String, String)> {
+    let content = std::fs::read_to_string(manifest_path)
+        .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
+
+    let mut section = "";
+    let mut package_name: Option<String> = None;
+    let mut lib_name: Option<String> = None;
+
+    for raw_line in content.lines() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+
+        if line.starts_with('[') && line.ends_with(']') {
+            section = &line[1..line.len() - 1];
+            continue;
+        }
+
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != "name" {
+            continue;
+        }
+
+        let name = value.trim().trim_matches('"').trim_matches('\'').trim();
+        if name.is_empty() {
+            continue;
+        }
+
+        match section {
+            "package" if package_name.is_none() => package_name = Some(name.to_string()),
+            "lib" if lib_name.is_none() => lib_name = Some(name.to_string()),
+            _ => {}
+        }
+    }
+
+    let package_name = package_name.ok_or_else(|| {
+        anyhow!(
+            "Could not find [package].name in {}",
+            manifest_path.display()
+        )
+    })?;
+    let lib_name = lib_name.unwrap_or_else(|| package_name.replace('-', "_"));
+
+    Ok((package_name, lib_name))
 }
 
 /// Fails when the build `cmd` describes resolves `lingxia/testing`. Any dependency can turn it

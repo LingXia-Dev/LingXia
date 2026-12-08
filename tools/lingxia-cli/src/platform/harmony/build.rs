@@ -149,7 +149,7 @@ impl HarmonyPlatform {
             ));
         }
 
-        let (crate_name, lib_name) = parse_crate_and_lib_name(&rust_manifest)?;
+        let (crate_name, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
 
         let llvm_bin = ndk_path.join("native/llvm/bin");
         let sysroot = ndk_path.join("native/sysroot");
@@ -198,6 +198,7 @@ impl HarmonyPlatform {
 
                 cmd.env_remove("SDKROOT");
                 cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
+                crate::commands::rust::fixed_soname(cmd);
             },
         )?;
 
@@ -1018,55 +1019,6 @@ fn skip_trivia(bytes: &[u8], mut i: usize) -> usize {
         break;
     }
     i
-}
-
-fn parse_crate_and_lib_name(manifest_path: &Path) -> Result<(String, String)> {
-    let content = std::fs::read_to_string(manifest_path)
-        .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
-
-    let mut section = "";
-    let mut package_name: Option<String> = None;
-    let mut lib_name: Option<String> = None;
-
-    for raw_line in content.lines() {
-        let line = raw_line.split('#').next().unwrap_or("").trim();
-        if line.is_empty() {
-            continue;
-        }
-
-        if line.starts_with('[') && line.ends_with(']') {
-            section = &line[1..line.len() - 1];
-            continue;
-        }
-
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        if key.trim() != "name" {
-            continue;
-        }
-
-        let name = value.trim().trim_matches('"').trim_matches('\'').trim();
-        if name.is_empty() {
-            continue;
-        }
-
-        match section {
-            "package" if package_name.is_none() => package_name = Some(name.to_string()),
-            "lib" if lib_name.is_none() => lib_name = Some(name.to_string()),
-            _ => {}
-        }
-    }
-
-    let package_name = package_name.ok_or_else(|| {
-        anyhow!(
-            "Could not find [package].name in {}",
-            manifest_path.display()
-        )
-    })?;
-    let lib_name = lib_name.unwrap_or_else(|| package_name.replace('-', "_"));
-
-    Ok((package_name, lib_name))
 }
 
 fn pack_harmony_app(

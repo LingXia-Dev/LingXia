@@ -6,14 +6,13 @@ description = "Native library for LingXia App (builds to .so/.a)"
 build = "build.rs"
 
 [lib]
-name = "lingxia"
+# The SDKs load `liblingxia`; `lingxia build` copies this library to that name.
+name = "app_native"
 # One lib, three crate-types so the same crate can be a Windows rlib dep and
 # still produce Android/Harmony .so / Apple .a. `lingxia build` rustc's only
 # the type the current platform links; `cargo build` of this crate as root
 # would rustc it once per crate-type.
 crate-type = ["cdylib", "staticlib", "rlib"]
-# The SDKs load `liblingxia`, so doctests would see two `lingxia` crates: this lib and the SDK.
-doctest = false
 
 [features]
 # The app's own features. LingXia's are set by `lingxia build` from lingxia.yaml.
