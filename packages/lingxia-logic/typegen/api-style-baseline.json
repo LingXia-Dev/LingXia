@@ -65,11 +65,7 @@
     "SurfaceSwitcherSnapshot.items",
     "TerminalWorkspaceSnapshot.tabs"
   ],
-  "url-type": [
-    "ApplinkOptions.url",
-    "BrowserOpenOptions.url",
-    "CookieSetOptions.url"
-  ],
+  "url-type": [],
   "supports-key": [],
   "throws": [],
   "type-summary": [],

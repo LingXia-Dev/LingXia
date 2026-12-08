@@ -2003,7 +2003,7 @@ export interface LxAppOpenResult {
 
 export interface ApplinkOptions {
   /** `https://` AppLink URL. */
-  url: string;
+  url: string | URL;
 }
 
 export interface ApplinkResult {
@@ -2119,7 +2119,7 @@ export interface BrowserTabRef {
 }
 
 export interface BrowserOpenOptions {
-  url: string;
+  url: string | URL;
   /** Reuse an existing tab id instead of opening a new one. */
   tab?: string;
 }
@@ -2424,7 +2424,7 @@ export type CookieSameSite = 'Lax' | 'Strict' | 'None';
 export interface CookieSetOptions extends BrowserTabRef {
   name: string;
   value: string;
-  url?: string;
+  url?: string | URL;
   domain?: string;
   /** Cookie path (default `/`). */
   path?: string;

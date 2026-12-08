@@ -22,6 +22,17 @@ pub(crate) fn upgrade_authorized(ctx: &JSContext, weak: &Weak<LxApp>) -> JSResul
     Ok(app)
 }
 
+/// The text of a `string | URL` option; a `URL` is read on `href`.
+pub(crate) fn url_text(value: JSValue, field: &str) -> JSResult<String> {
+    if value.is_string() {
+        return value.to_rust();
+    }
+    value
+        .into_object()
+        .and_then(|object| object.get::<_, String>("href").ok())
+        .ok_or_else(|| auto_err(format!("{field} must be a string or a URL")))
+}
+
 /// Resolve any running lxapp by id ("current" = the active app).
 pub(crate) fn resolve_lxapp_by_id(raw: &str) -> JSResult<Arc<LxApp>> {
     lxapp::automation::resolve_lxapp(raw).map_err(auto_err)

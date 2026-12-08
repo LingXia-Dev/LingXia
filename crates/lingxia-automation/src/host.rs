@@ -79,7 +79,7 @@ struct JSOpenResult {
 
 #[derive(FromJSObject)]
 struct ApplinkOpt {
-    url: String,
+    url: JSValue,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -123,7 +123,8 @@ impl JSLxAppManager {
     #[js_method]
     async fn applink(&self, ctx: JSContext, options: ApplinkOpt) -> JSResult<JSApplinkResult> {
         require_host_context(&ctx)?;
-        let url = options.url.trim();
+        let url = crate::resolve::url_text(options.url, "url")?;
+        let url = url.trim();
         if url.is_empty() {
             return Err(auto_err("url must not be empty"));
         }

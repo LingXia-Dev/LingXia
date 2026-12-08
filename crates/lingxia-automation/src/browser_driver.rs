@@ -22,7 +22,7 @@ impl JSBrowserDriver {
 
 #[derive(FromJSObject)]
 struct BrowserOpenOpt {
-    url: String,
+    url: JSValue,
     tab: Option<String>,
 }
 
@@ -188,7 +188,8 @@ impl JSBrowserDriver {
     #[js_method]
     async fn open(&self, ctx: JSContext, options: BrowserOpenOpt) -> JSResult<JSTabResult> {
         require_host_context(&ctx)?;
-        let tab = lingxia_browser::open_and_present(&options.url, options.tab.as_deref())
+        let url = crate::resolve::url_text(options.url, "url")?;
+        let tab = lingxia_browser::open_and_present(&url, options.tab.as_deref())
             .await
             .map_err(|err| auto_err(err.to_string()))?;
         Ok(JSTabResult { tab })
@@ -491,7 +492,7 @@ struct CookiesListOpt {
 struct CookieSetOpt {
     name: String,
     value: String,
-    url: Option<String>,
+    url: Option<JSValue>,
     domain: Option<String>,
     path: Option<String>,
     secure: Option<bool>,
@@ -547,7 +548,11 @@ impl JSBrowserCookies {
             })
             .transpose()?;
         let request = WebViewCookieSetRequest {
-            url: options.url.unwrap_or_default(),
+            url: options
+                .url
+                .map(|url| crate::resolve::url_text(url, "url"))
+                .transpose()?
+                .unwrap_or_default(),
             name: options.name,
             value: options.value,
             domain: options.domain,
