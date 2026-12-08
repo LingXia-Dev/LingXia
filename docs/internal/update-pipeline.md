@@ -223,10 +223,10 @@ failure directly; package visibility makes availability preflight unreliable.
   when no live instance exists: initial process startup, after a real close,
   or on restart. Reopening a still-running session must preserve its bundle
   and WebView. `lx.app.update.apply()` restarts the lxapp.
-- An lxapp with no `lx.app.update.onReady` listener once `onLaunch` settles gets
+- An lxapp with no `lx.app.update.ready.watch` subscriber once `onLaunch` settles gets
   the framework's restart prompt, worded from the Logic SDK strings
   (`i18n/logic/`) in the page language, once per version per Logic start.
-  Registering `onReady` suppresses it; the lxapp then owns the prompt.
+  Subscribing `ready.watch` suppresses it; the lxapp then owns the prompt.
 - If applying a pending update fails, the same open/restart must rebuild from
   the previous installed or bundled package. Do not leave a retired session
   without a replacement. With no usable package, the open still fails.

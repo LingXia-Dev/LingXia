@@ -160,7 +160,7 @@
       "type": "object",
       "properties": {
         "prompt": {
-          "description": "Whether LingXia asks the user to restart into a ready update when the lxapp registers\nno `lx.app.update.onReady`. `false` leaves the update for the next start.",
+          "description": "Whether LingXia asks the user to restart into a ready update when the lxapp registers\nno `lx.app.update.ready.watch`. `false` leaves the update for the next start.",
           "type": "boolean",
           "default": true
         }

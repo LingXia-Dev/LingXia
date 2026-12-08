@@ -162,7 +162,7 @@ const DEVICE_API = [
 ] as const;
 const ORIENTATION_API = LIVE_API;
 const NETWORK_API = ['download', 'sse', 'status', 'upload', 'wifi'] as const;
-const WIFI_API = ['connect', 'current', 'list', 'onConnected'] as const;
+const WIFI_API = ['connect', 'current', 'list', 'onChange'] as const;
 const MEDIA_API = ['compressImage', 'compressVideo', 'imageInfo', 'preview', 'saveToLibrary', 'videoInfo', 'videoThumbnail'] as const;
 const NAV_API = ['back', 'current', 'go', 'isPage', 'leaveApp', 'open', 'reset', 'surface'] as const;
 const TERMINAL_API = ['open'] as const;
@@ -199,7 +199,7 @@ const LX_FILE_API = [
 ] as const;
 const STORAGE_API = ['clear', 'delete', 'get', 'has', 'info', 'list', 'set'] as const;
 const APP_API = ['appearance', 'info', 'language', 'moreActions', 't', 'tabBar', 'update'] as const;
-const APP_UPDATE_API = ['apply', 'onFailed', 'onReady'] as const;
+const APP_UPDATE_API = ['apply', 'onFailed', 'ready'] as const;
 const MORE_ACTIONS_API = ['replace'] as const;
 const AUDIO_API = ['createPlayer', 'loadSound', 'route'] as const;
 const AUDIO_ROUTE_API = LIVE_API;
@@ -545,7 +545,7 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.device',
     members: DEVICE_API,
-    properties: ['hourCycle', 'info', 'orientation', 'permission', 'timeZone'],
+    properties: ['hourCycle', 'info', 'orientation', 'permission', 'screen', 'timeZone'],
   },
   {
     name: 'lx.device.permission',
@@ -569,6 +569,12 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.device.hourCycle',
     layer: 'logic',
     expression: 'lx.device.hourCycle',
+    members: LIVE_API,
+  },
+  {
+    name: 'lx.device.screen',
+    layer: 'logic',
+    expression: 'lx.device.screen',
     members: LIVE_API,
   },
   {
@@ -653,7 +659,8 @@ export const LX_RUNTIME_SURFACES = [
   { name: 'lx.clipboard', layer: 'logic', expression: 'lx.clipboard', members: CLIPBOARD_API },
   { name: 'lx.storage', layer: 'logic', expression: 'lx.storage', members: STORAGE_API },
   { name: 'lx.app', layer: 'logic', expression: 'lx.app', members: APP_API, properties: ['appearance', 'info', 'language', 'moreActions', 'tabBar', 'update'] },
-  { name: 'lx.app.update', layer: 'logic', expression: 'lx.app.update', members: APP_UPDATE_API },
+  { name: 'lx.app.update', layer: 'logic', expression: 'lx.app.update', members: APP_UPDATE_API, properties: ['ready'] },
+  { name: 'lx.app.update.ready', layer: 'logic', expression: 'lx.app.update.ready', members: LIVE_API },
   { name: 'lx.app.moreActions', layer: 'logic', expression: 'lx.app.moreActions', members: MORE_ACTIONS_API },
   {
     name: 'Automation',
@@ -982,6 +989,8 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<DeviceApi['permission'], typeof PERMISSION_API>>,
   AssertTrue<Exact<DeviceApi['timeZone'], typeof LIVE_API>>,
   AssertTrue<Exact<DeviceApi['hourCycle'], typeof LIVE_API>>,
+  AssertTrue<Exact<DeviceApi['screen'], typeof LIVE_API>>,
+  AssertTrue<Exact<LxAppUpdateApi['ready'], typeof LIVE_API>>,
   AssertTrue<Exact<TrayApi, typeof TRAY_API>>,
   AssertTrue<Exact<TrayMenuApi, typeof TRAY_MENU_API>>,
   AssertTrue<Exact<ControlUpdateApi, typeof CONTROL_UPDATE_API>>,
@@ -1068,6 +1077,7 @@ type RuntimeSurfaceTypes = {
   'lx.device.orientation': OrientationApi;
   'lx.device.timeZone': DeviceApi['timeZone'];
   'lx.device.hourCycle': DeviceApi['hourCycle'];
+  'lx.device.screen': DeviceApi['screen'];
   'lx.network': NetworkApi;
   'lx.network.status': NetworkApi['status'];
   'lx.network.wifi': WifiApi;
@@ -1087,6 +1097,7 @@ type RuntimeSurfaceTypes = {
   'lx.storage': Storage;
   'lx.app': LxAppApi;
   'lx.app.update': LxAppUpdateApi;
+  'lx.app.update.ready': LxAppUpdateApi['ready'];
   'lx.app.moreActions': MoreActionsApi;
   'lx.audio': AudioApi;
   'lx.audio.route': AudioRouteApi;

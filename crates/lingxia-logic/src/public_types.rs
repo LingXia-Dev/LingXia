@@ -963,7 +963,7 @@ rong::js_api! {
         /// Result of `lx.network.wifi.connect`: the request was submitted, or the person
         /// declined the system prompt.
         type ConnectWifiResult = r###"{
-    /** The system took the request; `onConnected` reports the join. */
+    /** The system took the request; `onChange` reports the join. */
     status: 'ok';
 } | CanceledResult"###;
 
@@ -2331,7 +2331,7 @@ true
     error?: string;
 }"###;
 
-        /// What `lx.app.update.onReady` receives: the downloaded bundle.
+        /// What `lx.app.update.ready` holds: the downloaded bundle.
         type UpdateReadyInfo = r###"{
     /** The downloaded bundle's version. */
     version?: string;
@@ -2513,11 +2513,8 @@ true
     path: string;
 }"###;
 
-        /// Receives each Wi-Fi connection change.
-        type WifiConnectedCallback = r###"(info: WifiConnectedInfo) => unknown"###;
-
-        /// A Wi-Fi network and whether the device is joined to it.
-        type WifiConnectedInfo = r###"WifiInfo & {
+        /// A Wi-Fi network the device joined or left.
+        type WifiChange = r###"WifiInfo & {
     /** The device is joined to this network now. */
     connected: boolean;
     /** The platform's own word for the connection state, such as `connected`. */

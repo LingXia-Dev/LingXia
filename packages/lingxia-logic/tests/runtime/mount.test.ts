@@ -37,8 +37,8 @@ test("a member the mock was not given rejects E_NOT_SUPPORTED naming itself", as
   }
   const lx = createLxMock();
   await assert.rejects(lx.pick.file(), /lx\.pick\.file is not mocked/);
-  assert.throws(() => lx.device.screen(), (error: { code?: string; message: string }) =>
-    error.code === "E_NOT_SUPPORTED" && error.message.startsWith("lx.device.screen"));
+  assert.throws(() => lx.device.screen.get(), (error: { code?: string; message: string }) =>
+    error.code === "E_NOT_SUPPORTED" && error.message.startsWith("lx.device.screen.get"));
   assert.throws(() => lx.app.info.appId, /lx\.app\.info\.appId is not mocked/);
 });
 

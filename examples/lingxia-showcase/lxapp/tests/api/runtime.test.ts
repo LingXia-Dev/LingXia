@@ -4,13 +4,13 @@ import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
 
-test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
+test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-001");
 
   const result = await app.logic.eval(async ({ lx }) => {
     const app = lx.app.info;
     const device = lx.device.info;
-    const screen = lx.device.screen();
+    const screen = lx.device.screen.get();
     const network = lx.network.status.get();
     const system = lx.device.systemSettings();
     const host = lx.host.info;
@@ -38,7 +38,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
   expect(['dev', 'prod']).toContain(result.env);
 });
 
-test("register and remove portable runtime listeners", { id: "LOGIC-002", covers: ['lx.network.status.watch', 'lx.device.orientation.watch', 'lx.device.onKeyDown', 'lx.device.onKeyUp', 'lx.network.wifi.onConnected'], app: SHOWCASE_APP_ID }, async (t) => {
+test("register and remove portable runtime listeners", { id: "LOGIC-002", covers: ['lx.network.status.watch', 'lx.device.orientation.watch', 'lx.device.onKeyDown', 'lx.device.onKeyUp', 'lx.network.wifi.onChange'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-002");
 
   const result = await app.logic.eval(async ({ lx }) => {
@@ -48,7 +48,7 @@ test("register and remove portable runtime listeners", { id: "LOGIC-002", covers
       lx.device.orientation.watch(callback),
       lx.device.onKeyDown(callback),
       lx.device.onKeyUp(callback),
-      lx.network.wifi.onConnected(callback),
+      lx.network.wifi.onChange(callback),
     ];
     if (unsubscribes.some((off) => typeof off !== 'function')) return false;
     unsubscribes.forEach((off) => off());

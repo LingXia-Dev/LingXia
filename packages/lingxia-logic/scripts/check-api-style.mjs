@@ -168,6 +168,8 @@ const argumentShapeExceptions = new Set([
   // The trailing rest is a type guard that resolves to `[options?]`.
   "defineStore",
 ]);
+// Reading the joined network asks the OS and may need a permission, which a `Live` cannot hold.
+const liveShapeExceptions = new Set(["WifiApi"]);
 // The one call that resolves a handle, because the host says which kind it is.
 const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared"]);
 const settlesAsync = returns => /^Promise<|^\w*Task\b/.test(returns);
@@ -233,7 +235,7 @@ function checkMember(member) {
 function checkFields(type, fields) {
   const names = new Set(fields.map(field => field.name));
   // `current`/`get` beside `onChange` is a value that changes, written the long way.
-  if (names.has("onChange") && (names.has("current") || names.has("get"))) find("live-shape", type);
+  if (names.has("onChange") && (names.has("current") || names.has("get")) && !liveShapeExceptions.has(type)) find("live-shape", type);
   for (const field of fields) {
     if (isGuard(field)) continue;
     const path = `${type}.${field.name}`;

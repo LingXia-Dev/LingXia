@@ -16,7 +16,7 @@
     "getNetworkType": ["lx.network.status.get"],
     "getStorage": ["lx.storage"],
     "getStorageSync": ["lx.storage"],
-    "getSystemInfo": ["lx.device.info", "lx.device.screen"],
+    "getSystemInfo": ["lx.device.info", "lx.device.screen.get"],
     "navigateBack": ["lx.nav.back"],
     "navigateTo": ["lx.nav.go"],
     "navigateToMiniProgram": ["lx.nav.go"],

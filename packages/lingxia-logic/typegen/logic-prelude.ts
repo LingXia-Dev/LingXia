@@ -561,6 +561,12 @@ declare global {
     readonly moreActions: MoreActionsApi;
   }
 
+  /** `lx.app.update`: this lxapp's downloaded update and the restart onto it. */
+  interface LxAppUpdateApi {
+    /** The downloaded update waiting for `apply()`, or `null`: read it and follow it. */
+    readonly ready: Live<UpdateReadyInfo | null>;
+  }
+
   /**
    * `lx.control.tray`: the menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml`
    * declares. Off the desktop every call rejects.
@@ -586,6 +592,9 @@ declare global {
 
     /** The user's clock, 12- or 24-hour: `format` and View pages follow it. */
     readonly hourCycle: Live<'h12' | 'h23'>;
+
+    /** The screen's size in logical pixels and its density: read it and follow it. */
+    readonly screen: Live<ScreenInfo>;
   }
 
   /** `lx.clipboard`: the system clipboard: text, images, and what it holds. */

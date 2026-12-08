@@ -3,7 +3,7 @@ import type { AppearancePreference, ContrastPreference, DeviceOrientation, Live,
 declare const lx: Lx;
 
 const unsubscribeNetwork: () => void = lx.network.status.watch(() => {});
-const unsubscribeWifi: () => void = lx.network.wifi.onConnected(() => {});
+const unsubscribeWifi: () => void = lx.network.wifi.onChange(() => {});
 const unsubscribeOrientation: () => void = lx.device.orientation.watch(() => {});
 const unsubscribeKeyDown: () => void = lx.device.onKeyDown(() => {});
 const unsubscribeKeyUp: () => void = lx.device.onKeyUp(() => {});
@@ -11,10 +11,10 @@ const unsubscribeKeyUp: () => void = lx.device.onKeyUp(() => {});
 // The update manager is a listener set; each subscribe call returns its own
 // unsubscribe handle, same idiom as the rest of the surface.
 const updates = lx.app.update;
-const unsubscribeUpdateReady: () => void = updates.onReady(() => {});
-const secondReady: () => void = updates.onReady(() => {});
+const unsubscribeUpdateReady: () => void = updates.ready.watch(() => {});
 const unsubscribeUpdateFailed: () => void = updates.onFailed(() => {});
-void secondReady;
+const secondFailed: () => void = updates.onFailed(() => {});
+void secondFailed;
 
 // No lx member can remove a listener it did not register.
 // @ts-expect-error offNetworkChange no longer exists
@@ -75,4 +75,4 @@ export type LiveGate = [typeof appearance, typeof appearancePreference, typeof c
 const languages: string[] = [];
 lx.app.language.watch(language => languages.push(language));
 lx.device.onKeyDown(async () => {});
-updates.onReady(info => info.version);
+updates.ready.watch(info => info?.version);

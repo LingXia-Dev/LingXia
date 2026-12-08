@@ -209,14 +209,16 @@ test('reject an empty badge, or one that is neither a string nor a number', {
 
 test('answer update.check with an update or null instead of throwing', {
   id: 'HOSTAPP-UPDATE-001',
-  covers: ['lx.control.update.check', 'lx.app.update.onReady', 'lx.app.update.onFailed'],
+  covers: ['lx.control.update.check', 'lx.app.update.ready.get', 'lx.app.update.ready.watch', 'lx.app.update.onFailed'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-UPDATE-001');
 
   const result = await app.logic.eval(async ({ lx }) => {
     const decision = await lx.control.update.check();
-    const ready = lx.app.update.onReady(() => {});
+    const held = lx.app.update.ready.get();
+    const seen: unknown[] = [];
+    const ready = lx.app.update.ready.watch((update) => { seen.push(update); });
     const failed = lx.app.update.onFailed(() => {});
     ready();
     failed();
@@ -226,11 +228,14 @@ test('answer update.check with an update or null instead of throwing', {
       hasUpdate: decision !== null,
       version: decision ? decision.version : null,
       subscriptions: [typeof ready, typeof failed],
+      // watch starts with what get() reads: the held update, or null.
+      watchStartsWithGet: seen.length === 1 && seen[0] === held,
     };
   });
 
   expect(typeof result.hasUpdate).toBe('boolean');
   expect(result.subscriptions).toEqual(['function', 'function']);
+  expect(result.watchStartsWithGet).toBe(true);
   if (result.hasUpdate) expect(typeof result.version).toBe('string');
   else expect(result.version).toBe(null);
 });

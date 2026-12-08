@@ -35,7 +35,7 @@ Everything under `lx.control`: exit, activate, screenshot, update, autostart,
 serviceEnv, cache, badge, tray, appDisplay, sidebarActions, `terminal.open`, and
 `workspace` (open another lxapp or a declared surface into main or an aside, find,
 list, collapse, restore, move). `lx.control.update` is the product's update; your
-bundle's is `lx.app.update.onReady`.
+bundle's is `lx.app.update.ready`.
 
 `lx.control.preferences` (language, appearance, contrast) also admits control
 surfaces. `lingxia api <member>` shows who may call it (`Callers`).

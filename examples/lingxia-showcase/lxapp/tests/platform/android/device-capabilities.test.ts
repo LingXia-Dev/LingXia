@@ -30,7 +30,7 @@ interface WifiRoundTrip {
 test('scan, read, and observe Wi-Fi on a real radio', {
   skip: androidSkip,
   id: 'ANDROID-WIFI-001',
-  covers: ['lx.network.wifi.list', 'lx.network.wifi.current', 'lx.network.wifi.onConnected'],
+  covers: ['lx.network.wifi.list', 'lx.network.wifi.current', 'lx.network.wifi.onChange'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
   reason: 'needs a device with Wi-Fi on, location services on, and the location permission granted',
@@ -50,7 +50,7 @@ test('scan, read, and observe Wi-Fi on a real radio', {
     }
     const connected = await lx.network.wifi.current();
     // A listener handle must be a function and stay inert after unsubscribe.
-    const off = lx.network.wifi.onConnected(() => {});
+    const off = lx.network.wifi.onChange(() => {});
     const listener = typeof off;
     off();
     off();

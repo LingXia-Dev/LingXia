@@ -47,7 +47,7 @@ export default definePage({
           page.set({ deviceInfo: lx.device.info });
         },
         getScreenInfo() {
-          page.set({ screenInfo: lx.device.screen() });
+          page.set({ screenInfo: lx.device.screen.get() });
         },
         vibrate(style: 'short' | 'long') {
           return lx.device.haptics(style);

@@ -1,6 +1,6 @@
 # Logic-only strings: the logic crate shows them; no native SDK reads them.
 
-# Asked when an lxapp registers no `lx.app.update.onReady`
+# Asked when an lxapp subscribes no `lx.app.update.ready.watch`
 lxapp_update:
   ready_title: "Update ready"
   ready_message: "A new version is ready. Restart now to use it?"

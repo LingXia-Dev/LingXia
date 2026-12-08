@@ -1932,7 +1932,7 @@ impl LxApp {
     }
 
     /// lxapp.json `update.prompt`: whether LingXia asks the user to restart into a ready
-    /// update when the lxapp registers no `onReady`.
+    /// update when the lxapp subscribes no `lx.app.update.ready.watch`.
     pub fn update_prompt_enabled(&self) -> bool {
         self.config().update_prompt()
     }

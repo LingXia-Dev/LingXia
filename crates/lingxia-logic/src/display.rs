@@ -9,7 +9,7 @@ use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use std::cell::Cell;
 use std::rc::Rc;
 
-const DEVICE_ORIENTATION_CHANGE_EVENT: &str = "DeviceOrientationChange";
+pub(crate) const DEVICE_ORIENTATION_CHANGE_EVENT: &str = "DeviceOrientationChange";
 const ORIENTATION_PORTRAIT: &str = "portrait";
 const ORIENTATION_LANDSCAPE: &str = "landscape";
 

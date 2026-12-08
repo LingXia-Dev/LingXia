@@ -50,7 +50,7 @@ argumentContracts({
       ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
     ],
   },
-  'network.wifi.onConnected': {
+  'network.wifi.onChange': {
     feature: 'network.wifi',
     // Subscribing on a host without Wi-Fi is inert rather than refused.
     rows: [['no callback', [], 'E_INVALID_ARG'], ['number callback', [1], 'E_INVALID_ARG']],
