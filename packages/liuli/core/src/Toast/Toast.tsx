@@ -45,11 +45,11 @@ export interface Toaster {
 }
 
 /** The corner toasts show in. */
-export type ToastPosition = 'bottomEnd' | 'bottomStart' | 'topEnd' | 'topStart';
+export type ToastRegionPlacement = 'bottom-end' | 'bottom-start' | 'top-end' | 'top-start';
 
 export interface ToastRegionProps {
-  /** The corner toasts show in: move them off controls the page keeps at the bottom end. @default 'bottomEnd' */
-  position?: ToastPosition;
+  /** The corner toasts show in: move them off controls the page keeps at the bottom end. @default 'bottom-end' */
+  placement?: ToastRegionPlacement;
   /** Room the page keeps on an edge for a bar of its own, in pt, added to the 16 pt gap and the system bars. */
   inset?: { top?: number; bottom?: number; start?: number; end?: number };
   /** The dismiss button's name on every toast: "Dismiss". Defaults to "Dismiss" in the page's language. */
@@ -187,7 +187,7 @@ const edges = (inset: NonNullable<ToastRegionProps['inset']>) => {
   };
 };
 
-function Shown({ entry, regionId, position, inset, dismissLabel, duration, toaster, actions }: { entry: Entry; regionId: string; position: ToastPosition; inset?: ToastRegionProps['inset']; dismissLabel?: string; duration: number; toaster: Toaster; actions: Map<string, () => void> }) {
+function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toaster, actions }: { entry: Entry; regionId: string; placement: ToastRegionPlacement; inset?: ToastRegionProps['inset']; dismissLabel?: string; duration: number; toaster: Toaster; actions: Map<string, () => void> }) {
   // Rests on the middle point; a swipe to either side closes it.
   const swipe = useLocal(1);
   const close = () => toaster.dismiss(entry.id);
@@ -203,7 +203,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
       closeAfter={closeAfter}
       onOpenChange={open => { if (!open) close(); }}
       style={inset && edges(inset)}
-      className={cx(r.region.base, r.region.position[position], r.region.width[isTouch ? 'touch' : 'pointer'])}
+      className={cx(r.region.base, r.region.placement[placement], r.region.width[isTouch ? 'touch' : 'pointer'])}
     >
       <view
         drag="x"
@@ -232,7 +232,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
  * page and reach it with `useToast()`. Each new message is announced, politely unless its tone is
  * danger.
  */
-export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, duration = 5000, children }: ToastRegionProps) {
+export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, duration = 5000, children }: ToastRegionProps) {
   const regionId = useId();
   const queue = useLocal<Entry[]>([]);
   const seq = useLocal(0);
@@ -274,7 +274,7 @@ export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, durat
           data-testid="alert"
         />
       )}
-      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} position={position} inset={inset} dismissLabel={dismissLabel} duration={duration} toaster={toaster} actions={actions} />}
+      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} placement={placement} inset={inset} dismissLabel={dismissLabel} duration={duration} toaster={toaster} actions={actions} />}
     </>
   );
 }

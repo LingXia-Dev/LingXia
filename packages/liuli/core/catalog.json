@@ -25929,17 +25929,17 @@
       ],
       "props": [
         {
-          "name": "position",
-          "type": "ToastPosition",
+          "name": "placement",
+          "type": "ToastRegionPlacement",
           "required": false,
           "description": "The corner toasts show in: move them off controls the page keeps at the bottom end.",
           "values": [
-            "bottomEnd",
-            "bottomStart",
-            "topEnd",
-            "topStart"
+            "bottom-end",
+            "bottom-start",
+            "top-end",
+            "top-start"
           ],
-          "default": "'bottomEnd'"
+          "default": "'bottom-end'"
         },
         {
           "name": "inset",

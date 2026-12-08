@@ -1,4 +1,4 @@
-import type { ToastPosition, ToastTone } from './Toast';
+import type { ToastRegionPlacement, ToastTone } from './Toast';
 
 export const toastParts = {
   region: 'view',
@@ -24,12 +24,12 @@ export const toastRecipe = {
    */
   region: {
     base: 'fixed m-0 p-4 max-w-full transition duration-base ease-standard starting:opacity-0 exit:opacity-0',
-    position: {
-      bottomEnd: 'bottom-0 end-0 justify-end items-end motion-safe:starting:translate-y-2 motion-safe:exit:translate-y-2',
-      bottomStart: 'bottom-0 start-0 justify-end items-start motion-safe:starting:translate-y-2 motion-safe:exit:translate-y-2',
-      topEnd: 'top-0 end-0 justify-start items-end motion-safe:starting:-translate-y-2 motion-safe:exit:-translate-y-2',
-      topStart: 'top-0 start-0 justify-start items-start motion-safe:starting:-translate-y-2 motion-safe:exit:-translate-y-2',
-    } satisfies Record<ToastPosition, string>,
+    placement: {
+      'bottom-end': 'bottom-0 end-0 justify-end items-end motion-safe:starting:translate-y-2 motion-safe:exit:translate-y-2',
+      'bottom-start': 'bottom-0 start-0 justify-end items-start motion-safe:starting:translate-y-2 motion-safe:exit:translate-y-2',
+      'top-end': 'top-0 end-0 justify-start items-end motion-safe:starting:-translate-y-2 motion-safe:exit:-translate-y-2',
+      'top-start': 'top-0 start-0 justify-start items-start motion-safe:starting:-translate-y-2 motion-safe:exit:-translate-y-2',
+    } satisfies Record<ToastRegionPlacement, string>,
     /**
      * A definite width, so the card's message wraps inside it: on a touch screen the whole row, the card
      * taking it up to its 400 pt; with a pointer the 400 pt card and its gap.
