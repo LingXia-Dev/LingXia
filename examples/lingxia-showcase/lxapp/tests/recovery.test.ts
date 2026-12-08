@@ -201,7 +201,7 @@ test('a page that has not drawn shows the outgoing page or its own canvas until 
 // of the page that never drew stays over it.
 test('going back from a page that has not drawn shows the page beneath whole', {
   // Left before the slow-load notice, the page was slow, not failed.
-  id: 'REVEAL-HOLD-002', pageHealth: { blank: false },
+  id: 'REVEAL-HOLD-002', pageHealth: { blank: false }, timeout: 60_000,
   covers: ['view:recovery', 'lx.nav.back'], start: openDemo('recovery'), requires: { chrome: true },
 }, async (t) => {
   try {
@@ -216,7 +216,13 @@ test('going back from a page that has not drawn shows the page beneath whole', {
   await new Promise<void>((resolve) => setTimeout(resolve, 2_600));
   await t.app.nav.back();
   await t.waitFor(() => t.app.nav.current(), { until: (current) => !current.path.includes('spec-stall') });
-  await new Promise<void>((resolve) => setTimeout(resolve, 400));
+  // The host may slide the page beneath in once it has drawn; it ends whole, then stays whole.
+  // A window screenshot can take seconds on a phone: leave room for a few.
+  await t.waitFor(() => pageArea(t), {
+    until: (area) => mostly(area, (px, i) => near(px, beneath[i], 12)),
+    timeout: 15_000,
+    message: 'after going back the page beneath never showed whole',
+  });
   for (const end = Date.now() + 1_500; Date.now() < end;) {
     const area = await pageArea(t);
     if (!mostly(area, (px, i) => near(px, beneath[i], 12))) {
