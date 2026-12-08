@@ -18,6 +18,9 @@ pub enum UpdateError {
     ResourceNotFound(String),
     #[error("I/O error: {0}")]
     Io(String),
+    /// The device has no room for the package: `E_IO` `storageFull`.
+    #[error("the device storage is full: {0}")]
+    StorageFull(String),
     #[error("runtime error: {0}")]
     Runtime(String),
 }
@@ -106,6 +109,9 @@ impl From<UpdateError> for lingxia_error::Error {
             }
             UpdateError::ResourceNotFound(detail) => Error::not_found(detail),
             UpdateError::Io(detail) => Error::new(lingxia_error::code::IO, detail),
+            UpdateError::StorageFull(detail) => {
+                Error::new(lingxia_error::code::IO, detail).with_reason("storageFull")
+            }
             UpdateError::Runtime(detail) => Error::internal(detail),
         }
     }

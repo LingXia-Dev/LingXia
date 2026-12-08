@@ -248,9 +248,20 @@ pub(super) fn resolve_sound_source(
 /// temp writer; over it, `path` is removed.
 pub(super) fn ensure_temp_quota(app: &LxApp, path: &Path, bytes: u64) -> Result<(), AudioError> {
     lingxia_service::storage::ensure_temp_quota(&app.temp_dir, path, bytes).map_err(|error| {
+        let (used_bytes, requested_bytes) = match error {
+            lingxia_service::storage::StorageQuotaError::Exceeded {
+                used_bytes,
+                requested_bytes,
+                ..
+            } => (used_bytes, requested_bytes),
+            lingxia_service::storage::StorageQuotaError::DestinationExists => (None, None),
+        };
         AudioError::new(
-            AudioErrorCode::SourceTooLarge,
-            format!("temporary storage is full: {}", error.detail()),
+            AudioErrorCode::StorageQuota {
+                used_bytes,
+                requested_bytes,
+            },
+            error.to_error().message().to_string(),
         )
     })
 }

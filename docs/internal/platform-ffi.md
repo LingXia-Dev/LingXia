@@ -39,6 +39,9 @@ media) plus standalone opt-in traits (input/gesture, screenshot, video player).
   target OS.
 - **Notification activation envelope**: Android, HarmonyOS, and Windows share the `lxnotify:v1:`
   URI/launch prefix for notification tap routing; Apple carries the payload in `userInfo`.
+- **Free functions for stateless OS facts**: what needs no `Platform` instance and must work
+  before init (`disk_space`, `same_volume`) is a free function defined on every target,
+  returning `None` where the OS cannot say, not a trait method.
 - **Windows layer decoupling**: because `lingxia-platform` (Layer 2) cannot depend on
   `lingxia-windows-sdk` (Layer 6), Windows host hooks register into `lingxia-platform` and
   `lingxia-windows-contract` during startup.

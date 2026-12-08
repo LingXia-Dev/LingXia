@@ -24,6 +24,13 @@ may change between releases.
 Downloads stage in a private location and move into place on success, so a
 failed or canceled download never leaves a partial final file; pausing keeps
 the staging for `resume()`, and identical URLs may download concurrently.
+Downloads bound for temp stage apart from the rest; their staging, active or
+paused, counts toward the session's temp limit but is never evicted by it, and a
+file moving out of it is counted once. Downloads bound for userdata stage apart
+too: their staging is room userdata already promised, so another userdata
+download is bounded by userdata (and host-wide) room less it. Only the bound
+sees that staging; `lx.fs` writes do not, and finalisation rechecks the real
+quota. Staging bound for Downloads counts nowhere.
 `lx.fs` final writes use a sibling temp file and rename/replace. A publish
 that must not overwrite uses the OS's exclusive rename, so a file that appears
 meanwhile is never replaced.
@@ -38,20 +45,85 @@ persistent caller never joins, since it owns its own task record.
 
 A download in `lingxia-transfer` may carry an optional bound on persisted
 bytes. The cumulative size, resumed data included, is checked before each chunk
-is written, and an oversized transfer is never published. The bound is part of
-concurrent-download matching, so a bounded consumer cannot join an unlimited
-transfer.
+is written, a declared `Content-Length` over it fails before the body is read,
+and an oversized transfer is never published; it fails `TooLarge`. The bound is
+part of concurrent-download matching, so a bounded consumer cannot join an
+unlimited transfer.
+
+`lx.network.download` bounds each run by the smallest of its destination's quota
+room (temp limit less other temp-bound staging, userdata and host-wide room)
+and, where free space alone is tighter than those, the volume's room once
+LingXia's caches are given up, plus its own part file. The usercache figure in
+that room is reused for 30 seconds, so a burst of downloads scans once. An oversized download
+fails with the limit it hit (`storageQuotaExceeded`, or `storageFull`) at the headers
+when the size is declared, and at that byte otherwise. Finalisation checks the
+quotas again, since the room is measured when the run starts.
 
 ## Eviction triggers
 
+The usercache limit is a tenth of the volume between 256 MiB and 2 GiB, fixed
+once by `init_storage` (2 GiB before it, or where the volume cannot be
+measured); the limits that refuse writes (temp, userdata, host) stay fixed,
+since on a small device the disk's own `storageFull` is the truthful bound for
+them. `E_QUOTA` data carries `usedBytes`, what counted toward the limit when
+the write was refused (staging promised to other downloads included), for
+every limit but `host`, and `requestedBytes`, the size of the file being
+written, when known. The KV store's 20 MiB cap stays `E_OUT_OF_RANGE`: it
+bounds a value range of the engine store, not a LingXia storage quota.
+
 Usercache cleanup runs at host startup, on usercache writes, and app-wide when
-total storage nears `appStorageMaxSizeMB`. A freshly written file is never
+total storage nears the app-wide limit (`APP_STORAGE_MAX_BYTES` in `lingxia-service`). A freshly written file is never
 evicted by the write that stored it. Access time is refreshed by `LxFile`
 reads, `readDir` (of the files it lists), `stat`, `exists`, copy/move from usercache, and WebView
 `lx://usercache` loads that reach the scheme handler.
 
-On `ENOSPC`, `lx.fs` writes and `downloadFile` finalization evict LRU usercache
-(never userdata) and retry once; a second failure surfaces the IO error.
+## Disk space
+
+Limits count only LingXia's own bytes; the device's free space is read from the
+volume by `lingxia_platform::disk_space` (`statvfs`, `GetDiskFreeSpaceExW`), and
+`same_volume` compares devices, or drive letters and shares on Windows. Two
+figures: what a write can count on
+(on Apple, Foundation's important-usage capacity, which includes space the OS
+purges on demand) bounds downloads; what is free now decides eviction and the
+reserve, since the OS purges lazily. Android's allocatable bytes are not used:
+they hold only for writes made through `allocateBytes`. Caches count as room only on the
+volume they live on, and room is always made on the volume of the write that
+needs it.
+
+Room comes, in order, from garbage (temp of ended sessions, installs and staged
+archives no record points at), the HTTP store, then usercache LRU across lxapps;
+userdata and a write's own source and destination never. A write takes room
+only all or nothing: when everything on the volume cannot hold it, nothing is
+deleted and it fails `E_IO` `storageFull` with `bytesToFree`, what the user
+must free beyond LingXia's caches. Room is made in the usercache root
+`init_storage` registered; before it only garbage and the HTTP store give room.
+
+- **Reserve.** 5 % of the volume, at most 512 MiB and at least 64 MiB: about the
+  OS's own low-storage line. At startup, below it, LingXia frees best effort
+  toward it, sparing usercache used in the last five minutes; a pass that falls
+  short waits ten minutes before scanning again. Still short after it, the
+  WebView's own HTTP cache is cleared: unmeasured and async, it never joins a
+  write's room. The reserve never refuses a
+  write and is not kept on the write path.
+- **After `ENOSPC`** a write asks for its bytes plus the reserve when the
+  caches can give that, else its bytes plus 1 MiB: a nearly full APFS volume
+  cannot write all the free space it reports (about 11 MB short on a 400 MB
+  volume), so the bytes alone are not enough.
+- **`lx.fs` writes** make room on `ENOSPC` and retry once. So do KV `set`,
+  `delete` and `clear` on the engine store's `storage_full` (a copy-on-write
+  store needs room even to delete); the engine reopens a store an I/O failure
+  poisoned.
+- **Downloads** are bounded before the body arrives (below). With a declared
+  size, the headers make room for the rest before any body byte is written,
+  then top up toward the reserve best effort, so a download never fills the
+  volume to its last byte. A full device mid-body (or at the part file) fails
+  `StorageFull` in the transfer but keeps its part, makes room for the rest and
+  resumes once, unless a pause or cancel landed meanwhile; with no declared
+  size it frees what it can up to the reserve and resumes if that freed
+  anything. A destination on another volume bounds the download by that
+  volume's room too, since the final move is then a full copy.
+- **Packages** (lxapp and plugin updates, host-app updates) keep their `.part`
+  on a full device, free what they can once and resume, then fail `storageFull`.
 
 ## HTTP store
 

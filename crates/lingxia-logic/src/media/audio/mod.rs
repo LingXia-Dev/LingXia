@@ -110,6 +110,8 @@ pub(super) fn audio_error_meta(error: &AudioError) -> (&'static str, Option<&'st
             (rong::error::E_INVALID_ARG, None)
         }
         AudioErrorCode::SourceTooLarge => (rong::error::E_OUT_OF_RANGE, None),
+        AudioErrorCode::StorageQuota { .. } => ("E_QUOTA", Some("storageQuotaExceeded")),
+        AudioErrorCode::StorageFull => (rong::error::E_IO, Some("storageFull")),
         AudioErrorCode::SourceNotFound => (rong::error::E_NOT_FOUND, None),
         AudioErrorCode::NetworkDenied => (rong::error::E_PERMISSION_DENIED, None),
         AudioErrorCode::Network => (rong::error::E_NETWORK, None),
@@ -136,6 +138,19 @@ pub(super) fn audio_js_error(error: &AudioError) -> RongJSError {
             HostError::new(rong::error::E_OUT_OF_RANGE, &error.message)
                 .with_detail(&error.message)
                 .into()
+        }
+        AudioErrorCode::StorageQuota {
+            used_bytes,
+            requested_bytes,
+        } => crate::fs::storage::quota_error_to_js(
+            lingxia_service::storage::StorageQuotaError::exceeded(
+                lingxia_service::storage::Quota::Temp,
+                used_bytes,
+                requested_bytes,
+            ),
+        ),
+        AudioErrorCode::StorageFull => {
+            crate::fs::storage::storage_full_to_js(lingxia_service::storage::StorageShort::unknown())
         }
         AudioErrorCode::SourceNotFound => crate::i18n::js_resource_not_found_error(&error.message),
         AudioErrorCode::NetworkDenied => {

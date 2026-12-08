@@ -47,6 +47,8 @@ rong::js_api! {
 /// @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
 /// such a host opens the library without asking.
 /// @throws {E_ABORT} `signal` aborted; the source sheet is closed.
+/// @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_INTERNAL} The picker failed or returned an invalid payload.
 async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JSResult<JSObject> {
     let opts = options.0.unwrap_or_default();
@@ -308,12 +310,15 @@ async fn run_pick(
                         |dest_path| {
                             let result = fs::copy(&source_path, dest_path);
                             result.map(|_| ()).map_err(|e| {
-                                js_internal_error(format!(
-                                    "pick.media failed to copy temp file into cache (src={}, dest={}): {}",
-                                    source_path.display(),
-                                    dest_path.display(),
-                                    e
-                                ))
+                                let _ = fs::remove_file(dest_path);
+                                crate::fs::storage::write_error_to_js(
+                                    e,
+                                    &format!(
+                                        "pick.media failed to copy temp file into cache (src={}, dest={})",
+                                        source_path.display(),
+                                        dest_path.display(),
+                                    ),
+                                )
                             })
                         },
                     )?;

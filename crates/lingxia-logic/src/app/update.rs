@@ -425,6 +425,9 @@ fn js_error_from_update_error(error: UpdateError) -> rong::RongJSError {
         ))
         .into(),
         UpdateError::ResourceNotFound(detail) => js_resource_not_found_error(detail),
+        error @ UpdateError::StorageFull(_) => {
+            crate::i18n::host_error(&lingxia_error::Error::from(error)).into()
+        }
         UpdateError::Io(detail) | UpdateError::Runtime(detail) => js_internal_error(detail),
     }
 }

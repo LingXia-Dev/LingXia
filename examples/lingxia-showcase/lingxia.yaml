@@ -102,9 +102,3 @@ appLinks:
 splash:
   image: design/splash.png
   mark: design/splash-mark.png
-
-storage:
-  tempMaxSizeMB: 1024
-  cacheMaxSizeMB: 2048
-  dataMaxSizeMB: 4096
-  appStorageMaxSizeMB: 16384

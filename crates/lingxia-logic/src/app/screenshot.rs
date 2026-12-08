@@ -1,8 +1,5 @@
 use crate::authorization::{self, LogicRoute};
-use crate::i18n::{
-    js_error, js_error_from_business_code_with_detail, js_internal_error,
-    js_service_unavailable_error,
-};
+use crate::i18n::{js_error, js_internal_error, js_service_unavailable_error};
 use lingxia_platform::traits::screenshot::AppScreenshot;
 use lingxia_service::storage;
 use lxapp::LxApp;
@@ -53,7 +50,8 @@ rong::js_api! {
 /// restricted to the Control app, like the other host-level APIs on `lx.host`.
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-/// @throws {E_INVALID_ARG} The image would go over the temporary storage quota.
+/// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_INTERNAL} The window could not be captured.
 async fn app_screenshot(
     ctx: JSContext,
@@ -83,11 +81,11 @@ async fn app_screenshot(
 
     let path = generate_output_path(&lxapp.temp_dir)?;
     fs::write(&path, &bytes).map_err(|err| {
-        js_internal_error(format!(
-            "screenshot failed to write {}: {}",
-            path.display(),
-            err
-        ))
+        let _ = fs::remove_file(&path);
+        crate::fs::storage::write_error_to_js(
+            err,
+            &format!("screenshot failed to write {}", path.display()),
+        )
     })?;
     ensure_temp_output_quota(&lxapp, &path)?;
 
@@ -123,7 +121,7 @@ fn generate_output_path(cache_root: &Path) -> JSResult<PathBuf> {
 fn ensure_temp_output_quota(lxapp: &LxApp, path: &Path) -> JSResult<()> {
     let size = storage::path_size(path);
     storage::ensure_temp_quota(&lxapp.temp_dir, path, size)
-        .map_err(|err| js_error_from_business_code_with_detail(1002, err.detail()))
+        .map_err(crate::fs::storage::quota_error_to_js)
 }
 
 /// Read width/height from the PNG IHDR header (always the first chunk).

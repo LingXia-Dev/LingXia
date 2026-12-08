@@ -28,6 +28,8 @@ const DOWNLOAD_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(750);
 const DOWNLOAD_MAX_RETRY_DELAY: Duration = Duration::from_secs(5);
 pub(crate) const DOWNLOAD_CANCELED_ERROR: &str = "Download canceled";
 pub(crate) const DOWNLOAD_PAUSED_ERROR: &str = "Download paused";
+const DOWNLOAD_TOO_LARGE_ERROR: &str = "download exceeds byte limit";
+const DOWNLOAD_STORAGE_FULL_ERROR: &str = "no space left on the device";
 static USER_CACHE_DOWNLOADS: OnceLock<DashMap<String, SharedDownloadRegistration>> =
     OnceLock::new();
 static TARGET_PATH_DOWNLOADS: OnceLock<DashMap<String, SharedTargetPathDownload>> = OnceLock::new();
@@ -201,6 +203,10 @@ pub enum DownloadFailureKind {
     Connection,
     AccessDenied,
     Canceled,
+    /// The body is, or grew, larger than `DownloadBehavior::max_bytes`.
+    TooLarge,
+    /// The device ran out of space; the part file is kept for a resume.
+    StorageFull,
     Internal,
 }
 
@@ -303,7 +309,33 @@ struct DownloadAttemptFailure {
     retryable: bool,
 }
 
+/// A write refused for lack of space: a full device, or an OS quota on the app.
+pub fn is_storage_full(error: &std::io::Error) -> bool {
+    if matches!(
+        error.kind(),
+        std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded
+    ) {
+        return true;
+    }
+    // ENOSPC wrapped where its kind was lost.
+    cfg!(unix) && error.raw_os_error() == Some(28)
+}
+
+/// A local IO failure: a full device is `StorageFull`, anything else internal.
+fn io_failure_kind(error: &std::io::Error) -> DownloadFailureKind {
+    if is_storage_full(error) {
+        DownloadFailureKind::StorageFull
+    } else {
+        DownloadFailureKind::Internal
+    }
+}
+
 fn classify_transport_download_failure(error: &str) -> DownloadFailureKind {
+    match error {
+        DOWNLOAD_TOO_LARGE_ERROR => return DownloadFailureKind::TooLarge,
+        DOWNLOAD_STORAGE_FULL_ERROR => return DownloadFailureKind::StorageFull,
+        _ => {}
+    }
     let lower = error.trim().to_ascii_lowercase();
     if lower == DOWNLOAD_CANCELED_ERROR.to_ascii_lowercase()
         || lower == DOWNLOAD_PAUSED_ERROR.to_ascii_lowercase()
@@ -799,7 +831,8 @@ async fn reserve_unique_download_path(root: &Path, filename: &str) -> std::io::R
     }
 }
 
-fn part_path_for(target: &Path) -> PathBuf {
+/// Where a download to `target` keeps its bytes until it completes.
+pub fn part_path_for(target: &Path) -> PathBuf {
     target.with_extension("part")
 }
 
@@ -1060,11 +1093,15 @@ async fn write_chunk(
         .max_bytes
         .is_some_and(|limit| progress.downloaded.saturating_add(chunk.len() as u64) > limit)
     {
-        return Err("download exceeds byte limit".into());
+        return Err(DOWNLOAD_TOO_LARGE_ERROR.into());
     }
-    file.write_all(chunk)
-        .await
-        .map_err(|e| format!("write chunk failed: {}", e))?;
+    file.write_all(chunk).await.map_err(|e| {
+        if is_storage_full(&e) {
+            DOWNLOAD_STORAGE_FULL_ERROR.to_string()
+        } else {
+            format!("write chunk failed: {}", e)
+        }
+    })?;
     progress.downloaded += chunk.len() as u64;
     resume_meta.downloaded = progress.downloaded;
 
@@ -1284,26 +1321,6 @@ async fn run_download_attempt(
         resume_offset = 0;
     }
 
-    let mut file = match OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(!append_mode)
-        .append(append_mode)
-        .open(part_path)
-        .await
-    {
-        Ok(file) => file,
-        Err(e) => {
-            return Err(DownloadAttemptFailure {
-                kind: DownloadFailureKind::Internal,
-                error: format!("open temp file failed: {}", e),
-                downloaded_bytes: resume_offset,
-                total_bytes: None,
-                retryable: false,
-            });
-        }
-    };
-
     let content_range_total = header_to_string(&response.headers, header::CONTENT_RANGE)
         .and_then(|value| parse_content_range_total(&value));
     let content_len_header = header_to_string(&response.headers, header::CONTENT_LENGTH)
@@ -1317,6 +1334,38 @@ async fn run_download_attempt(
             }
         })
     });
+    // A declared size over the bound fails before any body byte is read.
+    if let Some(total) = total_bytes
+        && task.behavior.max_bytes.is_some_and(|limit| total > limit)
+    {
+        return Err(DownloadAttemptFailure {
+            kind: DownloadFailureKind::TooLarge,
+            error: DOWNLOAD_TOO_LARGE_ERROR.into(),
+            downloaded_bytes: resume_offset,
+            total_bytes,
+            retryable: false,
+        });
+    }
+
+    let mut file = match OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(!append_mode)
+        .append(append_mode)
+        .open(part_path)
+        .await
+    {
+        Ok(file) => file,
+        Err(e) => {
+            return Err(DownloadAttemptFailure {
+                kind: io_failure_kind(&e),
+                error: format!("open temp file failed: {}", e),
+                downloaded_bytes: resume_offset,
+                total_bytes: None,
+                retryable: false,
+            });
+        }
+    };
     let etag = header_to_string(&response.headers, header::ETAG);
     let last_modified = header_to_string(&response.headers, header::LAST_MODIFIED);
 
@@ -1471,6 +1520,8 @@ async fn run_download_attempt(
             kind: classify_transport_download_failure(&error),
             retryable: error != DOWNLOAD_CANCELED_ERROR
                 && error != DOWNLOAD_PAUSED_ERROR
+                && error != DOWNLOAD_TOO_LARGE_ERROR
+                && error != DOWNLOAD_STORAGE_FULL_ERROR
                 && is_retryable_transport_error(&error),
             error,
             downloaded_bytes: progress.downloaded,
@@ -1480,9 +1531,20 @@ async fn run_download_attempt(
 
     if let Err(e) = file.flush().await {
         save_resume_metadata(task, &resume_meta).await;
+        let (kind, error) = if is_storage_full(&e) {
+            (
+                DownloadFailureKind::StorageFull,
+                DOWNLOAD_STORAGE_FULL_ERROR.to_string(),
+            )
+        } else {
+            (
+                DownloadFailureKind::Internal,
+                format!("flush failed: {}", e),
+            )
+        };
         return Err(DownloadAttemptFailure {
-            kind: DownloadFailureKind::Internal,
-            error: format!("flush failed: {}", e),
+            kind,
+            error,
             downloaded_bytes: progress.downloaded,
             total_bytes,
             retryable: false,
@@ -1502,8 +1564,8 @@ async fn run_download_attempt(
         let _ = fs::remove_file(part_path).await;
         clear_resume_metadata(task).await;
         return Err(DownloadAttemptFailure {
-            kind: DownloadFailureKind::Internal,
-            error: "download exceeds byte limit".into(),
+            kind: DownloadFailureKind::TooLarge,
+            error: DOWNLOAD_TOO_LARGE_ERROR.into(),
             downloaded_bytes: part_len,
             total_bytes,
             retryable: false,
@@ -1557,7 +1619,7 @@ async fn run_download_task(
     if let Err(e) = fs::create_dir_all(&task.root_dir).await {
         return Err(emit_failed(
             &mut on_event,
-            DownloadFailureKind::Internal,
+            io_failure_kind(&e),
             url,
             format!("create download dir failed: {}", e),
             0,
@@ -1992,9 +2054,9 @@ async fn download_to_user_cache_attempt(
             .unwrap_or(0);
         if behavior.max_bytes.is_some_and(|limit| size > limit) {
             return Err(DownloadFailure::new(
-                DownloadFailureKind::InvalidRequest,
+                DownloadFailureKind::TooLarge,
                 url,
-                "cached download exceeds byte limit",
+                DOWNLOAD_TOO_LARGE_ERROR,
                 size,
                 Some(size),
             ));
@@ -2737,7 +2799,7 @@ mod tests {
             )
             .await
             .unwrap_err();
-            assert!(failure.error.contains("byte limit"));
+            assert_eq!(failure.kind, DownloadFailureKind::TooLarge);
             server.await.unwrap();
             let cache_root = user_cache_download_root(&root);
             let target = stable_target_path_for_key(
@@ -2761,7 +2823,7 @@ mod tests {
             )
             .await
             .unwrap_err();
-            assert!(failure.error.contains("byte limit"));
+            assert_eq!(failure.kind, DownloadFailureKind::TooLarge);
             // Server is gone: this must use the existing URL cache, without a request.
             let hit = download_to_user_cache_with_behavior(
                 None,

@@ -60,6 +60,8 @@ pub(crate) const STATE_REASONS: &[(&str, &str)] = &[
     ("audioDisposed", rong::error::E_INVALID_STATE),
     ("audioInterrupted", rong::error::E_INVALID_STATE),
     ("audioNotLoaded", rong::error::E_INVALID_STATE),
+    ("storageQuotaExceeded", "E_QUOTA"),
+    ("storageFull", rong::error::E_IO),
 ];
 
 /// Whether a reason is one `LxErrorReason` lists.
@@ -289,8 +291,12 @@ mod tests {
         let registry = std::fs::read_to_string(lxapp.join("registry.rs")).unwrap();
         let body = &registry[registry.find("fn unavailable_reason").unwrap()..];
         raised.extend(quoted_after(&body[..body.find("\n}").unwrap()], "=>"));
+        let storage =
+            std::fs::read_to_string(root.join("../lingxia-service/src/storage.rs")).unwrap();
+        raised.extend(quoted_after(&storage, ".with_reason("));
         let update = std::fs::read_to_string(root.join("../lingxia-update/src/error.rs")).unwrap();
         raised.extend(quoted_after(&update, "APP_INCOMPATIBLE_REASON: &str ="));
+        raised.extend(quoted_after(&update, ".with_reason("));
         raised
     }
 

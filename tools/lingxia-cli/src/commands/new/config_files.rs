@@ -283,14 +283,6 @@ mod tests {
         assert_eq!(app.home_app_id.as_deref(), Some("lingxia.lxapp.demo"));
         // lingxiaId defaults to the namespaced host publish id.
         assert_eq!(app.lingxia_id.as_deref(), Some("lingxia.app.demo"));
-        let storage = lingxia
-            .storage
-            .as_ref()
-            .expect("storage config should exist");
-        assert_eq!(storage.temp_max_size_mb, Some(1024));
-        assert_eq!(storage.cache_max_size_mb, Some(2048));
-        assert_eq!(storage.data_max_size_mb, Some(4096));
-        assert_eq!(storage.app_storage_max_size_mb, Some(16384));
 
         let all_platforms = render_host_config(
             &ProjectConfig {

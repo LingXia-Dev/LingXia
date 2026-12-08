@@ -1,7 +1,4 @@
-use crate::i18n::{
-    js_error, js_error_from_business_code_with_detail, js_internal_error,
-    js_invalid_parameter_error,
-};
+use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use lingxia_platform::traits::media_runtime::{CompressImageRequest, MediaRuntime};
 use lingxia_service::storage;
 use lxapp::LxApp;
@@ -115,7 +112,9 @@ async fn get_image_info_api(ctx: JSContext, path: String) -> JSResult<ImageInfo>
 /// ```
 ///
 /// @throws {E_NOT_FOUND} No file at the path.
-/// @throws {E_INVALID_ARG} A path the lxapp may not read, or output over the temporary storage quota.
+/// @throws {E_INVALID_ARG} A path the lxapp may not read.
+/// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_INVALID_DATA} The file is not an image the platform can decode.
 /// @throws {E_INTERNAL} The image could not be re-encoded.
 async fn compress_image_api(
@@ -205,7 +204,7 @@ fn generate_compress_output_path(cache_root: &Path) -> JSResult<PathBuf> {
 fn ensure_temp_output_quota(lxapp: &LxApp, path: &Path) -> JSResult<()> {
     let size = storage::path_size(path);
     storage::ensure_temp_quota(&lxapp.temp_dir, path, size)
-        .map_err(|err| js_error_from_business_code_with_detail(1002, err.detail()))
+        .map_err(crate::fs::storage::quota_error_to_js)
 }
 
 fn infer_mime_from_path(path: &str) -> &'static str {

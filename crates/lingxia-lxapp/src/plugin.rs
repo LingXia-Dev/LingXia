@@ -489,7 +489,12 @@ async fn download_plugin_archive(
         ),
     )
     .await
-    .map_err(|e| lingxia_error::Error::network(format!("{plugin_id}: {e}")))?;
+    .map_err(|e| match e {
+        lingxia_service::package_download::PackageDownloadError::StorageFull(_) => {
+            lingxia_service::storage::StorageShort::unknown().into()
+        }
+        e => lingxia_error::Error::network(format!("{plugin_id}: {e}")),
+    })?;
     touch_modified_time(&archive_path);
     Ok(archive_path)
 }

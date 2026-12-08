@@ -625,14 +625,15 @@ declare global {
     readonly status: Live<NetworkInfo>;
 
     /**
-     * Download over HTTP(S), streamed to disk. Returns the task before the
-     * transfer starts: `result` settles once, iterating streams progress,
-     * `cancel()` aborts.
+     * Download over HTTP(S) to disk; the task's `result` settles once, iterating it streams progress.
      * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
      * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
      * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
      * @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
      * @throws {E_TIMEOUT} The server stopped answering (on `result`).
+     * @throws {E_ALREADY_EXISTS} A file already at `to`.
+     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`, on `result`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`, on `result`.
      */
     download(url: string | URL, options: DownloadsDownloadOptions): DownloadTask<DownloadsDownloadResult>;
     /** Download to a durable path under `lx://userdata`, named by `to`. */
@@ -647,7 +648,6 @@ declare global {
     ): DownloadTask<AppTempDownloadResult>;
     /** Download where `to` says, when it is not known until run time. */
     download(url: string | URL, options?: AppDownloadOptions): DownloadTask<AppDownloadResult>;
-    /** Download with any options, when the destination is not known until run time. */
     download(url: string | URL, options?: DownloadOptions): DownloadTask<DownloadResult>;
   }
 
@@ -786,7 +786,7 @@ export type Storage<S extends object = Record<string, JsonValue>> = {
    * Stores a JSON value under `key`, replacing any value there.
    * @throws {E_OUT_OF_RANGE} The key is over 1 KiB, the value over 5 MiB, or the store would pass 20 MiB.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
-   * @throws {E_IO} The database could not be read or written.
+   * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */
   set<T>(...entry: Readonly<StorageEntry<S, T>>): Promise<void>;
   /**
@@ -798,13 +798,13 @@ export type Storage<S extends object = Record<string, JsonValue>> = {
   /**
    * Removes the key; a missing key is fine.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
-   * @throws {E_IO} The database could not be read or written.
+   * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */
   delete(key: StorageKey<S>): Promise<void>;
   /**
    * Removes every key, including ones outside the schema.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
-   * @throws {E_IO} The database could not be read or written.
+   * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */
   clear(): Promise<void>;
   /**
@@ -1108,15 +1108,16 @@ export type AudioApi = {
      */
     createPlayer(options?: AudioPlayerOptions): AudioPlayer;
     /**
-     * Preload a short effect for low-latency, polyphonic playback. A remote URL is fetched once
-     * into the host's HTTP cache; loading it again needs no network while the entry is fresh.
+     * Preload a short effect for low-latency, polyphonic playback; a remote URL is fetched once into the HTTP cache.
      * @supports audio
      * @throws {E_NOT_SUPPORTED} This host has no audio backend, or the format cannot be decoded (`reason: 'audioFormatUnsupported'`).
      * @throws {E_INVALID_ARG} Malformed source or options.
      * @throws {E_NOT_FOUND} No file at the local `lx://` path, or the server answered 404.
      * @throws {E_PERMISSION_DENIED} Remote host is not allowed by the network policy.
      * @throws {E_NETWORK} The remote fetch failed.
-     * @throws {E_OUT_OF_RANGE} Sound exceeds the 10 MiB cap, or temporary storage is full.
+     * @throws {E_OUT_OF_RANGE} Sound exceeds the 10 MiB cap.
+     * @throws {E_QUOTA} Staging the sound would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INVALID_DATA} Decoding failed.
      * @throws {E_ABORT} `signal` aborted while loading.
      */
@@ -2298,8 +2299,10 @@ export type LxAppUpdateApi = globalThis.LxAppUpdateApi;
  * - `audioDisposed` with `E_INVALID_STATE`
  * - `audioInterrupted` with `E_INVALID_STATE`
  * - `audioNotLoaded` with `E_INVALID_STATE`
+ * - `storageQuotaExceeded` with `E_QUOTA`
+ * - `storageFull` with `E_IO`
  */
-export type LxErrorReason = 'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded';
+export type LxErrorReason = 'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull';
 
 export type MediaApi = globalThis.MediaApi;
 
@@ -3352,6 +3355,12 @@ export type SseStream = AsyncIterable<SseMessage> & {
     readonly url: string;
 };
 
+/** `data` of an `E_IO` `storageFull` error: the device is full even after LingXia gave up its caches. Ask the person to free space on the device. */
+export type StorageFullErrorData = {
+    /** Bytes the person must still free, when LingXia could measure it. */
+    bytesToFree?: number;
+};
+
 /** Current persistent-storage usage and configured limits. */
 export type StorageInfo = {
     /** Stored data, in bytes. */
@@ -3360,6 +3369,18 @@ export type StorageInfo = {
     limitBytes: number;
     /** Number of stored keys; `list()` names them. */
     keys: number;
+};
+
+/** `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass. */
+export type StorageQuotaErrorData = {
+    /** Which limit: one session's temp files, this lxapp's usercache or userdata, or every lxapp in the host together. */
+    quota: 'temp' | 'usercache' | 'userdata' | 'host';
+    /** The limit in bytes. */
+    limitBytes: number;
+    /** Bytes counted toward the limit when the write was refused. Absent for `host`, mostly other lxapps' bytes. */
+    usedBytes?: number;
+    /** Size of the file being written, when known. */
+    requestedBytes?: number;
 };
 
 /** A stream a page player plays from a provider the host registered. */
@@ -4572,8 +4593,9 @@ declare global {
      * ```ts
      * await lx.fs.write('notes/today.md', { data: '# Today' });
      * ```
-     * @throws {E_INVALID_ARG} A read-only path, data that does not encode, or a write over
-     * the storage quota.
+     * @throws {E_INVALID_ARG} A read-only path, or data that does not encode.
+     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_ALREADY_EXISTS} A file already there with `overwrite: false`.
      */
     write(path: ManagedPath, options: FsWriteOptions): Promise<void>;
@@ -4584,8 +4606,9 @@ declare global {
      * await lx.fs.copy(picked, { to: 'lx://userdata/avatar.jpg', overwrite: true });
      * ```
      * @throws {E_NOT_FOUND} No source file.
-     * @throws {E_INVALID_ARG} A source that is not a file, a read-only destination, or a
-     * copy over the storage quota.
+     * @throws {E_INVALID_ARG} A source that is not a file, or a read-only destination.
+     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
      */
     copy(source: ManagedPath, options: FsCopyOptions): Promise<void>;
@@ -4596,7 +4619,9 @@ declare global {
      * await lx.fs.rename('drafts/a.txt', { to: 'notes/a.txt' });
      * ```
      * @throws {E_NOT_FOUND} No source.
-     * @throws {E_INVALID_ARG} An overwrite of a directory, or a move over the storage quota.
+     * @throws {E_INVALID_ARG} An overwrite of a directory.
+     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
      */
     rename(source: ManagedPath, options: FsRenameOptions): Promise<void>;
@@ -4621,7 +4646,8 @@ declare global {
      * content. Because that view can include other lxapps' UI, the API is
      * restricted to the Control app, like the other host-level APIs on `lx.host`.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @throws {E_INVALID_ARG} The image would go over the temporary storage quota.
+     * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INTERNAL} The window could not be captured.
      */
     screenshot(options?: AppScreenshotOptions): Promise<AppScreenshotResult>;
@@ -4793,7 +4819,9 @@ declare global {
      * const { path } = await lx.media.compressImage(photo, { quality: 60, maxWidth: 1280 });
      * ```
      * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read, or output over the temporary storage quota.
+     * @throws {E_INVALID_ARG} A path the lxapp may not read.
+     * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INVALID_DATA} The file is not an image the platform can decode.
      * @throws {E_INTERNAL} The image could not be re-encoded.
      */
@@ -4835,7 +4863,9 @@ declare global {
      * const poster = await lx.media.videoThumbnail(clip, { positionMs: 1000, maxWidth: 480 });
      * ```
      * @throws {E_NOT_FOUND} No file at the path.
-     * @throws {E_INVALID_ARG} A path the lxapp may not read, or output over the temporary storage quota.
+     * @throws {E_INVALID_ARG} A path the lxapp may not read.
+     * @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INVALID_DATA} The file is not a video: no readable video track.
      * @throws {E_INTERNAL} No frame could be extracted.
      */
@@ -4853,6 +4883,8 @@ declare global {
      * @throws {E_NOT_FOUND} No file at the path.
      * @throws {E_INVALID_ARG} A path the lxapp may not read, `to` equal to the source, or `quality` mixed with `bitrate`, `fps` or `resolution`.
      * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`. (on `result`)
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
      * @throws {E_INVALID_DATA} The file is not a video: no readable video track (on `result`).
      * @throws {E_INTERNAL} The transcode failed (on `result`).
      */
@@ -5017,6 +5049,8 @@ declare global {
      * @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
      * such a host opens the library without asking.
      * @throws {E_ABORT} `signal` aborted; the source sheet is closed.
+     * @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INTERNAL} The picker failed or returned an invalid payload.
      */
     media(options?: PickMediaOptions): Promise<PickFilesResult>;

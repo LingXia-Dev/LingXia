@@ -320,15 +320,6 @@ pub fn execute(
     println!();
     println!("{}", "Project created successfully!".green().bold());
     println!();
-    println!(
-        "{}",
-        format!(
-            "Note: in {} -> [storage], set cacheMaxSizeMB=0 to disable usercache size enforcement.",
-            crate::config::HOST_CONFIG_FILE
-        )
-        .yellow()
-    );
-    println!();
     println!("{}", "Next steps:".bold());
     if !target.in_place {
         println!("  cd {}", config.name);

@@ -54,8 +54,6 @@ pub struct LingXiaConfig {
     #[serde(rename = "appLinks", skip_serializing_if = "Option::is_none")]
     pub app_links: Option<AppLinksConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub storage: Option<StorageConfig>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub resources: Option<ResourcesConfig>,
     /// Launch screen: a static platform splash generated at build time plus a
     /// runtime overlay the SDK keeps up until the home page's first render.
@@ -364,23 +362,6 @@ impl AppLinkHosts {
             }
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct StorageConfig {
-    #[serde(rename = "tempMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub temp_max_size_mb: Option<u64>,
-    #[serde(rename = "cacheMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_max_size_mb: Option<u64>,
-    #[serde(rename = "dataMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data_max_size_mb: Option<u64>,
-    #[serde(rename = "appStorageMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_storage_max_size_mb: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -2274,7 +2255,6 @@ impl LingXiaConfig {
             generated_ui: None,
             surfaces: None,
             app_links: None,
-            storage: None,
             resources: Some(ResourcesConfig {
                 bundles: vec![ResourceBundleConfig {
                     bundle_type: ResourceBundleType::Lxapp,
@@ -4347,6 +4327,26 @@ ui:
             .unwrap_err()
             .to_string();
         assert!(err.contains("unknown field `ui`"));
+    }
+
+    #[test]
+    fn rejects_removed_storage_section() {
+        let yaml = r#"
+app:
+  projectName: demo
+  packageId: com.example.demo
+  productName: Demo
+  productVersion: 0.1.0
+  platforms: [macos]
+  homeAppId: demo-home
+storage:
+  cacheMaxSizeMB: 2048
+"#;
+
+        let err = yaml::from_str::<LingXiaConfig>(yaml)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("unknown field `storage`"));
     }
 
     #[test]

@@ -22,7 +22,7 @@ use tokio::fs as tokio_fs;
 
 mod download;
 mod network_security;
-mod storage;
+pub(crate) mod storage;
 mod upload;
 
 pub(crate) use download::read_url_argument;
@@ -1158,7 +1158,11 @@ fn ensure_write_quota(
                     removed_source,
                 ),
             },
-            ManagedPathKind::Temp => Err(storage::StorageQuotaError::Temp),
+            ManagedPathKind::Temp => Err(storage::StorageQuotaError::exceeded(
+                storage::Quota::Temp,
+                Some(lingxia_service::storage::temp_used_bytes(&lxapp.temp_dir)),
+                Some(incoming_bytes),
+            )),
             // The writable resolver never yields grants (allow_granted is
             // derived from !require_child), so a granted destination cannot
             // reach quota accounting.
@@ -1604,8 +1608,9 @@ async fn fs_mkdir_scoped(
 /// await lx.fs.write('notes/today.md', { data: '# Today' });
 /// ```
 ///
-/// @throws {E_INVALID_ARG} A read-only path, data that does not encode, or a write over
-/// the storage quota.
+/// @throws {E_INVALID_ARG} A read-only path, or data that does not encode.
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_ALREADY_EXISTS} A file already there with `overwrite: false`.
 async fn fs_write(ctx: JSContext, path: String, options: JSFsWriteOptions) -> JSResult<()> {
     fs_write_scoped(ctx, None, path, options).await
@@ -1627,13 +1632,13 @@ async fn fs_write_scoped(
     let bytes = js_value_to_bytes(options.data, options.encoding.as_deref(), "fs.write")?;
     ensure_write_quota(&lxapp, &path, bytes.len() as u64, None, false)?;
     storage::with_disk_pressure_recovery(
-        &lxapp.user_cache_dir,
+        &path.path,
         bytes.len() as u64,
         &[path.path.as_path()],
         || storage::write_file_atomic(&bytes, &path.path, overwrite),
     )
     .map(|_| ())
-    .map_err(|err| js_internal_error(format!("fs.write failed: {err}")))?;
+    .map_err(|err| storage::write_error_to_js(err, "fs.write failed"))?;
     finish_write(&lxapp, &path);
     Ok(())
 }
@@ -1646,8 +1651,9 @@ async fn fs_write_scoped(
 /// ```
 ///
 /// @throws {E_NOT_FOUND} No source file.
-/// @throws {E_INVALID_ARG} A source that is not a file, a read-only destination, or a
-/// copy over the storage quota.
+/// @throws {E_INVALID_ARG} A source that is not a file, or a read-only destination.
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
 async fn fs_copy(ctx: JSContext, source: String, options: JSFsMoveOptions) -> JSResult<()> {
     fs_copy_scoped(ctx, None, source, options).await
@@ -1684,13 +1690,13 @@ async fn fs_copy_scoped(
         .len();
     ensure_write_quota(&lxapp, &destination, incoming, Some(&source), false)?;
     storage::with_disk_pressure_recovery(
-        &lxapp.user_cache_dir,
+        &destination.path,
         incoming,
         &[source.path.as_path(), destination.path.as_path()],
         || storage::copy_file_atomic_with_overwrite(&source.path, &destination.path, overwrite),
     )
     .map(|_| ())
-    .map_err(|err| js_internal_error(format!("fs.copy failed: {err}")))?;
+    .map_err(|err| storage::write_error_to_js(err, "fs.copy failed"))?;
     finish_write(&lxapp, &destination);
     Ok(())
 }
@@ -1703,7 +1709,9 @@ async fn fs_copy_scoped(
 /// ```
 ///
 /// @throws {E_NOT_FOUND} No source.
-/// @throws {E_INVALID_ARG} An overwrite of a directory, or a move over the storage quota.
+/// @throws {E_INVALID_ARG} An overwrite of a directory.
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
 async fn fs_rename(ctx: JSContext, source: String, options: JSFsMoveOptions) -> JSResult<()> {
     fs_rename_scoped(ctx, None, source, options).await
@@ -1776,12 +1784,12 @@ async fn fs_rename_scoped(
             ));
         }
         storage::with_disk_pressure_recovery(
-            &lxapp.user_cache_dir,
+            &destination.path,
             incoming,
             &[source.path.as_path(), destination.path.as_path()],
             || storage::move_file_atomic_with_overwrite(&source.path, &destination.path, true),
         )
-        .map_err(|err| js_internal_error(format!("fs.rename failed: {err}")))?;
+        .map_err(|err| storage::write_error_to_js(err, "fs.rename failed"))?;
         finish_write(&lxapp, &destination);
         return Ok(());
     }
@@ -1790,12 +1798,12 @@ async fn fs_rename_scoped(
             .map_err(|err| js_internal_error(format!("fs.rename create dir failed: {err}")))?;
     }
     storage::with_disk_pressure_recovery(
-        &lxapp.user_cache_dir,
+        &destination.path,
         incoming,
         &[source.path.as_path(), destination.path.as_path()],
         || storage::move_file_atomic(&source.path, &destination.path),
     )
-    .map_err(|err| js_internal_error(format!("fs.rename failed: {err}")))?;
+    .map_err(|err| storage::write_error_to_js(err, "fs.rename failed"))?;
     finish_write(&lxapp, &destination);
     Ok(())
 }

@@ -115,6 +115,8 @@ pub enum FetchErrorKind {
     Timeout,
     Network,
     Io,
+    /// The device ran out of space, or the app its OS quota.
+    StorageFull,
     Canceled,
 }
 
@@ -133,7 +135,12 @@ impl FetchError {
         }
     }
     fn io(error: std::io::Error) -> Self {
-        Self::new(FetchErrorKind::Io, error.to_string())
+        let kind = if crate::download::manager::is_storage_full(&error) {
+            FetchErrorKind::StorageFull
+        } else {
+            FetchErrorKind::Io
+        };
+        Self::new(kind, error.to_string())
     }
 }
 
@@ -186,6 +193,11 @@ pub struct Store {
 }
 
 impl Store {
+    /// The directory the store keeps its bytes in.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub fn open(dir: impl Into<PathBuf>, budget: u64) -> Result<Arc<Self>, FetchError> {
         let dir = dir.into();
         std::fs::create_dir_all(dir.join(LAYOUT)).map_err(FetchError::io)?;

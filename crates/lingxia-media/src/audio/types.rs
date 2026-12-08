@@ -235,6 +235,14 @@ pub enum AudioErrorCode {
     OutputUnsupported,
     DecodeFailed,
     SourceTooLarge,
+    /// Staging `requested_bytes` of sound would pass the session's temp limit,
+    /// which holds `used_bytes` already.
+    StorageQuota {
+        used_bytes: Option<u64>,
+        requested_bytes: Option<u64>,
+    },
+    /// The device has no room to stage the sound.
+    StorageFull,
     Disposed,
     Interrupted,
     /// A later command on the same player replaced this one.
@@ -254,6 +262,8 @@ impl AudioErrorCode {
             AudioErrorCode::OutputUnsupported => "output_unsupported",
             AudioErrorCode::DecodeFailed => "decode_failed",
             AudioErrorCode::SourceTooLarge => "source_too_large",
+            AudioErrorCode::StorageQuota { .. } => "storage_quota",
+            AudioErrorCode::StorageFull => "storage_full",
             AudioErrorCode::Disposed => "disposed",
             AudioErrorCode::Interrupted => "interrupted",
             AudioErrorCode::Superseded => "superseded",

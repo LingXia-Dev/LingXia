@@ -2479,6 +2479,9 @@ impl PageInstance {
                     lingxia_error::Error::new(lingxia_error::code::OUT_OF_RANGE, error.message)
                 }
                 FetchErrorKind::Timeout => lingxia_error::Error::timeout(error.message),
+                FetchErrorKind::StorageFull => {
+                    lingxia_service::storage::StorageShort::unknown().into()
+                }
                 FetchErrorKind::InvalidUrl | FetchErrorKind::InsecureScheme => {
                     lingxia_error::Error::invalid_arg(error.message)
                 }
@@ -2514,8 +2517,15 @@ impl PageInstance {
             .map_err(|_| lingxia_error::Error::internal("VIEW_CANVAS: no randomness"))?;
         let path = dir.join(format!("lx_{:016x}.{extension}", u64::from_ne_bytes(name)));
         lingxia_service::storage::ensure_temp_quota(&app.temp_dir, &path, bytes.len() as u64)
-            .map_err(|err| lingxia_error::Error::new(lingxia_error::code::QUOTA, err.detail()))?;
-        std::fs::write(&path, bytes).map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
+            .map_err(|err| err.to_error())?;
+        std::fs::write(&path, bytes).map_err(|e| {
+            let _ = std::fs::remove_file(&path);
+            if lingxia_service::storage::is_storage_full(&e) {
+                lingxia_service::storage::StorageShort::unknown().into()
+            } else {
+                lingxia_error::Error::internal(e.to_string())
+            }
+        })?;
         app.to_uri(&path)
             .map(|uri| uri.to_string())
             .ok_or_else(|| lingxia_error::Error::internal("VIEW_CANVAS: the picture has no uri"))
@@ -2555,8 +2565,11 @@ impl PageInstance {
         let path = dir.join(&file);
         let size = lingxia_service::storage::copy_into_temp(&app.temp_dir, &path, source).map_err(
             |error| match error {
-                TempCopyError::Quota(err) => Error::new(lingxia_error::code::QUOTA, err.detail()),
+                TempCopyError::Quota(err) => err.to_error(),
                 TempCopyError::NotAFile => Error::invalid_arg("VIEW_INPUT: not a file"),
+                TempCopyError::Io(error) if lingxia_service::storage::is_storage_full(&error) => {
+                    lingxia_service::storage::StorageShort::unknown().into()
+                }
                 TempCopyError::Io(error) => Error::io(error.to_string()),
             },
         )?;

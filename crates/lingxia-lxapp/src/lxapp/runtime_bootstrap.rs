@@ -50,18 +50,28 @@ fn spawn_cache_cleanup(runtime: Arc<Platform>) {
             }
         }));
     }
-    let max_bytes = lingxia_host_config::cache_max_size_bytes();
-    if max_bytes == 0 {
-        info!("Cache cleanup disabled (cacheMaxSizeMB=0)");
-        return;
-    }
-
+    let cache_base_dir = runtime
+        .app_data_dir()
+        .join(LINGXIA_DIR)
+        .join(USER_CACHE_DIR);
+    lingxia_service::storage::init_storage(
+        cache_base_dir.clone(),
+        crate::cache::product::sweep_garbage,
+    );
+    let max_bytes = lingxia_service::storage::usercache_max_bytes();
     std::mem::drop(crate::executor::spawn(async move {
-        let cache_base_dir = runtime
-            .app_data_dir()
-            .join(LINGXIA_DIR)
-            .join(USER_CACHE_DIR);
         cleanup_cache_base_dir(&cache_base_dir, max_bytes);
+        // The WebView's own cache is outside LingXia's accounting and its clear is
+        // async, so it goes only when everything else left the volume short; it
+        // makes the first page loads cold.
+        let still_short = lingxia_service::storage::keep_reserve()
+            == lingxia_service::storage::Reserve::StillShort;
+        #[cfg(feature = "webview")]
+        if still_short && let Err(error) = lingxia_webview::data_store::clear_cache(None).await {
+            crate::warn!("clearing the WebView cache for the storage reserve failed: {error}");
+        }
+        #[cfg(not(feature = "webview"))]
+        let _ = still_short;
     }));
 }
 

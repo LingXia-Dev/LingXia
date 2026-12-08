@@ -1,6 +1,6 @@
 use super::{
     network_security, normalize_relative_path,
-    storage::{self, StorageQuotaError},
+    storage::{self, Quota, StorageQuotaError, StorageShort},
 };
 use crate::i18n::{
     js_error, js_error_from_business_code_with_detail, js_internal_error,
@@ -207,6 +207,7 @@ enum CompletedTransferResolution {
 #[derive(Debug, Clone)]
 enum DownloadFailureReason {
     Quota(StorageQuotaError),
+    StorageFull(StorageShort),
     Network {
         code: u32,
         message: String,
@@ -220,9 +221,20 @@ impl DownloadFailureReason {
         Self::Internal(message.into())
     }
 
+    /// A failed write: a full disk is `StorageFull`, with what the user must free
+    /// when making room told it.
+    fn write(error: std::io::Error, context: &str) -> Self {
+        if lingxia_service::storage::is_storage_full(&error) {
+            Self::StorageFull(StorageShort::of(&error).unwrap_or_else(StorageShort::unknown))
+        } else {
+            Self::internal(format!("{context}: {error}"))
+        }
+    }
+
     fn to_js_error(&self) -> rong::RongJSError {
         match self {
             Self::Quota(error) => storage::quota_error_to_js(*error),
+            Self::StorageFull(short) => storage::storage_full_to_js(*short),
             Self::Network {
                 code: 5003,
                 message,
@@ -236,7 +248,106 @@ impl DownloadFailureReason {
     }
 }
 
-fn download_failure_to_reason(error: DownloadFailure) -> DownloadFailureReason {
+/// The limit that bounds a download, so one that outgrows it reports that limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DownloadBound {
+    Quota(StorageQuotaError),
+    Disk,
+}
+
+/// The most a download may write, its part file included, and the limit that sets
+/// it: the destination's quota room and the volume's room once caches are given up.
+/// Finalisation checks quotas again; this only stops a transfer that cannot fit.
+fn download_bound(config: &DownloadTaskConfig) -> Option<(u64, DownloadBound)> {
+    let mut bounds = Vec::with_capacity(3);
+    let part = storage::path_size(&user_cache::part_path_for(&config.staging_path));
+    match config.output_path.as_ref().map(|(_, kind)| *kind) {
+        // Other temp-bound staging holds its share; other temp files can be evicted.
+        None => {
+            let room = storage::TEMP_MAX_BYTES.saturating_sub(
+                lingxia_service::storage::temp_staging_bytes(&config.temp_dir).saturating_sub(part),
+            );
+            let used_bytes =
+                lingxia_service::storage::temp_used_bytes(&config.temp_dir).saturating_sub(part);
+            bounds.push((
+                room,
+                DownloadBound::Quota(StorageQuotaError::exceeded(
+                    Quota::Temp,
+                    Some(used_bytes),
+                    None,
+                )),
+            ));
+        }
+        // Other userdata-bound staging is room userdata already promised.
+        Some(DownloadPathKind::UserData) => {
+            let promised = lingxia_service::storage::userdata_staging_bytes(&config.temp_dir)
+                .saturating_sub(part);
+            let room = storage::userdata_room(&config.user_data_dir).saturating_sub(promised);
+            let used_bytes = lingxia_service::storage::USERDATA_MAX_BYTES.saturating_sub(room);
+            bounds.push((
+                room,
+                DownloadBound::Quota(StorageQuotaError::exceeded(
+                    Quota::UserData,
+                    Some(used_bytes),
+                    None,
+                )),
+            ));
+            bounds.push((
+                storage::app_storage_room(&config.user_data_dir).saturating_sub(promised),
+                DownloadBound::Quota(StorageQuotaError::exceeded(Quota::Host, None, None)),
+            ));
+        }
+        Some(DownloadPathKind::Downloads | DownloadPathKind::Temp) => {}
+    }
+    // The disk binds only where its free space is tighter than every quota; only
+    // then are the caches on it measured.
+    let tightest_quota = bounds.iter().map(|(bytes, _)| *bytes).min();
+    let disk_binds = |path: &Path, held: u64| {
+        lingxia_service::storage::disk_space(path).is_some_and(|space| {
+            tightest_quota.is_none_or(|quota| space.writable.saturating_add(held) < quota)
+        })
+    };
+    if disk_binds(&config.staging_path, part)
+        && let Some(room) = storage::disk_room(&config.staging_path)
+    {
+        bounds.push((room.saturating_add(part), DownloadBound::Disk));
+    }
+    // A destination on another volume takes a full copy at the end.
+    if let Some((output, _)) = config.output_path.as_ref()
+        && !storage::same_volume(&config.staging_path, output)
+        && disk_binds(output, 0)
+        && let Some(room) = storage::disk_room(output)
+    {
+        bounds.push((room, DownloadBound::Disk));
+    }
+    bounds.into_iter().min_by_key(|(bytes, _)| *bytes)
+}
+
+/// `short` is what the user must still free after a failed attempt to make room.
+fn download_failure_to_reason(
+    error: DownloadFailure,
+    bound: Option<(u64, DownloadBound)>,
+    short: Option<StorageShort>,
+) -> DownloadFailureReason {
+    if error.kind == DownloadFailureKind::StorageFull {
+        return DownloadFailureReason::StorageFull(short.unwrap_or_else(StorageShort::unknown));
+    }
+    if error.kind == DownloadFailureKind::TooLarge {
+        match bound {
+            Some((_, DownloadBound::Quota(quota))) => {
+                return DownloadFailureReason::Quota(match error.total_bytes {
+                    Some(total) => quota.requesting(total),
+                    None => quota,
+                });
+            }
+            Some((room, DownloadBound::Disk)) => {
+                return DownloadFailureReason::StorageFull(StorageShort {
+                    bytes_to_free: error.total_bytes.map(|total| total.saturating_sub(room)),
+                });
+            }
+            None => {}
+        }
+    }
     let code = match error.kind {
         DownloadFailureKind::Timeout => Some(5002),
         DownloadFailureKind::NetworkUnavailable => Some(5001),
@@ -246,6 +357,8 @@ fn download_failure_to_reason(error: DownloadFailure) -> DownloadFailureReason {
         DownloadFailureKind::Canceled
         | DownloadFailureKind::InvalidRequest
         | DownloadFailureKind::Conflict
+        | DownloadFailureKind::TooLarge
+        | DownloadFailureKind::StorageFull
         | DownloadFailureKind::Internal => None,
     };
 
@@ -322,14 +435,24 @@ fn download_task_id(
     )
 }
 
+/// Downloads stage apart by where they land (`None`: temp), so temp- and
+/// userdata-bound staging can be counted toward those limits.
 fn private_download_staging_path(
     temp_dir: &Path,
+    bound_for: Option<DownloadPathKind>,
     authority: &DownloadTaskAuthority,
     task_id: &str,
 ) -> PathBuf {
-    temp_dir
-        .join(".download-staging")
-        .join(stable_hash((&authority.app_id, authority.session_id)))
+    let root = match bound_for {
+        None => lingxia_service::storage::temp_download_staging_dir(temp_dir),
+        Some(DownloadPathKind::UserData) => {
+            lingxia_service::storage::userdata_download_staging_dir(temp_dir)
+        }
+        Some(DownloadPathKind::Downloads | DownloadPathKind::Temp) => {
+            temp_dir.join(".download-staging")
+        }
+    };
+    root.join(stable_hash((&authority.app_id, authority.session_id)))
         .join(task_id)
 }
 
@@ -839,7 +962,7 @@ fn finalize_download_result(
         let download_temp_dir = temp_dir.join("download");
         std::fs::create_dir_all(&download_temp_dir).map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("create temp dir failed: {e}"))
+            DownloadFailureReason::write(e, "create temp dir failed")
         })?;
         // A body that names no type is still the bytes asked for: keep it as opaque data.
         let (ext, mime_type) = match download_extension(source_url, result.mime_type.as_deref()) {
@@ -855,16 +978,18 @@ fn finalize_download_result(
         filename.push('.');
         filename.push_str(&ext);
         let temp_path = download_temp_dir.join(filename);
-        storage::ensure_temp_quota(temp_dir, &temp_path, result.size).map_err(|err| {
-            cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::Quota(err)
-        })?;
-        storage::with_disk_pressure_recovery(user_cache_dir, result.size, &[], || {
+        storage::ensure_temp_quota_from_staging(temp_dir, &temp_path, &result.temp_path).map_err(
+            |err| {
+                cleanup_staging_file(&result.temp_path);
+                DownloadFailureReason::Quota(err)
+            },
+        )?;
+        storage::with_disk_pressure_recovery(&temp_path, result.size, &[], || {
             storage::move_file_atomic(&result.temp_path, &temp_path)
         })
         .map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("move download to temp failed: {e}"))
+            DownloadFailureReason::write(e, "move download to temp failed")
         })?;
         return Ok(DownloadCompletion {
             path: temp_path,
@@ -906,16 +1031,17 @@ fn finalize_download_result(
     if let Some(parent) = output_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("create output dir failed: {e}"))
+            DownloadFailureReason::write(e, "create output dir failed")
         })?;
     }
     if result.temp_path != *output_path {
-        storage::with_disk_pressure_recovery(user_cache_dir, result.size, &[], || {
+        // Across volumes the move is a full copy.
+        storage::with_disk_pressure_recovery(output_path, result.size, &[], || {
             storage::move_file_atomic(&result.temp_path, output_path)
         })
         .map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("move download to filePath failed: {e}"))
+            DownloadFailureReason::write(e, "move download to filePath failed")
         })?;
     }
 
@@ -985,6 +1111,48 @@ fn download_extension(url: &str, mime_type: Option<&str>) -> Option<String> {
     Some(ext.to_string())
 }
 
+/// Forwards a transfer's progress to the task's iterator. Once the headers declare
+/// the size, it makes room for the rest before the body is read, so the download
+/// never fills the volume to its last byte; the bound already refused one that
+/// cannot fit.
+fn progress_forwarder(
+    mut tx: mpsc::Sender<DownloadIteratorMessage>,
+    staging_path: PathBuf,
+) -> impl FnMut(TransferDownloadEvent) {
+    move |event| match event {
+        TransferDownloadEvent::Started {
+            resumed_bytes,
+            total_bytes,
+            ..
+        } => {
+            if let Some(total) = total_bytes {
+                // A shortfall here surfaces as `storageFull` from the write itself.
+                let _ = lingxia_service::storage::make_room(
+                    &staging_path,
+                    total.saturating_sub(resumed_bytes),
+                    lingxia_service::storage::Room::BeforeWrite,
+                    &[],
+                );
+            }
+            let _ = tx.try_send(DownloadIteratorMessage::Progress {
+                downloaded_bytes: resumed_bytes,
+                total_bytes,
+            });
+        }
+        TransferDownloadEvent::Progress {
+            downloaded_bytes,
+            total_bytes,
+            ..
+        } => {
+            let _ = tx.try_send(DownloadIteratorMessage::Progress {
+                downloaded_bytes,
+                total_bytes,
+            });
+        }
+        _ => {}
+    }
+}
+
 fn spawn_download_worker(state: Arc<Mutex<DownloadIteratorState>>) {
     std::mem::drop(rong::RongExecutor::global().spawn(async move {
         let (mut progress_tx, config) = {
@@ -1019,43 +1187,64 @@ fn spawn_download_worker(state: Arc<Mutex<DownloadIteratorState>>) {
             config.owner.clone(),
             downloads_target.is_some(),
         );
-        let mut event_tx = progress_tx.clone();
-        let on_event = move |event| match event {
-            TransferDownloadEvent::Started {
-                resumed_bytes,
-                total_bytes,
-                ..
-            } => {
-                let _ = event_tx.try_send(DownloadIteratorMessage::Progress {
-                    downloaded_bytes: resumed_bytes,
-                    total_bytes,
-                });
+        // A full device mid-body keeps the part: make room and resume once.
+        let mut made_room = false;
+        let (download_result, bound, short) = loop {
+            let bound = download_bound(&config);
+            let behavior = DownloadBehavior {
+                max_bytes: bound.map(|(bytes, _)| bytes),
+                ..config.behavior
+            };
+            let result = network_security::scope_lxapp_network_access(
+                config.lxapp.clone(),
+                user_cache::download_to_path_with_behavior(
+                    Some(persistence.clone()),
+                    download_target.clone(),
+                    config.request.clone(),
+                    config.user_agent.clone(),
+                    behavior,
+                    progress_forwarder(progress_tx.clone(), config.staging_path.clone()),
+                ),
+            )
+            .await;
+            let failure = match result {
+                Err(failure) if failure.kind == DownloadFailureKind::StorageFull && !made_room => {
+                    failure
+                }
+                result => break (result, bound, None),
+            };
+            made_room = true;
+            // A pause or cancel that landed while the write failed wins over a retry.
+            {
+                let guard = state.lock().await;
+                if guard.stop_requested.is_some() || guard.status.is_terminal() {
+                    break (Err(failure), bound, None);
+                }
             }
-            TransferDownloadEvent::Progress {
-                downloaded_bytes,
-                total_bytes,
-                ..
-            } => {
-                let _ = event_tx.try_send(DownloadIteratorMessage::Progress {
-                    downloaded_bytes,
-                    total_bytes,
-                });
+            let target = &config.staging_path;
+            match failure.total_bytes {
+                // Room for the rest, or nothing.
+                Some(total) => {
+                    let needed = total.saturating_sub(failure.downloaded_bytes);
+                    if let Err(short) = lingxia_service::storage::make_room(
+                        target,
+                        needed,
+                        lingxia_service::storage::Room::AfterFull,
+                        &[],
+                    ) {
+                        break (Err(failure), bound, Some(short));
+                    }
+                }
+                // No declared size: free what the caches can, up to the reserve, and
+                // try again if that freed anything.
+                None => {
+                    let freed = lingxia_service::storage::reclaim(target, None, &[]);
+                    if freed == 0 {
+                        break (Err(failure), bound, None);
+                    }
+                }
             }
-            _ => {}
         };
-
-        let download_result = network_security::scope_lxapp_network_access(
-            config.lxapp.clone(),
-            user_cache::download_to_path_with_behavior(
-                Some(persistence),
-                download_target,
-                config.request.clone(),
-                config.user_agent.clone(),
-                config.behavior,
-                on_event,
-            ),
-        )
-        .await;
 
         match download_result {
             Ok(transfer_success) => {
@@ -1158,7 +1347,7 @@ fn spawn_download_worker(state: Arc<Mutex<DownloadIteratorState>>) {
                 }
             }
             Err(transfer_error) => {
-                let error = download_failure_to_reason(transfer_error);
+                let error = download_failure_to_reason(transfer_error, bound, short);
                 let (message, completion, pause_event) = {
                     let mut guard = state.lock().await;
                     match guard.stop_requested {
@@ -1279,13 +1468,18 @@ fn download_file_scoped(
     };
     let authority = DownloadTaskAuthority::for_lxapp(&lxapp);
     let task_id = download_task_id(&request, output_path.as_ref(), &authority);
-    let staging_path = private_download_staging_path(&lxapp.temp_dir, &authority, &task_id);
+    let staging_path = private_download_staging_path(
+        &lxapp.temp_dir,
+        output_path.as_ref().map(|(_, kind)| *kind),
+        &authority,
+        &task_id,
+    );
     let staging_dir = staging_path
         .parent()
         .expect("private download staging path has a parent");
     std::fs::create_dir_all(staging_dir).map_err(|err| {
         release_output_reservation(reservation_key.clone());
-        js_internal_error(format!("download staging dir failed: {err}"))
+        storage::write_error_to_js(err, "download staging dir failed")
     })?;
     let (tx, rx) = mpsc::channel::<DownloadIteratorMessage>(64);
     let (completion_tx, completion_rx) = oneshot::channel::<DownloadCompletionOutcome>();
@@ -1904,14 +2098,44 @@ mod tests {
             app_id: "app.test".to_string(),
             session_id: 8,
         };
-        let first_path = private_download_staging_path(&root, &first, "task-1");
-        assert_ne!(
-            first_path,
-            private_download_staging_path(&root, &first, "task-2")
+        let first_path = private_download_staging_path(
+            &root,
+            Some(DownloadPathKind::Downloads),
+            &first,
+            "task-1",
         );
         assert_ne!(
             first_path,
-            private_download_staging_path(&root, &takeover, "task-1")
+            private_download_staging_path(
+                &root,
+                Some(DownloadPathKind::Downloads),
+                &first,
+                "task-2"
+            )
+        );
+        assert_ne!(
+            first_path,
+            private_download_staging_path(
+                &root,
+                Some(DownloadPathKind::Downloads),
+                &takeover,
+                "task-1"
+            )
+        );
+        assert!(
+            private_download_staging_path(&root, None, &first, "task-1")
+                .starts_with(lingxia_service::storage::temp_download_staging_dir(&root))
+        );
+        assert!(
+            private_download_staging_path(
+                &root,
+                Some(DownloadPathKind::UserData),
+                &first,
+                "task-1"
+            )
+            .starts_with(lingxia_service::storage::userdata_download_staging_dir(
+                &root
+            ))
         );
         assert!(first_path.starts_with(root.join(".download-staging")));
     }
@@ -1925,5 +2149,63 @@ mod tests {
         assert!(download_owner_matches_current(&owner, "app.test", 7));
         assert!(!download_owner_matches_current(&owner, "app.test", 8));
         assert!(!download_owner_matches_current(&owner, "other.app", 7));
+    }
+
+    #[test]
+    fn an_oversized_download_reports_the_limit_that_bounded_it() {
+        let too_large = || DownloadFailure {
+            kind: DownloadFailureKind::TooLarge,
+            url: "https://example.com/big.bin".into(),
+            error: "download exceeds byte limit".into(),
+            downloaded_bytes: 0,
+            total_bytes: Some(5 << 30),
+        };
+        assert!(matches!(
+            download_failure_to_reason(
+                too_large(),
+                Some((
+                    1 << 30,
+                    DownloadBound::Quota(StorageQuotaError::exceeded(
+                        Quota::UserData,
+                        Some(3 << 30),
+                        None
+                    ))
+                )),
+                None,
+            ),
+            // The size the server declared is what the download asked for.
+            DownloadFailureReason::Quota(StorageQuotaError::Exceeded {
+                quota: Quota::UserData,
+                used_bytes: Some(used),
+                requested_bytes: Some(requested),
+            }) if used == 3 << 30 && requested == 5 << 30
+        ));
+        // A disk bound: the user frees what the file needs beyond the room there was.
+        assert!(matches!(
+            download_failure_to_reason(too_large(), Some((1 << 30, DownloadBound::Disk)), None),
+            DownloadFailureReason::StorageFull(StorageShort {
+                bytes_to_free: Some(bytes)
+            }) if bytes == 4 << 30
+        ));
+        assert!(matches!(
+            download_failure_to_reason(too_large(), None, None),
+            DownloadFailureReason::Internal(_)
+        ));
+        let full = DownloadFailure {
+            kind: DownloadFailureKind::StorageFull,
+            ..too_large()
+        };
+        assert!(matches!(
+            download_failure_to_reason(
+                full,
+                None,
+                Some(StorageShort {
+                    bytes_to_free: Some(42)
+                })
+            ),
+            DownloadFailureReason::StorageFull(StorageShort {
+                bytes_to_free: Some(42)
+            })
+        ));
     }
 }

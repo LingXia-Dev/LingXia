@@ -290,12 +290,6 @@ pub struct AppConfig {
     )]
     pub home_app_version: String,
 
-    #[serde(rename = "cacheMaxSizeMB", default = "default_cache_max_size_mb")]
-    pub cache_max_size_mb: u64,
-
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub storage: Option<StorageConfig>,
-
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub splash: Option<SplashConfig>,
 
@@ -562,23 +556,6 @@ pub struct SplashConfig {
 pub const DEFAULT_SPLASH_MIN_DURATION_MS: u32 = 600;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StorageConfig {
-    #[serde(rename = "tempMaxSizeMB")]
-    #[serde(default = "default_temp_max_size_mb")]
-    pub temp_max_size_mb: u64,
-    #[serde(rename = "cacheMaxSizeMB")]
-    #[serde(default = "default_cache_max_size_mb")]
-    pub cache_max_size_mb: u64,
-    #[serde(rename = "dataMaxSizeMB")]
-    #[serde(default = "default_data_max_size_mb")]
-    pub data_max_size_mb: u64,
-    #[serde(rename = "appStorageMaxSizeMB")]
-    #[serde(default = "default_app_storage_max_size_mb")]
-    pub app_storage_max_size_mb: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PanelsConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<PanelItem>,
@@ -634,22 +611,6 @@ pub struct PanelContent {
     pub page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<serde_json::Value>,
-}
-
-fn default_cache_max_size_mb() -> u64 {
-    2048
-}
-
-fn default_temp_max_size_mb() -> u64 {
-    1024
-}
-
-fn default_data_max_size_mb() -> u64 {
-    4096
-}
-
-fn default_app_storage_max_size_mb() -> u64 {
-    16384
 }
 
 fn default_panel_position() -> PanelPosition {
@@ -1179,51 +1140,6 @@ pub mod capability {
     }
 }
 
-pub fn temp_max_size_bytes() -> u64 {
-    const MIB: u64 = 1024 * 1024;
-    APP_CONFIG
-        .get()
-        .and_then(|c| c.storage.as_ref().map(|storage| storage.temp_max_size_mb))
-        .unwrap_or_else(default_temp_max_size_mb)
-        .saturating_mul(MIB)
-}
-
-pub fn cache_max_size_bytes() -> u64 {
-    const MIB: u64 = 1024 * 1024;
-    APP_CONFIG
-        .get()
-        .map(|c| {
-            c.storage
-                .as_ref()
-                .map(|storage| storage.cache_max_size_mb)
-                .unwrap_or(c.cache_max_size_mb)
-        })
-        .unwrap_or_else(default_cache_max_size_mb)
-        .saturating_mul(MIB)
-}
-
-pub fn data_max_size_bytes() -> u64 {
-    const MIB: u64 = 1024 * 1024;
-    APP_CONFIG
-        .get()
-        .and_then(|c| c.storage.as_ref().map(|storage| storage.data_max_size_mb))
-        .unwrap_or_else(default_data_max_size_mb)
-        .saturating_mul(MIB)
-}
-
-pub fn app_storage_max_size_bytes() -> u64 {
-    const MIB: u64 = 1024 * 1024;
-    APP_CONFIG
-        .get()
-        .and_then(|c| {
-            c.storage
-                .as_ref()
-                .map(|storage| storage.app_storage_max_size_mb)
-        })
-        .unwrap_or_else(default_app_storage_max_size_mb)
-        .saturating_mul(MIB)
-}
-
 pub fn app_state_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join(APP_STATE_DIR)
 }
@@ -1380,8 +1296,6 @@ mod tests {
             env: super::AppEnv::Prod,
             home_app_id: "home".to_string(),
             home_app_version: "1.0.0".to_string(),
-            cache_max_size_mb: 1024,
-            storage: None,
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,

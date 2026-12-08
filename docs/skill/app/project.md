@@ -42,7 +42,6 @@ and opens the launch surface. On Harmony, add `onBackPress(): boolean { return h
 | [`browser`](#browser) | Optional | In-app browser preferences and webui |
 | [`terminal`](#terminal) | Conditional | The terminal's settings lxapp |
 | `appLinks` | Optional | [App link hosts](./applinks.md#applinkshosts) |
-| [`storage`](#storage) | Recommended | Temp/cache/data size limits |
 | [`update`](#update) | Optional | In-app update keys and channel |
 
 ## `app`
@@ -229,12 +228,6 @@ terminal:
 - Use `path:` or `package:` (optional `version:`), never both. With neither,
   `type` and `appId` declare an id supplied by the update provider.
 - Bundles do not decide what opens; `homeAppId` and `surfaces` do.
-
-## `storage`
-
-MiB caps: `tempMaxSizeMB`, `cacheMaxSizeMB` (per-lxapp usercache; `0` disables
-enforcement), `dataMaxSizeMB`, `appStorageMaxSizeMB`. Eviction behaviour:
-[Cleanup and quotas](../lxapp/files.md#cleanup-and-quotas).
 
 ## `splash`
 

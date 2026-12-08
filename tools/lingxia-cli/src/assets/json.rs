@@ -98,9 +98,6 @@ pub(super) fn build_app_json_from_config(
             }),
         );
     }
-    if let Some(storage) = config.storage.as_ref() {
-        obj.insert("storage".to_string(), serde_json::to_value(storage)?);
-    }
     if let Some(dev_ws_url) = dev_ws_url.map(str::trim).filter(|value| !value.is_empty()) {
         obj.insert("devWsUrl".to_string(), serde_json::json!(dev_ws_url));
         if let Some(dev_bundle_base_url) = dev_bundle_base_url(dev_ws_url) {

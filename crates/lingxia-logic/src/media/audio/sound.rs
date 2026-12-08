@@ -260,6 +260,12 @@ pub(super) fn load_sound(
                     ensure_temp_quota(&stage_app, &path, data.len() as u64)?;
                     if let Err(error) = std::fs::write(&path, data) {
                         let _ = std::fs::remove_file(&path);
+                        if lingxia_service::storage::is_storage_full(&error) {
+                            return Err(AudioError::new(
+                                AudioErrorCode::StorageFull,
+                                error.to_string(),
+                            ));
+                        }
                         return Err(invalid_source(error.to_string()));
                     }
                     Ok(path)
@@ -449,6 +455,7 @@ fn sound_fetch_error(error: FetchError) -> AudioError {
         | FetchErrorKind::Network
         | FetchErrorKind::Io
         | FetchErrorKind::Canceled => AudioErrorCode::Network,
+        FetchErrorKind::StorageFull => AudioErrorCode::StorageFull,
     };
     AudioError::new(code, error.message)
 }

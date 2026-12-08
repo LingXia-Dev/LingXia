@@ -1,7 +1,4 @@
-use crate::i18n::{
-    js_error, js_error_from_business_code_with_detail, js_internal_error,
-    js_invalid_parameter_error,
-};
+use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use lingxia_messaging::{CallbackResult, get_callback, get_stream_callback, remove_callback};
 use lingxia_platform::traits::media_runtime::{
     CompressVideoRequest, ExtractVideoThumbnailRequest, MediaRuntime, VideoCompressQuality,
@@ -223,7 +220,9 @@ async fn get_video_info_api(ctx: JSContext, path: String) -> JSResult<JSVideoInf
 /// ```
 ///
 /// @throws {E_NOT_FOUND} No file at the path.
-/// @throws {E_INVALID_ARG} A path the lxapp may not read, or output over the temporary storage quota.
+/// @throws {E_INVALID_ARG} A path the lxapp may not read.
+/// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_INVALID_DATA} The file is not a video: no readable video track.
 /// @throws {E_INTERNAL} No frame could be extracted.
 async fn extract_video_thumbnail_api(
@@ -293,6 +292,8 @@ async fn extract_video_thumbnail_api(
 /// @throws {E_NOT_FOUND} No file at the path.
 /// @throws {E_INVALID_ARG} A path the lxapp may not read, `to` equal to the source, or `quality` mixed with `bitrate`, `fps` or `resolution`.
 /// @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`. (on `result`)
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
 /// @throws {E_INVALID_DATA} The file is not a video: no readable video track (on `result`).
 /// @throws {E_INTERNAL} The transcode failed (on `result`).
 fn compress_video_api(
@@ -936,7 +937,7 @@ fn ensure_output_quota(lxapp: &LxApp, expected_path: &Path, actual_path: &Path) 
         }
         Err(err) => {
             let _ = fs::remove_file(&validated.path);
-            Err(js_error_from_business_code_with_detail(1002, err.detail()))
+            Err(crate::fs::storage::quota_error_to_js(err))
         }
     }
 }

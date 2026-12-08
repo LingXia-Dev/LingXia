@@ -608,7 +608,6 @@ mod tests {
             generated_ui: None,
             surfaces: None,
             app_links: None,
-            storage: None,
             resources: Some(ResourcesConfig {
                 bundles: vec![ResourceBundleConfig {
                     bundle_type: Default::default(),

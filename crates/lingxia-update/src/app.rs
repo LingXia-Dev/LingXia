@@ -400,8 +400,6 @@ mod tests {
             env: AppEnv::Prod,
             home_app_id: String::new(),
             home_app_version: String::new(),
-            cache_max_size_mb: 1024,
-            storage: None,
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,

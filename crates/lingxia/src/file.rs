@@ -374,6 +374,13 @@ fn map_download_error(failure: lingxia_transfer::user_cache::DownloadFailure) ->
         lingxia_transfer::user_cache::DownloadFailureKind::AccessDenied => {
             crate::Error::permission_denied(failure.error)
         }
+        lingxia_transfer::user_cache::DownloadFailureKind::StorageFull => {
+            lingxia_service::storage::StorageShort::unknown().into()
+        }
+        // Past a size bound the request set; no LingXia quota is involved.
+        lingxia_transfer::user_cache::DownloadFailureKind::TooLarge => {
+            crate::Error::new(lingxia_error::code::OUT_OF_RANGE, failure.error)
+        }
         lingxia_transfer::user_cache::DownloadFailureKind::Internal => {
             crate::Error::internal(failure.error)
         }

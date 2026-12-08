@@ -239,6 +239,20 @@ pub mod product {
         }
     }
 
+    /// Room under disk pressure, before any cache: temp of ended sessions and
+    /// installs and archives no record points at. Returns the bytes freed.
+    pub fn sweep_garbage() -> u64 {
+        let Some(roots) = roots() else {
+            return 0;
+        };
+        let mut report = ClearReport::default();
+        for session in session_dirs(&roots.temp) {
+            remove_path(&session, &mut report);
+        }
+        sweep_orphaned_packages(&roots, &mut report);
+        report.freed_bytes
+    }
+
     /// A best-effort maintenance report. Byte counts exclude WebView storage.
     #[derive(Debug, Default)]
     pub struct ClearReport {

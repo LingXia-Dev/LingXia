@@ -148,23 +148,28 @@ keeps a copy, `lx.fs.rename` moves it into userdata or usercache. `compressVideo
 
 ## Cleanup and quotas
 
-Limits come from host [`storage`](../app/project.md#storage) (MiB; `0` disables
-one): `tempMaxSizeMB` 1024 per session, `cacheMaxSizeMB` 2048 and
-`dataMaxSizeMB` 4096 per lxapp, `appStorageMaxSizeMB` 16384 for userdata plus
-usercache.
+LingXia sets the limits; there is nothing to configure: temp 1 GiB per session,
+usercache 2 GiB (a tenth of a small device, at least 256 MiB) and userdata 4 GiB
+per lxapp, 16 GiB for userdata plus usercache across the host.
 
-A write, copy or move over a cap rejects `E_INVALID_ARG`; its `detail` (a log string, not
-for branching) names the quota, such as `USERDATA_QUOTA_EXCEEDED`.
+Over a limit, a write, copy, move or download rejects `E_QUOTA` with `reason`
+`'storageQuotaExceeded'` and `data: StorageQuotaErrorData` (`quota`: `temp`,
+`usercache`, `userdata` or `host`; `limitBytes`; `usedBytes` except for `host`;
+`requestedBytes`, the file's size, when known): the lxapp deletes its
+own files; for `host` it can only trim its own share. A full device rejects `E_IO`
+with `reason` `'storageFull'` and `data: StorageFullErrorData` (`bytesToFree` when
+known): ask the person to free space on the device.
 
 - **Temp** is removed with its session and oldest-first under the cap; the OS
-  may also clear it.
-- **Usercache** is LRU-evicted from 80 % down to 50 % of the cap. A WebView page
+  may also clear it. Downloads to temp count toward it while in progress or paused.
+- **Usercache** is LRU-evicted from 80 % down to 50 % of the cap, and whenever the
+  device runs low on space. A WebView page
   that keeps assets in its own cache stops refreshing their access time:
   `lx.fs.stat(path)` them at session start, or keep them in userdata.
-- **Userdata** is never evicted; over the app-wide cap, usercache is cleaned
+- **Userdata** is never evicted; over the host-wide cap, usercache is cleaned
   first.
-- On a full disk, writes evict usercache and retry once, then fail; tell the
-  user.
+- On a full disk, a write takes room from caches only if they can hold all of it,
+  then retries once; otherwise it fails `storageFull` and deletes nothing.
 
 ## Host cache
 

@@ -92,9 +92,3 @@ capabilities:
 
 {{SHELL_SECTION}}
 {{APP_LINKS_SECTION}}
-# Limits in MiB. 0 disables a limit.
-storage:
-  tempMaxSizeMB: 1024
-  cacheMaxSizeMB: 2048     # cleanup at 80%, LRU-evict to 50%
-  dataMaxSizeMB: 4096
-  appStorageMaxSizeMB: 16384

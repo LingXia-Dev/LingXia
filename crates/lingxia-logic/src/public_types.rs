@@ -1297,7 +1297,27 @@ rong::js_api! {
         /// - `audioDisposed` with `E_INVALID_STATE`
         /// - `audioInterrupted` with `E_INVALID_STATE`
         /// - `audioNotLoaded` with `E_INVALID_STATE`
-        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded'"###;
+        /// - `storageQuotaExceeded` with `E_QUOTA`
+        /// - `storageFull` with `E_IO`
+        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
+
+        /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.
+        type StorageQuotaErrorData = r###"{
+    /** Which limit: one session's temp files, this lxapp's usercache or userdata, or every lxapp in the host together. */
+    quota: 'temp' | 'usercache' | 'userdata' | 'host';
+    /** The limit in bytes. */
+    limitBytes: number;
+    /** Bytes counted toward the limit when the write was refused. Absent for `host`, mostly other lxapps' bytes. */
+    usedBytes?: number;
+    /** Size of the file being written, when known. */
+    requestedBytes?: number;
+}"###;
+
+        /// `data` of an `E_IO` `storageFull` error: the device is full even after LingXia gave up its caches. Ask the person to free space on the device.
+        type StorageFullErrorData = r###"{
+    /** Bytes the person must still free, when LingXia could measure it. */
+    bytesToFree?: number;
+}"###;
 
         /// A permission `lx.device.permission.get` reads and `lx.device.permission.request` asks for.
         type PermissionName = r###"'location' | 'camera' | 'photos' | 'notifications'"###;
@@ -2937,15 +2957,16 @@ true
      */
     createPlayer(options?: AudioPlayerOptions): AudioPlayer;
     /**
-     * Preload a short effect for low-latency, polyphonic playback. A remote URL is fetched once
-     * into the host's HTTP cache; loading it again needs no network while the entry is fresh.
+     * Preload a short effect for low-latency, polyphonic playback; a remote URL is fetched once into the HTTP cache.
      * @supports audio
      * @throws {E_NOT_SUPPORTED} This host has no audio backend, or the format cannot be decoded (`reason: 'audioFormatUnsupported'`).
      * @throws {E_INVALID_ARG} Malformed source or options.
      * @throws {E_NOT_FOUND} No file at the local `lx://` path, or the server answered 404.
      * @throws {E_PERMISSION_DENIED} Remote host is not allowed by the network policy.
      * @throws {E_NETWORK} The remote fetch failed.
-     * @throws {E_OUT_OF_RANGE} Sound exceeds the 10 MiB cap, or temporary storage is full.
+     * @throws {E_OUT_OF_RANGE} Sound exceeds the 10 MiB cap.
+     * @throws {E_QUOTA} Staging the sound would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INVALID_DATA} Decoding failed.
      * @throws {E_ABORT} `signal` aborted while loading.
      */

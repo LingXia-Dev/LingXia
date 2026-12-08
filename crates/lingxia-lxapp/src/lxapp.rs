@@ -1854,7 +1854,7 @@ impl LxApp {
         };
         let incoming = lingxia_service::storage::path_size(keep);
         lingxia_service::storage::ensure_temp_quota(&self.temp_dir, keep, incoming)
-            .map_err(|err| lingxia_error::Error::new(lingxia_error::code::QUOTA, err.detail()))
+            .map_err(|err| err.to_error())
     }
 
     fn status_name(&self) -> &'static str {

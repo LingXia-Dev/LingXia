@@ -64,6 +64,52 @@ fn native_method(ctx: &JSContext, name: &str) -> JSResult<(JSObject, JSFunc)> {
     Ok((native, method))
 }
 
+/// Room a KV write asks for on a full device: redb copies the B-tree path it
+/// touches, so even a delete needs some.
+const KV_WRITE_ROOM_BYTES: u64 = 1024 * 1024;
+
+fn is_storage_full(error: &rong::RongJSError) -> bool {
+    error
+        .as_host_error()
+        .and_then(|host| host.reason())
+        .is_some_and(|reason| reason == rong_storage::STORAGE_FULL)
+}
+
+/// A KV write. On a full device it makes room for `needed` bytes on the store's
+/// volume and retries once; when no room can be made it fails `storageFull` with
+/// what the user must free.
+async fn write_making_room<F>(ctx: &JSContext, method: &str, needed: u64, call: F) -> JSResult<()>
+where
+    F: Fn(JSObject, &JSFunc) -> JSResult<Promise>,
+{
+    let (native, func) = native_method(ctx, method)?;
+    let first: JSResult<JSValue> = call(native.clone(), &func)?.into_future().await;
+    match first {
+        Ok(_) => Ok(()),
+        Err(error) if is_storage_full(&error) => {
+            let lxapp = LxApp::from_ctx(ctx)?;
+            if let Err(short) = lingxia_service::storage::make_room(
+                &lxapp.storage_file_path,
+                needed,
+                lingxia_service::storage::Room::AfterFull,
+                &[],
+            ) {
+                return Err(crate::fs::storage::storage_full_to_js(short));
+            }
+            match call(native, &func)?.into_future::<JSValue>().await {
+                Ok(_) => Ok(()),
+                Err(error) if is_storage_full(&error) => {
+                    Err(crate::fs::storage::storage_full_to_js(
+                        lingxia_service::storage::StorageShort::unknown(),
+                    ))
+                }
+                Err(error) => Err(error),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
 fn plugin_prefix(plugin_id: &str) -> String {
     format!("{PLUGIN_KEY_PREFIX}{plugin_id}:")
 }
@@ -136,10 +182,11 @@ async fn storage_set_scoped(
     value: JSValue,
 ) -> JSResult<()> {
     let key = scoped_key(plugin_id.as_deref(), &key)?;
-    let (native, set) = native_method(&ctx, "set")?;
-    let pending: Promise = set.call(Some(native), (key, value))?;
-    let _: JSValue = pending.into_future().await?;
-    Ok(())
+    let needed = (STORAGE_MAX_VALUE_BYTES as u64).saturating_add(KV_WRITE_ROOM_BYTES);
+    write_making_room(&ctx, "set", needed, |native, set| {
+        set.call(Some(native), (key.clone(), value.clone()))
+    })
+    .await
 }
 
 async fn storage_has_scoped(
@@ -159,10 +206,14 @@ async fn storage_delete_scoped(
     key: String,
 ) -> JSResult<()> {
     let key = scoped_key(plugin_id.as_deref(), &key)?;
-    let (native, delete) = native_method(&ctx, "delete")?;
-    let pending: Promise = delete.call(Some(native), (key,))?;
-    let _: JSValue = pending.into_future().await?;
-    Ok(())
+    delete_key(&ctx, key).await
+}
+
+async fn delete_key(ctx: &JSContext, key: String) -> JSResult<()> {
+    write_making_room(ctx, "delete", KV_WRITE_ROOM_BYTES, |native, delete| {
+        delete.call(Some(native), (key.clone(),))
+    })
+    .await
 }
 
 async fn storage_clear_scoped(ctx: JSContext, plugin_id: Option<String>) -> JSResult<()> {
@@ -170,16 +221,14 @@ async fn storage_clear_scoped(ctx: JSContext, plugin_id: Option<String>) -> JSRe
         None => {
             let all_keys = raw_list(&ctx, None).await?;
             if !all_keys.iter().any(|k| k.starts_with(PLUGIN_KEY_PREFIX)) {
-                let (native, clear) = native_method(&ctx, "clear")?;
-                let pending: Promise = clear.call(Some(native), ())?;
-                let _: JSValue = pending.into_future().await?;
-                return Ok(());
+                return write_making_room(&ctx, "clear", KV_WRITE_ROOM_BYTES, |native, clear| {
+                    clear.call(Some(native), ())
+                })
+                .await;
             }
-            let (native, delete) = native_method(&ctx, "delete")?;
             for key in all_keys {
                 if !key.starts_with(PLUGIN_KEY_PREFIX) {
-                    let pending: Promise = delete.call(Some(native.clone()), (key,))?;
-                    let _: JSValue = pending.into_future().await?;
+                    delete_key(&ctx, key).await?;
                 }
             }
             Ok(())
@@ -190,10 +239,8 @@ async fn storage_clear_scoped(ctx: JSContext, plugin_id: Option<String>) -> JSRe
             if keys.is_empty() {
                 return Ok(());
             }
-            let (native, delete) = native_method(&ctx, "delete")?;
             for key in keys {
-                let pending: Promise = delete.call(Some(native.clone()), (key,))?;
-                let _: JSValue = pending.into_future().await?;
+                delete_key(&ctx, key).await?;
             }
             Ok(())
         }

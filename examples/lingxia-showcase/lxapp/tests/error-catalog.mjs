@@ -22,7 +22,8 @@ export const families = [
       'wifiNetworkNotFound', 'placementUnsupported', 'appOpenInOtherRole', 'appUnderMaintenance',
       'appSuspended', 'tabAlreadyOpen', 'stackFull', 'revisionOutdated', 'appClosed', 'pageUnloaded',
       'tabBarNotDeclared', 'directoryNotEmpty', 'appIncompatible', 'audioFormatUnsupported',
-      'audioOutputUnsupported', 'audioDisposed', 'audioInterrupted', 'audioNotLoaded'],
+      'audioOutputUnsupported', 'audioDisposed', 'audioInterrupted', 'audioNotLoaded', 'storageQuotaExceeded',
+      'storageFull'],
     remaining: 'The table maps business codes to reasons; placement, takedown, package-compatibility, audio and most business failures are not induced on a device here.',
   },
   {

@@ -555,7 +555,12 @@ impl UpdateManager {
         // resumes from where it stopped.
         lingxia_service::package_download::download_package(url, &dest, checksum_sha256, None)
             .await
-            .map_err(|e| lingxia_error::Error::io(e.to_string()))?;
+            .map_err(|e| match e {
+                lingxia_service::package_download::PackageDownloadError::StorageFull(_) => {
+                    lingxia_service::storage::StorageShort::unknown().into()
+                }
+                e => lingxia_error::Error::io(e.to_string()),
+            })?;
 
         // Before committing this lxapp update as ready, ensure any plugins declared by the
         // new lxapp manifest whose version ranges are not satisfied by installed/pending plugins

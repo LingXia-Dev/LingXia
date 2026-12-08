@@ -23,13 +23,17 @@ const OWNER: &str = "host:update";
 pub enum PackageDownloadError {
     /// The transfer finished but the bytes do not match the expected sha256.
     Checksum(String),
+    /// The device has no room for the package, even after LingXia gave up caches.
+    StorageFull(String),
     Transfer(String),
 }
 
 impl fmt::Display for PackageDownloadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Checksum(message) | Self::Transfer(message) => f.write_str(message),
+            Self::Checksum(message) | Self::StorageFull(message) | Self::Transfer(message) => {
+                f.write_str(message)
+            }
         }
     }
 }
@@ -56,6 +60,7 @@ pub async fn download_package(
     request.allow_http = true;
     request.cache = store::CacheMode::Bypass;
     let mut attempt = 0;
+    let mut made_room = false;
     loop {
         attempt += 1;
         let resumed = partial_download_len(dest);
@@ -73,6 +78,17 @@ pub async fn download_package(
                     error.to_string()
                 }
             },
+            // A full device keeps the `.part`: make room once and resume.
+            Err(error) if error.kind == FetchErrorKind::StorageFull => {
+                let _ = fs::remove_file(dest);
+                if made_room || crate::storage::reclaim(dest, None, &[]) == 0 {
+                    return Err(PackageDownloadError::StorageFull(format!(
+                        "download failed: {error}"
+                    )));
+                }
+                made_room = true;
+                continue;
+            }
             Err(error) => {
                 let _ = fs::remove_file(dest);
                 match classify(error.kind) {

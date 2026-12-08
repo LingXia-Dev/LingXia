@@ -215,8 +215,6 @@ fn build_default_host_app_config(
         env: lingxia_host_config::AppEnv::Dev,
         home_app_id,
         home_app_version,
-        cache_max_size_mb: 1024,
-        storage: None,
         splash: None,
         dev_ws_url: None,
         dev_bundle_base_url: None,

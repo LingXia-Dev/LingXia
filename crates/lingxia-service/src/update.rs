@@ -382,7 +382,12 @@ async fn download_host_app_update_package(
     };
     package_download::download_package(url, &dest, checksum_sha256, Some(&report))
         .await
-        .map_err(|error| UpdateError::runtime(error.to_string()))?;
+        .map_err(|error| match error {
+            package_download::PackageDownloadError::StorageFull(message) => {
+                UpdateError::StorageFull(message)
+            }
+            error => UpdateError::runtime(error.to_string()),
+        })?;
     progress.report(
         fs::metadata(&dest).map(|meta| meta.len()).unwrap_or(0),
         file_size.or_else(|| fs::metadata(&dest).ok().map(|meta| meta.len())),

@@ -622,14 +622,15 @@ declare global {
     readonly status: Live<NetworkInfo>;
 
     /**
-     * Download over HTTP(S), streamed to disk. Returns the task before the
-     * transfer starts: `result` settles once, iterating streams progress,
-     * `cancel()` aborts.
+     * Download over HTTP(S) to disk; the task's `result` settles once, iterating it streams progress.
      * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
      * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
      * @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
      * @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
      * @throws {E_TIMEOUT} The server stopped answering (on `result`).
+     * @throws {E_ALREADY_EXISTS} A file already at `to`.
+     * @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`, on `result`.
+     * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`, on `result`.
      */
     download(url: string | URL, options: DownloadsDownloadOptions): DownloadTask<DownloadsDownloadResult>;
     /** Download to a durable path under `lx://userdata`, named by `to`. */
@@ -644,7 +645,6 @@ declare global {
     ): DownloadTask<AppTempDownloadResult>;
     /** Download where `to` says, when it is not known until run time. */
     download(url: string | URL, options?: AppDownloadOptions): DownloadTask<AppDownloadResult>;
-    /** Download with any options, when the destination is not known until run time. */
     download(url: string | URL, options?: DownloadOptions): DownloadTask<DownloadResult>;
   }
 
@@ -783,7 +783,7 @@ export type Storage<S extends object = Record<string, JsonValue>> = {
    * Stores a JSON value under `key`, replacing any value there.
    * @throws {E_OUT_OF_RANGE} The key is over 1 KiB, the value over 5 MiB, or the store would pass 20 MiB.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
-   * @throws {E_IO} The database could not be read or written.
+   * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */
   set<T>(...entry: Readonly<StorageEntry<S, T>>): Promise<void>;
   /**
@@ -795,13 +795,13 @@ export type Storage<S extends object = Record<string, JsonValue>> = {
   /**
    * Removes the key; a missing key is fine.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
-   * @throws {E_IO} The database could not be read or written.
+   * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */
   delete(key: StorageKey<S>): Promise<void>;
   /**
    * Removes every key, including ones outside the schema.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
-   * @throws {E_IO} The database could not be read or written.
+   * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */
   clear(): Promise<void>;
   /**

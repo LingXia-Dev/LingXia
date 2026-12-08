@@ -330,6 +330,9 @@ pub use unsupported::Platform;
 pub mod error;
 pub use error::*;
 
+mod volume;
+pub use volume::{DiskSpace, disk_space, same_volume};
+
 pub mod surface_wait;
 
 pub mod i18n;

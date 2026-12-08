@@ -8,6 +8,7 @@ pub mod network;
 pub mod store;
 mod upload;
 
+pub use download::manager::is_storage_full;
 pub use download::{
     DownloadEvent, DownloadEventKind, DownloadRecord, DownloadStatus, DownloadsSnapshot,
 };
@@ -50,7 +51,7 @@ pub mod user_cache {
         DownloadBehavior, DownloadEvent, DownloadFailure, DownloadFailureKind, DownloadOwner,
         DownloadOwnerKind, DownloadPersistence, UserCacheDownloadRequest, UserCacheDownloadResult,
         download_request_task_id, download_to_path_with_behavior, download_to_user_cache,
-        download_to_user_cache_with_behavior,
+        download_to_user_cache_with_behavior, part_path_for,
     };
 }
 
