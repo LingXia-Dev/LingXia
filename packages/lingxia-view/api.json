@@ -6350,6 +6350,12 @@
           "doc": "Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open."
         },
         {
+          "name": "closedBy",
+          "type": "\"closerequest\" | \"none\"",
+          "required": false,
+          "doc": "On a `mode=\"manual\"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them."
+        },
+        {
           "name": "aria-modal",
           "type": "boolean",
           "required": false,
@@ -9422,6 +9428,28 @@
       ]
     },
     {
+      "name": "closedBy",
+      "kind": "prop",
+      "variants": [
+        {
+          "type": "\"closerequest\" | \"none\"",
+          "required": false,
+          "doc": "On a `mode=\"manual\"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them.",
+          "elements": [
+            "popover"
+          ]
+        },
+        {
+          "type": "\"any\" | \"closerequest\" | \"none\"",
+          "required": false,
+          "doc": "The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none.",
+          "elements": [
+            "dialog"
+          ]
+        }
+      ]
+    },
+    {
       "name": "aria-modal",
       "kind": "prop",
       "variants": [
@@ -10439,20 +10467,6 @@
           "doc": "`vertical`: the track runs up the box, `min` at the bottom, and a vertical drag moves the thumb while a sideways one scrolls the page. Its parts are drawn as the horizontal slider turned a quarter: a line part's height is its thickness, and the thumb's width and x-scale run along the track. Unsized, it is 48 wide and at least 120 tall. With `values`, the lower (bottom) thumb comes first in focus and reading order.",
           "elements": [
             "slider"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "closedBy",
-      "kind": "prop",
-      "variants": [
-        {
-          "type": "\"any\" | \"closerequest\" | \"none\"",
-          "required": false,
-          "doc": "The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none.",
-          "elements": [
-            "dialog"
           ]
         }
       ]

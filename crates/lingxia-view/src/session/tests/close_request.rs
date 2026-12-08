@@ -109,3 +109,27 @@ fn a_platform_back_reaches_the_popover_as_a_back_request() {
     assert_eq!(query(&host, "log")["text"], "ask:back ");
     assert!(exists(&host, "menu"), "refused, as Escape would be");
 }
+
+#[test]
+fn a_manual_popover_takes_escape_and_back_only_when_it_opts_in_and_a_toast_never() {
+    let worker = ViewWorker::spawn("test-close-manual").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const panel=useLocal(true),toast=useLocal(true);return h('page',{},h('popover',{id:'toast',mode:'manual',bind:toast,closeAfter:60000,'data-testid':'toast'},h('text',{},'Saved')),h('popover',{id:'panel',mode:'manual',closedBy:'closerequest',bind:panel,'aria-label':'Panel','data-testid':'panel'},h('text',{},'Panel')))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert!(
+        key(&platform, &host, Key::Escape),
+        "the opted-in panel takes Escape"
+    );
+    assert!(!exists(&host, "panel"));
+    assert!(exists(&host, "toast"));
+    assert!(!host.close_request(), "back passes the toast by");
+    assert!(!key(&platform, &host, Key::Escape));
+    assert!(exists(&host, "toast"));
+}

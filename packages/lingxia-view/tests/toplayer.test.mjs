@@ -498,6 +498,22 @@ test('an onCloseRequest that returns a boolean fails the handler: it returns not
   assert.match(takeHandlerFailure(), /VIEW_HANDLER: onCloseRequest returned false; it returns nothing: call event\.preventDefault\(\) to keep it open/);
 });
 
+test('a manual popover takes close requests only with closedBy="closerequest", and says so on its layer', () => {
+  reset();
+  const heard = [];
+  const view = () => h('page', {},
+    h('popover', { id: 'm', mode: 'manual', open: true, 'data-testid': 'm' }, h('text', {}, 'm')),
+    h('popover', { id: 'c', mode: 'manual', open: true, closedBy: 'closerequest', onCloseRequest: event => heard.push(event.reason), onOpenChange: next => heard.push(next), 'data-testid': 'c' }, h('text', {}, 'c')));
+  const nodes = render(view);
+  const layer = id => nodes.find(node => node.children.includes(byId(nodes, id))).props.topLayer;
+  assert.equal(layer('m'), 2, 'the core sends it no close request');
+  assert.equal(layer('c'), 1);
+  assert.equal(escapeOverlay(), true);
+  assert.deepEqual(heard, ['escape', false]);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 't', mode: 'manual', closedBy: 'closerequest', closeAfter: 3000 }))), /a toast \(closeAfter\) never takes Escape or back/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'a', mode: 'auto', closedBy: 'none' }))), /closedBy on a popover is "closerequest" or "none", on mode="manual"/);
+});
+
 test('interestFor shows a hint on the core\'s word; a hint closes other hints, an auto popover closes hints', () => {
   reset();
   const view = () => h('page', {},

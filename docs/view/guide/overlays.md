@@ -69,7 +69,8 @@ takes the same steps.
   and back, `any` also a backdrop tap, `none` none, so only your code closes it.
 - **A popover** is a `<popover id>`, and `<button popoverTarget="id">` toggles it (a `<link>` inside text takes it
   too). The default `mode="auto"` closes on a tap outside (that tap reaches nothing else), on Escape or back, and when another auto popover opens;
-  `mode="manual"` closes only from its button or code. With neither `bind` nor `open` its invokers
+  `mode="manual"` closes only from its button or code, unless `closedBy="closerequest"` lets Escape, back and
+  a screen reader's dismiss close it too (never on a toast). With neither `bind` nor `open` its invokers
   drive it; `bind={local}` or `open` with `onOpenChange(open)` drives it from state instead.
   `onOpenChange` hears every open and close that is not your own, in all three forms.
 - A component inside `<text>` may return its `<link>` trigger and its popover or `<dialog>` together, so
@@ -89,7 +90,8 @@ takes the same steps.
   closes: `event.reason` is `escape`, `back`, `dismiss` (a screen reader), `backdrop`, `outside` (a tap
   outside an auto popover) or `drag` (a sheet dragged off screen). Call `event.preventDefault()` in the
   handler, before any `await`, to keep it open, for a draft the reader has not saved.
-  `mode="manual"` and `closedBy="none"` take no close request, so they cannot have one.
+  A manual popover without `closedBy="closerequest"` and a `closedBy="none"` dialog take no close
+  request, so they cannot have one.
 - **A closed one renders nothing**, so `useLocal` state inside it starts over at the next open. Keep what
   must survive (a draft, a scroll position) in state declared outside it.
 - `starting:` and `exit:` styles animate the open and close, as in [Motion](motion.md#enter-and-exit).
@@ -129,7 +131,7 @@ how much of it shows. Its `exit:` styles have nothing left to show by then.
 
 A sheet that leaves the page in use, as results over a map do, is a `<popover mode="manual" role="dialog">`
 with the same classes and `drag`: no backdrop, so taps beside it reach the page, and Escape and back leave
-it open. Coming to rest off screen closes nothing for a manual popover; hear it from `onSnapChange` and set
+it open (add `closedBy="closerequest"` to let them close it). Coming to rest off screen closes nothing for a manual popover that did not opt in; hear it from `onSnapChange` and set
 `open` to false there. A `mode="auto"` popover with `drag` asks to close instead, and its `backdrop:` fades
 as a dialog's does.
 

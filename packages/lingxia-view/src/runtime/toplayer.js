@@ -257,11 +257,17 @@ function dialog(props, children, identity, parent) {
 
 function popover(props, children, identity, parent) {
   const binding = common(props, parent, '<popover>');
-  const { mode = 'auto', id, open, bind, onOpenChange, onCloseRequest, closeAfter, openDelay, closeDelay, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
+  const { mode = 'auto', id, open, bind, onOpenChange, onCloseRequest, closedBy, closeAfter, openDelay, closeDelay, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
   const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
   if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
-  if (kind === 'manual' && onCloseRequest !== undefined)
-    throw Error('VIEW_PROP: onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one');
+  // A manual popover takes close requests only when it opts in; a toast never does.
+  if (closedBy !== undefined && (kind !== 'manual' || (closedBy !== 'closerequest' && closedBy !== 'none')))
+    throw Error('VIEW_PROP: closedBy on a popover is "closerequest" or "none", on mode="manual"; an auto popover always takes close requests');
+  if (closedBy === 'closerequest' && closeAfter !== undefined)
+    throw Error('VIEW_PROP: a toast (closeAfter) never takes Escape or back; drop closedBy="closerequest"');
+  const requests = kind !== 'manual' || closedBy === 'closerequest';
+  if (!requests && onCloseRequest !== undefined)
+    throw Error('VIEW_PROP: onCloseRequest belongs on a popover that takes close requests; a manual one opts in with closedBy="closerequest"');
   if (typeof id !== 'string' || !id.length || id.length > 256) throw Error('VIEW_ID: a popover needs an id of 1..256 characters');
   if (anchorProp !== undefined && (typeof anchorProp !== 'string' || !anchorProp.length || anchorProp.length > 256 || /\s/.test(anchorProp)))
     throw Error('VIEW_ID: anchor names an element id');
@@ -297,7 +303,7 @@ function popover(props, children, identity, parent) {
   if (!anchors.has(id)) anchors.set(id, invoker?.id === id ? invoker.identity : null);
   const anchor = anchorId ?? anchors.get(id);
   if (spotlight !== undefined && !anchor) throw Error('VIEW_PROP: spotlight cuts its hole around the popover\'s anchor; give it anchor="<id>" or open it from a popoverTarget');
-  const closeRequest = kind === 'manual' ? null : reason => { if (!keptOpen(onCloseRequest, reason)) toggle(id, false); };
+  const closeRequest = !requests ? null : reason => { if (!keptOpen(onCloseRequest, reason)) toggle(id, false); };
   top.entries.push({ identity, kind, sequence: opened.get(identity), close: closeRequest });
   noteViewportRead();
   noteEnv('*');
@@ -323,7 +329,7 @@ function popover(props, children, identity, parent) {
     node,
     finish: result => {
       // A manual popover is in the top layer but takes no close request; a hint takes Escape.
-      result.wire.push(['topLayer', kind === 'manual' ? 2 : 1]);
+      result.wire.push(['topLayer', requests ? 1 : 2]);
       // The core closes a hint on a press elsewhere; it has no backdrop to take that press.
       if (kind === 'hint') result.wire.push(['hint', 1]);
       // The host counts it down.
@@ -549,8 +555,8 @@ function wireInvokers(top, tree) {
 
 /** Escape, Android back and the screen reader's dismiss close the topmost closable overlay. */
 export function closeTopmost(reason = 'escape') {
-  // Manual popovers take no close request; a dialog that refuses one shields those below it.
-  const entries = (page.committed?.topLayer?.entries ?? []).filter(entry => entry.kind !== 'manual');
+  // A manual popover that did not opt in takes no close request; a dialog that refuses one shields those below it.
+  const entries = (page.committed?.topLayer?.entries ?? []).filter(entry => entry.kind !== 'manual' || entry.close);
   const top = [...entries].sort((a, b) => b.sequence - a.sequence)[0];
   if (!top?.close) return false;
   top.close(reason);
