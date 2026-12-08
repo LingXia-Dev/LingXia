@@ -2,7 +2,8 @@
 //! The window procedure finds its page through this thread's registry.
 use crate::Page;
 use lingxia_view::interaction::view::{
-    Key, MOD_BASE, MOD_SHIFT_BASE, Modifiers, Pointer, PointerKind, PointerPhase, Wheel, WheelPhase,
+    Key, MOD_BASE, MOD_SHIFT_BASE, Modifiers, NOTCH, Pointer, PointerKind, PointerPhase,
+    WHEEL_IDLE, Wheel, WheelPhase,
 };
 use lingxia_view::platform::Clock;
 use std::cell::RefCell;
@@ -41,7 +42,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_POINTERCAPTURECHANGED,
     WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS,
-    WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
+    WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    WS_POPUP, WS_VISIBLE,
 };
 use windows::core::w;
 
@@ -100,6 +102,8 @@ pub(crate) struct InputState {
     fingers: HashMap<u64, Finger>,
     pub(crate) web: crate::web_input::WebInput,
     pub(crate) pull: crate::pull::PullState,
+    /// When the open precision-touchpad swipe last scrolled.
+    swipe: Option<std::time::Instant>,
 }
 
 struct Finger {
@@ -606,7 +610,8 @@ fn handle(
             };
             // The flag without the key held: the system made it from a touchpad pinch.
             let touchpad_pinch = keys & MK_CONTROL != 0 && !held_ctrl;
-            let notches = f32::from(((wparam.0 >> 16) & 0xffff) as u16 as i16) / 120.0;
+            let raw = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
+            let notches = f32::from(raw) / 120.0;
             let (x, y) = point(lparam);
             let mut at = POINT {
                 x: x as i32,
@@ -629,17 +634,48 @@ fn handle(
             {
                 return Some(LRESULT(0));
             }
-            host.wheel(Wheel {
-                x,
-                y,
-                dx,
-                dy,
-                precise: false,
-                phase: WheelPhase::Discrete,
-                modifiers,
-                touchpad_pinch,
-            })
-            .then_some(LRESULT(0))
+            // A precision touchpad scrolls in fractions of a notch. Its stream, the system's
+            // inertia included, is one swipe until it pauses; the core ends it when idle.
+            let now = std::time::Instant::now();
+            let open = {
+                let mut input = page.input.borrow_mut();
+                let open = input
+                    .swipe
+                    .is_some_and(|last| now.duration_since(last) < WHEEL_IDLE);
+                let touchpad = !modifiers.ctrl && (raw % 120 != 0 || open);
+                input.swipe = touchpad.then_some(now);
+                touchpad.then_some(open)
+            };
+            let wheel = match open {
+                Some(open) => {
+                    let pixels = NOTCH * page.scale();
+                    Wheel {
+                        x,
+                        y,
+                        dx: dx * pixels,
+                        dy: dy * pixels,
+                        precise: true,
+                        phase: if open {
+                            WheelPhase::Changed
+                        } else {
+                            WheelPhase::Began
+                        },
+                        modifiers,
+                        touchpad_pinch,
+                    }
+                }
+                None => Wheel {
+                    x,
+                    y,
+                    dx,
+                    dy,
+                    precise: false,
+                    phase: WheelPhase::Discrete,
+                    modifiers,
+                    touchpad_pinch,
+                },
+            };
+            host.wheel(wheel).then_some(LRESULT(0))
         }
         WM_KEYDOWN => {
             page.input.borrow_mut().swallow_char = false;
