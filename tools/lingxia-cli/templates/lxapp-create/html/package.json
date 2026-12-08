@@ -11,6 +11,7 @@
   "author": "",
   "license": "MIT",
   "scripts": {
+    "typecheck": "lingxia check",
     "test": "node --experimental-strip-types --test tests/logic/*.test.mjs",
     "test:device": "node -e \"console.error('Start a session first: lingxia dev --background\\nThen run: lxdev test tests/pages/'); process.exit(2)\""
   },

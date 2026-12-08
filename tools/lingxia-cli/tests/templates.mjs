@@ -90,7 +90,9 @@ try {
         const lxapp = path.join(project, variant.lxapp);
         linkWorkspace(lxapp);
         run(npm, ['install', '--no-audit', '--no-fund'], lxapp);
-        run(cli, ['check'], project);
+        // A host's check also covers its platform wiring; a standalone one runs its own script.
+        if (variant.host) run(cli, ['check'], project);
+        else run(npm, ['run', 'typecheck'], lxapp);
         run(cli, ['build', '--progress', 'plain'], lxapp);
       }
       console.log(`PASS ${variant.name} (${Math.round((Date.now() - started) / 1000)} s)`);

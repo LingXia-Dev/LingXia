@@ -308,12 +308,6 @@ pub(super) fn build_framework_vars(
         }
     };
 
-    // The GPU tsconfig lists projects the CLI writes into `.lingxia/`, which `check` writes.
-    let fw_scripts = if fw == "gpu" {
-        "\"typecheck\": \"lingxia check\",\n    "
-    } else {
-        ""
-    };
     // A GPU page is built from Liuli's parts.
     let fw_runtime_deps = if fw == "gpu" {
         format!(
@@ -341,7 +335,6 @@ pub(super) fn build_framework_vars(
         "FRAMEWORK_VITE_DEV_DEPS".to_string(),
         fw_vite_dev_deps.to_string(),
     );
-    vars.insert("FRAMEWORK_SCRIPTS".to_string(), fw_scripts.to_string());
 
     Ok(vars)
 }
@@ -555,6 +548,8 @@ mod tests {
                     app.join("tests/logic/home.test.mjs").is_file(),
                     mode.enabled()
                 );
+                // The type-check a build runs, not a bare `tsc` that misses the build's refusals.
+                assert_eq!(package["scripts"]["typecheck"], "lingxia check");
                 let test_script = package["scripts"]["test"].as_str().unwrap();
                 if mode.enabled() {
                     assert!(test_script.contains("tests/logic/"), "{test_script}");
@@ -629,7 +624,6 @@ mod tests {
         assert!(!app.join("lxapp.config.ts").exists());
         let package: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap()).unwrap();
-        assert_eq!(package["scripts"]["typecheck"], "lingxia check");
         assert!(!app.join("app.css").exists());
         let ignore = fs::read_to_string(app.join(".gitignore")).unwrap();
         assert!(ignore.contains(".lingxia/*"), "{ignore}");

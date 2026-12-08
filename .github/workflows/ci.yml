@@ -1171,7 +1171,7 @@ jobs:
         run: |
           npm --prefix examples/lingxia-showcase/lxapp run typecheck
           npm --prefix examples/lingxia-showcase-web ci
-          npm --prefix examples/lingxia-showcase-web run typecheck:all
+          npm --prefix examples/lingxia-showcase-web run typecheck
 
       # No spec can reach the HTTP fixture yet, so its own specs are the only
       # thing standing between it and a silent regression.

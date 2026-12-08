@@ -7,5 +7,6 @@
   "home.greet": { "defaultMessage": "Say hello", "description": "Button that asks the Logic for a greeting." },
   "home.greeted": { "defaultMessage": "{count, plural, one {Greeted once} other {Greeted # times}}", "description": "How many greetings this session has asked for. count = greetings." },
   "home.reset": { "defaultMessage": "Reset", "description": "Button that sets the greeting count back to zero." },
+  "home.noLogicTitle": { "defaultMessage": "No Logic", "description": "Title of the notice on the starter page of a host app whose pages have no Logic." },
   "home.noLogic": { "defaultMessage": "This host runs without AppService, so the page has no Logic: no data and no actions.", "description": "Shown on the starter page of a host app whose pages have no Logic." }
 }
