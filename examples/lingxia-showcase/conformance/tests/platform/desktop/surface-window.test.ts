@@ -12,6 +12,30 @@ const selectedGate = testArgs.gate?.toLocaleLowerCase();
 
 const FULL_DRAG_STRIP_HEIGHT = 28;
 
+/**
+ * The top inset a page in a full-chrome window gets: the runtime's drag strip, or the macOS
+ * title bar it lies under when that is taller (28 pt before macOS 26, 32 from it). AppKit
+ * centres the traffic lights in the title bar, so the close button gives its height; both
+ * rects come from the window's accessibility tree, which places them consistently.
+ */
+async function fullChromeTopInset(
+  desktop: Automation['desktop'],
+  platform: string,
+  window: DesktopWindowInfo,
+): Promise<number> {
+  if (platform !== 'macos') return FULL_DRAG_STRIP_HEIGHT;
+  // An opening window grows into its requested width; measure it once it is there.
+  const frame = await eventually(
+    async () => (await desktop.ax.query({ window: window.id, match: 'role:window', all: true })
+      .catch(() => [] as DesktopAxNode[]))[0],
+    (node) => node !== undefined && node.rect.w === 480,
+    { timeoutMs: 10_000, describe: `window ${window.id} at its requested width` },
+  );
+  const close = await captionButton(desktop, window, captionTarget(platform, 'close'));
+  const titleBar = 2 * (close.rect.y - frame.rect.y) + close.rect.h;
+  return Math.max(FULL_DRAG_STRIP_HEIGHT, titleBar);
+}
+
 interface OpenedWindow {
   key: string | null;
   kind: string;
@@ -225,17 +249,6 @@ test('open a page window with system chrome and with full chrome', {
     expect(opened.visible).toBeTruthy();
     expect(opened.alive).toBeTruthy();
 
-    const { snapshot } = await waitForSurfacePage(
-      app,
-      key,
-      chrome === 'full' ? FULL_DRAG_STRIP_HEIGHT : 0,
-    );
-    expect(snapshot.text).toContain(key);
-    expect(snapshot.topInset).toBe(chrome === 'full' ? FULL_DRAG_STRIP_HEIGHT : 0);
-    // Presenting a window drives exactly one visibility transition, however
-    // many times the platform and the opener report it.
-    expect(snapshot.showCount).toBe(1);
-
     const window = await eventually(
       () => desktop.windows(),
       (windows) => newSurfaceWindow(before, windows) !== undefined,
@@ -247,6 +260,13 @@ test('open a page window with system chrome and with full chrome', {
     if (!window) {
       throw new Error(`${chrome} chrome did not create a visible top-level window`);
     }
+    const topInset = chrome === 'full' ? await fullChromeTopInset(desktop, platform, window) : 0;
+    const { snapshot } = await waitForSurfacePage(app, key, topInset);
+    expect(snapshot.text).toContain(key);
+    expect(snapshot.topInset).toBe(topInset);
+    // Presenting a window drives exactly one visibility transition, however
+    // many times the platform and the opener report it.
+    expect(snapshot.showCount).toBe(1);
     seen.set(chrome, { topInset: snapshot.topInset, window });
 
     await closeKeyedSurface(app, key);
@@ -262,7 +282,7 @@ test('open a page window with system chrome and with full chrome', {
     throw new Error('expected both system and full chrome windows');
   }
   expect(system.topInset).toBe(0);
-  expect(full.topInset).toBe(FULL_DRAG_STRIP_HEIGHT);
+  expect(full.topInset).toBeGreaterThanOrEqual(FULL_DRAG_STRIP_HEIGHT);
   // Both windows belong to this host process; a stranger's window matching the
   // size filter would not.
   expect(full.window.pid).toBe(system.window.pid);
@@ -383,13 +403,13 @@ test('caption buttons stay on top and can close both chrome modes', {
     });
     const before = await desktop.windows();
     await openWindow(app, chrome, key);
-    await waitForSurfacePage(app, key, chrome === 'full' ? FULL_DRAG_STRIP_HEIGHT : 0);
     const opened = await eventually(
       () => desktop.windows(),
       (windows) => newSurfaceWindow(before, windows) !== undefined,
       { timeoutMs: 10_000, describe: `${chrome} chrome window for caption checks` },
     ).then((windows) => newSurfaceWindow(before, windows));
     if (!opened) throw new Error(`${chrome} chrome window was not found`);
+    await waitForSurfacePage(app, key, chrome === 'full' ? await fullChromeTopInset(desktop, platform, opened) : 0);
 
     await desktop.window.activate({ window: opened.id });
     const current = await desktop.window.status({ window: opened.id });
