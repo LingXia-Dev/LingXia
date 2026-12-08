@@ -1,4 +1,4 @@
-import { cx, useElement, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useElement, useEnv, useLocal, type Local } from '@lingxia/view';
 import { textInputRecipe as t } from '../TextInput/TextInput.recipe';
 import { liuliText } from '../i18n/text';
 import { IconButton } from '../IconButton/IconButton';
@@ -85,7 +85,7 @@ export function Pagination({
   const onChange = (next: number) => bind ? bind.set(next) : ownChange?.(next);
   // There is always a first page, even of nothing.
   const pageCount = counted !== undefined ? Math.max(1, Math.floor(counted) || 1) : itemCount === undefined ? undefined : Math.max(1, Math.ceil(itemCount / Math.max(1, pageSize)));
-  const { env } = useView();
+  const env = useEnv();
   // A row of page numbers needs a pointer's precision and room; a finger gets the arrows and the position.
   // With no count there are no page numbers to show, only where the reader is.
   const wantsCompact = pageCount === undefined || variant === 'compact' || (variant === 'auto' && env.pointer === 'coarse');

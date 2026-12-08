@@ -1,4 +1,4 @@
-import { t, useLocal, useView } from '@lingxia/view';
+import { t, useEnv, useLocal } from '@lingxia/view';
 import { NavList, type NavListSection } from '@liulidesign/core/NavList';
 import { ListDetail } from '@liulidesign/core/ListDetail';
 import { Content as Overview } from '../content/home';
@@ -37,7 +37,7 @@ export interface WorkspaceProps {
 
 export function Workspace({ page, onSelect }: WorkspaceProps) {
   const chosen = useLocal<string | null>(null);
-  const { env } = useView();
+  const env = useEnv();
   const requested = chosen.value ?? page;
   const current = pages.has(requested) ? requested : overview;
   const select = (next: string) => {

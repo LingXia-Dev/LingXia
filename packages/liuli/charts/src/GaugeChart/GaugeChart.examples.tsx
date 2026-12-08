@@ -1,4 +1,4 @@
-import { useView } from '@lingxia/view';
+import { useEnv } from '@lingxia/view';
 import { numberFormat } from '../format';
 import { GaugeChart } from './GaugeChart';
 
@@ -29,7 +29,7 @@ const sales = [
 
 /** Each region's sales on shaded ranges, its goal a tick. */
 export function Bullets() {
-  const { language } = useView().env;
+  const { language } = useEnv();
   return (
     <GaugeChart variant="bullet" rows={sales} x="region" y="sales" targetField="goal" max={300000} ranges={[120000, 200000, 300000]}
       formatValue={numberFormat(language, { currency: 'USD', notation: 'compact' })} label="Sales by region against goal" title="Sales" data-testid="bullets" />

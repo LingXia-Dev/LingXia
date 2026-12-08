@@ -4,7 +4,7 @@ import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type 
 import { BRIDGE_ERROR } from "../bridge/types.js";
 import { onStreamData } from "../bridge/bridge.js";
 import { getMethodKey, stableParamKey, toLxError } from "../bridge/invocation.js";
-import type { DeepReadonly } from "../runtime/index.js";
+import type { CallOptions, DeepReadonly } from "../runtime/index.js";
 
 function resourceError(error: unknown): LxError {
   const lx = toLxError(error);
@@ -17,7 +17,13 @@ function resourceError(error: unknown): LxError {
   });
 }
 
-const ABORTED: LxError = Object.freeze({ name: "AbortError", code: "E_ABORT", message: "canceled" });
+const ABORTED: LxError = Object.freeze({ name: "AbortError", code: "E_ABORT", message: "The call was canceled" });
+const UNMOUNTED: LxError = Object.freeze({ name: "AbortError", code: "E_ABORT", message: "The component is no longer mounted" });
+const TIMED_OUT: LxError = Object.freeze({ name: "TimeoutError", code: "E_TIMEOUT", message: "The call timed out" });
+const aborted = (error: LxError) => error.code === "E_ABORT";
+
+/** A call with its payload, then its options, as a page action takes them. */
+type Callable<P extends unknown[], T> = ((...args: [...P, options: CallOptions]) => T) & ((...args: P) => T);
 
 /** Keeps a resource's state and whether its component is still mounted. */
 function useResourceState<S>(initial: S) {
@@ -55,8 +61,22 @@ function isStream(value: unknown): value is LxStream<unknown, unknown> {
 }
 
 // A page action takes at most one JSON payload; an absent one is not sent as `undefined`.
-function call(action: (...args: any[]) => unknown, params: unknown): unknown {
-  return params === undefined ? action() : action(params);
+function call(action: (...args: any[]) => unknown, params: unknown, signal?: AbortSignal): unknown {
+  if (!signal) return params === undefined ? action() : action(params);
+  return params === undefined ? action({ signal }) : action(params, { signal });
+}
+
+const isSignal = (value: unknown): value is AbortSignal =>
+  typeof AbortSignal !== "undefined" && value instanceof AbortSignal;
+const isPlain = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+/** `run`'s payload and signal, as a page action splits them. */
+function runArguments(args: unknown[]): { params: unknown; signal?: AbortSignal } {
+  const last = args[args.length - 1];
+  if (args.length === 2 || (args.length === 1 && isPlain(last) && Object.keys(last).length === 1 && isSignal(last.signal))) {
+    return { params: args.length === 2 ? args[0] : undefined, signal: (last as { signal?: AbortSignal }).signal };
+  }
+  return { params: args[0] };
 }
 
 type Params = [] | [unknown?];
@@ -70,11 +90,11 @@ type Unpending<S> = S & { readonly pending: false };
 type WithoutValue<T> = T extends unknown ? Omit<T, "value"> : never;
 
 // ---------------------------------------------------------------------------
-// useRequest
+// useRead
 // ---------------------------------------------------------------------------
 
-/** `useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight. */
-export type RequestResource<T, E = LxError> = (
+/** `useRead` on a unary action; narrow on `status`. `pending`: a load is in flight. */
+export type ReadResource<T, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
@@ -84,8 +104,8 @@ export type RequestResource<T, E = LxError> = (
   reload(): Promise<void>;
 };
 
-/** `useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
-export type StreamRequestResource<T, R, E = LxError> = (
+/** `useRead` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
+export type StreamReadResource<T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: DeepReadonly<T>; readonly result: null; readonly stale: false; readonly error: null }
@@ -93,8 +113,8 @@ export type StreamRequestResource<T, R, E = LxError> = (
   | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }>
 ) & { reload(): Promise<void> };
 
-/** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
-export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P extends []
+/** Options of `useRead`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
+export type ReadOptions<P extends unknown[]> = { enabled?: boolean } & (P extends []
   ? { params?: never }
   : [] extends P
     ? { params?: P[0] }
@@ -103,18 +123,18 @@ export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P ext
 type RequestStatus = "idle" | "pending" | "streaming" | "done" | "failed";
 
 /** Loads an action on mount and again when `params` change; a reload keeps `value` and sets `stale`. */
-export function useRequest<P extends Params, T, R, E = LxError>(
+export function useRead<P extends Params, T, R, E = LxError>(
   action: ((...params: P) => LxStream<T, R>) & ActionFailure<E>,
-  ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]
-): StreamRequestResource<T, R, E>;
-export function useRequest<P extends Params, R, E = LxError>(
+  ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]
+): StreamReadResource<T, R, E>;
+export function useRead<P extends Params, R, E = LxError>(
   action: ((...params: P) => Promise<R>) & ActionFailure<E>,
-  ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]
-): RequestResource<R, E>;
-export function useRequest(
+  ...options: [] extends P ? [options?: ReadOptions<P>] : [options: ReadOptions<P>]
+): ReadResource<R, E>;
+export function useRead(
   action: (...params: any[]) => unknown,
   options?: { params?: unknown; enabled?: boolean },
-): RequestResource<unknown> | StreamRequestResource<unknown, unknown> {
+): ReadResource<unknown> | StreamReadResource<unknown, unknown> {
   const [state, update] = useResourceState({
     status: "idle" as RequestStatus,
     stream: false,
@@ -127,12 +147,17 @@ export function useRequest(
   const latest = useLatest({ action, params: options?.params, enabled });
   const ticket = React.useRef(0);
   const running = React.useRef<LxStream<unknown, unknown> | undefined>(undefined);
+  const calling = React.useRef<AbortController | undefined>(undefined);
 
+  // A load superseded or unmounted is canceled, so Logic stops working on it.
   const stop = React.useCallback(() => {
     ticket.current++;
     const old = running.current;
     running.current = undefined;
     old?.cancel();
+    const call = calling.current;
+    calling.current = undefined;
+    call?.abort();
   }, []);
 
   const reload = React.useCallback(async () => {
@@ -142,10 +167,13 @@ export function useRequest(
     const live = () => current === ticket.current;
     update((prev) => ({ status: "pending", stale: prev.value !== null, result: null, error: null }));
     let fresh = false;
+    const controller = new AbortController();
     try {
-      const pending = call(latest.current.action, latest.current.params);
+      const pending = call(latest.current.action, latest.current.params, controller.signal);
       if (!isStream(pending)) {
+        calling.current = controller;
         const value = (await pending) ?? null;
+        if (calling.current === controller) calling.current = undefined;
         if (live()) update({ status: "done", stream: false, value, stale: false });
         return;
       }
@@ -161,6 +189,7 @@ export function useRequest(
       running.current = undefined;
       update((prev) => ({ status: "done", result, stale: !fresh && prev.value !== null }));
     } catch (error) {
+      if (calling.current === controller) calling.current = undefined;
       if (!live()) return;
       running.current = undefined;
       update((prev) => ({
@@ -189,7 +218,7 @@ export function useRequest(
     ...(stream ? { result } : {}),
     pending: isPending(state.status),
     reload,
-  } as RequestResource<unknown>;
+  } as ReadResource<unknown>;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,9 +236,18 @@ export type ActionResource<P extends unknown[], R, E = LxError> = (
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
   | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: E }>
+  | Unpending<{ readonly status: "canceled"; readonly value: null; readonly error: null }>
 ) & {
-  /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. */
-  run(...params: P): Promise<ActionOutcome<R, E>>;
+  /**
+   * Calls the action, with `{ signal }` after the payload as an action takes it. Never rejects: resolves
+   * `{ ok: true, value }`, or `{ ok: false, error }`: the action's error, which `error` also shows; or
+   * `E_ABORT` when canceled, while `status` is `canceled` and `error` stays null; or `E_TIMEOUT`, a
+   * failure, when the signal was an `AbortSignal.timeout`. A new `run` cancels the one in flight.
+   * Unmounting cancels the call in flight; a call after it resolves `E_ABORT`.
+   */
+  run: Callable<P, Promise<ActionOutcome<R, E>>>;
+  /** Cancels the call in flight: Logic is told, and `status` is `canceled`. */
+  cancel(): void;
 };
 
 /** `useAction` on a streaming action: `value` is the latest item, `result` the return once `done`. */
@@ -221,8 +259,8 @@ export type StreamActionResource<P extends unknown[], T, R, E = LxError> = (
   | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: E }>
   | Unpending<{ readonly status: "canceled"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: null }>
 ) & {
-  /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
-  run(...params: P): Promise<ActionOutcome<R, E>>;
+  /** Starts the stream, canceling one running; `{ signal }` after the payload as for `run` above. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
+  run: Callable<P, Promise<ActionOutcome<R, E>>>;
   cancel(): void;
 };
 
@@ -247,7 +285,7 @@ export function useAction(
   action: (...params: any[]) => unknown,
   options?: { onData?: (item: unknown) => void },
 ): ActionResource<Params, unknown> | WithoutValue<StreamActionResource<Params, unknown, unknown>> {
-  const [state, update] = useResourceState({
+  const [state, update, mounted] = useResourceState({
     status: "idle" as ActionStatus,
     stream: false,
     value: null as unknown,
@@ -256,65 +294,58 @@ export function useAction(
   });
   const latest = useLatest({ action, onData: options?.onData });
   const ticket = React.useRef(0);
-  const running = React.useRef<{ stream: LxStream<unknown, unknown>; settle: (outcome: Outcome) => void } | undefined>(
-    undefined,
-  );
+  // The run in flight: its controller aborts the call or stream, and Logic is told.
+  const running = React.useRef<AbortController | undefined>(undefined);
 
-  // Stops the running stream; its `run` resolves `E_ABORT` even if the stream never reports one.
-  const abort = React.useCallback(() => {
+  // Cancels what is in flight; false when nothing was.
+  const stop = React.useCallback(() => {
     const old = running.current;
     running.current = undefined;
-    if (!old) return false;
-    old.stream.cancel();
-    old.settle(Object.freeze({ ok: false, error: ABORTED }));
-    return true;
+    old?.abort();
+    return old !== undefined;
   }, []);
 
   const cancel = React.useCallback(() => {
+    if (!stop()) return;
     ticket.current++;
-    if (abort()) update({ status: "canceled" });
-  }, [abort, update]);
+    update({ status: "canceled" });
+  }, [stop, update]);
 
   const run = React.useCallback(
-    (...params: Params): Promise<Outcome> => {
-      abort();
+    async (...args: unknown[]): Promise<Outcome> => {
+      const { params, signal: given } = runArguments(args);
+      if (!mounted.current) return Object.freeze({ ok: false, error: UNMOUNTED });
+      stop();
       const current = ++ticket.current;
-      const live = () => current === ticket.current;
-      const fail = (error: unknown): Outcome => {
-        const failure = resourceError(error);
-        if (live()) update({ status: "failed", error: failure });
+      const live = () => mounted.current && current === ticket.current;
+      const controller = (running.current = new AbortController());
+      // Forwarded for this run only: a signal that outlives many runs keeps nothing.
+      const forward = () => controller.abort(given?.reason);
+      if (given?.aborted) forward();
+      else given?.addEventListener("abort", forward, { once: true });
+      // A cancel by the caller's signal or by `cancel()` is `E_ABORT`; a signal that timed out is `E_TIMEOUT`.
+      const failureOf = (error: unknown): LxError => {
+        if (!controller.signal.aborted) return resourceError(error);
+        if ((given?.reason as { name?: unknown } | undefined)?.name === "TimeoutError" && given?.aborted) return TIMED_OUT;
+        return ABORTED;
+      };
+      const failed = (error: unknown): Outcome => {
+        const failure = failureOf(error);
+        if (live()) update(aborted(failure) ? { status: "canceled" } : { status: "failed", error: failure });
         return Object.freeze({ ok: false, error: failure });
       };
       update({ status: "pending", value: null, result: null, error: null });
-      let pending: unknown;
       try {
-        pending = call(latest.current.action, params[0]);
-      } catch (error) {
-        return Promise.resolve(fail(error));
-      }
-      if (!isStream(pending)) {
-        return Promise.resolve(pending).then(
-          (value) => {
-            const settled = value ?? null;
-            if (live()) update({ status: "done", stream: false, value: settled });
-            return Object.freeze({ ok: true, value: settled as never });
-          },
-          fail,
-        );
-      }
-      const stream = pending;
-      update({ stream: true });
-      return new Promise<Outcome>((resolve) => {
-        let settled = false;
-        const settle = (outcome: Outcome) => {
-          if (settled) return;
-          settled = true;
-          if (running.current?.stream === stream) running.current = undefined;
-          resolve(outcome);
-        };
-        running.current = { stream, settle };
+        const pending = call(latest.current.action, params, controller.signal);
+        if (!isStream(pending)) {
+          const value = ((await pending) ?? null) as unknown;
+          if (!live()) return Object.freeze({ ok: true, value: value as never });
+          update({ status: "done", stream: false, value });
+          return Object.freeze({ ok: true, value: value as never });
+        }
+        update({ stream: true });
         let streaming = false;
-        onStreamData(stream, (item) => {
+        onStreamData(pending, (item) => {
           if (!live()) return;
           const onData = latest.current.onData;
           if (!onData) {
@@ -323,33 +354,33 @@ export function useAction(
           }
           if (!streaming) update({ status: "streaming" });
           streaming = true;
-          onData(item);
+          try {
+            onData(item);
+          } catch (error) {
+            stop();
+            ticket.current++;
+            update({ status: "failed", error: resourceError(error) });
+          }
         });
-        stream.result.then(
-          (value) => {
-            const result = value ?? null;
-            if (live()) update({ status: "done", result });
-            settle(Object.freeze({ ok: true, value: result as never }));
-          },
-          (error) => {
-            const failure = resourceError(error);
-            if (live()) {
-              update(failure.code === "E_ABORT" ? { status: "canceled" } : { status: "failed", error: failure });
-            }
-            settle(Object.freeze({ ok: false, error: failure }));
-          },
-        );
-      });
+        const result = ((await pending.result) ?? null) as unknown;
+        if (live()) update({ status: "done", result });
+        return Object.freeze({ ok: true, value: result as never });
+      } catch (error) {
+        return failed(error);
+      } finally {
+        if (running.current === controller) running.current = undefined;
+        given?.removeEventListener("abort", forward);
+      }
     },
-    [abort, latest, update],
+    [latest, mounted, stop, update],
   );
 
   React.useEffect(
     () => () => {
       ticket.current++;
-      abort();
+      stop();
     },
-    [abort],
+    [stop],
   );
 
   const { stream, value, result, ...shown } = state;
@@ -360,7 +391,7 @@ export function useAction(
     pending: isPending(state.status),
     run,
     cancel,
-  } as ActionResource<Params, unknown>;
+  } as unknown as ActionResource<Params, unknown>;
 }
 
 // ---------------------------------------------------------------------------

@@ -1175,7 +1175,7 @@ fn viewport_reveal_walks_nested_scroll_regions() {
 #[test]
 fn keyboard_occlusion_reveals_without_surface_resize() {
     let module = source(
-        "function render(view){return h('view',{},h('scroll',{style:{flexGrow:1}},h('view',{style:{height:300}}),h('input',{autoFocus:true,value:'draft',style:{height:44}}),h('view',{style:{height:200}})),h('view',{style:{height:view.env.keyboard.height}}))}",
+        "function render(){return h('view',{},h('scroll',{style:{flexGrow:1}},h('view',{style:{height:300}}),h('input',{autoFocus:true,value:'draft',style:{height:44}}),h('view',{style:{height:200}})),h('view',{style:{height:useEnv().keyboard.height}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.layout(300, 500, 1.0).unwrap();
@@ -1845,7 +1845,7 @@ fn leave_request_updates_view_and_waits_for_explicit_confirmation() {
 #[test]
 fn environment_is_atomic_immutable_and_survives_reset() {
     let source = source(
-        "function render({env}){if(!Object.isFrozen(env.insets))throw Error('mutable');return h('text',{},JSON.stringify(env))}",
+        "function render(){const env=useEnv();if(!Object.isFrozen(env.insets))throw Error('mutable');return h('text',{},JSON.stringify(env))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let environment = serde_json::json!({"appearance":"dark","insets":{"top":24,"right":0,"bottom":16,"left":0},"keyboard":{"height":0},"os":"android","canDock":false,"language":"zh-CN","viewport":{"width":999}});

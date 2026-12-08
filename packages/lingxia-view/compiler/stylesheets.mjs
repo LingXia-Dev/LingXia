@@ -99,7 +99,7 @@ export function validateTokens(root) {
         continue;
       }
       const token = child.type === 'decl' && child.prop.startsWith('--');
-      // View.env already owns color-scheme. Permit the equivalent annotation
+      // The environment's appearance already owns color-scheme. Permit the equivalent annotation
       // so browser and native palettes can share the same token source.
       const scheme = palette && child.type === 'decl' && child.prop === 'color-scheme' && child.value === (palette === 'all' ? 'light' : palette);
       if ((!token && !scheme) || child.important) throw child.error('VIEW_CSS: only custom properties are supported in palette blocks');

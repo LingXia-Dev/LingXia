@@ -1,4 +1,4 @@
-import { cx, useElement, useLocal, useView, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local, type ColorRole } from '@lingxia/view';
+import { cx, useElement, useEnv, useLocal, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local, type ColorRole } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartLegendPlacement, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../data';
 import { leftPressed, pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
@@ -356,7 +356,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const data = rows as readonly ChartRow[];
   const ySeries = typeof y === 'string' && color !== undefined ? [{ field: y, label: '', color }] : y;
   // Without the app's own, values are written as the page's language writes numbers.
-  const { env } = useView();
+  const env = useEnv();
   const formatValue = format ?? numberIn(env.language);
   const all = seriesOf(ySeries).map((series, index) => ({ ...series, color: colorOf(index, series.color) }));
   const shown = all.filter(series => !hiddenSeries.includes(series.field));

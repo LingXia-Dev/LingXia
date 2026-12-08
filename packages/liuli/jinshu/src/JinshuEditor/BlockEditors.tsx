@@ -1,4 +1,4 @@
-import { cx, useLocal, useRef, useView, type JSX } from '@lingxia/view';
+import { cx, useEnv, useLocal, useRef, type JSX } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Tooltip } from '@liulidesign/core/Tooltip';
@@ -940,7 +940,7 @@ const ALIGN_ICON = {
  * - Multi-line cells edit in place (`rows={1} maxRows={6}`) and keep inline formatting; ↑ ↓ move rows, Enter goes down.
  */
 export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; readonly cb: BlockEditorCallbacks }) {
-  const { env } = useView();
+  const env = useEnv();
   const activePos = useLocal<CellPos>(null);
   const sel = useLocal<TableSel>(null);
   const hovered = useLocal(false);
@@ -1290,7 +1290,7 @@ export function ColumnsBlockEditor({
   readonly cb: BlockEditorCallbacks;
   readonly renderFallback: (child: JinshuBlock) => JSX.Element;
 }) {
-  const { env } = useView();
+  const env = useEnv();
   const activeChildId = useLocal<string | null>(null);
   const childDraft = useLocal<string>('');
   // The child last touched, which the bar's block actions apply to.

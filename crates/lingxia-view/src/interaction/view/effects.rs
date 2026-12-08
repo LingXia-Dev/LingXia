@@ -1,5 +1,37 @@
 use super::*;
 
+/// A haptic pulse, as `haptics(kind)` names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HapticKind {
+    /// The light tick for a value that snapped.
+    Selection,
+    /// A short vibration.
+    Short,
+    /// A long vibration.
+    Long,
+}
+
+impl HapticKind {
+    /// The runtime's word for it: `selection`, `short` or `long`.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "selection" => Some(Self::Selection),
+            "short" => Some(Self::Short),
+            "long" => Some(Self::Long),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Selection => "selection",
+            Self::Short => "short",
+            Self::Long => "long",
+        }
+    }
+}
+
 /// Work the adapter performs with OS mechanics.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -40,7 +72,10 @@ pub enum Effect {
     Number,
     /// A click landed; play feedback and announce it.
     Clicked,
-    Haptic,
+    /// A haptic pulse: the engine's selection tick, or a page's `haptics(kind)`.
+    Haptic {
+        pulse: HapticKind,
+    },
     /// Edit text on behalf of accessibility; the adapter forwards it to its input method.
     EditText {
         node: usize,

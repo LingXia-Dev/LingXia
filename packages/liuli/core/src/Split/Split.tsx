@@ -1,4 +1,4 @@
-import { SizeClassScope, cx, useElement, useView, type Child, type Local } from '@lingxia/view';
+import { SizeClassScope, cx, useElement, useEnv, type Child, type Local } from '@lingxia/view';
 import { Dialog } from '../Dialog/Dialog';
 import { dataOf } from '../internal/data';
 import { contentHinge } from '../internal/hinge';
@@ -69,7 +69,7 @@ export function Split(props: SplitProps) {
     compact = 'stack', className, 'data-testid': testId, ...rest
   } = props;
   const attributes = dataOf(rest);
-  const { env } = useView();
+  const env = useEnv();
   const { hinge, width: viewportWidth, height: contentHeight } = contentHinge(env);
   const root = useElement();
   const line = (state: 'rest' | 'hover' | 'held') => cx(r.handleLine.base, r.handleLine.state[state]);

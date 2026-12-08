@@ -1,4 +1,4 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 import { Outline, type OutlineItem } from './Outline';
 
 const items: readonly OutlineItem[] = [
@@ -17,7 +17,7 @@ const body: Record<string, string> = {
 /** Beside the page it moves (above it on a phone): pressing a heading scrolls there, and the tint follows the reading. */
 export function OnThisPage() {
   const current = useLocal<string | null>('first-day');
-  const isSide = useView().env.sizeClass === 'regular';
+  const isSide = useEnv().sizeClass === 'regular';
   return (
     <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>
       <Outline items={items} bind={current} title="On this page" className={isSide ? 'w-48 shrink-0' : undefined} data-testid="outline" />

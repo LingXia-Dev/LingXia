@@ -29,7 +29,7 @@
     enableHotSwap: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return enableHotSwap},
     envReads: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return envReads},
     h: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h},
-    haptic: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return haptic},
+    haptics: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return haptics},
     hasLocalUpdates: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hasLocalUpdates},
     hookIn: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hookIn},
     hookOut: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hookOut},
@@ -70,8 +70,8 @@
     useKeyCommand: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useKeyCommand},
     useLocal: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useLocal},
     useNow: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useNow},
+    useRead: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRead},
     useRef: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRef},
-    useRequest: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRequest},
     useTimer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useTimer},
     useVideo: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useVideo},
     useView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useView},
@@ -768,6 +768,25 @@
     };
   }
 
+  // src/runtime/dropped.js
+  var isolatesRefusals = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof globalThis.__lingxiaViewHost?.version === "string"};
+  var release = false;
+  function configureRelease(value = true) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    release = value === true;
+  }
+  var marksDropped = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !release};
+  var logged = /* @__PURE__ */ new Set();
+  var LOGGED = 256;
+  function dropValue(message) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!isolatesRefusals()) throw Error(message);
+    if (logged.size >= LOGGED || logged.has(message)) return;
+    logged.add(message);
+    globalThis.console?.error(message);
+  }
+  function resetDropped() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    logged.clear();
+  }
+
   // src/runtime/leave-guard.js
   function createLeaveGuards(callHost, report2, fail3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const holders2 = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
@@ -825,7 +844,7 @@
         tail = Promise.resolve();
       },
       resource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        let snapshot = state2.value, answer, enabled = false, mounted = false, registeredEpoch = epoch2;
+        let snapshot = state2.value, answer, enabled = false, mounted = false, warned2 = false, registeredEpoch = epoch2;
         const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           snapshot = { ...snapshot, ...patch };
           state2.set(snapshot);
@@ -859,7 +878,13 @@
           },
           answer: decide,
           request(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || registeredEpoch !== epoch2) throw Error("VIEW_LEAVE: stale guard");
+            if (!mounted || registeredEpoch !== epoch2) {
+              if (!warned2 && marksDropped()) {
+                warned2 = true;
+                globalThis.__lingxiaWarn?.("VIEW_LEAVE: request() did nothing: its useConfirmLeave is no longer mounted");
+              }
+              return;
+            }
             request(reason);
           },
           commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2859,25 +2884,6 @@
     parts2.push(size);
     parts2.push(font.families.map((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family2.quoted || !family2.generic && GENERIC.has(family2.name.toLowerCase()) ? quote(family2.name) : family2.name}).join(", "));
     return parts2.join(" ");
-  }
-
-  // src/runtime/dropped.js
-  var isolatesRefusals = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof globalThis.__lingxiaViewHost?.version === "string"};
-  var release = false;
-  function configureRelease(value = true) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    release = value === true;
-  }
-  var marksDropped = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !release};
-  var logged = /* @__PURE__ */ new Set();
-  var LOGGED = 256;
-  function dropValue(message) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!isolatesRefusals()) throw Error(message);
-    if (logged.size >= LOGGED || logged.has(message)) return;
-    logged.add(message);
-    globalThis.console?.error(message);
-  }
-  function resetDropped() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    logged.clear();
   }
 
   // src/style/lower.js
@@ -4994,7 +5000,7 @@
   // src/runtime/resources.js
   var aborted = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error?.code === "E_ABORT"};
   var settle2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value ?? null};
-  function requestResource(state2, report2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function readResource(state2, report2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, stream, call2, snapshot = state2.value;
     const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
@@ -5006,7 +5012,7 @@
       old?.cancel();
       const calling = call2;
       call2 = void 0;
-      calling?.abort(abortReason("The request was superseded"));
+      calling?.abort(abortReason("The read was superseded"));
     };
     const failed = (current3, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (mounted && current3 === ticket) update({ status: "failed", stale: snapshot.value !== null, error: resourceError(error, report2) });
@@ -5404,13 +5410,14 @@
   }
   function useView() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active) throw Error("VIEW_SCOPE: useView outside render");
-    const scoped = scopedEnv();
-    let view2 = render.view;
-    if (scoped) {
-      view2 = Object.freeze({ ...render.view, env: scoped.env });
-      rawEnvs.set(view2, scoped.base);
-    }
-    return viewTracked(view2);
+    return viewTracked(authorView(render.view));
+  }
+  var authorViews = /* @__PURE__ */ new WeakMap();
+  function authorView(view2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!view2 || typeof view2 !== "object") return view2;
+    let author = authorViews.get(view2);
+    if (!author) authorViews.set(view2, author = Object.freeze({ data: view2.data, actions: view2.actions, channels: view2.channels }));
+    return author;
   }
   var trackedViews = /* @__PURE__ */ new WeakMap();
   function viewTracked(view2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5420,23 +5427,22 @@
       render.readsView = true;
       noteView();
     };
-    proxy = new Proxy(/* @__PURE__ */ Object.create(null), {
-      get(_, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (key === "env") return fieldTracked(view2.env);
+    proxy = new Proxy(view2, {
+      get(target, key, receiver) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         whole();
-        return view2[key];
+        return Reflect.get(target, key, receiver);
       },
-      has(_, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (key !== "env") whole();
-        return key in view2;
-      },
-      ownKeys() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      has(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         whole();
-        return Reflect.ownKeys(view2);
+        return Reflect.has(target, key);
       },
-      getOwnPropertyDescriptor(_, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!Object.hasOwn(view2, key)) return void 0;
-        return { value: key === "env" ? fieldTracked(view2.env) : (whole(), view2[key]), writable: false, enumerable: true, configurable: true };
+      ownKeys(target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        whole();
+        return Reflect.ownKeys(target);
+      },
+      getOwnPropertyDescriptor(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        whole();
+        return Reflect.getOwnPropertyDescriptor(target, key);
       },
       set() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         throw TypeError("VIEW_SCOPE: the View is read-only");
@@ -5449,8 +5455,6 @@
       }
     });
     trackedViews.set(view2, proxy);
-    const raw = rawEnvs.get(view2);
-    if (raw) rawEnvs.set(proxy, raw);
     return proxy;
   }
   function useEnv() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5535,29 +5539,37 @@
     return fn(...args);
   }};
   var inFlight = (status) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return status === "pending" || status === "streaming" || status === "connecting"};
+  var views = /* @__PURE__ */ new WeakMap();
   function view(resource, fields3, methods) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let shapes = views.get(resource);
+    if (!shapes) views.set(resource, shapes = /* @__PURE__ */ new Map());
+    const shape = fields3.join();
+    if (!shapes.has(shape)) shapes.set(shape, build(resource, fields3, methods()));
+    return shapes.get(shape);
+  }
+  function build(resource, fields3, methods) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = {};
     for (const field2 of fields3) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(out, field2, { enumerable: true, get: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resource.state[field2]} });}
     Object.defineProperty(out, "pending", { enumerable: true, get: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return inFlight(resource.state.status)} });
     return Object.freeze(Object.assign(out, methods));
   }
-  function useRequest(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const key = hookKey("useRequest");
-    if (arguments.length > 2) throw Error("VIEW_REQUEST: useRequest takes (action, { params, enabled })");
-    const { params, enabled = true } = options2(settings, ["params", "enabled"], "VIEW_REQUEST", "{ params?, enabled? }");
-    const target = pageAction(action, "VIEW_REQUEST", ["call", "stream"]);
+  function useRead(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const key = hookKey("useRead");
+    if (arguments.length > 2) throw Error("VIEW_READ: useRead takes (action, { params, enabled })");
+    const { params, enabled = true } = options2(settings, ["params", "enabled"], "VIEW_READ", "{ params?, enabled? }");
+    const target = pageAction(action, "VIEW_READ", ["call", "stream"]);
     const payload2 = params === void 0 ? void 0 : immutable(params);
     const resource = own(
       key,
       { status: "idle", stale: false, value: null, result: null, error: null },
-      "request",
-      (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return requestResource(state2, report)},
+      "read",
+      (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return readResource(state2, report)},
       { action: target?.action, stream: target?.stream, paused: !enabled, params: payload2, key: JSON.stringify(payload2) }
     );
     return view(
       resource,
       target?.stream ? ["status", "stale", "value", "result", "error"] : ["status", "stale", "value", "error"],
-      { reload: guard("request reload", resource.reload) }
+      () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ reload: guard("read reload", resource.reload) })}
     );
   }
   function useAction(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5566,9 +5578,9 @@
     const target = pageAction(action, "VIEW_ACTION", ["call", "stream"]);
     const { onData } = options2(settings, target?.stream === false ? [] : ["onData"], "VIEW_ACTION", target?.stream === false ? "no options for a unary action" : "{ onData? }");
     const resource = own(key, { status: "idle", value: null, result: null, error: null }, "action", (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return actionResource(state2, report)}, { action: target?.action, stream: target?.stream, onData });
-    const run = guard("action run", resource.run), cancel = guard("action cancel", resource.cancel);
-    if (!target?.stream) return view(resource, ["status", "value", "error"], { run, cancel });
-    return view(resource, onData ? ["status", "result", "error"] : ["status", "value", "result", "error"], { run, cancel });
+    const methods = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ run: guard("action run", resource.run), cancel: guard("action cancel", resource.cancel) })};
+    if (!target?.stream) return view(resource, ["status", "value", "error"], methods);
+    return view(resource, onData ? ["status", "result", "error"] : ["status", "value", "result", "error"], methods);
   }
   function useChannel(action, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useChannel");
@@ -5583,17 +5595,18 @@
       (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return channelResource(state2, report)},
       { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels }
     );
-    return view(resource, onData ? ["status", "error"] : ["status", "value", "error"], {
+    return view(resource, onData ? ["status", "error"] : ["status", "value", "error"], () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
       connect: guard("channel resource mutation", resource.connect),
       close: guard("channel resource mutation", resource.close),
       send: guard("channel resource mutation", resource.send)
-    });
+    })});
   }
   function useConfirmLeave(settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useConfirmLeave");
     const { enabled = true } = options2(settings, ["enabled"], "VIEW_LEAVE", "{ enabled? }");
     const resource = own(key, { leaving: null, requests: 0, error: null }, "leave", leaveGuards.resource, { enabled });
-    return Object.freeze({
+    if (views.has(resource)) return views.get(resource);
+    const out = Object.freeze({
       get leaving() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.leaving;
       },
@@ -5606,6 +5619,8 @@
       answer: guard("leave mutation", resource.answer),
       request: guard("leave mutation", resource.request)
     });
+    views.set(resource, out);
+    return out;
   }
   function useBackHandler(onBack, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useBackHandler");
@@ -6379,15 +6394,17 @@
   }
 
   // src/runtime/haptic.js
-  var due = false;
+  var KINDS = ["selection", "short", "long"];
+  var due = "";
   var turn2 = false;
   var warned = false;
-  function haptic() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    outsideRender("haptic");
-    if (turn2) due = true;
+  function haptics(kind = "selection") {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    outsideRender("haptics");
+    if (!KINDS.includes(kind)) throw TypeError(`VIEW_HAPTIC: haptics() takes 'selection', 'short' or 'long'; got ${String(kind).slice(0, 40)}`);
+    if (turn2) due = kind;
     else if (loudFailures() && !warned) {
       warned = true;
-      console.warn("VIEW_HAPTIC: haptic() played nothing: call it in the handler before any await; a vibration pulse after a result is Logic's lx.device.haptics(), through an action");
+      console.warn("VIEW_HAPTIC: haptics() played nothing: call it in the handler before any await; a pulse after a result is Logic's lx.device.haptics(), through an action");
     }
   }
   function hapticTurn(on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -6395,11 +6412,11 @@
   }
   function takeHaptic() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = due;
-    due = false;
+    due = "";
     return out;
   }
   function resetHaptic() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    due = false;
+    due = "";
     turn2 = false;
   }
 
@@ -6465,7 +6482,6 @@
     const { cell } = cellOf(local(key, null, "keyCommand"));
     cell.keyCommand ?? (cell.keyCommand = holder());
     render.candidate.resources.set(cell, { resource: cell.keyCommand, definition: { keys: chord, run, enabled } });
-    return capsOn(chord, useEnv()?.os);
   }
   function takeKeyCommands() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const bound = JSON.stringify([...new Set(holders.filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.enabled}).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.definition.keys}))].sort());
@@ -6719,7 +6735,8 @@
       readers.get(name2).add(reader);
     }
     reader.read.clear();
-    const handle2 = {};
+    if (cell.videoHandle && players.get(cell.videoHandle) === name2) return cell.videoHandle;
+    const handle2 = cell.videoHandle = {};
     for (const field2 of fields) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (render.active) reader.read.add(field2);
       return field2 === "fullscreen" ? fullscreenName === name2 : binding.value[field2];
@@ -7753,13 +7770,13 @@
     return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(3))})`;
   }
   var gradients = /* @__PURE__ */ new WeakMap();
-  var KINDS = { linear: 0, radial: 1, conic: 2 };
+  var KINDS2 = { linear: 0, radial: 1, conic: 2 };
   function gradient(kind, geometry2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const name2 = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
     if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v)})) throw thrown("TypeError", `${name2} takes finite numbers`);
     if (kind === "radial" && (geometry2[2] < 0 || geometry2[5] < 0)) throw thrown("IndexSizeError", `${name2} takes radii of 0 or more`);
     if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > COORD})) throw canvasError(`VIEW_CANVAS: a gradient's numbers are within \xB1${COORD}`);
-    const data = { kind: KINDS[kind], geometry: geometry2, stops: [], version: 0 };
+    const data = { kind: KINDS2[kind], geometry: geometry2, stops: [], version: 0 };
     const object = Object.freeze({
       addColorStop(offset, color) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof offset !== "number" || !Number.isFinite(offset)) throw thrown("TypeError", "addColorStop takes a finite offset");
@@ -9635,7 +9652,8 @@
       readers2.get(name2).add(reader);
     }
     reader.read.clear();
-    const handle2 = {};
+    if (cell.webHandle) return cell.webHandle;
+    const handle2 = cell.webHandle = {};
     for (const field2 of fields2) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (render.active) reader.read.add(field2);
       return field2 === "fullscreen" ? fullscreenSession === session : binding.value[field2];
@@ -11746,7 +11764,7 @@
             "aria-hidden": copy2 !== middle,
             disabled: !live,
             onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-              haptic();
+              haptics();
               choose(value);
             },
             style: {
@@ -12046,7 +12064,7 @@
     const name2 = props["data-testid"] ? ` "${props["data-testid"]}"` : "";
     globalThis.__lingxiaWarn(`VIEW_LIST: <List>${name2} got items that are not frozen, so every row renders again on every render; pass the Logic data rows through (filtering or slicing them keeps reuse), or Object.freeze each item the View builds`);
   }
-  function runCandidate(view2, lookup3, build, recall2 = null) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function runCandidate(view2, lookup3, build2, recall2 = null) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (render.active) throw Error("VIEW_RENDER: recursive render");
     view2 = ensureNormalizedView(view2);
     render.thrown = "";
@@ -12070,7 +12088,7 @@
     try {
       render.scope = "root";
       render.hookPath = [];
-      return build(render.candidate);
+      return build2(render.candidate);
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.thrown = error instanceof Error ? error.message : "JavaScript threw a value";
       discard();
@@ -12096,7 +12114,7 @@
       if (deferAnchors) candidate.movedAnchors = /* @__PURE__ */ new Map();
       render.clockStep = 0;
       let since = now();
-      const root = renderPage(view2);
+      const root = renderPage(authorView(view2));
       spent("render", since);
       since = now();
       candidate.tree = resolveNode(root, "root");

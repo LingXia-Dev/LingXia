@@ -6,8 +6,9 @@ fn environment(language: &str) -> serde_json::Value {
 }
 
 fn page(render: &str, language: &str) -> crate::ViewSession {
-    let source =
-        crate::session::tests::source(&format!("function render({{env}}){{return {render}}}"));
+    let source = crate::session::tests::source(&format!(
+        "function render(){{const env=useEnv();return {render}}}"
+    ));
     let mut page = crate::ViewSession::new(&source).unwrap();
     page.set_environment(environment(language)).unwrap();
     page

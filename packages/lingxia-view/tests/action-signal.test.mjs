@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, describe, dispatch, reset, configureActions, createView, useAction, useRequest, takeActionRequests, receiveActionResponse } from '../src/internal.js';
+import { h, prepare, commit, describe, dispatch, reset, configureActions, createView, useAction, useRead, takeActionRequests, receiveActionResponse } from '../src/internal.js';
 import { isLxError } from '../src/runtime/errors.js';
 import { decode } from './support/wire.mjs';
 
@@ -101,7 +101,7 @@ test('unmounting cancels the calls its hooks have in flight, and a new request c
   let shown = true, page = 1, save;
   const Panel = () => {
     save = useAction(view.actions.save);
-    useRequest(view.actions.save, { params: { page } });
+    useRead(view.actions.save, { params: { page } });
     return h('text', {}, 'panel');
   };
   const root = () => h('view', {}, shown ? h(Panel, {}) : null);

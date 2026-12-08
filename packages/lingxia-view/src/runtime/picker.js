@@ -5,7 +5,7 @@
 import { h } from './nodes.js';
 import { dateParts } from '@lingxia/logic/time';
 import { render, page } from './state.js';
-import { haptic } from './haptic.js';
+import { haptics } from './haptic.js';
 import { envOf } from './hooks.js';
 import { listTag } from './elements.js';
 import { monthGrid, weekday, weekdayOrder, moveDate, within, clampDate, compare, addMonths, parseDate, parseTime, iso, timeIso,
@@ -286,7 +286,7 @@ function timeColumn(testId, label, values, selected, format, choose, cyclic = fa
         // Automation names the middle copy's rows; the others are its repeats.
         const id = copy === middle ? `${testId}-${value}` : `${testId}-${value}-${copy}`;
         return h('button', { key: `${copy}:${value}`, 'data-testid': id, role: 'option', 'aria-selected': on && copy === middle,
-          'aria-hidden': copy !== middle, disabled: !live, onClick: () => { haptic(); choose(value); },
+          'aria-hidden': copy !== middle, disabled: !live, onClick: () => { haptics(); choose(value); },
           style: { height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 8, scrollSnapAlign: 'center',
             backgroundColor: on ? 'accent/12' : 'transparent', color: on ? 'accent' : live ? 'text' : 'text-faint',
             fontSize: 17, fontWeight: on ? 600 : 400, fontVariantNumeric: 'tabular-nums' } }, format(value));

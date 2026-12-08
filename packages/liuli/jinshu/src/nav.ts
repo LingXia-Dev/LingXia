@@ -1,4 +1,4 @@
-import { reveal, useLocal, type VisibleChangeEvent } from '@lingxia/view';
+import { reveal, useId, useLocal, type VisibleChangeEvent } from '@lingxia/view';
 import type { JinshuDocument } from './schema/types';
 
 /** A block's element id in the instance `scope`; ids are only unique per page, so each instance scopes its own. */
@@ -70,8 +70,7 @@ export interface JinshuNavHandle {
   onVisibleChange(event: VisibleChangeEvent): void;
 }
 
-type NavFns = Pick<JinshuNavHandle, 'scrollTo' | 'setActiveHeading' | 'onVisibleChange'>;
-const handles = new WeakMap<object, NavFns>();
+const handles = new WeakMap<object, JinshuNavHandle>();
 type NavReader = (event: VisibleChangeEvent) => void;
 // What a nav drives, by kind (a reader, an editor), keyed by the nav's stable `scrollTo`; set while each renders.
 const readers = new WeakMap<object, Map<string, NavReader>>();
@@ -85,22 +84,27 @@ export function setNavReader(nav: JinshuNavHandle, kind: string, reader: NavRead
 
 /**
  * Pure-data navigation handle backed by `useLocal` (no `useRef` needed).
- * Connects an `<Outline>` and a `<JinshuView>`. Its functions keep their identity across renders,
+ * Connects an `<Outline>` and a `<JinshuView>`. It is one object per call site, its `state` live,
  * so a view it drives is not drawn again while its state holds.
  */
-export function useJinshuNav(name = 'jinshu-nav'): JinshuNavHandle {
+export function useJinshuNav(): JinshuNavHandle {
+  const scope = useId();
   const local = useLocal<JinshuNavState>({
     targetBlockId: null,
     seq: 0,
     activeHeadingId: null,
   });
-  let fns = handles.get(local);
-  if (!fns) {
-    const own: NavFns = {
+  let handle = handles.get(local);
+  if (!handle) {
+    const own: JinshuNavHandle = {
+      scope,
+      get state() {
+        return local.value;
+      },
       scrollTo(blockId: string) {
         local.set({ targetBlockId: blockId, seq: local.value.seq + 1, activeHeadingId: blockId });
         try {
-          reveal(blockElementId(name, blockId));
+          reveal(blockElementId(scope, blockId));
         } catch {
           // Element may be collapsed inside details; JinshuView auto-expands on targetBlockId change.
         }
@@ -122,8 +126,8 @@ export function useJinshuNav(name = 'jinshu-nav'): JinshuNavHandle {
         }
       },
     };
-    fns = own;
-    handles.set(local, fns);
+    handle = Object.freeze(own);
+    handles.set(local, handle);
   }
-  return { scope: name, state: local.value, ...fns };
+  return handle;
 }

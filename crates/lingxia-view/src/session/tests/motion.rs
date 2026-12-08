@@ -230,8 +230,9 @@ fn group_pressed_paint_applies_to_the_pressed_controls_descendants() {
 
 #[test]
 fn environments_default_reduced_motion_off_and_reject_bad_values() {
-    let module =
-        super::source("function render({env}){return h('text',{},String(env.reducedMotion))}");
+    let module = super::source(
+        "function render(){const env=useEnv();return h('text',{},String(env.reducedMotion))}",
+    );
     let mut page = ViewSession::new(&module).unwrap();
     let mut environment = json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false});
     page.set_environment(environment.clone()).unwrap();
@@ -246,7 +247,7 @@ fn environments_default_reduced_motion_off_and_reject_bad_values() {
 #[test]
 fn the_animator_duration_scale_defaults_to_one_and_zero_reduces_motion() {
     let module = super::source(
-        "function render({env}){return h('text',{},env.animatorDurationScale+'|'+env.reducedMotion)}",
+        "function render(){const env=useEnv();return h('text',{},env.animatorDurationScale+'|'+env.reducedMotion)}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let mut environment = json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false});

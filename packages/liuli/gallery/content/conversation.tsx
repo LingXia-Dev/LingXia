@@ -1,4 +1,4 @@
-import { List, t, useLocal, useView, type MessageKey } from '@lingxia/view';
+import { List, t, useEnv, useLocal, type MessageKey } from '@lingxia/view';
 import { Avatar } from '@liulidesign/core/Avatar';
 import { Composer } from '@liulidesign/core/Composer';
 import { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';
@@ -32,7 +32,7 @@ export function Content() {
   const list = entries.value;
   const scroll = useFollowLatest(list, entry => entry.id);
   // On a phone the page gives it its height, less the keyboard; beside the gallery's sidebar it sits in a scroll and brings its own.
-  const isWide = useView().env.sizeClass === 'regular';
+  const isWide = useEnv().sizeClass === 'regular';
   // A bubble joins the one beside it when the same person wrote both.
   const sameWriter = (a: Entry | undefined, b: Entry) => a !== undefined && a.kind === 'message' && b.kind === 'message' && a.mine === b.mine;
   const send = ({ text }: { text: string }) => {

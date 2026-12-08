@@ -119,9 +119,9 @@ test('Hug: segments as wide as their labels; the thumb takes the chosen segment\
 test('Units: choosing another segment ticks; the chosen one again does not', async () => {
   const screen = await renderExample('SegmentedControl/SegmentedControl', 'Units');
   screen.press(screen.getByTestId('units-mi'));
-  assert.equal(screen.haptic(), true);
+  assert.equal(screen.haptics(), 'selection');
   screen.press(screen.getByTestId('units-mi'));
-  assert.equal(screen.haptic(), false);
+  assert.equal(screen.haptics(), null);
 });
 
 test('a value that names no segment checks none, draws no thumb, warns once, and every segment can be chosen', async () => {

@@ -1,4 +1,4 @@
-import { format, t, useLocal, useView } from '@lingxia/view';
+import { format, t, useEnv, useLocal } from '@lingxia/view';
 import { Avatar } from '@liulidesign/core/Avatar';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
@@ -14,7 +14,7 @@ type Request = View['data']['requests'][number];
 const tones = { submitted: 'accent', review: 'warning', approved: 'success' } as const;
 
 export function render({ data, actions }: View) {
-  const { env } = useView();
+  const env = useEnv();
   const query = useLocal('');
   const open = useLocal<string | null>(null);
   const isWide = env.sizeClass === 'regular';

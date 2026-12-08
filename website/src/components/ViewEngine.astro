@@ -12,11 +12,11 @@ interface Props {
 const { t } = Astro.props;
 
 // A complete page from the View guide's opening chapter.
-const source = `import { useLocal, useRequest } from '@lingxia/view';
+const source = `import { useLocal, useRead } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const note = useRequest(actions.load, { params: { id: data.id } });
+  const note = useRead(actions.load, { params: { id: data.id } });
   const draft = useLocal('');
   return (
     <page className="bg-canvas">

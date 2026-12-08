@@ -8,7 +8,7 @@ fn a_test_override_pins_the_appearance_stills_the_caret_and_clears() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){return h('text',{},`${env.appearance} ${env.reducedMotion}`)}",
+            "function render(){const env=useEnv();return h('text',{},`${env.appearance} ${env.reducedMotion}`)}",
         ),
         false,
     );
@@ -87,7 +87,7 @@ fn a_test_override_pins_the_text_scale_and_the_contrast() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render({env}){return h('view',{style:{alignItems:'flex-start'}},h('text',{'data-testid':'t',style:{fontSize:20}},`contrast ${env.highContrast}`))}"),
+        &source("function render(){const env=useEnv();return h('view',{style:{alignItems:'flex-start'}},h('text',{'data-testid':'t',style:{fontSize:20}},`contrast ${env.highContrast}`))}"),
         false,
     );
     host.set_visible(true);

@@ -1,4 +1,4 @@
-import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
+import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -151,7 +151,7 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   // @ts-expect-error unknown style keys are refused.
   const unknownStyle = <view style={{ float: 'left' }}/>;
   // @ts-expect-error sizeClass is compact or regular.
-  const wide = useView().env.sizeClass === 'wide';
+  const wide = useEnv().sizeClass === 'wide';
   return <Card>
     <text>{view.data.title}{false}{null}{['hello', 1]}</text>
     <input bind={draft}/><textarea bind={draft}/><input type="search" bind={draft}/>
@@ -167,17 +167,17 @@ declare const actions: {
   invalid(first: number, second: number): Promise<void>;
 };
 export function resources() {
-  const request = useRequest(actions.load, { params: {id:1} });
+  const request = useRead(actions.load, { params: {id:1} });
   request.value?.title.toUpperCase();
   if (request.status === 'done') request.value.title.toUpperCase();
   if (request.status === 'failed') request.error.code.toUpperCase();
   // @ts-expect-error value may be null before the load is done
   request.value.title;
-  useRequest(actions.load, { params: {id:1}, enabled: false });
+  useRead(actions.load, { params: {id:1}, enabled: false });
   // @ts-expect-error unary payload is inferred from the action
-  useRequest(actions.load, { params: {id:'one'} });
+  useRead(actions.load, { params: {id:'one'} });
   // @ts-expect-error a required payload cannot be omitted
-  useRequest(actions.load);
+  useRead(actions.load);
   const stream = useAction(actions.watch, {onData(value) {
     value.token.toUpperCase();
     // @ts-expect-error chunk type is inferred from the action
@@ -195,7 +195,7 @@ export function resources() {
   // @ts-expect-error unary actions cannot become streams
   useAction(actions.load, {onData() {}});
   // @ts-expect-error page actions accept at most one JSON payload
-  useRequest(actions.invalid, { params: 1 });
+  useRead(actions.invalid, { params: 1 });
 }
 
 export function localDomain() {
@@ -223,7 +223,7 @@ declare const watch: () => Stream<Payload, Payload>;
 declare const channel: Channel<Payload>;
 declare const updates: (params: { room: string }, channel: PageChannel<Payload, string>) => void;
 export async function readonlyResources() {
-  const request = useRequest(load);
+  const request = useRead(load);
   // @ts-expect-error request snapshots are frozen
   request.value?.items.push({title:'new'});
   const stream = useAction(watch, {onData(value) {
@@ -250,8 +250,7 @@ export async function readonlyResources() {
   <canvas ref={field} aria-label="Pad"/>;
   const guard = useConfirmLeave({enabled: true});
   guard.answer(true);
-  const current: View = useView();
-  current.env.pointer satisfies 'fine' | 'coarse';
+  useEnv().pointer satisfies 'fine' | 'coarse';
   const typedView = useView<{ save(name: string): Promise<boolean>; bad(a: string, b: number): Promise<void>; watch(): AsyncGenerator<number, string, void>; feed: typeof updates }, { count: number }>();
   typedView.data.count satisfies number;
   // A branded string stays a string, and a narrower cell still binds where a wider one is taken.

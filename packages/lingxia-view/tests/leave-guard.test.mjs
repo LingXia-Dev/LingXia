@@ -31,14 +31,15 @@ test('removal and bridge reset invalidate pending answers and re-register retain
   const { guards, calls, resource } = setup(), guard = resource();
   guard.commit({ enabled: true }); await flush(); calls.length = 0;
   guards.request('back'); guards.reset();
-  assert.throws(() => guard.request('home'), /stale guard/);
+  guard.request('home');
   guard.answer(true); await flush();
-  assert.deepEqual(calls, []); assert.equal(guard.state.leaving, null);
+  assert.deepEqual(calls, [], 'a stale guard\'s request does nothing'); assert.equal(guard.state.leaving, null);
   guard.commit({ enabled: true }); await flush();
   assert.deepEqual(calls.pop(), { name: 'navigation.setLeaveGuard', params: { enabled: true } });
   guards.request('back'); guard.dispose(); guard.answer(true); await flush();
   assert.deepEqual(calls, [{ name: 'navigation.setLeaveGuard', params: { enabled: false } }]);
-  assert.throws(() => guard.request('back'), /stale guard/);
+  guard.request('back'); await flush();
+  assert.deepEqual(calls, [{ name: 'navigation.setLeaveGuard', params: { enabled: false } }], 'after unmount, request does nothing');
 });
 
 test('nested guards answer newest first and all must accept', async () => {

@@ -792,7 +792,7 @@ impl Feedback for HarmonyAdapter {
                     self.highlight(1, Some(*node), self.snapshot().as_deref())
                 }
                 Effect::ClearFocusRing => self.highlight(1, None, None),
-                Effect::Haptic => self.shell.haptic(self.token),
+                Effect::Haptic { pulse } => self.shell.haptic(self.token, *pulse),
                 Effect::Claim { .. } => self.claimed.store(true, Ordering::Relaxed),
                 Effect::ArmLongPress => {
                     let armed = self.long_press.fetch_add(1, Ordering::AcqRel) + 1;

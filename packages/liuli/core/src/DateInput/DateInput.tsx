@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type FocusChangeEvent, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useEnv, useId, useLocal, useRef, type DisabledDays, type FocusChangeEvent, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -93,7 +93,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
   const entered = onFocus && ((event: FocusChangeEvent) => { if (!inside(event)) onFocus(); });
   const left = onBlur && ((event: FocusChangeEvent) => { if (!inside(event)) onBlur(); });
   const size = useControlSize(ownSize);
-  const { env } = useView();
+  const env = useEnv();
   const [groupBox, dateBox, timeBox] = [useElement(), useElement(), useElement()];
   // Each part's mark grows with the text, so the room it takes does too.
   const partChrome = partFrame + (useTextGrowth(pickerMark, glyphGrowth)?.width ?? pickerMark);

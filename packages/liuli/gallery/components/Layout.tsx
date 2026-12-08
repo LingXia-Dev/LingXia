@@ -1,12 +1,12 @@
 import type { ConfiguredPageName } from '@lingxia/logic';
 import { cardRecipe } from '@liulidesign/core/Card/recipe';
-import { createContext, cx, t, useElement, useContext, useLocal, useView, type Child, type MessageKey } from '@lingxia/view';
+import { createContext, cx, t, useElement, useContext, useEnv, useLocal, type Child, type MessageKey } from '@lingxia/view';
 
 // The gallery's one page skeleton: every page takes its rhythm from these, never its own classes.
 
 /** A gallery page: a scrolling column with the page gutter and section spacing. */
 export function GalleryPage({ children, isFilled = false }: { children: Child; isFilled?: boolean }) {
-  const { env } = useView();
+  const env = useEnv();
   return (
     <page className="bg-canvas">
       {isFilled ? (
@@ -85,7 +85,7 @@ export function StageGrid({ children, stack = false }: { children: Child; stack?
   const isOneUp = oneUpAt.value === key;
   const report = (isOver: boolean) => { if (isOver && !isOneUp && grid.box && em.box) oneUpAt.set(key); };
   // A stacked grid is one to a row below the desk width: nothing to measure, each stage takes the row.
-  const { env } = useView();
+  const env = useEnv();
   const isOneColumn = isOneUp || (stack && env.viewport.width < 768);
   return (
     <view>
@@ -112,7 +112,7 @@ export function Lead({ text, bare = false, children }: { text: string; bare?: bo
 
 /** The home page's opening block. */
 export function Masthead({ version, status }: { version: string; status: 'preview' | 'stable' }) {
-  const { env } = useView();
+  const env = useEnv();
   // The title row shares the top with the host's capsule: a long title stops 8 short of it, on the
   // side it floats (less the page's 16 gutter). Nothing else sits in that band.
   const capsule = env.capsule;

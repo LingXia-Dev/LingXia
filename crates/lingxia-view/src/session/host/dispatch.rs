@@ -85,8 +85,8 @@ pub(super) struct InputRun<A: PlatformAdapter> {
     pub(super) changed: bool,
     /// Some input drew on a canvas: a frame repaints it without rendering the View.
     canvas: bool,
-    /// A handler that changed nothing asked for `haptic()`: no frame carries it, so it plays now.
-    haptic: bool,
+    /// A handler that changed nothing asked for `haptics()`: no frame carries it, so it plays now.
+    haptic: Option<crate::interaction::view::HapticKind>,
     update: Result<super::bridge::Drained, String>,
 }
 
@@ -856,10 +856,11 @@ impl<A: PlatformAdapter> Inner<A> {
             changed |= matches!(result, Some(Ok((_, true))));
             ran.push((done, result));
         }
-        let haptic = !changed
-            && panicked.is_none()
-            && !ran.is_empty()
-            && session.take_haptic().unwrap_or(false);
+        let haptic = if !changed && panicked.is_none() && !ran.is_empty() {
+            session.take_haptic().ok().flatten()
+        } else {
+            None
+        };
         let update = if let Some(error) = panicked {
             Err(error)
         } else if changed {
@@ -886,9 +887,9 @@ impl<A: PlatformAdapter> Inner<A> {
             haptic,
             ..
         } = run;
-        if haptic {
+        if let Some(pulse) = haptic {
             self.adapter
-                .apply(&[crate::interaction::view::Effect::Haptic]);
+                .apply(&[crate::interaction::view::Effect::Haptic { pulse }]);
         }
         if canvas && !rendered && !self.main().disposed {
             self.schedule();

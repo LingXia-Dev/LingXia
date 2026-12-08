@@ -1,4 +1,4 @@
-import { cx, errorText, isLxError, List, useElement, useContext, useLocal, useAbortSignal, useRef, useView, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
+import { cx, errorText, isLxError, List, useElement, useContext, useEnv, useLocal, useAbortSignal, useRef, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { Checkbox } from '../Checkbox/Checkbox';
 import { checkboxRecipe } from '../Checkbox/Checkbox.recipe';
@@ -362,7 +362,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const hasDisclosure = renderRowDetail !== undefined || isTree;
   // The cell before the row's grid: its disclosure, then its checkbox.
   const hasLead = isMulti || hasDisclosure;
-  const { env } = useView();
+  const env = useEnv();
   // The button is the menu's way in for a keyboard and a screen reader as much as for a finger.
   const hasMoreButton = rowMenu !== undefined;
   const pointer = env.pointer === 'fine' ? 'fine' : 'coarse';
@@ -839,7 +839,7 @@ function ColumnEdge({ header, width, min, max, onResize, testId }: {
   onResize: (width: number, isDone: boolean) => void;
   testId: string | undefined;
 }) {
-  const { env } = useView();
+  const env = useEnv();
   const grab = useLocal<{ x: number; width: number } | null>(null);
   const isOver = useLocal(false);
   const fitted = (next: number) => Math.round(Math.min(max, Math.max(min, next)));

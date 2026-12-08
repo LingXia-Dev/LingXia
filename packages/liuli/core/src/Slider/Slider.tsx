@@ -1,4 +1,4 @@
-import { cx, haptic, useContext, useId, useLocal, type ElementHandle, type Local } from '@lingxia/view';
+import { cx, haptics, useContext, useId, useLocal, type ElementHandle, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { type FieldOwnProps } from '../Field/Field';
 import { FormFields } from '../internal/formFields';
@@ -159,7 +159,7 @@ export function Slider(props: SliderProps) {
       onChange={next => {
         const before = props.bind ? props.bind.value : props.value;
         const kept = apart(next, before);
-        if (crossed(before[0], kept[0]) || crossed(before[1], kept[1])) haptic();
+        if (crossed(before[0], kept[0]) || crossed(before[1], kept[1])) haptics();
         if (props.bind) props.bind.set(kept); else props.onChange(kept);
       }}
       onChangeEnd={props.onChangeEnd}
@@ -171,7 +171,7 @@ export function Slider(props: SliderProps) {
     if (marks?.length) {
       const current = props.bind ? props.bind.value : props.value;
       const change = (next: number) => {
-        if (crossed(current, next)) haptic();
+        if (crossed(current, next)) haptics();
         if (props.bind) props.bind.set(next); else props.onChange(next);
       };
       return <slider value={current} onChange={change} {...single} />;

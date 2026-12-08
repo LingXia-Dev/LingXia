@@ -1,6 +1,6 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const tracking = useLocal(false);
   const sample = 'Tracking sample';
   const row = 'w-[280px] h-11 text-[28px] leading-10';

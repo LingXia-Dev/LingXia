@@ -92,9 +92,9 @@ test('a useEnv() reader re-runs only when a field it read changes', () => {
   assert.deepEqual(runs, { Theme: 2, Spread: 3 });
 });
 
-test('a useView() reader of env alone is kept like a useEnv() reader, and so is everything around it', () => {
+test('a useEnv() reader and its parent are kept while the data readers around them re-run', () => {
   const runs = { Icon: 0, Row: 0, Data: 0, Whole: 0 };
-  function Icon() { runs.Icon++; const { env } = useView(); return h('text', {}, String(env.textScale ?? 1)); }
+  function Icon() { runs.Icon++; return h('text', {}, String(useEnv().textScale ?? 1)); }
   function Row({ label }) { runs.Row++; return h('view', {}, h(Icon), h('text', {}, label)); }
   function Data() { runs.Data++; return h('text', {}, String(useView().data.n)); }
   function Whole() { runs.Whole++; return h('text', {}, String(Object.keys(useView()).length)); }

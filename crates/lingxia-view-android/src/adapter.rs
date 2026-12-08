@@ -1061,7 +1061,16 @@ impl Feedback for AndroidAdapter {
                 }),
                 Effect::StopFling => self.void(jni_str!("stopFling")),
                 Effect::Clicked => self.void(jni_str!("clicked")),
-                Effect::Haptic => self.void(jni_str!("haptic")),
+                Effect::Haptic { pulse } => self.java(|env, platform| {
+                    let pulse = env.new_string(pulse.as_str())?;
+                    env.call_method(
+                        platform,
+                        jni_str!("haptic"),
+                        jni_sig!("(Ljava/lang/String;)V"),
+                        &[JValue::Object(&pulse)],
+                    )?;
+                    Ok(())
+                }),
 
                 // The host runs these itself.
                 Effect::Redraw

@@ -38,11 +38,12 @@ test('useKeyCommand tells the host its chords on change and runs the newest enab
   assert.deepEqual(bound(), [], 'a reset page binds nothing');
 });
 
-test('useKeyCommand answers its key caps for the platform and refuses editing chords', () => {
+test('keyCaps answers a bound chord\'s caps for the platform; useKeyCommand refuses editing chords', () => {
   reset();
-  let caps;
-  const view = keys => () => { caps = useKeyCommand(keys, () => {}); return h('page', {}); };
+  let caps, answered;
+  const view = keys => () => { answered = useKeyCommand(keys, () => {}); caps = keyCaps(keys); return h('page', {}); };
   render(view('Mod+K'), { os: 'macos' });
+  assert.equal(answered, undefined, 'binding answers nothing; caps come from keyCaps');
   assert.deepEqual(caps, { keys: ['⌘', 'K'], label: 'Command K' });
   render(view('Mod+Shift+/'), { os: 'windows' });
   assert.deepEqual(caps, { keys: ['Ctrl', 'Shift', '/'], label: 'Control Shift Slash' });

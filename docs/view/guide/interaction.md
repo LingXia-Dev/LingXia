@@ -387,9 +387,11 @@ highlight the target.
 
 ## Haptics and the clipboard
 
-From a handler, `haptic()` plays the platform's selection tick with the frame the handler's change
-draws: a segment chosen, a detent, a swipe that came to rest. After an `await` or from a timer it plays
-nothing (`VIEW_HAPTIC` in a dev build); a vibration for a result is Logic's `lx.device.haptics()`.
+From a handler, `haptics(kind = 'selection')` plays a pulse with the frame the handler's change draws.
+`'selection'` is the platform's tick for a value that snapped: a segment chosen, a detent, a swipe that
+came to rest; `'short'` and `'long'` are vibrations, as Logic's `lx.device.haptics(kind)` names them.
+After an `await` or from a timer it plays nothing (`VIEW_HAPTIC` in a dev build); a pulse for a result is
+Logic's `lx.device.haptics()`.
 `copy(text)` puts text on the system clipboard and settles once it is there, rejecting as an action does
 when the platform refuses.
 

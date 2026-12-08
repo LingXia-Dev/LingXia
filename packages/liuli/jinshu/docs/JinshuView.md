@@ -160,7 +160,7 @@ export function Loading() {
 ### Beside an Outline of its headings
 
 ```tsx
-import { useView } from '@lingxia/view';
+import { useEnv } from '@lingxia/view';
 import { Outline } from '@liulidesign/core/Outline';
 import { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';
 import { JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuView';
@@ -181,8 +181,8 @@ const guide = createDocument({
 
 /** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */
 export function WithOutline() {
-  const nav = useJinshuNav('outline-beside');
-  const isSide = useView().env.sizeClass === 'regular';
+  const nav = useJinshuNav();
+  const isSide = useEnv().sizeClass === 'regular';
   return (
     <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>
       <Outline items={extractOutline(guide)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} className={isSide ? 'w-48 shrink-0' : undefined} data-testid="guide-outline" />

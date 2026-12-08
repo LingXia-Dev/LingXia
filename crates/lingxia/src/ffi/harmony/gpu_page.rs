@@ -264,8 +264,17 @@ impl Shell for Bridge {
             serde_json::json!({"ring": ring, "shape": shape, "color": color, "width": width});
         arkts(token, "feedback", &payload.to_string());
     }
-    fn haptic(&self, _: i64) {
-        let _ = crate::device::haptics(crate::device::HapticKind::Selection);
+    fn haptic(
+        &self,
+        _: i64,
+        pulse: lingxia_view_harmony::lingxia_view::interaction::view::HapticKind,
+    ) {
+        use lingxia_view_harmony::lingxia_view::interaction::view::HapticKind;
+        let _ = crate::device::haptics(match pulse {
+            HapticKind::Selection => crate::device::HapticKind::Selection,
+            HapticKind::Short => crate::device::HapticKind::Short,
+            HapticKind::Long => crate::device::HapticKind::Long,
+        });
     }
     fn focus_gained(&self, token: i64) {
         arkts(token, "focusGained", "");

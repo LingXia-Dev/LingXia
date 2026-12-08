@@ -545,7 +545,9 @@ impl ViewInteraction {
                         && activated.contains(&Effect::Dispatch)
                         && frame.node(index).is_some_and(|node| node.tag == "switch")
                     {
-                        effects.push(Effect::Haptic);
+                        effects.push(Effect::Haptic {
+                            pulse: crate::interaction::view::HapticKind::Selection,
+                        });
                     }
                     effects.extend(activated);
                 } else if !self.gesture.moved
@@ -705,7 +707,12 @@ impl ViewInteraction {
             let mut effects = self.cancel_press();
             let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
             if self.context_menu_dispatch(frame, index, point, "touch") {
-                effects.extend([Effect::Haptic, Effect::Dispatch]);
+                effects.extend([
+                    Effect::Haptic {
+                        pulse: crate::interaction::view::HapticKind::Selection,
+                    },
+                    Effect::Dispatch,
+                ]);
             }
             return effects;
         }
@@ -719,7 +726,12 @@ impl ViewInteraction {
             self.dispatches.push(Dispatch::ShowHint {
                 identity: frame.nodes[index].identity.to_string(),
             });
-            return vec![Effect::Haptic, Effect::Dispatch];
+            return vec![
+                Effect::Haptic {
+                    pulse: crate::interaction::view::HapticKind::Selection,
+                },
+                Effect::Dispatch,
+            ];
         }
         let link = self
             .gesture
@@ -743,7 +755,12 @@ impl ViewInteraction {
                 identity: frame.nodes[index].identity.to_string(),
                 point,
             });
-            effects.extend([Effect::Haptic, Effect::Dispatch]);
+            effects.extend([
+                Effect::Haptic {
+                    pulse: crate::interaction::view::HapticKind::Selection,
+                },
+                Effect::Dispatch,
+            ]);
             return effects;
         }
         let (Some(index), Some(commit)) = (self.gesture.pressed, self.gesture.pressed_commit)
@@ -766,7 +783,9 @@ impl ViewInteraction {
         }
         self.gesture.long_pressed = true;
         let mut effects = self.cancel_press();
-        effects.push(Effect::Haptic);
+        effects.push(Effect::Haptic {
+            pulse: crate::interaction::view::HapticKind::Selection,
+        });
         let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
         effects.extend(self.activate(index, Some(point), true));
         effects

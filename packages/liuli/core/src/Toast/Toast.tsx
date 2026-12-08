@@ -1,4 +1,4 @@
-import { createContext, cx, errorText, useContext, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
+import { createContext, cx, errorText, useContext, useEnv, useId, useLocal, type Child, type Local } from '@lingxia/view';
 import type { BannerTone } from '../Banner/Banner';
 import { ToastFace } from '../internal/ToastFace';
 import { AlertHostContext, type AlertDialogHost, type ConfirmOptions } from '../Dialog/alertHost';
@@ -194,7 +194,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toas
   const run = actions.get(entry.id);
   // The host counts only while nothing holds the toast (a press, a resting pointer, focus inside)
   // and closes it through onOpenChange; a toast with an action, or busy, waits to be closed or replaced.
-  const isTouch = useView().env.pointer !== 'fine';
+  const isTouch = useEnv().pointer !== 'fine';
   const closeAfter = entry.action !== null || entry.loading ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
   return (
     <popover

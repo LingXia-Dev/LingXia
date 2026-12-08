@@ -1,4 +1,4 @@
-import { cx, useView, type VectorPath } from '@lingxia/view';
+import { cx, useEnv, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, keysOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../data';
@@ -75,7 +75,7 @@ export function GaugeChart<Row extends ChartRecord<Row>>({
   size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: GaugeChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
-  const { language } = useView().env;
+  const { language } = useEnv();
   const formatValue = givenFormat ?? numberIn(language);
   const data = rows as readonly ChartRow[];
   const keys = keysOf(data, x);

@@ -1,4 +1,4 @@
-import { t, useLocal, useView } from '@lingxia/view';
+import { t, useEnv, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { ItemList } from '@liulidesign/core/Item';
 import { CodeBlock } from '@liulidesign/core/Code';
@@ -120,7 +120,7 @@ export function Content() {
     edits.set(rest);
   };
   // On a phone the component stays put while its props scroll under it; beside the gallery's sidebar the two sit side by side.
-  const isWide = useView().env.sizeClass === 'regular';
+  const isWide = useEnv().sizeClass === 'regular';
   const row = (control: PlaygroundControl) => (
     <Control key={`${entry.name}-${control.name}`} control={control} value={props[control.name] as Value} onChange={value => set(control.name, value)} />
   );

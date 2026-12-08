@@ -79,7 +79,7 @@ export const config = { title: 'Groceries' } satisfies PageConfig;
 The build reads it as a literal, so write each value out. `index.tsx` is the View and exports `render`. `index.ts` is the page's Logic (`export default definePage({ data, setup })`)
 and is optional. Add `@lingxia/view` to the lxapp's dependencies; `lingxia build` compiles every page.
 
-`render(view)` runs whenever `view.data`, `view.env` or local state changes. `view.data` is the Logic
+`render(view)` runs whenever `view.data`, the environment (`useEnv()`) or local state changes. `view.data` is the Logic
 page's data, deeply read-only. `view.actions` holds Logic's `actions`: each returns a `Promise`, and an
 `async *action()` generator becomes a streaming action (see [State and data](state-and-data.md)).
 

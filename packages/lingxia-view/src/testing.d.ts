@@ -20,7 +20,7 @@ export type ServedChannel = PageChannel<unknown, unknown>;
 
 /**
  * `env` defaults to `defaultEnv()`; the fields given replace its own. `actions` and `channels` play
- * Logic's side of the page bridge: each name is in the page's action catalog, so `useRequest`,
+ * Logic's side of the page bridge: each name is in the page's action catalog, so `useRead`,
  * `useAction` and `useChannel` take it. An action is called with a copy of its params as the page
  * sends it; its value (or promise) answers, and an `async function*` streams its yields. A channel
  * handler is called once per open with Logic's end and the params.
@@ -50,8 +50,8 @@ export interface Screen {
   fire(node: WireNode, field: string, value?: unknown): void;
   /** `onClick`; `at.text` is the `<text>` and offset the finger landed on, as a pointer press reports. */
   press(node: WireNode, at?: { text?: { id: string; offset: number } }): void;
-  /** Whether a handler asked for `haptic()` since the last call, as the host would play it. */
-  haptic(): boolean;
+  /** The pulse a handler asked for with `haptics()` since the last call, as the host would play it; `null` for none. */
+  haptics(): 'selection' | 'short' | 'long' | null;
   /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
   hold(node: WireNode, ms: number): void;
   /** An editor's `onChange`. */

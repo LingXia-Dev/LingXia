@@ -1,4 +1,4 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 import { numberFormat } from '../format';
 import { CandlestickChart } from './CandlestickChart';
 
@@ -14,7 +14,7 @@ const days = Array.from({ length: 20 }, (_, index) => {
 
 /** A month of daily prices with volume: tap a day to read its open, high, low and close. */
 export function Prices() {
-  const { language } = useView().env;
+  const { language } = useEnv();
   const day = useLocal<string | null>(null);
   return (
     <CandlestickChart

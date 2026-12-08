@@ -27,12 +27,13 @@ Change a page's layout by the room it has. Never infer a device from the user ag
 
 ## GPU View
 
-One View adapts. Read `env.sizeClass` and `env.canDock` from the render's `env` (or
-`useView().env` in a component); they are there before the first frame, and a change re-renders
+One View adapts. Read `env.sizeClass` and `env.canDock` from `useEnv()` (in `render` or any
+component); they are there before the first frame, and a change re-renders
 in place, keeping `data` and `useLocal` state. `env.viewport` follows every resize.
 
 ```tsx
-export function render({ data, env }: View) {
+export function render({ data }: View) {
+  const env = useEnv();
   const regular = env.sizeClass === 'regular';
   return (
     <page className="p-4">

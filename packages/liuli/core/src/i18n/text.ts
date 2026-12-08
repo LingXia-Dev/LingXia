@@ -1,4 +1,4 @@
-import { packageText, useView } from '@lingxia/view';
+import { packageText, useEnv } from '@lingxia/view';
 import words from './words';
 
 /** Liuli's word `key` in the page's language; an lxapp's catalogue overrides it by naming the key. */
@@ -44,8 +44,8 @@ function calendarNames(language: string | undefined): CalendarLocaleNames {
 }
 
 /** `month` from 1, formatted for the page's language via `Intl`. */
-export const monthName = (month: number) => calendarNames(useView().env.language).months[month - 1] ?? '';
+export const monthName = (month: number) => calendarNames(useEnv().language).months[month - 1] ?? '';
 /** `weekday` 0 for Sunday, formatted for the page's language via `Intl`. */
-export const weekdayName = (weekday: number) => calendarNames(useView().env.language).weekdays[weekday] ?? '';
+export const weekdayName = (weekday: number) => calendarNames(useEnv().language).weekdays[weekday] ?? '';
 /** `weekday` 0 for Sunday, narrow initial for the page's language via `Intl`. */
-export const weekdayInitial = (weekday: number) => calendarNames(useView().env.language).weekdayInitials[weekday] ?? '';
+export const weekdayInitial = (weekday: number) => calendarNames(useEnv().language).weekdayInitials[weekday] ?? '';

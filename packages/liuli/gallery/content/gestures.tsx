@@ -1,4 +1,4 @@
-import { t, useLocal, useView, type MessageKey } from '@lingxia/view';
+import { t, useEnv, useLocal, type MessageKey } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { IconButton } from '@liulidesign/core/IconButton';
@@ -69,7 +69,7 @@ function HoldToRecord() {
 
 /** One page of a feed: tap pauses, a double tap on a half skips, a hold plays fast. The scroll around it pages. */
 function FeedPage({ index }: { index: number }) {
-  const { env } = useView();
+  const env = useEnv();
   const paused = useLocal(false);
   const position = useLocal(30);
   const fast = useLocal(false);

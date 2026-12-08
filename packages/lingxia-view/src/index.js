@@ -1,7 +1,7 @@
 // Public authoring entry. Runtime internals live behind `@lingxia/view/internal`.
 export { childrenToArray, elementType, elementKey, cloneElement, Fragment } from './runtime/nodes.js';
 export { List } from './runtime/tree.js';
-export { useLocal, useRef, useAction, useRequest, useChannel, useConfirmLeave, useBackHandler, SizeClassScope, useView, useEnv, useId } from './runtime/hooks.js';
+export { useLocal, useRef, useAction, useRead, useChannel, useConfirmLeave, useBackHandler, SizeClassScope, useView, useEnv, useId } from './runtime/hooks.js';
 export { useElement } from './runtime/element.js';
 export { createContext, useContext } from './runtime/context.js';
 export { measureFrames } from './runtime/frames.js';
@@ -17,7 +17,7 @@ export { useTimer, useEvery } from './runtime/timers.js';
 export { useKeyCommand, keyCaps } from './runtime/key-commands.js';
 export { useAbortSignal } from './runtime/abort.js';
 export { reveal } from './runtime/reveal.js';
-export { haptic } from './runtime/haptic.js';
+export { haptics } from './runtime/haptic.js';
 export { requestCopy as copy } from './runtime/actions.js';
 export { format } from './runtime/format.js';
 export { dateParts, fromDateParts, isTimeZone } from '@lingxia/logic/time';

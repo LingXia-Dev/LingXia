@@ -1,4 +1,4 @@
-import { format, t, useLocal, useView } from '@lingxia/view';
+import { format, t, useEnv, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Item, ItemList } from '@liulidesign/core/Item';
@@ -7,7 +7,7 @@ import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const { env } = useView();
+  const env = useEnv();
   const open = useLocal<string | null>(null);
   const isWide = env.sizeClass === 'regular';
   // Side by side a document is always open; on a phone the list is the first screen.

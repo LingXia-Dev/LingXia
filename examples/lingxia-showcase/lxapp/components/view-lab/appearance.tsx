@@ -1,5 +1,5 @@
 // Appearance & environment demos of the View catalogue: each is the body of one demo.
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -11,7 +11,7 @@ const runsByPage = new WeakMap<object, number>();
 export function ThemeDemo() {
   const reads = useLocal(false);
   const instance = useLocal(0);
-  const { env } = useView();
+  const env = useEnv();
   const t = useSay();
   const runs = (runsByPage.get(instance) ?? 0) + 1;
   runsByPage.set(instance, runs);
@@ -69,7 +69,7 @@ export function StateDemo() {
 
 // What the page is told about the screen: the insets it keeps clear, and the keyboard over it.
 export function InsetsDemo() {
-  const { safeArea, keyboard } = useView().env;
+  const { safeArea, keyboard } = useEnv();
   const t = useSay();
   return (
     <>

@@ -1,4 +1,4 @@
-import { cx, useContext, useId, useLocal, useView, type Child } from '@lingxia/view';
+import { cx, useContext, useEnv, useId, useLocal, type Child } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
@@ -150,7 +150,7 @@ function panel(props: DialogProps, isAlert: boolean) {
     closeLabel = liuliText('@liuli.close'), dismissOn = isAlert ? 'close-request' : 'any', className, 'data-testid': testId,
     placement: asked = 'center', size, media, detents = 'fit', defaultDetent = 'half', modal = true, hasCloseButton: ownClose, ...attributes
   } = props as DialogOwnProps & { placement?: DialogPlacement; size?: DialogSize; media?: Child; detents?: DialogDetents; defaultDetent?: 'full' | 'half' | number; modal?: boolean };
-  const { sizeClass } = useView().env;
+  const { sizeClass } = useEnv();
   // A side panel on a compact window would leave a strip of page too narrow to use: it comes up from the bottom.
   const placement = (asked === 'start' || asked === 'end') && sizeClass !== 'regular' ? 'bottom' : asked;
   const isSheet = placement === 'bottom';

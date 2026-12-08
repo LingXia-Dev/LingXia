@@ -1,5 +1,5 @@
 // What a page knows about its screen: the environment values it lays out from, one readout each.
-import { useView } from '@lingxia/view';
+import { useEnv } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels } from './text';
@@ -14,7 +14,7 @@ export function capsuleState(capsule: { x: number; y: number; width: number; hei
 }
 
 export function ScreenFacts() {
-  const { env } = useView();
+  const env = useEnv();
   const t = useSay();
   const row = 'flex-row gap-2 items-baseline';
   const name = 'w-24 text-xs text-muted';

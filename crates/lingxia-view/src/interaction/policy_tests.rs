@@ -1186,6 +1186,12 @@ fn a_tapped_switch_ticks_and_a_tapped_button_or_clicked_switch_does_not() {
         interaction.pointer(at(PointerPhase::Down), page);
         let (_, effects) = interaction.pointer(at(PointerPhase::Up), page);
         assert!(effects.contains(&Effect::Dispatch), "{tag} {kind:?}");
-        assert_eq!(effects.contains(&Effect::Haptic), ticks, "{tag} {kind:?}");
+        assert_eq!(
+            effects.contains(&Effect::Haptic {
+                pulse: crate::interaction::view::HapticKind::Selection
+            }),
+            ticks,
+            "{tag} {kind:?}"
+        );
     }
 }

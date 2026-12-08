@@ -1,4 +1,4 @@
-import { cx, t, List, useLocal } from '@lingxia/view';
+import { cx, t, List, useEnv, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { EmptyState } from '@liulidesign/core/EmptyState';
@@ -47,7 +47,8 @@ function TodoRow({ todo, blocked, onToggle, onDelete }: { todo: Todo; blocked: b
   );
 }
 
-export function render({ data, actions, env }: View) {
+export function render({ data, actions }: View) {
+  const env = useEnv();
   const draft = useLocal('');
   const blocked = data.loading || data.loadFailed;
   const { todos, currentFilter: filter } = data;

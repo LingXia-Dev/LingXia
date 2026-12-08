@@ -1,5 +1,5 @@
 // Overlays demos of the View catalogue: each is the body of one demo.
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -186,7 +186,7 @@ export function SheetDemo() {
   const last = useLast();
   const t = useSay();
   // The sheet covers the bars; its content clears the home indicator or gesture bar.
-  const safeBottom = useView().env.safeArea?.bottom ?? 0;
+  const safeBottom = useEnv().safeArea?.bottom ?? 0;
   return (
     <>
       <view className="flex-row"><Button data-testid="lab-overlay-sheet" size="sm" variant="secondary" onClick={() => open.set(true)} label={t(labels.sheet)} /></view>

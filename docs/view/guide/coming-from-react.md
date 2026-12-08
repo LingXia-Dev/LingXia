@@ -1,13 +1,13 @@
 # Coming from React
 
 ```tsx data={"query":"lamp"}
-import { List, useLocal, useRequest } from '@lingxia/view';
+import { List, useLocal, useRead } from '@lingxia/view';
 import type { View } from './$types';
 
 // React: const [query, setQuery] = useState(''); useEffect(() => { fetch(…) }, [query]);
 export function render({ data, actions }: View) {
   const query = useLocal(data.query);
-  const results = useRequest(actions.search, { params: { query: query.value } });
+  const results = useRead(actions.search, { params: { query: query.value } });
   return (
     <page>
       <view className="p-4 gap-2">
@@ -78,15 +78,16 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 | --- | --- |
 | `useState` | `useLocal(initial)`; JSON values only |
 | Rules of Hooks | a hook may sit under a condition (each call is keyed by its call site; a skipped one drops its state), but not in a loop or `.map` callback (`VIEW_HOOK`): render each item as a keyed component |
-| `useEffect` + `fetch` | `useRequest(action, { params })` |
+| `useEffect` + `fetch` | `useRead(action, { params })` |
 | `useEffect` + `setInterval` | `useEvery(ms, fn, { enabled })` |
 | `setTimeout` in a handler | `const t = useTimer()`, then `t.after(ms, fn)` |
-| `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRequest` on an `async *` action |
-| `useContext` | `createContext` and `useContext`, or `useView()` for the page data and environment |
+| `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRead` on an `async *` action |
+| `useContext` | `createContext` and `useContext`, `useView()` for the page data, or `useEnv()` for the environment |
 | `useRef` | `useRef(initial)`, React's `{ current }`; a dev hot swap keeps a value only when it is plain data, and anything else starts again from `initial` |
 | `ref` | takes a handle from `useElement()` or, on a `<canvas>`, `useCanvas()`; the handle is never null and is not a `{ current }` box |
 | `useRef<HTMLElement>(null)` + `ref.current?.focus()` | `const field = useElement()`, `ref={field}`, then `field.focus()` or `field.reveal()` from a handler |
 | `useMemo`, `useCallback`, `memo` | not needed: a component re-runs only when its props, the cells it reads or the environment change, and closures keep their identity while what they capture is unchanged |
+| a hook's return value, new each render | the same object on every render, its fields live: capture it or pass it as a prop freely |
 | `useReducer` | a `useLocal` cell and plain functions |
 | `beforeunload` / router blockers | `useConfirmLeave` |
 | a Back-button listener | `useBackHandler(onBack)` |

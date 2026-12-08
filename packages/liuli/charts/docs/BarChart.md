@@ -377,7 +377,7 @@ export function Month() {
 ### Money, the scale written short
 
 ```tsx
-import { useView } from '@lingxia/view';
+import { useEnv } from '@lingxia/view';
 import { numberFormat } from '../format';
 import { BarChart } from '@liulidesign/charts/BarChart';
 
@@ -385,7 +385,7 @@ const revenue = months.map((month, index) => ({ month, revenue: 1180000 + index 
 
 /** Money: the scale written short, "$2M"; the readout to the dollar. */
 export function Revenue() {
-  const { language } = useView().env;
+  const { language } = useEnv();
   return (
     <BarChart rows={revenue} x="month" y="revenue" label="Revenue by month" title="Revenue" description="2026"
       formatValue={numberFormat(language, { currency: 'USD', maximumFractionDigits: 0 })}
@@ -397,7 +397,7 @@ export function Revenue() {
 ### With lines: an amount and a rate, each on its own scale
 
 ```tsx
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 import { numberFormat } from '../format';
 import { BarChart } from '@liulidesign/charts/BarChart';
 
@@ -408,7 +408,7 @@ const halfYear = [
 
 /** With `lines`: orders as bars on their scale, the conversion rate as a line on its own: tap a month to read both. */
 export function WithLines() {
-  const { language } = useView().env;
+  const { language } = useEnv();
   const month = useLocal<string | null>('May');
   return (
     <BarChart

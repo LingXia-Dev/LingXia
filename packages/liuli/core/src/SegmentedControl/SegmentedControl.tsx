@@ -1,4 +1,4 @@
-import { cx, haptic, useElement, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, haptics, useElement, type Local, type ElementHandle } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as r } from './SegmentedControl.recipe';
@@ -77,7 +77,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
   if (index < 0 && items.length > 0) warnOnce(`SegmentedControl "${label}": value "${chosen}" matches no segment, so none is chosen`);
   const choose = (value: V) => {
     if (value === chosen) return;
-    haptic();
+    haptics();
     if (props.bind) (props.bind as Local<string>).set(value);
     else props.onChange(value);
   };

@@ -1,6 +1,6 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const italic = useLocal(false);
   const sample = 'Italic sample ffi';
   const row = 'w-[280px] h-11 text-[28px] leading-10';

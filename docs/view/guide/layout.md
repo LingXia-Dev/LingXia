@@ -132,8 +132,8 @@ is the default. `overflow-scroll` is not supported; use `<scroll>`.
 
 `<page>` adds the safe-area insets to its padding, and uses the larger of the bottom inset and the
 keyboard height for the bottom. Content inside `<page>` therefore never sits under the status bar,
-the gesture area or the keyboard. When you need the numbers, `view.env.insets` and
-`view.env.keyboard.height` are in px, and the page re-renders when they change.
+the gesture area or the keyboard. When you need the numbers, `useEnv().insets` and
+`useEnv().keyboard.height` are in px, and the page re-renders when they change.
 The same holds for `env.viewport` and `env.sizeClass`: lay out from them in the View. Logic's
 `page.env.watch` is for Logic that acts on a size change itself; never subscribe there to
 pass the size on with `setData`: the View already has it, and the copy arrives after a `setData` round

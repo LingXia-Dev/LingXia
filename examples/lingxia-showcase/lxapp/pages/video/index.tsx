@@ -1,4 +1,4 @@
-import { cx, t, List, useLocal, useVideo, useView } from '@lingxia/view';
+import { cx, t, List, useEnv, useLocal, useVideo } from '@lingxia/view';
 import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
 import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../../components/public-video';
 import type { View } from './$types';
@@ -219,7 +219,7 @@ function Stream() {
 }
 
 export function render({ data, actions }: View) {
-  const { insets, safeArea } = useView().env;
+  const { insets, safeArea } = useEnv();
   return (
     // What the page is given at the top, which full screen takes back from bars: specs measure it.
     <page title={t('title.video')} data-testid="video-page" data-inset-top={String(insets.top)} data-safe-top={String(safeArea.top)}>

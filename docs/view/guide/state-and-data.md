@@ -1,11 +1,11 @@
 # State and data
 
 ```tsx data={"userId":"u1"}
-import { errorText, useLocal, useRequest, useAction } from '@lingxia/view';
+import { errorText, useLocal, useRead, useAction } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const profile = useRequest(actions.profile, { params: { id: data.userId } });
+  const profile = useRead(actions.profile, { params: { id: data.userId } });
   const draft = useLocal('');
   const summary = useLocal('');
   const summarize = useAction(actions.summarize, { onData: chunk => summary.set(text => text + chunk.token) });
@@ -41,8 +41,8 @@ The View holds no data of its own beyond `useLocal` cells. Everything else comes
 | A wait or repeat only this UI shows (a "Copied" flash, a debounce, a carousel step) | [`useTimer`](#usetimer-and-useevery) / [`useEvery`](#usetimer-and-useevery) |
 | A wait or poll whose result Logic keeps (refresh a feed, retry a request) | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic, each returning `{ cancel() }` |
 | Call Logic from a handler | the [action](#actions) itself (`onClick={actions.refresh}`); add [`useAction`](#useactionaction) to show its state |
-| Progress or streamed output | an `async *` action, run with [`useAction`](#useactionaction), or started by render with [`useRequest`](#userequestaction--params-enabled-) |
-| Load when the component first renders, again when params change | [`useRequest`](#userequestaction--params-enabled-) |
+| Progress or streamed output | an `async *` action, run with [`useAction`](#useactionaction), or started by render with [`useRead`](#usereadaction--params-enabled-) |
+| Load when the component first renders, again when params change | [`useRead`](#usereadaction--params-enabled-) |
 | A long-lived two-way line | a channel action, with [`useChannel`](#usechannelaction--params-ondata-) |
 | Go to another page | `<button to={{ page, params }}>` ([composed controls](interaction.md#composed-controls)), or `<link to>` inside text ([links](text.md#links)); `lx.nav.go` in Logic when it decides |
 
@@ -133,6 +133,15 @@ export function render() {
 
 A function holding hooks that runs twice in one render (a helper called for two fields) fails with
 `VIEW_HOOK`: call it once, or make it a component.
+
+A hook returns the same object on every render of its call site; its fields are live and its methods
+keep their identity. A closure that captures it, `onClick={() => save.run(form.value)}`, stays equal
+while what else it captures holds, and a child given it as a prop does not re-run for it.
+
+Once its component unmounts, a hook's methods do nothing and never throw: a dev build warns once, and
+a method that returns a Promise settles it with `E_ABORT`. A handler that continues after an `await`
+therefore needs no mounted check. The one exception is `send` on a closed channel, which throws
+`BRIDGE_STREAM_CLOSED`.
 
 ## `useLocal(initial)`
 
@@ -247,7 +256,7 @@ handler starts, or combine it with your own controller's: `AbortSignal.any([unmo
 
 ## Resources
 
-`useRequest`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
+`useRead`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
 on it narrows the rest: under `status === 'done'` the `value` is not `null` (on a stream, `result`); under `'failed'`,
 `error` is an `LxError` (`{ name, code, message }`, with `reason` and `data` when Logic gave them): the
 `code` and `data` a Logic handler's `throw new LxError(message, { code, data })` gave; any other throw,
@@ -317,10 +326,11 @@ For frequent items (tokens, progress ticks), `useAction(action, { onData })` han
 `onData` instead: the resource then has no `value`, so the page renders only when `onData` sets a cell
 (the first example appends each token to `summary`).
 
-## `useRequest(action, { params?, enabled? })`
+## `useRead(action, { params?, enabled? })`
 
-Calls an action after the frame that declares it commits, and again whenever `params` (compared as
-JSON) changes; `enabled: false` holds it off.
+Reads a Logic action: calls it after the frame that declares it commits, and again whenever `params`
+(compared as JSON) changes; `enabled: false` holds it off. Give it an action that is safe to call again;
+one that changes something goes through `useAction`.
 
 | Field | Meaning |
 | --- | --- |
@@ -334,7 +344,7 @@ JSON) changes; `enabled: false` holds it off.
 A call superseded by new params, or in flight when the component unmounts, is canceled: Logic is told,
 and a result that still arrives is dropped.
 
-On a streaming action, `useRequest` starts the stream from render: `value` is the latest item,
+On a streaming action, `useRead` starts the stream from render: `value` is the latest item,
 `status` adds `streaming`, and `result` is the return value once `done`.
 
 ## `useChannel(action, { params?, onData? })`

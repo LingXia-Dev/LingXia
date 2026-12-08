@@ -1,4 +1,4 @@
-import { cx, useLocal, useRef, useView, type DisabledDays, type Local, type Weekday } from '@lingxia/view';
+import { cx, useEnv, useLocal, useRef, type DisabledDays, type Local, type Weekday } from '@lingxia/view';
 import { liuliText, monthName, weekdayInitial, weekdayName } from '../i18n/text';
 import { Icon } from '../Icon/Icon';
 import { IconButton } from '../IconButton/IconButton';
@@ -84,7 +84,7 @@ export type CalendarProps = CalendarSelection & {
  */
 export function Calendar(props: CalendarProps) {
   const { label, min, max, disabledDays, hasWeekNumbers = false, minRangeSpan, maxRangeSpan, className, monthButtons: buttons = 'both', 'data-testid': testId } = props;
-  const userFirst = useView().env.firstWeekday;
+  const userFirst = useEnv().firstWeekday;
   // `weekdayOf` counts 0 = Sunday.
   const firstDay = (props.firstWeekday ?? userFirst ?? 7) % 7;
   const now = props.today ?? useToday().date;

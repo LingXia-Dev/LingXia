@@ -15,7 +15,7 @@ const DAY = 86_400_000;
 const today = Math.floor(Date.UTC(2026, 10, 30) / DAY) * DAY;
 
 // Sample figures; replace `load` with a call to your service. A period's report is a pure function of
-// the period, so the View loads it with useRequest and reloads when the period changes.
+// the period, so the View loads it with useRead and reloads when the period changes.
 function report(period: Period): Report {
   const length = period === 'week' ? 7 : 30;
   const days = Array.from({ length }, (_, index) => {

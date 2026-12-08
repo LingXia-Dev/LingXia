@@ -1,4 +1,4 @@
-import { createContext, cx, elementType, useElement, useContext, useId, useLocal, useRef, useView, type Child, type LinkTarget, type Local, type PressEvent, type JSX } from '@lingxia/view';
+import { createContext, cx, elementType, useElement, useContext, useEnv, useId, useLocal, useRef, type Child, type LinkTarget, type Local, type PressEvent, type JSX } from '@lingxia/view';
 import type { ButtonSize } from '../Button/Button';
 import type { IconRef } from '../Icon/Icon';
 import type { MenuAlignment, MenuCheckboxData, MenuEntry, MenuItemData, MenuItemVariant, MenuPlacement, MenuRadioData } from '../Menu/Menu';
@@ -155,7 +155,7 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
 }) {
   const id = useId();
   const triggerId = `${id}-trigger`;
-  const isCompact = useView().env.sizeClass === 'compact';
+  const isCompact = useEnv().sizeClass === 'compact';
   const drill = useDrill(label, isCompact);
   const seen = useLocal(false);
   // Uncontrolled, the menu's own cell holds it open, so a row can close it.
@@ -198,7 +198,7 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
   const ask = useLocal<Ask | null>(null);
   // The last ask outlives the menu: while it closes it keeps its form and its place.
   const shown = useLocal<Ask | null>(null);
-  const { env } = useView();
+  const env = useEnv();
   const at = ask.value ?? shown.value;
   const isDocked = at?.pointer === 'touch';
   // From a finger the sheet has no room beside a row: a submenu takes its place.

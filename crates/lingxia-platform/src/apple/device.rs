@@ -337,7 +337,7 @@ impl Platform {
         }
     }
 
-    /// The impact a View's `haptic()` plays, so a selection feels the same from either side.
+    /// The impact a View's `haptics()` selection tick plays, so a selection feels the same from either side.
     fn play_selection_tap() {
         use objc2::runtime::AnyClass;
 

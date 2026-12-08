@@ -1,7 +1,7 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const narrow = useLocal(false);
   return <view className="bg-white p-4 gap-3 text-black" style={{ paddingTop: env.insets.top + 16 }}>
     <button data-testid="percent-toggle" onClick={() => narrow.set(!narrow.value)} className="w-60 h-12 bg-blue-600 text-white">{narrow.value ? 'Narrow' : 'Wide'}</button>

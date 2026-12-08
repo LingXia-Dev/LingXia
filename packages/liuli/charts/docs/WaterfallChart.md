@@ -15,7 +15,7 @@ WaterfallChart breaks a total into the steps that make it: revenue less costs do
 ### Revenue to net profit, a step chosen by a tap
 
 ```tsx
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 import { numberFormat } from '../format';
 import { WaterfallChart } from '@liulidesign/charts/WaterfallChart';
 
@@ -26,7 +26,7 @@ const quarter = [
 
 /** From revenue to net profit: revenue and the totals drawn from zero, each cost a fall. Tap a step to read it. */
 export function Profit() {
-  const { language } = useView().env;
+  const { language } = useEnv();
   const line = useLocal<string | null>(null);
   return (
     <WaterfallChart

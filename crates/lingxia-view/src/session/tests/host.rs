@@ -1433,7 +1433,7 @@ fn a_frame_presents_across_a_push_its_view_did_not_read() {
 fn a_frame_whose_view_read_a_pushed_key_is_rebuilt_before_it_presents() {
     let (at_vsync, presented) = first_frame_across_a_surface_push(
         "test:push-read",
-        "function render(view){ return h('text',{},String(view.env.sizeClass)) }",
+        "function render(){ return h('text',{},String(useEnv().sizeClass)) }",
     );
     assert!(
         !presented.is_empty() && presented.iter().all(|p| p == &vec!["regular".to_string()]),
@@ -1536,7 +1536,7 @@ fn a_parked_page_renders_nothing_after_it_left() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){return h('text',{'data-testid':'t'},`page ${env.appearance}`)}",
+            "function render(){const env=useEnv();return h('text',{'data-testid':'t'},`page ${env.appearance}`)}",
         ),
         false,
     );
@@ -1575,7 +1575,7 @@ fn a_click_that_changes_the_look_logs_one_input_line() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){const n=useLocal(0),l=useLocal('-');return h('view',{},h('button',{'data-testid':'look',onClick:()=>n.set(n.value+1),style:{width:100,height:40}},`${env.appearance} ${n.value} ${l.value}`),h('image',{src:'lx://look.png',alt:'',onLoad:()=>l.set('L'),style:{width:10,height:10}}))}",
+            "function render(){const env=useEnv();const n=useLocal(0),l=useLocal('-');return h('view',{},h('button',{'data-testid':'look',onClick:()=>n.set(n.value+1),style:{width:100,height:40}},`${env.appearance} ${n.value} ${l.value}`),h('image',{src:'lx://look.png',alt:'',onLoad:()=>l.set('L'),style:{width:10,height:10}}))}",
         ),
         false,
     );
@@ -3157,7 +3157,7 @@ fn a_frame_past_its_budget_is_kept_without_recovery_and_counted() {
     let host = platform.host(
         &worker,
         &source(&format!(
-            "let n=0;function render({{env}}){{n++;void env.viewport;if(n===2){{let s=0;for(let i=0;i<{};i++)s+=i;globalThis.sink=s;}}return h('text',{{}},'frame '+n)}}",
+            "let n=0;function render(){{const env=useEnv();n++;void env.viewport;if(n===2){{let s=0;for(let i=0;i<{};i++)s+=i;globalThis.sink=s;}}return h('text',{{}},'frame '+n)}}",
             (per_ms * budget_ms * 4.0) as u64
         )),
         false,
@@ -5590,7 +5590,7 @@ fn a_surface_push_rebuilds_only_pages_whose_view_read_the_host_context() {
     let platform = Platform::new(&[&worker]);
     let reader = platform.host(
         &worker,
-        &source("function render(view){ return h('text',{},String(view.env.sizeClass)) }"),
+        &source("function render(){ return h('text',{},String(useEnv().sizeClass)) }"),
         false,
     );
     let other = platform.host(
@@ -8315,7 +8315,7 @@ fn a_frame_built_before_a_tap_focus_lands_without_dropping_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){const v=useLocal('');return h('page',{'data-keyboard':String(env.keyboard.height)},h('view',{style:{padding:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Code',style:{height:48}})))}",
+            "function render(){const env=useEnv();const v=useLocal('');return h('page',{'data-keyboard':String(env.keyboard.height)},h('view',{style:{padding:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Code',style:{height:48}})))}",
         ),
         false,
     );
@@ -8425,7 +8425,7 @@ fn a_tapped_field_clears_a_keyboard_that_rises_after_the_focus() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){const v=useLocal('');return h('page',{'data-keyboard':String(env.keyboard.height)},h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('view',{style:{height:680}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}),h('view',{style:{height:40}}))))}",
+            "function render(){const env=useEnv();const v=useLocal('');return h('page',{'data-keyboard':String(env.keyboard.height)},h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('view',{style:{height:680}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}),h('view',{style:{height:40}}))))}",
         ),
         false,
     );
@@ -9302,7 +9302,7 @@ fn an_environment_push_owes_a_frame_until_one_under_it_is_drawn() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render({env}){return h('text',{},env.appearance)}"),
+        &source("function render(){const env=useEnv();return h('text',{},env.appearance)}"),
         false,
     );
     host.set_visible(true);

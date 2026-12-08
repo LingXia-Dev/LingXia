@@ -1,4 +1,4 @@
-import { useLocal, useView } from '@lingxia/view';
+import { useEnv, useLocal } from '@lingxia/view';
 
 const icons = [
   ['M6 19a4 4 0 0 1-.4-7.98A5.5 5.5 0 0 1 16 8.5h.5a4.5 4.5 0 1 1 .5 9H6z'],
@@ -7,7 +7,7 @@ const icons = [
 ];
 
 export function render() {
-  const { env } = useView();
+  const env = useEnv();
   const alternate = useLocal(false);
   const tint = alternate.value ? 'text-blue-600' : 'text-red-600';
   return <view className="bg-white p-4 gap-3 text-black" style={{ paddingTop: env.insets.top + 16 }}>

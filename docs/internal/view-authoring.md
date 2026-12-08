@@ -161,10 +161,10 @@ value from elsewhere still starts a new history.
 Signatures live in the `contracts/view/` TypeScript declarations; these are the rules the types
 cannot state.
 
-- `useView()` returns the page View, `useEnv()` only its environment (a
-  component reading only that re-runs when a field it read changes, not on
-  data changes). `useView().env` is tracked the same way; reading anything
-  else of the View (`data`, `actions`, its keys) re-runs the component, and
+- `useView()` returns the page View (`data`, `actions`, `channels`);
+  `useEnv()` is the only way to read the environment. A component reading
+  only `useEnv()` re-runs when a field it read changes, not on data changes;
+  reading the View (`data`, `actions`, its keys) re-runs the component, and
   the components around it, on every render. Memo records keep the environment fields their subtree read,
   by page code or by class lowering; a component nothing reads env in survives
   any environment change. Components that need typed page data take it through props.
@@ -222,10 +222,10 @@ cannot state.
   changes or `enabled` turns true. A callback is a handler turn: a throw restores
   the writes made before it and goes through `failHandler`. Reset (load, park)
   drops the list and the shown time; hot swap does not carry timers.
-- `useRequest(action, { params?, enabled? })` starts after commit and repeats
+- `useRead(action, { params?, enabled? })` starts after commit and repeats
   on new params (as JSON) or a new action catalog. A reload keeps the previous
   `value` and sets `stale`.
-- `useRequest`, `useAction` on a stream, `useChannel` and `useConfirmLeave` own
+- `useRead`, `useAction` on a stream, `useChannel` and `useConfirmLeave` own
   committed resources: nothing starts for a candidate render that is discarded,
   and unmounting disposes them.
 - Resources are unions keyed by their own `status` (request: `idle|pending|done|failed`,

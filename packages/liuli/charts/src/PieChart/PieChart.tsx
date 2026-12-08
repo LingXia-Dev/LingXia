@@ -1,4 +1,4 @@
-import { cx, useElement, useLocal, useView, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
+import { cx, useElement, useEnv, useLocal, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
 import { Chart, ChartLegend, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
@@ -91,7 +91,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   // Only the fields named are read, and each of those holds a datum.
   const data = rows as readonly ChartRow[];
   // Without the app's own, values are written as the page's language writes numbers.
-  const formatValue = format ?? numberIn(useView().env.language);
+  const formatValue = format ?? numberIn(useEnv().language);
   const keys = keysOf(data, keyField ?? name, [otherKey]);
   const listed = data
     .map((row, index) => ({ key: keys[index], name: textOf(row, name), amount: numberOf(row, value) }))

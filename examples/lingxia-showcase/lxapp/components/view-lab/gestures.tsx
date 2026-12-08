@@ -1,5 +1,5 @@
 // Gestures & pointer demos of the View catalogue: each is the body of one demo.
-import { Fragment, useElement, useLocal, useView, type PointerInputEvent } from '@lingxia/view';
+import { Fragment, useElement, useEnv, useLocal, type PointerInputEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -90,7 +90,7 @@ export function DetentsDemo() {
   const open = useLocal(false);
   const detent = useLocal(1);
   const closed = useLocal(0);
-  const safeBottom = useView().env.safeArea?.bottom ?? 0;
+  const safeBottom = useEnv().safeArea?.bottom ?? 0;
   const t = useSay();
   return (
     <>

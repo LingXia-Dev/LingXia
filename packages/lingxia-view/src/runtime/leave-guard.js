@@ -1,4 +1,5 @@
 import { resourceError } from './errors.js';
+import { marksDropped } from './dropped.js';
 
 // `fail` takes a handler's failure: it fails the page when failures are loud, as a throwing onClick does.
 export function createLeaveGuards(callHost, report, fail) {
@@ -50,7 +51,7 @@ export function createLeaveGuards(callHost, report, fail) {
       holders.clear(); backHolders.clear(); sent = false; sentBack = false; asking = false; tail = Promise.resolve();
     },
     resource(state) {
-      let snapshot = state.value, answer, enabled = false, mounted = false, registeredEpoch = epoch;
+      let snapshot = state.value, answer, enabled = false, mounted = false, warned = false, registeredEpoch = epoch;
       const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
       const decide = leave => {
         if (typeof leave !== 'boolean') throw Error('VIEW_LEAVE: expected boolean answer');
@@ -71,7 +72,14 @@ export function createLeaveGuards(callHost, report, fail) {
         get state() { return snapshot; },
         answer: decide,
         request(reason) {
-          if (!mounted || registeredEpoch !== epoch) throw Error('VIEW_LEAVE: stale guard');
+          if (!mounted || registeredEpoch !== epoch) {
+            // A handler that continues after an await may outlive its guard; dev builds say so once.
+            if (!warned && marksDropped()) {
+              warned = true;
+              globalThis.__lingxiaWarn?.('VIEW_LEAVE: request() did nothing: its useConfirmLeave is no longer mounted');
+            }
+            return;
+          }
           request(reason);
         },
         commit(next) {

@@ -1,4 +1,4 @@
-import { t, useAction, useLocal, useView, type Child, type MessageKey } from '@lingxia/view';
+import { t, useAction, useEnv, useLocal, type Child, type MessageKey } from '@lingxia/view';
 import { Badge, type BadgeStatusTone } from '@liulidesign/core/Badge';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
@@ -247,7 +247,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
   actions: View['actions'];
   listFailure: string | null;
 }) {
-  const isTwelveHour = useView().env.hourCycle === 'h12';
+  const isTwelveHour = useEnv().hourCycle === 'h12';
   const host = useLocal<string | null>(null);
   const port = useLocal<string | null>(null);
   const username = useLocal<string | null>(null);

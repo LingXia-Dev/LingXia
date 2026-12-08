@@ -1,4 +1,4 @@
-import { format, t, useLocal, useRequest, useView } from '@lingxia/view';
+import { format, t, useEnv, useLocal, useRead } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Pagination } from '@liulidesign/core/Pagination';
 import { SearchField } from '@liulidesign/core/SearchField';
@@ -12,7 +12,7 @@ type SortField = 'name' | 'plan' | 'seats' | 'renews';
 const PAGE_SIZE = 10;
 
 export function render({ actions }: View) {
-  const { env } = useView();
+  const env = useEnv();
   const draft = useLocal('');
   // What was searched: the field settles on it after a pause in typing.
   const search = useLocal('');
@@ -20,7 +20,7 @@ export function render({ actions }: View) {
   const sort = useLocal<TableSort | null>({ field: 'name', direction: 'ascending' });
   const page = useLocal(1);
   // The query is the request's params: any change loads again; a reload keeps the rows on screen.
-  const result = useRequest(actions.query, {
+  const result = useRead(actions.query, {
     params: {
       search: search.value,
       status: status.value as Status | null,

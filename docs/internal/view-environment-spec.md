@@ -45,7 +45,7 @@ Rust: page chrome layout for this page instance
        +------+---------------------+
        v                            v
  WebView page                  GPU View page
- window.lxPageChrome           view.env
+ window.lxPageChrome           useEnv()
  --lx-page-chrome-* CSS
  lxpagechromechange
 ```
@@ -256,7 +256,7 @@ A page chrome layout has these fields, all always present:
 
 The empty state uses zero insets and a `null` capsule; it does not use
 optional numeric fields or `{}` as a sentinel. A GPU View page reads the same
-capsule rectangle as `view.env.capsule`.
+capsule rectangle as `useEnv().capsule`.
 
 ### 5.2 Coordinate space
 
@@ -380,7 +380,7 @@ presenter that mounts MUST be initialized from the latest revision.
 |---|---|
 | `@lingxia/webview` page runtime | `window.lxPageChrome`, the apply function, CSS-variable projection, the `lxpagechromechange` event |
 | `@lingxia/webview/react` | `useEnv()`, whose `insets` and `safeArea` come from the page chrome layout |
-| `@lingxia/view` | `view.env` for GPU View pages (§8.4) |
+| `@lingxia/view` | `useEnv()` for GPU View pages (§8.4) |
 
 The page chrome types MUST NOT be generated into `@lingxia/logic`, which is
 the Logic-side declaration surface.
@@ -515,7 +515,7 @@ it as `env.insets`. One rule on every page and platform:
   automation. Popovers stay below. Tab bar visibility is never changed. A
   dialog therefore clears the device's `safeArea`, not the page's `insets`: its
   layer, a docked sheet's padding and `vh` inside it all read the safe area.
-- Adaptive canvas contract (`view.env`):
+- Adaptive canvas contract (`useEnv()`):
   - `viewport`: the page's own region, not the window. Beside a docked side
     panel it is the main pane. The View receives every change.
   - `sizeClass`: `'compact' | 'regular'` (`< 600 dp` vs `≥ 600 dp`, `±24 dp`

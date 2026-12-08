@@ -14,8 +14,8 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 | A wait or repeat only the UI shows (a "Copied" flash, a debounce) | `useTimer` / `useEvery` in the View |
 | A wait or poll Logic keeps the result of | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic (each returns `{ cancel() }`) |
 | Call Logic from a handler | the action itself (`onClick={actions.refresh}`); add `useAction` to show its `status`/`error` |
-| Load when the component first renders, again when params change | `useRequest(actions.x, { params })` |
-| Progress or streamed output | an `async *` action, with `useAction` (or `useRequest` to start it from render) |
+| Load when the component first renders, again when params change | `useRead(actions.x, { params })` |
+| Progress or streamed output | an `async *` action, with `useAction` (or `useRead` to start it from render) |
 | A long-lived two-way line | a channel action, with `useChannel` |
 | Go to another page | `<link to={{ page, params }}>` in the View; `lx.nav.go` in Logic when it decides |
 

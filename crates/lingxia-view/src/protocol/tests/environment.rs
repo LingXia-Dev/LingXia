@@ -49,7 +49,7 @@ fn the_builder_emits_the_device_keys_and_no_session_key() {
 #[test]
 fn the_session_fills_the_session_keys() {
     let source = crate::session::tests::source(
-        "function render({env}){return h('text',{},Object.keys(env).sort().join(','))}",
+        "function render(){const env=useEnv();return h('text',{},Object.keys(env).sort().join(','))}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let mut env = facts().environment().unwrap().value.to_json();

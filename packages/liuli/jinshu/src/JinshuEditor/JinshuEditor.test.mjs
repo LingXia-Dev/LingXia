@@ -111,7 +111,7 @@ test('agent change on screen: View hides while every changed block shows, and co
 import { JinshuEditor, useJinshuNav } from ${JSON.stringify(`${linked}/src/index`)};
 export function render() {
   const { actions } = useView();
-  const nav = useJinshuNav('w');
+  const nav = useJinshuNav();
   return <page><scroll data-testid="scroll" onVisibleChange={nav.onVisibleChange}>
     {actions?.syncDoc ? <JinshuEditor channel={actions.syncDoc} docKey="w3" nav={nav} confirmLeave={false} /> : <view />}
   </scroll></page>;
@@ -120,7 +120,10 @@ export function render() {
     { env: desk, channels: { syncDoc: (channel, params) => source.serve(channel, params) } },
   );
   await screen.settle();
-  const at = (id, ratio, top) => ({ id: `jinshu-w-r-${id}`, ratio, top });
+  // The nav's scope is the page's own `useId()`.
+  const [row] = screen.queryAll(n => /^jinshu-.+-r-h$/.test(String(n.props.elementId ?? n.props.id ?? '')));
+  const prefix = String(row.props.elementId ?? row.props.id).replace(/h$/, '');
+  const at = (id, ratio, top) => ({ id: prefix + id, ratio, top });
   screen.visible(screen.getByTestId('scroll'), [at('h', 1, 0), at('p1', 1, 60)]);
   await toolsOver({ w3: source }).call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Agent' }] });
   await screen.settle();

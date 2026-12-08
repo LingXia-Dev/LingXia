@@ -1,4 +1,4 @@
-import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { useEnv, useLocal, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianAxis, type CartesianLabel } from '../internal/Cartesian';
@@ -68,7 +68,7 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
   const isOwn = value === undefined && defaultValue !== undefined;
   const selectedKey = bind ? bind.value : isOwn ? own.value : value;
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
-  const { language } = useView().env;
+  const { language } = useEnv();
   const data = rows as readonly ChartRow[];
   const keys = keysOf(data, keyField ?? x);
   const formatValue = givenFormat ?? numberIn(language);

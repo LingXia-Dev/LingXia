@@ -1,4 +1,4 @@
-import { t, useElement, useLocal, useView, type MessageKey } from '@lingxia/view';
+import { t, useElement, useEnv, useLocal, type MessageKey } from '@lingxia/view';
 import { BarChart } from '@liulidesign/charts/BarChart';
 import { LineChart } from '@liulidesign/charts/LineChart';
 import { Sparkline } from '@liulidesign/charts/Sparkline';
@@ -61,7 +61,7 @@ function change(now: number, was: number, unit: 'percent' | 'points' = 'percent'
 }
 
 export function Content() {
-  const { env } = useView();
+  const env = useEnv();
   const frame = useElement();
   const figure = useElement();
   const period = useLocal<Period>('week');

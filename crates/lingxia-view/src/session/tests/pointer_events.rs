@@ -479,7 +479,11 @@ fn a_hold_fires_on_the_timer_cancels_the_click_and_keeps_the_gesture_from_the_sc
     platform.settle(&[&host]);
     run_frames(&platform, &host, 2);
     let fired = effects(&host);
-    assert!(fired.contains(&Effect::Haptic) && fired.contains(&Effect::ClearPress));
+    assert!(
+        fired.contains(&Effect::Haptic {
+            pulse: crate::interaction::view::HapticKind::Selection
+        }) && fired.contains(&Effect::ClearPress)
+    );
     assert_eq!(
         text(&host, "log"),
         "down@10,10 hold@10,10 ",
@@ -513,7 +517,9 @@ fn a_move_past_the_slop_before_the_timer_cancels_the_hold() {
     // A timer that fires anyway asks for nothing.
     host.long_press();
     platform.settle(&[&host]);
-    assert!(!effects(&host).contains(&Effect::Haptic));
+    assert!(!effects(&host).contains(&Effect::Haptic {
+        pulse: crate::interaction::view::HapticKind::Selection
+    }));
     step(&platform, &host, PointerPhase::Up, 45.0, 36.0);
     assert_eq!(text(&host, "log"), "down@10,10 move@30,11 up@30,11 ");
 }
@@ -673,13 +679,14 @@ fn a_repetition_ends_when_the_host_cancels_and_the_next_tap_still_presses() {
 }
 
 #[test]
-fn a_handler_s_haptic_plays_once_with_or_without_a_state_change() {
+fn a_handler_s_haptics_play_once_with_or_without_a_state_change() {
+    use crate::interaction::view::HapticKind;
     let worker = ViewWorker::spawn("test-handler-haptic").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = page(
         &platform,
         &worker,
-        "function render(){const n=useLocal(0);const b=(id,run)=>h('button',{'data-testid':id,onClick:run,style:{width:100,height:40}},id);return h('page',{},b('plain',()=>{}),b('idle',()=>haptic()),b('step',()=>{haptic();n.set(n.value+1)}),h('text',{'data-testid':'n'},String(n.value)))}",
+        "function render(){const n=useLocal(0);const b=(id,run)=>h('button',{'data-testid':id,onClick:run,style:{width:100,height:40}},id);return h('page',{},b('plain',()=>{}),b('idle',()=>haptics('long')),b('step',()=>{haptics();n.set(n.value+1)}),h('text',{'data-testid':'n'},String(n.value)))}",
         false,
     );
     let taps = |y: f32| {
@@ -687,16 +694,23 @@ fn a_handler_s_haptic_plays_once_with_or_without_a_state_change() {
         step(&platform, &host, PointerPhase::Down, 20.0, y);
         step(&platform, &host, PointerPhase::Up, 20.0, y);
         effects(&host)
-            .iter()
-            .filter(|effect| **effect == Effect::Haptic)
-            .count()
+            .into_iter()
+            .filter_map(|effect| match effect {
+                Effect::Haptic { pulse } => Some(pulse),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
     };
-    assert_eq!(taps(20.0), 0, "a press alone plays none");
+    assert!(taps(20.0).is_empty(), "a press alone plays none");
     assert_eq!(
         taps(60.0),
-        1,
+        [HapticKind::Long],
         "no change, no frame: it plays after the handler"
     );
-    assert_eq!(taps(100.0), 1, "with the frame its change causes");
+    assert_eq!(
+        taps(100.0),
+        [HapticKind::Selection],
+        "with the frame its change causes"
+    );
     assert_eq!(text(&host, "n"), "1");
 }

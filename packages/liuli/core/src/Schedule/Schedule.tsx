@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type Child, type PointerInputEvent, type ViewStyle } from '@lingxia/view';
+import { cx, useEnv, useLocal, type Child, type PointerInputEvent, type ViewStyle } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
 import { SegmentedControl } from '../SegmentedControl/SegmentedControl';
@@ -120,7 +120,7 @@ export function Schedule(props: ScheduleProps) {
   const {
     label, events, today: givenToday, now: givenNow, defaultView: givenDefault, views = ['day', 'week', 'month', 'list'], hours = [8, 20], onEventClick, onCreate, className, 'data-testid': testId,
   } = props;
-  const { language, firstWeekday: userFirst, sizeClass } = useView().env;
+  const { language, firstWeekday: userFirst, sizeClass } = useEnv();
   const defaultView = givenDefault ?? (sizeClass === 'compact' ? 'list' : 'week');
   const clock = givenToday === undefined ? useToday() : undefined;
   const today = givenToday ?? clock!.date;

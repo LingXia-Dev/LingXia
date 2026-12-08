@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type Child } from '@lingxia/view';
+import { cx, useEnv, useLocal, type Child } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { CodeBlock } from '@liulidesign/core/Code';
@@ -61,13 +61,13 @@ const COURSE_MEDIA = { seek: 'played-only', maxRate: 1.5 } as const;
 
 /** One document, read, edited and compared in one place; the agent drill opens beside it on request. */
 export function Workspace(props: WorkspaceProps) {
-  const { env } = useView();
+  const env = useEnv();
   const isWide = env.sizeClass === 'regular';
   const assistantOpen = useLocal(false);
   const diffMode = useLocal<DiffMode>('smart');
   const dismissed = useLocal('');
   const latest = props.runs[props.runs.length - 1];
-  const nav = useJinshuNav(`nav-${props.docKey}`);
+  const nav = useJinshuNav();
   const outlineOpen = useLocal(false);
 
   const toolbar = (

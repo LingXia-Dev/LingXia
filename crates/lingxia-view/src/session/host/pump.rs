@@ -402,8 +402,8 @@ impl<A: PlatformAdapter> Inner<A> {
                 if rebuild && let Ok(Some(commands)) = session.take_key_commands() {
                     inner.main().interaction.set_key_commands(&commands);
                 }
-                if rebuild && session.take_haptic().unwrap_or(false) {
-                    inner.main().haptic_due = true;
+                if rebuild && let Ok(Some(pulse)) = session.take_haptic() {
+                    inner.main().haptic_due = Some(pulse);
                 }
                 // A handler's `reveal(id)` waits for this frame: it may be the one that mounts the element.
                 if rebuild
@@ -431,10 +431,10 @@ impl<A: PlatformAdapter> Inner<A> {
                 for (token, ms) in measures {
                     inner.frame_measure(token, ms);
                 }
-                if std::mem::take(&mut inner.main().haptic_due) {
+                if let Some(pulse) = inner.main().haptic_due.take() {
                     inner
                         .adapter
-                        .apply(&[crate::interaction::view::Effect::Haptic]);
+                        .apply(&[crate::interaction::view::Effect::Haptic { pulse }]);
                 }
                 // After this frame: the page renders again only if a callback changed state.
                 if std::mem::take(&mut inner.main().boxes_due) {

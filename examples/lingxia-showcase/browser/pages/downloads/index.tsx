@@ -1,4 +1,4 @@
-import { t, useAction, useLocal, useView } from '@lingxia/view';
+import { t, useAction, useEnv, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { EmptyState } from '@liulidesign/core/EmptyState';
@@ -45,7 +45,7 @@ export function render({ data, actions }: View) {
   const clearCompleted = useAction(actions.clearCompleted);
   const openSettings = useAction(actions.openSettings);
   const reload = useAction(actions.reload);
-  const isTwelveHour = useView().env.hourCycle === 'h12';
+  const isTwelveHour = useEnv().hourCycle === 'h12';
 
   const q = query.value.trim().toLowerCase();
   const visible = data.downloads.filter((item) => {

@@ -1,4 +1,4 @@
-import { t, useLocal, useVideo, useView } from '@lingxia/view';
+import { t, useEnv, useLocal, useVideo } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { Item, ItemList } from '@liulidesign/core/Item';
@@ -7,7 +7,7 @@ import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const { env } = useView();
+  const env = useEnv();
   const player = useVideo();
   const playing = useLocal(data.episodes[0]?.id ?? '');
   const current = data.episodes.find(episode => episode.id === playing.value) ?? data.episodes[0];

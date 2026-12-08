@@ -2,14 +2,14 @@ export { useView, useText } from "./view.js";
 export { useEnv, SizeClassScope, useBackHandler } from "./env.js";
 export {
   useAction,
-  useRequest,
+  useRead,
   useChannel,
   useConfirmLeave,
   type ActionOutcome,
   type ActionResource,
   type StreamActionResource,
-  type RequestResource,
-  type StreamRequestResource,
+  type ReadResource,
+  type StreamReadResource,
   type ChannelResource,
   type LeaveGuard,
   type LeaveReason,

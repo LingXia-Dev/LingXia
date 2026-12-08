@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { cx, useEnv, useLocal, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, seriesOf, textOf, type ChartNaming } from '../data';
 import { box, niceTicks } from '../internal/geometry';
@@ -89,7 +89,7 @@ export function RadarChart<Row extends ChartRecord<Row>>({
   const hiddenSeries = isOwnHidden ? ownHidden.value : givenHidden ?? [];
   const onHiddenSeriesChange = isOwnHidden ? (fields: readonly string[]) => { ownHidden.set(fields); onHiddenChange?.(fields); } : onHiddenChange;
   const data = rows as readonly ChartRow[];
-  const formatValue = format ?? numberIn(useView().env.language);
+  const formatValue = format ?? numberIn(useEnv().language);
   const keys = keysOf(data, keyField ?? axis);
   const all = seriesOf(y).slice(0, maxSeries).map((series, index) => ({ ...series, color: colorOf(index, series.color) }));
   const shown = all.filter(series => !hiddenSeries.includes(series.field));
