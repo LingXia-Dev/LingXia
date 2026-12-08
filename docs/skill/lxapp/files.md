@@ -154,7 +154,8 @@ per lxapp, 16 GiB for userdata plus usercache across the host.
 
 Over a limit, a write, copy, move or download rejects `E_QUOTA` with `reason`
 `'storageQuotaExceeded'` and `data: StorageQuotaErrorData` (`quota`: `temp`,
-`usercache`, `userdata` or `host`; `limitBytes`; `usedBytes` except for `host`;
+`usercache`, `userdata`, `host`, or `storage` for `lx.storage` past 20 MiB; `limitBytes`;
+`usedBytes` except for `host`;
 `requestedBytes`, the file's size, when known): the lxapp deletes its
 own files; for `host` it can only trim its own share. A full device rejects `E_IO`
 with `reason` `'storageFull'` and `data: StorageFullErrorData` (`bytesToFree` when

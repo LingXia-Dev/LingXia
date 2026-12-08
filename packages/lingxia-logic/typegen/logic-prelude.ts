@@ -793,7 +793,7 @@ export type Storage<S extends object = Record<string, JsonValue>> = {
   /**
    * Stores a JSON value under `key`, replacing any value there.
    * @throws {E_INVALID_ARG} The key is over 1 KiB, or the value is over 5 MiB or not JSON.
-   * @throws {E_QUOTA} The store would pass 20 MiB: `reason` `'storageQuotaExceeded'`.
+   * @throws {E_QUOTA} The store would pass 20 MiB: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData` with `quota` `'storage'`.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
    * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */

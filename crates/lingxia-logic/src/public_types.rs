@@ -1056,8 +1056,8 @@ rong::js_api! {
 
         /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.
         type StorageQuotaErrorData = r###"{
-    /** Which limit: one session's temp files, this lxapp's usercache or userdata, or every lxapp in the host together. */
-    quota: 'temp' | 'usercache' | 'userdata' | 'host';
+    /** Which limit: one session's temp files, this lxapp's usercache or userdata, every lxapp in the host together, or this lxapp's `lx.storage`. */
+    quota: 'temp' | 'usercache' | 'userdata' | 'host' | 'storage';
     /** The limit in bytes. */
     limitBytes: number;
     /** Bytes counted toward the limit when the write was refused. Absent for `host`, mostly other lxapps' bytes. */
