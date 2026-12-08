@@ -47,9 +47,12 @@ function narrowsByKind(surface: AnySurface): string {
   return surface.kind;
 }
 
-// Probe 4: a url open returns a TabSurface handle.
+// Probe 4: a url open returns a TabSurface handle at once; go settles with nothing.
 async function urlResultCloses(): Promise<void> {
-  const tab: TabSurface = await lx.nav.go({ url: "https://example.com" }, { placement: "aside" });
+  const tab: TabSurface = lx.nav.open({ url: "https://example.com" }, { placement: "aside" });
+  await tab.opened;
+  const went: void = await lx.nav.go({ url: "https://example.com" });
+  void went;
   if (tab.scope === "tab") {
     await tab.close();
     await tab.activate();
@@ -92,10 +95,11 @@ async function workspaceAndTerminal(): Promise<boolean> {
   void unnarrowed;
   if (opened.kind !== "declared") return false;
   const declared: DeclaredSurface = opened;
-  const app: AppSurface = await lx.control.workspace.open(
+  const app: AppSurface = lx.control.workspace.open(
     { app: "com.example.agent", page: "chat", params: { thread: 7 }, channel: "draft" },
     { placement: "aside", edge: "right" },
   );
+  await app.opened;
   const lookedUpApp = lx.control.workspace.get({ app: "com.example.agent" });
   const lookedUpTerminal = lx.control.workspace.get({ declared: "terminal", key: "project-a" });
   // @ts-expect-error a keyed page or URL is lx.nav.surface(key)
@@ -138,9 +142,13 @@ function placementIsExplicit(): void {
   // @ts-expect-error go({ page }) does not take placement; use lx.nav.open
   void lx.nav.go({ page: "inspector" }, { placement: "float" });
   // @ts-expect-error a url opens as main or aside
-  void lx.nav.go({ url: "https://example.com" }, { placement: "window" });
+  void lx.nav.open({ url: "https://example.com" }, { placement: "window" });
+  // @ts-expect-error go takes no options for a url: a placement is lx.nav.open's
+  void lx.nav.go({ url: "https://example.com" }, { placement: "aside" });
   // @ts-expect-error a guest opens another lxapp only as a sheet; main and aside are the Control app's
-  void lx.nav.go({ app: "other" }, { placement: "aside" });
+  void lx.nav.open({ app: "other" }, { placement: "aside" });
+  // @ts-expect-error a sheet is lx.nav.open's: go has no handle to give back
+  void lx.nav.go({ app: "other" }, { placement: "sheet" });
   // @ts-expect-error an app opens as main or aside
   void lx.control.workspace.open({ app: "other" }, { placement: "window" });
   // @ts-expect-error the aside slots are panel and native

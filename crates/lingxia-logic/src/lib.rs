@@ -32,6 +32,7 @@ mod share;
 mod sse;
 mod storage;
 mod surface;
+mod surface_handle;
 mod system;
 mod task_object;
 #[cfg(feature = "terminal")]

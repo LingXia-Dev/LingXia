@@ -1,11 +1,13 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::js_error;
 use crate::open_gate::{OpenGate, canceled_open_error, canceled_result};
+use crate::surface_handle;
 use crate::url::{is_http_url, split_url_scheme_host};
 use futures::{
     StreamExt,
     channel::{mpsc, oneshot},
 };
+use lingxia_platform::traits::app_runtime::SheetPresentation;
 use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget, Opened};
 use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::WindowChrome;
@@ -258,12 +260,10 @@ fn init_workspace(ctx: &JSContext) -> JSResult<()> {
     Ok(())
 }
 
-/// `lx.control.workspace.open(target, options)`: another lxapp into the main area or an aside.
-fn workspace_open(ctx: JSContext, target: JSValue, options: Optional<JSValue>) -> JSResult<Promise> {
-    let task_ctx = ctx.clone();
-    Promise::from_future(&ctx, None, async move {
-        open_app(task_ctx, target, options.0).await
-    })
+/// `lx.control.workspace.open(target, options)`: another lxapp into the main area or an
+/// aside. The handle comes back at once; `opened` settles once the app shows.
+fn workspace_open(ctx: JSContext, target: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
+    open_app(&ctx, target, options.0)
 }
 
 fn workspace_open_declared(
@@ -513,7 +513,7 @@ struct WebSurfaceOptions {
 /// aside: asides carry external content only.
 /// How errors name each surface open entry point.
 const PAGE_API: &str = "lx.nav.open({ page })";
-const URL_API: &str = "lx.nav.go({ url })";
+const URL_API: &str = "lx.nav.open({ url })";
 const APP_API: &str = "lx.control.workspace.open";
 const DECLARED_API: &str = "lx.control.workspace.openDeclared";
 const MOVE_API: &str = "lx.control.workspace.move";
@@ -622,8 +622,34 @@ pub(crate) fn open_page(
     }
 
     let key = read_surface_key(&options)?;
+    if let Some(live) = live_keyed(&ctx, key.as_deref(), "page")? {
+        return Ok(live);
+    }
     let host_options = page_surface_options(&ctx, &spec)?;
-    prepared_page_handle(&ctx, host_options, &page, &realized, key)
+    let backing = prepared_page_handle(&ctx, host_options, &page, &realized, key.clone())?;
+    let opened = backing.get::<_, JSObject>("opened")?;
+    let mut handle = surface_handle::Spec::new("page", &realized);
+    handle.key = key.as_deref();
+    surface_handle::wrap(&ctx, handle, &backing, Some(opened))
+}
+
+/// The live surface this lxapp opened with `key`, brought forward: a keyed open of a live
+/// surface hands back its handle rather than opening another.
+fn live_keyed(ctx: &JSContext, key: Option<&str>, kind: &str) -> JSResult<Option<JSObject>> {
+    let Some(key) = key else {
+        return Ok(None);
+    };
+    let Some(live) = surface_handle::keyed(ctx, key)? else {
+        return Ok(None);
+    };
+    let live_kind = live.get::<_, String>("kind").unwrap_or_default();
+    if live_kind != kind {
+        return Err(surface_error(
+            SurfaceErrorCode::Busy,
+            format!("key '{key}' names a live {live_kind} surface; close it or use another key"),
+        ));
+    }
+    surface_handle::reopen(ctx, &live).map(Some)
 }
 
 /// The handle `openPage` returns at once. `send` and the subscriptions work
@@ -656,15 +682,8 @@ fn prepared_page_handle(
     let (result_tx, result_rx) = oneshot::channel::<JSResult<JSObject>>();
     let open_ctx = ctx.clone();
     let open_surface_obj = surface.clone();
-    let registered_key = key.clone();
     let opened = Promise::from_future(ctx, None, async move {
-        let forget = |ctx: &JSContext| {
-            if let Some(key) = registered_key.as_deref() {
-                let _ = surface_registry(ctx).and_then(|registry| registry.delete(key));
-            }
-        };
         if gate.canceled() {
-            forget(&open_ctx);
             let _ = result_tx.send(canceled_result(&open_ctx));
             gate.settle(false);
             return Err(canceled_open_error());
@@ -691,7 +710,6 @@ fn prepared_page_handle(
                 Ok(())
             }
             Err(error) => {
-                forget(&open_ctx);
                 let _ = result_tx.send(Err(error.clone()));
                 {
                     let inner = open_surface_obj.borrow::<JSSurface>()?;
@@ -784,38 +802,80 @@ async fn call_control(surface: &JSObject, name: &str) -> JSResult<()> {
     Ok(())
 }
 
-/// Open a URL in the in-app browser, as a main tab or docked as an aside.
+/// `lx.nav.open({ url }, options)`: the in-app browser, as a main tab or docked as an aside.
+/// The handle comes back at once; a refusal from the host rejects its `opened`.
 ///
-/// @throws {E_INVALID_ARG} A URL that is not a string or `URL`, an unknown option, or an `edge` without `placement: 'aside'`.
-pub(crate) async fn open_url_text(
-    ctx: JSContext,
-    url: String,
-    options: Optional<JSObject>,
-) -> JSResult<JSObject> {
-    let options = options.0.unwrap_or_else(|| JSObject::new(&ctx));
+/// @throws {E_INVALID_ARG} A URL the in-app browser does not take, an unknown option, or an `edge` without `placement: 'aside'`.
+pub(crate) fn open_url(ctx: &JSContext, url: String, options: Option<JSObject>) -> JSResult<JSObject> {
+    let options = options.unwrap_or_else(|| JSObject::new(ctx));
     reject_unknown_options(&options, &["placement", "edge", "size", "key"], URL_API)?;
-    let _lxapp = LxApp::from_ctx(&ctx)?;
+    let lxapp = LxApp::from_ctx(ctx)?;
     // Every placement the browser offers is realizable: a compact layout has no
     // dock, but it still projects an aside through the in-app browser's own
     // chrome.
-    let realized = resolve_placement(&ctx, &options, &["main", "aside"], "main", |_| true)?;
+    let realized = resolve_placement(ctx, &options, &["main", "aside"], "main", |_| true)?;
     if realized != "aside" && get_property(&options, "edge").is_some() {
         return Err(surface_error(
             SurfaceErrorCode::InvalidArg,
             "edge is only valid when the url opens as an aside",
         ));
     }
-
-    let spec = JSObject::new(&ctx);
-    spec.set("url", url)?;
-    if realized == "aside" {
-        spec.set("placement", "aside")?;
-    }
-    copy_options(&options, &spec, &["edge", "size"])?;
-
     let key = read_surface_key(&options)?;
-    let opened = open_url_spec(ctx.clone(), &spec).await?;
-    browser_tab_handle(&ctx, opened, &realized, key)
+    if let Some(live) = live_keyed(ctx, key.as_deref(), "tab")? {
+        return Ok(live);
+    }
+    let url = url
+        .trim_matches(|character: char| character.is_ascii_whitespace())
+        .to_string();
+    let aside = realized == "aside";
+    let mut spec = surface_handle::Spec::new("tab", &realized);
+    spec.key = key.as_deref();
+    if aside && !compact_aside_opens_browser(&lxapp) {
+        let edge = read_validated_edge(&options)?.unwrap_or_else(|| "right".to_string());
+        let _ = parse_size(&options, SurfaceKind::Overlay)?;
+        let host_options = JSValue::from_rust(
+            ctx,
+            WebSurfaceOptions {
+                url: validate_url_target(&lxapp, &url)?,
+                kind: "overlay".to_string(),
+                position: edge,
+                role: "aside".to_string(),
+            },
+        );
+        attach_size(&host_options, get_property(&options, "size").as_ref())?;
+        let task_ctx = ctx.clone();
+        let tab_key = key.clone();
+        let opening = Promise::from_future(ctx, None, async move {
+            let opened = open_surface(task_ctx.clone(), host_options, None).await?;
+            browser_tab_handle(&task_ctx, opened.surface.into_js_value(), "aside", tab_key)
+        })?;
+        spec.scope = Some("tab");
+        return surface_handle::opening(ctx, spec, opening);
+    }
+    let url = lxapp_url(&lxapp, &url)?;
+    let task_ctx = ctx.clone();
+    let (placement, tab_key) = (realized.clone(), key.clone());
+    let opening = Promise::from_future(ctx, None, async move {
+        let opened = open_url_in_browser(&task_ctx, &lxapp, url, aside).await?;
+        browser_tab_handle(&task_ctx, opened, &placement, tab_key)
+    })?;
+    spec.scope = Some("tab");
+    surface_handle::opening(ctx, spec, opening)
+}
+
+/// `lx.nav.go({ url })`: a main tab in the in-app browser; settles once the browser took it.
+pub(crate) fn go_url(ctx: &JSContext, url: String) -> JSResult<Promise> {
+    let lxapp = LxApp::from_ctx(ctx)?;
+    let url = lxapp_url(
+        &lxapp,
+        url.trim_matches(|character: char| character.is_ascii_whitespace()),
+    )?;
+    let task_ctx = ctx.clone();
+    Promise::from_future(ctx, None, async move {
+        open_url_in_browser(&task_ctx, &lxapp, url, false)
+            .await
+            .map(|_| ())
+    })
 }
 
 /// Open a surface `lingxia.yaml` declares. Without options it opens with the declaration's own
@@ -843,7 +903,22 @@ pub(crate) async fn open_declared(
     let spec = JSObject::new(&ctx);
     spec.set("surface", id)?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, None).await?;
-    finish_handle(&ctx, &handle, kind, None, None, None)
+    let handle = finish_handle(&ctx, &handle, kind, None, None, None)?;
+    opened_declared_handle(&ctx, &handle, kind, None)
+}
+
+/// The handle an open of a declaration resolves to: an lxapp's own when it shows one.
+fn opened_declared_handle(
+    ctx: &JSContext,
+    backing: &JSObject,
+    kind: &str,
+    key: Option<&str>,
+) -> JSResult<JSObject> {
+    let app_id = match kind {
+        "app" => Some(backing.borrow::<JSSurface>()?.id.borrow().clone()),
+        _ => None,
+    };
+    declared_handle(ctx, backing, kind, app_id.as_deref(), key)
 }
 
 /// Open a declared surface by its known Rust string id (used by `lx.control.terminal.open`).
@@ -856,64 +931,97 @@ pub(crate) async fn open_declared_by_id(
     open_declared(ctx, id_val, options).await
 }
 
-/// Find a live surface by its explicit caller-owned key. Runtime ids are not keys.
+/// This lxapp's live page or tab opened with `key`. Runtime ids are not keys.
 pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
-    let registry = surface_registry(&ctx)?;
-    // Release closed handles even when the caller looks up a different key.
-    for entry_key in registry.keys_as::<String>()? {
-        if let Ok(handle) = registry.get::<_, JSObject>(entry_key.as_str())
-            && !handle.get::<_, bool>("alive").unwrap_or(false)
-        {
-            registry.delete(entry_key.as_str())?;
-        }
-    }
-    if let Ok(handle) = registry.get::<_, JSObject>(key.as_str()) {
-        if handle.get::<_, bool>("alive").unwrap_or(false) {
-            return Ok(handle.into_js_value());
-        }
-        registry.delete(key.as_str())?;
-    }
-    Ok(JSValue::undefined(&ctx))
+    Ok(match surface_handle::keyed(&ctx, &key)? {
+        Some(handle) => handle.into_js_value(),
+        None => JSValue::undefined(&ctx),
+    })
 }
 
-/// Show another lxapp in a shell slot.
+/// Show another lxapp in a shell slot. Arguments and the caller's role are checked at once;
+/// what the host decides rejects `opened`.
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down; `reason` is `'appUnderMaintenance'` or `'appSuspended'`.
 /// @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
 /// @throws {E_NOT_FOUND} The app is not installed and no update provider can install it.
 /// @throws {E_NOT_SUPPORTED} The app's package is built for an older runtime line, or has a manifest this runtime refuses, and must be republished; `reason` is `'appIncompatible'`.
 /// @throws {E_INVALID_STATE} The app is the root main surface and cannot change role (`reason` `'rootSurfaceLocked'`), or is already open in the other role (`'appOpenInOtherRole'`).
-async fn open_app(
-    ctx: JSContext,
-    target: JSValue,
-    options: Option<JSValue>,
-) -> JSResult<JSObject> {
+fn open_app(ctx: &JSContext, target: JSValue, options: Option<JSValue>) -> JSResult<JSObject> {
     let (invocation, (target, app_id, options)) =
-        authorization::require_before_decode(&ctx, LogicRoute::SurfaceOpenApp, || {
+        authorization::require_before_decode(ctx, LogicRoute::SurfaceOpenApp, || {
             let target = target
                 .into_object()
                 .filter(|object| !object.is_array())
                 .ok_or_else(|| {
                     surface_error(SurfaceErrorCode::InvalidArg, "target must be { app }")
                 })?;
-            let app_id = get_property(&target, "app").unwrap_or_else(|| JSValue::undefined(&ctx));
+            let app_id = get_property(&target, "app").unwrap_or_else(|| JSValue::undefined(ctx));
             let app_id = shell_string_argument(app_id, "lx.control.workspace.open app")?;
             let options = options
                 .map(|value| shell_object_argument(value, "lx.control.workspace.open options"))
                 .transpose()?
-                .unwrap_or_else(|| JSObject::new(&ctx));
+                .unwrap_or_else(|| JSObject::new(ctx));
             Ok((target, app_id, options))
         })?;
     reject_unknown_options(&options, &["placement", "edge"], APP_API)?;
-    let spec = JSObject::new(&ctx);
-    spec.set("appId", app_id)?;
+    let app_id = app_id.trim().to_string();
+    if app_id.is_empty() {
+        return Err(surface_error(
+            SurfaceErrorCode::InvalidArg,
+            "appId must be non-empty",
+        ));
+    }
+    let placement = match read_optional_string(&options, "placement")?
+        .as_deref()
+        .map(str::trim)
+    {
+        None => None,
+        Some(placement @ ("main" | "aside")) => Some(placement.to_string()),
+        Some(other) => {
+            return Err(surface_error(
+                SurfaceErrorCode::InvalidArg,
+                format!("an app surface supports placement: 'main' | 'aside'; got {other}"),
+            ));
+        }
+    };
+    let spec = JSObject::new(ctx);
+    spec.set("appId", app_id.as_str())?;
     copy_options(&options, &spec, &["placement", "edge"])?;
     copy_options(&target, &spec, &["page", "channel", "version"])?;
     if let Some(params) = get_property(&target, "params") {
         spec.set("query", params)?;
     }
-    let handle = open_app_spec(ctx.clone(), &spec, &invocation).await?;
-    finish_handle(&ctx, &handle, "app", None, None, None)
+    let task_ctx = ctx.clone();
+    let opening = Promise::from_future(ctx, None, async move {
+        let handle = open_app_spec(task_ctx.clone(), &spec, &invocation).await?;
+        finish_handle(&task_ctx, &handle, "app", None, None, None)
+    })?;
+    let mut handle = surface_handle::Spec::new("app", placement.as_deref().unwrap_or("main"));
+    handle.app = Some(&app_id);
+    surface_handle::opening(ctx, handle, opening)
+}
+
+/// `lx.nav.open({ app }, { placement: 'sheet' })`: another lxapp as a bottom sheet over this
+/// one, or as usual where the host has none. The handle comes back at once.
+pub(crate) fn open_app_sheet(
+    ctx: &JSContext,
+    options: crate::navigator::NavigateToAppOptions,
+    sheet: SheetPresentation,
+) -> JSResult<JSObject> {
+    let placement = if crate::capability::exposes(ctx, "nav.appSheet") {
+        "sheet"
+    } else {
+        "main"
+    };
+    let app_id = options.appid.clone();
+    let task_ctx = ctx.clone();
+    let opening = Promise::from_future(ctx, None, async move {
+        crate::navigator::open_app_sheet(task_ctx, options, sheet).await
+    })?;
+    let mut spec = surface_handle::Spec::new("app", placement);
+    spec.app = Some(&app_id);
+    surface_handle::opening(ctx, spec, opening)
 }
 
 /// The `AppSurface` of an lxapp the caller has just opened.
@@ -934,8 +1042,30 @@ fn surface_app(ctx: JSContext, app_id: JSValue) -> JSResult<JSValue> {
     if app_id.is_empty() || !app_owns_surface(&app_id) {
         return Ok(JSValue::undefined(&ctx));
     }
-    let handle = lxapp_surface_handle(&ctx, invocation.lxapp(), app_id.clone(), app_id)?;
-    Ok(finish_handle(&ctx, &handle, "app", None, None, None)?.into_js_value())
+    let handle = lxapp_surface_handle(&ctx, invocation.lxapp(), app_id.clone(), app_id.clone())?;
+    let handle = finish_handle(&ctx, &handle, "app", None, None, None)?;
+    Ok(app_handle(&ctx, &handle, &app_id)?.into_js_value())
+}
+
+/// The handle lxapp code holds for an lxapp's runtime handle.
+fn app_handle(ctx: &JSContext, backing: &JSObject, app_id: &str) -> JSResult<JSObject> {
+    let mut spec = surface_handle::Spec::new("app", "main");
+    spec.app = Some(app_id);
+    surface_handle::wrap(ctx, spec, backing, None)
+}
+
+/// The handle lxapp code holds for a declared surface's runtime handle.
+fn declared_handle(
+    ctx: &JSContext,
+    backing: &JSObject,
+    kind: &str,
+    app_id: Option<&str>,
+    key: Option<&str>,
+) -> JSResult<JSObject> {
+    let mut spec = surface_handle::Spec::new(kind, "main");
+    spec.app = app_id;
+    spec.key = key;
+    surface_handle::wrap(ctx, spec, backing, None)
 }
 
 /// The handle of a live declared surface, or of its keyed instance, the same
@@ -970,8 +1100,9 @@ fn surface_declared(ctx: JSContext, id: JSValue, key: Option<JSValue>) -> JSResu
         if key.is_some() || !app_owns_surface(&app_id) {
             return Ok(JSValue::undefined(&ctx));
         }
-        let handle = lxapp_surface_handle(&ctx, lxapp, app_id.clone(), app_id)?;
-        return Ok(finish_handle(&ctx, &handle, "app", None, None, None)?.into_js_value());
+        let handle = lxapp_surface_handle(&ctx, lxapp, app_id.clone(), app_id.clone())?;
+        let handle = finish_handle(&ctx, &handle, "app", None, None, None)?;
+        return Ok(app_handle(&ctx, &handle, &app_id)?.into_js_value());
     }
     let surface_id = match key.as_deref() {
         Some(key) => lxapp.declared_instance_surface_id(&id, key),
@@ -985,7 +1116,8 @@ fn surface_declared(ctx: JSContext, id: JSValue, key: Option<JSValue>) -> JSResu
         return Ok(JSValue::undefined(&ctx));
     };
     let handle = managed_surface_handle(&ctx, lxapp, surface_id, Some(role))?;
-    Ok(finish_handle(&ctx, &handle, "declared", None, key, None)?.into_js_value())
+    let handle = finish_handle(&ctx, &handle, "declared", None, key.clone(), None)?;
+    Ok(declared_handle(&ctx, &handle, "declared", None, key.as_deref())?.into_js_value())
 }
 
 /// The lxapp a `lingxia.yaml` declaration shows.
@@ -1028,7 +1160,8 @@ async fn open_declared_with_placement(
     // reconfiguring after would present the wrong role for a frame.
     copy_options(&options, &spec, &["placement", "edge"])?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, Some(&invocation)).await?;
-    finish_handle(&ctx, &handle, kind, None, key, None)
+    let handle = finish_handle(&ctx, &handle, kind, None, key.clone(), None)?;
+    opened_declared_handle(&ctx, &handle, kind, key.as_deref())
 }
 
 /// Resolves a `placement` option against what the host can realize. A single
@@ -1163,25 +1296,7 @@ fn read_surface_key(options: &JSObject) -> JSResult<Option<String>> {
     Ok(Some(key))
 }
 
-/// `key -> handle`, kept on a non-enumerable slot of `lx` so the JS
-/// engine keeps the handles alive for us.
-fn surface_registry(ctx: &JSContext) -> JSResult<JSObject> {
-    let lx = ctx.global().get::<_, JSObject>("lx")?;
-    if let Ok(existing) = lx.get::<_, JSObject>(SURFACE_REGISTRY_SLOT) {
-        return Ok(existing);
-    }
-    let registry = JSObject::new(ctx);
-    lx.define_property(
-        SURFACE_REGISTRY_SLOT,
-        rong::PropertyDescriptor::from_value(registry.clone().into_js_value()),
-    )?;
-    Ok(registry)
-}
-
-const SURFACE_REGISTRY_SLOT: &str = "__lxSurfaces";
-
-/// Stamps the content-keyed fields onto a handle and records it for
-/// `lx.nav.surface(key)`.
+/// Stamps the content-keyed fields onto a runtime handle and its page-side twin.
 fn finish_handle(
     ctx: &JSContext,
     handle: &JSObject,
@@ -1219,13 +1334,8 @@ fn finish_handle(
             peer.set("key", key)?;
         }
     }
-    // `lx.nav.surface(key)` finds the caller's own pages and URLs; declared surfaces
-    // use `lx.control.workspace.get({ declared })`. Only keyed handles are kept alive here.
     if let Some(key) = key {
         handle.set("key", key.as_str())?;
-        if matches!(kind, "page" | "tab") {
-            surface_registry(ctx)?.set(key.as_str(), handle.clone())?;
-        }
     }
     Ok(handle.clone())
 }
@@ -1277,26 +1387,12 @@ fn browser_tab_handle(
     finish_handle(ctx, &handle, "tab", Some(realized), key, Some("group"))
 }
 
-/// A `TabSurface` that owns exactly the tab `open_url` named.
+/// Marks an owned tab's handle closed and tells its close handlers once.
 fn finish_owned_browser_tab_close(
     target: &JSObject,
     handlers: &Rc<RefCell<Vec<JSFunc>>>,
-    registry_key: Option<&str>,
     reason: &str,
 ) -> JSResult<()> {
-    // Only evict the entry if it is still this handle. A tab closed in the
-    // browser reports asynchronously, and the lxapp may already have reopened
-    // the same key — dropping that newer entry would strand a live surface
-    // with nothing left to address it.
-    if let Some(key) = registry_key {
-        let registry = surface_registry(&target.context())?;
-        if registry
-            .get::<_, JSObject>(key)
-            .is_ok_and(|entry| entry == *target)
-        {
-            let _ = registry.delete(key);
-        }
-    }
     if !target.get::<_, bool>("alive").unwrap_or(false) {
         return Ok(());
     }
@@ -1324,7 +1420,6 @@ fn owned_browser_tab_handle(
     let close_id = tab_id.clone();
     let close_handlers_for_close = close_handlers.clone();
     let native_unsub_for_close = native_unsub.clone();
-    let close_key = key.clone();
     handle.set(
         "close",
         JSFunc::new(ctx, move |this: This<JSObject>| {
@@ -1335,7 +1430,6 @@ fn owned_browser_tab_handle(
             let already_closed = !target.get::<_, bool>("alive").unwrap_or(false);
             let handlers = close_handlers_for_close.clone();
             let native_unsub = native_unsub_for_close.clone();
-            let registry_key = close_key.clone();
             Promise::from_future(&ctx, None, async move {
                 if already_closed {
                     return Ok(());
@@ -1345,12 +1439,7 @@ fn owned_browser_tab_handle(
                     .close_tab(&tab_id)
                     .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
-                finish_owned_browser_tab_close(
-                    &target,
-                    &handlers,
-                    registry_key.as_deref(),
-                    "programmatic",
-                )?;
+                finish_owned_browser_tab_close(&target, &handlers, "programmatic")?;
                 if let Some(off) = native_unsub.borrow_mut().take() {
                     off.unsubscribe();
                 }
@@ -1412,7 +1501,6 @@ fn owned_browser_tab_handle(
     let watched_handle = handle.clone();
     let watched_handlers = close_handlers;
     let watched_unsub = native_unsub.clone();
-    let watched_key = key.clone();
     let native_handler = JSFunc::new(ctx, move |payload: JSObject| {
         if payload.get::<_, String>("id").unwrap_or_default() != watched_id {
             return Ok(());
@@ -1420,7 +1508,6 @@ fn owned_browser_tab_handle(
         finish_owned_browser_tab_close(
             &watched_handle,
             &watched_handlers,
-            watched_key.as_deref(),
             payload
                 .get::<_, String>("reason")
                 .as_deref()
@@ -1802,7 +1889,7 @@ fn read_validated_edge(spec: &JSObject) -> JSResult<Option<String>> {
     Ok(edge.map(|edge| edge.trim().to_string()))
 }
 
-/// Backs `lx.nav.go({ page }, { placement })`: resolves the page name to a path and maps `placement`
+/// Backs `lx.nav.open({ page }, { placement })`: resolves the page name to a path and maps `placement`
 /// to the host's open options (an overlay float, or a desktop window).
 fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
     let ctx = ctx.clone();
@@ -1885,53 +1972,6 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
         opts.set("interaction", interaction)?;
     }
     Ok(options)
-}
-
-/// Backs `lx.nav.go({ url })`. Without `placement`, the url opens
-/// as a full in-app browser tab in the main content (host-owned chrome, no
-/// handle), in contrast to `lx.openExternal` which hands off to the OS browser.
-/// With `placement: 'aside'` the url is docked beside the main as a closable browser
-/// tab strip on desktop. Compact hosts project the same request into the
-/// full-screen in-app browser with aside chrome.
-async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
-    let raw_url = read_required_string(spec, "url")?;
-    let lxapp = LxApp::from_ctx(&ctx)?;
-    let trimmed_url = raw_url.trim_matches(|character: char| character.is_ascii_whitespace());
-
-    match read_optional_string(spec, "placement")?
-        .as_deref()
-        .map(str::trim)
-    {
-        Some("aside") => {
-            let position = read_validated_edge(spec)?.unwrap_or_else(|| "right".to_string());
-            let _ = parse_size(spec, SurfaceKind::Overlay)?;
-            if compact_aside_opens_browser(&lxapp) {
-                return open_url_in_browser(&ctx, &lxapp, trimmed_url, true).await;
-            }
-            let url = validate_url_target(&lxapp, trimmed_url)?;
-            let size = get_property(spec, "size");
-            let options = JSValue::from_rust(
-                &ctx,
-                WebSurfaceOptions {
-                    url,
-                    kind: "overlay".to_string(),
-                    position,
-                    role: "aside".to_string(),
-                },
-            );
-            attach_size(&options, size.as_ref())?;
-            open_surface(ctx, options, None)
-                .await
-                .map(|opened| opened.surface.into_js_value())
-        }
-        None => open_url_in_browser(&ctx, &lxapp, trimmed_url, false).await,
-        Some(other) => Err(surface_error(
-            SurfaceErrorCode::InvalidArg,
-            format!(
-                "a url surface supports placement: 'aside' (or omit `placement` for a browser tab); got {other}"
-            ),
-        )),
-    }
 }
 
 /// Hand a URL to the OS: `https` opens the system browser, `tel:` and
@@ -2645,16 +2685,15 @@ pub(crate) fn can_dock(lxapp: &LxApp) -> bool {
     !lxapp.aside_browser_is_compact()
 }
 
-/// Open a URL as an in-app browser tab; `aside` selects compact aside chrome.
+/// Open a URL the in-app browser accepts as a tab; `aside` selects compact aside chrome.
 /// Returns `{ tabId }` when the host named the tab, otherwise null so the
 /// handle reports `scope: 'group'`.
 async fn open_url_in_browser(
     ctx: &JSContext,
     lxapp: &LxApp,
-    raw_url: &str,
+    url: String,
     aside: bool,
 ) -> JSResult<JSValue> {
-    let url = lxapp_url(lxapp, raw_url)?;
     let opened = lxapp
         .platform
         .open_url(OpenUrlRequest {
@@ -2822,9 +2861,22 @@ async fn open_surface(
             surface_id.clone(),
             "page",
         )?;
+        // `openPage` stamped its handle before this page existed.
+        for field in ["kind", "placement", "key"] {
+            if let Some(value) = read_optional_string(&surface, field)? {
+                page_surface.set(field, value)?;
+            }
+        }
+        let placement = read_optional_string(&surface, "placement")?;
+        let key = read_optional_string(&surface, "key")?;
+        let mut page_side =
+            surface_handle::Spec::new("page", placement.as_deref().unwrap_or("float"));
+        page_side.key = key.as_deref();
+        page_side.page_side = true;
+        let page_handle = surface_handle::wrap(&ctx, page_side, &page_surface, None)?;
         // A floated page reaches its opener as a pushed page does.
         page_svc
-            .bind_surface(page_surface.clone())
+            .bind_surface(page_handle)
             .and_then(|()| page_svc.bind_opener(page_surface.clone()))
             .and_then(|()| {
                 result = Some(page_svc.bind_result()?);
@@ -2845,12 +2897,6 @@ async fn open_surface(
         {
             let page_inner = page_surface.borrow::<JSSurface>()?;
             *page_inner.peer.borrow_mut() = Some(Held::new(&page_surface, surface.clone())?);
-        }
-        // `openPage` stamped its handle before this page existed.
-        for field in ["kind", "placement", "key"] {
-            if let Some(value) = read_optional_string(&surface, field)? {
-                page_surface.set(field, value)?;
-            }
         }
         page_surface_for_close = Some(page_surface);
     }
@@ -3038,8 +3084,12 @@ fn ensure_surface_object_open(surface: &JSObject) -> JSResult<()> {
     Ok(())
 }
 
-fn closed_surface_error() -> rong::RongJSError {
+pub(crate) fn closed_surface_error() -> rong::RongJSError {
     surface_error(SurfaceErrorCode::Closed, "surface handle is closed")
+}
+
+pub(crate) fn unsupported_surface_error(detail: impl std::fmt::Display) -> rong::RongJSError {
+    surface_error(SurfaceErrorCode::UnsupportedPlacement, detail)
 }
 
 fn surface_lifecycle_error(

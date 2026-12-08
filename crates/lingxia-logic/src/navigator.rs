@@ -216,7 +216,7 @@ fn register_host_control_surface_bundle(
     };
     let Some(invocation) = control_invocation else {
         return Err(js_error(lingxia_error::Error::not_supported(format!(
-            "the host {label} control session is reserved; use lx.nav.go({{ app }}, {{ placement }})"
+            "the host {label} control session is reserved; use lx.nav.open({{ app }}, {{ placement }})"
         ))));
     };
     if let Err(denied) = authorization::authorize(invocation, route) {
@@ -256,7 +256,7 @@ fn do_navigate_back_lxapp(lxapp: &LxApp) -> Result<(), lingxia_error::Error> {
     Ok(())
 }
 
-/// `lx.nav.go({ app }, { placement: 'sheet' })`: open the app as a bottom sheet over
+/// `lx.nav.open({ app }, { placement: 'sheet' })`: open the app as a bottom sheet over
 /// the caller. A host without sheets (desktop) opens it as usual: the option is ignored.
 pub(crate) async fn open_app_sheet(
     ctx: JSContext,

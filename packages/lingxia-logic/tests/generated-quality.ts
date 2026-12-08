@@ -59,8 +59,12 @@ const tabbed: Promise<void> = lx.nav.go({ tab: "home" });
 const otherApp: Promise<void> = lx.nav.go({ app: "lingxia-chat", params: { room: "a" } });
 // @ts-expect-error go({ page }) returns a Promise, not a PageHandle
 const wrongHandle: PageHandle = lx.nav.go({ page: "detail" });
-// @ts-expect-error open only takes a page target
+// @ts-expect-error a tab is switched to with go
 lx.nav.open({ tab: "home" });
+const reusedOrReplaced: Promise<void> = lx.nav.go({ page: "detail" }, { reuse: true, replace: true });
+const reusedOnly: Promise<void> = lx.nav.go({ page: "detail" }, { reuse: true });
+void reusedOrReplaced;
+void reusedOnly;
 // @ts-expect-error open does not take replace/reuse
 lx.nav.open({ page: "detail" }, { replace: true });
 void went;

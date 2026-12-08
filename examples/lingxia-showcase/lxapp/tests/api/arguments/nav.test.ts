@@ -63,7 +63,7 @@ argumentContracts({
       ['unknown placement', [{ app: 'x' }, { placement: 'moon' }], 'E_INVALID_ARG'],
       ['window placement', [{ app: 'x' }, { placement: 'window' }], 'E_INVALID_ARG'],
       ['unknown option', [{ app: 'x' }, { placement: 'aside', bogus: 1 }], 'E_INVALID_ARG'],
-      ['app not installed', [{ app: 'no.such.app' }, { placement: 'aside' }], 'E_NOT_FOUND'],
+      ['app not installed', [{ app: 'no.such.app' }, { placement: 'aside' }], 'E_NOT_FOUND', { then: 'opened' }],
     ],
   },
   'control.workspace.openDeclared': {

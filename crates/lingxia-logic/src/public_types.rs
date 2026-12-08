@@ -1322,7 +1322,7 @@ rong::js_api! {
     params?: never;
 }"###;
 
-        /// Anywhere `lx.nav.go` can go: a page, a tab, another lxapp, or a URL.
+        /// Anywhere `lx.nav.go` and `lx.nav.open` take you: a page, a tab, another lxapp, or a URL.
         type NavTarget = r###"PageTarget | TabTarget | AppTarget | UrlTarget"###;
 
 
@@ -2034,7 +2034,7 @@ true
         ///
         type AnySurface = r###"PageSurface | DeclaredSurface | AppSurface | SheetSurface | TabSurface"###;
 
-        /// Options every page placement of `lx.nav.go({ page }, options)` takes.
+        /// Options every page placement of `lx.nav.open({ page }, options)` takes.
         type OpenPageShared = r###"{
     /**
      * A float accepts a percentage; a window is in logical pixels and ignores
@@ -2047,7 +2047,7 @@ true
     key?: string;
 }"###;
 
-        /// How `lx.nav.go({ page }, options)` opens a page outside the main stack.
+        /// How `lx.nav.open({ page }, options)` opens a page outside the main stack.
         /// A single placement is required: where the host cannot make it, the call
         /// fails `E_NOT_SUPPORTED`. An ordered array is the fallback, and
         /// `handle.placement` says which the host chose.
@@ -2070,7 +2070,7 @@ true
     position?: SurfaceFloatPosition;
 })"###;
 
-        /// Where `lx.nav.go({ url }, options)` opens the browser.
+        /// Where `lx.nav.open({ url }, options)` opens the browser.
         type OpenUrlOptions = r###"{
     /**
      * `main` is a browser tab in the main area; `aside` docks the browser beside
@@ -2115,7 +2115,7 @@ true
     icon?: string | null;
 }"###;
 
-        /// How `lx.nav.go({ app }, options)` opens another lxapp as a bottom sheet over
+        /// How `lx.nav.open({ app }, options)` opens another lxapp as a bottom sheet over
         /// this one. Any lxapp may.
         type OpenAppSheetOptions = r###"{
     /**
@@ -2167,14 +2167,21 @@ true
         /// `lx.control.workspace`: the surfaces the product's shell shows.
         type WorkspaceApi = r###"{
     /**
-     * Open or move another lxapp into the main area or an aside, and resolve to its handle.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
+     * Open or move another lxapp into the main area or an aside, and return its handle at once;
+     * `opened` settles once it shows, and rejects with what the host refused. Opening a live
+     * lxapp returns its handle and applies the new options.
+     * @example
+     * ```ts
+     * const docs = lx.control.workspace.open({ app: 'com.example.docs' }, { placement: 'aside' });
+     * await docs.opened;
+     * ```
+     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app; on `opened`, the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
      * @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
-     * @throws {E_NOT_FOUND} An lxapp that cannot be installed.
-     * @throws {E_NOT_SUPPORTED} The app's package is built for an older runtime line, or has a manifest this runtime refuses: `reason` `'appIncompatible'`.
-     * @throws {E_INVALID_STATE} The root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
+     * @throws {E_NOT_FOUND} On `opened`: an lxapp that cannot be installed.
+     * @throws {E_NOT_SUPPORTED} On `opened`: the app's package is built for an older runtime line, or has a manifest this runtime refuses: `reason` `'appIncompatible'`.
+     * @throws {E_INVALID_STATE} On `opened`: the root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
      */
-    open(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
+    open(target: AppTarget, options: OpenAppOptions): AppSurface;
     /**
      * Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp
      * resolves to that app's `AppSurface`; narrow on `kind`.

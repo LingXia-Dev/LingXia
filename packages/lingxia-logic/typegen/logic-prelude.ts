@@ -151,6 +151,19 @@ export type MessageIn<M> = [M] extends [never] ? unknown : M extends { in: infer
 /** What such a page sends back to its opener; anything when undeclared. */
 export type MessageOut<M> = [M] extends [never] ? unknown : M extends { out: infer O } ? O : never;
 
+/** How `lx.nav.go` moves the main stack to a page; any combination is allowed. */
+export type GoOptions = {
+    /**
+     * Return to the page's topmost open instance: the pages above it close as `back(n)` closes
+     * them (`onUnload`, results canceled), and `params` become its params and reach the `onShow`
+     * that reveals it. Already on top: params show it again, none do nothing. With none open,
+     * the page opens as the other options say. The instance keeps its opener.
+     */
+    reuse?: boolean;
+    /** Replace the current page instead of pushing; the new page inherits its opener and pending result. With `reuse`, only when no instance is open. */
+    replace?: boolean;
+};
+
 /** A page to push or replace. `params` is required when the page's declared params have a required key. */
 export type PageTarget<N = ConfiguredPageName> = {
     /** A page this lxapp declares. */
@@ -193,7 +206,7 @@ export type TabParams<N> = {} extends NavParams<N> ? NavParams<N>
     : { 'LingXia type error': `tab '${N & string}' declares a required param; a tab's params must all be optional` };
 
 /**
- * A page's handle, returned at once by `lx.nav.go`.
+ * A page's handle, returned at once by `lx.nav.open`.
  * It is not a promise: await `.opened` to wait for the page.
  */
 export type PageHandle<R = JsonValue, M = never> = {
@@ -307,90 +320,92 @@ declare global {
    * the one waiting just before it returns that move's handle or promise; one more past 8 waiting
    * throws `E_INVALID_STATE`. Closing a page an earlier move closed does nothing.
    *
-   * Rule: `go` is awaited (always returns a Promise); `open` gives you a handle back synchronously.
+   * `go` goes there and settles once it is done; `open` returns a handle at once, whose `opened`
+   * settles when it is on screen.
    */
   interface NavApi {
     /**
-     * Push a page onto the main stack and settle once it is on screen.
+     * Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.
      * For the page's result, messages, or a float/window placement, use `lx.nav.open`.
      * @example
      * ```ts
      * await lx.nav.go({ page: 'order-detail', params: { id: '42' } });
+     * await lx.nav.go({ page: 'orders' }, { reuse: true });
      * ```
      * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON.
      * @throws {E_NOT_FOUND} A page the app does not declare.
      * @throws {E_INVALID_STATE} A tab already on the stack (`reason: 'tabAlreadyOpen'`), ten pages stacked (`reason: 'stackFull'`), or 8 moves already waiting.
      */
-    go<N extends ConfiguredPageName>(target: PageTarget<N>): Promise<void>;
-    /** Back to the page's topmost open instance, or open it; settles once it is on screen. */
-    go<N extends ConfiguredPageName>(target: PageTarget<N>, options: {
-      /**
-       * Return to the topmost open instance: the pages above it close as `back(n)` closes them
-       * (`onUnload`, results canceled), and `params` become its params and reach the `onShow`
-       * that reveals it. Already on top: params show it again, none do nothing. With none open,
-       * a plain `go`. No handle: the instance keeps its opener.
-       */
-      reuse: true;
-      /** With no open instance, replace the current page instead of pushing; ignored when one is open. */
-      replace?: boolean;
-    }): Promise<void>;
-    /** Replace the current page; the new page inherits its opener and pending result. */
-    go<N extends ConfiguredPageName>(target: PageTarget<N>, options: {
-      /** Replace instead of push. */
-      replace: true;
-    }): Promise<void>;
+    go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
     /**
      * Switch tabs; `params` become the tab's params and reach this switch's `onShow`.
      * @throws {E_NOT_FOUND} An undeclared tab.
      */
     go<T extends TabName>(target: TabTarget<T>): Promise<void>;
-    /** Open another lxapp in the main area. */
-    go(target: AppTarget): Promise<void>;
     /**
-     * Open another lxapp as a bottom sheet over this one, and resolve to its handle;
-     * `onClose` fires however it closes. One sheet shows at a time: opening another
-     * lxapp, as a sheet or full screen, closes this one with `replaced`. Opening the same lxapp again returns
-     * the same handle and applies the new options. Without sheets (desktop) the app
-     * opens as usual and the handle's `placement` is `'main'`.
-     * @example
-     * ```ts
-     * const cart = await lx.nav.go({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
-     * cart.onClose(() => refreshTotals());
-     * ```
-     * @supports nav.appSheet
-     * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
-     * @throws {E_INVALID_STATE} On a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`.
+     * Show another lxapp, or a URL in the in-app browser, in the main area; settles once it is
+     * shown. For a handle, or another lxapp as a sheet, use `lx.nav.open`.
+     * @throws {E_INVALID_ARG} Any option, or a URL the in-app browser does not take.
+     * @throws {E_NOT_FOUND} An lxapp that cannot be installed.
+     * @throws {E_PERMISSION_DENIED} The lxapp is taken down: `reason` `'appUnderMaintenance'` or `'appSuspended'`.
+     * @throws {E_INVALID_STATE} The lxapp is open as an aside or a sheet: `reason` `'appOpenInOtherRole'`.
      */
-    go(target: AppTarget, options: OpenAppSheetOptions): Promise<SheetSurface>;
-    /** Open a URL in the in-app browser, as a main tab or docked beside the main area. */
-    go(target: UrlTarget, options?: OpenUrlOptions): Promise<TabSurface>;
+    go(target: AppTarget | UrlTarget): Promise<void>;
     /**
-     * Push a page onto the main stack and return its handle synchronously: `opened` settles when
-     * the page is on screen, `result` when it leaves. Use `lx.nav.go` for plain navigation.
+     * Push a page onto the main stack and return its handle at once: `opened` settles when the
+     * page is on screen, `result` when it leaves. Use `lx.nav.go` for plain navigation.
      * @example
      * ```ts
      * const picker = lx.nav.open({ page: 'pick-contact' });
      * const contact = await picker.result;
      * ```
-     * @throws {E_INVALID_ARG} A non-`{ page }` target, `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON.
+     * @throws {E_INVALID_ARG} `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON.
      * @throws {E_NOT_FOUND} A page the app does not declare.
      * @throws {E_INVALID_STATE} 8 moves already waiting; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
      */
     open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
     /**
-     * Open one of this lxapp's pages as a float or a window of its own. The handle is returned
-     * synchronously: await `.opened`.
+     * Open one of this lxapp's pages as a float or a window of its own, and return its handle at
+     * once. A `key` that names a live page returns that page's handle, brought forward.
      * @example
      * ```ts
      * const player = lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
+     * await player.opened;
      * ```
      * @supports nav.window
      * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
      * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
      * @throws {E_NOT_FOUND} A page the app does not declare.
+     * @throws {E_INVALID_STATE} `key` names a live tab.
      */
     open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
-    /** Find a live keyed page or tab opened by this lxapp with `{ key }`. */
+    /**
+     * Open another lxapp as a bottom sheet over this one, and return its handle at once. One
+     * sheet shows at a time: opening another lxapp, as a sheet or in the main area, closes this
+     * one. Opening the same lxapp again returns the same handle and applies the new options.
+     * Without sheets (desktop) the app opens as usual and `placement` is `'main'`.
+     * @example
+     * ```ts
+     * const cart = lx.nav.open({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
+     * cart.onClose(() => refreshTotals());
+     * ```
+     * @supports nav.appSheet
+     * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
+     * @throws {E_INVALID_STATE} On `opened`: on a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`.
+     */
+    open(target: AppTarget, options: OpenAppSheetOptions): AppSurface;
+    /**
+     * Open a URL in the in-app browser, as a main tab or docked beside the main area, and return
+     * its handle at once. A `key` that names a live tab returns that tab's handle, brought forward.
+     * @example
+     * ```ts
+     * const docs = lx.nav.open({ url: 'https://example.com/docs' }, { placement: 'aside', key: 'docs' });
+     * ```
+     * @throws {E_INVALID_ARG} A URL the in-app browser does not take, an unknown option, or `edge` without `placement: 'aside'`.
+     * @throws {E_INVALID_STATE} `key` names a live page.
+     */
+    open(target: UrlTarget, options?: OpenUrlOptions): TabSurface;
+    /** Find a live page or tab this lxapp opened with `{ key }`. A tab of `scope: 'group'` has no `close`: the browser owns it. */
     surface(key: string): PageSurface | TabSurface | undefined;
     /**
      * Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for
