@@ -36,8 +36,8 @@ struct HostInfo {
     #[js_name = "version"]
     version: String,
     /// The LingXia runtime version.
-    #[js_name = "sdkVersion"]
-    sdk_version: String,
+    #[js_name = "runtimeVersion"]
+    runtime_version: String,
     /// The host's build environment, fixed at launch. Not the lxapp's publish
     /// channel (`release` | `draft`).
     #[js_name = "buildEnv"]
@@ -45,7 +45,7 @@ struct HostInfo {
     build_env: String,
 }
 
-/// The host app's identity: OS, product name, product version, and SDK runtime
+/// The host app's identity: OS, product name, product version, and runtime
 /// version.
 fn host_info() -> JSResult<HostInfo> {
     let app_cfg =
@@ -57,7 +57,7 @@ fn host_info() -> JSResult<HostInfo> {
             .unwrap_or(app_cfg.product_name.as_str())
             .to_string(),
         version: app_cfg.product_version.clone(),
-        sdk_version: lxapp::SDK_RUNTIME_VERSION.to_string(),
+        runtime_version: lxapp::SDK_RUNTIME_VERSION.to_string(),
         build_env: env().as_str().to_string(),
     })
 }

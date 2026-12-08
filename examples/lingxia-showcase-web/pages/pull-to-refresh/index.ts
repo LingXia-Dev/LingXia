@@ -28,7 +28,7 @@ export default definePage({
       },
       actions: {
         startRefresh() {
-          page.refresh();
+          void page.refresh();
         },
         stopRefresh() {
           finishRefresh?.();

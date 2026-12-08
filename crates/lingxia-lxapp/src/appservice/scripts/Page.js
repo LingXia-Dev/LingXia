@@ -340,6 +340,21 @@
     let updating = false;
     let warnedUnloaded = false;
     let pageNative = null;
+    // `page.refresh()` callers, settled by the next `onRefresh` to finish.
+    let refreshWaiters = [];
+    const settleRefresh = (error) => {
+      const waiters = refreshWaiters;
+      refreshWaiters = [];
+      for (const waiter of waiters) {
+        if (error === undefined) waiter.resolve();
+        else waiter.reject(error);
+      }
+    };
+    lifetime.signal.addEventListener("abort", () => {
+      if (refreshWaiters.length > 0) {
+        settleRefresh(invalidState("Page unloaded before its refresh finished", "pageUnloaded"));
+      }
+    }, { once: true });
 
     function live() {
       if (!svc) throw invalidState("page: not available until setup has returned");
@@ -605,7 +620,17 @@
       },
       navigationBar,
       refresh() {
-        native().startRefresh(pageInstanceId);
+        return new Promise((resolve, reject) => {
+          const waiter = { resolve, reject };
+          // Queued first: a host may run onRefresh before startRefresh returns.
+          refreshWaiters.push(waiter);
+          try {
+            native().startRefresh(pageInstanceId);
+          } catch (error) {
+            refreshWaiters = refreshWaiters.filter((entry) => entry !== waiter);
+            reject(error);
+          }
+        });
       },
       videoStream(options) {
         if (!options || typeof options !== "object" || Array.isArray(options)) {
@@ -734,9 +759,13 @@
         result = userRefresh ? userRefresh() : undefined;
       } catch (error) {
         stop();
+        settleRefresh(error);
         throw error;
       }
-      Promise.resolve(result).then(stop, stop);
+      Promise.resolve(result).then(
+        () => { stop(); settleRefresh(); },
+        (error) => { stop(); settleRefresh(error); },
+      );
       return result;
     };
     const userOnLoad = config.onLoad;

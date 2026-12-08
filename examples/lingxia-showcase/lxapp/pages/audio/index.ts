@@ -144,7 +144,7 @@ export default definePage({
           const queue: AudioQueueItem[] = [];
           for (const track of TRACKS) {
             const path = `${root}/${track.id}.wav`;
-            await lx.fs.write(path, { data: toneWav(track.notes, 0.6), overwrite: true });
+            await lx.fs.write(path, toneWav(track.notes, 0.6), { overwrite: true });
             queue.push({ source: path, id: track.id, title: track.title });
           }
           queue.push({ source: REMOTE_TRACK, id: 'remote', title: 'Remote · T-Rex roar (MDN, CC0)' });

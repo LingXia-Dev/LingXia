@@ -153,7 +153,7 @@ rong::js_api! {
 }"###;
 
         /// Canonical platform-family label shared by `lx.host.info.os`
-        /// and `lx.device.info.osName`. `"unknown"` is a non-product build.
+        /// and `lx.device.info.os`. `"unknown"` is a non-product build.
         type HostOs = r###"'ios' | 'macos' | 'android' | 'windows' | 'harmony' | 'unknown'"###;
 
         /// Which kind of machine the host is, the value tab-bar `showOn` matches. A tablet is
@@ -1255,7 +1255,7 @@ rong::js_api! {
         /// What applying a host app update did.
         type ControlUpdateResult = r###"{
     /** `storeOpened` via `store`: the listing opened, nothing was installed. */
-    state: 'installRequested' | 'storeOpened';
+    outcome: 'installRequested' | 'storeOpened';
 }"###;
 
         /// Handle returned by `apply()`. Its progress is the package download;
@@ -1361,10 +1361,10 @@ rong::js_api! {
      * platform has not reported yet.
      */
     networkType: NetworkType;
-    /** The primary IPv4 address, at most one; empty when not connected. */
-    ipv4: readonly string[];
-    /** The primary IPv6 address, at most one; empty when not connected. */
-    ipv6: readonly string[];
+    /** The primary IPv4 address; `null` when not connected or the network has none. */
+    ipv4: string | null;
+    /** The primary IPv6 address; `null` when not connected or the network has none. */
+    ipv6: string | null;
     /** The joined Wi-Fi network, or `null` when not on Wi-Fi. */
     wifi: {
         /** The device's own address on that network, whatever route a VPN sets; `null` before it has one. */
@@ -2520,29 +2520,16 @@ true
         type WifiChange = r###"WifiInfo & {
     /** The device is joined to this network now. */
     connected: boolean;
-    /** The platform's own word for the connection state, such as `connected`. */
-    state: string;
 }"###;
 
-        /// What `lx.fs.write` writes. Text takes an `encoding`; bytes take none.
+        /// How `lx.fs.write` writes: how text is read, and whether to replace a file.
         type FsWriteOptions = r###"{
-    /** The text to write. */
-    data: string;
     /**
-     * How `data` is read; `base64` decodes it to bytes before writing.
+     * How text `data` is read; `base64` decodes it to bytes before writing. Bytes are written
+     * as they are.
      * @default 'utf8'
      */
     encoding?: 'utf8' | 'base64';
-    /**
-     * Replace a file already at the path; `false` rejects instead.
-     * @default true
-     */
-    overwrite?: boolean;
-} | {
-    /** The bytes to write. */
-    data: BinaryFileData;
-    /** Bytes are written as they are. */
-    encoding?: never;
     /**
      * Replace a file already at the path; `false` rejects instead.
      * @default true

@@ -28,11 +28,6 @@ fn normalize_wifi_connected_payload(report: &WifiReport) -> String {
         .signal_strength
         .map(|v| v.min(100) as u8)
         .unwrap_or(if connected { 100 } else { 0 });
-    let state = report.state.as_deref().unwrap_or(if connected {
-        "connected"
-    } else {
-        "disconnected"
-    });
     let frequency = report.frequency.map(|v| v as u32);
 
     // Build normalized payload
@@ -41,7 +36,6 @@ fn normalize_wifi_connected_payload(report: &WifiReport) -> String {
         "secure": secure,
         "signalStrength": signal_strength,
         "connected": connected,
-        "state": state,
     });
 
     if let Some(bssid) = bssid {

@@ -34,8 +34,8 @@ struct JSWifiNetworkInfo {
 struct JSNetworkInfoResult {
     is_connected: bool,
     network_type: String,
-    ipv4: Vec<String>,
-    ipv6: Vec<String>,
+    ipv4: Option<String>,
+    ipv6: Option<String>,
     wifi: Option<JSWifiNetworkInfo>,
 }
 
@@ -43,8 +43,12 @@ fn network_info_to_js(ctx: &JSContext, info: &JSNetworkInfoResult) -> JSResult<J
     let obj = JSObject::new(ctx);
     obj.set("connected", info.is_connected)?;
     obj.set("networkType", info.network_type.clone())?;
-    obj.set("ipv4", info.ipv4.clone())?;
-    obj.set("ipv6", info.ipv6.clone())?;
+    for (key, address) in [("ipv4", &info.ipv4), ("ipv6", &info.ipv6)] {
+        match address {
+            Some(address) => obj.set(key, address.clone())?,
+            None => obj.set(key, JSValue::null(ctx))?,
+        };
+    }
     match &info.wifi {
         Some(w) => {
             let wifi_obj = JSObject::new(ctx);
@@ -83,7 +87,7 @@ fn normalize_network_type(raw: Option<&str>) -> &'static str {
     }
 }
 
-fn normalize_primary_ipv4(values: Vec<String>) -> Vec<String> {
+fn normalize_primary_ipv4(values: Vec<String>) -> Option<String> {
     let mut normalized = BTreeSet::new();
     for value in values {
         let trimmed = value.trim();
@@ -94,10 +98,10 @@ fn normalize_primary_ipv4(values: Vec<String>) -> Vec<String> {
             normalized.insert(ip.to_string());
         }
     }
-    normalized.into_iter().take(1).collect()
+    normalized.into_iter().next()
 }
 
-fn normalize_primary_ipv6(values: Vec<String>) -> Vec<String> {
+fn normalize_primary_ipv6(values: Vec<String>) -> Option<String> {
     let mut normalized = BTreeSet::new();
     for value in values {
         let trimmed = value.trim();
@@ -110,7 +114,7 @@ fn normalize_primary_ipv6(values: Vec<String>) -> Vec<String> {
             normalized.insert(ip.to_string());
         }
     }
-    normalized.into_iter().take(1).collect()
+    normalized.into_iter().next()
 }
 
 fn normalize_wifi_info(status: &NetworkStatus) -> Option<JSWifiNetworkInfo> {
@@ -133,8 +137,8 @@ fn normalize_network_info(status: &NetworkStatus) -> JSNetworkInfoResult {
 
     if !is_connected {
         network_type = "none".to_string();
-        ipv4.clear();
-        ipv6.clear();
+        ipv4 = None;
+        ipv6 = None;
     }
 
     JSNetworkInfoResult {
@@ -163,8 +167,8 @@ fn not_yet_reported() -> JSNetworkInfoResult {
     JSNetworkInfoResult {
         is_connected: false,
         network_type: "unknown".to_string(),
-        ipv4: Vec::new(),
-        ipv6: Vec::new(),
+        ipv4: None,
+        ipv6: None,
         wifi: None,
     }
 }
@@ -343,7 +347,7 @@ mod tests {
             ..Default::default()
         });
         assert!(!offline.is_connected);
-        assert!(offline.ipv4.is_empty());
+        assert_eq!(offline.ipv4, None);
 
         let wifi = normalize_network_info(&NetworkStatus {
             network_type: Some(" WIFI ".into()),
@@ -355,7 +359,7 @@ mod tests {
         });
         assert!(wifi.is_connected);
         assert_eq!(wifi.network_type, "wifi");
-        assert_eq!(wifi.ipv4, vec!["10.0.0.2".to_string()]);
+        assert_eq!(wifi.ipv4.as_deref(), Some("10.0.0.2"));
         assert_eq!(wifi.wifi.and_then(|w| w.ipv4), None);
     }
 }

@@ -59,7 +59,7 @@ test('system.answer() and system.requests() cover external system dialogs withou
   expect(fileCancel).toEqual({ status: 'canceled' });
 
   // 2. openFile with a real file in userdata
-  await t.app.logic.eval(({ lx }) => lx.fs.write('auto-open.txt', { data: 'open-file-test' }));
+  await t.app.logic.eval(({ lx }) => lx.fs.write('auto-open.txt', 'open-file-test'));
   await t.app.system.answer('openFile', {});
   await t.app.logic.eval(({ lx }) => lx.openFile('lx://userdata/auto-open.txt'));
 

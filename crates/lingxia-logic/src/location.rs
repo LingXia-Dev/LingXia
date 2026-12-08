@@ -91,9 +91,6 @@ pub struct LocationInfo {
     /// Vertical accuracy in meters
     #[js_name = "verticalAccuracy"]
     vertical_accuracy: Option<f64>,
-    /// Horizontal accuracy in meters
-    #[js_name = "horizontalAccuracy"]
-    horizontal_accuracy: Option<f64>,
 }
 
 impl From<Position> for LocationInfo {
@@ -102,10 +99,10 @@ impl From<Position> for LocationInfo {
             latitude: position.latitude,
             longitude: position.longitude,
             speed: position.speed,
-            accuracy: position.accuracy,
+            // A host that reports only the horizontal figure reports it as the accuracy.
+            accuracy: position.accuracy.or(position.horizontal_accuracy),
             altitude: position.altitude,
             vertical_accuracy: position.vertical_accuracy,
-            horizontal_accuracy: position.horizontal_accuracy,
         }
     }
 }

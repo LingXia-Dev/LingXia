@@ -49,7 +49,7 @@ export function render({ data, actions }: View) {
                   { id: 'brand', label: t('device.brand'), value: shown(info.brand) },
                   { id: 'marketName', label: t('device.marketName'), value: shown(info.marketName || info.model) },
                   { id: 'model', label: t('device.model'), value: shown(info.model) },
-                  { id: 'osName', label: t('device.osName'), value: shown(info.osName) },
+                  { id: 'osName', label: t('device.osName'), value: shown(info.os) },
                   { id: 'osVersion', label: t('device.osVersion'), value: shown(info.osVersion) },
                 ]} />
               )}

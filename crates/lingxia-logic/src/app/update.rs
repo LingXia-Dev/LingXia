@@ -35,7 +35,7 @@ struct JSAppUpdateIteratorStep {
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSAppUpdateResult {
-    state: String,
+    outcome: String,
 }
 
 enum AppUpdateCompletion {
@@ -330,11 +330,11 @@ fn completion_from_event(event: &AppUpdateEvent) -> AppUpdateCompletion {
     match event {
         AppUpdateEvent::InstallRequested { .. } => {
             AppUpdateCompletion::Success(JSAppUpdateResult {
-                state: "installRequested".to_string(),
+                outcome: "installRequested".to_string(),
             })
         }
         AppUpdateEvent::StoreOpened { .. } => AppUpdateCompletion::Success(JSAppUpdateResult {
-            state: "storeOpened".to_string(),
+            outcome: "storeOpened".to_string(),
         }),
         AppUpdateEvent::Failed { stage, error } => AppUpdateCompletion::Failed {
             stage: *stage,

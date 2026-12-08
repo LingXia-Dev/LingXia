@@ -757,7 +757,7 @@ export class LiveFixture implements Fixture {
       device: await this.app.logic.eval(() => {
         const lx = (globalThis as unknown as { lx: { device: { info: Record<string, string> }; app: { language: { get(): string } } } }).lx;
         const info = lx.device.info;
-        return { brand: info.brand, model: info.model, marketName: info.marketName ?? null, osName: info.osName, osVersion: info.osVersion, language: lx.app.language.get() };
+        return { brand: info.brand, model: info.model, marketName: info.marketName ?? null, osName: info.os, osVersion: info.osVersion, language: lx.app.language.get() };
       }).catch(() => null),
     }))();
     const subject = await this.visualSubject;

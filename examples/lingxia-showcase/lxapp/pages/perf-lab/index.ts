@@ -47,7 +47,7 @@ export default definePage({
           await page.flush();
         }
         // Only desktop answers `ui.*` in the View; mobile shows toasts natively.
-        const os = lx.device.info.osName;
+        const os = lx.device.info.os;
         const viewUi = os === 'macos' || os === 'windows';
         if (viewUi) {
           // A toast is posted in the background; spacing keeps one request in flight at a time.

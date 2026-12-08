@@ -70,7 +70,7 @@ test("page.refresh runs onRefresh, and the indicator stays until it settles", { 
       top.actions.stopRefresh();
       await Promise.resolve();
       await Promise.resolve();
-      currentPage()!.refresh();
+      void currentPage()!.refresh();
     });
     const restarted = await waitForRefreshState(
       app,
@@ -90,7 +90,7 @@ test("page.refresh runs onRefresh, and the indicator stays until it settles", { 
 
     const rejected = await app.logic.eval(async ({ currentPage }) => {
       try {
-        currentPage()!.refresh();
+        await currentPage()!.refresh();
         return { ok: true };
       } catch (error) {
         const { code, reason, message } = error as { code?: string; reason?: string; message?: string };

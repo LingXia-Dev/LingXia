@@ -60,7 +60,7 @@ export default definePage({
           if (!response.ok) throw new Error(`Fetch failed with ${response.status}`);
           const data = await response.arrayBuffer();
           const path = savePath(response.url || url, type);
-          await lx.fs.write(path, { data, overwrite: true });
+          await lx.fs.write(path, data, { overwrite: true });
           yield data.byteLength;
           await lx.openFile(path, { viewer: 'auto' });
           return path;

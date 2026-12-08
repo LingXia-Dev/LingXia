@@ -38,7 +38,7 @@ test('round-trip text, empty clipboard, and typed image items', {
       await lx.clipboard.write({ kind: 'text', text: '' });
       const emptyString = await lx.clipboard.readText();
 
-      await files.write(fixture, { data: png, encoding: 'base64' });
+      await files.write(fixture, png, { encoding: 'base64' });
       await lx.clipboard.write({ kind: 'image', path: fixture });
       const imageTypes = await lx.clipboard.kinds();
       const imageRead = await lx.clipboard.read({ kind: 'image' });
@@ -125,7 +125,7 @@ async function expectHarmonyReadsDenied(
       const readText = await rejection(() => lx.clipboard.readText());
       const read = await rejection(() => lx.clipboard.read({ kind: 'text' }));
 
-      await files.write(fixture, { data: png, encoding: 'base64' });
+      await files.write(fixture, png, { encoding: 'base64' });
       await lx.clipboard.write({ kind: 'image', path: fixture });
       const imageTypes = await lx.clipboard.kinds();
       const readImage = await rejection(() => lx.clipboard.read({ kind: 'image' }));

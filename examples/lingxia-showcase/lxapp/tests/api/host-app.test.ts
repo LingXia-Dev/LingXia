@@ -597,8 +597,8 @@ test('clear product caches while preserving live app storage', {
     const payload = 'x'.repeat(256 * 1024);
     const cached = lx.fs.userCache + '/automation/cache-probe.txt';
     const durable = 'automation/cache-probe.txt';
-    await lx.fs.write(cached, { data: payload, overwrite: true });
-    await lx.fs.write(durable, { data: payload, overwrite: true });
+    await lx.fs.write(cached, payload, { overwrite: true });
+    await lx.fs.write(durable, payload, { overwrite: true });
 
     await lx.storage.set('automation-cache-probe', 'keep');
     const before = await lx.control.cache.size();

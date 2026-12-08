@@ -16,9 +16,8 @@ pub struct DeviceInfo {
     #[js_name = "marketName"]
     market_name: String,
     /// Operating system family.
-    #[js_name = "osName"]
     #[ts_type = "HostOs"]
-    os_name: String,
+    os: String,
     /// Operating system version, e.g. `18.2`.
     #[js_name = "osVersion"]
     os_version: String,
@@ -41,7 +40,7 @@ impl From<PlatformDeviceInfo> for DeviceInfo {
             brand: device_info.brand,
             model: device_info.model,
             market_name: device_info.market_name,
-            os_name: lingxia_platform::os_id_for(&device_info.os_name).to_string(),
+            os: lingxia_platform::os_id_for(&device_info.os_name).to_string(),
             os_version: device_info.os_version,
         }
     }

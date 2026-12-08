@@ -105,7 +105,7 @@ const notifyPermission: Promise<PermissionState> = lx.device.permission.get('not
 // @ts-expect-error only the four named permissions
 void lx.device.permission.get('microphone');
 const hostOs: HostOs = lx.host.info.os;
-const deviceOs: HostOs = lx.device.info.osName;
+const deviceOs: HostOs = lx.device.info.os;
 const showArgs: AppLifecycleEventArgs = { source: "lxapp", reason: "switchBack", path: "pages/home/index" };
 // @ts-expect-error an App Link reaches `onOpen`; `onShow` carries no scene
 const sceneArgs: AppLifecycleEventArgs = { source: "host", reason: "foreground", scene: 8003 };

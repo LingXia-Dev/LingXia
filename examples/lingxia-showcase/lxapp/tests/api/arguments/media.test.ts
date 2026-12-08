@@ -6,13 +6,13 @@ const missing = `${dir}/missing.png`;
 const missingVideo = `${dir}/missing.mp4`;
 // A 1x1 RGB PNG.
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
-const seed: Row = ['seed png', [png, { data: PNG_BASE64, encoding: 'base64' }], 'ok', { via: 'fs.write' }];
+const seed: Row = ['seed png', [png, PNG_BASE64, { encoding: 'base64' }], 'ok', { via: 'fs.write' }];
 // Text under an image name: a content error, not a device limit.
 const text = `${dir}/note.png`;
-const seedText: Row = ['seed text', [text, { data: 'not an image' }], 'ok', { via: 'fs.write' }];
+const seedText: Row = ['seed text', [text, 'not an image'], 'ok', { via: 'fs.write' }];
 // Neither a picture nor a video by name or bytes: refused before anything is saved.
 const note = `${dir}/note.txt`;
-const seedNote: Row = ['seed note', [note, { data: 'not media' }], 'ok', { via: 'fs.write' }];
+const seedNote: Row = ['seed note', [note, 'not media'], 'ok', { via: 'fs.write' }];
 const reset = [['fs.remove', [dir, { recursive: true }]]] as const;
 
 const pathRows = (target: string): readonly Row[] => [

@@ -57,7 +57,7 @@ export default definePage({
           const root = `${lx.fs.userCache}/clipboard-demo`;
           const fixture = `${root}/sample.png`;
           await lx.fs.mkdir(root, { recursive: true });
-          await lx.fs.write(fixture, { data: SAMPLE_PNG, encoding: 'base64', overwrite: true });
+          await lx.fs.write(fixture, SAMPLE_PNG, { encoding: 'base64', overwrite: true });
           await lx.clipboard.write({ kind: 'image', path: fixture });
           await peek();
           page.set({ status: 'wroteSamplePng' });

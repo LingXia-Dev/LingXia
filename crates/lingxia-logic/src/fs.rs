@@ -221,10 +221,9 @@ struct JSFsMkdirOptions {
     recursive: Option<bool>,
 }
 
-#[derive(FromJSObject)]
+#[derive(Default, FromJSObject)]
 #[ts_skip]
 struct JSFsWriteOptions {
-    data: JSValue,
     encoding: Option<String>,
     overwrite: Option<bool>,
 }
@@ -1619,23 +1618,30 @@ async fn fs_mkdir_scoped(
 ///
 /// @example
 /// ```ts
-/// await lx.fs.write('notes/today.md', { data: '# Today' });
+/// await lx.fs.write('notes/today.md', '# Today');
 /// ```
 ///
 /// @throws {E_INVALID_ARG} A read-only path, or data that does not encode.
 /// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
 /// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_ALREADY_EXISTS} A file already there with `overwrite: false`.
-async fn fs_write(ctx: JSContext, path: String, options: JSFsWriteOptions) -> JSResult<()> {
-    fs_write_scoped(ctx, None, path, options).await
+async fn fs_write(
+    ctx: JSContext,
+    path: String,
+    data: JSValue,
+    options: Optional<JSFsWriteOptions>,
+) -> JSResult<()> {
+    fs_write_scoped(ctx, None, path, data, options).await
 }
 
 async fn fs_write_scoped(
     ctx: JSContext,
     plugin_id: Option<String>,
     path: String,
-    options: JSFsWriteOptions,
+    data: JSValue,
+    options: Optional<JSFsWriteOptions>,
 ) -> JSResult<()> {
+    let options = options.0.unwrap_or_default();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let path = resolve_writable_path(&lxapp, plugin_id.as_deref(), &path, "fs.write", "path")?;
     ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.write", "path")?;
@@ -1643,7 +1649,7 @@ async fn fs_write_scoped(
     if !overwrite {
         ensure_not_exists(&path.path, "fs.write")?;
     }
-    let bytes = js_value_to_bytes(options.data, options.encoding.as_deref(), "fs.write")?;
+    let bytes = js_value_to_bytes(data, options.encoding.as_deref(), "fs.write")?;
     ensure_write_quota(&lxapp, &path, bytes.len() as u64, None, false)?;
     storage::with_disk_pressure_recovery(
         &path.path,
@@ -1958,8 +1964,8 @@ pub(crate) fn plugin_fs_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSR
     let p = pid.clone();
     ns.set(
         "write",
-        JSFunc::new(ctx, move |ctx, path, options| {
-            fs_write_scoped(ctx, Some(p.clone()), path, options)
+        JSFunc::new(ctx, move |ctx, path, data, options| {
+            fs_write_scoped(ctx, Some(p.clone()), path, data, options)
         })?
         .name("write")?,
     )?;
@@ -2057,7 +2063,9 @@ rong::js_api! {
             ts_return = "Promise<readonly DirEntry[]>"
         ) = fs_read_dir;
         fn mkdir(ts_params = "path: ManagedPath, options?: FsMkdirOptions") = fs_mkdir;
-        fn write(ts_params = "path: ManagedPath, options: FsWriteOptions") = fs_write;
+        fn write(
+            ts_params = "path: ManagedPath, data: string | BinaryFileData, options?: FsWriteOptions"
+        ) = fs_write;
         fn copy(ts_params = "source: ManagedPath, options: FsCopyOptions") = fs_copy;
         fn rename(ts_params = "source: ManagedPath, options: FsRenameOptions") = fs_rename;
         fn remove(ts_params = "path: ManagedPath, options?: FsRemoveOptions") = fs_remove;

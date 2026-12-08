@@ -1,15 +1,12 @@
-import type { FsWriteOptions, SystemDownloadsPath, LxFile, DirEntry } from '../src/index.js';
+import type { SystemDownloadsPath, LxFile, DirEntry } from '../src/index.js';
 import type { LxAppDriver, PageDriver, PageQueryOptions, DesktopWindowSel, DesktopAppQuitOptions } from '../src/automation/index.js';
 
 // What `import { lx } from '@lingxia/logic'` gives.
 declare const lx: import('../src/index.js').Lx;
 
-const binaryOptions: Pick<FsWriteOptions, 'encoding'> = { encoding: 'base64' };
-// @ts-expect-error named options cannot give binary input a string encoding
-lx.fs.write('test.bin', { data: new Uint8Array([1]), ...binaryOptions });
 declare const downloadsPath: SystemDownloadsPath;
 // @ts-expect-error system Downloads is outside the managed filesystem
-lx.fs.write(downloadsPath, { data: 'x' });
+lx.fs.write(downloadsPath, 'x');
 // @ts-expect-error plain object is not a toast message or error
 lx.ui.toast({ title: 'Saved' });
 // @ts-expect-error number is not a toast message or error

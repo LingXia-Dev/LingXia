@@ -187,7 +187,10 @@ export async function mount(definition, options = {}) {
   };
   scope.__LX_PAGE_NATIVE__ = {
     navigationBarUpdate: async () => {},
-    startRefresh() {},
+    // As the host does: the indicator shows, then onRefresh runs; a failure reaches page.refresh().
+    startRefresh() {
+      Promise.resolve().then(() => hook("onRefresh")).catch(() => {});
+    },
     stopRefresh() {},
     orientationLock() {},
     videoStream() {

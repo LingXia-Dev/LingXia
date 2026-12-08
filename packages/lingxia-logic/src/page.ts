@@ -195,10 +195,11 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
     update(patch: NavigationBarPatch): Promise<void>;
   };
   /**
-   * Show the refresh indicator and run `onRefresh`, as a pull would.
+   * Show the refresh indicator and run `onRefresh`, as a pull would. Resolves when that
+   * `onRefresh` settles, and rejects with its failure.
    * @throws {E_INVALID_STATE} The page's `config` does not set `pullToRefresh`, or the page has unloaded (`reason` `'pageUnloaded'`).
    */
-  refresh(): void;
+  refresh(): Promise<void>;
   /**
    * Registers (or rotates credentials for) a page-scoped pushed stream source and returns an
    * opaque `"lx-stream://<id>"` URL that `<video src>` / `<video sources>` can play.

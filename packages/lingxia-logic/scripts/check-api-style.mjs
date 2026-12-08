@@ -165,6 +165,8 @@ const argumentShapeExceptions = new Set([
   "derive",
   // The trailing rest is a type guard that resolves to `[options?]`.
   "defineStore",
+  // A file write reads as the platform's: the path, then the payload.
+  "lx.fs.write",
 ]);
 // Reading the joined network asks the OS and may need a permission, which a `Live` cannot hold.
 const liveShapeExceptions = new Set(["WifiApi"]);

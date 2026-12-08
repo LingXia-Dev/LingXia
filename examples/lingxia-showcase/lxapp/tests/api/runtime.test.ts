@@ -4,7 +4,7 @@ import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
 
-test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
+test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.os', 'lx.device.screen.get', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-001");
 
   const result = await app.logic.eval(async ({ lx }) => {
@@ -17,7 +17,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
     return {
       appId: app.appId,
       role: app.role,
-      device: !!device.osName,
+      device: !!device.os,
       screen: screen.width > 0 && screen.height > 0 && screen.scale > 0,
       network: typeof network.connected === 'boolean' && !!network.networkType,
       system: typeof system.wifiEnabled === 'boolean',
@@ -212,7 +212,7 @@ test("round-trip files under lx user cache", { id: "LOGIC-004", covers: ['lx.fs'
     await files.mkdir(root, { recursive: true });
     try {
       const payload = JSON.stringify({ hello: 'automation' });
-      await files.write(source, { data: payload });
+      await files.write(source, payload);
       const file = files.file(source);
       const text = await file.text();
       const json = await file.json();
@@ -327,11 +327,11 @@ test("replace on write, read directories, LxFile.exists/path, and deny escaped p
     const child = root + '/child.txt';
     await files.mkdir(root, { recursive: true });
     try {
-      await files.write(child, { data: 'hi' });
-      await files.write(child, { data: 'overwritten' });
+      await files.write(child, 'hi');
+      await files.write(child, 'overwritten');
       let overwriteRejected = false;
       try {
-        await files.write(child, { data: 'nope', overwrite: false });
+        await files.write(child, 'nope', { overwrite: false });
       } catch {
         overwriteRejected = true;
       }

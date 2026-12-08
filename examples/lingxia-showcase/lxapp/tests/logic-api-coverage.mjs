@@ -111,7 +111,7 @@ export default {
     { "api": "TabSurface.kind", "mode": "automated", "owner": "DESKTOP-SURFACE-TAB-001", "targets": ["windows", "macos"] },
     { "api": "TabSurface.placement", "mode": "automated", "owner": "DESKTOP-SURFACE-TAB-001", "targets": ["windows", "macos"] },
     { "api": "TabSurface.close", "mode": "automated", "owner": "DESKTOP-SURFACE-TAB-001", "targets": ["windows", "macos"] },
-    { "api": "lx.device.info.osName", "mode": "automated", "owner": "LOGIC-001" },
+    { "api": "lx.device.info.os", "mode": "automated", "owner": "LOGIC-001" },
     { "api": "lx.audio.createPlayer", "mode": "automated", "owner": "LOGIC-AUDIO-001" },
     { "api": "lx.audio.loadSound", "mode": "automated", "owner": "LOGIC-AUDIO-002" },
     { "api": "lx.audio.route.watch", "mode": "automated", "owner": "LOGIC-AUDIO-001" },
