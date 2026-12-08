@@ -567,8 +567,9 @@ pub(crate) fn open_page(
         ],
         PAGE_API,
     )?;
+    let windows = app_window_placement_available(&ctx)?;
     let realized = resolve_placement(&ctx, &options, &["float", "window"], "float", |placement| {
-        placement != "window" || window_placement_available()
+        placement != "window" || windows
     })?;
 
     let asked_one_placement = get_property(&options, "placement")
@@ -1844,7 +1845,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
             }
             #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
             {
-                if !window_placement_available() {
+                if !app_window_placement_available(&ctx)? {
                     return Err(surface_error(
                         SurfaceErrorCode::UnsupportedPlacement,
                         "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
@@ -2593,27 +2594,22 @@ fn surface_context_for(lxapp: &LxApp) -> JSSurfaceContext {
 /// Whether `placement: 'window'` can open a separate top-level window in this host
 /// build. A property of the build and of which device the runner simulates —
 /// never of how wide the user has dragged the current window.
-pub(crate) fn window_placement_available() -> bool {
-    #[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))]
-    {
-        false
-    }
-    #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
-    {
-        !simulating_handheld_device()
-    }
+pub(crate) fn window_placement_available(
+    caps: &lingxia_platform::traits::capabilities::Capabilities,
+) -> bool {
+    caps.desktop.is_some_and(|d| d.windows) && !simulating_handheld_device()
 }
 
-/// Whether `chrome: 'full'` can keep the system window controls while the page
-/// runs to the edge. Desktop skins own the caption; mobile has no window.
-pub(crate) fn window_full_chrome_available() -> bool {
-    cfg!(any(target_os = "macos", target_os = "windows"))
+pub(crate) fn app_window_placement_available(ctx: &JSContext) -> JSResult<bool> {
+    use lingxia_platform::traits::capabilities::HostCapabilities;
+    Ok(window_placement_available(
+        &LxApp::from_ctx(ctx)?.runtime.capabilities(),
+    ))
 }
 
 /// A runner framed as a phone or tablet has no room for a second top-level
 /// window, and refusing one is what the simulation is for. A desktop preset,
 /// or a host with no device controller at all, is a real desktop.
-#[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
 fn simulating_handheld_device() -> bool {
     matches!(
         lxapp::device::device_get(),

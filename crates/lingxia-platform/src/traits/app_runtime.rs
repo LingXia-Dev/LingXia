@@ -381,6 +381,7 @@ pub trait AppRuntime:
     Send
     + Sync
     + Appearance
+    + crate::traits::capabilities::HostCapabilities
     + LaunchFace
     + MediaInteraction
     + MediaRuntime

@@ -1244,3 +1244,41 @@ mod tests {
         );
     }
 }
+
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, DesktopCapabilities, HostCapabilities, Os, PermissionKinds,
+    PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Windows,
+            desktop: Some(DesktopCapabilities {
+                // The tray lives in the host SDK, which registers it at startup.
+                tray: windows_tray_installed(),
+                banner: true,
+                autostart: true,
+                windows: true,
+                full_chrome: true,
+            }),
+            handheld: None,
+            // Taskbar overlay only, and it takes a count.
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: false,
+                photos: false,
+            },
+            pickers: PickerCapabilities {
+                directory: true,
+                camera: false,
+            },
+            pseudo_console: true,
+        }
+    }
+}

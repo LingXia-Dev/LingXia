@@ -801,3 +801,19 @@ impl AppRuntime for Platform {
         Box::pin(async { not_supported("browser tab") })
     }
 }
+
+use crate::traits::capabilities::{Capabilities, DesktopCapabilities, HostCapabilities, Os};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Other,
+            desktop: Some(DesktopCapabilities::default()),
+            handheld: None,
+            badge: Default::default(),
+            permissions: Default::default(),
+            pickers: Default::default(),
+            pseudo_console: false,
+        }
+    }
+}

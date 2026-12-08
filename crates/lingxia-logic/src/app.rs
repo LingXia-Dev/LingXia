@@ -3,10 +3,10 @@ use crate::i18n::{js_error, js_service_unavailable_error};
 use lingxia_error::Error;
 use lingxia_host_config::{app_config, env};
 use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::capabilities::{BadgeCapabilities, HostCapabilities};
 use rong::{IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 
 mod appearance;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 mod autostart;
 mod banner;
 mod cache;
@@ -85,6 +85,7 @@ async fn set_badge(
     options: Optional<JSObject>,
 ) -> JSResult<JSObject> {
     let invocation = authorization::require(&ctx, LogicRoute::AppBadgeSet)?;
+    let available = badge_capabilities(&invocation.lxapp());
     let surface = badge_surface(options.0)?;
     let value_is_number = value.is_number();
     let text = badge_text(value)?;
@@ -97,12 +98,12 @@ async fn set_badge(
         .into());
     }
     // A surface the platform lacks is reported before a count-only refusal, as text is valid elsewhere.
-    reachable(surface)?;
+    reachable(available, surface)?;
     // A count of 0 clears, so a counter can be passed through unchanged.
     if clears {
         return paint_badge(&ctx, invocation.lxapp(), String::new(), surface).await;
     }
-    if lingxia_platform::badge_surfaces().numeric_only && text.parse::<i64>().is_err() {
+    if !available.app_icon_text && text.parse::<i64>().is_err() {
         return Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
             format!(
@@ -117,13 +118,16 @@ async fn set_badge(
 async fn clear_badge(ctx: JSContext, options: Optional<JSObject>) -> JSResult<JSObject> {
     let invocation = authorization::require(&ctx, LogicRoute::AppBadgeClear)?;
     let surface = badge_surface(options.0)?;
-    reachable(surface)?;
+    reachable(badge_capabilities(&invocation.lxapp()), surface)?;
     paint_badge(&ctx, invocation.lxapp(), String::new(), surface).await
 }
 
+fn badge_capabilities(lxapp: &lxapp::LxApp) -> BadgeCapabilities {
+    lxapp.runtime.capabilities().badge
+}
+
 /// A surface this platform lacks rejects; one that exists but declines resolves `painted: false`.
-fn reachable(surface: BadgeSurface) -> JSResult<()> {
-    let available = lingxia_platform::badge_surfaces();
+fn reachable(available: BadgeCapabilities, surface: BadgeSurface) -> JSResult<()> {
     let app_icon = surface != BadgeSurface::Tray && available.app_icon;
     let tray = surface != BadgeSurface::AppIcon && available.tray;
     if app_icon || tray {
@@ -143,7 +147,7 @@ async fn paint_badge(
     text: String,
     surface: BadgeSurface,
 ) -> JSResult<JSObject> {
-    let available = lingxia_platform::badge_surfaces();
+    let available = badge_capabilities(&lxapp);
     let mut painted = false;
     // Off the JS thread: a platform may block, and HarmonyOS answers through a
     // callback it can only wait for inside the async runtime.
@@ -253,10 +257,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let app = app_namespace(ctx)?;
     init_base(ctx)?;
     register_app_controls(ctx)?;
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
     autostart::init(ctx, &app)?;
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    unsupported_autostart(ctx, &app)?;
     init_badge(ctx, &app)?;
     banner::init(ctx, &app)?;
     notification::init(ctx, &app)?;

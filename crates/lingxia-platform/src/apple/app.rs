@@ -1407,3 +1407,74 @@ mod update_arch_tests {
         assert_eq!(macho_cpu_types(b"#!/bin/sh"), None);
     }
 }
+
+#[cfg(target_os = "macos")]
+use crate::traits::capabilities::DesktopCapabilities;
+#[cfg(target_os = "ios")]
+use crate::traits::capabilities::HandheldCapabilities;
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, HostCapabilities, Os, PermissionKinds, PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    #[cfg(target_os = "macos")]
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Macos,
+            desktop: Some(DesktopCapabilities {
+                tray: true,
+                banner: true,
+                // `SMAppService` needs macOS 13.
+                autostart: super::autostart_probe_supported(),
+                windows: true,
+                full_chrome: true,
+            }),
+            handheld: None,
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: true,
+                tray: true,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            pickers: PickerCapabilities {
+                directory: true,
+                camera: true,
+            },
+            pseudo_console: false,
+        }
+    }
+
+    #[cfg(target_os = "ios")]
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Ios,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                // Includes the common home-indicator safe area.
+                immersive_tabbar_inset: 64.0,
+            }),
+            // The notification system draws the home-screen badge, from a count.
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            pickers: PickerCapabilities {
+                directory: true,
+                camera: true,
+            },
+            pseudo_console: false,
+        }
+    }
+}

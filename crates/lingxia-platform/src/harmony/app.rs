@@ -945,3 +945,38 @@ fn notification_call(name: &'static str, args: &[&str]) -> Result<String, Error>
         None => Ok(word),
     }
 }
+
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, HandheldCapabilities, HostCapabilities, Os, PermissionKinds,
+    PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Harmony,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                immersive_tabbar_inset: 72.0,
+            }),
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            // No system folder picker.
+            pickers: PickerCapabilities {
+                directory: false,
+                camera: true,
+            },
+            pseudo_console: false,
+        }
+    }
+}

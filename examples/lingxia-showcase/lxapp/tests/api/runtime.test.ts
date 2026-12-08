@@ -121,6 +121,44 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
   expect(result.dependency).toBe(true);
 });
 
+// What each OS answers for the platform-backed features. A change here is a product change.
+const PLATFORM_FEATURES = {
+  macos: { 'host.banner': true, 'host.badge': true, 'device.haptics': false, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': false, 'host.tray': true },
+  windows: { 'host.banner': true, 'host.badge': true, 'device.haptics': false, 'permission.location': true, 'permission.camera': false, 'permission.photos': false, 'pick.directory': true, 'pick.camera': false, 'media.saveToLibrary': false },
+  ios: { 'host.banner': false, 'host.badge': true, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
+  android: { 'host.banner': false, 'host.badge': false, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
+  harmony: { 'host.banner': false, 'host.badge': true, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
+} as const;
+
+test("answer platform features per OS and refuse the absent ones", { id: "LOGIC-009", covers: ['lx.supports'], app: SHOWCASE_APP_ID }, async (t) => {
+  const { app } = bindFixture(t, "LOGIC-009");
+
+  const result = await app.logic.eval(async ({ lx }, keys) => {
+    const outcome = (call: () => Promise<unknown>) =>
+      call().then(() => 'ok', (error: { code?: string }) => error?.code ?? String(error));
+    const supports = (key: string) => (lx.supports as (value: string) => boolean)(key);
+    return {
+      os: lx.host.info.os,
+      supported: Object.fromEntries(keys.map(key => [key, supports(key)])),
+      tray: supports('host.tray'),
+      trayUpdate: await outcome(async () => lx.host.tray.update({})),
+      badge: supports('host.badge'),
+      badgeClear: await outcome(() => lx.host.badge.clear()),
+    };
+  }, [...new Set(Object.values(PLATFORM_FEATURES).flatMap(Object.keys))]);
+
+  const os = String(result.os).toLowerCase();
+  const key = (os.includes('harmony') ? 'harmony' : os) as keyof typeof PLATFORM_FEATURES;
+  const expected: Record<string, boolean> = PLATFORM_FEATURES[key];
+  expect(expected).toBeTruthy();
+  for (const [feature, value] of Object.entries(expected)) {
+    expect({ feature, supported: result.supported[feature] }).toEqual({ feature, supported: value });
+  }
+  // A "no" refuses the call; a "yes" lets it through.
+  expect(result.trayUpdate).toBe(result.tray ? 'ok' : 'E_NOT_SUPPORTED');
+  expect(result.badgeClear).toBe(result.badge ? 'ok' : 'E_NOT_SUPPORTED');
+});
+
 test("round-trip isolated key-value storage", { id: "LOGIC-003", covers: ['lx.storage', 'lx.storage.info', 'lx.storage.set', 'lx.storage.get', 'lx.storage.has', 'lx.storage.list', 'lx.storage.delete'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app, namespace } = bindFixture(t, "LOGIC-003");
 

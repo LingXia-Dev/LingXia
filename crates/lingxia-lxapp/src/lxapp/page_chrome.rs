@@ -3,6 +3,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use super::navbar::NavigationBarPatch;
 use super::tabbar::TabBarPatch;
 use crate::{LxApp, PageInstance, debug, warn};
+use lingxia_platform::traits::capabilities::HostCapabilities;
 use lingxia_platform::traits::ui::{Appearance, UIUpdate};
 #[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
@@ -385,6 +386,13 @@ impl LxApp {
             tabbar.presentation == TabBarPresentation::Immersive
                 && tabbar.is_visible_on(&page.path())
         });
+        // Desktop has no mobile overlay bar, so immersive content needs no inset there.
+        let immersive_tabbar_inset = || {
+            self.runtime
+                .capabilities()
+                .handheld
+                .map_or(0.0, |h| h.immersive_tabbar_inset)
+        };
         let bottom_inset = if has_immersive_tabbar {
             match self
                 .runtime
@@ -653,26 +661,6 @@ pub(crate) fn resolve_appearance(preference: AppearancePreference) -> ResolvedAp
             }
         }
     }
-}
-
-const fn immersive_tabbar_inset() -> f64 {
-    #[cfg(target_os = "android")]
-    {
-        return 64.0;
-    }
-    #[cfg(target_os = "ios")]
-    {
-        // This fixed contract includes the common home-indicator safe area;
-        // native measurement is intentionally deferred until the host exposes it.
-        return 64.0;
-    }
-    #[cfg(target_env = "ohos")]
-    {
-        return 72.0;
-    }
-    #[allow(unreachable_code)]
-    // Desktop has no mobile overlay bar, so immersive content needs no inset.
-    0.0
 }
 
 const fn capsule_trailing_inset() -> f64 {

@@ -584,7 +584,7 @@ impl AppRuntime for Platform {
         ))
     }
 
-    // No cross-vendor launcher badge; `badge_surfaces` reports none.
+    // No cross-vendor launcher badge: launchers count notifications.
     fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
         Err(Error::not_supported("app badge on Android".to_string()))
     }
@@ -1048,4 +1048,36 @@ fn notification_last_error(env: &mut Env, class: &JClass) -> String {
     .and_then(|result| jstring_from_result(env, result).ok())
     .filter(|message| !message.is_empty())
     .unwrap_or_else(|| "notification request failed".into())
+}
+
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, HandheldCapabilities, HostCapabilities, Os, PermissionKinds,
+    PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Android,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                immersive_tabbar_inset: 64.0,
+            }),
+            // No cross-vendor launcher badge: launchers count notifications.
+            badge: BadgeCapabilities::default(),
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            // No system folder picker.
+            pickers: PickerCapabilities {
+                directory: false,
+                camera: true,
+            },
+            pseudo_console: false,
+        }
+    }
 }

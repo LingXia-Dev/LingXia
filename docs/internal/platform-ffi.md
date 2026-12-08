@@ -42,9 +42,11 @@ media) plus standalone opt-in traits (input/gesture, screenshot, video player).
   (`check-crate-layers` enforces it) and a release build refuses it. Host entry points construct
   `lingxia_platform::os::Platform` and convert with `Platform::from`, so they also compile when
   feature unification turns the fake on.
-- **Runtime capability probing**: OS-version-dependent or policy-dependent capabilities (such as
-  macOS autostart or Android badge surfaces) are probed explicitly rather than inferred solely from
-  target OS.
+- **`Capabilities`**: each platform answers `HostCapabilities::capabilities()` next to its
+  implementation (desktop and handheld groups, badge, permissions, pickers); probed facts such as
+  macOS autostart or the Windows host tray are read there. `lx.supports`, `lx.host.badge`,
+  window placement and the immersive tab-bar inset read this value, never the build target, so
+  the fake can answer as any host. A "no" there matches a not-supported call.
 - **Notification activation envelope**: Android, HarmonyOS, and Windows share the `lxnotify:v1:`
   URI/launch prefix for notification tap routing; Apple carries the payload in `userInfo`.
 - **Free functions for stateless OS facts**: what needs no `Platform` instance and must work

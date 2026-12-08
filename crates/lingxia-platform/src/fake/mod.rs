@@ -17,6 +17,10 @@ use crate::traits::app_runtime::{
     LxAppRegionMoves, OpenUrlRequest, OpenUrlResult, OpenUrlTarget, ShowLxApp,
 };
 use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, DesktopCapabilities, HandheldCapabilities, HostCapabilities,
+    Os, PermissionKinds, PickerCapabilities,
+};
 use crate::traits::clipboard::{
     ClipboardContents, ClipboardReadRequest, ClipboardService, ClipboardTypes, ClipboardWrite,
 };
@@ -176,6 +180,7 @@ pub struct FakePlatform {
     data_dir: PathBuf,
     cache_dir: PathBuf,
     locale: String,
+    caps: Capabilities,
     state: Arc<Mutex<State>>,
 }
 
@@ -215,7 +220,76 @@ impl FakePlatform {
             data_dir: data_dir.into(),
             cache_dir: cache_dir.into(),
             locale: locale.into(),
+            caps: Self::phone_capabilities(),
             state: Arc::default(),
+        }
+    }
+
+    /// A phone: no desktop chrome. This is the default.
+    pub fn phone() -> Self {
+        Self::default()
+    }
+
+    /// A desktop with every desktop capability.
+    pub fn desktop() -> Self {
+        Self::default().with_capabilities(Capabilities {
+            os: Os::Other,
+            desktop: Some(DesktopCapabilities {
+                tray: true,
+                banner: true,
+                autostart: true,
+                windows: true,
+                full_chrome: true,
+            }),
+            handheld: None,
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: true,
+                tray: true,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            pickers: PickerCapabilities {
+                directory: true,
+                camera: true,
+            },
+            pseudo_console: false,
+        })
+    }
+
+    /// Answer `capabilities()` with `caps`; the gated calls follow it.
+    pub fn with_capabilities(mut self, caps: Capabilities) -> Self {
+        self.caps = caps;
+        self
+    }
+
+    fn phone_capabilities() -> Capabilities {
+        Capabilities {
+            os: Os::Other,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                immersive_tabbar_inset: 64.0,
+            }),
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            pickers: PickerCapabilities {
+                directory: false,
+                camera: true,
+            },
+            pseudo_console: false,
         }
     }
 
@@ -277,6 +351,22 @@ impl FakePlatform {
         self.record(Call::Other { method })
     }
 
+    /// Record `method`; not-supported unless `present`, as on a platform without it.
+    fn gated(&self, method: &'static str, present: bool) -> Result<(), Error> {
+        self.other(method)?;
+        if present {
+            Ok(())
+        } else {
+            Err(Error::not_supported(format!(
+                "{method}: absent from the fake's capabilities"
+            )))
+        }
+    }
+
+    fn desktop_has(&self, pick: impl Fn(&DesktopCapabilities) -> bool) -> bool {
+        self.caps.desktop.as_ref().is_some_and(pick)
+    }
+
     /// For methods whose answer is a value no default can stand for.
     fn unanswered<T>(&self, method: &'static str) -> Result<T, Error> {
         self.other(method)?;
@@ -291,6 +381,12 @@ impl From<crate::os::Platform> for FakePlatform {
     fn from(_: crate::os::Platform) -> Self {
         log::error!("lingxia-platform `fake` is on: the OS platform is replaced by FakePlatform");
         Self::default()
+    }
+}
+
+impl HostCapabilities for FakePlatform {
+    fn capabilities(&self) -> Capabilities {
+        self.caps.clone()
     }
 }
 
@@ -668,7 +764,7 @@ impl FileService for FakePlatform {
         &self,
         _request: PickDirectoryRequest,
     ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        let result = self.other("pick_directory");
+        let result = self.gated("pick_directory", self.caps.pickers.directory);
         async move { result.map(|()| FileDialogResult::canceled()) }
     }
 }
@@ -1042,28 +1138,28 @@ impl AppRuntime for FakePlatform {
     }
 
     fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        self.other("set_tray_badge")?;
+        self.gated("set_tray_badge", self.caps.badge.tray)?;
         Ok(true)
     }
 
     fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        self.other("set_tray_icon")
+        self.gated("set_tray_icon", self.desktop_has(|d| d.tray))
     }
 
     fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        self.other("set_tray_title")
+        self.gated("set_tray_title", self.desktop_has(|d| d.tray))
     }
 
     fn set_tray_menu(&self, _items_json: &str) -> Result<(), Error> {
-        self.other("set_tray_menu")
+        self.gated("set_tray_menu", self.desktop_has(|d| d.tray))
     }
 
     fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        self.other("set_tray_visible")
+        self.gated("set_tray_visible", self.desktop_has(|d| d.tray))
     }
 
     fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
-        self.other("set_tray_click_intercept")
+        self.gated("set_tray_click_intercept", self.desktop_has(|d| d.tray))
     }
 
     fn set_shell_sidebar_actions(
@@ -1082,17 +1178,17 @@ impl AppRuntime for FakePlatform {
     }
 
     fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
-        self.other("set_app_badge")?;
+        self.gated("set_app_badge", self.caps.badge.app_icon)?;
         Ok(true)
     }
 
     fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        self.other("autostart_is_enabled")?;
+        self.gated("autostart_is_enabled", self.desktop_has(|d| d.autostart))?;
         Ok(false)
     }
 
     fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
-        self.other("autostart_set_enabled")
+        self.gated("autostart_set_enabled", self.desktop_has(|d| d.autostart))
     }
 
     fn notification_permission(&self) -> Result<String, Error> {
@@ -1136,7 +1232,7 @@ impl AppRuntime for FakePlatform {
     }
 
     fn banner_show(&self, request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error> {
-        self.other("banner_show")?;
+        self.gated("banner_show", self.desktop_has(|d| d.banner))?;
         Ok(DesktopBannerOutcome::Dismissed {
             id: request.id.clone(),
         })
@@ -1155,7 +1251,7 @@ impl AppRuntime for FakePlatform {
     }
 
     fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
-        self.other("banner_dismiss")
+        self.gated("banner_dismiss", self.desktop_has(|d| d.banner))
     }
 
     fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
@@ -1202,6 +1298,34 @@ mod tests {
             ]
         );
         assert!(fake.calls().is_empty());
+    }
+
+    /// Every capability that says "no" makes its call not-supported, and every "yes" lets it through.
+    #[test]
+    fn calls_follow_capabilities() {
+        fn absent<T>(result: Result<T, Error>) -> bool {
+            result.is_err_and(|e| e.is(lingxia_error::code::NOT_SUPPORTED))
+        }
+        for fake in [FakePlatform::phone(), FakePlatform::desktop()] {
+            let caps = fake.capabilities();
+            let desktop = caps.desktop.unwrap_or_default();
+            assert_eq!(absent(fake.set_tray_icon("i")), !desktop.tray);
+            assert_eq!(absent(fake.set_tray_menu("[]")), !desktop.tray);
+            assert_eq!(absent(fake.autostart_is_enabled()), !desktop.autostart);
+            assert_eq!(absent(fake.banner_dismiss("b")), !desktop.banner);
+            assert_eq!(absent(fake.set_app_badge("1")), !caps.badge.app_icon);
+            assert_eq!(absent(fake.set_tray_badge("1")), !caps.badge.tray);
+            let request = PickDirectoryRequest {
+                title: None,
+                default_path: None,
+                owner: None,
+            };
+            let picked = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
+                .block_on(fake.pick_directory(request));
+            assert_eq!(absent(picked), !caps.pickers.directory);
+        }
     }
 
     #[test]

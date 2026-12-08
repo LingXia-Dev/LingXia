@@ -8,17 +8,14 @@
 
 use lingxia_platform::traits::app_runtime::AppRuntime;
 
-/// Whether this host declared the capability and its OS supports it.
-/// Does not read the live registration or change any system setting.
+/// Whether this host declared the capability and its OS supports it; `false`
+/// until the runtime is initialized. Does not read the live registration or
+/// change any system setting.
 pub fn is_supported() -> bool {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        lingxia_host_config::autostart_enabled() && lingxia_platform::autostart_supported()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        false
-    }
+    use lingxia_platform::traits::capabilities::HostCapabilities;
+    lingxia_host_config::autostart_enabled()
+        && crate::runtime::platform()
+            .is_ok_and(|platform| platform.capabilities().desktop.is_some_and(|d| d.autostart))
 }
 
 fn require_support() -> crate::Result<()> {
