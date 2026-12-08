@@ -432,7 +432,8 @@ test('a finger on the drawing pad draws a stroke where it moved', {
   const box = await pad.boundingBox();
   const y = box.y + box.height / 2;
   const [before] = await sample(t, [[box.x + box.width / 2, y]]);
-  await view.swipe({ from: [box.x + 24, y], to: [box.x + box.width - 24, y], durationMs: 600 });
+  // A pressed pointer draws; a desktop swipe is a trackpad scroll and presses nothing.
+  await view.scrub(pad, { from: [24, box.height / 2], to: [box.width - 24, box.height / 2], durationMs: 600 });
   await expect(strokes).toHaveAttribute('data-state', 'strokes=1');
   const [after] = await sample(t, [[box.x + box.width / 2, y]]);
   expect(apart(before, after), `the stroke crosses the middle: rgb(${after})`).toBe(true);
@@ -452,8 +453,8 @@ test('a finger scratches the foil off the card and the prize shows through', {
   const spot: [number, number] = [box.x + box.width / 2, y];
   const [foil] = await sample(t, [spot]);
   const swipe = (row: number) => {
-    const at = box.y + box.height * row;
-    return view.swipe({ from: [box.x + 20, at], to: [box.x + box.width - 20, at], durationMs: 600 });
+    const at = box.height * row;
+    return view.scrub(card, { from: [20, at], to: [box.width - 20, at], durationMs: 600 });
   };
   const low: [number, number] = [box.x + box.width / 2, box.y + box.height * 0.85];
   await swipe(0.25);
@@ -488,7 +489,7 @@ test('a stroke in the kaleidoscope is drawn again, turned and mirrored, in every
   const copies = [0, 1, 2, 3, 4, 5].flatMap(k => [at(a + k * Math.PI / 3), at(-a + k * Math.PI / 3)]);
   const free = at(Math.PI / 6);
   const before = await sample(t, [...copies, free]);
-  await view.swipe({ from: [cx + 40, cy + 10], to: [cx + 100, cy + 10], durationMs: 600 });
+  await view.scrub(canvas, { from: [box.width / 2 + 40, box.height / 2 + 10], to: [box.width / 2 + 100, box.height / 2 + 10], durationMs: 600 });
   await expect(view.testId('lab-kaleidoscope-state')).toHaveAttribute('data-state', 'sectors=6 strokes=1 playing=false');
   const after = await sample(t, [...copies, free]);
   copies.forEach((_, i) => expect(apart(before[i], after[i]), `copy ${i} is drawn: rgb(${after[i]})`).toBe(true));
