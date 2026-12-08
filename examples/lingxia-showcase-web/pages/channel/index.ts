@@ -65,7 +65,7 @@ export default definePage({
             startTicking();
           }
         });
-        ch.onClose(() => {
+        ch.closed.then(() => {
           if (timer) clearInterval(timer);
           timer = null;
         });

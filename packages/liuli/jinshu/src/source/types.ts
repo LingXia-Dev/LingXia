@@ -17,6 +17,7 @@ import type {
   Problem,
   Suggestion,
 } from '../schema/types.ts';
+import type { PageChannel } from '@lingxia/logic';
 import type { AbortSignalLike } from './signal.ts';
 import type { DocDelta } from './delta.ts';
 
@@ -312,11 +313,7 @@ export type ChannelServerMessage =
   | { readonly t: 'reject'; readonly batchId: string; readonly problems: readonly Problem[]; readonly snapshot?: JinshuDocument; readonly revision?: number };
 
 /** The part of Logic's `PageChannel<ChannelServerMessage, ChannelClientMessage>` a source serves. */
-export interface MinimalChannelEndpoint {
-  send(payload: ChannelServerMessage): void;
-  onData(handler: (payload: ChannelClientMessage) => void): () => void;
-  onClose(handler: () => void): () => void;
-}
+export type MinimalChannelEndpoint = Pick<PageChannel<ChannelServerMessage, ChannelClientMessage>, 'send' | 'onData' | 'closed'>;
 
 export interface JinshuSource {
   readonly key: string;

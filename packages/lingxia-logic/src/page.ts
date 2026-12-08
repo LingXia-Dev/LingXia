@@ -18,7 +18,7 @@ import type {
   DeviceOrientation,
   PlainMessageKey,
 } from './generated/logic.js';
-import type { AppErrorCode, LxError, LxErrorCode, LxFailure } from './error.js';
+import type { AppErrorCode, ErrorCode, LxError, LxErrorCode, LxFailure } from './error.js';
 
 export type { JsonData } from './generated/logic.js';
 export { definePlugin } from './plugin.js';
@@ -320,15 +320,33 @@ type ErrorCodesOnly<Errors> = [NotAppCode<Errors>] extends [never]
  * receives `Command`s.
  */
 export interface PageChannel<Send = unknown, Receive = unknown> {
-  /** Send one payload to the View. */
+  /** Send one payload to the View; throws `BRIDGE_STREAM_CLOSED` once the channel is closed. */
   send(payload: Send): void;
-  /** End the channel; pass `error` when it ends in failure, and the View's close event carries it. */
-  close(error?: LxFailure): void;
-  /** Each payload the View sends. Returns a function that removes the handler, as `signal` aborting does. */
+  /**
+   * End the channel; pass `error` when it ends in failure, and the View's `closed` carries it.
+   * @throws {E_INVALID_ARG} Under `lingxia dev` or the Runner, `error.code` is not an error code.
+   */
+  close<C extends string>(error?: LxFailure<C> & FailureCode<NoInfer<C>>): void;
+  /**
+   * Each payload the View sends, to every handler. Returns a function that removes the handler, as
+   * `signal` aborting and the close do.
+   */
   onData(handler: (payload: Receive) => void, options?: SignalOptions): () => void;
-  /** When the View closes the channel; `error` is set when it closed in failure. Returns a function that removes the handler. */
-  onClose(handler: (event: { readonly error?: LxFailure }) => void, options?: SignalOptions): () => void;
+  /** Settles once, when either side ends the channel. Never rejects. */
+  readonly closed: Promise<{
+    /** The failure it ended in; absent when it ended cleanly. */
+    readonly error?: LxError<ErrorCode>;
+  }>;
 }
+
+/** A type error unless `C` is a framework code or an app's own; a code typed `string` passes. */
+type FailureCode<C extends string> = string extends C
+  ? unknown
+  : C extends LxErrorCode
+    ? unknown
+    : [AppErrorCode<C>] extends [never]
+      ? { 'LingXia type error': `'${C}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_` }
+      : unknown;
 
 /** The params a page definition declares. */
 export type ParamsOf<P> = P extends { readonly __lxPage: { readonly params: infer T } } ? T : never;

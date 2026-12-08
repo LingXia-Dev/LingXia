@@ -16,20 +16,19 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function fakeChannel() {
   const sent = [];
-  const handlers = { data: new Set(), close: new Set() };
+  const handlers = { data: new Set() };
+  let settle;
+  const closed = new Promise(resolve => { settle = resolve; });
   return {
+    closed,
     sent,
     send: msg => sent.push(msg),
     onData(fn) {
       handlers.data.add(fn);
       return () => handlers.data.delete(fn);
     },
-    onClose(fn) {
-      handlers.close.add(fn);
-      return () => handlers.close.delete(fn);
-    },
     emit: msg => [...handlers.data].forEach(fn => fn(msg)),
-    close: () => [...handlers.close].forEach(fn => fn({})),
+    close: () => (settle({}), closed),
   };
 }
 
@@ -83,7 +82,7 @@ describe('changed while away: the editor takes it with undo, a reader is told on
     source.serve(editor, { role: 'editor' });
     await agentEdit(source, 'p1', 'First', 'Live');
     assert.equal(batchesIn(editor).length, 1);
-    editor.close();
+    await editor.close();
     await agentEdit(source, 'p2', 'Second', 'Then');
     const next = fakeChannel();
     source.serve(next, { role: 'editor' });
@@ -98,7 +97,7 @@ describe('changed while away: the editor takes it with undo, a reader is told on
     const reader = fakeChannel();
     source.serve(reader, { role: 'reader' });
     assert.deepEqual(batchesIn(reader).map(b => b.blockIds[0]), ['p2']);
-    reader.close();
+    await reader.close();
 
     await agentEdit(source, 'p2', 'Kept', 'Again');
     source.serve(fakeChannel(), { role: 'editor' });
@@ -216,7 +215,7 @@ describe("saveMode: 'auto' and leaving", () => {
     const editor = fakeChannel();
     source.serve(editor, { doc: 'w3', role: 'editor' });
     edit(source, 'First', 'One');
-    editor.close();
+    await editor.close();
     await wait(0);
     assert.equal(saves, 1);
     assert.equal(source.getState().saveStatus, 'saved');
@@ -258,7 +257,7 @@ describe("saveMode: 'auto' and leaving", () => {
     source.serve(editor, { doc: 'w3', role: 'editor' });
     edit(source, 'First', 'One');
     source.saveOnLeave();
-    editor.close();
+    await editor.close();
     await wait(400);
     assert.equal(saves, 0);
     assert.equal(source.getState().dirty, true);
@@ -683,7 +682,7 @@ describe('focus belongs to each editor', () => {
   const AGENT = { kind: 'agent', id: 'codex' };
   const agentOp = (source, id) => source.apply({ batchId: `a${id}${source.getState().revision}`, origin: AGENT, base: source.getState().revision, ops: [{ op: 'edit', id, find: 'paragraph', replace: 'para' }] });
 
-  it("one editor blurring keeps another's focus, and a closed editor's focus goes", () => {
+  it("one editor blurring keeps another's focus, and a closed editor's focus goes", async () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const one = fakeChannel();
     const two = fakeChannel();
@@ -694,7 +693,7 @@ describe('focus belongs to each editor', () => {
     two.emit({ t: 'focus', blockIds: [] });
     assert.deepEqual(source.getState().focusIds, ['p1']);
     assert.ok(agentOp(source, 'p1').suggestionId, 'still downgraded on the focused block');
-    one.close();
+    await one.close();
     assert.deepEqual(source.getState().focusIds, []);
     assert.equal(agentOp(source, 'p1').suggestionId, undefined);
   });

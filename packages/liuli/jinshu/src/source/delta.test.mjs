@@ -20,7 +20,7 @@ const bigDoc = n =>
 
 /** A page on a channel that copies each message as the bridge does, and patches its copy as the pages do. */
 function page(source, role = 'editor') {
-  const handlers = { data: new Set(), close: new Set() };
+  const handlers = { data: new Set() };
   const view = { got: [], doc: null, revision: 0, resyncs: 0 };
   const channel = {
     send(msg) {
@@ -43,10 +43,7 @@ function page(source, role = 'editor') {
       handlers.data.add(fn);
       return () => handlers.data.delete(fn);
     },
-    onClose(fn) {
-      handlers.close.add(fn);
-      return () => handlers.close.delete(fn);
-    },
+    closed: new Promise(() => {}),
     emit: msg => [...handlers.data].forEach(fn => fn(msg)),
   };
   view.close = source.serve(channel, { doc: 'd', role });

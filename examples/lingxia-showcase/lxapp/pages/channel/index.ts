@@ -60,7 +60,7 @@ export default definePage({
 
         page.update(d => { d.connected = true; });
 
-        // Register listeners for incoming data and close events.
+        // Commands from the View, and the end of the channel.
         ch.onData((msg: ClientCommand) => {
           if (msg.type === 'subscribe' && SYMBOLS[msg.symbol]) {
             activeSymbol = msg.symbol;
@@ -68,7 +68,7 @@ export default definePage({
           }
         });
 
-        ch.onClose(() => {
+        ch.closed.then(() => {
           if (timer) clearInterval(timer);
           timer = null;
           page.update(d => { d.connected = false; });

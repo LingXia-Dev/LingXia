@@ -1957,9 +1957,11 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       }
     });
 
+    let served = true;
     const cleanup = () => {
+      if (!served) return;
+      served = false;
       offData();
-      offClose();
       const wasEditor = editors.delete(channel);
       channels.delete(channel);
       sentDocs.delete(channel);
@@ -1969,7 +1971,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       // An editor closing is the person leaving; what it flushed as it went is already applied.
       if (wasEditor) saveOnLeave();
     };
-    const offClose = channel.onClose(() => cleanup());
+    void channel.closed.then(cleanup);
     channelCleanups.add(cleanup);
     return cleanup;
   }

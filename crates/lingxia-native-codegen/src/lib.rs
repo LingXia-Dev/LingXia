@@ -2058,10 +2058,12 @@ export interface FrameworkError extends LxError {
 }
 
 export interface NativeChannel<In = unknown, Out = In> {
+  /** Throws `BRIDGE_STREAM_CLOSED` once the channel is closed. */
   send(payload: In): void;
-  onMessage(listener: (payload: Out) => void): () => void;
-  /** `error` is set when the channel ended in failure. */
-  onClose(listener: (event: { error?: LxError }) => void): () => void;
+  /** Each message the route sends; returns the unsubscribe, which `signal` aborting and the close also run. */
+  onData(listener: (payload: Out) => void, options?: NativeCallOptions): () => void;
+  /** Settles once, when either side ends the channel; `error` is set when it ended in failure. Never rejects. */
+  readonly closed: Promise<{ readonly error?: LxError }>;
   close(error?: LxError): void;
 }
 "#;

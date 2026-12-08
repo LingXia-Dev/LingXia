@@ -39,17 +39,16 @@ function controlled(seed, fn) {
 
 function fakeChannel() {
   const sent = [];
-  const handlers = { data: new Set(), close: new Set() };
+  const handlers = { data: new Set() };
+  let settle;
+  const closed = new Promise(resolve => { settle = resolve; });
   return {
+    closed,
     sent,
     send: msg => sent.push(msg),
     onData(fn) {
       handlers.data.add(fn);
       return () => handlers.data.delete(fn);
-    },
-    onClose(fn) {
-      handlers.close.add(fn);
-      return () => handlers.close.delete(fn);
     },
     emit: msg => [...handlers.data].forEach(fn => fn(msg)),
   };

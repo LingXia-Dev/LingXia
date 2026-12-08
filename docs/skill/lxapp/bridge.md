@@ -105,10 +105,13 @@ actions: {
     ch.onData((msg) => {
       if (msg.type === 'op') ch.send({ type: 'ack', rev: session.apply(msg.op) });
     });
-    ch.onClose(() => session.release());
+    ch.closed.then(() => session.release());
   },
 },
 ```
+
+`ch.closed` settles once, when either side closes, with `{ error? }`; it never rejects.
+`send` after the close throws `BRIDGE_STREAM_CLOSED`.
 
 Carry several message types over one channel as a discriminated union.
 
@@ -126,7 +129,7 @@ const session = useChannel(actions.syncSession, {
 ```
 
 It opens on mount and reopens when `params` change; `connect()` opens it again
-after `close()` or a failure. `send` throws while disconnected. A handler whose
+after `close()` or a failure. `send` throws `BRIDGE_STREAM_CLOSED` while disconnected. A handler whose
 payload is required needs `params` (a type error otherwise).
 
 ## Errors

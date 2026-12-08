@@ -377,41 +377,66 @@ async fn open_channel(
 }
 
 const CHANNEL_WRAPPER_JS: &str = r#"(function(doSend, doClose, pullNext) {
-  let msgListeners = [];
-  let closeListeners = [];
-  let closed = false;
+  const LxError = globalThis[Symbol.for('lingxia.LxError')] || Error;
+  // Built as the host builds its errors: the fields are set after, so no code check runs.
+  const lxError = (failure) => {
+    const error = new LxError(String(failure.message || failure.code));
+    error.code = failure.code;
+    if (failure.code === 'E_ABORT') error.name = 'AbortError';
+    else if (failure.code === 'E_TIMEOUT') error.name = 'TimeoutError';
+    if (failure.reason != null) error.reason = failure.reason;
+    if (failure.data !== undefined) error.data = failure.data;
+    return Object.freeze(error);
+  };
+  const listeners = new Set(), offs = new Set();
+  let ended = false, settle;
+  const closed = new Promise((resolve) => { settle = resolve; });
+  const finish = (failure) => {
+    if (ended) return;
+    ended = true;
+    for (const off of [...offs]) off();
+    settle(Object.freeze(failure == null ? {} : { error: lxError(failure) }));
+  };
   (async () => {
-    while (!closed) {
+    while (!ended) {
       const item = await pullNext();
       if (item.kind === "data") {
-        msgListeners.slice().forEach((fn) => fn(item.value));
+        for (const listener of [...listeners]) listener(item.value);
       } else {
-        closed = true;
-        const ev = item.error === undefined ? {} : { error: item.error };
-        closeListeners.slice().forEach((fn) => fn(ev));
+        finish(item.error);
         break;
       }
     }
   })();
-  return {
-    send(payload) { if (!closed) doSend(payload); },
-    onMessage(listener) {
-      msgListeners.push(listener);
-      return () => { msgListeners = msgListeners.filter((f) => f !== listener); };
+  return Object.freeze({
+    closed,
+    send(payload) {
+      if (ended) throw lxError({ code: 'BRIDGE_STREAM_CLOSED', message: 'Channel is closed' });
+      doSend(payload);
     },
-    onClose(listener) {
-      closeListeners.push(listener);
-      return () => { closeListeners = closeListeners.filter((f) => f !== listener); };
+    onData(listener, options) {
+      const signal = options && options.signal;
+      if (ended || (signal && signal.aborted)) return () => {};
+      const off = () => {
+        listeners.delete(listener);
+        offs.delete(off);
+        signal?.removeEventListener?.('abort', off);
+      };
+      listeners.add(listener);
+      offs.add(off);
+      if (signal) signal.addEventListener('abort', off, { once: true });
+      return off;
     },
     close(error) {
-      if (closed) return;
-      closed = true;
-      doClose(error == null ? undefined : JSON.stringify({
+      if (ended) return;
+      const wire = error == null ? undefined : {
         code: String(error.code ?? "E_INTERNAL"), message: String(error.message ?? ""),
         reason: error.reason, data: error.data,
-      }));
+      };
+      finish(wire);
+      doClose(wire === undefined ? undefined : JSON.stringify(wire));
     },
-  };
+  });
 })"#;
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
