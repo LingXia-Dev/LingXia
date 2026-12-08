@@ -1,5 +1,13 @@
 (function () {
   const pageDefinitions = new Map();
+  // A page used at the wrong time fails as any `lx` call does: an LxError a caller branches on.
+  function invalidState(message, reason) {
+    const LxError = globalThis[Symbol.for("lingxia.LxError")] || Error;
+    const error = new LxError(message);
+    error.code = "E_INVALID_STATE";
+    if (reason) error.reason = reason;
+    return error;
+  }
   // setData batching keeps real time. The timer globals are installed after
   // this script runs, so the Logic worker calls the hidden capture hook right
   // after the timer module is initialised — before app code, and so before a
@@ -131,7 +139,7 @@
 
     pageSvc._cancelPendingSetData = function () {
       disposed = true;
-      rejectFlushes(new Error("Page unloaded before its state was flushed"));
+      rejectFlushes(invalidState("Page unloaded before its state was flushed", "pageUnloaded"));
       clearTimer(updateTimer);
       updateTimer = null;
       pendingBaseState.clear();
@@ -200,7 +208,7 @@
     }
 
     pageSvc.flush = function () {
-      if (disposed) return Promise.reject(new Error("Cannot flush an unloaded page"));
+      if (disposed) return Promise.reject(invalidState("Cannot flush an unloaded page", "pageUnloaded"));
       return new Promise((resolve, reject) => {
         const waiter = { reject };
         flushWaiters.add(waiter);
@@ -209,7 +217,7 @@
           // "deferred" still reaches the View, through the bridge-ready
           // snapshot rather than this patch. "dropped" never does.
           if (status === "dropped") {
-            reject(new Error("Page state was discarded before the View received it"));
+            reject(invalidState("Page state was discarded before the View received it", "pageUnloaded"));
             return;
           }
           resolve();
@@ -334,7 +342,7 @@
     let pageNative = null;
 
     function live() {
-      if (!svc) throw new Error("page: not available until setup has returned");
+      if (!svc) throw invalidState("page: not available until setup has returned");
       return svc;
     }
 

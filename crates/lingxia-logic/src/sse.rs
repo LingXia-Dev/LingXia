@@ -135,10 +135,10 @@ fn reconnect_option(ctx: &JSContext, value: Option<JSValue>, method: &str) -> JS
         return Err(invalid("reconnect must be a boolean or an object"));
     };
     reconnect.set("enabled", true)?;
-    for (field, rong_field) in [("baseDelay", "baseDelayMs"), ("maxDelay", "maxDelayMs")] {
+    for field in ["baseDelayMs", "maxDelayMs"] {
         if let Some(ms) = present(&policy, field)? {
             let ms = millis(&ms, &format!("reconnect.{field}"), false)?;
-            reconnect.set(rong_field, ms)?;
+            reconnect.set(field, ms)?;
         }
     }
     if let Some(retries) = present(&policy, "maxRetries")? {
@@ -283,10 +283,10 @@ fn rong_options(
 
     let mut signal = None;
     if let Some(obj) = options.as_ref() {
-        if let Some(ms) = ms_field(obj, "timeout", "timeout")? {
+        if let Some(ms) = ms_field(obj, "startTimeoutMs", "startTimeoutMs")? {
             init.set("requestTimeoutMs", ms)?;
         }
-        if let Some(ms) = ms_field(obj, "idleTimeout", "idleTimeout")? {
+        if let Some(ms) = ms_field(obj, "idleTimeoutMs", "idleTimeoutMs")? {
             init.set("idleTimeoutMs", ms)?;
         }
         if let Some(value) = present(obj, "signal")? {
@@ -306,7 +306,7 @@ fn rong_options(
 /// text/event-stream` goes unless `headers` sets `Accept`; reconnects send `Last-Event-ID`.
 /// An error status or a response that is not an event stream fails at once.
 /// Only a failed connection or a dropped stream retries: the count restarts once
-/// a stream opens, and a server `retry:` sets the next delay within `maxDelay`.
+/// a stream opens, and a server `retry:` sets the next delay within `maxDelayMs`.
 ///
 /// @example
 /// ```ts
@@ -323,7 +323,7 @@ fn rong_options(
 /// @throws {E_INVALID_ARG} A URL that is not absolute http(s), or bad options (at the call).
 /// @throws {E_PERMISSION_DENIED} The host does not let the lxapp reach the URL (on read).
 /// @throws {E_NETWORK} An error status or a response that is not an event stream (`reason` `'serverErrorStatus'`, `data: { status, headers, body }` with at most 64 KiB of body), or a failed connection or dropped stream once retries are off or spent (`'connectionFailed'`), on read.
-/// @throws {E_TIMEOUT} No response within `timeout`, or no bytes within `idleTimeout`, once retries are off or spent, or an `AbortSignal.timeout` fired (on read).
+/// @throws {E_TIMEOUT} No response within `startTimeoutMs`, or no bytes within `idleTimeoutMs`, once retries are off or spent, or an `AbortSignal.timeout` fired (on read).
 /// @throws {E_ABORT} `signal` was aborted (on read).
 fn network_sse(ctx: JSContext, url: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
     let url = crate::fs::read_url_argument(&url, API)?.trim().to_string();
@@ -475,12 +475,12 @@ mod tests {
     fn options_become_the_rong_request() {
         let out = run(r#"
           const post = sse('https://a.test/chat', {
-            method: 'post', body: { q: 1 }, timeout: 5000, idleTimeout: 200,
+            method: 'post', body: { q: 1 }, startTimeoutMs: 5000, idleTimeoutMs: 200,
             lastEventId: 'e9', headers: { 'last-event-id': 'old', 'X-A': 'b' },
           });
           await post.next();
           // A `URL` is read on `href`.
-          await sse({ href: 'https://a.test/feed' }, { reconnect: { baseDelay: 5, maxDelay: 50, maxRetries: 3 } }).next();
+          await sse({ href: 'https://a.test/feed' }, { reconnect: { baseDelayMs: 5, maxDelayMs: 50, maxRetries: 3 } }).next();
           await sse('https://a.test/raw', { method: 'PUT', body: 'x=1', headers: { 'content-type': 'text/plain' }, reconnect: true }).next();
           await sse('https://a.test/plain').next();
           return made.map((m) => [m.url, m.options]);
@@ -512,8 +512,8 @@ mod tests {
           const codes = [];
           for (const args of [
             [{ url: 'https://a.test' }], ['/relative'], ['ftp://a.test/x'],
-            ['https://a.test', { method: 'NOT A METHOD' }], ['https://a.test', { timeout: -1 }],
-            ['https://a.test', { idleTimeout: 'soon' }], ['https://a.test', { reconnect: 'yes' }],
+            ['https://a.test', { method: 'NOT A METHOD' }], ['https://a.test', { startTimeoutMs: -1 }],
+            ['https://a.test', { idleTimeoutMs: 'soon' }], ['https://a.test', { reconnect: 'yes' }],
             ['https://a.test', { reconnect: { maxRetries: 1.5 } }], ['https://a.test', { body: () => 1 }],
             ['https://a.test', { headers: { a: 1 } }], ['https://a.test', { signal: {} }], ['https://a.test', 'x'],
             ['https://a.test', { headers: { 'a b': 'x' } }], ['https://a.test', { headers: { a: 'x\ny' } }],

@@ -8,7 +8,7 @@ interface DevicePageState {
   deviceInfo: { osName?: string } | null;
   screenInfo: { width?: number; height?: number; scale?: number } | null;
   networkInfo: {
-    isConnected?: boolean;
+    connected?: boolean;
     networkType?: string;
     ipv4?: string[];
     ipv6?: string[];
@@ -75,7 +75,7 @@ test("keep network query and listener behavior equivalent across renderers", { i
     await network.testId("device-network-get-info").click();
     const state = await waitForState(
       app,
-      (candidate) => typeof candidate.networkInfo?.isConnected === 'boolean'
+      (candidate) => typeof candidate.networkInfo?.connected === 'boolean'
         && !!candidate.networkInfo?.networkType,
     );
     expect(Array.isArray(state.networkInfo?.ipv4)).toBeTruthy();

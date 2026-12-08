@@ -154,7 +154,7 @@ async function guestGoesToDeclared(): Promise<void> {
 // lx.openFile picks a viewer, not a placement, and hands back no handle.
 async function openFileByViewer(): Promise<void> {
   await lx.openFile("lx://userdata/report.pdf");
-  await lx.openFile("lx://userdata/archive.zip", { viewer: "system", mimeType: "application/zip" });
+  await lx.openFile("lx://userdata/archive.zip", { viewer: "system", type: "application/zip" });
   // @ts-expect-error a file opens in a viewer; it has no placement
   await lx.openFile("lx://userdata/report.pdf", { placement: "aside" });
   const shown: void = await lx.openFile("lx://userdata/report.pdf", { viewer: "app" });

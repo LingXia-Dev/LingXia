@@ -19,7 +19,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
       role: app.role,
       device: !!device.osName,
       screen: screen.width > 0 && screen.height > 0 && screen.scale > 0,
-      network: typeof network.isConnected === 'boolean' && !!network.networkType,
+      network: typeof network.connected === 'boolean' && !!network.networkType,
       system: typeof system.wifiEnabled === 'boolean',
       host: !!host.os && !!host.productName,
       formFactor: host.formFactor,

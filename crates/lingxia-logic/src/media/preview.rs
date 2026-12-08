@@ -148,9 +148,11 @@ fn preview_media(
     let (presented_signal, mut changes, ending) = session.split();
 
     let handle = JSObject::new(&ctx);
-    let listeners: ChangeListeners = Rc::new(RefCell::new(Vec::new()));
-    handle.set("current", build_change_obj(&ctx, initial_index, &metas)?)?;
-    install_on_change(&ctx, &handle, &listeners)?;
+    let (listeners, latest) = install_current(
+        &ctx,
+        &handle,
+        build_change_obj(&ctx, initial_index, &metas)?,
+    )?;
 
     // Change pump: runs on the JS thread (Promise::from_future futures need
     // no Send bounds), reading the change stream until it ends, which the
@@ -159,7 +161,7 @@ fn preview_media(
     // and its future cancelled, which would silently kill the stream.
     let pump = {
         let ctx = ctx.clone();
-        let handle = handle.clone();
+        let latest = latest.clone();
         let listeners = listeners.clone();
         let metas = metas.clone();
         Promise::from_future(&ctx.clone(), None, async move {
@@ -171,7 +173,7 @@ fn preview_media(
                 last_index = reported;
                 let index = reported as u32;
                 let change = build_change_obj(&ctx, index, &metas)?;
-                handle.set("current", change.clone())?;
+                *latest.borrow_mut() = change.clone();
                 let snapshot: Vec<JSFunc> = listeners.borrow().iter().flatten().cloned().collect();
                 for listener in snapshot {
                     // A throwing listener must not break the stream or
@@ -290,8 +292,7 @@ fn build_pre_aborted_handle(
             async move { Err::<JSObject, RongJSError>(aborted) },
         )?;
     let handle = JSObject::new(ctx);
-    handle.set("current", build_change_obj(ctx, initial_index, metas)?)?;
-    install_on_change(ctx, &handle, &Rc::new(RefCell::new(Vec::new())))?;
+    install_current(ctx, &handle, build_change_obj(ctx, initial_index, metas)?)?;
     handle.set("opened", opened)?;
     handle.set("result", completed)?;
     mark_opened_handled(ctx, &handle)?;
@@ -326,27 +327,42 @@ fn build_source_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResu
     Ok(source)
 }
 
-/// Install `onChange(listener) -> unsubscribe` on the handle.
-fn install_on_change(
+/// Install `current`, a `Live` of the item on screen: `get()` reads it, `watch` delivers it
+/// at once and then each change. Returns the watchers and the cell the change pump writes.
+fn install_current(
     ctx: &JSContext,
     handle: &JSObject,
-    listeners: &ChangeListeners,
-) -> JSResult<()> {
-    let listeners = listeners.clone();
-    let on_change = JSFunc::new(
+    initial: JSObject,
+) -> JSResult<(ChangeListeners, Rc<RefCell<JSObject>>)> {
+    let listeners: ChangeListeners = Rc::new(RefCell::new(Vec::new()));
+    let latest = Rc::new(RefCell::new(initial));
+    let current = JSObject::new(ctx);
+    let read = latest.clone();
+    current.set(
+        "get",
+        JSFunc::new(ctx, move || -> JSResult<JSObject> {
+            Ok(read.borrow().clone())
+        })?
+        .name("get")?,
+    )?;
+    let (watchers, now) = (listeners.clone(), latest.clone());
+    let watch = JSFunc::new(
         ctx,
-        move |ctx: JSContext, listener: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+        move |ctx: JSContext, callback: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+            let watchers = watchers.clone();
+            let now = now.clone();
             lxapp::lx::subscribe(&ctx, options.0, || {
-                let listener =
-                    crate::callback::reported(&ctx, "lx.media.preview().onChange", listener)?;
+                let callback =
+                    crate::callback::reported(&ctx, "lx.media.preview().current.watch", callback)?;
+                let value = now.borrow().clone();
+                let _ = callback.call::<_, JSValue>(None, (value,));
                 let slot = {
-                    let mut slots = listeners.borrow_mut();
-                    slots.push(Some(listener));
+                    let mut slots = watchers.borrow_mut();
+                    slots.push(Some(callback));
                     slots.len() - 1
                 };
-                let listeners = listeners.clone();
                 JSFunc::new(&ctx, move || -> JSResult<()> {
-                    if let Some(entry) = listeners.borrow_mut().get_mut(slot) {
+                    if let Some(entry) = watchers.borrow_mut().get_mut(slot) {
                         *entry = None;
                     }
                     Ok(())
@@ -354,9 +370,10 @@ fn install_on_change(
             })
         },
     )?
-    .name("onChange")?;
-    handle.set("onChange", on_change)?;
-    Ok(())
+    .name("watch")?;
+    current.set("watch", watch)?;
+    handle.set("current", current)?;
+    Ok((listeners, latest))
 }
 
 /// The items, from one source or a list (a path or a source object each), then the options.

@@ -28,7 +28,7 @@ type JsonGuard<T> = [T] extends [JsonData<T>] ? [options?: StoreOptions] : [stor
 
 /** How a store is made. */
 export interface StoreOptions {
-  /** Names the store in errors and dev logs; defaults to `persist.key`, else the place it was defined. */
+  /** Names the store in errors and dev logs. Unset: `persist.key`, else the place it was defined. */
   name?: string;
 }
 

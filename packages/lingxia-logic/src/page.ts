@@ -151,8 +151,8 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   /** Replace whole keys: `page.set({ loading: false })`. Same timing and rules as `update`. */
   set(patch: SetPatch<Data>): void;
   /**
-   * Resolves when the View has everything updated so far. Rejects on unload.
-   * Throws while `setup` runs; call it from a hook or an action.
+   * Resolves when the View has everything updated so far. Call it from a hook or an action.
+   * @throws {E_INVALID_STATE} While `setup` runs; or the page unloaded first: `reason` `'pageUnloaded'`.
    */
   flush(): Promise<void>;
   /** This instance's params: what it opened with, replaced by each showing that carries params. */
@@ -163,8 +163,8 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   readonly signal: AbortSignal;
   /**
    * Leave, with `value` as the opener's result. A pushed page goes back; a
-   * surface page closes its surface. Throws for a root or tab page, or a
-   * pushed page that is not on top, and while `setup` runs.
+   * surface page closes its surface.
+   * @throws {E_INVALID_STATE} A root or tab page, a pushed page that is not on top, or while `setup` runs.
    */
   close(value?: Result): Promise<void>;
   /**
@@ -188,15 +188,15 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   /** This page's navigation bar, reached even while another page is on top. */
   readonly navigationBar: {
     /**
-     * Patch it; unset fields stay as they are. Rejects `E_INVALID_STATE` (`'pageUnloaded'`) once the page has unloaded.
-     * On a GPU page the title belongs to the View's `<page title>`, so a `title` here rejects `E_INVALID_ARG`.
+     * Patch it; unset fields stay as they are. On a GPU page the title belongs to the View's `<page title>`.
+     * @throws {E_INVALID_STATE} The page has unloaded: `reason` `'pageUnloaded'`.
+     * @throws {E_INVALID_ARG} A `title` on a GPU page.
      */
     update(patch: NavigationBarPatch): Promise<void>;
   };
   /**
    * Show the refresh indicator and run `onRefresh`, as a pull would.
-   * Throws `E_INVALID_STATE` unless the page's `config` sets `pullToRefresh`,
-   * and with `reason` `'pageUnloaded'` once the page has unloaded.
+   * @throws {E_INVALID_STATE} The page's `config` does not set `pullToRefresh`, or the page has unloaded (`reason` `'pageUnloaded'`).
    */
   refresh(): void;
   /**
@@ -208,10 +208,12 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    * Lock the window to `portrait` or `landscape` while this page is current.
    * The lock beats `config.orientation`; only a full-screen video beats it. It
    * ends when the page unloads, so the next page gets its own orientation.
-   * `lock` throws `E_INVALID_ARG` for any other value.
    */
   readonly orientation: {
-    /** Place the lock; replaces one already placed. */
+    /**
+     * Place the lock; replaces one already placed.
+     * @throws {E_INVALID_ARG} Anything but `'portrait'` or `'landscape'`.
+     */
     lock(orientation: DeviceOrientation): void;
     /** Remove the lock: `config.orientation`, then the app's default, applies again. */
     unlock(): void;
@@ -511,7 +513,10 @@ export type { JsonValue };
  * `<meta name="lingxia:navigation-bar" content="none">` and the like.
  */
 export interface PageConfig {
-  /** `'none'`: the page draws its own header and the host shows no bar. Default `'native'`. */
+  /**
+   * `'none'`: the page draws its own header and the host shows no bar.
+   * @default 'native'
+   */
   navigationBar?: 'native' | 'none';
   /** The first frame's title: literal text, or a catalogue key. A GPU page's `<page title>` takes over once it renders. */
   title?: string | {

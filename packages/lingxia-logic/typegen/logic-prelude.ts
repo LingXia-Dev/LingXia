@@ -233,8 +233,8 @@ export type PageHandle<R = JsonValue, M = never> = {
     /** Receives what the page sends with `page.opener.send`. Returns a function that removes the handler. */
     onMessage(handler: (message: MessageOut<M>) => unknown, options?: SignalOptions): () => void;
     /**
-     * Leave the page; rejects for a pushed page that is not on top. Called
-     * before `opened` settles, it stops the open instead.
+     * Leave the page. Called before `opened` settles, it stops the open instead.
+     * @throws {E_INVALID_STATE} A pushed page that is not on top.
      */
     close(): Promise<void>;
 };
@@ -581,7 +581,7 @@ declare global {
     /** Device permissions: read one without prompting, or ask for it. */
     readonly permission: PermissionApi;
 
-    /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the zone `Intl` defaults to: read it and follow it. */
+    /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the one `Intl` uses when given none: read it and follow it. */
     readonly timeZone: Live<string>;
 
     /** The user's clock, 12- or 24-hour: `format` and View pages follow it. */
@@ -627,7 +627,7 @@ declare global {
      * the last value the platform reported, with no native round trip.
      * @example
      * ```ts
-     * const { isConnected, networkType } = lx.network.status.get();
+     * const { connected, networkType } = lx.network.status.get();
      * ```
      */
     readonly status: Live<NetworkInfo>;
@@ -699,6 +699,7 @@ declare global {
     ): Promise<void>;
   }
 
+  /** The `lx` global: every Logic API, by the subject it acts on. */
   interface Lx {
     /** The product this lxapp runs in: its identity, notifications and banners. */
     readonly host: HostApi;

@@ -552,7 +552,7 @@ rong::js_api! {
         /// The host terminal, which the Control app opens.
         type TerminalApi = r###"{
     /**
-     * Open the host terminal surface (`placement` defaults to the declaration's).
+     * Open the host terminal surface where its declaration places it, unless `placement` says otherwise.
      * @supports control.terminal
      * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
      */
@@ -1341,9 +1341,9 @@ rong::js_api! {
         /// Connectivity right now: whether it is up, its type and addresses.
         type NetworkInfo = r###"{
     /** Any network is usable. */
-    isConnected: boolean;
+    connected: boolean;
     /**
-     * `'none'` when offline. `'unknown'` with `isConnected: false` means the
+     * `'none'` when offline. `'unknown'` with `connected: false` means the
      * platform has not reported yet.
      */
     networkType: NetworkType;
@@ -1351,8 +1351,11 @@ rong::js_api! {
     ipv4: readonly string[];
     /** The primary IPv6 address, at most one; empty when not connected. */
     ipv6: readonly string[];
-    /** Joined Wi-Fi network's own IPv4 address (independent of any VPN default route), or `null` when not on Wi-Fi. */
-    wifi: { readonly ipv4: string | null } | null;
+    /** The joined Wi-Fi network, or `null` when not on Wi-Fi. */
+    wifi: {
+        /** The device's own address on that network, whatever route a VPN sets; `null` before it has one. */
+        readonly ipv4: string | null;
+    } | null;
 }"###;
 
         /// The kind of network the device is on.
@@ -1367,8 +1370,8 @@ rong::js_api! {
      * @default 'auto'
      */
     viewer?: 'auto' | 'app' | 'system';
-    /** The file's type, when its extension does not say. */
-    mimeType?: string;
+    /** The file's MIME type, when its extension does not say. */
+    type?: string;
 }"###;
 
         /// Native interaction supplied by the host around page content.
@@ -1473,10 +1476,8 @@ rong::js_api! {
      * @throws {E_ABORT} The preview closed before anything showed.
      */
     readonly opened: Promise<void>;
-    /** The item on screen now. */
-    readonly current: PreviewMediaChange;
-    /** Fires when the shown item changes; `current` holds the latest. Returns a function that removes the listener. */
-    onChange(listener: (change: PreviewMediaChange) => unknown, options?: SignalOptions): () => void;
+    /** The item on screen: read it, or follow it as the person moves through the items. */
+    readonly current: Live<PreviewMediaChange>;
     /** Settles once, when the preview closes. */
     readonly result: Promise<PreviewMediaResult>;
 }"###;
@@ -1811,13 +1812,17 @@ true
     body?: string | JsonValue;
     /** Aborting it closes the stream and fails a pending read. */
     signal?: AbortSignal;
-    /** Milliseconds to wait for the response to start. @default 60000 */
-    timeout?: number;
+    /**
+     * Milliseconds each connection waits for its response to start; a `signal`
+     * bounds the whole stream instead.
+     * @default 60000
+     */
+    startTimeoutMs?: number;
     /**
      * Milliseconds an open stream may send no bytes (heartbeats count) before
      * it counts as dropped. Unset: no limit.
      */
-    idleTimeout?: number;
+    idleTimeoutMs?: number;
     /** Sent as `Last-Event-ID` on the first connection, to resume a stream. */
     lastEventId?: string;
     /**
@@ -1828,9 +1833,9 @@ true
      */
     reconnect?: boolean | {
         /** Milliseconds before the first retry, doubling after each. @default 1000 */
-        baseDelay?: number;
+        baseDelayMs?: number;
         /** The longest delay, in milliseconds. @default 30000 */
-        maxDelay?: number;
+        maxDelayMs?: number;
         /** Failed attempts in a row before the error is thrown. @default unlimited */
         maxRetries?: number;
     };
@@ -1906,8 +1911,9 @@ true
      */
     readonly closed: Promise<SurfaceClosedEvent>;
     /**
-     * Destroy the surface. The stable root main cannot be closed. Called before `opened`
-     * settles, it stops the open. Repeated calls are idempotent.
+     * Destroy the surface. Called before `opened` settles, it stops the open. Repeated calls
+     * are idempotent.
+     * @throws {E_INVALID_STATE} The stable root main: `reason` `'rootSurfaceLocked'`.
      */
     close(): Promise<void>;
 }"###;
@@ -1918,13 +1924,17 @@ true
     /**
      * Restore a hidden surface. The page instance survived, so scroll
      * position, form input, and JS state come back with it. Idempotent.
+     * @throws {E_INVALID_STATE} The surface has closed: `reason` `'surfaceClosed'`.
      */
     show(): Promise<void>;
-    /** Bring this surface to the front and expand it if collapsed. Idempotent. */
+    /**
+     * Bring this surface to the front and expand it if collapsed. Idempotent.
+     * @throws {E_INVALID_STATE} The surface has closed: `reason` `'surfaceClosed'`.
+     */
     focus(): Promise<void>;
     /**
-     * Hide without destroying. Main surfaces cannot be hidden and reject.
-     * Idempotent.
+     * Hide without destroying. Idempotent.
+     * @throws {E_INVALID_STATE} A main surface (`reason` `'rootSurfaceLocked'`), or a closed one (`'surfaceClosed'`).
      */
     hide(): Promise<void>;
 }"###;
@@ -2152,7 +2162,7 @@ true
     /** Look up a live lxapp by `{ app }`, or a declaration by `{ declared, key? }`; `lx.nav.surface(key)` finds a keyed page or URL. */
     get<Q extends SurfaceQuery>(query: Q): SurfaceFound<Q>;
     /** List active surfaces managed by the host shell in the current window. */
-    list(): WorkspaceSurfaceInfo[];
+    list(): readonly WorkspaceSurfaceInfo[];
     /**
      * Collapse an aside slot: `panel`, the side panel pages, apps and tabs share,
      * or `native`, the host's native view (the terminal).

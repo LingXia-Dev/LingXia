@@ -41,7 +41,7 @@ struct JSNetworkInfoResult {
 
 fn network_info_to_js(ctx: &JSContext, info: &JSNetworkInfoResult) -> JSResult<JSObject> {
     let obj = JSObject::new(ctx);
-    obj.set("isConnected", info.is_connected)?;
+    obj.set("connected", info.is_connected)?;
     obj.set("networkType", info.network_type.clone())?;
     obj.set("ipv4", info.ipv4.clone())?;
     obj.set("ipv6", info.ipv6.clone())?;
@@ -148,7 +148,7 @@ fn normalize_network_info(status: &NetworkStatus) -> JSNetworkInfoResult {
 
 fn network_info_to_json(info: &JSNetworkInfoResult) -> String {
     json!({
-        "isConnected": info.is_connected,
+        "connected": info.is_connected,
         "networkType": info.network_type,
         "ipv4": info.ipv4,
         "ipv6": info.ipv6,

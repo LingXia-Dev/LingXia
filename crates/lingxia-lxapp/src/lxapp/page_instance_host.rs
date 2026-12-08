@@ -476,14 +476,14 @@ impl LxApp {
                     )
                 })
         {
-            return Err(lingxia_error::Error::not_supported(
+            return Err(lingxia_error::Error::invalid_state(
                 "the plugin flow entry page cannot close itself with page.close(); call lx.plugin.close(result) instead",
             ));
         }
         match leave_outcome(position, depth, pinned, closed) {
             Leave::Back => self.current_page()?.navigate_back(1),
             Leave::AlreadyClosed => Ok(()),
-            Leave::Refused(detail) => Err(lingxia_error::Error::not_supported(detail.to_string())),
+            Leave::Refused(detail) => Err(lingxia_error::Error::invalid_state(detail.to_string())),
         }
     }
 

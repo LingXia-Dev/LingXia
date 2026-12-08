@@ -313,7 +313,7 @@ test("stream SSE answers to fetch and to lx.network.sse, which reconnects with L
     const feedText = await feed.text();
     const feedMs = Date.now() - started;
 
-    const stream = lx.network.sse(base + '/live', { reconnect: { baseDelay: 10, maxDelay: 100 } });
+    const stream = lx.network.sse(base + '/live', { reconnect: { baseDelayMs: 10, maxDelayMs: 100 } });
     const events: (string | null)[][] = [];
     for await (const message of stream) {
       events.push([message.event, message.data, message.id ?? null]);

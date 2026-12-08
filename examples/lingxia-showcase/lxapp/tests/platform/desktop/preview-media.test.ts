@@ -60,7 +60,6 @@ test('present a local image and report it through the handle', {
     'lx.media.preview',
     'PreviewMediaHandle.opened',
     'PreviewMediaHandle.current',
-    'PreviewMediaHandle.onChange',
   ],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
@@ -77,8 +76,8 @@ test('present a local image and report it through the handle', {
     const s = (globalThis as unknown as Sessions)[key];
     return {
       presented: !!s?.presented,
-      currentIndex: s?.handle.current.index ?? -1,
-      currentPath: s?.handle.current.source.path ?? '',
+      currentIndex: s?.handle.current.get().index ?? -1,
+      currentPath: s?.handle.current.get().source.path ?? '',
       changes: s?.changes ?? 0,
       completed: (s?.completed ?? null) as HandleState['completed'],
     };
@@ -122,13 +121,15 @@ test('present a local image and report it through the handle', {
       handle, controller, presented: false, changes: 0, completed: null, off: null,
     };
     (globalThis as unknown as Sessions)[key] = state;
-    state.off = handle.onChange(() => { state.changes = (state.changes ?? 0) + 1; });
+    // `watch` delivers the item on screen at once; only what follows is a change.
+    state.off = handle.current.watch(() => { state.changes = (state.changes ?? 0) + 1; });
+    state.changes = 0;
     handle.opened.then(() => { state.presented = true; }, () => {});
     handle.result.then(
       (result) => { state.completed = { reason: result.reason, index: result.index }; },
       () => { state.completed = { reason: 'aborted', index: -1 }; },
     );
-    return { path: png.path, index: handle.current.index, sourcePath: handle.current.source.path };
+    return { path: png.path, index: handle.current.get().index, sourcePath: handle.current.get().source.path };
   }, stateKey, httpBase ?? '');
   // `current` is synchronous and already describes the first source.
   expect(started.index).toBe(0);
@@ -164,7 +165,6 @@ test('skip an unreachable https item and keep request indexes', {
   covers: [
     'lx.media.preview',
     'PreviewMediaHandle.current',
-    'PreviewMediaHandle.onChange',
   ],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
@@ -209,8 +209,8 @@ test('skip an unreachable https item and keep request indexes', {
       const s = (globalThis as unknown as Sessions)[key];
       return {
         presented: !!s?.presented,
-        index: s?.handle.current.index ?? -1,
-        path: s?.handle.current.source.path ?? '',
+        index: s?.handle.current.get().index ?? -1,
+        path: s?.handle.current.get().source.path ?? '',
         completed: (s?.completed ?? null) as string | null,
       };
     }, stateKey),

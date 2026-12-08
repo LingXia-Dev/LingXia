@@ -36,7 +36,7 @@ interface HttpsHandleState {
 /**
  * `media.preview` accepts a remote http(s) source without a download; the fixture serves it.
  * The host overlay is native, so this asserts the JS handle: opened while
- * the session is still open, `current.source.path` verbatim, teardown via
+ * the session is still open, `current.get().source.path` verbatim, teardown via
  * AbortSignal. Dismissal gestures and desktop window identity are out of
  * scope (PEND-PREVIEW-DISMISS-001).
  */
@@ -52,8 +52,8 @@ async function presentHttpsPreview(
     const s = (globalThis as unknown as Sessions)[key];
     return {
       presented: !!s?.presented,
-      currentIndex: s?.handle.current.index ?? -1,
-      currentPath: s?.handle.current.source.path ?? '',
+      currentIndex: s?.handle.current.get().index ?? -1,
+      currentPath: s?.handle.current.get().source.path ?? '',
       completed: s?.completed ?? null,
       completedError: s?.completedError ?? null,
     };
@@ -80,7 +80,7 @@ async function presentHttpsPreview(
         state.completedError = { name: String(error?.name), message: String(error?.message ?? error) };
       },
     );
-    return { index: handle.current.index, sourcePath: handle.current.source.path };
+    return { index: handle.current.get().index, sourcePath: handle.current.get().source.path };
   }, stateKey, url, type);
   expect(started.index).toBe(0);
   expect(started.sourcePath).toBe(url);

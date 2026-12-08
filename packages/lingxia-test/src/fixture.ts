@@ -1674,9 +1674,6 @@ export class LiveFixture implements Fixture {
           throw new TypeError("view.advanceMotion() takes a non-negative finite number of milliseconds, or null");
         }
         const driver = page();
-        if (!driver.advanceMotion) {
-          throw new Error("This page driver does not support advanceMotion");
-        }
         await driver.advanceMotion(ms === null ? { clear: true, ...target } : { ms, ...target });
       }),
       advanceFrames: (count: number, deltaMs: number) => this.act("page.advanceFrames", `${count} × ${deltaMs}ms`, async () => {
@@ -1687,9 +1684,6 @@ export class LiveFixture implements Fixture {
           throw new TypeError("view.advanceFrames() takes deltaMs of 0 to 1000");
         }
         const driver = page();
-        if (!driver.advanceFrames) {
-          throw new Error("This page driver does not support advanceFrames");
-        }
         await driver.advanceFrames({ count, deltaMs, ...target });
       }),
       advanceTime: (ms: number) => this.act("page.advanceTime", `${ms}ms`, async () => {
@@ -1697,9 +1691,6 @@ export class LiveFixture implements Fixture {
           throw new TypeError("view.advanceTime() takes ms of 0 to 600000");
         }
         const driver = page();
-        if (!driver.advanceTime) {
-          throw new Error("This page driver does not support advanceTime");
-        }
         await driver.advanceTime({ ms, ...target });
       }),
       scroll: (options) => {

@@ -131,7 +131,7 @@ export interface Automation {
    */
   lxapp(): LogicLxAppDriver;
   /** Drive a specific running lxapp. Requires the `host` privilege. */
-  lxapp(appid: string): LogicLxAppDriver;
+  lxapp(appId: string): LogicLxAppDriver;
   /** Cross-lxapp lifecycle and host-window capture. Requires `host`. */
   readonly lxapps: LxAppManager;
   /** The host app's browser tabs. Requires `host`. */
@@ -163,7 +163,7 @@ export interface HostRunAutomation extends Automation {
   /** Drive the host's current lxapp. */
   lxapp(): LxAppDriver;
   /** Drive a specific running lxapp. */
-  lxapp(appid: string): LxAppDriver;
+  lxapp(appId: string): LxAppDriver;
   /** What went wrong on any page of any lxapp, and every host error log record, while the run is active. */
   readonly pageEvents: PageEventDriver;
 }
@@ -891,11 +891,11 @@ export interface PageDriver {
    */
   pinState(options: PageRef & { css: string; index?: number; hover: boolean }): Promise<void>;
   /** Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`). */
-  advanceMotion?(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
+  advanceMotion(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
   /** On a still GPU page, run `count` canvas frames `deltaMs` apart; resolves once the last presented. */
-  advanceFrames?(options: PageRef & { count: number; deltaMs: number }): Promise<void>;
+  advanceFrames(options: PageRef & { count: number; deltaMs: number }): Promise<void>;
   /** On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented. */
-  advanceTime?(options: PageRef & { ms: number }): Promise<void>;
+  advanceTime(options: PageRef & { ms: number }): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev host pointer`). */
   readonly pointer: PagePointer;
   /** App-window keyboard input (`lxdev host key`). */

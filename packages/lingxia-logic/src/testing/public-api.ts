@@ -772,7 +772,7 @@ const UPLOAD_TASK_API = ["result", "cancel"] as const;
 const COMPRESS_VIDEO_TASK_API = ["result", "cancel"] as const;
 const HOST_UPDATE_INFO_API = ['apply', 'releaseNotes', 'size', 'version', 'via'] as const;
 const HOST_UPDATE_TASK_API = ["result"] as const;
-const PREVIEW_MEDIA_API = ['current', 'onChange', 'opened', 'result'] as const;
+const PREVIEW_MEDIA_API = ['current', 'opened', 'result'] as const;
 const PAGE_SURFACE_API = [
   'alive',
   'close',

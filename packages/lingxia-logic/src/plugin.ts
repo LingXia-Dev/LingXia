@@ -123,6 +123,7 @@ export interface PluginFlowApi {
    * ```
    * @throws {E_INVALID_STATE} The host lxapp is hidden or another plugin flow is already open.
    * @throws {E_NOT_FOUND} `page` is not declared in `lxplugin.json`.
+   * @supports nav.window
    * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows: `reason` `'placementUnsupported'`.
    */
   open<N extends ConfiguredPageName>(

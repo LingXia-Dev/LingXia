@@ -81,7 +81,7 @@ export function render({ data, actions }: View) {
               }
             >
               <MetadataList label={t('device.getNetworkType')} data-testid="device-network" items={[
-                { id: 'connected', label: t('device.connected'), value: yesNo(network.isConnected) },
+                { id: 'connected', label: t('device.connected'), value: yesNo(network.connected) },
                 { id: 'type', label: t('device.networkType'), value: shown(network.networkType) },
               ]} />
             </Section>
@@ -108,7 +108,7 @@ export function render({ data, actions }: View) {
               </view>
               <MetadataList label={t('device.networkStatusListener')} data-testid="device-network" items={[
                 { id: 'listening', label: t('device.listening'), value: yesNo(Boolean(data.networkListening)) },
-                { id: 'connected', label: t('device.connected'), value: yesNo(changed.isConnected) },
+                { id: 'connected', label: t('device.connected'), value: yesNo(changed.connected) },
                 { id: 'networkType', label: t('device.networkType'), value: shown(changed.networkType) },
                 { id: 'IPv4', label: "IPv4", value: shown(changed.ipv4) },
                 { id: 'IPv6', label: "IPv6", value: shown(changed.ipv6) },

@@ -134,7 +134,7 @@ async fn open_file_with_viewer(
 }
 
 /// Open a local file for the person to read; its type comes from the path's
-/// extension, or `mimeType`. Resolves once it is shown.
+/// extension, or `type`. Resolves once it is shown.
 ///
 /// @example
 /// ```ts
@@ -168,12 +168,12 @@ async fn open_file_scoped(
                 })?;
             match key.as_str() {
                 "viewer" => viewer = value,
-                "mimeType" => mime_type = value,
+                "type" => mime_type = value,
                 // `placement` is the name a surface API would use; a file has a viewer instead.
                 _ => {
                     return Err(js_error_from_business_code_with_detail(
                         1002,
-                        format!("openFile has no option '{key}'; it accepts 'viewer', 'mimeType'"),
+                        format!("openFile has no option '{key}'; it accepts 'viewer', 'type'"),
                     ));
                 }
             }

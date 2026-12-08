@@ -64,7 +64,7 @@ argumentContracts({
       ['ftp url', ['ftp://example.com/a'], 'E_INVALID_ARG'],
       ['options not object', [url, 'x'], 'E_INVALID_ARG'],
       ['unknown method', [url, { method: 'NOT A METHOD' }], 'E_INVALID_ARG'],
-      ['negative timeout', [url, { timeout: -1 }], 'E_INVALID_ARG'],
+      ['negative startTimeoutMs', [url, { startTimeoutMs: -1 }], 'E_INVALID_ARG'],
       ['signal not a signal', [url, { signal: {} }], 'E_INVALID_ARG'],
     ],
   },
