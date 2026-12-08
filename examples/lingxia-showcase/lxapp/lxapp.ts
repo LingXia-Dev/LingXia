@@ -117,15 +117,6 @@ export default defineApp({
     };
     lx.app.language.watch(() => applyChrome());
 
-    lx.app.update.onReady(async () => {
-      const applyNow = await lx.ui.confirm({
-        title: lx.app.t('app.update.title'),
-        message: lx.app.t('app.update.body'),
-        cancelText: lx.app.t('app.update.later'),
-        confirmText: lx.app.t('app.update.apply'),
-      });
-      if (applyNow) lx.app.update.apply();
-    });
     lx.app.update.onFailed((info) => {
       console.warn('Update failed', info);
     });

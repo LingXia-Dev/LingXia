@@ -323,22 +323,6 @@
     "defaultMessage": "Terminal Settings",
     "description": "A sidebar action."
   },
-  "app.update.apply": {
-    "defaultMessage": "Apply",
-    "description": "The update prompt's button that applies the update."
-  },
-  "app.update.body": {
-    "defaultMessage": "A new version is ready. Apply now?",
-    "description": "The update prompt's message."
-  },
-  "app.update.later": {
-    "defaultMessage": "Later",
-    "description": "The update prompt's button that waits."
-  },
-  "app.update.title": {
-    "defaultMessage": "Update Available",
-    "description": "The update prompt's title."
-  },
   "audio.beep": {
     "defaultMessage": "Beep",
     "description": "Center-panned sound effect button."

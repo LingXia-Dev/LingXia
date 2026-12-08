@@ -242,18 +242,6 @@
   "app.sidebar.terminalSettings": {
     "defaultMessage": "终端设置"
   },
-  "app.update.apply": {
-    "defaultMessage": "应用"
-  },
-  "app.update.body": {
-    "defaultMessage": "新版本已就绪，现在应用？"
-  },
-  "app.update.later": {
-    "defaultMessage": "稍后"
-  },
-  "app.update.title": {
-    "defaultMessage": "有新版本"
-  },
   "audio.beep": {
     "defaultMessage": "提示音"
   },
