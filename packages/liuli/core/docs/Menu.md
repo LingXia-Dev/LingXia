@@ -562,7 +562,7 @@ export function ContextSubmenu() {
 | `onOpenChange` | `((open: boolean) => void)` |  | Runs when the menu opens and when it closes, however it closes. |
 | `header` | `Child` |  | Above the rows and not one of them: a search field, a title. Arrow keys do not reach it. |
 | `footer` | `Child` |  | Under the rows and not one of them: a note, a button that manages the list. |
-| `keepOpen` | `boolean` | `false` | Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows always keep it open, and a row that goes to a page always closes it. |
+| `keepOpen` | `boolean` | `false` | Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows keep it open unless their own `keepOpen` is false, and a row that goes to a page always closes it. |
 | `panelClassName` | `string` |  | Classes for the menu panel. |
 | `data-testid` | `string` |  | On the trigger (the wrapper, or a Button or Link child without a test id of its own) or the target's wrapper. The menu gets `<testid>-panel`. |
 | `openOn` | `"context" \| "press"` | `'press'` | What opens the menu. `press`: `children` is its trigger. `context`: `children` is what the menu is for, a row, a card or a picture, and a long press, a secondary click or the Menu key on it opens the menu there. |
@@ -605,6 +605,7 @@ export function ContextSubmenu() {
 | `value` (required) | `boolean` |  |  |
 | `indeterminate` | `boolean` | `false` | Stands for a set that is partly on, such as "All labels": draws a dash and is read as mixed. A press asks for all. |
 | `onChange` (required) | `(value: boolean) => void` |  | Runs with the new state. |
+| `keepOpen` | `boolean` | `true` | Leaves the menu open after a choice, so the change can be seen; `false` closes it, for a one-off choice. Unlike an action row's, on unless turned off. |
 | `disabled` | `boolean` | `false` |  |
 | `data-testid` | `string` |  |  |
 
@@ -616,6 +617,7 @@ export function ContextSubmenu() {
 | `label` | `string` |  | Names the choices for assistive tech when the menu's label does not, as in a menu with other rows. |
 | `value` (required) | `string \| null` |  | The checked option's value; `null` while none is. |
 | `onChange` (required) | `(value: string) => void` |  | Runs with the value of the option chosen. |
+| `keepOpen` | `boolean` | `true` | Leaves the menu open after a choice, so the change can be seen; `false` closes it, as for a sort order. Unlike an action row's, on unless turned off. |
 | `options` (required) | `readonly MenuRadioOption[]` |  |  |
 
 ## MenuRadioOption props
@@ -675,7 +677,7 @@ export function ContextSubmenu() {
 - A tap outside, Escape and back close the menu; that tap reaches nothing else.
 - On a narrow screen, or docked, the row that opens a submenu and the row that goes back are menu items that keep the menu open, so the arrow keys reach them; Escape and back go up one level before they close the menu.
 - While a submenu takes the panel the menu is named by the submenu, so a screen reader says where it is.
-- A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row's own `keepOpen={false}` still closes it.
+- A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row's own `keepOpen={false}` still closes it. A checkbox or radio row with `keepOpen: false` closes the menu on choice.
 - When a row has an icon, every row in that panel keeps an icon's width at its start, so the labels share one edge.
 - A screen reader user asks for a context menu with the platform's own gesture for it; after a long press the same finger does not also press the thing.
 

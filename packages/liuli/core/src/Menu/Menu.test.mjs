@@ -101,6 +101,39 @@ test('Checkable: a checkbox item flips; a radio item checks one; the check is dr
   assert.equal(screen.getByTestId('group-Day').props.ariaChecked, 0);
 });
 
+test('keepOpen false on a radio row closes the menu on choice, and on a checkbox row; left unset they keep it open, the trigger opens it again', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Menu } from '@liulidesign/core/Menu';
+    export function render() {
+      const sort = useLocal('name');
+      const wrap = useLocal(false);
+      const grid = useLocal(false);
+      return (
+        <page>
+          <text data-testid="state">{sort.value} {String(wrap.value)} {String(grid.value)}</text>
+          <Menu label="View" items={[
+            { type: 'radio', label: 'Sort by', value: sort.value, onChange: sort.set, keepOpen: false, options: [{ value: 'name', label: 'Name', 'data-testid': 'name' }, { value: 'date', label: 'Date', 'data-testid': 'date' }] },
+            { type: 'checkbox', label: 'Wrap lines', value: wrap.value, onChange: wrap.set, keepOpen: false, 'data-testid': 'wrap' },
+            { type: 'checkbox', label: 'Show grid', value: grid.value, onChange: grid.set, 'data-testid': 'grid' },
+          ]} data-testid="view"><text>View</text></Menu>
+        </page>
+      );
+    }
+  `);
+  screen.press(screen.getByTestId('view'));
+  screen.press(screen.getByTestId('grid'));
+  assert.equal(menus(screen).length, 1, 'a checkable row keeps it open by default');
+  screen.press(screen.getByTestId('date'));
+  assert.equal(textOf(screen.getByTestId('state')), 'date false true');
+  assert.equal(menus(screen).length, 0, 'the radio row closes it');
+  screen.press(screen.getByTestId('view'));
+  assert.equal(menus(screen).length, 1, 'the trigger opens it again');
+  screen.press(screen.getByTestId('wrap'));
+  assert.equal(textOf(screen.getByTestId('state')), 'date true true');
+  assert.equal(menus(screen).length, 0, 'the checkbox row closes it');
+});
+
 test('StateMixed: a set partly on reads as mixed with a dash; a press turns all on, then all off', async () => {
   const screen = await renderExample('Menu/Menu', 'StateMixed');
   screen.press(screen.getByTestId('labels-menu'));

@@ -65,6 +65,8 @@ export const hasParts = new Set([
 // Booleans that default to true outside has*/default*, by `Owner.name`, each with the clause that allows it.
 export const defaultTrue = new Map([
   ['DialogProps.modal', 'rule 2 (e): Dialog modal'],
+  ['MenuCheckboxData.keepOpen', 'rule 2 (e): a checkable menu row shows its change'],
+  ['MenuRadioData.keepOpen', 'rule 2 (e): a checkable menu row shows its change'],
   ['JinshuEditorProps.confirmLeave', 'rule 2 (c): a safeguard'],
   ['JinshuSourceOptions.guardLargeAgentEdits', 'rule 2 (c): a safeguard'],
   ['GestureOptions.enabled', 'rule 2 (d): switches the hook'],

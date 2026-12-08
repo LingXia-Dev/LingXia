@@ -13991,7 +13991,7 @@
           "name": "keepOpen",
           "type": "boolean",
           "required": false,
-          "description": "Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows always keep it open, and a row that goes to a page always closes it.",
+          "description": "Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows keep it open unless their own `keepOpen` is false, and a row that goes to a page always closes it.",
           "default": "false"
         },
         {
@@ -14212,6 +14212,13 @@
             "description": "Runs with the new state."
           },
           {
+            "name": "keepOpen",
+            "type": "boolean",
+            "required": false,
+            "description": "Leaves the menu open after a choice, so the change can be seen; `false` closes it, for a one-off choice. Unlike an action row's, on unless turned off.",
+            "default": "true"
+          },
+          {
             "name": "disabled",
             "type": "boolean",
             "required": false,
@@ -14249,6 +14256,13 @@
             "type": "(value: string) => void",
             "required": true,
             "description": "Runs with the value of the option chosen."
+          },
+          {
+            "name": "keepOpen",
+            "type": "boolean",
+            "required": false,
+            "description": "Leaves the menu open after a choice, so the change can be seen; `false` closes it, as for a sort order. Unlike an action row's, on unless turned off.",
+            "default": "true"
           },
           {
             "name": "options",
@@ -14428,7 +14442,7 @@
           "A tap outside, Escape and back close the menu; that tap reaches nothing else.",
           "On a narrow screen, or docked, the row that opens a submenu and the row that goes back are menu items that keep the menu open, so the arrow keys reach them; Escape and back go up one level before they close the menu.",
           "While a submenu takes the panel the menu is named by the submenu, so a screen reader says where it is.",
-          "A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row's own `keepOpen={false}` still closes it.",
+          "A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row's own `keepOpen={false}` still closes it. A checkbox or radio row with `keepOpen: false` closes the menu on choice.",
           "When a row has an icon, every row in that panel keeps an icon's width at its start, so the labels share one edge.",
           "A screen reader user asks for a context menu with the platform's own gesture for it; after a long press the same finger does not also press the thing."
         ]

@@ -35,7 +35,7 @@ export interface MenuItemData {
   'data-testid'?: string;
 }
 
-/** A row that turns one option on or off, checked at its end. Choosing it keeps the menu open. */
+/** A row that turns one option on or off, checked at its end. Choosing it keeps the menu open, unless `keepOpen` is false. */
 export interface MenuCheckboxData {
   type: 'checkbox';
   /** Keys the row, as an action's `id` does. */
@@ -51,6 +51,8 @@ export interface MenuCheckboxData {
   indeterminate?: boolean;
   /** Runs with the new state. */
   onChange: (value: boolean) => void;
+  /** Leaves the menu open after a choice, so the change can be seen; `false` closes it, for a one-off choice. Unlike an action row's, on unless turned off. @default true */
+  keepOpen?: boolean;
   /** @default false */
   disabled?: boolean;
   'data-testid'?: string;
@@ -69,7 +71,7 @@ export interface MenuRadioOption {
   'data-testid'?: string;
 }
 
-/** Rows of which one is checked, at its end. Choosing one keeps the menu open. */
+/** Rows of which one is checked, at its end. Choosing one keeps the menu open, unless `keepOpen` is false. */
 export interface MenuRadioData {
   type: 'radio';
   /** Names the choices for assistive tech when the menu's label does not, as in a menu with other rows. */
@@ -78,6 +80,8 @@ export interface MenuRadioData {
   value: string | null;
   /** Runs with the value of the option chosen. */
   onChange: (value: string) => void;
+  /** Leaves the menu open after a choice, so the change can be seen; `false` closes it, as for a sort order. Unlike an action row's, on unless turned off. @default true */
+  keepOpen?: boolean;
   options: readonly MenuRadioOption[];
 }
 
@@ -102,7 +106,7 @@ interface MenuOwnProps {
   header?: Child;
   /** Under the rows and not one of them: a note, a button that manages the list. */
   footer?: Child;
-  /** Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows always keep it open, and a row that goes to a page always closes it. @default false */
+  /** Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows keep it open unless their own `keepOpen` is false, and a row that goes to a page always closes it. @default false */
   keepOpen?: boolean;
   /** Classes for the menu panel. */
   panelClassName?: string;

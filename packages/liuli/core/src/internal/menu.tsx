@@ -19,6 +19,8 @@ const areas = {
 const MenuSize = createContext<ButtonSize | null>(null);
 /** The menu stays open when a row is chosen. */
 const KeepOpen = createContext(false);
+/** Closes the menu: for a checkable row that does not keep it open, which the engine leaves open. */
+const CloseMenu = createContext<() => void>(() => {});
 
 /**
  * A panel's icon column: whether its rows keep an icon's width at their start, and what its rows found as they
@@ -100,13 +102,15 @@ interface PanelProps {
 }
 
 /** The rows' state, around a panel. */
-function RowState({ size, drill, column, keepOpen, children }: { size: ButtonSize; drill: DrillState; column: Column; keepOpen: boolean; children: JSX.Element }) {
+function RowState({ size, drill, column, keepOpen, close, children }: { size: ButtonSize; drill: DrillState; column: Column; keepOpen: boolean; close: () => void; children: JSX.Element }) {
   return (
     <MenuSize.Provider value={size}>
       <KeepOpen.Provider value={keepOpen}>
-        <Drill.Provider value={drill}>
-          <IconColumn.Provider value={column}>{children}</IconColumn.Provider>
-        </Drill.Provider>
+        <CloseMenu.Provider value={close}>
+          <Drill.Provider value={drill}>
+            <IconColumn.Provider value={column}>{children}</IconColumn.Provider>
+          </Drill.Provider>
+        </CloseMenu.Provider>
       </KeepOpen.Provider>
     </MenuSize.Provider>
   );
@@ -116,7 +120,7 @@ function RowState({ size, drill, column, keepOpen, children }: { size: ButtonSiz
  * What a panel holds, built only while its menu is open: a docked title, the header, the rows and the footer,
  * inside the rows' state. A closed menu is its trigger and an empty popover.
  */
-function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, keepOpen = false }: {
+function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, keepOpen = false, close }: {
   size: ButtonSize;
   drill: DrillState;
   seen: Local<boolean>;
@@ -126,13 +130,14 @@ function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, ke
   rows?: Child;
   entries?: readonly MenuEntry[];
   keepOpen?: boolean;
+  close: () => void;
 }) {
   const column = iconColumn(entries, seen);
   return (
     <>
       {title !== undefined && <text aria-hidden className={r.title.base}>{title}</text>}
       {header !== undefined && <view className={r.header.base}>{header}</view>}
-      <RowState size={size} drill={drill} column={column.value} keepOpen={keepOpen}>
+      <RowState size={size} drill={drill} column={column.value} keepOpen={keepOpen} close={close}>
         <view onLayout={column.sync} className={r.items.base}>{rows ?? menuRows('Menu', entries ?? [])}</view>
       </RowState>
       {footer !== undefined && <view className={r.footer.base}>{footer}</view>}
@@ -153,6 +158,9 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
   const isCompact = useView().env.sizeClass === 'compact';
   const drill = useDrill(label, isCompact);
   const seen = useLocal(false);
+  // Uncontrolled, the menu's own cell holds it open, so a row can close it.
+  const own = useLocal(false);
+  const close = () => { drill.reset(); own.set(false); onOpenChange?.(false); };
   return (
     <>
       {wired({ wiring: { popoverTarget: id, id: triggerId }, 'data-testid': testId, ...data, children: trigger })}
@@ -160,7 +168,7 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
         id={id}
         role="menu"
         aria-label={drill.name}
-        open={open}
+        {...(open === undefined ? { bind: own } : { open })}
         // Opened from code it has no invoker to sit against, so it names its trigger.
         anchor={open !== undefined && carriesId(trigger) ? triggerId : undefined}
         // A menu that closes forgets which submenu it was showing.
@@ -171,7 +179,7 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
         style={{ positionArea: areas[placement][alignment] }}
         className={cx(r.menu.base, r.menu.panel, r.menu.offset[placement], isCompact && r.menu.drill, panelClassName)}
       >
-        <MenuPanel size={size} drill={drill.state} seen={seen} header={header} footer={footer} rows={rows} entries={entries} keepOpen={keepOpen} />
+        <MenuPanel size={size} drill={drill.state} seen={seen} header={header} footer={footer} rows={rows} entries={entries} keepOpen={keepOpen} close={close} />
       </popover>
     </>
   );
@@ -196,6 +204,7 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
   // From a finger the sheet has no room beside a row: a submenu takes its place.
   const drill = useDrill(label, isDocked);
   const seen = useLocal(false);
+  const close = () => { ask.set(null); drill.reset(); onOpenChange?.(false); };
   // At a point: opening toward the inline end (leftward in RTL), kept inside the page by the menu's
   // measured width (its 192 pt minimum until measured), and opening upward in the lower part of it.
   const box = useElement();
@@ -219,14 +228,14 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
         aria-label={drill.name}
         open={ask.value !== null}
         // A menu that closes forgets which submenu it was showing; Escape or back inside one goes up a level.
-        onOpenChange={open => { if (!open) { ask.set(null); drill.reset(); onOpenChange?.(false); } }}
+        onOpenChange={open => { if (!open) close(); }}
         onCloseRequest={event => { if (drill.isDrilled) { event.preventDefault(); drill.back(); } }}
         data-testid={testId && `${testId}-panel`}
         ref={box}
         style={place}
         className={cx(r.menu.base, isDocked ? r.menu.docked : cx(r.menu.panel, r.menu.point, r.menu.from[isUpward ? 'above' : 'below']), panelClassName)}
       >
-        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} keepOpen={keepOpen} />
+        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} keepOpen={keepOpen} close={close} />
       </popover>
     </>
   );
@@ -372,27 +381,27 @@ export function ActionRow(props: {
 }
 
 /** A checkbox row; also what a ButtonGroup's overflowed ToggleButton draws. */
-export function CheckboxRow({ label, description, icon, value: isChecked, indeterminate = false, onChange, disabled = false, 'data-testid': testId }: MenuCheckboxData) {
+export function CheckboxRow({ label, description, icon, value: isChecked, indeterminate = false, onChange, keepOpen = true, disabled = false, 'data-testid': testId }: MenuCheckboxData) {
   const isMixed = indeterminate && !isChecked;
   return (
-    <CheckableRow role="menuitemcheckbox" label={label} description={description} icon={icon} isChecked={isChecked} isMixed={isMixed} disabled={disabled}
+    <CheckableRow role="menuitemcheckbox" label={label} description={description} icon={icon} isChecked={isChecked} isMixed={isMixed} disabled={disabled} keepOpen={keepOpen}
       onClick={() => onChange(isMixed || !isChecked)} testId={testId} />
   );
 }
 
-function RadioRows({ label, value, onChange, options }: MenuRadioData) {
+function RadioRows({ label, value, onChange, keepOpen = true, options }: MenuRadioData) {
   if (isReplaced(useContext(Drill))) return null;
   return (
     <view role="group" aria-label={label} className={r.radioGroup.base}>
       {options.map(option => (
-        <CheckableRow key={option.value} role="menuitemradio" label={option.label} description={option.description} isChecked={value === option.value} disabled={option.disabled ?? false}
+        <CheckableRow key={option.value} role="menuitemradio" label={option.label} description={option.description} isChecked={value === option.value} disabled={option.disabled ?? false} keepOpen={keepOpen}
           onClick={() => { if (value !== option.value) onChange(option.value); }} testId={option['data-testid']} />
       ))}
     </view>
   );
 }
 
-/** A checkbox or radio row, checked at its end; it keeps the menu open so the change can be seen. */
+/** A checkbox or radio row, checked at its end; unless `keepOpen` is off it keeps the menu open so the change can be seen. */
 function CheckableRow(props: {
   role: 'menuitemcheckbox' | 'menuitemradio';
   label: string;
@@ -401,11 +410,13 @@ function CheckableRow(props: {
   isChecked: boolean;
   isMixed?: boolean;
   disabled: boolean;
+  keepOpen: boolean;
   onClick: () => void;
   testId: string | undefined;
 }) {
   const size = useContext(MenuSize)!;
   const drill = useContext(Drill);
+  const close = useContext(CloseMenu);
   const descriptionId = `${useId()}-description`;
   if (isReplaced(drill)) return null;
   return (
@@ -415,7 +426,7 @@ function CheckableRow(props: {
       aria-label={props.label}
       aria-describedby={props.description !== undefined ? descriptionId : undefined}
       disabled={props.disabled}
-      onClick={props.onClick}
+      onClick={props.keepOpen ? props.onClick : () => { props.onClick(); close(); }}
       data-testid={props.testId}
       className={cx(r.item.base, r.item.size[size])}
     >
