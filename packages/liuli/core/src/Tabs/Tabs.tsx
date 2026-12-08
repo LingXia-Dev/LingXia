@@ -6,8 +6,8 @@ import { dataOf } from '../internal/data';
 import { useBoxes } from '../internal/boxes';
 import { warnOnce } from '../internal/warn';
 
-/** `equal` shares the row; `content` makes each tab as wide as its label. Either row scrolls when the labels do not fit. */
-export type TabsWidth = 'equal' | 'content';
+/** `fill` shares the row; `content` makes each tab as wide as its label. Either row scrolls when the labels do not fit. */
+export type TabsWidth = 'fill' | 'content';
 
 export type TabItem = {
   /** What `value` and `onChange` carry. */
@@ -53,7 +53,7 @@ export type TabsProps = TabsBinding & {
   label: string;
   /** The tabs, in order. */
   items: readonly TabItem[];
-  /** How wide a tab is. `content` suits many tabs or long labels. @default 'equal' */
+  /** How wide a tab is. `content` suits many tabs or long labels. @default 'fill' */
   tabWidth?: TabsWidth;
   /** The chosen tab's panel. */
   children?: Child;
@@ -63,7 +63,7 @@ export type TabsProps = TabsBinding & {
 };
 
 /** Tabs over one panel: one Tab stop for the row, arrows move between tabs and choose on arrival. */
-export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabWidth: width = 'equal', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
+export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabWidth: width = 'fill', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();
@@ -84,7 +84,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
   const overflows = room !== undefined && isMeasured && total > room + 0.5;
   const share = 100 / Math.max(1, items.length);
-  const place = index < 0 ? undefined : width === 'equal' && (!isMeasured || isEven)
+  const place = index < 0 ? undefined : width === 'fill' && (!isMeasured || isEven)
     ? { width: `${share}%` as const, translate: [`${index * 100}%`, 0] as const }
     : isMeasured
       ? { width: widths[index], translate: [widths.slice(0, index).reduce<number>((sum, each) => sum + (each ?? 0), 0), 0] as const }

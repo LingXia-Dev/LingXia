@@ -100,7 +100,7 @@ export function Fitted() {
 | `onChange` | `((value: string) => void)` |  | Runs with the tab chosen by a tap or by arrowing onto it. |
 | `label` (required) | `string` |  | Names the tab list for assistive tech: "Range", "Sections". |
 | `items` (required) | `readonly TabItem[]` |  | The tabs, in order. |
-| `tabWidth` | `TabsWidth` | `'equal'` | How wide a tab is. `content` suits many tabs or long labels. |
+| `tabWidth` | `TabsWidth` | `'fill'` | How wide a tab is. `content` suits many tabs or long labels. |
 | `children` | `Child` |  | The chosen tab's panel. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the tab list; each tab gets `<testid>-<value>`, the panel `<testid>-panel`. |

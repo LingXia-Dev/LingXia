@@ -158,7 +158,7 @@ export function Filter() {
 | `label` (required) | `string` |  | Names the group for assistive tech: "Units", "Sort". |
 | `items` (required) | `readonly SegmentedOption<V>[]` |  | Two to five choices, in order; they stack when the row cannot hold them. |
 | `size` | `SegmentedControlSize` | `'md'` |  |
-| `layout` | `SegmentedControlLayout` | `'fill'` |  |
+| `width` | `SegmentedControlWidth` | `'fill'` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; each segment gets `<testid>-<value>`. |
 

@@ -72,7 +72,7 @@ export function Hug() {
       <text className="text-body font-semibold text-text">Comments</text>
       <SegmentedControl
         label="Sort"
-        layout="hug"
+        width="content"
         size="sm"
         items={[{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'liked', label: 'Most liked' }]}
         bind={order}

@@ -4380,12 +4380,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
-        "name": "layout",
+        "name": "width",
         "required": false,
         "kind": "choice",
         "options": [
-          "fill",
-          "hug"
+          "content",
+          "fill"
         ]
       }
     ],
@@ -4902,7 +4902,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "choice",
         "options": [
           "content",
-          "equal"
+          "fill"
         ]
       }
     ],

@@ -172,7 +172,7 @@ export function Schedule(props: ScheduleProps) {
   const controls = (
     <view className={r.controls.base}>
       {views.length > 1 && (
-        <SegmentedControl label={liuliText('@liuli.schedule.view')} size="sm" layout="hug" value={view} onChange={next => setView(next as ScheduleView)}
+        <SegmentedControl label={liuliText('@liuli.schedule.view')} size="sm" width="content" value={view} onChange={next => setView(next as ScheduleView)}
           items={views.map(each => ({ value: each, label: liuliText(`@liuli.schedule.${each}`) }))} />
       )}
       <Button label={liuliText('@liuli.schedule.today')} size="sm" variant="ghost" onClick={() => setDate(today)} data-testid={testId && `${testId}-today`} />

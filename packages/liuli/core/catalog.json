@@ -20205,13 +20205,13 @@
           "default": "'md'"
         },
         {
-          "name": "layout",
-          "type": "SegmentedControlLayout",
+          "name": "width",
+          "type": "SegmentedControlWidth",
           "required": false,
           "description": "",
           "values": [
-            "fill",
-            "hug"
+            "content",
+            "fill"
           ],
           "default": "'fill'"
         },
@@ -23629,9 +23629,9 @@
           "description": "How wide a tab is. `content` suits many tabs or long labels.",
           "values": [
             "content",
-            "equal"
+            "fill"
           ],
-          "default": "'equal'"
+          "default": "'fill'"
         },
         {
           "name": "children",
