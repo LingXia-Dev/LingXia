@@ -2,8 +2,8 @@ use lingxia_error::Error;
 pub use lingxia_platform::traits::UserChoice;
 pub use lingxia_platform::traits::media_interaction::{
     CameraFacing, MediaKind, MediaObjectFit, MediaPicker, MediaQuality, MediaSource, PickMediaMode,
-    PickMediaRequest, PickedMedia, PreviewMediaAdvance, PreviewMediaItem, PreviewMediaRequest,
-    SaveMediaRequest, ScanCodeRequest, ScanType, ScannedCode,
+    PickMediaRequest, PickedMedia, PreviewEnd, PreviewEnding, PreviewMedia, PreviewMediaAdvance,
+    PreviewMediaItem, PreviewSession, SaveMediaRequest, ScanCodeRequest, ScanType, ScannedCode,
 };
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -15,15 +15,11 @@ pub async fn pick_media(
     runtime.pick_media(request).await
 }
 
-pub fn preview_media(
-    runtime: &(impl MediaPicker + ?Sized),
-    request: PreviewMediaRequest,
-) -> Result<()> {
-    runtime.preview_media(request)
-}
-
-pub fn cancel_preview(runtime: &(impl MediaPicker + ?Sized), callback_id: u64) -> Result<()> {
-    runtime.cancel_preview(callback_id)
+pub fn preview_media<P: MediaPicker>(
+    runtime: std::sync::Arc<P>,
+    request: PreviewMedia,
+) -> Result<PreviewSession> {
+    lingxia_platform::traits::media_interaction::preview_media(runtime, request)
 }
 
 pub async fn scan_code(

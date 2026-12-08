@@ -17,14 +17,14 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 impl MediaPicker for Platform {
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         match preview_media_impl(request) {
             Ok(()) => Ok(()),
             Err(e) => Err(Error::internal(format!("Failed to preview media: {}", e))),
         }
     }
 
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
         let media_class_ref =
             super::get_cached_class(super::CachedClass::LxAppMedia).map_err(|e| {
                 Error::internal(format!("Failed to get cached Java class LxAppMedia: {}", e))
@@ -369,12 +369,12 @@ impl MediaTools for Platform {
             .map_err(|e| Error::internal(format!("extract_video_thumbnail failed: {}", e)))
     }
 
-    fn compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
         compress_video_impl(request)
             .map_err(|e| Error::internal(format!("compress_video failed: {}", e)))
     }
 
-    fn cancel_compress_video(&self, callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, callback_id: u64) -> Result<(), Error> {
         cancel_compress_video_impl(callback_id)
             .map_err(|e| Error::internal(format!("cancel_compress_video failed: {}", e)))
     }

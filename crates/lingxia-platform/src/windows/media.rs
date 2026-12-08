@@ -21,11 +21,11 @@ use crate::traits::media_runtime::{
 use lingxia_error::Error;
 
 impl MediaPicker for Platform {
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         super::media_preview::open_preview(request).map_err(Error::internal)
     }
 
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
         super::media_preview::cancel_preview(callback_id).map_err(Error::internal)
     }
 
@@ -191,7 +191,7 @@ impl MediaTools for Platform {
         crate::desktop::image::compress_image_desktop(request)
     }
 
-    fn compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
         // Resolve the source up front so a bad URI fails synchronously (the
         // caller treats `Err` as "job rejected"); the transcode itself runs on
         // a worker thread and reports back through the request's callbacks.
@@ -222,7 +222,7 @@ impl MediaTools for Platform {
         Ok(())
     }
 
-    fn cancel_compress_video(&self, callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, callback_id: u64) -> Result<(), Error> {
         if let Some(cancel) = compress_cancel_registry().lock().unwrap().get(&callback_id) {
             cancel.store(true, Ordering::SeqCst);
         }

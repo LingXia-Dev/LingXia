@@ -782,11 +782,11 @@ impl Location for FakePlatform {
 }
 
 impl MediaPicker for FakePlatform {
-    fn preview_media(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
+    fn start_native_preview(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
         self.other("preview_media")
     }
 
-    fn cancel_preview(&self, _callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, _callback_id: u64) -> Result<(), Error> {
         self.other("cancel_preview")
     }
 
@@ -857,11 +857,11 @@ impl MediaTools for FakePlatform {
         self.unanswered("compress_image")
     }
 
-    fn compress_video(&self, _request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, _request: &CompressVideoRequest) -> Result<(), Error> {
         self.unanswered("compress_video")
     }
 
-    fn cancel_compress_video(&self, _callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, _callback_id: u64) -> Result<(), Error> {
         self.other("cancel_compress_video")
     }
 

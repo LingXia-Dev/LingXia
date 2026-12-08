@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use lingxia_error::Error;
 use lingxia_platform::traits::media_runtime::{
-    CompressImageRequest as PlatformCompressImageRequest,
-    CompressVideoRequest as PlatformCompressVideoRequest,
+    CompressEnd, CompressImageRequest as PlatformCompressImageRequest,
+    CompressVideo as PlatformCompressVideo,
     ExtractVideoThumbnailRequest as PlatformExtractVideoThumbnailRequest, MediaTools,
     VideoCompressQuality as PlatformVideoCompressQuality,
 };
@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 
 pub use lingxia_service::media::{
     CameraFacing, MediaKind, MediaObjectFit, MediaQuality, MediaSource, PickMediaMode,
-    PickMediaRequest, PreviewMediaAdvance, PreviewMediaItem, PreviewMediaRequest, SaveMediaRequest,
-    ScanCodeRequest, ScanType,
+    PickMediaRequest, PreviewEnd, PreviewEnding, PreviewMedia, PreviewMediaAdvance,
+    PreviewMediaItem, PreviewSession, SaveMediaRequest, ScanCodeRequest, ScanType,
 };
 pub use lingxia_service::media::{ScannedCode, UserChoice};
 
@@ -101,16 +101,10 @@ pub async fn copy_picked_media_to_file(
         .await
 }
 
-/// Opens LingXia's native media preview UI.
-pub fn preview(request: PreviewMediaRequest) -> crate::Result<()> {
-    let runtime = crate::runtime::platform()?;
-    lingxia_service::media::preview_media(&*runtime, request)
-}
-
-/// Cancels an active media preview callback sequence.
-pub fn cancel_preview(callback_id: u64) -> crate::Result<()> {
-    let runtime = crate::runtime::platform()?;
-    lingxia_service::media::cancel_preview(&*runtime, callback_id)
+/// Opens LingXia's native media preview UI. Dropping the session's ending
+/// before it finishes closes the preview.
+pub fn preview(request: PreviewMedia) -> crate::Result<PreviewSession> {
+    lingxia_service::media::preview_media(crate::runtime::platform()?, request)
 }
 
 /// Opens a scanner; `Dismissed` when the person closes it.
@@ -337,76 +331,32 @@ pub async fn extract_video_thumbnail(
     })
 }
 
-/// Completion payload sent by the platform natives.
-#[derive(Deserialize)]
-struct NativeCompressVideoResult {
-    success: bool,
-    error: Option<String>,
-    path: Option<String>,
-    width: Option<u32>,
-    height: Option<u32>,
-    #[serde(rename = "durationMs")]
-    duration_ms: Option<u64>,
-    size: Option<u64>,
-    #[serde(rename = "mimeType")]
-    mime_type: Option<String>,
-}
-
 /// Compresses a video to `output_path` and returns its resulting metadata.
-///
-/// Blocks the calling thread until the transcode finishes.
-pub fn compress_video(input: CompressVideo) -> crate::Result<CompressedVideo> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let callback_id = lingxia_messaging::register_handler(move |result| {
-        let _ = tx.send(result);
-    });
-
-    let request = PlatformCompressVideoRequest {
+/// Dropping the future before it resolves cancels the transcode.
+pub async fn compress_video(input: CompressVideo) -> crate::Result<CompressedVideo> {
+    let request = PlatformCompressVideo {
         source_uri: input.source_path,
         quality: input.quality.map(Into::into),
         bitrate_kbps: input.bitrate_kbps,
         fps: input.fps,
         resolution_ratio: input.resolution_ratio,
         output_path: PathBuf::from(input.output_path),
-        progress_callback_id: 0,
-        callback_id,
     };
-
-    let platform = crate::runtime::platform()?;
-    if let Err(err) = platform.compress_video(&request) {
-        lingxia_messaging::remove_callback(callback_id);
-        return Err(err);
+    let job = lingxia_platform::traits::media_runtime::compress_video(
+        crate::runtime::platform()?,
+        request,
+    )?;
+    match job.finish().await? {
+        CompressEnd::Done(report) => Ok(CompressedVideo {
+            path: report.path.unwrap_or_default(),
+            width: report.width.unwrap_or(0),
+            height: report.height.unwrap_or(0),
+            duration_ms: report.duration_ms.unwrap_or(0),
+            size: report.size.unwrap_or(0),
+            mime_type: report.mime_type.filter(|m| !m.is_empty()),
+        }),
+        CompressEnd::Failed(message) => Err(crate::Error::internal(message)),
     }
-
-    let completion = rx.recv().map_err(|_| {
-        crate::Error::internal("compressVideo completion channel closed unexpectedly")
-    })?;
-    let json = match completion {
-        lingxia_messaging::CallbackResult::Success(json) => json,
-        lingxia_messaging::CallbackResult::Error(code) => {
-            return Err(crate::Error::internal(format!(
-                "compressVideo failed with code {code}"
-            )));
-        }
-    };
-    let parsed: NativeCompressVideoResult = serde_json::from_str(&json).map_err(|err| {
-        crate::Error::internal(format!("compressVideo returned invalid payload: {err}"))
-    })?;
-    if !parsed.success {
-        return Err(crate::Error::internal(
-            parsed
-                .error
-                .unwrap_or_else(|| "compressVideo failed".to_string()),
-        ));
-    }
-    Ok(CompressedVideo {
-        path: PathBuf::from(parsed.path.unwrap_or_default()),
-        width: parsed.width.unwrap_or(0),
-        height: parsed.height.unwrap_or(0),
-        duration_ms: parsed.duration_ms.unwrap_or(0),
-        size: parsed.size.unwrap_or(0),
-        mime_type: parsed.mime_type.filter(|m| !m.is_empty()),
-    })
 }
 
 #[cfg(test)]

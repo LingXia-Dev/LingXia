@@ -419,11 +419,11 @@ impl Location for Platform {
 }
 
 impl MediaPicker for Platform {
-    fn preview_media(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
+    fn start_native_preview(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
         not_supported("preview_media")
     }
 
-    fn cancel_preview(&self, _callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, _callback_id: u64) -> Result<(), Error> {
         not_supported("cancel_preview")
     }
 
@@ -486,11 +486,11 @@ impl MediaTools for Platform {
         not_supported("compress_image")
     }
 
-    fn compress_video(&self, _request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, _request: &CompressVideoRequest) -> Result<(), Error> {
         not_supported("compress_video")
     }
 
-    fn cancel_compress_video(&self, _callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, _callback_id: u64) -> Result<(), Error> {
         not_supported("cancel_compress_video")
     }
 

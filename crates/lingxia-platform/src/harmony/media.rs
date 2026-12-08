@@ -51,7 +51,7 @@ struct ScanCodePayload {
 }
 
 impl MediaPicker for Platform {
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         if request.items.is_empty() {
             return Err(Error::internal(
                 "previewMedia requires at least one item".to_string(),
@@ -97,7 +97,7 @@ impl MediaPicker for Platform {
             .map_err(|e| Error::internal(format!("Failed to preview media: {}", e)))
     }
 
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
         lingxia_messaging::arkts::call_arkts("closePreview", &[callback_id_str.as_str()])
             .map_err(|e| Error::internal(format!("Failed to cancel preview media: {}", e)))
@@ -243,11 +243,11 @@ impl MediaTools for Platform {
         video_native::extract_video_thumbnail(request)
     }
 
-    fn compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
         video_native::compress_video(request)
     }
 
-    fn cancel_compress_video(&self, callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, callback_id: u64) -> Result<(), Error> {
         video_native::cancel_compress_video(callback_id)
     }
 }

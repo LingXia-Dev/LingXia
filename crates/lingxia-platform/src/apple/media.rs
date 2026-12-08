@@ -36,7 +36,7 @@ struct PreviewMediaRequestPayload {
 }
 
 impl MediaPicker for Platform {
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         if request.items.is_empty() {
             return Err(Error::internal(
                 "previewMedia requires at least one item".to_string(),
@@ -88,7 +88,7 @@ impl MediaPicker for Platform {
         }
     }
 
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
         if cancel_preview_media(callback_id) {
             Ok(())
         } else {
@@ -352,7 +352,7 @@ impl MediaTools for Platform {
         }
     }
 
-    fn compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
         #[cfg(any(target_os = "ios", target_os = "macos"))]
         {
             let output_path = request.output_path.to_string_lossy();
@@ -381,7 +381,7 @@ impl MediaTools for Platform {
         }
     }
 
-    fn cancel_compress_video(&self, callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, callback_id: u64) -> Result<(), Error> {
         #[cfg(any(target_os = "ios", target_os = "macos"))]
         {
             if super::ffi::cancel_compress_video(callback_id) {

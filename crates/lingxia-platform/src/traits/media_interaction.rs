@@ -1,7 +1,11 @@
 use lingxia_error::Error;
+use lingxia_messaging::CallbackResult;
 use std::future::Future;
+use std::sync::Arc;
+use tokio::sync::oneshot;
 
 use super::UserChoice;
+use crate::subscription::Subscription;
 
 #[derive(Debug, Clone)]
 pub struct PreviewMediaItem {
@@ -30,6 +34,17 @@ impl PreviewMediaAdvance {
     }
 }
 
+/// What to preview full screen.
+#[derive(Debug, Clone)]
+pub struct PreviewMedia {
+    pub items: Vec<PreviewMediaItem>,
+    pub start_index: i32,
+    pub advance: PreviewMediaAdvance,
+    pub show_index_indicator: bool,
+}
+
+/// The native form of [`PreviewMedia`], with the callbacks the platform reports through.
+#[doc(hidden)]
 #[derive(Debug, Clone)]
 pub struct PreviewMediaRequest {
     pub items: Vec<PreviewMediaItem>,
@@ -271,9 +286,12 @@ pub(crate) fn scanned_code(
 
 /// A picker or scanner the person closes answers `Dismissed`.
 pub trait MediaPicker: Send + Sync + 'static {
-    /// Preview media. Keeps callback_id pattern for AbortSignal support.
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error>;
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), Error>;
+    /// Open a native preview session; callers use [`preview_media`].
+    #[doc(hidden)]
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error>;
+    /// Close the session started with `callback_id`.
+    #[doc(hidden)]
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error>;
 
     fn pick_media(
         &self,
@@ -294,6 +312,169 @@ pub trait MediaPicker: Send + Sync + 'static {
         &self,
         request: SaveMediaRequest,
     ) -> impl Future<Output = Result<(), Error>> + Send;
+}
+
+/// How a preview ended: `reason` as the platform words it (`manual`, `auto`,
+/// `interrupted`, ..) and the item on screen then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewEnd {
+    pub reason: String,
+    pub last_index: i64,
+}
+
+/// An open preview. Split it to watch its parts on their own.
+pub struct PreviewSession {
+    presented: oneshot::Receiver<CallbackResult>,
+    changes: Subscription<i64>,
+    ending: PreviewEnding,
+}
+
+impl PreviewSession {
+    /// `presented` resolves `true` once the first item is on screen and `false`
+    /// if the session ended without saying so; `changes` reports each item the
+    /// platform shows; `ending` closes the preview when dropped unfinished.
+    pub fn split(
+        self,
+    ) -> (
+        impl Future<Output = bool> + Send + 'static,
+        Subscription<i64>,
+        PreviewEnding,
+    ) {
+        let presented = self.presented;
+        (
+            async move { matches!(presented.await, Ok(CallbackResult::Success(_))) },
+            self.changes,
+            self.ending,
+        )
+    }
+}
+
+/// The end of a preview. Dropping it before [`Self::finish`] returns closes
+/// the preview.
+pub struct PreviewEnding {
+    done: Option<oneshot::Receiver<CallbackResult>>,
+    ids: PreviewIds,
+    close: Option<Box<dyn FnOnce(u64) + Send>>,
+}
+
+struct PreviewIds {
+    done: u64,
+    presented: u64,
+    changes: u64,
+}
+
+impl PreviewEnding {
+    pub async fn finish(mut self) -> Result<PreviewEnd, Error> {
+        let done = self.done.take().expect("finish runs once");
+        let result = done.await;
+        self.close = None;
+        match result {
+            Ok(CallbackResult::Success(json)) => parse_preview_end(&json),
+            Ok(CallbackResult::Error(code)) => Err(Error::business(code, "media.preview failed")),
+            Err(_) => Err(Error::internal("media.preview callback channel closed")),
+        }
+    }
+}
+
+impl Drop for PreviewEnding {
+    fn drop(&mut self) {
+        if let Some(close) = self.close.take() {
+            lingxia_messaging::remove_callback(self.ids.done);
+            close(self.ids.done);
+        }
+        // A presented signal that never came resolves `false`; the change
+        // stream ends.
+        lingxia_messaging::remove_callback(self.ids.presented);
+        lingxia_messaging::remove_callback(self.ids.changes);
+    }
+}
+
+fn parse_preview_end(json: &str) -> Result<PreviewEnd, Error> {
+    #[derive(serde::Deserialize)]
+    struct Raw {
+        reason: String,
+        #[serde(rename = "lastIndex")]
+        last_index: i64,
+    }
+    let raw: Raw = serde_json::from_str(json)
+        .map_err(|e| Error::internal(format!("media.preview invalid payload: {e}")))?;
+    if raw.reason.trim().is_empty() {
+        return Err(Error::internal(
+            "media.preview payload reason must be a non-empty string",
+        ));
+    }
+    Ok(PreviewEnd {
+        reason: raw.reason,
+        last_index: raw.last_index,
+    })
+}
+
+fn parse_preview_change(json: &str) -> Option<i64> {
+    #[derive(serde::Deserialize)]
+    struct Raw {
+        index: i64,
+    }
+    match serde_json::from_str::<Raw>(json) {
+        Ok(raw) => Some(raw.index),
+        Err(_) => {
+            log::warn!("media.preview change payload is not valid JSON: {json}");
+            None
+        }
+    }
+}
+
+/// Show `request` full screen.
+pub fn preview_media<P: MediaPicker>(
+    platform: Arc<P>,
+    request: PreviewMedia,
+) -> Result<PreviewSession, Error> {
+    let (done, done_rx) = lingxia_messaging::get_callback();
+    let (presented, presented_rx) = lingxia_messaging::get_callback();
+    let (changes, mut changes_rx) = lingxia_messaging::get_stream_callback();
+    let native = PreviewMediaRequest {
+        items: request.items,
+        start_index: request.start_index,
+        advance: request.advance,
+        show_index_indicator: request.show_index_indicator,
+        callback_id: done,
+        presented_callback_id: presented,
+        change_callback_id: changes,
+    };
+    if let Err(error) = platform.start_native_preview(native) {
+        lingxia_messaging::remove_callback(done);
+        lingxia_messaging::remove_callback(presented);
+        lingxia_messaging::remove_callback(changes);
+        return Err(error);
+    }
+    let (change_tx, change_subscription) = Subscription::channel(|| {});
+    crate::rt::spawn(async move {
+        while let Some(report) = changes_rx.recv().await {
+            if let CallbackResult::Success(json) = report
+                && let Some(index) = parse_preview_change(&json)
+                && change_tx.send(index).is_err()
+            {
+                break;
+            }
+        }
+    });
+    let close = move |done: u64| {
+        if let Err(error) = platform.close_native_preview(done) {
+            log::warn!("closing the media preview failed: {error}");
+        }
+    };
+    Ok(PreviewSession {
+        presented: presented_rx,
+        changes: change_subscription,
+        ending: PreviewEnding {
+            done: Some(done_rx),
+            ids: PreviewIds {
+                done,
+                presented,
+                changes,
+            },
+            close: Some(Box::new(close)),
+        },
+    })
 }
 
 #[cfg(test)]
@@ -340,5 +521,19 @@ mod tests {
             ("x", "QR_CODE")
         );
         assert!(scanned_code(Ok(r#"{"scanResult":"x"}"#.to_string())).is_err());
+    }
+
+    #[test]
+    fn preview_reports_parse_as_logic_read_them() {
+        assert_eq!(
+            parse_preview_end(r#"{"reason":"manual","lastIndex":2}"#).unwrap(),
+            PreviewEnd {
+                reason: "manual".into(),
+                last_index: 2
+            }
+        );
+        assert!(parse_preview_end(r#"{"reason":" ","lastIndex":0}"#).is_err());
+        assert_eq!(parse_preview_change(r#"{"index":3}"#), Some(3));
+        assert_eq!(parse_preview_change("nope"), None);
     }
 }
