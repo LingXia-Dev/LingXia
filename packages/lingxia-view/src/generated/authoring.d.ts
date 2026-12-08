@@ -647,8 +647,7 @@ export interface AdjustEvent extends TimeStamped { readonly direction: "incremen
 export type EditorKeyName = EditingKeyName | KeyCommandName;
 /**
  * A key an editor's `keys` take besides every `useKeyCommand` chord. Left out, Shift+Enter breaks a
- * line in a `<textarea>` even when `Enter` is listed: list it only to take it. Apple and Android
- * keyboards and automation send `Shift+Enter`; Windows and HarmonyOS do not yet.
+ * line in a `<textarea>` even when `Enter` is listed: list it only to take it.
  */
 export type EditingKeyName =
   | "ArrowUp" | "ArrowDown" | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
@@ -713,8 +712,7 @@ export interface CloseRequestEvent extends CancelableEvent {
 /**
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
  * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
- * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
- * empty for now. A picture that comes with text is pasted as the text.
+ * or files it could not copy). A picture that comes with text is pasted as the text.
  */
 export interface PasteEvent extends CancelableEvent {
   readonly text: string;
@@ -869,8 +867,7 @@ export type KeyCommandKey =
   | "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "/" | "," | ".";
 /**
  * A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple. With Shift, C and V
- * bind too: plain ⌘C and ⌘V stay with editing. Apple and Android keyboards and automation send the arrow
- * chords and `Mod+Enter`; Windows and HarmonyOS do not yet.
+ * bind too: plain ⌘C and ⌘V stay with editing.
  */
 export type KeyCommandName = `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord;
 /** A chord as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow". */
