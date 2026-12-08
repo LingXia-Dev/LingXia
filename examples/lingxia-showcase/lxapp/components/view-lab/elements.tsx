@@ -114,7 +114,7 @@ export function VideoDemo() {
   return (
     <>
       <view className="rounded-xl overflow-hidden">
-        <video data-testid="lab-video-player" ref={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label={t(labels.fractalZoom)} loop />
+        <video data-testid="lab-video-player" player={clip} src="public/video/fractal.mp4" poster="public/video/fractal-poster.jpg" aria-label={t(labels.fractalZoom)} loop />
       </view>
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-video-toggle" size="sm" onClick={() => (clip.paused ? clip.play() : clip.pause())} label={t(clip.paused ? labels.play : labels.pause)} />
@@ -136,7 +136,7 @@ export function WebViewDemo() {
     <>
       <view className="relative h-36 rounded-xl overflow-hidden border border-line">
         <webview
-          ref={web}
+          webView={web}
           data-testid="lab-webview-frame"
           src={`public/embed/demo.html${hash.value}`}
           aria-label={t(labels.demoPage)}
@@ -174,7 +174,7 @@ export function WebViewDemo() {
           <Button data-testid="lab-webview-sheet-close" size="sm" variant="secondary" onClick={() => sheet.set(false)} label={t(labels.close)} />
         </view>
         <webview
-          ref={web}
+          webView={web}
           data-testid="lab-webview-sheet-frame"
           aria-label={t(labels.demoPage)}
           className="w-full grow"
@@ -205,10 +205,10 @@ export function WebDragsDemo() {
   return (
     <>
       <text className="text-xs text-muted">{t(labels.webPlain)}</text>
-      <webview ref={plainWeb} data-testid="lab-web-drags-plain" src={src} aria-label={t(labels.webPlain)}
+      <webview webView={plainWeb} data-testid="lab-web-drags-plain" src={src} aria-label={t(labels.webPlain)}
         onMessage={take(plain)} onLoad={() => loaded.set(loaded.value + 1)} className="w-full h-28 rounded-xl border border-line" />
       <text className="text-xs text-muted">{t(labels.webOwn)}</text>
-      <webview ref={ownWeb} data-testid="lab-web-drags-own" src={src} aria-label={t(labels.webOwn)} handlesDrags
+      <webview webView={ownWeb} data-testid="lab-web-drags-own" src={src} aria-label={t(labels.webOwn)} handlesDrags
         onMessage={take(own)} onLoad={() => loaded.set(loaded.value + 1)} className="w-full h-28 rounded-xl border border-line" />
       <view className="flex-row items-center gap-3">
         <Button data-testid="lab-web-drags-reset" size="sm" variant="secondary" onClick={() => { plain.set(null); own.set(null); }} label={t(labels.reset)} />
@@ -229,7 +229,7 @@ export function WebSchemeDemo() {
   const t = useSay();
   return (
     <>
-      <webview ref={web} data-testid="lab-web-scheme-frame" src="public/embed/scheme.html" aria-label={t(labels.webSchemeFrame)}
+      <webview webView={web} data-testid="lab-web-scheme-frame" src="public/embed/scheme.html" aria-label={t(labels.webSchemeFrame)}
         onLoad={() => loads.set(loads.value + 1)}
         onMessage={(ev) => {
           const msg = ev.data as { kind?: string; scheme?: string; changes?: number; background?: string } | null;
@@ -255,7 +255,7 @@ export function WebMotionDemo() {
     <>
       <Button variant="primary" data-testid="lab-web-motion-toggle" size="sm" onClick={() => faded.set(!faded.value)} label={t(faded.value ? labels.show : labels.fade)} />
       <view data-testid="lab-web-motion-box" className={`w-full h-32 transition-opacity duration-700 ${faded.value ? 'opacity-40' : 'opacity-100'}`}>
-        <webview ref={web} data-testid="lab-web-motion-frame" src="public/embed/motion.html" aria-label={t(labels.webMotionFrame)}
+        <webview webView={web} data-testid="lab-web-motion-frame" src="public/embed/motion.html" aria-label={t(labels.webMotionFrame)}
           onLoad={() => loads.set(loads.value + 1)} className="w-full h-full rounded-xl" />
       </view>
       <Readout testId="lab-web-motion-state" state={`loads=${loads.value} faded=${faded.value}`} />
@@ -271,7 +271,7 @@ export function WebScrollDemo() {
   const t = useSay();
   return (
     <>
-      <webview ref={web} data-testid="lab-web-scroll-frame" src="public/embed/scroll.html" aria-label={t(labels.webScrollFrame)}
+      <webview webView={web} data-testid="lab-web-scroll-frame" src="public/embed/scroll.html" aria-label={t(labels.webScrollFrame)}
         onLoad={() => loads.set(loads.value + 1)}
         onMessage={(ev) => {
           const msg = ev.data as { kind?: string; top?: number; end?: boolean } | null;

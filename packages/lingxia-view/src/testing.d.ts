@@ -99,7 +99,7 @@ export interface Screen {
   wheel(node: WireNode, event: { phase?: "start" | "move" | "end"; x: number; y: number; width: number; height: number; dx?: number; dy?: number; momentum?: boolean; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; timeStamp?: number }): void;
   /** One `onAdjust` step, as an arrow key or a screen reader's adjust sends it. */
   adjust(node: WireNode, direction: "increment" | "decrement"): void;
-  /** Lays the node out at this content size, with its content's min- and max-content widths and whether a text is cut, when given: its `onLayout` and `useBox` handle take it. */
+  /** Lays the node out at this content size, with its content's min- and max-content widths and whether a text is cut, when given: its `onLayout` and a `useElement()` handle's `box` take it. */
   layout(node: WireNode, box: { width: number; height: number; minContentWidth?: number; maxContentWidth?: number; truncated?: boolean }): void;
   /** A `drag` element's gesture: `start`, `end` (`index`, `velocity`) or `settle` (`index`, `hidden`). */
   drag(node: WireNode, event: { phase: "start" | "end" | "settle"; index?: number; velocity?: number; hidden?: boolean }): void;

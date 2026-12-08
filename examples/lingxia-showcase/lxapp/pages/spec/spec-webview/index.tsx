@@ -77,7 +77,7 @@ export function render() {
           <view className="gap-3 p-3">
             <view className="relative h-48 rounded-2xl overflow-hidden border border-line">
               <webview
-                ref={web}
+                webView={web}
                 data-testid="spec-webview-frame"
                 src={src.value}
                 aria-label="Embedded demo document"
@@ -130,7 +130,7 @@ export function render() {
                 <Button variant="primary" data-testid="wv-sheet-close" size="sm" onClick={() => sheetOpen.set(false)} label="Close sheet" />
               </view>
               <webview
-                ref={web}
+                webView={web}
                 data-testid="spec-webview-sheet-frame"
                 aria-label="Embedded demo document"
                 className="w-full grow"

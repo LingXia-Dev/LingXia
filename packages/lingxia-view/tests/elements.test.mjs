@@ -98,7 +98,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   const render = () => {
     const hero = useVideo();
     renders++;
-    return h('view', {}, h('video', { ref: hero, src: 'a.mp4', onPlay: () => {} }), h('text', {}, hero.paused ? 'paused' : 'playing'));
+    return h('view', {}, h('video', { player: hero, src: 'a.mp4', onPlay: () => {} }), h('text', {}, hero.paused ? 'paused' : 'playing'));
   };
   const [, video, label] = decode(describe(render, {}));
   assert.match(video.props.videoPlayer, /^name:lx-/);
@@ -115,7 +115,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   assert.equal(hasLocalUpdates(), false);
   assert.equal(renders, before);
   let hero;
-  describe(() => { hero = useVideo(); return h('video', { ref: hero }); }, {});
+  describe(() => { hero = useVideo(); return h('video', { player: hero }); }, {});
   assert.equal(hero.currentTime, 2);
   await assert.rejects(hero.play(), error => error.code === 'VIDEO_NO_PLAYER');
   assert.equal(hero.quality, 'auto');
@@ -124,7 +124,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   assert.throws(() => hero.setQuality(''), /VIEW_VIDEO/);
   assert.throws(() => hero.setVolume(3), /VIEW_VIDEO/);
   throwsOn(() => { useVideo('hero'); return h('text'); }, /VIEW_VIDEO: useVideo takes no arguments/);
-  throwsOn(() => h('video', { ref: {} }), /VIEW_VIDEO/);
+  throwsOn(() => h('video', { player: {} }), /VIEW_VIDEO: player on <video>/);
 });
 
 test('objectPosition lowers CSS keywords and percentages to box fractions on images only', () => {

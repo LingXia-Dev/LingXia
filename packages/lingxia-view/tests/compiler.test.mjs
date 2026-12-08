@@ -256,9 +256,9 @@ test('snapBind and snapIndex on one element fail the build; either alone passes'
 
 test('a <video> names one source, or a player that has one', () => {
   clean('const a = <video src="a.mp4"/>;');
-  clean('const a = <video ref={hero}/>;');
+  clean('const a = <video player={hero}/>;');
   clean('const a = <video {...rest}/>;');
-  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: VIEW_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or ref={useVideo()} to show a player another <video> gives a source']);
+  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: VIEW_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo()} to show a player another <video> gives a source']);
   assert.deepEqual(audit('const a = <video src="a.mp4" sources={list}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
     'VIEW_PROP: src and sources both name the video; give src for one file, or sources for a choice of quality',
     'VIEW_PROP: sources and src both name the video; give src for one file, or sources for a choice of quality',

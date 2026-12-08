@@ -627,7 +627,7 @@ impl Renderer {
             &mut measure,
         )
         .map_err(|e| e.to_string())?;
-        // A box a page reads (`onLayout`, `useBox`) also reports its content's intrinsic widths.
+        // A box a page reads (`onLayout`, a handle's `box`) also reports its content's intrinsic widths.
         let probed: Vec<usize> = (0..records.len())
             .filter(|&index| {
                 records[index]

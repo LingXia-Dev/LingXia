@@ -56,7 +56,10 @@ export interface Props extends DataAttributes {
   "aria-describedby"?: string;
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
   tabIndex?: -1;
-  /** A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. */
+  /**
+   * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. One
+   * handle per element; a component forwards its caller's with `ref={props.ref ?? own}`.
+   */
   ref?: ElementHandle;
 }
 export type LeafProps = Omit<Props, "children"> & { children?: never };
@@ -165,7 +168,10 @@ declare const handleKind: unique symbol;
  * nothing (dev builds log it).
  */
 export interface ElementMembers {
-  /** The element's content box as last laid out, or `null` before; reading it never renders. Reported on the elements `onLayout` takes. */
+  /**
+   * The element's content box as last laid out, or `null` before. Read in render it subscribes: the
+   * reader re-renders when the box changes, a frame behind. Read in a handler it is the latest, with no render.
+   */
   readonly box: BoxSize | null;
   /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
   focus(): void;
@@ -730,10 +736,6 @@ export interface DropOverEvent extends TimeStamped { readonly over: boolean }
 export interface VisibleItem { readonly id: string; readonly index?: number; readonly ratio: number; readonly top: number }
 /** The children on screen in order; `current` is the last that reached the top, else the first. */
 export interface VisibleChangeEvent extends TimeStamped { readonly items: readonly VisibleItem[]; readonly current?: string }
-/** The content box of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change. */
-export interface Box { readonly value: BoxSize | null }
-/** Re-renders when the box changes; read a box from a handler with `useElement().box` instead. */
-export declare function useBox(): Box;
 /** The wall clock in epoch ms, floored to the `second` or `minute`. The page re-renders when it steps, only while shown; a test's pinned `now` holds it. */
 export declare function useNow(granularity: "second" | "minute"): number;
 /**

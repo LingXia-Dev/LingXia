@@ -1,5 +1,5 @@
 // Gestures & pointer demos of the View catalogue: each is the body of one demo.
-import { Fragment, useBox, useLocal, useView, type PointerInputEvent } from '@lingxia/view';
+import { Fragment, useElement, useLocal, useView, type PointerInputEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -11,15 +11,15 @@ import { labels, readouts } from './text';
 // one of its reader actions.
 export function ScrubDemo() {
   const count = 12;
-  const box = useBox();
+  const plot = useElement();
   const at = useLocal(3);
   const last = useLocal('none');
-  const width = box.value?.width ?? 0;
-  const size = box.value ? `${box.value.width}x${box.value.height}` : null;
+  const width = plot.box?.width ?? 0;
+  const size = plot.box ? `${plot.box.width}x${plot.box.height}` : null;
   const t = useSay();
   return (
     <>
-      <view box={box} data-testid="lab-scrub-plot" pointerAxis="x" aria-label={t(labels.month)} aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
+      <view ref={plot} data-testid="lab-scrub-plot" pointerAxis="x" aria-label={t(labels.month)} aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
         aria-valuetext={`Month ${at.value + 1}`} aria-actions="lab-scrub-start"
         onPointer={event => {
           if (event.phase !== 'leave' && event.phase !== 'cancel' && event.width > 0)

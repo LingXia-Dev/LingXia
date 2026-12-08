@@ -59,7 +59,7 @@ test('contents lays a view out in its parent and refuses what needs a box', asyn
   assert.throws(() => node('view', { className: 'contents', onPointer() {} }), /put onPointer on its children/);
   assert.throws(() => node('view', { className: 'contents', tabIndex: -1 }), /put tabIndex on its children/);
   assert.throws(() => node('view', { className: 'contents hover:text-red-500' }), /put hover: on its children/);
-  assert.throws(() => node('view', { className: 'contents', box: () => {} }), /put box on its children/);
+  assert.throws(() => node('view', { className: 'contents', ref: {} }), /put ref on its children/);
   // Wherever the contents child sits, the last included.
   for (const spacing of ['space-y-2', 'divide-y']) for (const last of [false, true]) {
     const pair = () => h('view', { className: 'contents' }, h('text', {}, 'a'));

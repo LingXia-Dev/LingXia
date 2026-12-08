@@ -7712,7 +7712,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
            const sheet=useLocal(false);\
            return h('page',{},\
              h('webview',{\
-               ref:web,\
+               webView:web,\
                'aria-label':'Embed',\
                'data-testid':'wv',\
                src:'https://example.com',\
@@ -7725,7 +7725,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
              }),\
              h('button',{'data-testid':'open-sheet',onClick:()=>sheet.set(true)},'Sheet'),\
              h('dialog',{open:sheet.value,closedBy:'closerequest',onOpenChange:()=>sheet.set(false),'aria-label':'Sheet',style:{width:'100%',height:'70%',marginTop:'auto',marginBottom:0,marginLeft:0,marginRight:0}},\
-               h('webview',{ref:web,'aria-label':'Embed',style:{width:'100%',height:'100%'}})\
+               h('webview',{webView:web,'aria-label':'Embed',style:{width:'100%',height:'100%'}})\
              ),\
              h('text',{'data-testid':'log'},log.value||'-')\
            );\

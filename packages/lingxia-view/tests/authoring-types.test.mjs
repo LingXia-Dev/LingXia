@@ -105,7 +105,7 @@ test('tsc blames the trait a mistake breaks, not another trait of the element', 
     ['deafDrag', /Property 'snapIndex' is missing in type .* but required in type '\{ snapIndex: number;/],
     ['Both', /^Types of property 'snapIndex' are incompatible\. +Type 'number' is not assignable to type 'undefined'\.$/],
     ['unheard', /Property 'onSnapChange' is missing in type .* but required in type '\{ snapIndex: number; onSnapChange: /],
-    ['silent', /Property 'ref' is missing in type .* but required in type '\{ src\?: undefined; sources\?: undefined; ref: Video; \}'/],
+    ['silent', /Property 'player' is missing in type .* but required in type '\{ src\?: undefined; sources\?: undefined; player: Video; \}'/],
     ['twice', /^Types of property 'sources' are incompatible\. +Type '\{ src: string; label: string; \}\[\]' is not assignable to type 'undefined'\.$/],
   ]) assert.match(reasons.get(name) ?? 'no error', reason, name);
   assert.equal(reasons.size, 8);

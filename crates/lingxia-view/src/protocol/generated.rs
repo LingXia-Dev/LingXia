@@ -1523,7 +1523,7 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::INPUT]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::INPUT]), parents: &[] },
     FieldAdmission { tags: None, parents: &[] },
-    FieldAdmission { tags: Some(&[tag::VIEW, tag::TEXT, tag::BUTTON, tag::VECTOR, tag::SCROLL, tag::CANVAS]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::TEXT, tag::BUTTON, tag::VECTOR, tag::SCROLL, tag::LIST, tag::CANVAS, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::SELECT, tag::VIDEO, tag::WEBVIEW]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::BUTTON, tag::INPUT, tag::TEXTAREA, tag::LINK, tag::LINK_BOX, tag::SELECT]), parents: &[] },

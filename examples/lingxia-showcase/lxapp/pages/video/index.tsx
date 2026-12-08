@@ -57,7 +57,7 @@ function Quality({ actions }: { actions: View['actions'] }) {
   const video = useVideo();
   return (
     <view className="gap-2">
-      <video id="quality" data-testid="video-quality" ref={video} sources={sources} autoPlay muted loop aria-label={t('video.qualityTest')} className="rounded-2xl" />
+      <video id="quality" data-testid="video-quality" player={video} sources={sources} autoPlay muted loop aria-label={t('video.qualityTest')} className="rounded-2xl" />
       <view className="flex-row items-center justify-between gap-2">
         <text data-testid="video-quality-state" className="text-muted">
           {t('video.qualityState', { quality: video.quality, height: String(video.videoHeight), time: video.currentTime.toFixed(1) })}
@@ -87,7 +87,7 @@ function PublicQuality() {
   const video = useVideo();
   return (
     <view className="gap-2">
-      <video data-testid="video-public" ref={video} sources={PUBLIC_VIDEO} autoPlay muted loop aria-label={t('video.bigBuckBunny')} className="rounded-2xl" />
+      <video data-testid="video-public" player={video} sources={PUBLIC_VIDEO} autoPlay muted loop aria-label={t('video.bigBuckBunny')} className="rounded-2xl" />
       <text data-testid="video-public-state" className="text-muted">
         {t('video.renditions', { quality: video.quality, height: String(video.videoHeight), qualities: video.qualities.join('/') })}{video.error ? ` · ${video.error.code}` : ''}
       </text>
@@ -112,7 +112,7 @@ function Stream() {
   const video = useVideo();
   return (
     <view className="gap-2">
-      <video data-testid="video-stream" ref={video} src={PUBLIC_STREAM} autoPlay muted loop aria-label={t('video.hlsTest')} className="rounded-2xl" />
+      <video data-testid="video-stream" player={video} src={PUBLIC_STREAM} autoPlay muted loop aria-label={t('video.hlsTest')} className="rounded-2xl" />
       <text data-testid="video-stream-state" className="text-muted">
         {t('video.renditionsAt', { quality: video.quality, height: String(video.videoHeight), qualities: video.qualities.join('/'), time: video.currentTime.toFixed(1) })}{video.error ? ` · ${video.error.code}` : ''}
       </text>

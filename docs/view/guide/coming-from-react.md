@@ -157,7 +157,7 @@ The View has no `window`, `document`, `localStorage`, `fetch`, `XMLHttpRequest`,
 | `window.innerWidth`, media queries | `env.viewport`, `sm:`/`md:`/… |
 | `navigator.language`, `Intl` | `env.language`; format in Logic |
 | `getBoundingClientRect()` in a handler | `useElement()`'s `box` |
-| an element's size in render (`ResizeObserver`) | `useBox()` and `box={box}`, or `onLayout` |
+| an element's size in render (`ResizeObserver`) | `useElement()` with `ref`, read `.box`; or `onLayout` |
 | `element.scrollIntoView()` | `handle.reveal()` or `reveal(id)` for a child of a `<scroll>`; a `<List>` `anchor` for a row |
 | `user-select: text` by default | text is not selectable until `select-text` |
 | a selection across elements | selection stays within one `<text>` |

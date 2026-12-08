@@ -7,7 +7,7 @@ import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
 import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
-import { attachRef } from './element.js';
+import { attachRef, layoutReached } from './element.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
@@ -22,7 +22,6 @@ import { rangeSlider, thumbMark } from './range.js';
 import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
 import { playerName, videoStatus, fullscreenHandler } from './video.js';
-import { boxBinding } from './box.js';
 import { canvasCell, resolveCanvas, canvasLayout } from './canvas.js';
 import { shownInDialog } from './fullscreen.js';
 import { fieldText } from './calendar.js';
@@ -84,7 +83,7 @@ export const handlesIssued = () => nextHandle;
 /** Marks callbacks as issued without issuing one: a recalled subtree carries its own. */
 export const skipHandle = () => { nextHandle++; };
 const pointerCrossing = ['onPointerEnter', 'onPointerLeave'];
-const boxTags = new Set(['view', 'popover', 'text', 'button', 'vector', 'scroll', 'canvas']);
+const boxTags = new Set(['view', 'popover', 'dialog', 'text', 'button', 'vector', 'scroll', 'list', 'canvas', 'image', 'input', 'textarea', 'checkbox', 'switch', 'slider', 'select', 'video', 'webview']);
 // An editor's `keys` take these, `Mod+Shift+<A-Z>` and every `useKeyCommand` chord.
 const editingKeys = new Set([
   'ArrowUp', 'ArrowDown', 'Enter', 'Shift+Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
@@ -446,7 +445,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
 
 const spacedContents = 'VIEW_STYLE: space-*/divide-* with a display: contents child: use gap; a contents child takes no margin or divider';
 const contentsInput = ['onPointer', 'onPointerEnter', 'onPointerLeave', 'onDrop', 'onDropOver', 'onContextMenu', 'onWheel', 'onPinch', 'onAdjust', 'drag', 'onReorder', 'reorderHandle', 'reorderFixed',
-  'onFocus', 'onBlur', 'onKeyDown', 'tabIndex', 'onLayout', 'box', 'anchorName', 'interestFor'];
+  'onFocus', 'onBlur', 'onKeyDown', 'tabIndex', 'onLayout', 'ref', 'anchorName', 'interestFor'];
 const contentsStates = ['hover', 'active', 'focus', 'focusVisible', 'focusWithin', 'groupActive', 'starting', 'exit', 'hasChecked', 'hasDisabled'];
 const stateClass = { focusVisible: 'focus-visible', focusWithin: 'focus-within', groupActive: 'group-active', hasChecked: 'has-checked', hasDisabled: 'has-disabled' };
 
@@ -725,8 +724,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     interestTrigger(props, identity, parent.popovers ?? [], true);
     wire('interestFor', props.interestFor);
   }
-  // A <video> or <webview> takes its own handle in `ref`, resolved with the element.
-  const refCell = props.ref === undefined || tag === 'video' || tag === 'webview' ? undefined : attachRef(tag, props, wire);
+  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire);
   if (refCell) {
     const total = (refCell.focusCount ?? 0) + (props.bind !== undefined ? (cellOf(props.bind)?.cell.focus ?? 0) : 0);
     if (total > 0) wire('focusRequest', total);
@@ -838,20 +836,17 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   // The element's content box once laid out, and after each change.
   // A canvas always hears its layout: `paint` and `onFrame` get the size from it.
-  // A handle's `box` reads the same report, on the elements that lay out a box.
-  if (props.onLayout !== undefined || props.box !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
-    if (!boxTags.has(tag)) throw Error('VIEW_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <scroll> or <canvas>');
+  // A handle's `box` reads the same report, on every element that lays out a box.
+  if (props.onLayout !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
+    if (!boxTags.has(tag)) throw Error(`VIEW_PROP: onLayout belongs to an element with a box; <${tag}> has none`);
     const { onLayout } = props;
     if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('VIEW_PROP: onLayout takes a function');
-    const binding = props.box === undefined ? undefined : boxBinding(props.box);
-    if (props.box !== undefined && !binding) throw Error('VIEW_PROP: box takes the handle useBox() returns');
     const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
     on('onLayout', (payload, timeStamp) => {
       const { width, height, minContentWidth, maxContentWidth, truncated = false } = JSON.parse(payload);
-      const size = { width, height, minContentWidth, maxContentWidth, truncated }, held = binding?.value;
+      const size = { width, height, minContentWidth, maxContentWidth, truncated };
       if (sized) canvasLayout(sized, width, height);
-      if (refCell) refCell.box = Object.freeze(size);
-      if (binding && !(held && Object.keys(size).every(key => held[key] === size[key]))) binding.set(size);
+      if (refCell) layoutReached(refCell, size);
       onLayout?.(Object.freeze({ ...size, timeStamp }));
     }, 'text');
   }
@@ -1127,8 +1122,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     case 'video': {
       check.video(props);
-      const name = props.ref === undefined ? undefined : playerName(props.ref);
-      if (props.ref !== undefined && name === undefined) throw Error('VIEW_VIDEO: ref on <video> takes the handle useVideo() returns');
+      const name = props.player === undefined ? undefined : playerName(props.player);
+      if (props.player !== undefined && name === undefined) throw Error('VIEW_VIDEO: player on <video> takes the handle useVideo() returns');
       const source = props.src ?? props.sources;
       if (source === undefined && name === undefined) throw Error(`VIEW_PROP: ${authoringRules.exclusive.videoSource.missing}`);
       if (props.src !== undefined) wire('videoSrc', props.src);

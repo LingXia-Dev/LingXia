@@ -5,7 +5,6 @@ export { listTag, takeLowered, seedLowered } from './runtime/elements.js';
 export { List, prepare, prepareWindows, takeMovedAnchors, takeThrown, commit, discard, reset, dispatch, describe } from './runtime/tree.js';
 export { useVideo } from './runtime/video.js';
 export { useWebView } from './runtime/webview.js';
-export { useBox } from './runtime/box.js';
 export { useElement } from './runtime/element.js';
 export { useCanvas, takeCanvas } from './runtime/canvas.js';
 export { useNow } from './runtime/clock.js';

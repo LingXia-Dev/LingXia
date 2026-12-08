@@ -188,8 +188,8 @@ In render the members throw `VIEW_RENDER`. A call after the element left the pag
 builds log it). A handle attaches to one element (`VIEW_REF` on a second) of its kind: a `useCanvas()`
 handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, and a `<canvas>` takes
 only that; the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
-`<canvas>`). When the size should re-render the page, use `useBox()` with
-`box={box}` ([Layout](layout.md#reading-a-laid-out-size)).
+`<canvas>`). When the size should re-render the page, read a `useElement()` handle's `box` in
+render ([Layout](layout.md#reading-a-laid-out-size)).
 
 ## `useTimer()` and `useEvery`
 

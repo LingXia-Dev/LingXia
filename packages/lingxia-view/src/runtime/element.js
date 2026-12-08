@@ -24,7 +24,8 @@ export function elementMembers(cell, describe) {
     return false;
   };
   return {
-    box: { enumerable: true, get: () => cell.box ?? null },
+    // Read in render it subscribes, so the reader re-renders when the box changes (a frame behind).
+    box: { enumerable: true, get: () => { if (render.active) { noteRead(cell); cell.boxRead = true; } return cell.box ?? null; } },
     focus: { enumerable: true, value() {
       outsideRender('focus');
       // An element the render this handler causes brings on (a panel's first control) takes it then.
@@ -37,6 +38,14 @@ export function elementMembers(cell, describe) {
       if (reach('reveal')) reveal(cell.elementId, options);
     } },
   };
+}
+
+/** A layout report for the element `cell`'s handle is attached to: its `box`, and a render for any reader. */
+export function layoutReached(cell, size) {
+  const held = cell.box;
+  if (held && Object.keys(size).every(key => held[key] === size[key])) return;
+  cell.box = Object.freeze(size);
+  if (cell.boxRead) page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
 }
 
 /** Registers `handle` as a `kind` handle over `cell`. */

@@ -103,7 +103,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - Leaving the page inside the app closes light-dismiss popovers, menus and pickers; dialogs and `manual` popovers stay.
 - `inert` takes a subtree out of input and accessibility (a panel behind a sheet); `pointer-events-none` only passes taps through.
 - In-page overlays are `<dialog>`/popovers; `lx.nav.open({ page }, { placement: 'float' })` is for a surface that stays across pages and sits above the page and its dialogs.
-- `<webview>` embeds a web document; one `useWebView()` handle passed as `ref` to each `<webview>` showing it keeps one live document. A host app needs `capabilities.webview` in `lingxia.yaml`.
+- `<webview>` embeds a web document; one `useWebView()` handle passed as `webView` to each `<webview>` showing it keeps one live document (a `useVideo()` player goes in `<video player>`); `ref` stays the element's own `useElement()` handle. A host app needs `capabilities.webview` in `lingxia.yaml`.
 
 ## Images, vectors and video
 
