@@ -672,7 +672,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:965"
+      "source": "src/generated/logic.ts:970"
     },
     {
       "path": "App.onHide",
@@ -698,7 +698,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:957"
+      "source": "src/generated/logic.ts:962"
     },
     {
       "path": "App.onLaunch",
@@ -731,7 +731,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:947"
+      "source": "src/generated/logic.ts:952"
     },
     {
       "path": "App.onOpen",
@@ -763,7 +763,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:953"
+      "source": "src/generated/logic.ts:958"
     },
     {
       "path": "App.onScreenshot",
@@ -781,7 +781,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:959"
+      "source": "src/generated/logic.ts:964"
     },
     {
       "path": "App.onShow",
@@ -807,7 +807,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:955"
+      "source": "src/generated/logic.ts:960"
     },
     {
       "path": "LX_ERROR_CODES",
@@ -1323,7 +1323,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:705"
+      "source": "src/generated/logic.ts:710"
     },
     {
       "path": "lx.app.appearance",
@@ -1399,7 +1399,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:552"
+      "source": "src/generated/logic.ts:557"
     },
     {
       "path": "lx.app.info.appId",
@@ -1412,7 +1412,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4275"
+      "source": "src/generated/logic.ts:4280"
     },
     {
       "path": "lx.app.info.channel",
@@ -1427,7 +1427,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4281"
+      "source": "src/generated/logic.ts:4286"
     },
     {
       "path": "lx.app.info.name",
@@ -1440,7 +1440,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4277"
+      "source": "src/generated/logic.ts:4282"
     },
     {
       "path": "lx.app.info.role",
@@ -1453,7 +1453,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4287"
+      "source": "src/generated/logic.ts:4292"
     },
     {
       "path": "lx.app.info.version",
@@ -1466,7 +1466,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4279"
+      "source": "src/generated/logic.ts:4284"
     },
     {
       "path": "lx.app.language",
@@ -1539,7 +1539,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:561"
+      "source": "src/generated/logic.ts:566"
     },
     {
       "path": "lx.app.moreActions.replace",
@@ -1567,7 +1567,7 @@
       "examples": [
         "lx.app.moreActions.replace([\n{ icon: 'public/feedback.svg', label: 'Feedback', onSelect: () => openFeedback() },\n]);"
       ],
-      "source": "src/generated/logic.ts:4923"
+      "source": "src/generated/logic.ts:4928"
     },
     {
       "path": "lx.app.t",
@@ -1591,7 +1591,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4793"
+      "source": "src/generated/logic.ts:4798"
     },
     {
       "path": "lx.app.tabBar",
@@ -1603,7 +1603,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:555"
+      "source": "src/generated/logic.ts:560"
     },
     {
       "path": "lx.app.tabBar.update",
@@ -1645,7 +1645,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5147"
+      "source": "src/generated/logic.ts:5152"
     },
     {
       "path": "lx.app.update",
@@ -1657,7 +1657,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:558"
+      "source": "src/generated/logic.ts:563"
     },
     {
       "path": "lx.app.update.apply",
@@ -1675,7 +1675,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4803"
+      "source": "src/generated/logic.ts:4808"
     },
     {
       "path": "lx.app.update.onFailed",
@@ -1707,7 +1707,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4813"
+      "source": "src/generated/logic.ts:4818"
     },
     {
       "path": "lx.app.update.onReady",
@@ -1739,7 +1739,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4811"
+      "source": "src/generated/logic.ts:4816"
     },
     {
       "path": "lx.audio",
@@ -1761,7 +1761,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:695"
+      "source": "src/generated/logic.ts:700"
     },
     {
       "path": "lx.audio.createPlayer",
@@ -1816,7 +1816,7 @@
       "examples": [
         "// shared/player.ts\nexport const player = lx.audio.createPlayer();\n// a page\ndefinePage({ follow: { audio: player.state }, setup: () => ({ actions: { play: () => player.play() } }) });"
       ],
-      "source": "src/generated/logic.ts:1122"
+      "source": "src/generated/logic.ts:1127"
     },
     {
       "path": "lx.audio.loadSound",
@@ -1900,7 +1900,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1137"
+      "source": "src/generated/logic.ts:1142"
     },
     {
       "path": "lx.audio.route",
@@ -1912,7 +1912,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:1139"
+      "source": "src/generated/logic.ts:1144"
     },
     {
       "path": "lx.audio.route.get",
@@ -2004,7 +2004,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:697"
+      "source": "src/generated/logic.ts:702"
     },
     {
       "path": "lx.clipboard.clear",
@@ -2029,7 +2029,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4515"
+      "source": "src/generated/logic.ts:4520"
     },
     {
       "path": "lx.clipboard.read",
@@ -2072,7 +2072,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4510"
+      "source": "src/generated/logic.ts:4515"
     },
     {
       "path": "lx.clipboard.readText",
@@ -2106,7 +2106,7 @@
       "examples": [
         "const read = await lx.clipboard.readText();\nif (read.status === 'ok' && read.text) paste(read.text);"
       ],
-      "source": "src/generated/logic.ts:4494"
+      "source": "src/generated/logic.ts:4499"
     },
     {
       "path": "lx.clipboard.types",
@@ -2133,7 +2133,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4525"
+      "source": "src/generated/logic.ts:4530"
     },
     {
       "path": "lx.clipboard.write",
@@ -2167,7 +2167,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4499"
+      "source": "src/generated/logic.ts:4504"
     },
     {
       "path": "lx.clipboard.writeText",
@@ -2198,7 +2198,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4482"
+      "source": "src/generated/logic.ts:4487"
     },
     {
       "path": "lx.device",
@@ -2210,7 +2210,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:699"
+      "source": "src/generated/logic.ts:704"
     },
     {
       "path": "lx.device.haptics",
@@ -2245,7 +2245,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4537"
+      "source": "src/generated/logic.ts:4542"
     },
     {
       "path": "lx.device.info",
@@ -2257,7 +2257,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:576"
+      "source": "src/generated/logic.ts:581"
     },
     {
       "path": "lx.device.info.brand",
@@ -2270,7 +2270,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4293"
+      "source": "src/generated/logic.ts:4298"
     },
     {
       "path": "lx.device.info.marketName",
@@ -2283,7 +2283,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4297"
+      "source": "src/generated/logic.ts:4302"
     },
     {
       "path": "lx.device.info.model",
@@ -2296,7 +2296,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4295"
+      "source": "src/generated/logic.ts:4300"
     },
     {
       "path": "lx.device.info.osName",
@@ -2311,7 +2311,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4299"
+      "source": "src/generated/logic.ts:4304"
     },
     {
       "path": "lx.device.info.osVersion",
@@ -2324,7 +2324,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4301"
+      "source": "src/generated/logic.ts:4306"
     },
     {
       "path": "lx.device.location",
@@ -2375,7 +2375,7 @@
       "examples": [
         "const { latitude, longitude } = await lx.device.location();\nshowOnMap(latitude, longitude);"
       ],
-      "source": "src/generated/logic.ts:4562"
+      "source": "src/generated/logic.ts:4567"
     },
     {
       "path": "lx.device.onKeyDown",
@@ -2408,7 +2408,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4545"
+      "source": "src/generated/logic.ts:4550"
     },
     {
       "path": "lx.device.onKeyUp",
@@ -2441,7 +2441,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4547"
+      "source": "src/generated/logic.ts:4552"
     },
     {
       "path": "lx.device.orientation",
@@ -2453,7 +2453,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:579"
+      "source": "src/generated/logic.ts:584"
     },
     {
       "path": "lx.device.orientation.get",
@@ -2473,7 +2473,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4978"
+      "source": "src/generated/logic.ts:4983"
     },
     {
       "path": "lx.device.orientation.watch",
@@ -2505,7 +2505,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4983"
+      "source": "src/generated/logic.ts:4988"
     },
     {
       "path": "lx.device.permission",
@@ -2517,7 +2517,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:582"
+      "source": "src/generated/logic.ts:587"
     },
     {
       "path": "lx.device.permission.get",
@@ -2563,7 +2563,7 @@
       "examples": [
         "if (await lx.device.permission.get('notifications') === 'prompt') showEnableButton();"
       ],
-      "source": "src/generated/logic.ts:5003"
+      "source": "src/generated/logic.ts:5008"
     },
     {
       "path": "lx.device.permission.request",
@@ -2613,7 +2613,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5017"
+      "source": "src/generated/logic.ts:5022"
     },
     {
       "path": "lx.device.screen",
@@ -2633,7 +2633,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4542"
+      "source": "src/generated/logic.ts:4547"
     },
     {
       "path": "lx.device.systemSettings",
@@ -2653,7 +2653,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4564"
+      "source": "src/generated/logic.ts:4569"
     },
     {
       "path": "lx.device.timeZone",
@@ -2665,7 +2665,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:585"
+      "source": "src/generated/logic.ts:590"
     },
     {
       "path": "lx.device.timeZone.get",
@@ -2726,7 +2726,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:703"
+      "source": "src/generated/logic.ts:708"
     },
     {
       "path": "lx.fs.copy",
@@ -2784,7 +2784,7 @@
       "examples": [
         "await lx.fs.copy(picked, { to: 'lx://userdata/avatar.jpg', overwrite: true });"
       ],
-      "source": "src/generated/logic.ts:4627"
+      "source": "src/generated/logic.ts:4632"
     },
     {
       "path": "lx.fs.exists",
@@ -2811,7 +2811,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4582"
+      "source": "src/generated/logic.ts:4587"
     },
     {
       "path": "lx.fs.file",
@@ -2840,7 +2840,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4577"
+      "source": "src/generated/logic.ts:4582"
     },
     {
       "path": "lx.fs.mkdir",
@@ -2888,7 +2888,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4602"
+      "source": "src/generated/logic.ts:4607"
     },
     {
       "path": "lx.fs.readDir",
@@ -2928,7 +2928,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4595"
+      "source": "src/generated/logic.ts:4600"
     },
     {
       "path": "lx.fs.remove",
@@ -2980,7 +2980,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4648"
+      "source": "src/generated/logic.ts:4653"
     },
     {
       "path": "lx.fs.rename",
@@ -3038,7 +3038,7 @@
       "examples": [
         "await lx.fs.rename('drafts/a.txt', { to: 'notes/a.txt' });"
       ],
-      "source": "src/generated/logic.ts:4640"
+      "source": "src/generated/logic.ts:4645"
     },
     {
       "path": "lx.fs.stat",
@@ -3082,7 +3082,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4589"
+      "source": "src/generated/logic.ts:4594"
     },
     {
       "path": "lx.fs.userCache",
@@ -3095,7 +3095,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:622"
+      "source": "src/generated/logic.ts:627"
     },
     {
       "path": "lx.fs.userData",
@@ -3108,7 +3108,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:620"
+      "source": "src/generated/logic.ts:625"
     },
     {
       "path": "lx.fs.write",
@@ -3164,7 +3164,7 @@
       "examples": [
         "await lx.fs.write('notes/today.md', { data: '# Today' });"
       ],
-      "source": "src/generated/logic.ts:4614"
+      "source": "src/generated/logic.ts:4619"
     },
     {
       "path": "lx.host",
@@ -3176,7 +3176,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:689"
+      "source": "src/generated/logic.ts:694"
     },
     {
       "path": "lx.host.appearancePreference",
@@ -3188,7 +3188,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:496"
+      "source": "src/generated/logic.ts:501"
     },
     {
       "path": "lx.host.appearancePreference.get",
@@ -3245,7 +3245,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:2126"
+      "source": "src/generated/logic.ts:2131"
     },
     {
       "path": "lx.host.appearancePreference.watch",
@@ -3299,7 +3299,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:462"
+      "source": "src/generated/logic.ts:467"
     },
     {
       "path": "lx.host.autostart.disable",
@@ -3331,7 +3331,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1496"
+      "source": "src/generated/logic.ts:1501"
     },
     {
       "path": "lx.host.autostart.enable",
@@ -3366,7 +3366,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1489"
+      "source": "src/generated/logic.ts:1494"
     },
     {
       "path": "lx.host.autostart.isEnabled",
@@ -3402,7 +3402,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1480"
+      "source": "src/generated/logic.ts:1485"
     },
     {
       "path": "lx.host.badge",
@@ -3418,7 +3418,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:484"
+      "source": "src/generated/logic.ts:489"
     },
     {
       "path": "lx.host.badge.clear",
@@ -3459,7 +3459,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1523"
+      "source": "src/generated/logic.ts:1528"
     },
     {
       "path": "lx.host.badge.set",
@@ -3515,7 +3515,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1516"
+      "source": "src/generated/logic.ts:1521"
     },
     {
       "path": "lx.host.banner",
@@ -3537,7 +3537,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:477"
+      "source": "src/generated/logic.ts:482"
     },
     {
       "path": "lx.host.banner.dismiss",
@@ -3575,7 +3575,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1591"
+      "source": "src/generated/logic.ts:1596"
     },
     {
       "path": "lx.host.banner.show",
@@ -3620,7 +3620,7 @@
       "examples": [
         "const picked = await lx.host.banner.show({\n  title: 'Run finished',\n  actions: [{ id: 'open', label: 'Open', target: { page: 'run', params: { id: '42' } } }],\n});"
       ],
-      "source": "src/generated/logic.ts:1584"
+      "source": "src/generated/logic.ts:1589"
     },
     {
       "path": "lx.host.cache",
@@ -3639,7 +3639,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:508"
+      "source": "src/generated/logic.ts:513"
     },
     {
       "path": "lx.host.cache.clear",
@@ -3670,7 +3670,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:924"
+      "source": "src/generated/logic.ts:929"
     },
     {
       "path": "lx.host.cache.size",
@@ -3695,7 +3695,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:915"
+      "source": "src/generated/logic.ts:920"
     },
     {
       "path": "lx.host.contrastPreference",
@@ -3707,7 +3707,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:502"
+      "source": "src/generated/logic.ts:507"
     },
     {
       "path": "lx.host.contrastPreference.get",
@@ -3764,7 +3764,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:2141"
+      "source": "src/generated/logic.ts:2146"
     },
     {
       "path": "lx.host.contrastPreference.watch",
@@ -3813,7 +3813,7 @@
         "default": "'prod'"
       },
       "examples": [],
-      "source": "src/generated/logic.ts:455"
+      "source": "src/generated/logic.ts:460"
     },
     {
       "path": "lx.host.exit",
@@ -3831,7 +3831,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4678"
+      "source": "src/generated/logic.ts:4683"
     },
     {
       "path": "lx.host.info",
@@ -3843,7 +3843,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:536"
+      "source": "src/generated/logic.ts:541"
     },
     {
       "path": "lx.host.info.formFactor",
@@ -3858,7 +3858,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4334"
+      "source": "src/generated/logic.ts:4339"
     },
     {
       "path": "lx.host.info.os",
@@ -3873,7 +3873,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4332"
+      "source": "src/generated/logic.ts:4337"
     },
     {
       "path": "lx.host.info.productName",
@@ -3886,7 +3886,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4336"
+      "source": "src/generated/logic.ts:4341"
     },
     {
       "path": "lx.host.info.sdkVersion",
@@ -3899,7 +3899,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4340"
+      "source": "src/generated/logic.ts:4345"
     },
     {
       "path": "lx.host.info.version",
@@ -3912,7 +3912,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4338"
+      "source": "src/generated/logic.ts:4343"
     },
     {
       "path": "lx.host.languagePreference",
@@ -3924,7 +3924,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:490"
+      "source": "src/generated/logic.ts:495"
     },
     {
       "path": "lx.host.languagePreference.get",
@@ -3981,7 +3981,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:2162"
+      "source": "src/generated/logic.ts:2167"
     },
     {
       "path": "lx.host.languagePreference.watch",
@@ -4035,7 +4035,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:469"
+      "source": "src/generated/logic.ts:474"
     },
     {
       "path": "lx.host.notification.cancel",
@@ -4073,7 +4073,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:2415"
+      "source": "src/generated/logic.ts:2420"
     },
     {
       "path": "lx.host.notification.cancelAll",
@@ -4101,7 +4101,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:2422"
+      "source": "src/generated/logic.ts:2427"
     },
     {
       "path": "lx.host.notification.show",
@@ -4139,7 +4139,7 @@
       "examples": [
         "await lx.host.notification.show({ title: 'Upload finished', target: { page: 'files' } });"
       ],
-      "source": "src/generated/logic.ts:2407"
+      "source": "src/generated/logic.ts:2412"
     },
     {
       "path": "lx.host.screenshot",
@@ -4185,7 +4185,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4666"
+      "source": "src/generated/logic.ts:4671"
     },
     {
       "path": "lx.host.serviceEnv",
@@ -4197,7 +4197,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:539"
+      "source": "src/generated/logic.ts:544"
     },
     {
       "path": "lx.host.serviceEnv.get",
@@ -4218,7 +4218,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4686"
+      "source": "src/generated/logic.ts:4691"
     },
     {
       "path": "lx.host.serviceEnv.set",
@@ -4246,7 +4246,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4693"
+      "source": "src/generated/logic.ts:4698"
     },
     {
       "path": "lx.host.terminal",
@@ -4262,7 +4262,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:514"
+      "source": "src/generated/logic.ts:519"
     },
     {
       "path": "lx.host.terminal.colorSchemes",
@@ -4274,7 +4274,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3608"
+      "source": "src/generated/logic.ts:3613"
     },
     {
       "path": "lx.host.terminal.colorSchemes.createPreview",
@@ -4295,7 +4295,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3713"
+      "source": "src/generated/logic.ts:3718"
     },
     {
       "path": "lx.host.terminal.colorSchemes.import",
@@ -4342,7 +4342,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:3687"
+      "source": "src/generated/logic.ts:3692"
     },
     {
       "path": "lx.host.terminal.colorSchemes.importFile",
@@ -4391,7 +4391,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:3703"
+      "source": "src/generated/logic.ts:3708"
     },
     {
       "path": "lx.host.terminal.colorSchemes.list",
@@ -4419,7 +4419,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:3679"
+      "source": "src/generated/logic.ts:3684"
     },
     {
       "path": "lx.host.terminal.conpty",
@@ -4431,7 +4431,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3612"
+      "source": "src/generated/logic.ts:3617"
     },
     {
       "path": "lx.host.terminal.conpty.install",
@@ -4481,7 +4481,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1857"
+      "source": "src/generated/logic.ts:1862"
     },
     {
       "path": "lx.host.terminal.conpty.setEnabled",
@@ -4529,7 +4529,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1869"
+      "source": "src/generated/logic.ts:1874"
     },
     {
       "path": "lx.host.terminal.conpty.status",
@@ -4566,7 +4566,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:1848"
+      "source": "src/generated/logic.ts:1853"
     },
     {
       "path": "lx.host.terminal.fonts",
@@ -4578,7 +4578,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3610"
+      "source": "src/generated/logic.ts:3615"
     },
     {
       "path": "lx.host.terminal.fonts.list",
@@ -4605,7 +4605,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:3740"
+      "source": "src/generated/logic.ts:3745"
     },
     {
       "path": "lx.host.terminal.open",
@@ -4649,7 +4649,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:520"
+      "source": "src/generated/logic.ts:525"
     },
     {
       "path": "lx.host.terminal.settings",
@@ -4661,7 +4661,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3606"
+      "source": "src/generated/logic.ts:3611"
     },
     {
       "path": "lx.host.terminal.settings.get",
@@ -4695,7 +4695,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:3760"
+      "source": "src/generated/logic.ts:3765"
     },
     {
       "path": "lx.host.terminal.settings.onChange",
@@ -4730,7 +4730,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3780"
+      "source": "src/generated/logic.ts:3785"
     },
     {
       "path": "lx.host.terminal.settings.reset",
@@ -4767,7 +4767,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:3773"
+      "source": "src/generated/logic.ts:3778"
     },
     {
       "path": "lx.host.terminal.settings.update",
@@ -4806,7 +4806,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:3765"
+      "source": "src/generated/logic.ts:3770"
     },
     {
       "path": "lx.host.tray",
@@ -4828,7 +4828,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:546"
+      "source": "src/generated/logic.ts:551"
     },
     {
       "path": "lx.host.tray.menu",
@@ -4840,7 +4840,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:570"
+      "source": "src/generated/logic.ts:575"
     },
     {
       "path": "lx.host.tray.menu.replace",
@@ -4881,7 +4881,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5179"
+      "source": "src/generated/logic.ts:5184"
     },
     {
       "path": "lx.host.tray.onClick",
@@ -4922,7 +4922,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5167"
+      "source": "src/generated/logic.ts:5172"
     },
     {
       "path": "lx.host.tray.update",
@@ -4958,7 +4958,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5160"
+      "source": "src/generated/logic.ts:5165"
     },
     {
       "path": "lx.host.update",
@@ -4970,7 +4970,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:533"
+      "source": "src/generated/logic.ts:538"
     },
     {
       "path": "lx.host.update.check",
@@ -5013,7 +5013,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4711"
+      "source": "src/generated/logic.ts:4716"
     },
     {
       "path": "lx.host.update.claim",
@@ -5031,7 +5031,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4718"
+      "source": "src/generated/logic.ts:4723"
     },
     {
       "path": "lx.host.workspace",
@@ -5043,7 +5043,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:527"
+      "source": "src/generated/logic.ts:532"
     },
     {
       "path": "lx.host.workspace.collapse",
@@ -5078,7 +5078,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4236"
+      "source": "src/generated/logic.ts:4241"
     },
     {
       "path": "lx.host.workspace.get",
@@ -5109,7 +5109,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4227"
+      "source": "src/generated/logic.ts:4232"
     },
     {
       "path": "lx.host.workspace.list",
@@ -5131,7 +5131,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4229"
+      "source": "src/generated/logic.ts:4234"
     },
     {
       "path": "lx.host.workspace.move",
@@ -5175,7 +5175,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4249"
+      "source": "src/generated/logic.ts:4254"
     },
     {
       "path": "lx.host.workspace.openDeclared",
@@ -5233,7 +5233,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4225"
+      "source": "src/generated/logic.ts:4230"
     },
     {
       "path": "lx.host.workspace.restore",
@@ -5268,7 +5268,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4242"
+      "source": "src/generated/logic.ts:4247"
     },
     {
       "path": "lx.media",
@@ -5280,7 +5280,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:707"
+      "source": "src/generated/logic.ts:712"
     },
     {
       "path": "lx.media.compressImage",
@@ -5343,7 +5343,7 @@
       "examples": [
         "const { path } = await lx.media.compressImage(photo, { quality: 60, maxWidth: 1280 });"
       ],
-      "source": "src/generated/logic.ts:4843"
+      "source": "src/generated/logic.ts:4848"
     },
     {
       "path": "lx.media.compressVideo",
@@ -5414,7 +5414,7 @@
       "examples": [
         "const task = lx.media.compressVideo(clip, { quality: 'medium' });\nfor await (const { fraction } of task) render(fraction);\nconst { path, size } = await task.result;"
       ],
-      "source": "src/generated/logic.ts:4906"
+      "source": "src/generated/logic.ts:4911"
     },
     {
       "path": "lx.media.imageInfo",
@@ -5459,7 +5459,7 @@
       "examples": [
         "const { width, height } = await lx.media.imageInfo('images/cover.png');"
       ],
-      "source": "src/generated/logic.ts:4829"
+      "source": "src/generated/logic.ts:4834"
     },
     {
       "path": "lx.media.preview",
@@ -5493,7 +5493,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4848"
+      "source": "src/generated/logic.ts:4853"
     },
     {
       "path": "lx.media.saveToLibrary",
@@ -5542,7 +5542,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4858"
+      "source": "src/generated/logic.ts:4863"
     },
     {
       "path": "lx.media.videoInfo",
@@ -5587,7 +5587,7 @@
       "examples": [
         "const { durationMs, size } = await lx.media.videoInfo(clip);"
       ],
-      "source": "src/generated/logic.ts:4873"
+      "source": "src/generated/logic.ts:4878"
     },
     {
       "path": "lx.media.videoThumbnail",
@@ -5650,7 +5650,7 @@
       "examples": [
         "const poster = await lx.media.videoThumbnail(clip, { positionMs: 1000, maxWidth: 480 });"
       ],
-      "source": "src/generated/logic.ts:4887"
+      "source": "src/generated/logic.ts:4892"
     },
     {
       "path": "lx.nav",
@@ -5662,7 +5662,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:711"
+      "source": "src/generated/logic.ts:716"
     },
     {
       "path": "lx.nav.back",
@@ -5693,7 +5693,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:419"
+      "source": "src/generated/logic.ts:424"
     },
     {
       "path": "lx.nav.current",
@@ -5707,7 +5707,7 @@
       "examples": [
         "lx.nav.current.watch((current) => console.log(current?.page));"
       ],
-      "source": "src/generated/logic.ts:440"
+      "source": "src/generated/logic.ts:445"
     },
     {
       "path": "lx.nav.current.get",
@@ -5973,6 +5973,32 @@
       "source": "src/generated/logic.ts:334"
     },
     {
+      "path": "lx.nav.isPage",
+      "kind": "function",
+      "entry": "global",
+      "summary": "Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for `go` without a cast.",
+      "description": "Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for\n`go` without a cast.",
+      "signatures": [
+        {
+          "text": "isPage(name: unknown): name is ConfiguredPageName",
+          "parameters": [
+            {
+              "name": "name",
+              "type": "unknown",
+              "required": true
+            }
+          ],
+          "returns": "boolean"
+        }
+      ],
+      "types": [
+        "ConfiguredPageName"
+      ],
+      "tags": {},
+      "examples": [],
+      "source": "src/generated/logic.ts:418"
+    },
+    {
       "path": "lx.nav.leaveApp",
       "kind": "function",
       "entry": "global",
@@ -5995,7 +6021,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:430"
+      "source": "src/generated/logic.ts:435"
     },
     {
       "path": "lx.nav.open",
@@ -6134,7 +6160,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:425"
+      "source": "src/generated/logic.ts:430"
     },
     {
       "path": "lx.nav.surface",
@@ -6180,7 +6206,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:701"
+      "source": "src/generated/logic.ts:706"
     },
     {
       "path": "lx.network.download",
@@ -6322,7 +6348,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:651"
+      "source": "src/generated/logic.ts:656"
     },
     {
       "path": "lx.network.sse",
@@ -6381,7 +6407,7 @@
       "examples": [
         "const stream = lx.network.sse('https://api.example.com/chat', {\nmethod: 'POST',\nbody: { prompt: 'Hello' },\n});\nfor await (const { event, data } of stream) {\nif (event === 'done') break;\nconsole.log(data);\n}"
       ],
-      "source": "src/generated/logic.ts:4968"
+      "source": "src/generated/logic.ts:4973"
     },
     {
       "path": "lx.network.status",
@@ -6395,7 +6421,7 @@
       "examples": [
         "const { isConnected, networkType } = lx.network.status.get();"
       ],
-      "source": "src/generated/logic.ts:638"
+      "source": "src/generated/logic.ts:643"
     },
     {
       "path": "lx.network.status.get",
@@ -6509,7 +6535,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4943"
+      "source": "src/generated/logic.ts:4948"
     },
     {
       "path": "lx.network.wifi",
@@ -6521,7 +6547,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:628"
+      "source": "src/generated/logic.ts:633"
     },
     {
       "path": "lx.network.wifi.connect",
@@ -6570,7 +6596,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5249"
+      "source": "src/generated/logic.ts:5254"
     },
     {
       "path": "lx.network.wifi.current",
@@ -6601,7 +6627,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5262"
+      "source": "src/generated/logic.ts:5267"
     },
     {
       "path": "lx.network.wifi.list",
@@ -6643,7 +6669,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5256"
+      "source": "src/generated/logic.ts:5261"
     },
     {
       "path": "lx.network.wifi.onConnected",
@@ -6676,7 +6702,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:5264"
+      "source": "src/generated/logic.ts:5269"
     },
     {
       "path": "lx.openExternal",
@@ -6717,7 +6743,7 @@
       "examples": [
         "await lx.openExternal('mailto:help@example.com');"
       ],
-      "source": "src/generated/logic.ts:4779"
+      "source": "src/generated/logic.ts:4784"
     },
     {
       "path": "lx.openFile",
@@ -6763,7 +6789,7 @@
       "examples": [
         "await lx.openFile('lx://userdata/report.pdf');\nawait lx.openFile('lx://userdata/archive.zip', { viewer: 'system' });"
       ],
-      "source": "src/generated/logic.ts:4750"
+      "source": "src/generated/logic.ts:4755"
     },
     {
       "path": "lx.pick",
@@ -6775,7 +6801,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:709"
+      "source": "src/generated/logic.ts:714"
     },
     {
       "path": "lx.pick.capture",
@@ -6828,7 +6854,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5083"
+      "source": "src/generated/logic.ts:5088"
     },
     {
       "path": "lx.pick.code",
@@ -6873,7 +6899,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5093"
+      "source": "src/generated/logic.ts:5098"
     },
     {
       "path": "lx.pick.directory",
@@ -6920,7 +6946,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5054"
+      "source": "src/generated/logic.ts:5059"
     },
     {
       "path": "lx.pick.file",
@@ -6968,7 +6994,7 @@
       "examples": [
         "const picked = await lx.pick.file({ filters: [{ extensions: ['pdf'] }] });\nif (picked.status === 'ok') await attach(picked.file.path);"
       ],
-      "source": "src/generated/logic.ts:5035"
+      "source": "src/generated/logic.ts:5040"
     },
     {
       "path": "lx.pick.files",
@@ -7014,7 +7040,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5043"
+      "source": "src/generated/logic.ts:5048"
     },
     {
       "path": "lx.pick.media",
@@ -7076,7 +7102,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5071"
+      "source": "src/generated/logic.ts:5076"
     },
     {
       "path": "lx.share",
@@ -7120,7 +7146,7 @@
       "examples": [
         "const { outcome } = await lx.share({ title: 'LingXia', text: 'Try this app' });"
       ],
-      "source": "src/generated/logic.ts:4766"
+      "source": "src/generated/logic.ts:4771"
     },
     {
       "path": "lx.shell",
@@ -7132,7 +7158,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:713"
+      "source": "src/generated/logic.ts:718"
     },
     {
       "path": "lx.shell.activate",
@@ -7150,7 +7176,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:5100"
+      "source": "src/generated/logic.ts:5105"
     },
     {
       "path": "lx.shell.appDisplay",
@@ -7162,7 +7188,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:614"
+      "source": "src/generated/logic.ts:619"
     },
     {
       "path": "lx.shell.appDisplay.get",
@@ -7189,7 +7215,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4462"
+      "source": "src/generated/logic.ts:4467"
     },
     {
       "path": "lx.shell.appDisplay.update",
@@ -7226,7 +7252,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4470"
+      "source": "src/generated/logic.ts:4475"
     },
     {
       "path": "lx.shell.sidebarActions",
@@ -7238,7 +7264,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:611"
+      "source": "src/generated/logic.ts:616"
     },
     {
       "path": "lx.shell.sidebarActions.remove",
@@ -7269,7 +7295,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5134"
+      "source": "src/generated/logic.ts:5139"
     },
     {
       "path": "lx.shell.sidebarActions.replace",
@@ -7306,7 +7332,7 @@
       "examples": [
         "await lx.shell.sidebarActions.replace([\n{ id: 'new', placement: 'header', icon: 'public/plus.svg', label: 'New', onSelect: () => createDraft() },\n]);"
       ],
-      "source": "src/generated/logic.ts:5121"
+      "source": "src/generated/logic.ts:5126"
     },
     {
       "path": "lx.shell.sidebarActions.update",
@@ -7348,7 +7374,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5129"
+      "source": "src/generated/logic.ts:5134"
     },
     {
       "path": "lx.storage",
@@ -7362,7 +7388,7 @@
       "examples": [
         "declare global { interface LxStorageSchema { lastTab: string } }\nawait lx.storage.set('lastTab', 'orders');"
       ],
-      "source": "src/generated/logic.ts:730"
+      "source": "src/generated/logic.ts:735"
     },
     {
       "path": "lx.storage.clear",
@@ -7391,7 +7417,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:822"
+      "source": "src/generated/logic.ts:827"
     },
     {
       "path": "lx.storage.delete",
@@ -7426,7 +7452,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:816"
+      "source": "src/generated/logic.ts:821"
     },
     {
       "path": "lx.storage.get",
@@ -7499,7 +7525,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:790"
+      "source": "src/generated/logic.ts:795"
     },
     {
       "path": "lx.storage.has",
@@ -7534,7 +7560,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:810"
+      "source": "src/generated/logic.ts:815"
     },
     {
       "path": "lx.storage.info",
@@ -7565,7 +7591,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:834"
+      "source": "src/generated/logic.ts:839"
     },
     {
       "path": "lx.storage.list",
@@ -7600,7 +7626,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:828"
+      "source": "src/generated/logic.ts:833"
     },
     {
       "path": "lx.storage.set",
@@ -7641,7 +7667,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:804"
+      "source": "src/generated/logic.ts:809"
     },
     {
       "path": "lx.supports",
@@ -7669,7 +7695,7 @@
       "examples": [
         "if (lx.supports('host.tray')) lx.host.tray.update({ visible: true });"
       ],
-      "source": "src/generated/logic.ts:4735"
+      "source": "src/generated/logic.ts:4740"
     },
     {
       "path": "lx.ui",
@@ -7681,7 +7707,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:715"
+      "source": "src/generated/logic.ts:720"
     },
     {
       "path": "lx.ui.actionSheet",
@@ -7725,7 +7751,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5194"
+      "source": "src/generated/logic.ts:5199"
     },
     {
       "path": "lx.ui.alert",
@@ -7773,7 +7799,7 @@
       "examples": [
         "try {\nawait lx.clipboard.writeText('https://example.com');\n} catch (e) {\nawait lx.ui.alert({ error: e, fallback: \"Couldn't copy the link\" });\n}"
       ],
-      "source": "src/generated/logic.ts:5213"
+      "source": "src/generated/logic.ts:5218"
     },
     {
       "path": "lx.ui.confirm",
@@ -7818,7 +7844,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5223"
+      "source": "src/generated/logic.ts:5228"
     },
     {
       "path": "lx.ui.toast",
@@ -7879,7 +7905,7 @@
         "try { await save(); } catch (e) { lx.ui.toast(e); }",
         "lx.ui.toast('Saved', { tone: 'success' });\nconst busy = lx.ui.toast('Uploading…', { loading: true, durationMs: 60_000 });\nbusy.dismiss();"
       ],
-      "source": "src/generated/logic.ts:678"
+      "source": "src/generated/logic.ts:683"
     },
     {
       "path": "page.after",
@@ -8379,7 +8405,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3420"
+      "source": "src/generated/logic.ts:3425"
     },
     {
       "path": "page.surface.close",
@@ -8415,7 +8441,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3514"
+      "source": "src/generated/logic.ts:3519"
     },
     {
       "path": "page.surface.hide",
@@ -8433,7 +8459,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3519"
+      "source": "src/generated/logic.ts:3524"
     },
     {
       "path": "page.surface.key",
@@ -8446,7 +8472,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3416"
+      "source": "src/generated/logic.ts:3421"
     },
     {
       "path": "page.surface.kind",
@@ -8459,7 +8485,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3414"
+      "source": "src/generated/logic.ts:3419"
     },
     {
       "path": "page.surface.onClose",
@@ -8492,7 +8518,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3432"
+      "source": "src/generated/logic.ts:3437"
     },
     {
       "path": "page.surface.onHide",
@@ -8524,7 +8550,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3523"
+      "source": "src/generated/logic.ts:3528"
     },
     {
       "path": "page.surface.onShow",
@@ -8556,7 +8582,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3521"
+      "source": "src/generated/logic.ts:3526"
     },
     {
       "path": "page.surface.placement",
@@ -8569,7 +8595,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3418"
+      "source": "src/generated/logic.ts:3423"
     },
     {
       "path": "page.surface.show",
@@ -8587,7 +8613,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3512"
+      "source": "src/generated/logic.ts:3517"
     },
     {
       "path": "page.surface.visible",
@@ -8600,7 +8626,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:3425"
+      "source": "src/generated/logic.ts:3430"
     },
     {
       "path": "page.update",
@@ -8765,7 +8791,7 @@
           "description": "Aborting it closes the sheet, and the call rejects. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:838"
+      "source": "src/generated/logic.ts:843"
     },
     {
       "name": "ActionSheetOptions.items",
@@ -8787,7 +8813,7 @@
           "description": "Text shown."
         }
       ],
-      "source": "src/generated/logic.ts:840"
+      "source": "src/generated/logic.ts:845"
     },
     {
       "name": "ActionSheetResult",
@@ -8795,7 +8821,7 @@
       "description": "Result of `lx.ui.actionSheet`. Branch on `status` before reading\nthe selected item id.",
       "text": "{ status: 'ok'; id: string; } | CanceledResult",
       "fields": [],
-      "source": "src/generated/logic.ts:856"
+      "source": "src/generated/logic.ts:861"
     },
     {
       "name": "ActivateTarget",
@@ -8845,7 +8871,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:864"
+      "source": "src/generated/logic.ts:869"
     },
     {
       "name": "AlertOptions",
@@ -8853,7 +8879,7 @@
       "description": "An acknowledgement dialog has no cancel button.",
       "text": "{ message?: string; confirmText?: string; signal?: AbortSignal; } & ({ title: string; error?: undefined; } | { error: unknown; title?: string; fallback?: string; })",
       "fields": [],
-      "source": "src/generated/logic.ts:875"
+      "source": "src/generated/logic.ts:880"
     },
     {
       "name": "AnySurface",
@@ -8861,7 +8887,7 @@
       "description": "Every surface handle, narrowable by `kind`.",
       "text": "PageSurface | DeclaredSurface | AppSurface | SheetSurface | TabSurface",
       "fields": [],
-      "source": "src/generated/logic.ts:897"
+      "source": "src/generated/logic.ts:902"
     },
     {
       "name": "App.onLaunch()",
@@ -8969,7 +8995,7 @@
           "description": "Follow it, starting with the current value; returns an unsubscribe. The\nfirst callback runs before `watch` returns, so the unsubscribe is not yet\nbound inside it."
         }
       ],
-      "source": "src/generated/logic.ts:903"
+      "source": "src/generated/logic.ts:908"
     },
     {
       "name": "AppCacheApi",
@@ -9011,7 +9037,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:910"
+      "source": "src/generated/logic.ts:915"
     },
     {
       "name": "AppCacheClearResult",
@@ -9047,7 +9073,7 @@
           "description": "Categories that could not be cleared."
         }
       ],
-      "source": "src/generated/logic.ts:928"
+      "source": "src/generated/logic.ts:933"
     },
     {
       "name": "AppConfig",
@@ -9097,7 +9123,7 @@
           "description": "Sees each failure nothing handled, one call at a time and never inside the failing stack;\nit observes only (the return is ignored). Development builds still fail loudly. Its own\nthrow is logged, not reported again."
         }
       ],
-      "source": "src/generated/logic.ts:940"
+      "source": "src/generated/logic.ts:945"
     },
     {
       "name": "AppDisplay",
@@ -9119,7 +9145,7 @@
           "description": "Whether it set its own icon."
         }
       ],
-      "source": "src/generated/logic.ts:4265"
+      "source": "src/generated/logic.ts:4270"
     },
     {
       "name": "AppDisplayPatch",
@@ -9141,14 +9167,14 @@
           "description": "A bundled path or `lx://` file: PNG, JPEG, WebP or SVG of at most 1 MiB,\nraster images at most 4096 px on a side; SVG content is not validated.\nCopied, so the source may go."
         }
       ],
-      "source": "src/generated/logic.ts:973"
+      "source": "src/generated/logic.ts:978"
     },
     {
       "name": "AppDownloadFilePath",
       "summary": "Runtime-managed app download path, usually under `lx://userdata`.",
       "description": "Runtime-managed app download path, usually under `lx://userdata`.",
       "fields": [],
-      "source": "src/generated/logic.ts:985"
+      "source": "src/generated/logic.ts:990"
     },
     {
       "name": "AppDownloadOptions",
@@ -9184,7 +9210,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:990"
+      "source": "src/generated/logic.ts:995"
     },
     {
       "name": "AppDownloadOptions.to",
@@ -9199,7 +9225,7 @@
       "description": "Where a download into this lxapp's storage landed: a temporary file, or the `to` path under `lx://userdata`.",
       "text": "{ path: AppDownloadFilePath; storage: 'temp'; type?: string; size: number; } | { path: AppDownloadFilePath; storage: 'userdata'; type?: string; size: number; }",
       "fields": [],
-      "source": "src/generated/logic.ts:1001"
+      "source": "src/generated/logic.ts:1006"
     },
     {
       "name": "AppErrorCode",
@@ -9250,7 +9276,7 @@
           "description": "What this lxapp may call. `control`: the product's own lxapp, admitted to\nControl-only members. `control_surface`: a host-bundled settings lxapp the\nControl app opens, admitted only to its own members. `guest`: any other."
         }
       ],
-      "source": "src/generated/logic.ts:4273"
+      "source": "src/generated/logic.ts:4278"
     },
     {
       "name": "AppLanguageApi",
@@ -9272,7 +9298,7 @@
           "description": "Follow it, starting with the current value; returns an unsubscribe. The\nfirst callback runs before `watch` returns, so the unsubscribe is not yet\nbound inside it."
         }
       ],
-      "source": "src/generated/logic.ts:1029"
+      "source": "src/generated/logic.ts:1034"
     },
     {
       "name": "AppLifecycleEventArgs",
@@ -9308,7 +9334,7 @@
           "description": "That page's query."
         }
       ],
-      "source": "src/generated/logic.ts:1032"
+      "source": "src/generated/logic.ts:1037"
     },
     {
       "name": "AppLifecycleName",
@@ -9359,7 +9385,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:1044"
+      "source": "src/generated/logic.ts:1049"
     },
     {
       "name": "AppPersistedDownloadResult",
@@ -9402,7 +9428,7 @@
       "summary": "",
       "description": "",
       "fields": [],
-      "source": "src/generated/logic.ts:985"
+      "source": "src/generated/logic.ts:990"
     },
     {
       "name": "AppScreenshotOptions",
@@ -9417,7 +9443,7 @@
           "description": "Platform-specific window id to capture (desktop only). Omit to let the\nplatform pick: the key/main window on desktop, the sole window on mobile."
         }
       ],
-      "source": "src/generated/logic.ts:1054"
+      "source": "src/generated/logic.ts:1059"
     },
     {
       "name": "AppScreenshotResult",
@@ -9446,7 +9472,7 @@
           "description": "Image height in pixels, when the runtime could read it from the PNG."
         }
       ],
-      "source": "src/generated/logic.ts:1063"
+      "source": "src/generated/logic.ts:1068"
     },
     {
       "name": "AppSurface",
@@ -9538,7 +9564,7 @@
           "description": "Fires on a real transition to hidden, whichever side drove it."
         }
       ],
-      "source": "src/generated/logic.ts:1073"
+      "source": "src/generated/logic.ts:1078"
     },
     {
       "name": "AppTarget",
@@ -9603,7 +9629,7 @@
           "description": "Install this version first if it is newer than the installed one; older versions are refused."
         }
       ],
-      "source": "src/generated/logic.ts:1081"
+      "source": "src/generated/logic.ts:1086"
     },
     {
       "name": "AppTempDownloadResult",
@@ -9646,7 +9672,7 @@
       "summary": "",
       "description": "",
       "fields": [],
-      "source": "src/generated/logic.ts:985"
+      "source": "src/generated/logic.ts:990"
     },
     {
       "name": "AppearancePreference",
@@ -9654,7 +9680,7 @@
       "description": "What the product's light/dark scheme is set to. `'auto'` follows\nthe system.",
       "text": "\"auto\" | \"light\" | \"dark\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1104"
+      "source": "src/generated/logic.ts:1109"
     },
     {
       "name": "AudioApi",
@@ -9745,7 +9771,7 @@
           "description": "Where audio plays now: read it with `get()`, or `watch`/`follow` it across changes."
         }
       ],
-      "source": "src/generated/logic.ts:1107"
+      "source": "src/generated/logic.ts:1112"
     },
     {
       "name": "AudioBytes",
@@ -9767,7 +9793,7 @@
           "description": "Container MIME type, such as `audio/wav` or `audio/mpeg`."
         }
       ],
-      "source": "src/generated/logic.ts:1143"
+      "source": "src/generated/logic.ts:1148"
     },
     {
       "name": "AudioFocus",
@@ -9775,7 +9801,7 @@
       "description": "How a participant shares audio focus: `exclusive` pauses other exclusive streams, `duck` lowers them, and `mix` plays alongside.",
       "text": "\"exclusive\" | \"duck\" | \"mix\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1151"
+      "source": "src/generated/logic.ts:1156"
     },
     {
       "name": "AudioInterruption",
@@ -9811,7 +9837,7 @@
           "description": "Whether the player resumed playback automatically."
         }
       ],
-      "source": "src/generated/logic.ts:1154"
+      "source": "src/generated/logic.ts:1159"
     },
     {
       "name": "AudioInterruptionReason",
@@ -9819,7 +9845,7 @@
       "description": "Cause of an audio interruption.",
       "text": "\"system\" | \"call\" | \"otherApp\" | \"focusTaken\" | \"appHidden\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1166"
+      "source": "src/generated/logic.ts:1171"
     },
     {
       "name": "AudioItemChange",
@@ -9848,7 +9874,7 @@
           "description": "What triggered the change: `load`, the previous item ending (`auto`), or a command."
         }
       ],
-      "source": "src/generated/logic.ts:1169"
+      "source": "src/generated/logic.ts:1174"
     },
     {
       "name": "AudioLoadOptions",
@@ -9872,7 +9898,7 @@
           "default": "0"
         }
       ],
-      "source": "src/generated/logic.ts:1179"
+      "source": "src/generated/logic.ts:1184"
     },
     {
       "name": "AudioOutput",
@@ -9880,7 +9906,7 @@
       "description": "Requested output on the built-in route; external wired, Bluetooth, USB, and AirPlay devices always take precedence.",
       "text": "\"auto\" | \"speaker\" | \"earpiece\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1193"
+      "source": "src/generated/logic.ts:1198"
     },
     {
       "name": "AudioPlaybackState",
@@ -9888,7 +9914,7 @@
       "description": "Lifecycle state of an `AudioPlayer`: `stopped` rewinds and releases focus, while `ended` marks the end of the queue.",
       "text": "\"failed\" | \"ended\" | \"idle\" | \"loading\" | \"paused\" | \"playing\" | \"stopped\" | \"disposed\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1196"
+      "source": "src/generated/logic.ts:1201"
     },
     {
       "name": "AudioPlayer",
@@ -10215,7 +10241,7 @@
           "description": "Release the native player and its focus; idempotent."
         }
       ],
-      "source": "src/generated/logic.ts:1199"
+      "source": "src/generated/logic.ts:1204"
     },
     {
       "name": "AudioPlayerError",
@@ -10251,7 +10277,7 @@
           "description": "Queue index that failed, or `null` when no item was active."
         }
       ],
-      "source": "src/generated/logic.ts:1301"
+      "source": "src/generated/logic.ts:1306"
     },
     {
       "name": "AudioPlayerOptions",
@@ -10352,7 +10378,7 @@
           "description": "Aborting disposes the player; pass `page.signal` to tie it to a page."
         }
       ],
-      "source": "src/generated/logic.ts:1313"
+      "source": "src/generated/logic.ts:1318"
     },
     {
       "name": "AudioPlayerState",
@@ -10465,7 +10491,7 @@
           "description": "Last playback or load error, or `null` when healthy."
         }
       ],
-      "source": "src/generated/logic.ts:1366"
+      "source": "src/generated/logic.ts:1371"
     },
     {
       "name": "AudioQueueItem",
@@ -10523,7 +10549,7 @@
           "default": "0"
         }
       ],
-      "source": "src/generated/logic.ts:1400"
+      "source": "src/generated/logic.ts:1405"
     },
     {
       "name": "AudioRepeat",
@@ -10531,7 +10557,7 @@
       "description": "Queue repeat mode: stop after the last item, loop the current item, or wrap the queue.",
       "text": "\"off\" | \"one\" | \"all\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1421"
+      "source": "src/generated/logic.ts:1426"
     },
     {
       "name": "AudioRequestSource",
@@ -10566,7 +10592,7 @@
           "description": "Container MIME hint when the URL has no extension, such as `application/x-mpegURL`."
         }
       ],
-      "source": "src/generated/logic.ts:1424"
+      "source": "src/generated/logic.ts:1429"
     },
     {
       "name": "AudioRoute",
@@ -10588,7 +10614,7 @@
           "description": "Human-readable device name when reported by the OS."
         }
       ],
-      "source": "src/generated/logic.ts:1438"
+      "source": "src/generated/logic.ts:1443"
     },
     {
       "name": "AudioRouteApi",
@@ -10610,7 +10636,7 @@
           "description": "Follow it, starting with the current value; returns an unsubscribe. The\nfirst callback runs before `watch` returns, so the unsubscribe is not yet\nbound inside it."
         }
       ],
-      "source": "src/generated/logic.ts:1446"
+      "source": "src/generated/logic.ts:1451"
     },
     {
       "name": "AudioSource",
@@ -10618,7 +10644,7 @@
       "description": "Remote or local audio source: an `http(s)` URL under the network grant, or an `lx://lxapp/`, `lx://userdata/`, `lx://usercache/`, or `lx://temp/` path.",
       "text": "string | URL | AudioRequestSource",
       "fields": [],
-      "source": "src/generated/logic.ts:1449"
+      "source": "src/generated/logic.ts:1454"
     },
     {
       "name": "AutostartApi",
@@ -10699,7 +10725,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:1469"
+      "source": "src/generated/logic.ts:1474"
     },
     {
       "name": "BadgeApi",
@@ -10761,7 +10787,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:1503"
+      "source": "src/generated/logic.ts:1508"
     },
     {
       "name": "BadgeOptions",
@@ -10777,7 +10803,7 @@
           "default": "'auto'"
         }
       ],
-      "source": "src/generated/logic.ts:1527"
+      "source": "src/generated/logic.ts:1532"
     },
     {
       "name": "BadgeResult",
@@ -10792,7 +10818,7 @@
           "description": "Whether any surface took the change; `false` when one exists but declined, such as a hidden tray item."
         }
       ],
-      "source": "src/generated/logic.ts:1536"
+      "source": "src/generated/logic.ts:1541"
     },
     {
       "name": "BannerAction",
@@ -10828,7 +10854,7 @@
           "description": "Where picking this action goes, as a notification target, checked\nbefore the banner shows; absent, picking it only resolves `show`."
         }
       ],
-      "source": "src/generated/logic.ts:1542"
+      "source": "src/generated/logic.ts:1547"
     },
     {
       "name": "BannerAction.target",
@@ -10923,7 +10949,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:1570"
+      "source": "src/generated/logic.ts:1575"
     },
     {
       "name": "BannerOptions",
@@ -10974,7 +11000,7 @@
           "description": "Omit/`auto` follows the OS. `light`/`dark` force chrome. `#RGB`/`#RRGGBB`/`#RRGGBBAA` is a solid fill."
         }
       ],
-      "source": "src/generated/logic.ts:1595"
+      "source": "src/generated/logic.ts:1600"
     },
     {
       "name": "BannerResult",
@@ -10982,7 +11008,7 @@
       "description": "Outcome of `lx.host.banner.show`.",
       "text": "{ status: 'ok'; id: string; action: string; } | { status: 'canceled'; id: string; reason: 'dismissed' | 'timeout' | 'replaced'; }",
       "fields": [],
-      "source": "src/generated/logic.ts:1617"
+      "source": "src/generated/logic.ts:1622"
     },
     {
       "name": "BarcodeFormat",
@@ -10990,7 +11016,7 @@
       "description": "Barcode symbology names aligned with the Web `BarcodeDetector` API.",
       "text": "\"aztec\" | \"code_128\" | \"code_39\" | \"code_93\" | \"codabar\" | \"data_matrix\" | \"ean_13\" | \"ean_8\" | \"itf\" | \"pdf417\" | \"qr_code\" | \"upc_a\" | \"upc_e\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1635"
+      "source": "src/generated/logic.ts:1640"
     },
     {
       "name": "BinaryFileData",
@@ -10998,7 +11024,7 @@
       "description": "Bytes `lx.fs.write` and the clipboard accept.",
       "text": "ArrayBuffer | ArrayBufferView",
       "fields": [],
-      "source": "src/generated/logic.ts:1638"
+      "source": "src/generated/logic.ts:1643"
     },
     {
       "name": "CameraOptions",
@@ -11021,7 +11047,7 @@
           "description": "Longest video to record, in milliseconds; rounded up to whole seconds."
         }
       ],
-      "source": "src/generated/logic.ts:1641"
+      "source": "src/generated/logic.ts:1646"
     },
     {
       "name": "CancelableTask",
@@ -11066,7 +11092,7 @@
           "description": "The person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:1652"
+      "source": "src/generated/logic.ts:1657"
     },
     {
       "name": "CaptureOptions",
@@ -11103,7 +11129,7 @@
           "description": "Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:1658"
+      "source": "src/generated/logic.ts:1663"
     },
     {
       "name": "ChannelError",
@@ -11244,7 +11270,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:589"
+      "source": "src/generated/logic.ts:594"
     },
     {
       "name": "ClipboardItem",
@@ -11252,7 +11278,7 @@
       "description": "One clipboard representation: text, or an image file. `read` returns them and `write`\ntakes one, so an item read can be written back.",
       "text": "{ type: 'text'; text: string; } | { type: 'image'; path: string; }",
       "fields": [],
-      "source": "src/generated/logic.ts:1671"
+      "source": "src/generated/logic.ts:1676"
     },
     {
       "name": "ClipboardReadOptions",
@@ -11267,7 +11293,7 @@
           "description": "Omit to receive every representation the host can surface."
         }
       ],
-      "source": "src/generated/logic.ts:1689"
+      "source": "src/generated/logic.ts:1694"
     },
     {
       "name": "ClipboardReadResult",
@@ -11275,7 +11301,7 @@
       "description": "Result of `lx.clipboard.read`. Omit `type` to receive every\nrepresentation this host can surface. A requested type that is\nabsent leaves `items` empty, not an error.",
       "text": "{ status: 'ok'; items: readonly ClipboardItem[]; } | CanceledResult",
       "fields": [],
-      "source": "src/generated/logic.ts:1699"
+      "source": "src/generated/logic.ts:1704"
     },
     {
       "name": "ClipboardTextResult",
@@ -11283,7 +11309,7 @@
       "description": "Result of `lx.clipboard.readText`. Branch on `status`.\nA copied empty string is `{ status: 'ok', text: '' }`;\nan image-only clipboard has no `text`.",
       "text": "{ status: 'ok'; text?: string; } | CanceledResult",
       "fields": [],
-      "source": "src/generated/logic.ts:1711"
+      "source": "src/generated/logic.ts:1716"
     },
     {
       "name": "ClipboardType",
@@ -11291,7 +11317,7 @@
       "description": "Representations the runtime can round-trip. Closed union.",
       "text": "\"text\" | \"image\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1719"
+      "source": "src/generated/logic.ts:1724"
     },
     {
       "name": "CompressImageOptions",
@@ -11321,7 +11347,7 @@
           "description": "Largest output height in pixels; the aspect ratio is kept."
         }
       ],
-      "source": "src/generated/logic.ts:1722"
+      "source": "src/generated/logic.ts:1727"
     },
     {
       "name": "CompressImageResult",
@@ -11336,7 +11362,7 @@
           "description": "The compressed JPEG, a temporary `lx://` path."
         }
       ],
-      "source": "src/generated/logic.ts:1735"
+      "source": "src/generated/logic.ts:1740"
     },
     {
       "name": "CompressVideoOptions",
@@ -11344,7 +11370,7 @@
       "description": "Where `lx.media.compressVideo` writes and how hard it compresses.",
       "text": "{ signal?: AbortSignal; to?: ManagedPath; } & ({ quality: VideoCompressQuality; bitrate?: never; fps?: never; resolution?: never; } | { quality?: never; bitrate?: number; fps?: number; resolution?: number; })",
       "fields": [],
-      "source": "src/generated/logic.ts:1741"
+      "source": "src/generated/logic.ts:1746"
     },
     {
       "name": "CompressVideoResult",
@@ -11394,7 +11420,7 @@
           "description": "MIME type, e.g. `video/mp4`."
         }
       ],
-      "source": "src/generated/logic.ts:1778"
+      "source": "src/generated/logic.ts:1783"
     },
     {
       "name": "CompressVideoTask",
@@ -11424,7 +11450,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:1800"
+      "source": "src/generated/logic.ts:1805"
     },
     {
       "name": "ConfiguredPageName",
@@ -11432,7 +11458,7 @@
       "description": "Configured page name from `lxapp.json` / `lingxia.yaml`. JavaScript\nnavigation accepts only this name; full routes such as\n`/pages/home/index` are internal runtime details. Discover names\nwith `lxdev lxapp pages`.\nNarrows to the project's own names once `lingxia dev` or\n`lingxia build` has generated them; plain `string` before that, so\na project that never ran a build still compiles.",
       "text": "keyof LxAppPages extends never ? string : keyof LxAppPages",
       "fields": [],
-      "source": "src/generated/logic.ts:1811"
+      "source": "src/generated/logic.ts:1816"
     },
     {
       "name": "ConfirmOptions",
@@ -11482,7 +11508,7 @@
           "description": "Aborting it closes the dialog, and the call rejects. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:1814"
+      "source": "src/generated/logic.ts:1819"
     },
     {
       "name": "ConnectWifiOptions",
@@ -11511,7 +11537,7 @@
           "description": "Aborting it stops waiting for the system, and the call rejects."
         }
       ],
-      "source": "src/generated/logic.ts:1830"
+      "source": "src/generated/logic.ts:1835"
     },
     {
       "name": "ConptyApi",
@@ -11602,7 +11628,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:1840"
+      "source": "src/generated/logic.ts:1845"
     },
     {
       "name": "ConptyStatus",
@@ -11631,7 +11657,7 @@
           "description": "The one package version this host installs."
         }
       ],
-      "source": "src/generated/logic.ts:1876"
+      "source": "src/generated/logic.ts:1881"
     },
     {
       "name": "ConptyStatus.package",
@@ -11667,7 +11693,7 @@
           "description": "Its size in bytes."
         }
       ],
-      "source": "src/generated/logic.ts:1882"
+      "source": "src/generated/logic.ts:1887"
     },
     {
       "name": "ContrastPreference",
@@ -11675,7 +11701,7 @@
       "description": "What the product's contrast is set to: `'auto'` follows the system, `'more'` is\nhigh contrast whatever the system says.",
       "text": "\"auto\" | \"more\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1898"
+      "source": "src/generated/logic.ts:1903"
     },
     {
       "name": "DateParts",
@@ -11845,7 +11871,7 @@
           "description": "Fires on a real transition to hidden, whichever side drove it."
         }
       ],
-      "source": "src/generated/logic.ts:1904"
+      "source": "src/generated/logic.ts:1909"
     },
     {
       "name": "DeepReadonly",
@@ -11966,7 +11992,7 @@
           "description": "Read system switches the lxapp may branch on, such as location and WiFi."
         }
       ],
-      "source": "src/generated/logic.ts:574"
+      "source": "src/generated/logic.ts:579"
     },
     {
       "name": "DeviceInfo",
@@ -12009,7 +12035,7 @@
           "description": "Operating system version, e.g. `18.2`."
         }
       ],
-      "source": "src/generated/logic.ts:4291"
+      "source": "src/generated/logic.ts:4296"
     },
     {
       "name": "DeviceOrientation",
@@ -12017,7 +12043,7 @@
       "description": "The screen's orientation.",
       "text": "\"portrait\" | \"landscape\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1912"
+      "source": "src/generated/logic.ts:1917"
     },
     {
       "name": "DirEntry",
@@ -12039,7 +12065,7 @@
           "description": "What the entry is; a `symlink` is not followed."
         }
       ],
-      "source": "src/generated/logic.ts:4305"
+      "source": "src/generated/logic.ts:4310"
     },
     {
       "name": "DownloadOptions",
@@ -12069,7 +12095,7 @@
           "description": "Aborting it cancels the download, and the task's `result` rejects."
         }
       ],
-      "source": "src/generated/logic.ts:1915"
+      "source": "src/generated/logic.ts:1920"
     },
     {
       "name": "DownloadResult",
@@ -12077,7 +12103,7 @@
       "description": "Where any download landed.",
       "text": "AppDownloadResult | DownloadsDownloadResult",
       "fields": [],
-      "source": "src/generated/logic.ts:1926"
+      "source": "src/generated/logic.ts:1931"
     },
     {
       "name": "DownloadTask",
@@ -12157,7 +12183,7 @@
           "description": "Filename hint; the host picks a free name next to it."
         }
       ],
-      "source": "src/generated/logic.ts:1929"
+      "source": "src/generated/logic.ts:1934"
     },
     {
       "name": "DownloadsDownloadResult",
@@ -12193,14 +12219,14 @@
           "description": "File size in bytes."
         }
       ],
-      "source": "src/generated/logic.ts:1937"
+      "source": "src/generated/logic.ts:1942"
     },
     {
       "name": "DownloadsDownloadResult.path",
       "summary": "",
       "description": "",
       "fields": [],
-      "source": "src/generated/logic.ts:3539"
+      "source": "src/generated/logic.ts:3544"
     },
     {
       "name": "ErrorCode",
@@ -12232,7 +12258,7 @@
       "description": "Configured page name belonging to *another* lxapp. This app's own\npage union cannot check it, so it stays a plain string and the\ntarget runtime rejects a name it does not have.",
       "text": "string",
       "fields": [],
-      "source": "src/generated/logic.ts:1953"
+      "source": "src/generated/logic.ts:1958"
     },
     {
       "name": "FileDialogFilter",
@@ -12254,7 +12280,7 @@
           "description": "Allowed extensions without dots, e.g. ['pdf', 'txt']."
         }
       ],
-      "source": "src/generated/logic.ts:1956"
+      "source": "src/generated/logic.ts:1961"
     },
     {
       "name": "FileStats",
@@ -12297,7 +12323,7 @@
           "description": "Epoch milliseconds; absent where the file system does not record it."
         }
       ],
-      "source": "src/generated/logic.ts:4313"
+      "source": "src/generated/logic.ts:4318"
     },
     {
       "name": "FileSystemApi",
@@ -12514,7 +12540,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:618"
+      "source": "src/generated/logic.ts:623"
     },
     {
       "name": "FollowKeysFree",
@@ -12544,7 +12570,7 @@
           "default": "false"
         }
       ],
-      "source": "src/generated/logic.ts:1966"
+      "source": "src/generated/logic.ts:1971"
     },
     {
       "name": "FsCopyOptions.to",
@@ -12559,7 +12585,7 @@
       "description": "What a managed path is: a regular file, a directory or a symbolic link.",
       "text": "\"file\" | \"directory\" | \"symlink\"",
       "fields": [],
-      "source": "src/generated/logic.ts:1977"
+      "source": "src/generated/logic.ts:1982"
     },
     {
       "name": "FsMkdirOptions",
@@ -12575,7 +12601,7 @@
           "default": "false"
         }
       ],
-      "source": "src/generated/logic.ts:1980"
+      "source": "src/generated/logic.ts:1985"
     },
     {
       "name": "FsRemoveOptions",
@@ -12591,7 +12617,7 @@
           "default": "false"
         }
       ],
-      "source": "src/generated/logic.ts:1989"
+      "source": "src/generated/logic.ts:1994"
     },
     {
       "name": "FsRenameOptions",
@@ -12614,7 +12640,7 @@
           "default": "false"
         }
       ],
-      "source": "src/generated/logic.ts:1998"
+      "source": "src/generated/logic.ts:2003"
     },
     {
       "name": "FsRenameOptions.to",
@@ -12629,7 +12655,7 @@
       "description": "What `lx.fs.write` writes. Text takes an `encoding`; bytes take none.",
       "text": "{ data: string; encoding?: 'utf8' | 'base64'; overwrite?: boolean; } | { data: BinaryFileData; encoding?: never; overwrite?: boolean; }",
       "fields": [],
-      "source": "src/generated/logic.ts:2009"
+      "source": "src/generated/logic.ts:2014"
     },
     {
       "name": "GetLocationOptions",
@@ -12660,7 +12686,7 @@
           "description": "Aborting it stops waiting for a fix, and the call rejects."
         }
       ],
-      "source": "src/generated/logic.ts:2035"
+      "source": "src/generated/logic.ts:2040"
     },
     {
       "name": "HostAppApi",
@@ -12870,7 +12896,7 @@
           "description": "Exit the host app immediately without a confirmation dialog.\nControl app only: quitting the product is not an lxapp's decision. Other\nlxapps get a permission error.\nIf the user should confirm first, call `lx.ui.confirm(...)` and invoke this\nonly after confirmation."
         }
       ],
-      "source": "src/generated/logic.ts:449"
+      "source": "src/generated/logic.ts:454"
     },
     {
       "name": "HostAppEnv",
@@ -12878,7 +12904,7 @@
       "description": "Build-time deployment environment of the host app (`dev` | `prod`).\nSurfaced via {@link HostAppApi.env}. Taken from the `env` field in\nthe generated `app.json`. Missing `env` is treated as `'prod'`.\nThis is the immutable host build axis: package-id suffix, publish\ntoken, signed App Link entitlements, and self-update channel.\nIn-app App Link hosts follow `lx.host.serviceEnv` on the next\nlaunch; `lx.host.serviceEnv.set` changes it. It is **not** the\nlxapp publish channel (`LxAppReleaseType`:\n`'release' | 'draft'`). Default channel is `release` and can be\noverridden when opening an lxapp.",
       "text": "\"dev\" | \"prod\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2064"
+      "source": "src/generated/logic.ts:2069"
     },
     {
       "name": "HostAppUpdateApplyStage",
@@ -12886,7 +12912,7 @@
       "description": "A step of applying a host app update: downloading or installing.",
       "text": "\"download\" | \"install\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2067"
+      "source": "src/generated/logic.ts:2072"
     },
     {
       "name": "HostAppUpdateInfo",
@@ -12934,7 +12960,7 @@
           "description": "Apply this checked update.\n\n`apply()` is single-use for this update object. It also claims custom\nhost updates for the rest of this process, same as\n{@link HostUpdateApi.claim}.\n\nAwait `task.result` when progress is not needed, or iterate the task\nto render it.\n\nOn `direct`, downloads and hands off install. On `store`, opens the\nplatform store listing (no package is downloaded) and resolves\n`store_opened`; whether the user then updates is not reported."
         }
       ],
-      "source": "src/generated/logic.ts:2070"
+      "source": "src/generated/logic.ts:2075"
     },
     {
       "name": "HostAppUpdateResult",
@@ -12949,7 +12975,7 @@
           "description": "`store_opened` via `store`: the listing opened, nothing was installed."
         }
       ],
-      "source": "src/generated/logic.ts:2102"
+      "source": "src/generated/logic.ts:2107"
     },
     {
       "name": "HostAppUpdateTask",
@@ -12972,7 +12998,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:2111"
+      "source": "src/generated/logic.ts:2116"
     },
     {
       "name": "HostAppearancePreferenceApi",
@@ -13013,7 +13039,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:2118"
+      "source": "src/generated/logic.ts:2123"
     },
     {
       "name": "HostContrastPreferenceApi",
@@ -13054,7 +13080,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:2134"
+      "source": "src/generated/logic.ts:2139"
     },
     {
       "name": "HostFormFactor",
@@ -13062,7 +13088,7 @@
       "description": "Which kind of machine the host is, the value tab-bar `showOn` matches. A tablet is\n`mobile`; a narrow desktop window is `desktop`. The Runner reports the simulated frame's.",
       "text": "\"mobile\" | \"desktop\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2148"
+      "source": "src/generated/logic.ts:2153"
     },
     {
       "name": "HostInfo",
@@ -13105,7 +13131,7 @@
           "description": "The LingXia runtime version."
         }
       ],
-      "source": "src/generated/logic.ts:4330"
+      "source": "src/generated/logic.ts:4335"
     },
     {
       "name": "HostLanguagePreferenceApi",
@@ -13146,7 +13172,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:2156"
+      "source": "src/generated/logic.ts:2161"
     },
     {
       "name": "HostOs",
@@ -13154,7 +13180,7 @@
       "description": "Canonical platform-family label shared by `lx.host.info.os`\nand `lx.device.info.osName`. `\"unknown\"` is a non-product build.",
       "text": "\"ios\" | \"macos\" | \"android\" | \"windows\" | \"harmony\" | \"unknown\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2169"
+      "source": "src/generated/logic.ts:2174"
     },
     {
       "name": "HostServiceEnvState",
@@ -13197,7 +13223,7 @@
           "description": "Switching is allowed in this build."
         }
       ],
-      "source": "src/generated/logic.ts:4344"
+      "source": "src/generated/logic.ts:4349"
     },
     {
       "name": "HostServiceEnvSwitchResult",
@@ -13226,7 +13252,7 @@
           "description": "If present, the environment was saved; close and reopen the app manually."
         }
       ],
-      "source": "src/generated/logic.ts:4358"
+      "source": "src/generated/logic.ts:4363"
     },
     {
       "name": "HostTarget",
@@ -13234,7 +13260,7 @@
       "description": "Where a notification tap or a banner action goes: a page, tab or\nlxapp as `lx.nav.go` takes it, or `{ activate }`, `{ route }`,\n`{ appLink }`. One destination per target; a mix is a parameter error.\nAn lxapp already open, such as docked as an aside, comes back where it\nis, and `page` and `params` reach its App `onShow` (`reason: 'switch_back'`).",
       "text": "PageTarget | (TabTarget & { params?: never; }) | Omit<AppTarget, 'channel' | 'version'> | ActivateTarget | RouteTarget | AppLinkTarget",
       "fields": [],
-      "source": "src/generated/logic.ts:2178"
+      "source": "src/generated/logic.ts:2183"
     },
     {
       "name": "HostUpdateApi",
@@ -13272,7 +13298,7 @@
           "description": "Claim the process-lifetime custom host-update flow.\nIrreversible: the built-in auto-flow will not prompt or download again,\nincluding after the calling page unloads. Does not cancel an already-started\nupdate task. Later failed checks do not undo a claim already made."
         }
       ],
-      "source": "src/generated/logic.ts:2181"
+      "source": "src/generated/logic.ts:2186"
     },
     {
       "name": "ImageInfo",
@@ -13308,7 +13334,7 @@
           "description": "A path the image can be read from."
         }
       ],
-      "source": "src/generated/logic.ts:4371"
+      "source": "src/generated/logic.ts:4376"
     },
     {
       "name": "InstalledTerminalFont",
@@ -13344,7 +13370,7 @@
           "description": "The font carries Nerd Font icons."
         }
       ],
-      "source": "src/generated/logic.ts:2184"
+      "source": "src/generated/logic.ts:2189"
     },
     {
       "name": "JsonData",
@@ -13352,7 +13378,7 @@
       "description": "`T` where every value survives a JSON round trip; a function, Date, Map,\nSet, promise or class instance becomes `never`, so it does not compile.\n`undefined` members are allowed: serialization drops them, as an optional\nmember reads.",
       "text": "0 extends 1 & T ? any : unknown extends T ? unknown : T extends string | number | boolean | null | undefined ? T : T extends (...args: never[]) => unknown ? never : T extends Date | RegExp | Map<unknown, unknown> | Set<unknown> | PromiseLike<unknown> | symbol | bigint ? never : T extends readonly unknown[] ? { [K in keyof T]: JsonData<T[K]>; } : T extends object ? { [K in keyof T]: JsonData<T[K]>; } : never",
       "fields": [],
-      "source": "src/generated/logic.ts:751"
+      "source": "src/generated/logic.ts:756"
     },
     {
       "name": "JsonGuard",
@@ -13368,7 +13394,7 @@
       "description": "A JSON value: what a navigation route parameter may hold. Not a way\nto smuggle a payload — every route declares its own parameter\nschema, and the framework caps size, count, and nesting.",
       "text": "null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue; }",
       "fields": [],
-      "source": "src/generated/logic.ts:2200"
+      "source": "src/generated/logic.ts:2205"
     },
     {
       "name": "KeyEvent",
@@ -13425,7 +13451,7 @@
           "description": "The key is held down and this event is a repeat."
         }
       ],
-      "source": "src/generated/logic.ts:2209"
+      "source": "src/generated/logic.ts:2214"
     },
     {
       "name": "KeyEventCallback",
@@ -13433,7 +13459,7 @@
       "description": "Receives each hardware key event.",
       "text": "(event: KeyEvent) => void",
       "fields": [],
-      "source": "src/generated/logic.ts:2227"
+      "source": "src/generated/logic.ts:2232"
     },
     {
       "name": "LanguagePreference",
@@ -13441,7 +13467,7 @@
       "description": "What the product's language is set to: `'auto'` follows the system,\nor any canonical BCP-47 tag. `string & {}` keeps `'auto'` in\nautocomplete while still accepting a tag.",
       "text": "'auto' | (string & {})",
       "fields": [],
-      "source": "src/generated/logic.ts:2234"
+      "source": "src/generated/logic.ts:2239"
     },
     {
       "name": "LaunchInfo",
@@ -13456,7 +13482,7 @@
           "description": "The App Link the lxapp was started from, or `null`."
         }
       ],
-      "source": "src/generated/logic.ts:2237"
+      "source": "src/generated/logic.ts:2242"
     },
     {
       "name": "Live",
@@ -13521,7 +13547,7 @@
           "description": "Aborting cancels a pending load (`E_ABORT`) and disposes the loaded sound."
         }
       ],
-      "source": "src/generated/logic.ts:2243"
+      "source": "src/generated/logic.ts:2248"
     },
     {
       "name": "LocationInfo",
@@ -13578,7 +13604,7 @@
           "description": "Horizontal accuracy in meters"
         }
       ],
-      "source": "src/generated/logic.ts:4383"
+      "source": "src/generated/logic.ts:4388"
     },
     {
       "name": "LxAppApi",
@@ -13659,7 +13685,7 @@
       "description": "Which channel an lxapp build came from: a release or a draft.",
       "text": "\"release\" | \"draft\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2266"
+      "source": "src/generated/logic.ts:2271"
     },
     {
       "name": "LxAppUpdateApi",
@@ -13688,7 +13714,7 @@
           "description": "Calls `callback` when downloading an update fails. Returns the unsubscribe fn."
         }
       ],
-      "source": "src/generated/logic.ts:2269"
+      "source": "src/generated/logic.ts:2274"
     },
     {
       "name": "LxError",
@@ -13783,7 +13809,7 @@
       "description": "Why an `lx` call failed, where `code` alone does not say: `e.reason === 'wifiPasswordWrong'`.\n- `noAppForUrl` with `E_NOT_FOUND`\n- `userCanceled` with `E_ABORT`\n- `userDeclined` with `E_ABORT`\n- `cameraPermissionDenied` with `E_PERMISSION_DENIED`\n- `locationPermissionDenied` with `E_PERMISSION_DENIED`\n- `microphonePermissionDenied` with `E_PERMISSION_DENIED`\n- `photosPermissionDenied` with `E_PERMISSION_DENIED`\n- `storagePermissionDenied` with `E_PERMISSION_DENIED`\n- `clipboardPermissionDenied` with `E_PERMISSION_DENIED`\n- `locationServicesDisabled` with `E_INVALID_STATE`\n- `refreshNotEnabled` with `E_INVALID_STATE`\n- `networkUnavailable` with `E_NETWORK`\n- `serverErrorStatus` with `E_NETWORK`\n- `connectionFailed` with `E_NETWORK`\n- `deviceUnsupported` with `E_NOT_SUPPORTED`\n- `hostUpgradeRequired` with `E_NOT_SUPPORTED`\n- `wifiSystemError` with `E_NETWORK`\n- `wifiPasswordWrong` with `E_NETWORK`\n- `wifiTimedOut` with `E_TIMEOUT`\n- `wifiUnsupported` with `E_NOT_SUPPORTED`\n- `wifiPermissionDenied` with `E_NETWORK`\n- `wifiPromptUnanswered` with `E_NETWORK`\n- `wifiConnectionDeclined` with `E_NETWORK`\n- `wifiDisabled` with `E_INVALID_STATE`\n- `wifiNetworkNotFound` with `E_NOT_FOUND`\n- `placementUnsupported` with `E_NOT_SUPPORTED`\n- `appOpenInOtherRole` with `E_SURFACE_CONFLICT`\n- `appUnderMaintenance` with `E_PERMISSION_DENIED`\n- `appSuspended` with `E_PERMISSION_DENIED`\n- `tabAlreadyOpen` with `E_INVALID_ARG`\n- `stackFull` with `E_INVALID_ARG`\n- `revisionOutdated` with `E_INVALID_STATE`\n- `appClosed` with `E_INVALID_STATE`\n- `pageUnloaded` with `E_INVALID_STATE`\n- `tabBarNotDeclared` with `E_INVALID_STATE`\n- `directoryNotEmpty` with `E_INVALID_STATE`\n- `appIncompatible` with `E_NOT_SUPPORTED`\n- `audioFormatUnsupported` with `E_NOT_SUPPORTED`\n- `audioOutputUnsupported` with `E_NOT_SUPPORTED`\n- `audioDisposed` with `E_INVALID_STATE`\n- `audioInterrupted` with `E_INVALID_STATE`\n- `audioNotLoaded` with `E_INVALID_STATE`\n- `storageQuotaExceeded` with `E_QUOTA`\n- `storageFull` with `E_IO`",
       "text": "\"noAppForUrl\" | \"userCanceled\" | \"userDeclined\" | \"cameraPermissionDenied\" | \"locationPermissionDenied\" | \"microphonePermissionDenied\" | \"photosPermissionDenied\" | \"storagePermissionDenied\" | \"clipboardPermissionDenied\" | \"locationServicesDisabled\" | \"refreshNotEnabled\" | \"networkUnavailable\" | \"serverErrorStatus\" | \"connectionFailed\" | \"deviceUnsupported\" | \"hostUpgradeRequired\" | \"wifiSystemError\" | \"wifiPasswordWrong\" | \"wifiTimedOut\" | \"wifiUnsupported\" | \"wifiPermissionDenied\" | \"wifiPromptUnanswered\" | \"wifiConnectionDeclined\" | \"wifiDisabled\" | \"wifiNetworkNotFound\" | \"placementUnsupported\" | \"appOpenInOtherRole\" | \"appUnderMaintenance\" | \"appSuspended\" | \"tabAlreadyOpen\" | \"stackFull\" | \"revisionOutdated\" | \"appClosed\" | \"pageUnloaded\" | \"tabBarNotDeclared\" | \"directoryNotEmpty\" | \"appIncompatible\" | \"audioFormatUnsupported\" | \"audioOutputUnsupported\" | \"audioDisposed\" | \"audioInterrupted\" | \"audioNotLoaded\" | \"storageQuotaExceeded\" | \"storageFull\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2318"
+      "source": "src/generated/logic.ts:2323"
     },
     {
       "name": "LxFeature",
@@ -13791,7 +13817,7 @@
       "description": "Feature contracts generated from the runtime registry.",
       "text": "\"app.appUse\" | \"app.browser\" | \"app.browserUse\" | \"app.computerUse\" | \"app.mediaCapture\" | \"app.proxy\" | \"audio\" | \"audio.output.earpiece\" | \"audio.proximity\" | \"automation\" | \"device.haptics\" | \"host.autostart\" | \"host.badge\" | \"host.banner\" | \"host.notification\" | \"host.selfUpdate\" | \"host.terminal\" | \"host.terminal.conpty\" | \"host.tray\" | \"media.saveToLibrary\" | \"nav.appSheet\" | \"permission.camera\" | \"permission.location\" | \"permission.photos\" | \"pick.camera\" | \"pick.directory\" | \"surface.tab\" | \"surface.window\" | \"surface.window.fullChrome\"",
       "fields": [],
-      "source": "src/generated/logic.ts:5271"
+      "source": "src/generated/logic.ts:5276"
     },
     {
       "name": "LxFile",
@@ -13863,7 +13889,7 @@
           "description": "Read metadata for this managed path."
         }
       ],
-      "source": "src/generated/logic.ts:4433"
+      "source": "src/generated/logic.ts:4438"
     },
     {
       "name": "LxStorageValues",
@@ -13871,7 +13897,7 @@
       "description": "The schema `lx.storage` uses: the app's `LxStorageSchema`, or any key with a JSON value.",
       "text": "keyof LxStorageSchema extends never ? Record<string, JsonValue> : LxStorageSchema",
       "fields": [],
-      "source": "src/generated/logic.ts:743"
+      "source": "src/generated/logic.ts:748"
     },
     {
       "name": "ManagedPath",
@@ -14078,7 +14104,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:591"
+      "source": "src/generated/logic.ts:596"
     },
     {
       "name": "MediaObjectFit",
@@ -14086,7 +14112,7 @@
       "description": "How media fills its box: crop, letterbox, stretch, or fit.",
       "text": "\"cover\" | \"contain\" | \"fill\" | \"fit\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2323"
+      "source": "src/generated/logic.ts:2328"
     },
     {
       "name": "MediaRotation",
@@ -14094,7 +14120,7 @@
       "description": "A clockwise rotation in degrees.",
       "text": "0 | 90 | 180 | 270",
       "fields": [],
-      "source": "src/generated/logic.ts:2326"
+      "source": "src/generated/logic.ts:2331"
     },
     {
       "name": "MessageIn",
@@ -14170,7 +14196,7 @@
           "description": "Runs when the person picks it, after the menu has closed."
         }
       ],
-      "source": "src/generated/logic.ts:2334"
+      "source": "src/generated/logic.ts:2339"
     },
     {
       "name": "MoreActionsApi",
@@ -14185,7 +14211,7 @@
           "description": "Replace the current lxapp's complete app-declared More action list (seven\nentries maximum). Pass an empty array to clear it. Native hosts append these\nentries after their own lifecycle actions."
         }
       ],
-      "source": "src/generated/logic.ts:2344"
+      "source": "src/generated/logic.ts:2349"
     },
     {
       "name": "NavApi",
@@ -14290,6 +14316,13 @@
           "required": true,
           "summary": "Find a live keyed page or tab opened by this lxapp with `{ key }`.",
           "description": "Find a live keyed page or tab opened by this lxapp with `{ key }`."
+        },
+        {
+          "name": "isPage",
+          "type": "(name: unknown) => name is ConfiguredPageName",
+          "required": true,
+          "summary": "Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for `go` without a cast.",
+          "description": "Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for\n`go` without a cast."
         },
         {
           "name": "back",
@@ -14402,7 +14435,7 @@
       "description": "Anywhere `lx.nav.go` can go: a page, a tab, another lxapp, or a URL.",
       "text": "PageTarget | TabTarget | AppTarget | UrlTarget",
       "fields": [],
-      "source": "src/generated/logic.ts:2349"
+      "source": "src/generated/logic.ts:2354"
     },
     {
       "name": "NavigationBarPatch",
@@ -14424,7 +14457,7 @@
           "description": "Whether the home button may show."
         }
       ],
-      "source": "src/generated/logic.ts:2352"
+      "source": "src/generated/logic.ts:2357"
     },
     {
       "name": "NetworkApi",
@@ -14552,7 +14585,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:626"
+      "source": "src/generated/logic.ts:631"
     },
     {
       "name": "NetworkInfo",
@@ -14595,7 +14628,7 @@
           "description": "Joined Wi-Fi network's own IPv4 address (independent of any VPN default route), or `null` when not on Wi-Fi."
         }
       ],
-      "source": "src/generated/logic.ts:2362"
+      "source": "src/generated/logic.ts:2367"
     },
     {
       "name": "NetworkInfo.wifi",
@@ -14610,7 +14643,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:2375"
+      "source": "src/generated/logic.ts:2380"
     },
     {
       "name": "NetworkType",
@@ -14618,7 +14651,7 @@
       "description": "The kind of network the device is on.",
       "text": "\"unknown\" | \"none\" | \"wifi\" | \"2g\" | \"3g\" | \"4g\" | \"5g\" | \"ethernet\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2379"
+      "source": "src/generated/logic.ts:2384"
     },
     {
       "name": "NoLifecycleTypos",
@@ -14688,7 +14721,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:2395"
+      "source": "src/generated/logic.ts:2400"
     },
     {
       "name": "NotificationOptions",
@@ -14762,7 +14795,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:2426"
+      "source": "src/generated/logic.ts:2431"
     },
     {
       "name": "NotificationOptions.schedule",
@@ -14777,7 +14810,7 @@
           "description": "Epoch milliseconds."
         }
       ],
-      "source": "src/generated/logic.ts:2474"
+      "source": "src/generated/logic.ts:2479"
     },
     {
       "name": "NotificationOptions.target",
@@ -14842,7 +14875,7 @@
           "description": "`posted`: the OS took it for display, not proof anyone saw it. `scheduled`:\nqueued for `schedule`, and shown even if the product is frontmost then.\n`presented`: the product was frontmost, so it shows as a banner instead.\n`suppressed`: frontmost and nothing shown. Neither needs permission."
         }
       ],
-      "source": "src/generated/logic.ts:2461"
+      "source": "src/generated/logic.ts:2466"
     },
     {
       "name": "NotificationSchedule",
@@ -14850,7 +14883,7 @@
       "description": "When `lx.host.notification.show` presents a scheduled notification.",
       "text": "{ at: number; } | { delayMs: number; }",
       "fields": [],
-      "source": "src/generated/logic.ts:2474"
+      "source": "src/generated/logic.ts:2479"
     },
     {
       "name": "OpenAppOptions",
@@ -14872,7 +14905,7 @@
           "description": "Preferred docking side, with `placement: 'aside'`."
         }
       ],
-      "source": "src/generated/logic.ts:2483"
+      "source": "src/generated/logic.ts:2488"
     },
     {
       "name": "OpenAppSheetOptions",
@@ -14910,7 +14943,7 @@
           "default": "true"
         }
       ],
-      "source": "src/generated/logic.ts:2494"
+      "source": "src/generated/logic.ts:2499"
     },
     {
       "name": "OpenAppSheetOptions.size",
@@ -14926,7 +14959,7 @@
           "default": "'70%'"
         }
       ],
-      "source": "src/generated/logic.ts:2501"
+      "source": "src/generated/logic.ts:2506"
     },
     {
       "name": "OpenDeclaredOptions",
@@ -14955,7 +14988,7 @@
           "description": "Preferred docking side when the effective placement is `aside`."
         }
       ],
-      "source": "src/generated/logic.ts:2522"
+      "source": "src/generated/logic.ts:2527"
     },
     {
       "name": "OpenFileOptions",
@@ -14978,7 +15011,7 @@
           "description": "The file's type, when its extension does not say."
         }
       ],
-      "source": "src/generated/logic.ts:2536"
+      "source": "src/generated/logic.ts:2541"
     },
     {
       "name": "OpenLink",
@@ -15007,7 +15040,7 @@
           "description": "The link's query parameters. Untrusted."
         }
       ],
-      "source": "src/generated/logic.ts:2549"
+      "source": "src/generated/logic.ts:2554"
     },
     {
       "name": "OpenPageOptions",
@@ -15015,7 +15048,7 @@
       "description": "How `lx.nav.go({ page }, options)` opens a page outside the main stack.\nA single placement is required: where the host cannot make it, the call\nfails `E_NOT_SUPPORTED`. An ordered array is the fallback, and\n`handle.placement` says which the host chose.",
       "text": "(OpenPageShared & { placement: 'float'; position?: SurfaceFloatPosition; chrome?: never; }) | (OpenPageShared & { placement: 'window'; chrome?: WindowChrome; position?: never; }) | (OpenPageShared & { placement: readonly ('float' | 'window')[]; chrome?: WindowChrome; position?: SurfaceFloatPosition; })",
       "fields": [],
-      "source": "src/generated/logic.ts:2564"
+      "source": "src/generated/logic.ts:2569"
     },
     {
       "name": "OpenPageShared",
@@ -15044,7 +15077,7 @@
           "description": "Caller-owned identity, for `lx.nav.surface(key)` later."
         }
       ],
-      "source": "src/generated/logic.ts:2584"
+      "source": "src/generated/logic.ts:2589"
     },
     {
       "name": "OpenUrlOptions",
@@ -15081,7 +15114,7 @@
           "description": "Stable identity for `lx.nav.surface(key)`."
         }
       ],
-      "source": "src/generated/logic.ts:2597"
+      "source": "src/generated/logic.ts:2602"
     },
     {
       "name": "OrientationApi",
@@ -15103,7 +15136,7 @@
           "description": "Delivers the orientation in effect before returning, then each change: the\nlock (not how the device is held), or the screen's shape when unlocked."
         }
       ],
-      "source": "src/generated/logic.ts:593"
+      "source": "src/generated/logic.ts:598"
     },
     {
       "name": "OverlaySurfaceSize",
@@ -15125,7 +15158,7 @@
           "description": "Height hint."
         }
       ],
-      "source": "src/generated/logic.ts:2615"
+      "source": "src/generated/logic.ts:2620"
     },
     {
       "name": "OverlaySurfaceSizeValue",
@@ -15133,7 +15166,7 @@
       "description": "Size hint for an overlay surface (aside / float).\n- number: absolute px, must be > 0\n- `${number}%`: percentage of the container, 0 < N ≤ 100",
       "text": "number | `${number}%`",
       "fields": [],
-      "source": "src/generated/logic.ts:2627"
+      "source": "src/generated/logic.ts:2632"
     },
     {
       "name": "PageApi",
@@ -15454,7 +15487,7 @@
           "description": "`compact` below 600 logical pixels of the page's width, `regular` from 600."
         }
       ],
-      "source": "src/generated/logic.ts:2633"
+      "source": "src/generated/logic.ts:2638"
     },
     {
       "name": "PageError",
@@ -15551,7 +15584,7 @@
           "description": "Who ended it: the person, the opener, memory pressure, or the app closing."
         }
       ],
-      "source": "src/generated/logic.ts:2713"
+      "source": "src/generated/logic.ts:2718"
     },
     {
       "name": "PageHookName",
@@ -15595,7 +15628,7 @@
       "summary": "What `onLoad` receives: each param with the type it was passed with.",
       "description": "What `onLoad` receives: each param with the type it was passed with.\nValidate a query from outside (an app link, a URL): it is usually\nstrings.",
       "fields": [],
-      "source": "src/generated/logic.ts:2649"
+      "source": "src/generated/logic.ts:2654"
     },
     {
       "name": "PageMessagePort",
@@ -15617,7 +15650,7 @@
           "description": "Receives what the other side sends. Returns a function that removes the handler."
         }
       ],
-      "source": "src/generated/logic.ts:2654"
+      "source": "src/generated/logic.ts:2659"
     },
     {
       "name": "PageNative",
@@ -15717,7 +15750,7 @@
           "description": "A GPU page player's volume."
         }
       ],
-      "source": "src/generated/logic.ts:2666"
+      "source": "src/generated/logic.ts:2671"
     },
     {
       "name": "PageQuery",
@@ -15725,7 +15758,7 @@
       "description": "A page's params, keyed by name.",
       "text": "Record<string, PageQueryValue>",
       "fields": [],
-      "source": "src/generated/logic.ts:2692"
+      "source": "src/generated/logic.ts:2697"
     },
     {
       "name": "PageQueryValue",
@@ -15733,7 +15766,7 @@
       "description": "A page param: any JSON value. `null` and `undefined` mean absent. The\nwhole set of non-string params is limited to 8 KB as JSON.",
       "text": "JsonValue | undefined",
       "fields": [],
-      "source": "src/generated/logic.ts:2698"
+      "source": "src/generated/logic.ts:2703"
     },
     {
       "name": "PageResult",
@@ -15741,7 +15774,7 @@
       "description": "A pushed or surface page's outcome. `canceled` means it left without a\nresult: `user` (Back, a dismiss, a close), `opener` (the opener went\naway, or a newer result promise replaced this one), `reclaimed` (a\nhidden surface page unloaded under memory pressure), `app_closed`.",
       "text": "{ status: 'ok'; value: JsonValue; } | { status: 'canceled'; reason: 'user' | 'opener' | 'reclaimed' | 'app_closed'; }",
       "fields": [],
-      "source": "src/generated/logic.ts:2706"
+      "source": "src/generated/logic.ts:2711"
     },
     {
       "name": "PageSetup",
@@ -15948,7 +15981,7 @@
           "description": "Who ended it: the person, the opener, memory pressure, or the app closing."
         }
       ],
-      "source": "src/generated/logic.ts:2713"
+      "source": "src/generated/logic.ts:2718"
     },
     {
       "name": "PageTarget",
@@ -16029,7 +16062,7 @@
       "description": "A permission `lx.device.permission.get` reads and `lx.device.permission.request` asks for.",
       "text": "\"location\" | \"camera\" | \"photos\" | \"notifications\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2721"
+      "source": "src/generated/logic.ts:2726"
     },
     {
       "name": "PermissionState",
@@ -16037,7 +16070,7 @@
       "description": "A permission's state: `prompt` means the person has not been asked yet.",
       "text": "\"granted\" | \"denied\" | \"prompt\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2724"
+      "source": "src/generated/logic.ts:2729"
     },
     {
       "name": "PersistGuard",
@@ -16339,7 +16372,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:595"
+      "source": "src/generated/logic.ts:600"
     },
     {
       "name": "PickCodeOptions",
@@ -16369,7 +16402,7 @@
           "description": "Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:2729"
+      "source": "src/generated/logic.ts:2734"
     },
     {
       "name": "PickCodeResult",
@@ -16377,7 +16410,7 @@
       "description": "Result of `lx.pick.code`. `format` is the symbology that was read.",
       "text": "{ status: 'ok'; value: string; format: BarcodeFormat | 'unknown'; } | CanceledResult",
       "fields": [],
-      "source": "src/generated/logic.ts:2742"
+      "source": "src/generated/logic.ts:2747"
     },
     {
       "name": "PickDirectoryOptions",
@@ -16404,7 +16437,7 @@
           "description": "Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:2752"
+      "source": "src/generated/logic.ts:2757"
     },
     {
       "name": "PickDirectoryResult",
@@ -16412,7 +16445,7 @@
       "description": "Result of `lx.pick.directory`.",
       "text": "{ status: 'ok'; directory: PickedDirectory; } | CanceledResult",
       "fields": [],
-      "source": "src/generated/logic.ts:2763"
+      "source": "src/generated/logic.ts:2768"
     },
     {
       "name": "PickFileOptions",
@@ -16441,7 +16474,7 @@
           "description": "Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:2771"
+      "source": "src/generated/logic.ts:2776"
     },
     {
       "name": "PickFileResult",
@@ -16449,7 +16482,7 @@
       "description": "Result of `lx.pick.file` and `lx.pick.capture`: one file.",
       "text": "{ status: 'ok'; file: PickedFile; } | CanceledResult",
       "fields": [],
-      "source": "src/generated/logic.ts:2786"
+      "source": "src/generated/logic.ts:2791"
     },
     {
       "name": "PickFilesResult",
@@ -16457,7 +16490,7 @@
       "description": "Result of `lx.pick.files` and `lx.pick.media`: at least one file.\nFrom `lx.pick.media` on mobile, each file is a copy in the lxapp\ntemp directory, counted against its quota.",
       "text": "{ status: 'ok'; files: readonly [ PickedFile, ...PickedFile[] ]; } | CanceledResult",
       "fields": [],
-      "source": "src/generated/logic.ts:2798"
+      "source": "src/generated/logic.ts:2803"
     },
     {
       "name": "PickMediaOptions",
@@ -16503,7 +16536,7 @@
           "description": "Aborting it takes the source sheet down and rejects the call; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:2806"
+      "source": "src/generated/logic.ts:2811"
     },
     {
       "name": "PickMediaSource",
@@ -16511,7 +16544,7 @@
       "description": "Where `lx.pick.media` may get media: the photo library or the camera.",
       "text": "\"camera\" | \"library\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2832"
+      "source": "src/generated/logic.ts:2837"
     },
     {
       "name": "PickedDirectory",
@@ -16533,7 +16566,7 @@
           "description": "The directory's own name, for display."
         }
       ],
-      "source": "src/generated/logic.ts:2841"
+      "source": "src/generated/logic.ts:2846"
     },
     {
       "name": "PickedFile",
@@ -16569,7 +16602,7 @@
           "description": "MIME type, e.g. `application/pdf`, `image/jpeg`."
         }
       ],
-      "source": "src/generated/logic.ts:2861"
+      "source": "src/generated/logic.ts:2866"
     },
     {
       "name": "PlainMessageKey",
@@ -16923,7 +16956,7 @@
       "description": "What a preview does when an item ends: wait, go to the next, or loop.",
       "text": "\"manual\" | \"next\" | \"loop\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2873"
+      "source": "src/generated/logic.ts:2878"
     },
     {
       "name": "PreviewMediaChange",
@@ -16945,7 +16978,7 @@
           "description": "The shown item."
         }
       ],
-      "source": "src/generated/logic.ts:2876"
+      "source": "src/generated/logic.ts:2881"
     },
     {
       "name": "PreviewMediaCloseReason",
@@ -16953,7 +16986,7 @@
       "description": "Why a media preview closed.",
       "text": "\"manual\" | \"completed\" | \"interrupted\" | \"error\"",
       "fields": [],
-      "source": "src/generated/logic.ts:2884"
+      "source": "src/generated/logic.ts:2889"
     },
     {
       "name": "PreviewMediaHandle",
@@ -16989,7 +17022,7 @@
           "description": "Settles when the preview closes."
         }
       ],
-      "source": "src/generated/logic.ts:2891"
+      "source": "src/generated/logic.ts:2896"
     },
     {
       "name": "PreviewMediaOptions",
@@ -16997,7 +17030,7 @@
       "description": "What `lx.media.preview` shows: one path, one source, or a list.",
       "text": "string | PreviewMediaSingleOptions | PreviewMediaSequenceOptions",
       "fields": [],
-      "source": "src/generated/logic.ts:2903"
+      "source": "src/generated/logic.ts:2908"
     },
     {
       "name": "PreviewMediaResult",
@@ -17026,7 +17059,7 @@
           "description": "The item on screen when the session closed — \"what the user just\nviewed/played\", without mapping `index` back yourself."
         }
       ],
-      "source": "src/generated/logic.ts:2906"
+      "source": "src/generated/logic.ts:2911"
     },
     {
       "name": "PreviewMediaSequenceOptions",
@@ -17071,7 +17104,7 @@
           "default": "true for more than one item"
         }
       ],
-      "source": "src/generated/logic.ts:2923"
+      "source": "src/generated/logic.ts:2928"
     },
     {
       "name": "PreviewMediaShownSource",
@@ -17093,7 +17126,7 @@
           "description": "Resolved media kind (after extension inference when `type` was omitted)."
         }
       ],
-      "source": "src/generated/logic.ts:2964"
+      "source": "src/generated/logic.ts:2969"
     },
     {
       "name": "PreviewMediaSingleOptions",
@@ -17160,7 +17193,7 @@
           "default": "true for more than one item"
         }
       ],
-      "source": "src/generated/logic.ts:2972"
+      "source": "src/generated/logic.ts:2977"
     },
     {
       "name": "PreviewMediaSource",
@@ -17205,7 +17238,7 @@
           "description": "Display duration in milliseconds.\nEffective when preview `advance` is not `manual`."
         }
       ],
-      "source": "src/generated/logic.ts:2998"
+      "source": "src/generated/logic.ts:3003"
     },
     {
       "name": "ResolvedAppearance",
@@ -17213,7 +17246,7 @@
       "description": "The scheme in effect: light or dark.",
       "text": "\"light\" | \"dark\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3029"
+      "source": "src/generated/logic.ts:3034"
     },
     {
       "name": "ResolvedPlugin",
@@ -17279,7 +17312,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:3032"
+      "source": "src/generated/logic.ts:3037"
     },
     {
       "name": "ScreenInfo",
@@ -17308,7 +17341,7 @@
           "description": "Physical pixels per logical pixel."
         }
       ],
-      "source": "src/generated/logic.ts:4401"
+      "source": "src/generated/logic.ts:4406"
     },
     {
       "name": "ShareFilesOptions",
@@ -17344,7 +17377,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:3044"
+      "source": "src/generated/logic.ts:3049"
     },
     {
       "name": "ShareFilesOptions.files",
@@ -17359,7 +17392,7 @@
       "description": "What `lx.share` hands to the share sheet: text, the current page, or files.",
       "text": "ShareTextOptions | SharePageOptions | ShareFilesOptions",
       "fields": [],
-      "source": "src/generated/logic.ts:3064"
+      "source": "src/generated/logic.ts:3069"
     },
     {
       "name": "SharePage",
@@ -17367,7 +17400,7 @@
       "description": "The current page as a share target, with or without a query.",
       "text": "true | { query?: ShareQuery; }",
       "fields": [],
-      "source": "src/generated/logic.ts:3067"
+      "source": "src/generated/logic.ts:3072"
     },
     {
       "name": "SharePageOptions",
@@ -17403,7 +17436,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:3083"
+      "source": "src/generated/logic.ts:3088"
     },
     {
       "name": "SharePageOptions.page",
@@ -17418,7 +17451,7 @@
           "description": "Query appended to the current page. Query belongs to the page target and is\nencoded into the AppLink URL."
         }
       ],
-      "source": "src/generated/logic.ts:3074"
+      "source": "src/generated/logic.ts:3079"
     },
     {
       "name": "ShareQuery",
@@ -17426,7 +17459,7 @@
       "description": "Query values appended to a shared page's link.",
       "text": "Record<string, string | number | boolean>",
       "fields": [],
-      "source": "src/generated/logic.ts:3102"
+      "source": "src/generated/logic.ts:3107"
     },
     {
       "name": "ShareResult",
@@ -17441,7 +17474,7 @@
           "description": "What the share sheet reported. Not part of the `canceled` family: some\nplatforms only observe that the system UI opened and closed, so the\nunknown case is stated rather than hidden in a missing boolean that\nevery call site would read as \"not shared\"."
         }
       ],
-      "source": "src/generated/logic.ts:3105"
+      "source": "src/generated/logic.ts:3110"
     },
     {
       "name": "ShareTextBaseOptions",
@@ -17463,7 +17496,7 @@
           "description": "Share text body."
         }
       ],
-      "source": "src/generated/logic.ts:3116"
+      "source": "src/generated/logic.ts:3121"
     },
     {
       "name": "ShareTextOptions",
@@ -17499,7 +17532,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:3127"
+      "source": "src/generated/logic.ts:3132"
     },
     {
       "name": "ShareTitleOptions",
@@ -17514,7 +17547,7 @@
           "description": "Share title."
         }
       ],
-      "source": "src/generated/logic.ts:3133"
+      "source": "src/generated/logic.ts:3138"
     },
     {
       "name": "SheetSurface",
@@ -17571,7 +17604,7 @@
           "description": "Fires once when the surface closes, whoever closed it. Returns a function that removes the handler."
         }
       ],
-      "source": "src/generated/logic.ts:3146"
+      "source": "src/generated/logic.ts:3151"
     },
     {
       "name": "ShellApi",
@@ -17600,7 +17633,7 @@
           "description": "Bring the product window forward without navigating. Control app only."
         }
       ],
-      "source": "src/generated/logic.ts:3157"
+      "source": "src/generated/logic.ts:3162"
     },
     {
       "name": "ShellSidebarAction",
@@ -17608,7 +17641,7 @@
       "description": "One app-declared shell sidebar action. It is a stateless command, not a\nselectable navigation item: the shell invokes `onSelect` once and\ndoes not infer a target or active state.\n`value` is footer-only, so a header action with one does not type-check.",
       "text": "ShellSidebarActionBase & ({ placement: 'header'; value?: never; } | { placement: 'footer'; value?: string; })",
       "fields": [],
-      "source": "src/generated/logic.ts:3165"
+      "source": "src/generated/logic.ts:3170"
     },
     {
       "name": "ShellSidebarActionBase",
@@ -17651,7 +17684,7 @@
           "description": "Called once for each enabled mouse, keyboard, accessibility, shortcut, or\nautomation activation. Explicitly open or navigate to the desired content."
         }
       ],
-      "source": "src/generated/logic.ts:3185"
+      "source": "src/generated/logic.ts:3190"
     },
     {
       "name": "ShellSidebarActionPlacement",
@@ -17659,7 +17692,7 @@
       "description": "Where an action lives in the desktop sidebar.\n- `header`: the caption row beside the window controls. At most two\nicon-only actions; declaring a third rejects the whole `replace`.\n- `footer`: always reachable. Icon buttons, plus a `value` drawn\nbeside the icon when the action carries one. Scrolls after five\nrows.\nIn the collapsed rail every action is an icon button. Apps cannot\nconfigure cell size, row, weight, color, or selected state.",
       "text": "\"header\" | \"footer\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3229"
+      "source": "src/generated/logic.ts:3234"
     },
     {
       "name": "ShellSidebarActionUpdate",
@@ -17695,7 +17728,7 @@
           "description": "Whether the action remains visible but rejects activation."
         }
       ],
-      "source": "src/generated/logic.ts:3237"
+      "source": "src/generated/logic.ts:3242"
     },
     {
       "name": "ShellSidebarActionsApi",
@@ -17752,7 +17785,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:3255"
+      "source": "src/generated/logic.ts:3260"
     },
     {
       "name": "ShowOptions",
@@ -17782,7 +17815,7 @@
           "description": "Aborting it ends the call or subscription."
         }
       ],
-      "source": "src/generated/logic.ts:3261"
+      "source": "src/generated/logic.ts:3266"
     },
     {
       "name": "Sound",
@@ -17830,7 +17863,7 @@
           "description": "Stop all voices and release the decoded buffer; idempotent."
         }
       ],
-      "source": "src/generated/logic.ts:3267"
+      "source": "src/generated/logic.ts:3272"
     },
     {
       "name": "SoundPlayOptions",
@@ -17870,7 +17903,7 @@
           "default": "false"
         }
       ],
-      "source": "src/generated/logic.ts:3283"
+      "source": "src/generated/logic.ts:3288"
     },
     {
       "name": "SoundVoice",
@@ -17892,7 +17925,7 @@
           "description": "Resolves when the voice finishes naturally, is stopped, or its sound is disposed. Never rejects."
         }
       ],
-      "source": "src/generated/logic.ts:3307"
+      "source": "src/generated/logic.ts:3312"
     },
     {
       "name": "SseMessage",
@@ -17922,7 +17955,7 @@
           "description": "The last `id:` the server sent; absent before the first."
         }
       ],
-      "source": "src/generated/logic.ts:3315"
+      "source": "src/generated/logic.ts:3320"
     },
     {
       "name": "SseOptions",
@@ -17989,14 +18022,14 @@
           "default": "true for GET, false otherwise"
         }
       ],
-      "source": "src/generated/logic.ts:3325"
+      "source": "src/generated/logic.ts:3330"
     },
     {
       "name": "SseOptions.body",
       "summary": "",
       "description": "",
       "fields": [],
-      "source": "src/generated/logic.ts:2206"
+      "source": "src/generated/logic.ts:2211"
     },
     {
       "name": "SseOptions.reconnect",
@@ -18028,7 +18061,7 @@
           "default": "unlimited"
         }
       ],
-      "source": "src/generated/logic.ts:3353"
+      "source": "src/generated/logic.ts:3358"
     },
     {
       "name": "SseStream",
@@ -18050,7 +18083,7 @@
           "description": "The URL the stream connects to."
         }
       ],
-      "source": "src/generated/logic.ts:3364"
+      "source": "src/generated/logic.ts:3369"
     },
     {
       "name": "Storage",
@@ -18211,7 +18244,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:783"
+      "source": "src/generated/logic.ts:788"
     },
     {
       "name": "StorageFullErrorData",
@@ -18226,7 +18259,7 @@
           "description": "Bytes the person must still free, when LingXia could measure it."
         }
       ],
-      "source": "src/generated/logic.ts:3372"
+      "source": "src/generated/logic.ts:3377"
     },
     {
       "name": "StorageGetOptions",
@@ -18241,7 +18274,7 @@
           "description": "Checks the stored value and returns it typed; whatever it throws rejects the read. Not called for a missing key."
         }
       ],
-      "source": "src/generated/logic.ts:771"
+      "source": "src/generated/logic.ts:776"
     },
     {
       "name": "StorageInfo",
@@ -18270,7 +18303,7 @@
           "description": "Number of stored keys; `list()` names them."
         }
       ],
-      "source": "src/generated/logic.ts:3378"
+      "source": "src/generated/logic.ts:3383"
     },
     {
       "name": "StorageQuotaErrorData",
@@ -18306,7 +18339,7 @@
           "description": "Size of the file being written, when known."
         }
       ],
-      "source": "src/generated/logic.ts:3388"
+      "source": "src/generated/logic.ts:3393"
     },
     {
       "name": "Store",
@@ -18408,7 +18441,7 @@
           "description": "Passed to the provider as it starts."
         }
       ],
-      "source": "src/generated/logic.ts:3400"
+      "source": "src/generated/logic.ts:3405"
     },
     {
       "name": "SurfaceBase",
@@ -18465,7 +18498,7 @@
           "description": "Fires once when the surface closes, whoever closed it. Returns a function that removes the handler."
         }
       ],
-      "source": "src/generated/logic.ts:3412"
+      "source": "src/generated/logic.ts:3417"
     },
     {
       "name": "SurfaceCloseReason",
@@ -18473,7 +18506,7 @@
       "description": "Why a surface closed.",
       "text": "\"failed\" | \"unknown\" | \"user\" | \"reclaimed\" | \"app_closed\" | \"programmatic\" | \"owner_closed\" | \"replaced\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3436"
+      "source": "src/generated/logic.ts:3441"
     },
     {
       "name": "SurfaceClosedEvent",
@@ -18488,7 +18521,7 @@
           "description": "Why it closed."
         }
       ],
-      "source": "src/generated/logic.ts:3447"
+      "source": "src/generated/logic.ts:3452"
     },
     {
       "name": "SurfaceEdge",
@@ -18496,7 +18529,7 @@
       "description": "Preferred docking side for an aside when the Host has room for a docked\nlayout. `aside` selects the companion region; `edge` selects a side within\nit. Compact Hosts may reproject the same aside as a full-screen overlay.",
       "text": "\"left\" | \"right\" | \"top\" | \"bottom\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3457"
+      "source": "src/generated/logic.ts:3462"
     },
     {
       "name": "SurfaceFloatPosition",
@@ -18504,7 +18537,7 @@
       "description": "Where a float popup anchors (default `center`).",
       "text": "\"left\" | \"right\" | \"top\" | \"bottom\" | \"center\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3460"
+      "source": "src/generated/logic.ts:3465"
     },
     {
       "name": "SurfaceFound",
@@ -18544,7 +18577,7 @@
           "default": "false"
         }
       ],
-      "source": "src/generated/logic.ts:3463"
+      "source": "src/generated/logic.ts:3468"
     },
     {
       "name": "SurfaceKind",
@@ -18552,7 +18585,7 @@
       "description": "Where the content came from. The discriminant on every surface\nhandle, so `AnySurface` narrows without a runtime `typeof` check.",
       "text": "\"app\" | \"page\" | \"tab\" | \"declared\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3485"
+      "source": "src/generated/logic.ts:3490"
     },
     {
       "name": "SurfaceMessaging",
@@ -18574,7 +18607,7 @@
           "description": "Receives what the other side sends. Returns a function that removes the handler."
         }
       ],
-      "source": "src/generated/logic.ts:3488"
+      "source": "src/generated/logic.ts:3493"
     },
     {
       "name": "SurfacePlacement",
@@ -18582,7 +18615,7 @@
       "description": "Where a surface is shown: with an ordered preference, the one the host\nchose.",
       "text": "\"main\" | \"aside\" | \"float\" | \"window\" | \"sheet\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3504"
+      "source": "src/generated/logic.ts:3509"
     },
     {
       "name": "SurfaceQuery",
@@ -18633,7 +18666,7 @@
           "description": "Fires on a real transition to hidden, whichever side drove it."
         }
       ],
-      "source": "src/generated/logic.ts:3507"
+      "source": "src/generated/logic.ts:3512"
     },
     {
       "name": "SurfaceVisibilityEvent",
@@ -18648,14 +18681,14 @@
           "description": "Who changed it: the opener's handle, the page itself, or the shell."
         }
       ],
-      "source": "src/generated/logic.ts:3533"
+      "source": "src/generated/logic.ts:3538"
     },
     {
       "name": "SystemDownloadsPath",
       "summary": "Native system Downloads path.",
       "description": "Native system Downloads path. Do not pass this to `lx.fs`.",
       "fields": [],
-      "source": "src/generated/logic.ts:3539"
+      "source": "src/generated/logic.ts:3544"
     },
     {
       "name": "SystemSettingInfo",
@@ -18677,7 +18710,7 @@
           "description": "Wi-Fi is on."
         }
       ],
-      "source": "src/generated/logic.ts:4411"
+      "source": "src/generated/logic.ts:4416"
     },
     {
       "name": "TabBarApi",
@@ -18707,7 +18740,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:597"
+      "source": "src/generated/logic.ts:602"
     },
     {
       "name": "TabBarItemPatch",
@@ -18736,7 +18769,7 @@
           "description": "Text in a badge, `true` for a dot without text, `null` to remove either."
         }
       ],
-      "source": "src/generated/logic.ts:3546"
+      "source": "src/generated/logic.ts:3551"
     },
     {
       "name": "TabBarPatch",
@@ -18761,14 +18794,14 @@
       "examples": [
         "await lx.app.tabBar.update({ items: { home: { badge: '3' } } });"
       ],
-      "source": "src/generated/logic.ts:3571"
+      "source": "src/generated/logic.ts:3576"
     },
     {
       "name": "TabBarPatch.items",
       "summary": "",
       "description": "",
       "fields": [],
-      "source": "src/generated/logic.ts:3575"
+      "source": "src/generated/logic.ts:3580"
     },
     {
       "name": "TabBarVisibilityPreference",
@@ -18776,7 +18809,7 @@
       "description": "Whether the tab bar shows: `auto` leaves it to the runtime, or always `visible` or `hidden`.",
       "text": "\"auto\" | \"visible\" | \"hidden\"",
       "fields": [],
-      "source": "src/generated/logic.ts:3579"
+      "source": "src/generated/logic.ts:3584"
     },
     {
       "name": "TabName",
@@ -18784,7 +18817,7 @@
       "description": "A tab root of this lxapp.",
       "text": "keyof LxAppPages extends never ? string : keyof LxAppTabs & string",
       "fields": [],
-      "source": "src/generated/logic.ts:3582"
+      "source": "src/generated/logic.ts:3587"
     },
     {
       "name": "TabParams",
@@ -18800,7 +18833,7 @@
       "description": "External content in the in-app browser.",
       "text": "(SurfaceBase & { readonly kind: 'tab'; readonly placement: 'main' | 'aside'; readonly scope: 'tab'; activate(): Promise<void>; }) | (Omit<SurfaceBase, 'close' | 'onClose'> & { readonly kind: 'tab'; readonly placement: 'main' | 'aside'; readonly scope: 'group'; })",
       "fields": [],
-      "source": "src/generated/logic.ts:3585"
+      "source": "src/generated/logic.ts:3590"
     },
     {
       "name": "TabTarget",
@@ -18909,7 +18942,7 @@
           "description": "The Windows console runtime a terminal needs for inline images."
         }
       ],
-      "source": "src/generated/logic.ts:3604"
+      "source": "src/generated/logic.ts:3609"
     },
     {
       "name": "TerminalColorScheme",
@@ -19071,7 +19104,7 @@
           "description": "ANSI color 15."
         }
       ],
-      "source": "src/generated/logic.ts:3616"
+      "source": "src/generated/logic.ts:3621"
     },
     {
       "name": "TerminalColorSchemeDetails",
@@ -19100,7 +19133,7 @@
           "description": "Its colors."
         }
       ],
-      "source": "src/generated/logic.ts:3664"
+      "source": "src/generated/logic.ts:3669"
     },
     {
       "name": "TerminalColorSchemesApi",
@@ -19184,7 +19217,7 @@
           "description": "A controller that shows a scheme live without saving it."
         }
       ],
-      "source": "src/generated/logic.ts:3674"
+      "source": "src/generated/logic.ts:3679"
     },
     {
       "name": "TerminalFontSettings",
@@ -19222,7 +19255,7 @@
           "description": "Draw the font's ligatures."
         }
       ],
-      "source": "src/generated/logic.ts:3717"
+      "source": "src/generated/logic.ts:3722"
     },
     {
       "name": "TerminalFontsApi",
@@ -19245,7 +19278,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:3735"
+      "source": "src/generated/logic.ts:3740"
     },
     {
       "name": "TerminalPreviewController",
@@ -19274,7 +19307,7 @@
           "description": "Idempotently clear and retire this controller."
         }
       ],
-      "source": "src/generated/logic.ts:3744"
+      "source": "src/generated/logic.ts:3749"
     },
     {
       "name": "TerminalSettingsApi",
@@ -19338,7 +19371,7 @@
           "description": "Fires after saved settings, effective appearance, or fonts change."
         }
       ],
-      "source": "src/generated/logic.ts:3754"
+      "source": "src/generated/logic.ts:3759"
     },
     {
       "name": "TerminalSettingsPatch",
@@ -19360,7 +19393,7 @@
           "description": "Scheme names to change; others keep their value."
         }
       ],
-      "source": "src/generated/logic.ts:3784"
+      "source": "src/generated/logic.ts:3789"
     },
     {
       "name": "TerminalSettingsSnapshot",
@@ -19410,7 +19443,7 @@
           "description": "Problems found while reading the settings; they never block it."
         }
       ],
-      "source": "src/generated/logic.ts:3792"
+      "source": "src/generated/logic.ts:3797"
     },
     {
       "name": "TerminalSettingsSnapshot.effective",
@@ -19439,7 +19472,7 @@
           "description": "The font in use."
         }
       ],
-      "source": "src/generated/logic.ts:3802"
+      "source": "src/generated/logic.ts:3807"
     },
     {
       "name": "TerminalSettingsSnapshot.effective.font",
@@ -19468,7 +19501,7 @@
           "description": "None of the requested families is installed, so a system monospace font is drawn."
         }
       ],
-      "source": "src/generated/logic.ts:3808"
+      "source": "src/generated/logic.ts:3813"
     },
     {
       "name": "TerminalSettingsValue",
@@ -19490,7 +19523,7 @@
           "description": "Color scheme per appearance."
         }
       ],
-      "source": "src/generated/logic.ts:3822"
+      "source": "src/generated/logic.ts:3827"
     },
     {
       "name": "TerminalSettingsWarning",
@@ -19512,7 +19545,7 @@
           "description": "A sentence for a person."
         }
       ],
-      "source": "src/generated/logic.ts:3830"
+      "source": "src/generated/logic.ts:3835"
     },
     {
       "name": "TerminalThemeSettings",
@@ -19534,7 +19567,7 @@
           "description": "Color scheme name used in dark appearance."
         }
       ],
-      "source": "src/generated/logic.ts:3841"
+      "source": "src/generated/logic.ts:3846"
     },
     {
       "name": "TimeZoneOptions",
@@ -19564,7 +19597,7 @@
           "description": "Dismiss this toast only; harmless after a newer toast replaces it.\nBefore it shows, this cancels it."
         }
       ],
-      "source": "src/generated/logic.ts:3849"
+      "source": "src/generated/logic.ts:3854"
     },
     {
       "name": "ToastOptions",
@@ -19618,7 +19651,7 @@
           "description": "Aborting it dismisses the toast."
         }
       ],
-      "source": "src/generated/logic.ts:3858"
+      "source": "src/generated/logic.ts:3863"
     },
     {
       "name": "TransferProgress",
@@ -19698,7 +19731,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:568"
+      "source": "src/generated/logic.ts:573"
     },
     {
       "name": "TrayMenuApi",
@@ -19728,7 +19761,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:3889"
+      "source": "src/generated/logic.ts:3894"
     },
     {
       "name": "TrayMenuItem",
@@ -19764,7 +19797,7 @@
           "description": "Draw a check mark."
         }
       ],
-      "source": "src/generated/logic.ts:3892"
+      "source": "src/generated/logic.ts:3897"
     },
     {
       "name": "TrayMenuSeparator",
@@ -19779,7 +19812,7 @@
           "description": "A line between items."
         }
       ],
-      "source": "src/generated/logic.ts:3904"
+      "source": "src/generated/logic.ts:3909"
     },
     {
       "name": "TrayPatch",
@@ -19808,7 +19841,7 @@
           "description": "Show or hide the item."
         }
       ],
-      "source": "src/generated/logic.ts:3910"
+      "source": "src/generated/logic.ts:3915"
     },
     {
       "name": "UiApi",
@@ -19908,7 +19941,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:605"
+      "source": "src/generated/logic.ts:610"
     },
     {
       "name": "UndeclaredParams",
@@ -19951,7 +19984,7 @@
           "description": "Failures of the same kind merged into this one since the last report."
         }
       ],
-      "source": "src/generated/logic.ts:3926"
+      "source": "src/generated/logic.ts:3931"
     },
     {
       "name": "UnhandledFailure.page",
@@ -19973,7 +20006,7 @@
           "description": "The page instance, one per open."
         }
       ],
-      "source": "src/generated/logic.ts:3930"
+      "source": "src/generated/logic.ts:3935"
     },
     {
       "name": "UnhandledFailure.source",
@@ -20009,7 +20042,7 @@
           "description": "The action the handler called that failed, if that is where it came from."
         }
       ],
-      "source": "src/generated/logic.ts:3943"
+      "source": "src/generated/logic.ts:3948"
     },
     {
       "name": "UnhandledFailureSource",
@@ -20017,7 +20050,7 @@
       "description": "Where an unhandled failure happened.",
       "text": "{ kind: 'view_handler'; prop: string; testId: string | null; action: string | null; } | { kind: 'hook'; hook: string; } | { kind: 'app'; hook: string | null; }",
       "fields": [],
-      "source": "src/generated/logic.ts:3943"
+      "source": "src/generated/logic.ts:3948"
     },
     {
       "name": "UpdateFailedInfo",
@@ -20046,7 +20079,7 @@
           "description": "What went wrong, for a log line."
         }
       ],
-      "source": "src/generated/logic.ts:3965"
+      "source": "src/generated/logic.ts:3970"
     },
     {
       "name": "UpdateReadyInfo",
@@ -20068,7 +20101,7 @@
           "description": "The channel it came from."
         }
       ],
-      "source": "src/generated/logic.ts:3971"
+      "source": "src/generated/logic.ts:3976"
     },
     {
       "name": "UpdateRecipe",
@@ -20084,7 +20117,7 @@
       "description": "Upload options. The file streams from disk, so the size ceiling is\nthe remote's, not memory.\n`bodyMode` picks the body shape, and with it which of the other\nfields apply:\n- `multipart` (default) wraps the file in a `multipart/form-data`\nenvelope beside the `fields` text fields — what an ordinary form\nendpoint parses. `field`, `fileName`, and `fields` describe that\nenvelope. `fields`, when present, must contain at least one entry.\n- `raw` sends the file bytes as the entire body. Presigned\nobject-storage URLs (S3, OSS, Azure Blob) need this: a multipart\nenvelope would be stored verbatim as the object's contents,\nboundary lines and all. `field`, `fields`, and `fileName` are\nthen rejected rather than silently dropped.",
       "text": "{ path: ManagedPath; method?: 'POST' | 'PUT' | 'PATCH'; headers?: Record<string, string>; type?: string; signal?: AbortSignal; } & ({ bodyMode?: 'multipart'; field?: string; fields?: Record<string, string>; fileName?: string; } | { bodyMode: 'raw'; field?: never; fields?: never; fileName?: never; })",
       "fields": [],
-      "source": "src/generated/logic.ts:4006"
+      "source": "src/generated/logic.ts:4011"
     },
     {
       "name": "UploadResult",
@@ -20127,7 +20160,7 @@
           "description": "Parse `text` as JSON."
         }
       ],
-      "source": "src/generated/logic.ts:4058"
+      "source": "src/generated/logic.ts:4063"
     },
     {
       "name": "UploadTask",
@@ -20157,7 +20190,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:4072"
+      "source": "src/generated/logic.ts:4077"
     },
     {
       "name": "UrlTarget",
@@ -20207,7 +20240,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:4075"
+      "source": "src/generated/logic.ts:4080"
     },
     {
       "name": "VideoCompressQuality",
@@ -20215,7 +20248,7 @@
       "description": "A preset size for `lx.media.compressVideo`.",
       "text": "\"high\" | \"low\" | \"medium\"",
       "fields": [],
-      "source": "src/generated/logic.ts:4086"
+      "source": "src/generated/logic.ts:4091"
     },
     {
       "name": "VideoInfo",
@@ -20307,7 +20340,7 @@
           "description": "Resolved path used by runtime (typically `lx://...`)."
         }
       ],
-      "source": "src/generated/logic.ts:4094"
+      "source": "src/generated/logic.ts:4099"
     },
     {
       "name": "VideoThumbnailOptions",
@@ -20352,7 +20385,7 @@
           "default": "80"
         }
       ],
-      "source": "src/generated/logic.ts:4152"
+      "source": "src/generated/logic.ts:4157"
     },
     {
       "name": "VideoThumbnailOptions.to",
@@ -20395,7 +20428,7 @@
           "description": "Output MIME type, usually `image/jpeg`."
         }
       ],
-      "source": "src/generated/logic.ts:4172"
+      "source": "src/generated/logic.ts:4177"
     },
     {
       "name": "ViewCallable",
@@ -20410,7 +20443,7 @@
       "description": "Whether a piece of page chrome shows: `auto` leaves it to the runtime, `hidden` hides it.",
       "text": "\"auto\" | \"hidden\"",
       "fields": [],
-      "source": "src/generated/logic.ts:4190"
+      "source": "src/generated/logic.ts:4195"
     },
     {
       "name": "WallTime",
@@ -20556,7 +20589,7 @@
           "description": "Subscribes to WiFi connection events and returns the unsubscribe fn."
         }
       ],
-      "source": "src/generated/logic.ts:607"
+      "source": "src/generated/logic.ts:612"
     },
     {
       "name": "WifiConnectedCallback",
@@ -20564,7 +20597,7 @@
       "description": "Receives each Wi-Fi connection change.",
       "text": "(info: WifiConnectedInfo) => void",
       "fields": [],
-      "source": "src/generated/logic.ts:4195"
+      "source": "src/generated/logic.ts:4200"
     },
     {
       "name": "WifiConnectedInfo",
@@ -20621,7 +20654,7 @@
           "description": "The platform's own word for the connection state, such as `connected`."
         }
       ],
-      "source": "src/generated/logic.ts:4198"
+      "source": "src/generated/logic.ts:4203"
     },
     {
       "name": "WifiInfo",
@@ -20664,7 +20697,7 @@
           "description": "Center frequency in MHz (if available)"
         }
       ],
-      "source": "src/generated/logic.ts:4419"
+      "source": "src/generated/logic.ts:4424"
     },
     {
       "name": "WindowChrome",
@@ -20672,7 +20705,7 @@
       "description": "Window decoration. `system` is the standard title bar. `full`\nextends the page to the window edge while keeping the system\nminimize, maximize, resize, and drag affordances — the runtime owns\na native drag strip across the top and publishes its height as\n`topInset` on the page-chrome snapshot, so a page that does nothing\nto opt in still cannot trap the user.",
       "text": "\"system\" | \"full\"",
       "fields": [],
-      "source": "src/generated/logic.ts:4213"
+      "source": "src/generated/logic.ts:4218"
     },
     {
       "name": "WithFollowed",
@@ -20790,7 +20823,7 @@
           }
         }
       ],
-      "source": "src/generated/logic.ts:4216"
+      "source": "src/generated/logic.ts:4221"
     },
     {
       "name": "WorkspaceSurfaceInfo",
@@ -20826,7 +20859,7 @@
           "description": "True when the surface is currently visible on screen."
         }
       ],
-      "source": "src/generated/logic.ts:4253"
+      "source": "src/generated/logic.ts:4258"
     },
     {
       "name": "definePage(definition)",
@@ -20870,7 +20903,7 @@
           "description": "One entry per representation; empty when nothing matched."
         }
       ],
-      "source": "src/generated/logic.ts:1699"
+      "source": "src/generated/logic.ts:1704"
     },
     {
       "name": "lx.clipboard.read().items",
@@ -20892,7 +20925,7 @@
           "description": "The text."
         }
       ],
-      "source": "src/generated/logic.ts:1671"
+      "source": "src/generated/logic.ts:1676"
     },
     {
       "name": "lx.clipboard.readText()",
@@ -20914,7 +20947,7 @@
           "description": "The text; absent when the clipboard holds none."
         }
       ],
-      "source": "src/generated/logic.ts:1711"
+      "source": "src/generated/logic.ts:1716"
     },
     {
       "name": "lx.clipboard.write(item)",
@@ -20936,7 +20969,7 @@
           "description": "The text."
         }
       ],
-      "source": "src/generated/logic.ts:1671"
+      "source": "src/generated/logic.ts:1676"
     },
     {
       "name": "lx.fs.copy(source)",
@@ -21023,7 +21056,7 @@
           "default": "true"
         }
       ],
-      "source": "src/generated/logic.ts:2009"
+      "source": "src/generated/logic.ts:2014"
     },
     {
       "name": "lx.fs.write(path)",
@@ -21059,7 +21092,7 @@
           "description": "The picked button's `id`."
         }
       ],
-      "source": "src/generated/logic.ts:1617"
+      "source": "src/generated/logic.ts:1622"
     },
     {
       "name": "lx.host.terminal.colorSchemes.import(options)",
@@ -21088,7 +21121,7 @@
           "description": "Existing names are rejected unless overwrite is explicit."
         }
       ],
-      "source": "src/generated/logic.ts:3687"
+      "source": "src/generated/logic.ts:3692"
     },
     {
       "name": "lx.host.terminal.colorSchemes.importFile()",
@@ -21110,7 +21143,7 @@
           "description": "The saved scheme, under the file's name."
         }
       ],
-      "source": "src/generated/logic.ts:3706"
+      "source": "src/generated/logic.ts:3711"
     },
     {
       "name": "lx.host.terminal.colorSchemes.importFile(options)",
@@ -21125,7 +21158,7 @@
           "description": "Existing names are rejected unless overwrite is explicit."
         }
       ],
-      "source": "src/generated/logic.ts:3703"
+      "source": "src/generated/logic.ts:3708"
     },
     {
       "name": "lx.host.terminal.conpty.install(options)",
@@ -21140,7 +21173,7 @@
           "description": "The downloaded package, an `lx://temp/` path."
         }
       ],
-      "source": "src/generated/logic.ts:1857"
+      "source": "src/generated/logic.ts:1862"
     },
     {
       "name": "lx.host.terminal.conpty.install(options).path",
@@ -21162,7 +21195,7 @@
           "description": "Use the runtime for new sessions."
         }
       ],
-      "source": "src/generated/logic.ts:1869"
+      "source": "src/generated/logic.ts:1874"
     },
     {
       "name": "lx.host.terminal.open()",
@@ -21177,7 +21210,7 @@
           "description": "A surface `lingxia.yaml` declares."
         }
       ],
-      "source": "src/generated/logic.ts:1904"
+      "source": "src/generated/logic.ts:1909"
     },
     {
       "name": "lx.host.terminal.settings.reset(options)",
@@ -21199,7 +21232,7 @@
           "description": "Reset only the font or only the theme; both when absent."
         }
       ],
-      "source": "src/generated/logic.ts:3773"
+      "source": "src/generated/logic.ts:3778"
     },
     {
       "name": "lx.host.terminal.settings.update(patch)",
@@ -21214,7 +21247,7 @@
           "description": "The `revision` the patch was made against."
         }
       ],
-      "source": "src/generated/logic.ts:3765"
+      "source": "src/generated/logic.ts:3770"
     },
     {
       "name": "lx.host.workspace.openDeclared()",
@@ -21229,7 +21262,7 @@
           "description": "A surface `lingxia.yaml` declares."
         }
       ],
-      "source": "src/generated/logic.ts:1904"
+      "source": "src/generated/logic.ts:1909"
     },
     {
       "name": "lx.media.compressImage(path)",
@@ -21258,7 +21291,7 @@
           "description": "Where to write it: an `lx://userdata`, `lx://usercache` or `lx://temp` path, or a path relative to `lx://userdata`. A temporary file when omitted."
         }
       ],
-      "source": "src/generated/logic.ts:1741"
+      "source": "src/generated/logic.ts:1746"
     },
     {
       "name": "lx.media.compressVideo(options).to",
@@ -21309,7 +21342,7 @@
           "default": "true for more than one item"
         }
       ],
-      "source": "src/generated/logic.ts:2972"
+      "source": "src/generated/logic.ts:2977"
     },
     {
       "name": "lx.media.saveToLibrary(path)",
@@ -21374,7 +21407,7 @@
           "description": "Where it is shown."
         }
       ],
-      "source": "src/generated/logic.ts:1073"
+      "source": "src/generated/logic.ts:1078"
     },
     {
       "name": "lx.nav.go(options)",
@@ -21490,7 +21523,7 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:2564"
+      "source": "src/generated/logic.ts:2569"
     },
     {
       "name": "lx.nav.open(target)",
@@ -21612,7 +21645,7 @@
           "description": "Brings this tab to the front. Rejects with `closed` once the tab is gone."
         }
       ],
-      "source": "src/generated/logic.ts:3585"
+      "source": "src/generated/logic.ts:3590"
     },
     {
       "name": "lx.network.download(options)",
@@ -21634,7 +21667,7 @@
           "description": "Filename hint; the host picks a free name next to it."
         }
       ],
-      "source": "src/generated/logic.ts:1929"
+      "source": "src/generated/logic.ts:1934"
     },
     {
       "name": "lx.network.sse()",
@@ -21656,7 +21689,7 @@
           "description": "The URL the stream connects to."
         }
       ],
-      "source": "src/generated/logic.ts:3364"
+      "source": "src/generated/logic.ts:3369"
     },
     {
       "name": "lx.network.upload(options)",
@@ -21701,7 +21734,7 @@
           "description": "Aborting it cancels the upload, and the task's `result` rejects."
         }
       ],
-      "source": "src/generated/logic.ts:4006"
+      "source": "src/generated/logic.ts:4011"
     },
     {
       "name": "lx.network.upload(options).path",
@@ -21737,7 +21770,7 @@
           "description": "The picked file."
         }
       ],
-      "source": "src/generated/logic.ts:2786"
+      "source": "src/generated/logic.ts:2791"
     },
     {
       "name": "lx.pick.capture(options)",
@@ -21759,7 +21792,7 @@
           "description": "Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:1658"
+      "source": "src/generated/logic.ts:1663"
     },
     {
       "name": "lx.pick.code()",
@@ -21788,7 +21821,7 @@
           "description": "The symbology that was read, or `'unknown'` when unrecognized."
         }
       ],
-      "source": "src/generated/logic.ts:2742"
+      "source": "src/generated/logic.ts:2747"
     },
     {
       "name": "lx.pick.directory()",
@@ -21810,7 +21843,7 @@
           "description": "The picked directory."
         }
       ],
-      "source": "src/generated/logic.ts:2763"
+      "source": "src/generated/logic.ts:2768"
     },
     {
       "name": "lx.pick.file()",
@@ -21832,7 +21865,7 @@
           "description": "The picked file."
         }
       ],
-      "source": "src/generated/logic.ts:2786"
+      "source": "src/generated/logic.ts:2791"
     },
     {
       "name": "lx.pick.files()",
@@ -21854,7 +21887,7 @@
           "description": "The picked files, in the order chosen."
         }
       ],
-      "source": "src/generated/logic.ts:2798"
+      "source": "src/generated/logic.ts:2803"
     },
     {
       "name": "lx.pick.media()",
@@ -21876,7 +21909,7 @@
           "description": "The picked files, in the order chosen."
         }
       ],
-      "source": "src/generated/logic.ts:2798"
+      "source": "src/generated/logic.ts:2803"
     },
     {
       "name": "lx.share(options)",
@@ -21891,7 +21924,7 @@
           "description": "Share text body."
         }
       ],
-      "source": "src/generated/logic.ts:3116"
+      "source": "src/generated/logic.ts:3121"
     },
     {
       "name": "lx.shell.sidebarActions.replace(items)",
@@ -21913,14 +21946,14 @@
           "description": ""
         }
       ],
-      "source": "src/generated/logic.ts:3166"
+      "source": "src/generated/logic.ts:3171"
     },
     {
       "name": "lx.storage.get()",
       "summary": "",
       "description": "",
       "fields": [],
-      "source": "src/generated/logic.ts:2206"
+      "source": "src/generated/logic.ts:2211"
     },
     {
       "name": "lx.ui.actionSheet()",
@@ -21942,7 +21975,7 @@
           "description": "Stable id of the selected action."
         }
       ],
-      "source": "src/generated/logic.ts:856"
+      "source": "src/generated/logic.ts:861"
     },
     {
       "name": "lx.ui.alert(options)",
@@ -21971,7 +22004,7 @@
           "description": "Aborting it closes the dialog, and the call rejects. When its page unloads, it closes as if the person dismissed it."
         }
       ],
-      "source": "src/generated/logic.ts:875"
+      "source": "src/generated/logic.ts:880"
     },
     {
       "name": "lx.ui.toast(options)",
@@ -21986,7 +22019,7 @@
           "description": "The words when the failure's code has none of its own, such as \"Couldn't save the note\"."
         }
       ],
-      "source": "src/generated/logic.ts:680"
+      "source": "src/generated/logic.ts:685"
     }
   ]
 }

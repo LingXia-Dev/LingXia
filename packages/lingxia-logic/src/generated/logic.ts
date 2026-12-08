@@ -412,6 +412,11 @@ declare global {
     /** Find a live keyed page or tab opened by this lxapp with `{ key }`. */
     surface(key: string): PageSurface | TabSurface | undefined;
     /**
+     * Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for
+     * `go` without a cast.
+     */
+    isPage(name: unknown): name is ConfiguredPageName;
+    /**
      * Pop `n` pages, stopping at the root. Resolves once the revealed page is ready.
      * @param [n=1] How many pages to pop.
      * @throws {E_INVALID_ARG} `n` is not a positive whole number.

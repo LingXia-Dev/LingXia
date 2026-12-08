@@ -249,3 +249,14 @@ test("relaunch onto a warm tab page opens a fresh instance", {
     expect(probe).toEqual({ loadCount: 1, logicMarker: null });
   });
 });
+
+test("isPage names only this lxapp's pages", {
+  id: "NAV-ISPAGE-001",
+  covers: ['lx.nav.isPage'],
+  app: SHOWCASE_APP_ID,
+}, async (t) => {
+  const { app } = bindFixture(t, "NAV-ISPAGE-001");
+  const answers = await app.logic.eval(({ lx }) =>
+    ['home', 'device', 'nosuchpage', '', 'Home', 1, null].map((name) => lx.nav.isPage(name)));
+  expect(answers).toEqual([true, true, false, false, false, false, false]);
+});

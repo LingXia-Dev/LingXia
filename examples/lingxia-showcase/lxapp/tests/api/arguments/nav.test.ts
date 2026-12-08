@@ -40,6 +40,11 @@ argumentContracts({
     ['empty key', [''], 'E_INVALID_ARG'],
     ['unknown key', ['nosuch'], 'ok'],
   ],
+  'nav.isPage': [
+    ['a page', ['home'], 'ok'],
+    ['unknown name', ['nosuchpage'], 'ok'],
+    ['not a string', [1], 'ok'],
+  ],
   'nav.reset': { refuseOnly: true, rows: targetRows },
   'nav.current.watch': subscriptionRows(),
   'nav.back': {

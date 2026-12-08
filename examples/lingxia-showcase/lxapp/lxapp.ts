@@ -2,7 +2,6 @@ import {
   defineApp,
   lx,
   type AppLifecycleEventArgs,
-  type ConfiguredPageName,
   type NavTarget,
   type OpenLink,
   type ShellSidebarAction,
@@ -18,11 +17,11 @@ function targetOfLink(link: OpenLink): NavTarget | undefined {
   const page = pathname.startsWith(PRODUCT_LINK_PREFIX)
     ? pathname.slice(PRODUCT_LINK_PREFIX.length)
     : link.query.page;
-  if (!page) return undefined;
+  // A link carries whatever the sender wrote; one naming no page of this lxapp opens as usual.
+  if (!lx.nav.isPage(page)) return undefined;
   const params = { ...link.query };
   delete params.page;
-  // A link carries whatever the sender wrote; navigation rejects a page this lxapp lacks.
-  return { page: page as ConfiguredPageName, params };
+  return { page, params };
 }
 
 /** Sidebar actions and the "More" menu, in this lxapp's language; re-run when it changes. */

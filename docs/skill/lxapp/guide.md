@@ -305,7 +305,8 @@ the page's `.result`, messages, or a float/window placement).
 
 `lx.nav.go` takes a target naming one destination: `{ page, params? }`,
 `{ tab, params? }`, `{ app, page?, params? }` or `{ url }`. Names come from
-`lxapp.json`; `params` is checked against what the page declares.
+`lxapp.json`; `params` is checked against what the page declares. A name from
+outside (an App Link) narrows with `lx.nav.isPage(name)`, not a cast.
 
 ```ts
 await lx.nav.go({ page: 'order', params: { id } }); // plain navigation (Promise)
