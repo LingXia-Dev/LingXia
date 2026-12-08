@@ -14,9 +14,7 @@ impl ViewSession {
     pub fn declared_fonts(&self) -> Result<Vec<FontFace>, String> {
         let json: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaFonts === 'function' ? __lingxiaFonts() : '[]'",
-                ))
+                .eval(Source::from_bytes("__lingxiaFonts()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         serde_json::from_str(&json).map_err(|e| e.to_string())

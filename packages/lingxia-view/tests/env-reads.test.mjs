@@ -4,8 +4,7 @@ import { h, prepare, commit, reset, createView, configureClasses } from '../src/
 import { envReads } from '../src/runtime/hooks.js';
 
 const env = { appearance: 'light', highContrast: false, sizeClass: 'compact', viewport: { width: 300, height: 500 } };
-// Bit 32 says this runtime tracks viewport and capsule reads; it is always set.
-const run = page => { prepare(page, createView({}, env, 0)); commit(); return envReads() & ~32; };
+const run = page => { prepare(page, createView({}, env, 0)); commit(); return envReads(); };
 
 test('a page of role colours reads neither the appearance nor the host context', () => {
   reset(); configureClasses([{ name: 'card', when: {}, style: { backgroundColor: 'surface' } }]);
@@ -42,7 +41,7 @@ test('a class with an appearance condition marks the appearance whether or not i
 
 test('reading env.viewport or a viewport class marks the viewport; env.capsule is its own bit', () => {
   reset(); configureClasses([]);
-  assert.equal(envReads() & 32, 32);
+  assert.equal(envReads(), 0);
   assert.equal(run(({ env }) => h('page', {}, h('text', {}, String(env.viewport.width)))), 16);
   reset();
   assert.equal(run(({ env }) => h('page', {}, h('text', {}, String(env.capsule)))), 64);

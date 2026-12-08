@@ -302,6 +302,72 @@ pub(crate) fn eval_limit() -> Duration {
     Duration::from_millis((EVAL_LIMIT_MS * scale) as u64)
 }
 
+/// Every function the host calls on a page, published by the View runtime the page bundles; a
+/// page without one is refused at load.
+const RUNTIME_HOOKS: &[&str] = &[
+    "Render",
+    "Describe",
+    "Prepare",
+    "PrepareWindows",
+    "TakeMovedAnchors",
+    "Commit",
+    "Discard",
+    "Reset",
+    "Dispatch",
+    "CreateView",
+    "SyncData",
+    "ConfigureActions",
+    "TakeViewEvents",
+    "ReceiveActionResponse",
+    "TakeActionErrors",
+    "TakeHandlerFailure",
+    "SetLoudFailures",
+    "HasLocalUpdates",
+    "ReleasePress",
+    "RepeatPress",
+    "EndRepeat",
+    "RequestLeave",
+    "EnvReads",
+    "SetNow",
+    "TakeKeyCommands",
+    "KeyCommand",
+    "RunTimers",
+    "TimerDue",
+    "TimersChanged",
+    "AutomationAction",
+    "TakeAutomationResults",
+    "OverlayTimer",
+    "TakeOverlayTimers",
+    "Escape",
+    "PageLeft",
+    "Interest",
+    "DismissHints",
+    "CloseAfter",
+    "Fonts",
+    "ProbeListRow",
+    "OpenPicker",
+    "PickerKey",
+    "ClosePicker",
+    "TakePickerResults",
+    "PickerIdentity",
+    "OwnedOverlays",
+    "CloseOrphans",
+    "TakeFrameMeasures",
+    "FrameMeasured",
+    "WireAck",
+    "TakeReveals",
+    "TakeHaptic",
+    "EvalSpans",
+    "TakeCanvas",
+    "CanvasFrame",
+    "CanvasRepaint",
+    "CanvasPicture",
+    "TakeLowered",
+    "SeedLowered",
+    "FieldText",
+    "Thrown",
+];
+
 /// Seed the runtime with lowerings an earlier isolate of this module persisted. Only a cache:
 /// a seed the runtime refuses or fails on is dropped, never failing the page.
 fn seed_lowered(context: &crate::engine::JSContext, module: &crate::engine::bytecode::Key) {
@@ -313,7 +379,7 @@ fn seed_lowered(context: &crate::engine::JSContext, module: &crate::engine::byte
         .and_then(|literal| {
             context
                 .eval::<bool>(Source::from_bytes(format!(
-                    "typeof __lingxiaSeedLowered === 'function' && __lingxiaSeedLowered({literal})"
+                    "__lingxiaSeedLowered({literal})"
                 )))
                 .map_err(|e| crate::engine::js_error(context, e))
         });
@@ -358,9 +424,7 @@ impl ViewSession {
         let budget = eval_budget();
         let (taken, _) = self.budget.run(&self.abort, budget, budget, || {
             self.context
-                .eval::<String>(Source::from_bytes(
-                    "typeof __lingxiaTakeLowered === 'function' ? __lingxiaTakeLowered() : ''",
-                ))
+                .eval::<String>(Source::from_bytes("__lingxiaTakeLowered()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         });
         match taken {
@@ -422,7 +486,6 @@ impl ViewSession {
         chunks: Option<crate::engine::chunks::ChunkLoader>,
     ) -> Result<Self, String> {
         let manifest = crate::engine::compatibility::validate(source)?;
-        crate::engine::compatibility::script_module(&manifest)?;
         let chunk_build_id = manifest.chunk_build_id;
         let catalogue_chunk = manifest.catalogue_chunk;
         let catalogue_source = manifest.catalogue_source;
@@ -463,11 +526,15 @@ impl ViewSession {
                 chunks.clone(),
                 chunk_build_id,
             )?;
-            let valid: bool = context.eval(Source::from_bytes(
-                "['Render','Prepare','Commit','Discard','Reset','Dispatch','CreateView'].every(name=>typeof globalThis['__lingxia'+name]==='function')"
-            )).map_err(|e| e.to_string())?;
-            if !valid {
-                return Err("VIEW_MODULE: missing render or compiled UI runtime exports".into());
+            let missing: String = context
+                .eval(Source::from_bytes(format!(
+                    "{RUNTIME_HOOKS:?}.find(name=>typeof globalThis['__lingxia'+name]!=='function')??''"
+                )))
+                .map_err(|e| e.to_string())?;
+            if !missing.is_empty() {
+                return Err(format!(
+                    "VIEW_MODULE: the page publishes no __lingxia{missing}; rebuild the lxapp"
+                ));
             }
             <crate::engine::Active as crate::engine::Engine>::drain_jobs(&context)?;
             seed_lowered(&context, &module);
@@ -683,9 +750,7 @@ impl ViewSession {
     ) -> Result<Option<crate::session::metrics::ViewPhases>, String> {
         let spans: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaEvalSpans === 'function' ? __lingxiaEvalSpans() : ''",
-                ))
+                .eval(Source::from_bytes("__lingxiaEvalSpans()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         if spans.is_empty() {
@@ -730,9 +795,7 @@ impl ViewSession {
         let (thrown, _) = self.budget.run(&self.abort, budget, budget, || {
             crate::engine::refresh_stack(&self.context);
             self.context
-                .eval::<String>(Source::from_bytes(
-                    "typeof __lingxiaThrown === 'function' ? __lingxiaThrown() : ''",
-                ))
+                .eval::<String>(Source::from_bytes("__lingxiaThrown()"))
                 .map_err(|e| e.to_string())
         });
         thrown.ok().filter(|thrown| !thrown.is_empty())
@@ -793,9 +856,7 @@ impl ViewSession {
             // A render that ran out of time names the element it was building.
             let site = self
                 .context
-                .eval::<String>(Source::from_bytes(
-                    "typeof __lingxiaRendering === 'object' && __lingxiaRendering.site || ''",
-                ))
+                .eval::<String>(Source::from_bytes("__lingxiaRendering.site || ''"))
                 .unwrap_or_default();
             let result = if site.is_empty() {
                 result

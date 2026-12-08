@@ -874,26 +874,26 @@ pub mod dev_session {
         pub view: Option<ViewWire>,
     }
 
-    /// A GPU View wire: its View ABI and the newest field id. A compiled page runs on a View
-    /// with the same ABI whose newest field is at least the page's.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    /// A GPU View contract: its View ABI and the hash of the schema it was built from. A compiled
+    /// page runs only on a View of the identical contract.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
     pub struct ViewWire {
         pub view_abi: u32,
-        pub max_field: u32,
+        pub contract: String,
     }
 
     impl ViewWire {
-        /// Whether a View with this wire runs pages that need `need`.
+        /// Whether a View with this contract runs pages compiled for `need`.
         pub fn renders(&self, need: &ViewWire) -> bool {
-            self.view_abi == need.view_abi && self.max_field >= need.max_field
+            self == need
         }
     }
 
-    /// `1/231`: View ABI, then the newest field.
+    /// `6/3f2a…`: View ABI, then the contract hash.
     impl std::fmt::Display for ViewWire {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "{}/{}", self.view_abi, self.max_field)
+            write!(f, "{}/{}", self.view_abi, self.contract)
         }
     }
 
@@ -1024,22 +1024,22 @@ mod tests {
         assert_eq!(old.view, None);
         let wire = ViewWire {
             view_abi: 1,
-            max_field: 230,
+            contract: "a1b2".into(),
         };
-        let build = PeerBuild::current(Some(wire));
+        let build = PeerBuild::current(Some(wire.clone()));
         let json = serde_json::to_value(&build).unwrap();
         assert_eq!(
             json["view"],
-            serde_json::json!({ "viewAbi": 1, "maxField": 230 })
+            serde_json::json!({ "viewAbi": 1, "contract": "a1b2" })
         );
         assert_eq!(serde_json::from_value::<PeerBuild>(json).unwrap(), build);
-        let need = |view_abi, max_field| ViewWire {
+        let need = |view_abi, contract: &str| ViewWire {
             view_abi,
-            max_field,
+            contract: contract.into(),
         };
-        assert!(wire.renders(&need(1, 224)));
-        assert!(!wire.renders(&need(1, 231)));
-        assert!(!wire.renders(&need(2, 1)));
+        assert!(wire.renders(&need(1, "a1b2")));
+        assert!(!wire.renders(&need(1, "c3d4")));
+        assert!(!wire.renders(&need(2, "a1b2")));
     }
 
     #[test]

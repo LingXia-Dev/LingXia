@@ -1,6 +1,6 @@
 //! QuickJS adapter: script bytecode cache, Cranelift baseline JIT, bounded microtask draining
 //! and preemption.
-use super::{Engine, Feature};
+use super::Engine;
 
 /// Heap growth at which QuickJS collects inside an allocation, as a backstop: View isolates
 /// collect between frames instead (`collect_between_frames`).
@@ -88,12 +88,6 @@ fn stack_low() -> Option<usize> {
 }
 
 impl Engine for QuickJs {
-    const FEATURES: &'static [Feature] = &[
-        Feature::CandidateTransactions,
-        Feature::BoundedJobs,
-        Feature::ViewChunks,
-        Feature::ScriptModules,
-    ];
     const PREEMPTIBLE: bool = true;
     #[cfg(test)]
     const CODE_CACHE: bool = true;

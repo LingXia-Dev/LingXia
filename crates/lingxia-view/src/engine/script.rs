@@ -129,8 +129,7 @@ fn function(
     name: &str,
     source: &str,
 ) -> Result<(JSValue, super::bytecode::Key), String> {
-    let manifest = super::compatibility::parse_manifest(source)?;
-    super::compatibility::script_module(&manifest)?;
+    super::compatibility::validate(source)?;
     let (value, key) = <super::Active as super::Engine>::evaluate_script(context, name, source)?;
     if !value.is_function() {
         return Err(format!(
@@ -166,11 +165,10 @@ mod tests {
     #[test]
     fn failed_modules_do_not_admit_a_page_or_poison_siblings() {
         let mut app = ViewApp::new(1).unwrap();
-        let header = |features: &str| {
-            format!(
-                "// LingXia View module; {{\"viewAbi\":{},\"minField\":0,\"requiredFeatures\":[{features}],\"compiler\":\"test\"}}\n",
-                crate::protocol::VIEW_ABI
-            )
+        let header = |contract: &str| {
+            let mut manifest = crate::session::tests::manifest();
+            manifest["contract"] = contract.into();
+            format!("// LingXia View module; {manifest}\n")
         };
         for (module, code) in [
             (page("const broken = ;"), "VIEW_MODULE"),
@@ -178,9 +176,12 @@ mod tests {
             (page("await new Promise(()=>{});"), "VIEW_MODULE"),
             (page("import 'unbundled-package';"), "VIEW_MODULE"),
             (page("globalThis.__lingxiaRender = 42;"), "VIEW_MODULE"),
-            (header("\"script-modules\"") + "42", "VIEW_MODULE"),
-            // An ES module bundle from an older compiler, and a file with no manifest.
-            (header("") + "export const render = 1;", "VIEW_COMPAT"),
+            (header(crate::protocol::VIEW_CONTRACT) + "42", "VIEW_MODULE"),
+            // A bundle built for another contract, and a file with no manifest.
+            (
+                header("0000000000000000") + "export const render = 1;",
+                "VIEW_COMPAT",
+            ),
             ("globalThis.ran = 1;".to_owned(), "VIEW_COMPAT"),
         ] {
             let error = app.create(&module, false).unwrap_err();

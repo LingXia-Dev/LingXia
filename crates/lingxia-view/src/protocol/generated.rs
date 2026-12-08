@@ -3,6 +3,9 @@
 
 pub const VIEW_ABI: u32 = 6;
 
+/// The exact View contract: a bundle loads only on a host built from the same schema.
+pub const VIEW_CONTRACT: &str = "653fe8a03210e6b8";
+
 /// Wire tag ids.
 pub mod tag {
     pub const VIEW: usize = 0;
@@ -21,10 +24,9 @@ pub mod tag {
     pub const SELECT: usize = 13;
     pub const LINK: usize = 14;
     pub const SLIDER: usize = 15;
-    pub const RESERVED_16: usize = 16;
-    pub const SPAN: usize = 17;
-    pub const PAGE: usize = 18;
-    pub const VECTOR: usize = 19;
+    pub const SPAN: usize = 16;
+    pub const PAGE: usize = 17;
+    pub const VECTOR: usize = 18;
 }
 
 /// Wire field ids.
@@ -342,7 +344,7 @@ pub mod state {
     pub const COUNT: usize = 14;
 }
 
-pub const TAGS: &[&str] = &["view", "canvas", "text", "button", "webview", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "video", "select", "link", "slider", "reserved-16", "span", "page", "vector"];
+pub const TAGS: &[&str] = &["view", "canvas", "text", "button", "webview", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "video", "select", "link", "slider", "span", "page", "vector"];
 
 pub const STATES: &[&str] = &["focus", "focusVisible", "pressed", "hover", "starting", "exit", "focusWithin", "groupPressed", "checked", "hasChecked", "sideTop", "sideBottom", "sideStart", "sideEnd"];
 
@@ -1196,7 +1198,6 @@ pub const TAG_ADMISSION: &[TagAdmission] = &[
     TagAdmission { children: Children::None, content: true, parents: &[], root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Text, content: false, parents: &[], root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Text, content: false, parents: &[tag::TEXT], root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: false, parents: &[], root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::None, content: false, parents: &[], root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Text, content: true, parents: &[tag::TEXT, tag::TEXTAREA, tag::INPUT], root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Any, content: false, parents: &[], root: true, keyed: false, requires: &[] },

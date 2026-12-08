@@ -272,10 +272,10 @@ fn cli_current(info: &project::SessionInfo) -> bool {
     }
 }
 
-/// `0.19.0/p2 view 1/231`: the host runtime's LingXia version, dev protocol and View wire.
+/// `0.19.0/p2 view 6/3f2a…`: the host runtime's LingXia version, dev protocol and View contract.
 fn host_label(probe: &project::SessionProbe) -> String {
     match &probe.runtime_build {
-        Some(build) => match build.view {
+        Some(build) => match &build.view {
             Some(view) => format!("{}/p{} view {view}", build.version, build.protocol),
             None => format!("{}/p{}", build.version, build.protocol),
         },
@@ -438,14 +438,14 @@ mod tests {
             protocol: 2,
             view: Some(ViewWire {
                 view_abi: 1,
-                max_field: 231,
+                contract: "a1b2".into(),
             }),
         });
-        assert_eq!(host_label(&ready), "0.30.0/p2 view 1/231");
+        assert_eq!(host_label(&ready), "0.30.0/p2 view 1/a1b2");
         let value = to_json(&[session("aaa111", None)], std::slice::from_ref(&ready));
         assert_eq!(
             value["sessions"][0]["host_build"]["view"],
-            json!({"viewAbi": 1, "maxField": 231})
+            json!({"viewAbi": 1, "contract": "a1b2"})
         );
     }
 

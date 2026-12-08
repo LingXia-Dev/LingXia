@@ -10,7 +10,7 @@ const FRAME_HOOKS_SCRIPT: &str = "\
 globalThis.__lingxiaFrameInvoke = function(held, now, revision, envJson, winJson) {\
   const data = globalThis.__lingxiaViewData;\
   globalThis.__lingxiaViewData = undefined;\
-  if (held > 0 && typeof __lingxiaWireAck === 'function') __lingxiaWireAck(held);\
+  if (held > 0) __lingxiaWireAck(held);\
   __lingxiaSetNow(now);\
   return __lingxiaPrepare(__lingxiaRender, __lingxiaCreateView(data, JSON.parse(envJson), revision), JSON.parse(winJson), true);\
 };\
@@ -18,11 +18,8 @@ globalThis.__lingxiaClearViewData = function() {\
   globalThis.__lingxiaViewData = undefined;\
 };\
 globalThis.__lingxiaWindowsInvoke = function(held, winJson) {\
-  if (held > 0 && typeof __lingxiaWireAck === 'function') __lingxiaWireAck(held);\
+  if (held > 0) __lingxiaWireAck(held);\
   return __lingxiaPrepareWindows(JSON.parse(winJson));\
-};\
-globalThis.__lingxiaReadEnvFlags = function() {\
-  return typeof __lingxiaEnvReads === 'function' ? __lingxiaEnvReads() : (typeof __lingxiaReadsHostContext !== 'function' || __lingxiaReadsHostContext() ? 3 : 2);\
 };";
 
 enum FrameInvoke {
@@ -1341,17 +1338,15 @@ impl ViewSession {
         }
         metrics.view_us += crate::session::metrics::micros(started);
         metrics.view_passes += 1;
-        // A bundle older than the appearance bit is taken to read it.
         let reads: i32 = self.execute(|| {
-            frame_hook(&self.context, "__lingxiaReadEnvFlags")
+            frame_hook(&self.context, "__lingxiaEnvReads")
                 .and_then(|func| func.call(None, ()))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         self.reads_host_context = reads & 1 != 0;
         self.reads_appearance = reads & 2 != 0;
-        let tracks_geometry = reads & 32 != 0;
-        self.reads_viewport = !tracks_geometry || (reads & 16 != 0);
-        self.reads_capsule = !tracks_geometry || (reads & 64 != 0);
+        self.reads_viewport = reads & 16 != 0;
+        self.reads_capsule = reads & 64 != 0;
         self.clock_step = match reads & 12 {
             0 => 0,
             4 => 1000,

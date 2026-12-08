@@ -494,11 +494,8 @@ export function createView(data, env, revision) {
 
 /** The environment without read tracking, for the runtime's own lowering. */
 export const envOf = view => (view && rawEnvs.get(view)) ?? view?.env;
-/** Whether the View read a host-context key since its view was created. */
-export const readsHostContext = () => hostContextRead;
-/** What of the environment the page depends on, for the host: 1 host context, 2 the appearance, 4/8 the clock (second/minute), 16 viewport, 32 geometry-tracking capability, 64 capsule. */
-export const envReads = () => 32
-  | ((hostContextRead || classesReadSizeClass()) ? 1 : 0)
+/** What of the environment the page depends on, for the host: 1 host context, 2 the appearance, 4/8 the clock (second/minute), 16 viewport, 64 capsule. */
+export const envReads = () => ((hostContextRead || classesReadSizeClass()) ? 1 : 0)
   | (appearanceRead || classesReadTheme() ? 2 : 0)
   | (clockStep() === 1000 ? 4 : clockStep() ? 8 : 0)
   | ((viewportRead || classesReadViewport()) ? 16 : 0)

@@ -416,7 +416,7 @@ fn prepare_dev_bundle_for_open(app_id: &str) {
 static SYNCING: std::sync::Mutex<std::collections::BTreeSet<String>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-/// The GPU View wire this build renders, `(View ABI, newest field id)`, for the dev session to
+/// The GPU View contract this build renders, `(View ABI, contract hash)`, for the dev session to
 /// tell whether its compiled pages run here; `None` on a platform without a View.
 #[cfg(any(
     target_os = "android",
@@ -425,7 +425,7 @@ static SYNCING: std::sync::Mutex<std::collections::BTreeSet<String>> =
     target_env = "ohos",
     target_os = "windows"
 ))]
-pub fn view_wire() -> Option<(u32, u32)> {
+pub fn view_wire() -> Option<(u32, &'static str)> {
     #[cfg(target_os = "android")]
     use lingxia_view_android::lingxia_view::protocol;
     #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -434,7 +434,7 @@ pub fn view_wire() -> Option<(u32, u32)> {
     use lingxia_view_harmony::lingxia_view::protocol;
     #[cfg(target_os = "windows")]
     use lingxia_view_windows::lingxia_view::protocol;
-    Some((protocol::VIEW_ABI, (protocol::FIELDS.len() - 1) as u32))
+    Some((protocol::VIEW_ABI, protocol::VIEW_CONTRACT))
 }
 
 /// No View on this platform.
@@ -445,7 +445,7 @@ pub fn view_wire() -> Option<(u32, u32)> {
     target_env = "ohos",
     target_os = "windows"
 )))]
-pub fn view_wire() -> Option<(u32, u32)> {
+pub fn view_wire() -> Option<(u32, &'static str)> {
     None
 }
 

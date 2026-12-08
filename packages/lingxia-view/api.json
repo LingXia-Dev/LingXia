@@ -12944,7 +12944,7 @@
       "css": [
         "cursor"
       ],
-      "doc": "The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it; an older host shows the arrow.",
+      "doc": "The mouse or pen pointer shown over this box and its subtree; `auto` (the default) shows a text beam over editors and selectable text, a hand over links and an open hand over a `reorderHandle`. `active:cursor-*` shows while the element holds a press or drag. Touch ignores it.",
       "elements": [
         "view",
         "popover",

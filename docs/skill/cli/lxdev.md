@@ -20,8 +20,8 @@ prints them for `--session` (or `LXDEV_SESSION`). Only sessions of the same user
 on the same machine are reachable. `lxdev status` lists sessions and always
 exits 0 (`--json`: `{ "sessions": [...] }`); `lxdev status --check [SESSION]`
 probes the session, host and lxapp runtime and exits nonzero unless all are
-ready. The host version ends with its View wire (`view 1/231`): GPU pages need
-its ABI and at most its newest field.
+ready. The host version ends with its View contract (`view 6/3f2a…`): GPU pages
+run only on the identical contract.
 
 ## `lxdev app` and `lxdev page`
 

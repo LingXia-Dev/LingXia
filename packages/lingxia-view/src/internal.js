@@ -13,7 +13,7 @@ export { useAbortSignal } from './runtime/abort.js';
 export { useKeyCommand, keyCaps, takeKeyCommands, keyCommand } from './runtime/key-commands.js';
 export { reveal } from './runtime/reveal.js';
 export { haptic } from './runtime/haptic.js';
-export { useLocal, useRef, useView, useEnv, useId, useAction, useRequest, useChannel, useConfirmLeave, useBackHandler, hookIn, hookOut, SizeClassScope, hasLocalUpdates, createView, readsHostContext } from './runtime/hooks.js';
+export { useLocal, useRef, useView, useEnv, useId, useAction, useRequest, useChannel, useConfirmLeave, useBackHandler, hookIn, hookOut, SizeClassScope, hasLocalUpdates, createView, envReads } from './runtime/hooks.js';
 export { configureActions, takeActionRequests, receiveActionResponse, takeActionErrors, takeHandlerFailure, setLoudFailures, requestLeave } from './runtime/actions.js';
 export { measureFrames } from './runtime/frames.js';
 export { configureClasses } from './style/classes.js';

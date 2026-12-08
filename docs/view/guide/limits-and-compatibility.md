@@ -44,20 +44,10 @@ stated in each chapter and checked the same way.
 
 ## Host compatibility
 
-A compiled page starts with a banner naming the contract it needs: the wire ABI, the highest field id
-its JSX props, style keys and classes name, and the engine features it requires. The host checks the
-banner before running any of the page's code:
-
-- A host at least as new as the page runs it. Element, prop and style ids are only ever appended, so new
-  hosts keep running old pages unchanged, and an older host runs a page that uses nothing newer.
-- A host older than the banner refuses the page with `VIEW_COMPAT`. A newer field the banner could not see
-  (a prop passed through a spread) fails the render that first writes it, with `VIEW_COMPAT` naming the
-  prop. Either way the user sees "update the app"; the page itself is fine.
-- An older host that lacks only accessibility details (`aria-describedby`, `aria-invalid`,
-  `aria-required`, `aria-activedescendant`) runs the page without them and logs one `VIEW_COMPAT`
-  warning in a dev session. Anything that changes layout, paint or behaviour needs the newer host.
-- The page needs an engine that can interrupt runaway View code. Every host that renders native pages
-  has one.
+A compiled page starts with a banner naming the exact View contract it was built for. The host runs
+it only if its own contract is the same, and checks before running any of the page's code; any other
+host refuses the page with `VIEW_COMPAT` and the user sees "update the app". Build the lxapp and the app
+that renders it with the same LingXia version.
 
 ## Renderer fallback
 

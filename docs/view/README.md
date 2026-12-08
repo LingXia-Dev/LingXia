@@ -68,8 +68,8 @@ on a fresh checkout); the lxapp's `tsconfig.json` lists `.lingxia/types` in `roo
   to native style or refused with a diagnostic; nothing CSS-shaped runs on the device.
 - **The host owns chrome.** Navigation bar, tab bar, status bar, safe areas, keyboard, pull-to-refresh,
   the IME and accessibility services belong to the host. The View lays out inside them.
-- **Append-only contract.** Element, prop and style ids only ever grow. A page compiled against a newer
-  contract refuses to start on an older host (`VIEW_COMPAT`) instead of rendering wrongly.
+- **One exact contract.** A page runs only on a host built from the same View contract; any other host
+  refuses to start it (`VIEW_COMPAT`) instead of rendering wrongly.
 
 ## Platform status
 

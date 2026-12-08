@@ -56,9 +56,7 @@ impl ViewSession {
     /// True when it left state to render or messages for Logic.
     pub fn run_timers(&mut self) -> Result<bool, String> {
         let ms = f64::from_bits(self.timers.time.load(Ordering::Acquire));
-        let call = format!(
-            "typeof __lingxiaRunTimers === 'function' && __lingxiaRunTimers({ms}) > 0 && __lingxiaTimersChanged()"
-        );
+        let call = format!("__lingxiaRunTimers({ms}) > 0 && __lingxiaTimersChanged()");
         self.send_loudness()?;
         let changed: bool = self.execute(|| {
             self.context

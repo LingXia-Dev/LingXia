@@ -10,12 +10,12 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { build } from './support/build.mjs';
-import { viewAbi, maxField } from '../src/generated/wire.js';
+import { viewAbi, viewContract } from '../src/generated/wire.js';
 import { loadScripts } from './support/script.mjs';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const docs = join(packageRoot, '../../docs/view');
-globalThis.__lingxiaViewHost = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi, contract: viewContract };
 
 const env = {
   appearance: 'light', viewport: { width: 390, height: 844 }, insets: { top: 47, right: 0, bottom: 34, left: 0 },

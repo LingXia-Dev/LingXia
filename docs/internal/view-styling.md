@@ -86,7 +86,7 @@ time (see [view-authoring.md](view-authoring.md)) and again at runtime.
   `active:cursor-*` lowers to `cursorActive`, not a paint delta, on any element. The shown cursor
   is the held press's or drag's element's, else the topmost box under the pointer's, found again
   after each frame that moves content; hosts hear it on change only, never for touch, and leave
-  it to an embedded `<webview>` over its content (`None`). Both fields are ignorable.
+  it to an embedded `<webview>` over its content (`None`).
 - `w-fit`, `w-auto`, `h-auto` map to native sizing keywords; `h-auto` keeps
   intrinsic height under min/max constraints.
 - `whiteSpace` follows CSS: `normal`/`nowrap` collapse whitespace runs (newlines

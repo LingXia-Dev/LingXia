@@ -125,7 +125,7 @@ export function render() {
 
 An underline or a strike takes a line style and its own colour, on the element that draws the line:
 `underline decoration-dotted decoration-accent/50` (`decoration-dashed` too). Without a colour the line
-follows the text. Thickness, offset and a wavy line are refused; an older host draws a plain line.
+follows the text. Thickness, offset and a wavy line are refused.
 
 ## Links
 

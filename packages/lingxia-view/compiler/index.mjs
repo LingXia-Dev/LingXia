@@ -14,7 +14,6 @@ import { transformedHolderProblems } from './transformed-holders.mjs';
 import { sourceChecker, moduleChecker, parseSource, scriptModule, scriptLoader } from './source.mjs';
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
-import { fieldFloor } from './field-floor.mjs';
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
@@ -1045,10 +1044,8 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       module += `__lxView.configureI18n(false);\n__lxView.configureRelease();\n`;
     }
     const manifest = moduleManifest(version, {
-      minField: fieldFloor(sourceFiles, usages, rulesByName),
       checkpoints: spliced.count,
       ...(chunk ? {
-        requiredFeatures: ['view-chunks'],
         chunkBuildId: chunk.chunkBuildId, catalogueChunk: chunk.catalogueChunk,
         catalogueSource: chunk.catalogueSource, catalogueLanguages: chunk.catalogueLanguages,
       } : {}),

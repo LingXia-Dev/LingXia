@@ -11,7 +11,7 @@ use crate::session::lifecycle::{
     CommitTicket, ConnectionTicket, FailureKind, Retry, SurfaceTicket,
 };
 use crate::session::state::StateSignal;
-use crate::session::tests::{bounded_jobs, source, state_write};
+use crate::session::tests::{source, state_write};
 use image::ImageEncoder;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -743,11 +743,9 @@ fn a_field_the_host_lacks_asks_for_an_update_without_a_retry() {
 
 #[test]
 fn a_module_refused_at_load_asks_for_an_update_and_a_connection_keeps_it() {
-    // A newer toolchain's module: its manifest names a feature this host lacks.
-    let manifest = serde_json::json!({
-        "viewAbi": crate::protocol::VIEW_ABI, "minField": 0,
-        "requiredFeatures": ["example-later-feature"], "compiler": "9.0.0",
-    });
+    // Another toolchain's module: its manifest names another View contract.
+    let mut manifest = crate::session::tests::manifest();
+    manifest["contract"] = "0000000000000000".into();
     for logic in [false, true] {
         let worker = ViewWorker::spawn("test-view").unwrap();
         let platform = Platform::new(&[&worker]);
@@ -773,7 +771,7 @@ fn a_module_refused_at_load_asks_for_an_update_and_a_connection_keeps_it() {
         assert_eq!(failure.action, None);
         assert_eq!(failure.detail.is_some(), cfg!(feature = "dev"));
         assert!(
-            failure.error.contains("example-later-feature"),
+            failure.error.contains("0000000000000000"),
             "{}",
             failure.error
         );
@@ -867,9 +865,6 @@ fn removed_images_cancel_their_transport_and_failures_stop_input() {
             Some(&None),
             "a rebuilt frame clears recovery chrome"
         );
-        if !bounded_jobs() {
-            return;
-        }
         // A timed-out View job poisons the session; the host offers a reload.
         host.load(source(
         "function render(){return h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;while(true){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:60}},'spin')}",
@@ -985,9 +980,6 @@ fn a_resize_storm_keeps_a_slow_page_and_lands_on_the_final_size() {
 #[test]
 fn a_page_discarded_at_the_limit_reloads_when_shown_again() {
     crate::session::tests::hard_deadline(|| {
-        if !bounded_jobs() {
-            return;
-        }
         let worker = ViewWorker::spawn("test-reload-on-show").unwrap();
         worker.run(|_| super::short_limit());
         let platform = Platform::new(&[&worker]);
@@ -2220,81 +2212,68 @@ fn connections_report_connected_and_an_overdue_bootstrap() {
     let connection = ConnectionTicket::new(1);
     host.connect(connection);
     platform.settle(&[&host]);
-    if bounded_jobs() {
-        let connected: serde_json::Value =
-            serde_json::from_str(&host.adapter().log.lock().unwrap().messages[0].1).unwrap();
-        assert_eq!(connected["kind"], "connected");
-    }
+    let connected: serde_json::Value =
+        serde_json::from_str(&host.adapter().log.lock().unwrap().messages[0].1).unwrap();
+    assert_eq!(connected["kind"], "connected");
     assert!(
         host.adapter().log.lock().unwrap().presented.is_empty(),
         "a Logic page waits for its state"
     );
     platform.advance(Duration::from_secs(5));
-    if bounded_jobs() {
-        // Never a blank page: the slow-load panel covers it, on the page's own canvas.
-        let failure = host.failure().expect("an overdue bootstrap shows recovery");
-        assert!(failure.error.starts_with("VIEW_BOOTSTRAP_TIMEOUT:"));
-        assert!(failure.covers_page());
-        assert_eq!(failure.message, RecoveryMessage::SlowLoad);
-        assert_eq!(failure.action, Some(RecoveryAction::Wait));
-        assert!(
-            !host.adapter().log.lock().unwrap().chrome.is_empty(),
-            "the panel has the page's colours before any frame"
-        );
-        // Keep waiting closes the panel and waits as long again, on the same connection.
-        host.retry();
-        assert!(host.failure().is_none());
-        assert_eq!(
-            host.adapter().log.lock().unwrap().recovery.last(),
-            Some(&None)
-        );
-        platform.advance(Duration::from_secs(4));
-        assert!(host.failure().is_none(), "the wait starts over");
-        platform.advance(Duration::from_secs(1));
-        assert_eq!(
-            host.failure().map(|failure| failure.message),
-            Some(RecoveryMessage::SlowLoad)
-        );
-    }
+    // Never a blank page: the slow-load panel covers it, on the page's own canvas.
+    let failure = host.failure().expect("an overdue bootstrap shows recovery");
+    assert!(failure.error.starts_with("VIEW_BOOTSTRAP_TIMEOUT:"));
+    assert!(failure.covers_page());
+    assert_eq!(failure.message, RecoveryMessage::SlowLoad);
+    assert_eq!(failure.action, Some(RecoveryAction::Wait));
+    assert!(
+        !host.adapter().log.lock().unwrap().chrome.is_empty(),
+        "the panel has the page's colours before any frame"
+    );
+    // Keep waiting closes the panel and waits as long again, on the same connection.
+    host.retry();
+    assert!(host.failure().is_none());
+    assert_eq!(
+        host.adapter().log.lock().unwrap().recovery.last(),
+        Some(&None)
+    );
+    platform.advance(Duration::from_secs(4));
+    assert!(host.failure().is_none(), "the wait starts over");
+    platform.advance(Duration::from_secs(1));
+    assert_eq!(
+        host.failure().map(|failure| failure.message),
+        Some(RecoveryMessage::SlowLoad)
+    );
     deliver(
         &host,
         connection,
         serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"count":3}}),
     );
     platform.settle(&[&host]);
-    if bounded_jobs() {
-        assert_eq!(last(&host), ["count 3"]);
-        assert!(
-            host.failure().is_none(),
-            "a late first state clears recovery"
-        );
-        // A superseded connection's frames are ignored.
-        host.connect(ConnectionTicket::new(2));
-        deliver(
-            &host,
-            connection,
-            serde_json::json!({"v":2,"kind":"state.snapshot","rev":1,"state":{"count":4}}),
-        );
-        platform.settle(&[&host]);
-        assert_eq!(last(&host), ["count 3"]);
-        // The new connection has no state of its own, whatever the old one drew.
-        platform.advance(Duration::from_secs(5));
-        let failure = host
-            .failure()
-            .expect("a reconnect without state shows recovery");
-        assert!(failure.error.starts_with("VIEW_BOOTSTRAP_TIMEOUT:"));
-    } else {
-        // Engines without bounded jobs refuse Logic actions; the failure is recoverable chrome.
-        let failure = host.failure().unwrap();
-        assert!(failure.error.contains("VIEW_ACTION"), "{}", failure.error);
-    }
+    assert_eq!(last(&host), ["count 3"]);
+    assert!(
+        host.failure().is_none(),
+        "a late first state clears recovery"
+    );
+    // A superseded connection's frames are ignored.
+    host.connect(ConnectionTicket::new(2));
+    deliver(
+        &host,
+        connection,
+        serde_json::json!({"v":2,"kind":"state.snapshot","rev":1,"state":{"count":4}}),
+    );
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["count 3"]);
+    // The new connection has no state of its own, whatever the old one drew.
+    platform.advance(Duration::from_secs(5));
+    let failure = host
+        .failure()
+        .expect("a reconnect without state shows recovery");
+    assert!(failure.error.starts_with("VIEW_BOOTSTRAP_TIMEOUT:"));
 }
 
 #[test]
 fn the_bootstrap_clock_times_logic_not_the_views_own_startup() {
-    if !bounded_jobs() {
-        return;
-    }
     let worker = ViewWorker::spawn("test-view-slow-start").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
@@ -2342,9 +2321,6 @@ fn the_bootstrap_clock_times_logic_not_the_views_own_startup() {
 
 #[test]
 fn a_state_write_is_acknowledged_once_a_frame_showing_it_is_built() {
-    if !bounded_jobs() {
-        return;
-    }
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
@@ -2869,9 +2845,6 @@ fn skeleton_page(
 
 #[test]
 fn a_first_visit_opens_on_its_content_not_on_a_skeleton_that_its_data_soon_replaces() {
-    if !bounded_jobs() {
-        return;
-    }
     let worker = ViewWorker::spawn("test-reveal-busy").unwrap();
     let platform = Platform::new(&[&worker]);
     let (host, connection) = skeleton_page(&platform, &worker);
@@ -2897,9 +2870,6 @@ fn a_first_visit_opens_on_its_content_not_on_a_skeleton_that_its_data_soon_repla
 
 #[test]
 fn a_first_visit_whose_data_is_slow_shows_its_skeleton_at_the_busy_hold() {
-    if !bounded_jobs() {
-        return;
-    }
     let worker = ViewWorker::spawn("test-reveal-busy-slow").unwrap();
     let platform = Platform::new(&[&worker]);
     let (host, _) = skeleton_page(&platform, &worker);
@@ -3750,9 +3720,6 @@ fn automation_requests_query_and_act_through_the_core_driver() {
 
 #[test]
 fn automation_calls_page_actions_and_reads_data_once_the_frame_commits() {
-    if !bounded_jobs() {
-        return;
-    }
     let worker = ViewWorker::spawn("test-automation-action").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
@@ -3948,9 +3915,6 @@ fn fill_and_pick(dev: bool, swap: bool, logic: bool) {
 
 #[test]
 fn abandoned_automation_calls_expire_instead_of_exhausting_the_slots() {
-    if !bounded_jobs() {
-        return;
-    }
     let worker = ViewWorker::spawn("test-automation-expiry").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
@@ -9116,9 +9080,6 @@ fn use_now_follows_a_pinned_clock_and_ticks_only_when_read() {
 
 #[test]
 fn a_burst_of_channel_messages_costs_at_most_two_renders() {
-    if !bounded_jobs() {
-        return;
-    }
     log::set_max_level(log::LevelFilter::Trace);
     let worker = ViewWorker::spawn("test-channel-burst").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -9283,9 +9244,6 @@ fn a_held_catch_up_frame_runs_on_the_clock_a_later_park_moved() {
 
 #[test]
 fn a_page_title_reaches_the_host_while_its_target_declines_every_frame() {
-    if !bounded_jobs() {
-        return;
-    }
     let worker = ViewWorker::spawn("test-title-declined").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(

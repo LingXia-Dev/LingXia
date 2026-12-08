@@ -449,9 +449,6 @@ fn a_page_with_keyframe_animations_swaps_in_place() {
 
 #[test]
 fn each_page_of_an_app_keeps_its_own_actions_when_another_is_bridged_or_swapped() {
-    if !super::bounded_jobs() {
-        return;
-    }
     use serde_json::json;
     // Render reads its action, as a page that binds a handler does.
     let page = |action: &str| {

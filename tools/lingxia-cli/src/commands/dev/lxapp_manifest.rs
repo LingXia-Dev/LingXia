@@ -82,40 +82,23 @@ pub(crate) fn publish_configured(
     Ok(written)
 }
 
-/// The View wire the compiled GPU pages in `dist_dir` need: their UI ABI and the newest field
-/// any header declares. `None` for an lxapp without compiled GPU pages.
+/// The View contract the compiled GPU pages in `dist_dir` were built for; one build writes the
+/// same into every page. `None` for an lxapp without compiled GPU pages.
 pub(crate) fn view_requirement(dist_dir: &Path) -> Option<ViewWire> {
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(dist_dir.join("lxapp.json")).ok()?).ok()?;
-    let pages: Vec<&str> = manifest
+    manifest
         .get("pages")?
         .as_array()?
         .iter()
         .filter_map(|page| page.get("path").and_then(serde_json::Value::as_str))
-        .collect();
-    let mut need: Option<ViewWire> = None;
-    for page in pages {
-        let Some(header) = module_header(&dist_dir.join(page)) else {
-            continue;
-        };
-        let (Some(view_abi), Some(field)) =
-            (header["viewAbi"].as_u64(), header["minField"].as_u64())
-        else {
-            continue;
-        };
-        let (view_abi, field) = (view_abi as u32, field as u32);
-        need = Some(match need {
-            Some(seen) => ViewWire {
-                view_abi: seen.view_abi.max(view_abi),
-                max_field: seen.max_field.max(field),
-            },
-            None => ViewWire {
-                view_abi,
-                max_field: field,
-            },
-        });
-    }
-    need
+        .find_map(|page| {
+            let header = module_header(&dist_dir.join(page))?;
+            Some(ViewWire {
+                view_abi: header["viewAbi"].as_u64()? as u32,
+                contract: header["contract"].as_str()?.to_string(),
+            })
+        })
 }
 
 /// The capability manifest on a compiled GPU page's first line.
@@ -536,19 +519,17 @@ mod tests {
     use crate::config::{LingXiaConfig, ResourceBundleConfig, ResourcesConfig};
 
     #[test]
-    fn view_requirement_is_the_newest_field_any_compiled_page_declares() {
+    fn view_requirement_is_the_contract_the_compiled_pages_declare() {
         let temp = tempfile::tempdir().unwrap();
         let dist = temp.path();
         fs::create_dir_all(dist.join("pages/a")).unwrap();
         fs::create_dir_all(dist.join("pages/b")).unwrap();
-        let header = |field: u32| {
-            format!(
-                "{}{{\"viewAbi\":1,\"minField\":{field},\"requiredFeatures\":[],\"compiler\":\"0.28.0\"}}\n(function(){{}})()",
-                crate::lxapp::VIEW_MODULE_HEADER
-            )
-        };
-        fs::write(dist.join("pages/a/index.js"), header(224)).unwrap();
-        fs::write(dist.join("pages/b/index.js"), header(230)).unwrap();
+        let header = format!(
+            "{}{{\"viewAbi\":1,\"contract\":\"a1b2\",\"compiler\":\"0.28.0\",\"checkpoints\":0}}\n(function(){{}})()",
+            crate::lxapp::VIEW_MODULE_HEADER
+        );
+        fs::write(dist.join("pages/a/index.js"), &header).unwrap();
+        fs::write(dist.join("pages/b/index.js"), &header).unwrap();
         fs::write(
             dist.join("lxapp.json"),
             r#"{"appId":"demo","renderer":"gpu","pages":[{"name":"a","path":"pages/a/index.js"},{"name":"b","path":"pages/b/index.js"}]}"#,
@@ -558,7 +539,7 @@ mod tests {
             view_requirement(dist),
             Some(ViewWire {
                 view_abi: 1,
-                max_field: 230
+                contract: "a1b2".into()
             })
         );
 
