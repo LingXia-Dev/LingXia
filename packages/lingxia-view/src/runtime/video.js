@@ -3,10 +3,10 @@ import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
 
-const fields = ['paused', 'ended', 'buffering', 'seeking', 'readyState', 'currentTime', 'duration', 'buffered',
+const fields = ['paused', 'ended', 'buffering', 'seeking', 'loadState', 'currentTime', 'duration', 'bufferedAhead',
   'videoWidth', 'videoHeight', 'playbackRate', 'volume', 'muted', 'quality', 'qualities', 'error', 'fullscreen'];
-const empty = Object.freeze({ paused: true, ended: false, buffering: false, seeking: false, readyState: 'empty', currentTime: 0,
-  duration: null, buffered: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: Object.freeze([]), error: null, fullscreen: false });
+const empty = Object.freeze({ paused: true, ended: false, buffering: false, seeking: false, loadState: 'empty', currentTime: 0,
+  duration: null, bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: Object.freeze([]), error: null, fullscreen: false });
 const players = new WeakMap();
 // Each mounted reader of a name, with the fields it read on its last render.
 const readers = new Map();
@@ -14,6 +14,29 @@ const readers = new Map();
 let fullscreenName = null;
 // Each player's last reported state.
 const latest = new Map();
+
+// Players report their own codes; a page sees the framework's, with a reason where the code alone
+// does not say what to do.
+const failures = {
+  VIDEO_SOURCE: ['E_INVALID_ARG', 'sourceInvalid'],
+  VIDEO_NOT_GRANTED: ['E_PERMISSION_DENIED', 'sourceNotGranted'],
+  VIDEO_NETWORK: ['E_NETWORK'],
+  VIDEO_NOT_FOUND: ['E_NOT_FOUND'],
+  VIDEO_FORMAT: ['E_NOT_SUPPORTED', 'videoFormatUnsupported'],
+  VIDEO_DECODE: ['E_INVALID_DATA', 'videoDecodeFailed'],
+  VIDEO_DECODERS: ['E_NOT_SUPPORTED', 'videoDecoderMissing'],
+  VIDEO_NO_PLAYER: ['E_NOT_SUPPORTED', 'videoPlayerMissing'],
+  VIDEO_UNSUPPORTED: ['E_NOT_SUPPORTED'],
+  VIDEO_BUSY: ['E_QUOTA', 'videoSessionLimit'],
+};
+
+/** A player's `{ code, message, recoverable }` as the `VideoError` a page reads. */
+export function videoError(raw) {
+  if (!raw) return null;
+  const [code, reason] = failures[raw.code] ?? failures.VIDEO_SOURCE;
+  const message = String(raw.message ?? '').replace(/^VIDEO_[A-Z_]+:\s*/, '') || code;
+  return Object.freeze(reason ? { code, reason, message, recoverable: !!raw.recoverable } : { code, message, recoverable: !!raw.recoverable });
+}
 
 /** The name of the player shown full screen, or null. */
 export const fullscreenPlayer = () => fullscreenName;
@@ -88,7 +111,8 @@ function player(key, name) {
       ?? 'VIDEO_NO_PLAYER: this host plays no video';
     if (!failure) return Promise.resolve();
     const [code] = failure.split(':', 1);
-    return Promise.reject(Object.assign(Error(failure), { code, recoverable: code === 'VIDEO_NETWORK' || code === 'VIDEO_BUSY' }));
+    const { message, ...fields } = videoError({ code, message: failure, recoverable: code === 'VIDEO_NETWORK' || code === 'VIDEO_BUSY' });
+    return Promise.reject(Object.assign(Error(message), fields));
   };
   const number = (what, value, min, max) => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw Error(`VIEW_VIDEO: ${what} takes a number in ${min}..${max}`);
@@ -123,7 +147,7 @@ const same = (a, b) => Object.is(a, b) || (typeof a === 'object' && typeof b ===
 
 /** A status from the player `name`: readers re-render only for fields they read. */
 export function videoStatus(name, status) {
-  const next = Object.freeze({ ...status, fullscreen: fullscreenName === name, qualities: Object.freeze([...(status.qualities ?? [])]), error: status.error ? Object.freeze({ ...status.error }) : null });
+  const next = Object.freeze({ ...status, fullscreen: fullscreenName === name, qualities: Object.freeze([...(status.qualities ?? [])]), error: videoError(status.error) });
   latest.set(name, next);
   if (name === fullscreenName) syncOrientation();
   const named = readers.get(name);

@@ -16,12 +16,12 @@ export function word(key, language) {
 
 // Codes a person can act on get their own word; the rest read as a plain failure.
 const ERROR_WORDS = {
-  E_NETWORK: 'network', VIDEO_NETWORK: 'network', WEBVIEW_NETWORK: 'network', IMAGE_NETWORK: 'network',
+  E_NETWORK: 'network', WEBVIEW_NETWORK: 'network', IMAGE_NETWORK: 'network',
   E_TIMEOUT: 'timeout',
-  E_PERMISSION_DENIED: 'permission', VIDEO_NOT_GRANTED: 'permission', WEBVIEW_NOT_GRANTED: 'permission',
-  E_NOT_SUPPORTED: 'unsupported', E_CAPABILITY_MISSING: 'unsupported', VIDEO_UNSUPPORTED: 'unsupported',
-  VIDEO_NO_PLAYER: 'unsupported', VIDEO_DECODERS: 'unsupported', WEBVIEW_UNSUPPORTED: 'unsupported', IMAGE_FORMAT: 'unsupported',
-  E_NOT_FOUND: 'notFound', VIDEO_NOT_FOUND: 'notFound', IMAGE_NOT_FOUND: 'notFound',
+  E_PERMISSION_DENIED: 'permission', WEBVIEW_NOT_GRANTED: 'permission',
+  E_NOT_SUPPORTED: 'unsupported', E_CAPABILITY_MISSING: 'unsupported',
+  WEBVIEW_UNSUPPORTED: 'unsupported', IMAGE_FORMAT: 'unsupported',
+  E_NOT_FOUND: 'notFound', IMAGE_NOT_FOUND: 'notFound',
   E_QUOTA: 'limit', IMAGE_TOO_LARGE: 'limit',
 };
 

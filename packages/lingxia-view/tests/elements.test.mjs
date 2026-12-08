@@ -72,13 +72,12 @@ test('video takes one source and the image placement styles', () => {
   throwsOn(() => h('video', { src: 'a' }, h('text', {}, 'x')), /VIEW_CHILD/);
 });
 
-test('video playback props: paused unless autoPlay, flags, rate and volume bounds', () => {
+test('video start props: paused unless autoPlay, and the mute and loop flags', () => {
   const plain = rendered(() => h('video', { src: 'a.mp4' })).props;
   assert.equal(plain.videoPaused, 1);
-  const auto = rendered(() => h('video', { src: 'a.mp4', autoPlay: true, muted: true, loop: true, playbackRate: 2, volume: 0.5, poster: 'p.png' })).props;
-  assert.deepEqual([auto.videoPaused, auto.videoMuted, auto.videoLoop, auto.videoRate, auto.videoVolume, auto.videoPoster], [0, 1, 1, 2, 0.5, 'p.png']);
-  assert.equal(rendered(() => h('video', { src: 'a.mp4', autoPlay: true, paused: true })).props.videoPaused, 1);
-  for (const props of [{ playbackRate: 5 }, { playbackRate: 0.1 }, { volume: 2 }, { muted: 'yes' }, { onPlay: 1 }])
+  const auto = rendered(() => h('video', { src: 'a.mp4', autoPlay: true, muted: true, loop: true, poster: 'p.png' })).props;
+  assert.deepEqual([auto.videoPaused, auto.videoMuted, auto.videoLoop, auto.videoPoster], [0, 1, 1, 'p.png']);
+  for (const props of [{ muted: 'yes' }, { autoPlay: 1 }, { onPlay: 1 }])
     throwsOn(() => h('video', { src: 'a.mp4', ...props }), /VIEW_VIDEO/);
 });
 
@@ -103,8 +102,8 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   const [, video, label] = decode(describe(render, {}));
   assert.match(video.props.videoPlayer, /^name:lx-/);
   assert.equal(label.text, 'paused');
-  const status = { readyState: 'ready', currentTime: 1, duration: 4, paused: false, ended: false, buffering: false, seeking: false,
-    buffered: 2, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: true, quality: 'auto', qualities: [], error: null };
+  const status = { loadState: 'ready', currentTime: 1, duration: 4, paused: false, ended: false, buffering: false, seeking: false,
+    bufferedAhead: 2, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: true, quality: 'auto', qualities: [], error: null };
   assert.equal(dispatch(video.props.onVideoEvent, JSON.stringify({ status, events: [{ type: 'play' }] })), true);
   assert.equal(hasLocalUpdates(), true);
   const [, current, playing] = decode(describe(render, {}));
@@ -117,10 +116,10 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   let hero;
   describe(() => { hero = useVideo(); return h('video', { player: hero }); }, {});
   assert.equal(hero.currentTime, 2);
-  await assert.rejects(hero.play(), error => error.code === 'VIDEO_NO_PLAYER');
+  await assert.rejects(hero.play(), error => error.code === 'E_NOT_SUPPORTED' && error.reason === 'videoPlayerMissing' && error.recoverable === false);
   assert.equal(hero.quality, 'auto');
   assert.deepEqual(hero.qualities, []);
-  await assert.rejects(hero.setQuality('720p'), error => error.code === 'VIDEO_NO_PLAYER');
+  await assert.rejects(hero.setQuality('720p'), error => error.code === 'E_NOT_SUPPORTED');
   assert.throws(() => hero.setQuality(''), /VIEW_VIDEO/);
   assert.throws(() => hero.setVolume(3), /VIEW_VIDEO/);
   throwsOn(() => { useVideo('hero'); return h('text'); }, /VIEW_VIDEO: useVideo takes no arguments/);
@@ -637,14 +636,30 @@ test('interestFor on a text or view is a labelled, hover-only trigger', () => {
 
 test('a press and a media event carry the host\'s timeStamp', () => {
   const seen = [];
-  const status = { readyState: 'ready', currentTime: 3, duration: 4, paused: true, ended: false, buffering: false, seeking: false,
-    buffered: 2, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: true, quality: 'auto', qualities: [], error: null };
+  const status = { loadState: 'ready', currentTime: 3, duration: 4, paused: true, ended: false, buffering: false, seeking: false,
+    bufferedAhead: 2, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: true, quality: 'auto', qualities: [], error: null };
   const [, button, video] = decode(describe(() => h('view', {},
     h('button', { onClick: event => seen.push(['click', event.timeStamp]) }, 'Go'),
     h('video', { src: 'a.mp4', onPause: event => seen.push(['pause', event.reason, event.timeStamp]) })), {}));
   assert.equal(dispatch(button.props.onClick, undefined, 1767225600000), true);
   assert.equal(dispatch(video.props.onVideoEvent, JSON.stringify({ status, events: [{ type: 'pause', reason: 'user' }], timeStamp: 1767225601000 })), true);
   assert.deepEqual(seen, [['click', 1767225600000], ['pause', 'user', 1767225601000]]);
+});
+
+test('a player\'s failure reaches the page as a framework code with its reason', () => {
+  const seen = [];
+  let hero;
+  const status = { loadState: 'empty', currentTime: 0, duration: null, paused: true, ended: false, buffering: false, seeking: false,
+    bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [],
+    error: { code: 'VIDEO_BUSY', message: 'VIDEO_BUSY: the stream allows one session', recoverable: true } };
+  const [video] = decode(describe(() => { hero = useVideo(); return h('video', { player: hero, src: 'lx-stream://cam', onError: event => seen.push(event) }); }, {}));
+  assert.equal(dispatch(video.props.onVideoEvent, JSON.stringify({ status, events: [{ type: 'error' }], timeStamp: 5 })), true);
+  const expected = { code: 'E_QUOTA', reason: 'videoSessionLimit', message: 'the stream allows one session', recoverable: true };
+  assert.deepEqual({ ...hero.error }, expected);
+  assert.deepEqual({ ...seen[0] }, { ...expected, timeStamp: 5 });
+  const network = { ...status, error: { code: 'VIDEO_NETWORK', message: 'VIDEO_NETWORK: no picture', recoverable: true } };
+  dispatch(video.props.onVideoEvent, JSON.stringify({ status: network, events: [] }));
+  assert.deepEqual({ ...hero.error }, { code: 'E_NETWORK', message: 'no picture', recoverable: true }, 'a code that says it all has no reason');
 });
 
 test('keepFocus marks a button whose press leaves the focused editor editing', () => {

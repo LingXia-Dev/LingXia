@@ -1,5 +1,4 @@
-import { cx, useContext, useRef, type Video, type VideoPauseEvent, type VideoProps, type VideoSourceProps, type TimeStamped } from '@lingxia/view';
-import { ParkedContext } from '../internal/parked';
+import { cx, type Video, type VideoProps, type VideoSourceProps } from '@lingxia/view';
 import { Controls, videoLabels } from './controls';
 import { videoControlsRecipe as c } from './controls.recipe';
 import { videoPlayerRecipe as r } from './VideoPlayer.recipe';
@@ -76,7 +75,7 @@ interface VideoPlayerOwnProps {
   subtitles?: readonly VideoSubtitleTrack[];
   /** The shown track's `id`; `null` hides captions. @default the first track */
   activeSubtitleId?: string | null;
-  /** Optional element id on the `<video>`. */
+  /** The `<video>`'s element id. */
   id?: string;
   /** Classes for the frame, such as its aspect ratio or width. */
   className?: string;
@@ -94,67 +93,6 @@ export function VideoPlayer({
   subtitles, activeSubtitleId, id, className, 'data-testid': testId, ...rest
 }: VideoPlayerProps) {
   const [labels, attributes] = videoLabels(rest);
-  const callerPaused = (attributes as { paused?: boolean }).paused;
-  const parked = useContext(ParkedContext);
-  const effectivelyParked = parked && !player.fullscreen;
-  const parkState = useRef({
-    mounted: false,
-    wasParked: false,
-    resumeOnUnpark: false,
-    unparkedPlaying: false,
-    pausingForPark: false,
-  });
-  if (callerPaused === true) {
-    parkState.current.unparkedPlaying = false;
-  }
-  if (!parkState.current.mounted) {
-    parkState.current.mounted = true;
-    if (effectivelyParked) {
-      parkState.current.wasParked = true;
-      parkState.current.resumeOnUnpark = !(callerPaused ?? !isAutoPlay);
-    }
-  } else if (effectivelyParked && !parkState.current.wasParked) {
-    parkState.current.wasParked = true;
-    const playingNow = (!player.paused && !player.ended) || parkState.current.unparkedPlaying;
-    parkState.current.unparkedPlaying = false;
-    parkState.current.resumeOnUnpark = playingNow;
-    parkState.current.pausingForPark = !player.paused && !player.ended;
-  } else if (!effectivelyParked && parkState.current.wasParked) {
-    parkState.current.wasParked = false;
-    if (parkState.current.resumeOnUnpark) {
-      parkState.current.resumeOnUnpark = false;
-      parkState.current.unparkedPlaying = true;
-    }
-  }
-  const effectivePaused = effectivelyParked
-    ? true
-    : parkState.current.unparkedPlaying
-      ? false
-      : callerPaused;
-  const userOnPlay = attributes.onPlay;
-  const userOnPause = attributes.onPause;
-  const userOnEnded = attributes.onEnded;
-  const handlePlay = (event: TimeStamped) => {
-    parkState.current.pausingForPark = false;
-    userOnPlay?.(event);
-  };
-  const handlePause = (event: VideoPauseEvent) => {
-    if (parkState.current.pausingForPark) {
-      parkState.current.pausingForPark = false;
-      userOnPause?.({ ...event, reason: 'parked' });
-      return;
-    }
-    if (!effectivelyParked) {
-      parkState.current.resumeOnUnpark = false;
-      parkState.current.unparkedPlaying = false;
-    }
-    userOnPause?.(event);
-  };
-  const handleEnded = (event: TimeStamped) => {
-    parkState.current.resumeOnUnpark = false;
-    parkState.current.unparkedPlaying = false;
-    userOnEnded?.(event);
-  };
   const controlsId = testId && `${testId}-controls`;
   const track = activeSubtitleId === null
     ? undefined
@@ -173,10 +111,6 @@ export function VideoPlayer({
     <video
       player={player}
       {...attributes}
-      paused={effectivePaused}
-      onPlay={handlePlay}
-      onPause={handlePause}
-      onEnded={handleEnded}
       id={id}
       poster={poster}
       autoPlay={isAutoPlay}

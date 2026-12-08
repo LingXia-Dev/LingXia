@@ -280,6 +280,8 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   the page, placed at the picture's device-pixel bounding box, and the frame clears the
   picture's box once the layer shows a frame: opacity, blur, masks and transforms do
   not reach the video's pixels, and a player drawn in two boxes shows in the larger.
+- A playing player once drawn that its page's frames draw without for 100 ms parks (paused,
+  reason `parked`, last frame kept) and plays on at the first frame that draws it again.
 
 GPU presenters on one device share one GPU context; caches stay per presenter.
 A presenter holds at least two in-flight targets: presenting a revision must not be

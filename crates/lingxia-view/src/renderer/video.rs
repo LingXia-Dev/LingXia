@@ -18,6 +18,11 @@ pub fn is_stream_url(url: &str) -> bool {
 /// A player not drawn for this long stops decoding and closes.
 const IDLE: Duration = Duration::from_secs(2);
 
+/// A playing player that frames of its page draw without for this long parks: paused and
+/// silent on its last frame until a frame draws it again. Out must last, in counts at once, so
+/// a box jittering across its clip's edge never parks and resumes frame after frame.
+const PARK_AFTER: Duration = Duration::from_millis(100);
+
 /// Frames failing in a row before the player is failed: one bad frame may recover, a frame
 /// path that cannot work would otherwise fail and redraw at frame rate.
 #[cfg(any(test, feature = "gpu"))]
@@ -222,7 +227,7 @@ pub fn set_audibility_observer(observer: AudibilityObserver) {
 }
 
 fn entry_audible(key: &str, entry: &Entry) -> bool {
-    if entry.url.starts_with("lx-webview://") || is_hidden(key) {
+    if entry.parked || entry.url.starts_with("lx-webview://") || is_hidden(key) {
         return false;
     }
     match &entry.state {
@@ -291,6 +296,7 @@ pub fn pause_for_focus(key: &str) -> bool {
         return false;
     };
     entry.resume = false;
+    entry.parked = false;
     entry.focus_paused = true;
     entry.pending.retain(|op| !matches!(op, VideoOp::Play));
     match &mut entry.state {
@@ -387,6 +393,10 @@ fn drop_elsewhere<T: Send + 'static>(value: T) {
 /// Replaces `entry`'s state; a player it held closes off this thread, which holds `players()`
 /// and may be the View worker mid-layout.
 fn set_state(entry: &mut Entry, state: State) {
+    // Only a ready player parks; one that reopens parks again if it plays out of view.
+    if !matches!(state, State::Ready(_)) {
+        entry.parked = false;
+    }
     if let State::Ready(mut player) = std::mem::replace(&mut entry.state, state) {
         player.release_resources();
         drop_elsewhere(player);
@@ -699,11 +709,12 @@ pub(crate) fn status(key: &str) -> Option<Status> {
     if entry.resume {
         status.paused = false;
     }
+    status.parked = entry.parked;
     if let Some(frame) = &entry.frame {
-        status.ready_state = "ready";
+        status.load_state = "ready";
         [status.video_width, status.video_height] = frame.size.map(u32::from);
     } else if status.duration.is_some() {
-        status.ready_state = "metadata";
+        status.load_state = "metadata";
     }
     let source = source_of(key);
     let labels = source.as_ref().map(Source::labels).unwrap_or_default();
@@ -775,6 +786,17 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
     };
     if let VideoOp::SetQuality(label) = op {
         return set_quality(key, entry, label);
+    }
+    // Out of view, a play waits for the box to show again; a pause or retry ends the park.
+    if entry.parked {
+        match &op {
+            VideoOp::Play => {
+                entry.focus_paused = false;
+                return Ok(());
+            }
+            VideoOp::Pause | VideoOp::Retry => entry.parked = false,
+            _ => {}
+        }
     }
     // A held player takes play and pause as what it does once its page shows again.
     if matches!(entry.state, State::Ready(_))
@@ -1101,6 +1123,8 @@ static SWITCHES: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
 enum Job {
     Open(String),
     Switch(String, String),
+    /// A player went out of view: the opener's wait shortens to its park deadline.
+    Park,
 }
 
 struct Frame {
@@ -1172,6 +1196,12 @@ struct Entry {
     imported: Option<Instant>,
     /// Paused because its page hid while it played; plays again when the page shows.
     resume: bool,
+    /// A frame has drawn it: only such a player can go out of view, not a handle never shown.
+    seen: bool,
+    /// Since when frames of its page draw without it; a frame that draws it clears this.
+    unseen: Option<Instant>,
+    /// Paused for being out of view while it played; plays again once a frame draws it.
+    parked: bool,
     /// Last audibility reported to the host audio coordinator.
     audible: bool,
     /// Suppresses stale `audible = true` reads while an async focus-loss pause is landing.
@@ -1182,6 +1212,46 @@ struct Entry {
     waiting: Option<(Instant, Instant)>,
     /// The box "auto" stays within, and when it was last drawn that large.
     view: Option<([f32; 2], Fit, Instant)>,
+}
+
+impl Entry {
+    fn new(state: State, url: String, now: Instant) -> Self {
+        Self {
+            state,
+            applied: None,
+            pending: Vec::new(),
+            url,
+            quality: None,
+            auto: None,
+            auto_decided: false,
+            box_wait: false,
+            switch: None,
+            imported: None,
+            resume: false,
+            seen: false,
+            unseen: None,
+            parked: false,
+            audible: false,
+            focus_paused: false,
+            frame: None,
+            drawn: now,
+            requested: now,
+            unshown: None,
+            first_frame_ms: None,
+            first_present_us: None,
+            phases: [None; 6],
+            ready_at: None,
+            loaded_at: None,
+            shown_at: None,
+            after_shown_ms: None,
+            new_at: None,
+            frames: 0,
+            import_us: [0; 2],
+            frame_errors: 0,
+            waiting: None,
+            view: None,
+        }
+    }
 }
 
 static PLAYERS: LazyLock<Mutex<HashMap<String, Entry>>> = LazyLock::new(Default::default);
@@ -1215,6 +1285,7 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
                             landed(&key);
                         }
                         Ok(Job::Switch(key, url)) => open_switch(&key, &url),
+                        Ok(Job::Park) => {}
                         Err(_) => return,
                     }
                 }
@@ -1230,13 +1301,23 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
             let mut waiting: Vec<(Instant, Job)> = Vec::new();
             loop {
                 let now = Instant::now();
+                // A page that stops drawing once a player left its view parks the player here.
+                let park_due = players()
+                    .values()
+                    .filter(|entry| !entry.parked)
+                    .filter_map(|entry| entry.unseen)
+                    .map(|since| (since + PARK_AFTER).saturating_duration_since(now))
+                    .filter(|left| !left.is_zero())
+                    .min();
                 let wait = waiting
                     .iter()
                     .map(|(due, _)| due.saturating_duration_since(now))
+                    .chain(park_due)
                     .min()
                     .unwrap_or(Duration::from_millis(500))
                     .min(Duration::from_millis(500));
                 match receiver.recv_timeout(wait) {
+                    Ok((_, Job::Park)) => {}
                     Ok(job) => waiting.push(job),
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
                     Err(mpsc::RecvTimeoutError::Disconnected) => return,
@@ -1248,6 +1329,19 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
                 for (_, job) in due {
                     if pool.send(job).is_err() {
                         log::error!(target: "lingxia_view", "video open threads are gone");
+                    }
+                }
+                {
+                    let now = Instant::now();
+                    let mut players = players();
+                    for (key, entry) in players.iter_mut() {
+                        if entry
+                            .unseen
+                            .is_some_and(|since| now.saturating_duration_since(since) >= PARK_AFTER)
+                            && !is_hidden(key)
+                        {
+                            out_of_view_for_long(key, entry);
+                        }
                     }
                 }
                 // A shown page's player out of view closes after IDLE; a hidden page's, paused,
@@ -1332,7 +1426,10 @@ fn keep_still(key: &str, entry: &mut Entry) {
     let (time, playing) = match &entry.state {
         State::Ready(player) => {
             let status = player.status();
-            (status.current_time, !status.paused || entry.resume)
+            (
+                status.current_time,
+                !status.paused || entry.resume || entry.parked,
+            )
         }
         _ => return,
     };
@@ -1403,7 +1500,13 @@ pub(crate) fn set_hidden(scope: u64, hidden: bool) {
                 entry.resume = true;
                 Some(VideoOp::Pause)
             } else if !hidden && std::mem::take(&mut entry.resume) {
-                Some(VideoOp::Play)
+                if entry.unseen.is_some() {
+                    // Its page last drew without it: it shows parked.
+                    entry.parked = true;
+                    None
+                } else {
+                    Some(VideoOp::Play)
+                }
             } else {
                 None
             };
@@ -1863,6 +1966,109 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
     set_state(entry, State::Ready(switch.player.unwrap()));
 }
 
+/// The page scope `display` draws: of its players, else of the `<video>`s its layout holds. A
+/// window overlay shows only part of its page, so it says nothing about what is out of view.
+fn display_scope(display: &crate::DisplayList, keys: &[&str]) -> Option<u64> {
+    if display.see_through {
+        return None;
+    }
+    keys.first()
+        .copied()
+        .or_else(|| {
+            display
+                .retained
+                .commands
+                .iter()
+                .find_map(|paint| match paint {
+                    Paint::Video { player, .. } => Some(player.as_str()),
+                    _ => None,
+                })
+        })
+        .and_then(scope_of)
+}
+
+/// A frame of page `scope` drew `drawn` (sorted) and no other of its players: each of those is
+/// out of view from now, and parks once out for [`PARK_AFTER`]. A frame that names no scope
+/// (no `<video>` drawn or laid out) is no evidence: those players only idle out.
+fn out_of_view(
+    players: &mut HashMap<String, Entry>,
+    scope: Option<u64>,
+    drawn: &[&str],
+    now: Instant,
+) {
+    let Some(scope) = scope else {
+        return;
+    };
+    if HIDDEN
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains_key(&scope)
+    {
+        return;
+    }
+    let mut newly = false;
+    for (key, entry) in players.iter_mut() {
+        if !entry.seen
+            || scope_of(key) != Some(scope)
+            || drawn.binary_search(&key.as_str()).is_ok()
+            || entry.url.starts_with("lx-webview://")
+        {
+            continue;
+        }
+        let since = *entry.unseen.get_or_insert_with(|| {
+            newly = true;
+            now
+        });
+        if now.saturating_duration_since(since) >= PARK_AFTER {
+            out_of_view_for_long(key, entry);
+        }
+    }
+    if newly {
+        let _ = OPENER
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .send((now, Job::Park));
+    }
+}
+
+/// Parks a playing player out of view: it pauses where it is, falls silent and keeps its frame.
+fn out_of_view_for_long(key: &str, entry: &mut Entry) {
+    if entry.parked {
+        return;
+    }
+    let State::Ready(player) = &mut entry.state else {
+        return;
+    };
+    if player.status().paused {
+        return;
+    }
+    if let Err(error) = player.command(&VideoOp::Pause) {
+        log::warn!(target: "lingxia_view", "video {key}: park: {}", error.message);
+        return;
+    }
+    entry.parked = true;
+    hold_switch(entry, None);
+    silence(key, entry);
+}
+
+/// A frame draws `key` again: a parked player plays on from where it stopped.
+fn into_view(key: &str, entry: &mut Entry) {
+    entry.seen = true;
+    entry.unseen = None;
+    if !std::mem::take(&mut entry.parked) {
+        return;
+    }
+    if is_hidden(key) {
+        entry.resume = true;
+        return;
+    }
+    if let State::Ready(player) = &mut entry.state
+        && let Err(error) = player.command(&VideoOp::Play)
+    {
+        log::warn!(target: "lingxia_view", "video {key}: unpark: {}", error.message);
+    }
+}
+
 fn keys(display: &crate::DisplayList) -> Vec<&str> {
     let mut keys: Vec<&str> = display
         .commands
@@ -1924,6 +2130,12 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
     if keys.is_empty() {
         SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
         let mut players = players();
+        out_of_view(
+            &mut players,
+            display_scope(display, &keys),
+            &keys,
+            Instant::now(),
+        );
         if players.values().any(|entry| entry.box_wait) {
             start_waiting(&mut players, display, &HashMap::new());
         }
@@ -1933,6 +2145,12 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
     let mut new = false;
     let views = views(display);
     start_waiting(&mut players, display, &views);
+    out_of_view(
+        &mut players,
+        display_scope(display, &keys),
+        &keys,
+        Instant::now(),
+    );
     for key in keys {
         let touched = touch(&mut players, key).is_some();
         if !touched {
@@ -2009,64 +2227,35 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
             }
             (state, String::new(), false)
         };
-        players.insert(
-            key.to_owned(),
-            Entry {
-                state,
-                applied: None,
-                pending: Vec::new(),
-                url,
-                quality: None,
-                auto: None,
-                auto_decided: false,
-                box_wait,
-                switch: None,
-                imported: None,
-                resume: false,
-                audible: false,
-                focus_paused: false,
-                frame: None,
-                drawn: now,
-                requested: now,
-                unshown: None,
-                first_frame_ms: None,
-                first_present_us: None,
-                phases: [
-                    CONFIGURED
-                        .lock()
-                        .unwrap_or_else(|p| p.into_inner())
-                        .get(key)
-                        .map(|at| ms(now.saturating_duration_since(*at))),
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                ],
-                ready_at: synchronous.then_some(now),
-                loaded_at: synchronous.then_some(now),
-                shown_at: None,
-                after_shown_ms: None,
-                new_at: None,
-                frames: 0,
-                import_us: [0; 2],
-                frame_errors: 0,
-                waiting: None,
-                view: None,
-            },
-        );
+        let mut entry = Entry::new(state, url, now);
+        entry.box_wait = box_wait;
+        entry.phases[0] = CONFIGURED
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(key)
+            .map(|at| ms(now.saturating_duration_since(*at)));
+        entry.ready_at = synchronous.then_some(now);
+        entry.loaded_at = synchronous.then_some(now);
+        players.insert(key.to_owned(), entry);
         if !synchronous {
             return None;
         }
     }
     let entry = players.get_mut(key)?;
     entry.drawn = Instant::now();
+    into_view(key, entry);
     if let State::Ready(player) = &mut entry.state
-        && let Some(settings) = settings_of(key)
-        && entry.applied.as_ref() != Some(&settings)
+        && let Some(mut settings) = settings_of(key)
     {
-        player.apply(&settings, entry.applied.as_ref());
-        entry.applied = Some(settings);
+        // An open player keeps its transport and mute: the handle drives them from here.
+        if let Some(applied) = &entry.applied {
+            settings.paused = applied.paused;
+            settings.muted = applied.muted;
+        }
+        if entry.applied.as_ref() != Some(&settings) {
+            player.apply(&settings, entry.applied.as_ref());
+            entry.applied = Some(settings);
+        }
     }
     Some(entry)
 }
@@ -2084,6 +2273,12 @@ pub(crate) fn import_frames(
     if keys.is_empty() {
         SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
         let mut players = players();
+        out_of_view(
+            &mut players,
+            display_scope(display, &keys),
+            &keys,
+            Instant::now(),
+        );
         if players.values().any(|entry| entry.box_wait) {
             start_waiting(&mut players, display, &HashMap::new());
         }
@@ -2092,6 +2287,12 @@ pub(crate) fn import_frames(
     let mut players = players();
     // Desktop draws come here without passing `has_new`.
     start_waiting(&mut players, display, &views(display));
+    out_of_view(
+        &mut players,
+        display_scope(display, &keys),
+        &keys,
+        Instant::now(),
+    );
     for key in &keys {
         let Some(entry) = touch(&mut players, key) else {
             continue;
@@ -2357,6 +2558,12 @@ pub fn layer_boxes(display: &crate::DisplayList) -> Vec<LayerBox> {
 fn mark_drawn(display: &crate::DisplayList) {
     let keys = keys(display);
     let mut players = players();
+    out_of_view(
+        &mut players,
+        display_scope(display, &keys),
+        &keys,
+        Instant::now(),
+    );
     if keys.is_empty() {
         SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
         if players.values().any(|entry| entry.box_wait) {
@@ -4599,7 +4806,7 @@ mod view_tests {
     #[test]
     fn a_layer_box_lies_in_device_pixels_under_its_transform() {
         let module = crate::session::tests::source(
-            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{ref:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{ref:b,src:'b.mp4',style:{width:160,height:90}})))}",
+            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{player:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{player:b,src:'b.mp4',style:{width:160,height:90}})))}",
         );
         let mut page = ViewSession::new(&module).unwrap();
         let display = page.layout(400, 600, 2.0).unwrap();
@@ -4616,5 +4823,207 @@ mod view_tests {
             })
             .collect();
         assert_eq!(sizes, [[320.0, 180.0], [480.0, 270.0]]);
+    }
+}
+
+#[cfg(test)]
+mod park_tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    /// A player that logs the commands it takes.
+    struct Logged {
+        paused: Arc<AtomicBool>,
+        ops: Arc<Mutex<Vec<VideoOp>>>,
+    }
+
+    impl Player for Logged {
+        fn has_new(&self) -> bool {
+            false
+        }
+
+        fn command(&mut self, op: &VideoOp) -> Result<(), VideoError> {
+            match op {
+                VideoOp::Play => self.paused.store(false, Ordering::SeqCst),
+                VideoOp::Pause => self.paused.store(true, Ordering::SeqCst),
+                _ => {}
+            }
+            self.ops.lock().unwrap().push(op.clone());
+            Ok(())
+        }
+
+        fn status(&self) -> Status {
+            Status {
+                current_time: 4.0,
+                duration: Some(10.0),
+                paused: self.paused.load(Ordering::SeqCst),
+                ..Status::default()
+            }
+        }
+    }
+
+    /// An open player mid-play on page `scope`; the page closes when it drops.
+    struct Clip {
+        key: String,
+        scope: u64,
+        paused: Arc<AtomicBool>,
+        ops: Arc<Mutex<Vec<VideoOp>>>,
+    }
+
+    impl Clip {
+        /// Drawn once, then playing.
+        fn playing(scope: u64) -> Self {
+            let clip = Self::attached(scope);
+            clip.drawn();
+            clip
+        }
+
+        /// Playing, on a handle no frame has drawn yet.
+        fn attached(scope: u64) -> Self {
+            let key = crate::scene::video::key(scope, "name:clip");
+            let paused = Arc::new(AtomicBool::new(false));
+            let ops = Arc::new(Mutex::new(Vec::new()));
+            let player = Logged {
+                paused: paused.clone(),
+                ops: ops.clone(),
+            };
+            players().insert(
+                key.clone(),
+                Entry::new(
+                    State::Ready(Box::new(player)),
+                    "https://example.invalid/park.mp4".into(),
+                    Instant::now(),
+                ),
+            );
+            Self {
+                key,
+                scope,
+                paused,
+                ops,
+            }
+        }
+
+        /// A frame of its page, at `at`, that does not draw it.
+        fn out(&self, at: Instant) {
+            out_of_view(&mut players(), Some(self.scope), &[], at);
+        }
+
+        /// A frame that draws it.
+        fn drawn(&self) {
+            touch(&mut players(), &self.key);
+        }
+
+        fn paused(&self) -> bool {
+            self.paused.load(Ordering::SeqCst)
+        }
+
+        fn parked(&self) -> bool {
+            status(&self.key).unwrap().parked
+        }
+
+        fn ops(&self) -> Vec<VideoOp> {
+            self.ops.lock().unwrap().clone()
+        }
+    }
+
+    impl Drop for Clip {
+        fn drop(&mut self) {
+            forget(self.scope);
+        }
+    }
+
+    #[test]
+    fn a_playing_video_out_of_view_parks_silent_on_its_frame() {
+        let clip = Clip::playing(7_800_001);
+        let start = Instant::now();
+        clip.out(start);
+        assert!(!clip.paused(), "a frame out is not yet a park");
+        clip.out(start + PARK_AFTER);
+        assert!(clip.paused());
+        let status = status(&clip.key).unwrap();
+        assert!(status.paused && status.parked);
+        let players = players();
+        let entry = &players[&clip.key];
+        assert!(!entry.audible && !entry_audible(&clip.key, entry));
+    }
+
+    #[test]
+    fn a_parked_video_drawn_again_plays_on_from_where_it_stopped() {
+        let clip = Clip::playing(7_800_002);
+        let start = Instant::now();
+        clip.out(start);
+        clip.out(start + PARK_AFTER);
+        // A play asked while out of view waits for the box.
+        command(&clip.key, VideoOp::Play).unwrap();
+        assert!(clip.paused() && clip.parked());
+        clip.drawn();
+        let status = status(&clip.key).unwrap();
+        assert!(!status.paused && !status.parked);
+        // No seek: it plays on from where the park paused it.
+        assert_eq!(clip.ops(), [VideoOp::Pause, VideoOp::Play]);
+    }
+
+    #[test]
+    fn a_video_the_page_paused_stays_paused_when_drawn_again() {
+        let start = Instant::now();
+        let paused_first = Clip::playing(7_800_003);
+        command(&paused_first.key, VideoOp::Pause).unwrap();
+        paused_first.out(start);
+        paused_first.out(start + PARK_AFTER);
+        assert!(!paused_first.parked());
+        paused_first.drawn();
+        assert!(paused_first.paused());
+        assert_eq!(paused_first.ops(), [VideoOp::Pause]);
+
+        // Paused while parked: the page's pause outlasts the park.
+        let paused_out = Clip::playing(7_800_004);
+        paused_out.out(start);
+        paused_out.out(start + PARK_AFTER);
+        command(&paused_out.key, VideoOp::Pause).unwrap();
+        paused_out.drawn();
+        assert!(paused_out.paused() && !paused_out.parked());
+        assert_eq!(paused_out.ops(), [VideoOp::Pause, VideoOp::Pause]);
+    }
+
+    #[test]
+    fn a_box_flickering_across_its_clip_edge_never_parks() {
+        let clip = Clip::playing(7_800_005);
+        let start = Instant::now();
+        // Out three frames of four, at 60 Hz: never out for PARK_AFTER.
+        for frame in 0..40u32 {
+            if frame % 4 == 3 {
+                clip.drawn();
+            } else {
+                clip.out(start + Duration::from_millis(16) * frame);
+            }
+        }
+        assert!(clip.ops().is_empty() && !clip.paused());
+    }
+
+    #[test]
+    fn a_player_never_drawn_does_not_park() {
+        let clip = Clip::attached(7_800_007);
+        let start = Instant::now();
+        clip.out(start);
+        clip.out(start + PARK_AFTER);
+        assert!(!clip.paused() && !clip.parked());
+        assert!(clip.ops().is_empty());
+        // Once drawn, leaving the view parks it.
+        clip.drawn();
+        clip.out(start + PARK_AFTER * 2);
+        clip.out(start + PARK_AFTER * 3);
+        assert!(clip.paused() && clip.parked());
+    }
+
+    #[test]
+    fn a_page_shown_again_with_its_video_scrolled_away_shows_it_parked() {
+        let clip = Clip::playing(7_800_006);
+        clip.out(Instant::now());
+        set_hidden(clip.scope, true);
+        set_hidden(clip.scope, false);
+        assert!(clip.paused() && clip.parked());
+        clip.drawn();
+        assert!(!clip.paused());
     }
 }

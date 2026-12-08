@@ -144,6 +144,45 @@ test('a page under another holds its videos still and plays the playing ones aga
   expect(await at()).toBe(paused);
 });
 
+test('a video scrolled out of view parks on its frame and plays on when it comes back', { start: { page: 'video' } }, async (t) => {
+  await skipWhenCovered(t, 'video');
+  const view = t.app.view;
+  const hero = view.testId('video-hero');
+  const state = view.testId('video-hero-state');
+  const at = async () => Number(/([\d.]+)s \//.exec(await state.textContent())?.[1] ?? NaN);
+  // Swipes, not a jump: the list keeps a row just out of view mounted, so the player parks
+  // rather than going with an unmounted row.
+  const { left, top, width, height } = await view.viewport();
+  const x = left + width / 2;
+  const away = async () => {
+    for (let step = 0; step < 8; step++) {
+      const box = await hero.boundingBox();
+      if (box.y + box.height < top) return;
+      await view.swipe({ from: [x, top + height * 0.7], to: [x, top + height * 0.3] });
+    }
+    throw new Error('the hero video did not leave the view');
+  };
+  await expect(state).toHaveAttribute('data-state', 'playing');
+  // Early in the 6 s loop, so 1.5 s of playing on out of view could not wrap back near the start.
+  await expect.poll(at, { timeout: 8_000 }).toBeLessThan(2.5);
+  await away();
+  await expect(state).toHaveAttribute('data-paused-by', 'parked', { timeout: 2_000 });
+  const parked = await at();
+  await new Promise<void>(resolve => setTimeout(resolve, 1_500));
+  expect(await at()).toBe(parked);
+  await hero.scrollIntoView();
+  await expect(state).toHaveAttribute('data-state', 'playing');
+  await expect.poll(at, { timeout: 5_000 }).toBeGreaterThan(parked);
+  // One the page paused stays paused when it comes back.
+  await view.testId('video-hero-toggle').click();
+  await expect(state).toHaveAttribute('data-paused-by', 'api');
+  await away();
+  await new Promise<void>(resolve => setTimeout(resolve, 600));
+  await hero.scrollIntoView();
+  await expect(state).toHaveAttribute('data-state', 'paused');
+  await expect(state).toHaveAttribute('data-paused-by', 'api');
+});
+
 // Needs the network: one public row plays Big Buck Bunny as three progressive files, the other
 // Apple's HLS test stream with five renditions; an unreachable host skips.
 test('public renditions switch quality over the network', { start: { page: 'video' }, tags: ['network'], timeout: 90_000 }, async (t) => {
@@ -154,11 +193,11 @@ test('public renditions switch quality over the network', { start: { page: 'vide
     const state = view.testId(id);
     const deadline = Date.now() + 20_000;
     let text = await state.textContent();
-    while (!done(text) && !text.includes('VIDEO_NETWORK') && Date.now() < deadline) {
+    while (!done(text) && !text.includes('E_NETWORK') && Date.now() < deadline) {
       await new Promise<void>(resolve => setTimeout(resolve, 250));
       text = await state.textContent();
     }
-    if (text.includes('VIDEO_NETWORK')) offline();
+    if (text.includes('E_NETWORK')) offline();
     return text;
   };
   // Progressive: each label is its own file, so a switch changes the decoded height.
@@ -200,10 +239,10 @@ test('an HLS quality pinned before the first frame plays that rendition', { star
   await reveal(view, 'video-stream-state');
   const deadline = Date.now() + 20_000;
   while (!(await state.textContent()).includes('234p') && Date.now() < deadline) {
-    if ((await state.textContent()).includes('VIDEO_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
+    if ((await state.textContent()).includes('E_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
     await new Promise<void>(resolve => setTimeout(resolve, 250));
   }
-  if ((await state.textContent()).includes('VIDEO_NETWORK') || !(await state.textContent()).includes('234p')) {
+  if ((await state.textContent()).includes('E_NETWORK') || !(await state.textContent()).includes('234p')) {
     t.skip('needs the network: the HLS host is unreachable');
   }
   await expect(state).not.toContainText('· 1080p ·');
@@ -211,7 +250,7 @@ test('an HLS quality pinned before the first frame plays that rendition', { star
   await view.testId('video-stream-360p').click();
   const settleDeadline = Date.now() + 30_000;
   while (!(await state.textContent()).includes('360p · 360p') && Date.now() < settleDeadline) {
-    if ((await state.textContent()).includes('VIDEO_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
+    if ((await state.textContent()).includes('E_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
     await new Promise<void>(resolve => setTimeout(resolve, 250));
   }
   await expect(state).toContainText('360p · 360p', { timeout: 30_000 });
@@ -261,4 +300,67 @@ test('an HLS start shows the ring from the tap until a frame or the error with R
   }
   expect(outcome, 'a frame or the error within the start deadline').not.toBe('');
   if (outcome === 'error') await expect(c('retry')).toBeVisible();
+});
+
+// The showcase host registers `showcase.camera`, a Rust provider that pushes synthetic H.264 + G.711
+// at 720p and 360p, live and as an 8 s recording that allows one session at a time.
+test('a stream pushed from Rust plays, switches quality and survives a credential rotation and a pause', { start: { page: 'video' }, timeout: 60_000 }, async (t) => {
+  await skipWhenCovered(t, 'video');
+  const view = t.app.view;
+  await reveal(view, 'video-pushed-live-state');
+  const state = view.testId('video-pushed-live-state');
+  const time = async () => Number(await state.getAttribute('data-time'));
+  await expect(state).toHaveAttribute('data-ready', 'ready', { timeout: 10_000 });
+  await expect(state).toHaveAttribute('data-size', '1280x720');
+  await expect(state).toHaveAttribute('data-qualities', '720p,360p');
+  await expect(state).toHaveAttribute('data-error', '');
+  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(0.5);
+  await expectPicture(t, view.testId('video-pushed-live'));
+  await view.testId('video-pushed-quality-360p').click();
+  await expect(state).toHaveAttribute('data-quality', '360p', { timeout: 5_000 });
+  await expect(state).toHaveAttribute('data-size', '640x360', { timeout: 5_000 });
+  // A new token keeps the same URL, so the picture never restarts.
+  const rotated = await time();
+  await view.testId('video-pushed-rotate').click();
+  await expect(state).toHaveAttribute('data-rotated', 'true', { timeout: 5_000 });
+  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(rotated + 1);
+  await view.testId('video-pushed-live-toggle').click();
+  await expect(state).toHaveAttribute('data-paused', 'true');
+  await new Promise<void>(resolve => setTimeout(resolve, 600));
+  const held = await time();
+  await new Promise<void>(resolve => setTimeout(resolve, 800));
+  expect(await time()).toBe(held);
+  // A live stream reconnects at its live edge.
+  await view.testId('video-pushed-live-toggle').click();
+  await expect(state).toHaveAttribute('data-paused', 'false');
+  await expect(state).toHaveAttribute('data-ready', 'ready', { timeout: 10_000 });
+  const resumed = await time();
+  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(resumed);
+  await expect(state).toHaveAttribute('data-error', '');
+});
+
+test('a pushed recording connects on play, resumes where it paused and refuses a second session', { start: { page: 'video' }, timeout: 60_000 }, async (t) => {
+  await skipWhenCovered(t, 'video');
+  const view = t.app.view;
+  await reveal(view, 'video-pushed-rec-play');
+  const state = view.testId('video-pushed-rec-state');
+  const time = async () => Number(await state.getAttribute('data-rec-time'));
+  await expect(state).toHaveAttribute('data-rec-ready', /metadata|ready/, { timeout: 10_000 });
+  await expect(state).toHaveAttribute('data-rec-paused', 'true');
+  expect(Math.abs(Number(await state.getAttribute('data-rec-dur')) - 8)).toBeLessThan(0.5);
+  await view.testId('video-pushed-rec-play').click();
+  await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(1);
+  await view.testId('video-pushed-busy-play').click();
+  await expect(state).toHaveAttribute('data-busy-err', 'videoSessionLimit', { timeout: 5_000 });
+  await expect(state).toHaveAttribute('data-busy-recoverable', 'true');
+  // The refused contender leaves the recording playing.
+  const playing = await time();
+  await expect.poll(time, { timeout: 5_000 }).toBeGreaterThan(playing);
+  await view.testId('video-pushed-rec-pause').click();
+  await expect(state).toHaveAttribute('data-rec-paused', 'true');
+  await new Promise<void>(resolve => setTimeout(resolve, 600));
+  const paused = await time();
+  await view.testId('video-pushed-rec-play').click();
+  await expect.poll(time, { timeout: 8_000 }).toBeGreaterThan(paused + 0.5);
+  expect(await state.getAttribute('data-rec-err')).toBe('');
 });

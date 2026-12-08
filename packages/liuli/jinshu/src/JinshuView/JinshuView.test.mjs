@@ -87,8 +87,8 @@ export function render() {
 
 test('Course: with played-only, a chapter unlocks when the video plays up to it, not when it jumps there', async () => {
   const screen = await renderExample('JinshuView/JinshuView', 'Course');
-  const status = { readyState: 'ready', currentTime: 0, duration: 10, paused: false, ended: false, buffering: false, seeking: false,
-    buffered: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+  const status = { loadState: 'ready', currentTime: 0, duration: 10, paused: false, ended: false, buffering: false, seeking: false,
+    bufferedAhead: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
   const at = s => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime: s }, [{ type: 'timeupdate', currentTime: s }]);
   // A chapter held back by the rule is a Liuli Button disabled with a reason: aria-disabled, kept in the Tab order.
   const open = title => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.ariaDisabled !== 1;
@@ -216,8 +216,8 @@ export function render() {
   return <page><JinshuView doc={doc} mediaPolicy={${JSON.stringify(appPolicy)}} data-testid="c" /></page>;
 }
 `;
-  const status = { readyState: 'ready', currentTime: 0, duration: 10, paused: true, ended: false, buffering: false, seeking: false,
-    buffered: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+  const status = { loadState: 'ready', currentTime: 0, duration: 10, paused: true, ended: false, buffering: false, seeking: false,
+    bufferedAhead: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
   const open = (screen, title) => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.ariaDisabled !== 1;
 
   const screen = await renderPage(page({ seek: 'played-only', maxRate: 1.25 }, { seek: 'any', maxRate: 2 }));

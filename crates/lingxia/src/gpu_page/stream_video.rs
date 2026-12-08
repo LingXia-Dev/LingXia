@@ -190,7 +190,7 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
     fn status(&self) -> Status {
         let snap = self.controller.snapshot();
         Status {
-            ready_state: if snap.has_frame { "ready" } else { "empty" },
+            load_state: if snap.has_frame { "ready" } else { "empty" },
             paused: snap.paused,
             buffering: snap.buffering,
             ended: snap.ended,
@@ -201,7 +201,6 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
             video_height: u32::from(snap.video_height),
             current_time: snap.current_time_secs,
             duration: snap.duration_secs,
-            buffered: snap.current_time_secs,
             error: snap.error.map(stream_err_to_video_err),
             ..Status::default()
         }

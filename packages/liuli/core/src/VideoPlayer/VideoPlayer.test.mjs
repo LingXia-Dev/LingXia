@@ -83,8 +83,8 @@ test('UnderThePicture: the slider under the picture keeps Slider\'s md look, the
 });
 
 
-const status = { readyState: 'ready', currentTime: 1, duration: 10, paused: true, ended: false, buffering: false, seeking: false,
-  buffered: 2, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+const status = { loadState: 'ready', currentTime: 1, duration: 10, paused: true, ended: false, buffering: false, seeking: false,
+  bufferedAhead: 2, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
 const report = (screen, next) => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, ...next });
 const shown = screen => screen.getByTestId('standard-controls-scrub').props.ariaValueText;
 
@@ -155,7 +155,7 @@ test('Standard ring: a host pause, an error or a second tap leaves no ring behin
   report(screen, { paused: true, currentTime: 1.5 });
   tapPlay(screen);
   assert.equal(ring(screen), 1);
-  report(screen, { paused: true, currentTime: 12, readyState: 'metadata' });
+  report(screen, { paused: true, currentTime: 12, loadState: 'metadata' });
   assert.equal(ring(screen), 1, 'a startAt jump before the first frame keeps the ring');
   tapPlay(screen);
   assert.equal(ring(screen), 0);

@@ -420,7 +420,6 @@ type ChannelDataOptions<P, T> = undefined extends P
 export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
 export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
 
-export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_BUSY" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
 export interface TimeStamped { readonly timeStamp: number }
 /** A press of a button or link. `text`: a `<text>` with an `id` beside or inside the control, under the pointer, and the UTF-16 offset into its shown text a caret there takes; absent for a key or assistive press. */
@@ -443,8 +442,11 @@ export interface PressChangeEvent extends TimeStamped { readonly pressed: boolea
 export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
 /** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
 export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
-/** Says what to do in `message`; `recoverable` errors resume with `retry()`. */
-export interface VideoError { readonly code: VideoErrorCode; readonly message: string; readonly recoverable: boolean }
+/** Why a player stopped: a framework `code` with its `reason`; `recoverable` errors resume with `retry()`. */
+export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason; readonly recoverable: boolean };
+export type VideoErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_NOT_FOUND" | "E_NOT_SUPPORTED" | "E_INVALID_DATA" | "E_QUOTA";
+/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED), `videoSessionLimit` (E_QUOTA), `videoDecodeFailed` (E_INVALID_DATA); the rest are E_NOT_SUPPORTED. */
+export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoFormatUnsupported" | "videoDecodeFailed" | "videoDecoderMissing" | "videoPlayerMissing" | "videoSessionLimit";
 export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
 /** Why an `<image>` did not load; `IMAGE_FORMAT` names the formats it takes. A changed `retryKey` loads it again. */
 export interface ImageError { readonly code: ImageErrorCode; readonly message: string }
@@ -479,9 +481,9 @@ export interface VideoPauseEvent extends TimeStamped { readonly reason: "user" |
 /** A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change. */
 export interface Video {
   readonly paused: boolean; readonly ended: boolean; readonly buffering: boolean; readonly seeking: boolean;
-  readonly readyState: "empty" | "metadata" | "ready";
-  /** Seconds; `duration` is null before metadata and for live streams. `buffered` is seconds ready ahead. */
-  readonly currentTime: number; readonly duration: number | null; readonly buffered: number;
+  readonly loadState: "empty" | "metadata" | "ready";
+  /** Seconds, as a media element's; `duration` is null before metadata and for live streams. `bufferedAhead` is seconds ready past `currentTime`. */
+  readonly currentTime: number; readonly duration: number | null; readonly bufferedAhead: number;
   readonly videoWidth: number; readonly videoHeight: number;
   readonly playbackRate: number; readonly volume: number; readonly muted: boolean;
   /** `"auto"` or the label chosen with `setQuality`; `qualities` are the labels to choose from. `"auto"` adapts but never past the smallest rendition that fills the picture (on HarmonyOS the system player chooses); a chosen label is not capped. */
@@ -489,7 +491,9 @@ export interface Video {
   readonly error: VideoError | null;
   /** Shown full screen: the page draws it in an open dialog holding a `<video>` of this player; without one, the bare picture fills the window. */
   readonly fullscreen: boolean;
-  play(): Promise<void>; pause(): Promise<void>; seek(seconds: number): Promise<void>;
+  play(): Promise<void>; pause(): Promise<void>;
+  /** In seconds, the unit of `currentTime`. */
+  seek(seconds: number): Promise<void>;
   setMuted(muted: boolean): Promise<void>; setVolume(volume: number): Promise<void>; setPlaybackRate(rate: number): Promise<void>;
   /** Switches at a keyframe without a restart; resolves once asked, `onQualityChange` fires when on screen. */
   setQuality(quality: string): Promise<void>;

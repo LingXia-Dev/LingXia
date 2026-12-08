@@ -1,4 +1,4 @@
-import { cx, t, List, useVideo, useView } from '@lingxia/view';
+import { cx, t, List, useLocal, useVideo, useView } from '@lingxia/view';
 import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
 import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../../components/public-video';
 import type { View } from './$types';
@@ -6,7 +6,7 @@ import type { View } from './$types';
 const clips = ['public/video/pattern.mp4', 'public/video/fractal.mp4'];
 // Every third row plays a clip under a text overlay, so a scroll moves video between plain rows.
 const rows = Array.from({ length: 24 }, (_, index) => ({ id: String(index), clip: index % 3 === 1 ? clips[(index / 3) % 2 | 0] : null }));
-const items = Object.freeze([{ id: 'hero', clip: null }, { id: 'pushed', clip: null }, { id: 'portrait', clip: null }, { id: 'quality', clip: null }, { id: 'public', clip: null }, { id: 'stream', clip: null }, ...rows]);
+const items = Object.freeze([{ id: 'hero', clip: null }, { id: 'portrait', clip: null }, { id: 'quality', clip: null }, { id: 'public', clip: null }, { id: 'stream', clip: null }, { id: 'pushed', clip: null }, ...rows]);
 const sources = [{ src: 'public/video/q360.mp4', label: '360p' }, { src: 'public/video/q720.mp4', label: '720p' }];
 
 // A tall clip: full screen keeps a phone upright instead of turning it.
@@ -21,13 +21,14 @@ function Portrait() {
 
 function Hero({ actions }: { actions: View['actions'] }) {
   const hero = useVideo();
+  const pausedBy = useLocal('');
   return (
     <view className="gap-2">
       {/* Unsized: a full-width 16:9 box. A wide clip: full screen turns a phone. */}
       <VideoPlayer id="hero" data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} player={hero} src={clips[0]}
-        isAutoPlay isMuted isLooping label={t('video.testPattern')} variant="bar" />
+        isAutoPlay isMuted isLooping label={t('video.testPattern')} variant="bar" onPause={event => pausedBy.set(event.reason)} />
       <view className="flex-row items-center justify-between gap-3">
-        <text data-testid="video-hero-state" data-state={hero.paused ? 'paused' : 'playing'} className="text-muted">
+        <text data-testid="video-hero-state" data-state={hero.paused ? 'paused' : 'playing'} data-paused-by={pausedBy.value} className="text-muted">
           {t('video.heroState', { state: hero.paused ? t('video.paused') : t('video.playing'), time: hero.currentTime.toFixed(1), duration: (hero.duration ?? 0).toFixed(1) })}
         </text>
         <button
@@ -107,6 +108,7 @@ function PublicQuality() {
   );
 }
 
+// Mounts once Logic has registered the streams, so it sits below the rows whose place tests read.
 function PushedStream({ data, actions }: { data: View['data']; actions: View['actions'] }) {
   const live = useVideo();
   const rec = useVideo();
@@ -120,7 +122,7 @@ function PushedStream({ data, actions }: { data: View['data']; actions: View['ac
     <view data-testid="video-pushed-card" translate="no" className="gap-2">
       <video
         data-testid="video-pushed-live"
-        ref={live}
+        player={live}
         sources={pushedSources}
         autoPlay
         muted
@@ -129,7 +131,7 @@ function PushedStream({ data, actions }: { data: View['data']; actions: View['ac
       />
       <text
         data-testid="video-pushed-live-state"
-        data-ready={live.readyState}
+        data-ready={live.loadState}
         data-quality={live.quality}
         data-qualities={live.qualities.join(',')}
         data-size={`${live.videoWidth}x${live.videoHeight}`}
@@ -139,7 +141,7 @@ function PushedStream({ data, actions }: { data: View['data']; actions: View['ac
         data-rotated={String(data.rotatedSameUrl)}
         className="text-muted"
       >
-        {`pushed ${live.readyState} · ${live.quality} (${live.videoWidth}x${live.videoHeight}) · ${live.currentTime.toFixed(1)}s${live.error ? ` · ${live.error.code}` : ''}`}
+        {`pushed ${live.loadState} · ${live.quality} (${live.videoWidth}x${live.videoHeight}) · ${live.currentTime.toFixed(1)}s${live.error ? ` · ${live.error.code}` : ''}`}
       </text>
       <view className="flex-row flex-wrap gap-2">
         <button
@@ -170,21 +172,21 @@ function PushedStream({ data, actions }: { data: View['data']; actions: View['ac
       {data.pushedRec !== '' && (
         <view className="gap-2">
           <view className="flex-row gap-2">
-            <video data-testid="video-pushed-rec" ref={rec} src={data.pushedRec} paused muted aria-label="Rust pushed recording" className="flex-1 aspect-video rounded-xl" />
-            <video data-testid="video-pushed-busy" ref={contender} src={data.pushedRec} paused muted aria-label="Rust pushed contender" className="flex-1 aspect-video rounded-xl" />
+            <video data-testid="video-pushed-rec" player={rec} src={data.pushedRec} muted aria-label="Rust pushed recording" className="flex-1 aspect-video rounded-xl" />
+            <video data-testid="video-pushed-busy" player={contender} src={data.pushedRec} muted aria-label="Rust pushed contender" className="flex-1 aspect-video rounded-xl" />
           </view>
           <text
             data-testid="video-pushed-rec-state"
-            data-rec-ready={rec.readyState}
+            data-rec-ready={rec.loadState}
             data-rec-paused={String(rec.paused)}
             data-rec-time={rec.currentTime.toFixed(2)}
             data-rec-dur={(rec.duration ?? -1).toFixed(2)}
             data-rec-err={rec.error?.code ?? ''}
-            data-busy-err={contender.error?.code ?? ''}
+            data-busy-err={contender.error?.reason ?? ''}
             data-busy-recoverable={String(contender.error?.recoverable ?? false)}
             className="text-muted"
           >
-            {`rec ${rec.currentTime.toFixed(1)}s/${(rec.duration ?? 0).toFixed(1)}s · busy=${contender.error?.code ?? 'none'}`}
+            {`rec ${rec.currentTime.toFixed(1)}s/${(rec.duration ?? 0).toFixed(1)}s · busy=${contender.error?.reason ?? 'none'}`}
           </text>
           <view className="flex-row flex-wrap gap-2">
             <button data-testid="video-pushed-rec-play" onClick={() => { void rec.play(); }} className="px-3 py-2 rounded-xl bg-surface text-text"><text>Rec Play</text></button>

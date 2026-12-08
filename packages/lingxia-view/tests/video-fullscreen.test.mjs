@@ -4,8 +4,8 @@ import { h, List, describe, dispatch, useVideo, reset } from '../src/internal.js
 import { decode } from './support/wire.mjs';
 import { escapeOverlay } from '../src/runtime/overlay.js';
 
-const status = { readyState: 'ready', currentTime: 12, duration: 90, paused: false, ended: false, buffering: false, seeking: false,
-  buffered: 4, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+const status = { loadState: 'ready', currentTime: 12, duration: 90, paused: false, ended: false, buffering: false, seeking: false,
+  bufferedAhead: 4, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
 const by = (list, testId) => list.find(node => node.testId === testId);
 
 function setup(draw) {

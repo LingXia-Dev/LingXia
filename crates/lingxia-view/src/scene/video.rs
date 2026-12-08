@@ -10,7 +10,8 @@ pub type VideoResolver = Arc<dyn Fn(&str) -> Result<String, String> + Send + Syn
 /// Past this many sources the cache starts over rather than grow with a feed.
 const CACHED: usize = 256;
 
-/// What the page's props ask of a player; applied when they change.
+/// What a player opens with: `autoPlay` and `muted` count only then, as HTML's attributes do;
+/// `looped` follows the prop. A quality switch hands the playing player's state to the next.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub paused: bool,
@@ -231,7 +232,7 @@ impl VideoError {
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    pub ready_state: &'static str,
+    pub load_state: &'static str,
     pub current_time: f64,
     /// `None` before metadata.
     pub duration: Option<f64>,
@@ -239,7 +240,8 @@ pub struct Status {
     pub ended: bool,
     pub buffering: bool,
     pub seeking: bool,
-    pub buffered: f64,
+    /// Seconds ready past `current_time`.
+    pub buffered_ahead: f64,
     pub video_width: u32,
     pub video_height: u32,
     pub playback_rate: f32,
@@ -252,19 +254,22 @@ pub struct Status {
     #[serde(skip)]
     pub shown: String,
     pub error: Option<VideoError>,
+    /// Paused because no frame draws it; plays again once one does.
+    #[serde(skip)]
+    pub parked: bool,
 }
 
 impl Default for Status {
     fn default() -> Self {
         Self {
-            ready_state: "empty",
+            load_state: "empty",
             current_time: 0.0,
             duration: None,
             paused: true,
             ended: false,
             buffering: false,
             seeking: false,
-            buffered: 0.0,
+            buffered_ahead: 0.0,
             video_width: 0,
             video_height: 0,
             playback_rate: 1.0,
@@ -274,6 +279,7 @@ impl Default for Status {
             qualities: Vec::new(),
             shown: String::new(),
             error: None,
+            parked: false,
         }
     }
 }

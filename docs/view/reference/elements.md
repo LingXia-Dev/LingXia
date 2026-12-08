@@ -454,11 +454,8 @@ Children: none. At most one of `src` or `sources` (`VIEW_PROP`).
 | `player` | `Video` |  | The `useVideo()` player it shows, to drive it from code or show it again elsewhere; `ref` stays the element's own handle. |
 | `poster` | `string` |  | An image shown until the first frame. |
 | `autoPlay` | `boolean` |  | Start playing once it can. |
-| `paused` | `boolean` |  | Pause or play; applies on mount and when it changes. |
-| `muted` | `boolean` |  | Mute or unmute; applies on mount and when it changes. |
+| `muted` | `boolean` |  | Start muted; read and change it later through the player (`player.muted`, `setMuted`). |
 | `loop` | `boolean` |  | Start over at the end. |
-| `playbackRate` | `number` |  | Playback speed, 1 normal. |
-| `volume` | `number` |  | Volume, 0..1. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `onLoadedMetadata` | `(event: VideoMetadata & TimeStamped) => void` |  | Called when the duration and size are known. |
 | `onPlay` | `(event: TimeStamped) => void` |  | Called when playback is asked to start. |
@@ -474,7 +471,7 @@ Children: none. At most one of `src` or `sources` (`VIEW_PROP`).
 | `onQualityChange` | `(event: VideoQualityChangeEvent) => void` |  | Called when a new quality is on screen. |
 | `onFullscreenChange` | `(event: { readonly fullscreen: boolean } & TimeStamped) => void` |  | Called when it enters or leaves full screen. |
 
-`src` plays one file; `sources` offers the same video at several qualities; not both (`VIEW_PROP`). Props apply when they change: a new `src` or `sources` starts over from the beginning, showing the last frame until the new first one; `paused`, `muted`, `loop`, `playbackRate` and `volume`: each applies on mount and when its value changes; writing the same value again does nothing, so a handle's `play()` or `pause()` stands until that prop itself changes. To act, use the player handle. A named player is the advanced case: `ref={useVideo()}` on the `<video>` that gives the source makes it the page's player, and another `<video ref>` with that player and no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.
+`src` plays one file; `sources` offers the same video at several qualities; not both (`VIEW_PROP`). A new `src` or `sources` starts over from the beginning, showing the last frame until the new first one. `autoPlay` and `muted` set how a source starts, as HTML's attributes do, and `loop` follows its prop; pausing, seeking, volume and speed go through the player handle (`useVideo()`), whose fields read the current state. A named player is the advanced case: `ref={useVideo()}` on the `<video>` that gives the source makes it the page's player, and another `<video ref>` with that player and no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.
 
 ## `<webview>`
 
