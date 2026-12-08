@@ -210,8 +210,8 @@
       "path": "format",
       "kind": "property",
       "entry": "@lingxia/view",
-      "summary": "Render-only locale-aware formatter bound to the page's environment (`language`, `timeZone`, `hourCycle`).",
-      "description": "Render-only locale-aware formatter bound to the page's environment (`language`, `timeZone`, `hourCycle`).",
+      "summary": "Locale-aware formatter bound to the page's environment (`language`, `timeZone`, `hourCycle`), in render, handlers and `onFrame`.",
+      "description": "Locale-aware formatter bound to the page's environment (`language`, `timeZone`, `hourCycle`), in render, handlers and `onFrame`.",
       "signatures": [],
       "type": "Format",
       "types": [],
@@ -385,7 +385,7 @@
       "kind": "function",
       "entry": "@lingxia/view",
       "summary": "A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own catalogue entry for the key when it has one, else the package's, else the package's source language.",
-      "description": "A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own\ncatalogue entry for the key when it has one, else the package's, else the package's source\nlanguage. During render only.",
+      "description": "A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own\ncatalogue entry for the key when it has one, else the package's, else the package's source\nlanguage. In render or an event handler.",
       "signatures": [
         {
           "text": "packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string",

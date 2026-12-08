@@ -246,7 +246,7 @@ export interface PackageWords {
 /**
  * A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own
  * catalogue entry for the key when it has one, else the package's, else the package's source
- * language. During render only.
+ * language. In render or an event handler.
  */
 export declare function packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string;
 /**

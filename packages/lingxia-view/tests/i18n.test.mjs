@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { h, prepare, commit, reset, createView, configureI18n, registerCatalogues, dispatch, takeHandlerFailure } from '../src/internal.js';
 import { rendered } from './support/wire.mjs';
 import { isNode, nodeKey } from '../src/runtime/nodes.js';
-import { t, errorText } from '../src/index.js';
+import { t, errorText, format, packageText } from '../src/index.js';
 
 beforeEach(() => reset());
 
@@ -64,6 +64,18 @@ test('a handler calls t after an await, in the shown language', async () => {
   for (let i = 0; i < 4; i++) await Promise.resolve();
   assert.equal(takeHandlerFailure(), '');
   assert.equal(said, '2 项');
+});
+
+test('format and packageText answer in a handler, in the shown language', () => {
+  const words = { source: 'en-US', formatter, languages: { 'en-US': { '@kit.close': () => 'Close' }, 'de-DE': { '@kit.close': () => 'Schließen' } } };
+  assert.throws(() => format.number(1), /VIEW_SCOPE: format before the page's first frame/);
+  assert.throws(() => packageText(words, '@kit.close'), /VIEW_SCOPE: packageText\('@kit.close'\) before the page's first frame/);
+  let said;
+  const records = prepare(() => h('button', { onClick: () => { said = [format.number(1234.5), packageText(words, '@kit.close')]; } }, 'go'), createView({}, { language: 'de-DE' }), all);
+  commit();
+  assert.equal(dispatch(records[7]), true);
+  assert.equal(takeHandlerFailure(), '');
+  assert.deepEqual(said, ['1.234,5', 'Schließen']);
 });
 
 test("the View's words follow the language; an lxapp's @view key overrides one", async () => {

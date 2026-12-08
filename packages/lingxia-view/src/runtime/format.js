@@ -1,17 +1,17 @@
-// Render-only `format` bound to the page's environment (`language`, `timeZone`, `hourCycle`).
+// `format` bound to the page's environment (`language`, `timeZone`, `hourCycle`).
 import { formatter } from '@lingxia/logic/format';
-import { render } from './state.js';
+import { render, page } from './state.js';
 import { envOf } from './hooks.js';
 import { noteEnv } from './memo.js';
 
 const cache = new Map();
 
 function bound() {
-  if (!render.active) throw Error('VIEW_SCOPE: format outside render; call it while rendering');
-  noteEnv('language');
-  noteEnv('timeZone');
-  noteEnv('hourCycle');
-  const env = envOf(render.view);
+  // A handler or `onFrame` reads the shown page's environment, which no render depends on.
+  const view = render.active ? render.view : page.committed?.view;
+  if (!view) throw Error("VIEW_SCOPE: format before the page's first frame; call it in render or an event handler");
+  if (render.active) { noteEnv('language'); noteEnv('timeZone'); noteEnv('hourCycle'); }
+  const env = envOf(view);
   const language = env?.language || 'en-US';
   const timeZone = env?.timeZone || 'UTC';
   const hourCycle = env?.hourCycle === 'h12' ? 'h12' : 'h23';
