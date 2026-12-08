@@ -1240,6 +1240,10 @@ export interface Style {
   marginInlineStart?: number | "auto";
   /** Space outside the end border: right in left-to-right text, left in right-to-left. */
   marginInlineEnd?: number | "auto";
+  /** Space outside the start and end borders, following the text direction. */
+  marginInline?: number | "auto";
+  /** Space outside the top and bottom borders. */
+  marginBlock?: number | "auto";
   /** `relative` offsets it from its place; `absolute` places it in its parent; `fixed` in the screen; `sticky` holds it inside the nearest scroll on each axis, and leaves it in place along an axis nothing scrolls. */
   position?: "relative" | "absolute" | "fixed" | "sticky";
   /** Offset of every edge from the containing box, for a positioned element. */
@@ -1256,6 +1260,10 @@ export interface Style {
   insetInlineStart?: number | `${number}%` | "anchor(center)";
   /** Offset of the end edge, following the text direction. */
   insetInlineEnd?: number | `${number}%` | "anchor(center)";
+  /** Offset of the start and end edges, following the text direction. */
+  insetInline?: number | `${number}%`;
+  /** Offset of the top and bottom edges. */
+  insetBlock?: number | `${number}%`;
   /** Paint order among siblings; higher paints over lower. */
   zIndex?: number;
   /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
@@ -1364,6 +1372,10 @@ export interface Style {
   paddingInlineStart?: number;
   /** Space inside the end border, following the text direction. */
   paddingInlineEnd?: number;
+  /** Space inside the start and end borders, following the text direction. */
+  paddingInline?: number;
+  /** Space inside the top and bottom borders. */
+  paddingBlock?: number;
   /** `flex` (the default) or `grid` lays out children; `none` removes it from layout; `contents` (on `<view>` only) lays its children out as its parent's, drawing no box of its own: it keeps its role and name, and its hit and focus area is its children's union. It takes only text styles, which its children inherit; `first:`/`last:`/`odd:` still count its siblings. */
   display?: "flex" | "grid" | "none" | "block" | "inline-flex" | "inline-block" | "contents";
   /** `none` keeps presses to its own box instead of widening it to the platform touch target. */
@@ -1496,6 +1508,10 @@ export namespace StyleGroup {
     marginInlineStart?: number | "auto";
     /** Space outside the end border: right in left-to-right text, left in right-to-left. */
     marginInlineEnd?: number | "auto";
+    /** Space outside the start and end borders, following the text direction. */
+    marginInline?: number | "auto";
+    /** Space outside the top and bottom borders. */
+    marginBlock?: number | "auto";
     /** `relative` offsets it from its place; `absolute` places it in its parent; `fixed` in the screen; `sticky` holds it inside the nearest scroll on each axis, and leaves it in place along an axis nothing scrolls. */
     position?: "relative" | "absolute" | "fixed" | "sticky";
     /** Offset of every edge from the containing box, for a positioned element. */
@@ -1512,6 +1528,10 @@ export namespace StyleGroup {
     insetInlineStart?: number | `${number}%` | "anchor(center)";
     /** Offset of the end edge, following the text direction. */
     insetInlineEnd?: number | `${number}%` | "anchor(center)";
+    /** Offset of the start and end edges, following the text direction. */
+    insetInline?: number | `${number}%`;
+    /** Offset of the top and bottom edges. */
+    insetBlock?: number | `${number}%`;
     /** Paint order among siblings; higher paints over lower. */
     zIndex?: number;
     /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
@@ -1629,6 +1649,10 @@ export namespace StyleGroup {
     paddingInlineStart?: number;
     /** Space inside the end border, following the text direction. */
     paddingInlineEnd?: number;
+    /** Space inside the start and end borders, following the text direction. */
+    paddingInline?: number;
+    /** Space inside the top and bottom borders. */
+    paddingBlock?: number;
   }
   /** Whether a flex container wraps. */
   export interface Flex {

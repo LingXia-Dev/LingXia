@@ -144,6 +144,15 @@ test('a later physical edge replaces an earlier flow-relative one on the side it
   assert.deepEqual(mergeStyle('ltr', { borderStartStartRadius: 3 }, { borderRadius: 5 }), { borderRadius: 5 });
 });
 
+test('the inline and block shorthands set both flow-relative or both block edges; a longhand beside one wins', () => {
+  const lowered = style({ paddingInline: 4, paddingBlock: 2, marginInline: 'auto', marginBlock: 6, insetInline: '10%', insetBlock: 3, paddingInlineEnd: 9 });
+  assert.deepEqual([lowered.paddingInlineStart, lowered.paddingInlineEnd, lowered.paddingTop, lowered.paddingBottom], [4, 9, 2, 2]);
+  assert.deepEqual([lowered.marginInlineStart, lowered.marginInlineEnd, lowered.marginTop, lowered.marginBottom], ['auto', 'auto', 6, 6]);
+  assert.deepEqual([lowered.insetInlineStart, lowered.insetInlineEnd, lowered.insetTop, lowered.insetBottom], ['10%', '10%', 3, 3]);
+  assert.equal(lowered.paddingLeft, undefined);
+  assert.deepEqual(mergeStyle('ltr', { paddingLeft: 2, paddingInlineEnd: 3 }, { paddingInline: 5 }), { paddingInline: 5 });
+});
+
 test('userSelect applies to static text, not editors', () => {
   assert.equal(style({ userSelect: 'all' }, 'text').userSelect, 'all');
   assert.throws(() => style({ userSelect: 'text' }, 'input'), /editors select their text already/);
